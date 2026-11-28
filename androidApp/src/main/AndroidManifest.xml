@@ -16,6 +16,9 @@
     <!-- App updates from the GitHub releases: PackageInstaller (AppUpdates). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ENFORCE_UPDATE_OWNERSHIP" />
+    <!-- Updates with nobody's help (Android 12+): without it Android ignores USER_ACTION_NOT_REQUIRED and asks every
+         time. With it, Talk updating itself needs no tap, whoever installed the version on the phone. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Stay connected (Settings › Talk): a foreground service started from the screen. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
