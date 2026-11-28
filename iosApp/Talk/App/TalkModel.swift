@@ -34,6 +34,9 @@ final class TalkModel: ObservableObject {
             screenHeightPx: Int32(screen.height)
         )
         self.ptt = ptt
+        // Live talk's room (LiveKit): from now on a chat on screen joins its room. Its pipe to /rtc reads how the
+        // server is known anew for each connection.
+        ptt.setTalkRoom(room: LiveRoom(serverCheck: { [weak ptt] in ptt?.serverCheck() }))
         connection = Store(ptt.connection.currentState) { ptt.connection.observe(onChange: $0) }
         enrollment = Store(ptt.enrollment.currentState) { ptt.enrollment.observe(onChange: $0) }
         chats = Store(ptt.messaging.currentState) { ptt.messaging.observe(onChange: $0) }

@@ -56,22 +56,39 @@ Milestone 1, the app in the foreground:
 - Groups: new group, a group's page, invitations, members.
 - Settings: this phone, Your devices, Link a phone, presence, Live typing, email, how the app refers to you.
 
+Live talk, voice, in the foreground (push-to-talk in LiveKit rooms, through LiveKit's Swift SDK 2.20.1):
+
+- **The shared side.** `IosTalkTransport` keeps Android's rules (joined listening only; the microphone's track
+  published muted while a Push button is on screen, so a press only unmutes it; muted 300 ms after the release; never
+  taken from a call or another app) over `IosTalkRoom`, which `Host/LiveRoom.swift` implements; `TalkModel` hands it
+  to `IosPtt.setTalkRoom` once. `IosViews.push`, `talking` and `inRoom` are what the Push button and the pills show.
+- **The pipe to `/rtc`** (`Host/RtcPipe.swift`). The server takes LiveKit's signalling only from an enrolled phone
+  (its certificate, as on `/ws`), and a home server's certificate is known by its pinned key or its own CA, not by
+  the system's roots. LiveKit's SDK opens its own WebSocket and can do neither, so Swift listens on 127.0.0.1 (a port
+  the system picks) and pipes each connection's bytes, both ways, into a TLS connection to the server made with this
+  phone's key (HTTP/1.1, as the SDK speaks) and checked as `IosPtt.serverCheck()` says (read anew for each
+  connection); the SDK is pointed at `ws://127.0.0.1:<port>`. The audio itself goes straight to LiveKit's media
+  ports, encrypted with the talk keys.
+- **The room** (`LiveRoom`): one key provider for the object's life (a key per sender, the ring size the shared code
+  gives, frames without a key dropped), the room's events told to the shared code as Android's transport tells them
+  (joined, gone, their audio decrypting, their microphone muted or gone, data with its topic, my microphone heard,
+  the room lost). The media frames are encrypted as on Android (`E2EEOptions`; data messages aren't, as on Android:
+  the beats are sealed by the app itself).
+- **Sound** (`TalkAudioSession`, in place of LiveKit's own session handling). Listening only, the session is
+  playback mixed with others; with the microphone, play-and-record in the default mode on the loudspeaker, still
+  mixed with others: media loudness, never a call's (hen: a push is always loud like the speaker). Apple's voice
+  processing is off; WebRTC's own echo canceller and noise suppression take the room's playback as their reference,
+  as on Android. The microphone counts as someone else's while a phone call is on (CallKit's call observer) or the
+  audio session was interrupted.
+- **The Push button** in a conversation, under the line to write, and the voice pills over the chat
+  (docs/screens/conversation.md, "On iOS"). A push goes into the room only (hen, 2026-11-27), so nothing is recorded
+  on the phone: the transport's `capture` gives no packets.
+
 ## What is next
 
-- **Live talk** (push-to-talk in LiveKit rooms), being built. The shared side is there: `IosTalkTransport` keeps
-  Android's rules (joined listening only; the microphone's track published muted while a Push button is on screen, so
-  a press only unmutes it; muted 300 ms after the release; never taken from a call or another app) over
-  `IosTalkRoom`, which Swift implements with LiveKit's Swift SDK (`IosPtt.setTalkRoom`). `IosViews.push`, `talking`
-  and `inRoom` are what the Push button and the pills show.
-  - **The pipe to `/rtc`.** The server takes LiveKit's signalling only from an enrolled phone (its certificate, as on
-    `/ws`), and a home server's certificate is known by its pinned key or its own CA, not by the system's roots.
-    LiveKit's SDK opens its own WebSocket and can do neither, so Swift listens on a loopback port and pipes its bytes
-    into a TLS connection to the server made with this phone's key and checked by `IosPtt.serverCheck()`; the SDK is
-    pointed at `ws://localhost:<port>`. The audio itself goes straight to LiveKit's media ports, encrypted with the
-    talk keys.
-  - A push goes into the room only (hen, 2026-11-27), so nothing is recorded on the phone: the transport's
-    `capture` gives no packets. Still to come: push-to-video's camera, playing clips and voice messages
-    (`TalkPlayer`, Opus), the floating bar's iOS form.
+- **Live talk**, the rest of it: push-to-video's camera, playing clips and voice messages (`TalkPlayer`, Opus), the
+  floating bar's iOS form, the Talk tab, hands-free and the urgent bell, talking from the background (the audio
+  background mode and the PushToTalk framework, with notifications below).
 - **Calls** in CallKit (`CallTransport`, `CallHost`), saved calls.
 - **Media**: pictures and videos in chats (`MediaPreparer`, the viewer, the share extension).
 - **Notifications.** The server pushes through FCM only. iOS needs APNs: a notification service extension that
