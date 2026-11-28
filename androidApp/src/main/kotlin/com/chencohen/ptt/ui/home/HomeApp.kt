@@ -580,6 +580,8 @@ fun HomeApp(
                             open = messaging::openOriginal,
                             cancel = messaging::cancelOriginal,
                             stream = messaging::streamOriginal,
+                            clipBytes = { m, i -> messaging.mediaClip(m, i) },
+                            videosAtOnce = messagingState.talkSettings.originalVideosIn(message.user),
                             keeping = { m, i -> messaging.askHoldings(m, i); messaging.mediaKeeping(m, i) },
                             back = ::pop,
                             crop = if (message.outgoing && messaging.mediaSource(message.id, item) != null) { i -> cropSent(message, i) } else null,

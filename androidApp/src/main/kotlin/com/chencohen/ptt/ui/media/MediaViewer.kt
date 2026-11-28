@@ -99,6 +99,10 @@ internal fun MediaViewer(
     crop: ((itemId: String) -> Unit)? = null,
     /** An original video read from the server as it plays (OriginalState.Streaming). */
     stream: (messageId: String, itemId: String, position: Long) -> com.chencohen.ptt.media.OriginalStream? = { _, _, _ -> null },
+    /** A video's preview clip (its 1080p MP4), played until its original is asked for. */
+    clipBytes: suspend (messageId: String, itemId: String) -> ByteArray? = { _, _ -> null },
+    /** Settings › Storage › Get original videos at once: else a video's original comes only from its Original button. */
+    videosAtOnce: Boolean = true,
 ) {
     val media = message.media ?: return back()
     val items = media.items.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.VIDEO || it.id == startItem }
@@ -156,7 +160,10 @@ internal fun MediaViewer(
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { items[it].id }, userScrollEnabled = p >= 1f && !zoomedNow) { page ->
             val item = items[page]
             // Each item on screen is asked for: the original comes while the preview shows.
-            LaunchedEffect(item.id) { open(message.id, item.id) }
+            // A video someone sent plays its preview, and its original comes on Original, unless Settings › Storage
+            // says at once (2026-11-28, hen: "play video preview in video screen, add button to force requesting the
+            // original video"). Mine, on this phone, opens as it is.
+            LaunchedEffect(item.id) { if (item.kind != MediaKind.VIDEO || videosAtOnce || message.outgoing || item.clip == null) open(message.id, item.id) }
             val current = page == pager.currentPage
             Box(Modifier.fillMaxSize().graphicsLayer {
                 val at = if (current) p else 1f
@@ -241,7 +248,7 @@ internal fun MediaViewer(
                 translationY = lerp(chat.center.y - centre.y - start * keptShift, restY)
                 clipTo(minOf(at, unfolded))
             }) {
-                ItemPage(message, item, originals["${message.id}/${item.id}"], preview, zoomOf(item.id), stream = stream, tap = { chrome = !chrome }, whole = {
+                ItemPage(message, item, originals["${message.id}/${item.id}"], preview, zoomOf(item.id), stream = stream, clip = clipBytes, tap = { chrome = !chrome }, whole = {
                     zoomScope.launch {
                         unfoldOf(item.id).animateTo(1f, androidx.compose.animation.core.tween(300, easing = ease))
                     }
@@ -318,7 +325,10 @@ internal fun MediaViewer(
         }
         if (item != null && bar > 0f) {
             Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp).graphicsLayer { alpha = p * bar }) {
-                OriginalPill(item, originals["${message.id}/${item.id}"], again = { open(message.id, item.id) }, cancel = { cancel(message.id, item.id) }, allow = { allowPhotos { open(message.id, item.id) } })
+                OriginalPill(
+                    item, originals["${message.id}/${item.id}"], again = { open(message.id, item.id) }, cancel = { cancel(message.id, item.id) }, allow = { allowPhotos { open(message.id, item.id) } },
+                    offer = item.kind == MediaKind.VIDEO && item.clip != null && !message.outgoing,
+                )
             }
         }
         // Where the screen is on the whole picture while zoomed (Journal's minimap): shown with the bars, or while moving.
@@ -345,6 +355,7 @@ private fun ItemPage(
     preview: suspend (String, String) -> ByteArray?,
     zoom: PhotoZoom,
     stream: (String, String, Long) -> com.chencohen.ptt.media.OriginalStream?,
+    clip: suspend (String, String) -> ByteArray? = { _, _ -> null },
     tap: () -> Unit,
     whole: () -> Unit = {},
 ) {
@@ -358,9 +369,12 @@ private fun ItemPage(
             runCatching { if (JxlCoder.isJXL(bytes)) JxlCoder.decode(bytes) else android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
         }
     }
+    val clipPath = if (item.kind == MediaKind.VIDEO && item.clip != null && ready == null && state !is OriginalState.Streaming) clipFile(context, message.id, item, clip) else null
     when {
         item.kind == MediaKind.VIDEO && ready != null -> Player(ready.path, shapeOf(item)) { MediaItem.fromUri(uriOf(ready.path)) }
         item.kind == MediaKind.VIDEO && state is OriginalState.Streaming -> StreamedPlayer(state, shapeOf(item), stream)
+        // The preview clip, until the original is here: written once to the cache, played from there.
+        clipPath != null -> Player("clip:$clipPath", shapeOf(item)) { MediaItem.fromUri(Uri.fromFile(File(clipPath))) }
         item.kind == MediaKind.IMAGE -> {
             val full by produceState<Bitmap?>(null, ready?.path) {
                 val path = ready?.path ?: return@produceState
@@ -487,7 +501,19 @@ private fun StreamedPlayer(state: OriginalState.Streaming, shape: Float, stream:
 
 /** How far the original got, at the bottom: "Getting the original · 3 of 8 MB" with ✕, or why it didn't come. */
 @Composable
-private fun OriginalPill(item: AttachmentContent, state: OriginalState?, again: () -> Unit, cancel: () -> Unit, allow: () -> Unit) {
+private fun OriginalPill(item: AttachmentContent, state: OriginalState?, again: () -> Unit, cancel: () -> Unit, allow: () -> Unit, offer: Boolean = false) {
+    // A video playing its preview: Original asks for the whole one (2026-11-28, hen).
+    if (state == null && offer) {
+        Row(
+            Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xCC1B1F20)).clickable(onClick = again).padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(LibraryIcons.Download, null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.media_original_get, mb(item.size)), color = Color.White, style = LibraryType.Tiny)
+        }
+        return
+    }
     val text = when (state) {
         null, is OriginalState.Ready, is OriginalState.Streaming -> return
         OriginalState.Asking -> stringResource(R.string.media_original_asking)
@@ -528,6 +554,20 @@ private fun OriginalPill(item: AttachmentContent, state: OriginalState?, again: 
             }
         }
     }
+}
+
+/** Item [item]'s preview clip as a file in cache/viewer-clips, once its bytes are read; null until then. */
+@Composable
+private fun clipFile(context: Context, messageId: String, item: AttachmentContent, clip: suspend (String, String) -> ByteArray?): String? {
+    val path by produceState<String?>(null, messageId, item.id, item.clip?.blob) {
+        value = withContext(Dispatchers.IO) {
+            val file = File(context.cacheDir, "viewer-clips/${item.clip?.blob ?: item.id}.mp4")
+            if (file.isFile && file.length() > 0) return@withContext file.absolutePath
+            val bytes = clip(messageId, item.id) ?: return@withContext null
+            runCatching { file.parentFile?.mkdirs(); file.writeBytes(bytes); file.absolutePath }.getOrNull()
+        }
+    }
+    return path
 }
 
 private fun mb(bytes: Long): String = if (bytes < 1_000_000) "%.1f".format(bytes / 1_000_000.0) else (bytes / 1_000_000).toString()
