@@ -691,14 +691,15 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   half bubble joined under that picture, in the message's own colour and at its bubbles' width; a whole message's are
   its bubble's foot, under the time (a picture message's: its bottom half's). Unread: bold. Nothing opens in place: a
   tap opens the sheet. Replies are never in the chat's own flow (`Replies`).
-- **The sheet** (`ThreadSheet`). A tap on the line: the chat dims and a sheet rises over it in one 260-ms move, with
-  what it answers riding on its top edge (the picture at the sheet's width, or the message's bubble), so it has no
-  header. Under it the replies on the chat's own page (2026-11-29, hen: "a sheet that looks like the chat"): its
-  background, its bubbles at full size with their times, each on its own side, the newest at the bottom; up to 80% of
-  the screen.
-  While it is up, the writing bubble and the Push answer this thread (`MessagingState.replying`, set again after each
-  reply goes); opened by a tap, the keyboard waits for a tap on the writing bubble. Drag it down, tap the dimmed chat or
-  Back to close; closing it ends the reply. A swipe on a reply in it answers the same thread.
+- **The sheet** (`ThreadSheet`). A tap on the replies: a sheet rises over the chat's bottom (up to 80% of the
+  screen) in one 260-ms move, and the chat glides by the same amount so the message it answers, the real picture,
+  rests right above it (2026-11-29, hen: "the real image should appear there, right above the sheet"); the chat is not
+  dimmed. In it the replies on the chat's own page (hen: "a sheet that looks like the chat"): its background, its
+  bubbles at full size with their times, each on its own side, the newest at the bottom; under my replies their faces
+  as in the chat, whole once read, faint once their phone has it (`SheetFaces`; hen: "his avatar as presence in the
+  sheet"). While it is up, the writing bubble and the Push answer this thread (`MessagingState.replying`, set again
+  after each reply goes); opened by a tap, the keyboard waits for a tap on the writing bubble. Drag it down, tap the
+  chat above it or Back to close; closing it ends the reply. A swipe on a reply in it answers the same thread.
 - **New replies out of view.** A calm pill over the bottom: "↑ Dana replied" / "↑ תשובה מדנה", or "↑ 3 new replies";
   a tap glides to the oldest one's message and opens its sheet. Replies go from the pill once their message is in view.
 - **Elsewhere.** A reply whose message isn't in the chat (not loaded yet, or from before an install) shows in the flow as

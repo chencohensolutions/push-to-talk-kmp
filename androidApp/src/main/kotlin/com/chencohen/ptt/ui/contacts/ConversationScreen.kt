@@ -26,6 +26,8 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -1038,6 +1040,8 @@ private fun ConversationScreenIn(
         val newReplies = remember(user) { androidx.compose.runtime.mutableStateListOf<TextMessage>() }
         // The thread open in its sheet over the chat (2026-11-29, hen: "3 · Sheet"), while the chat is open.
         var threadSheet by remember(user) { mutableStateOf<com.chencohen.ptt.messaging.ReplyRef?>(null) }
+        // The sheet's height: the chat makes room under its messages for it, so what it answers can rest above it.
+        var sheetHeight by remember(user) { androidx.compose.runtime.mutableIntStateOf(0) }
         // Opened by a tap on its line (not a swipe): the keyboard waits for a tap on the writing bubble.
         var sheetQuiet by remember(user) { mutableStateOf(false) }
         LaunchedEffect(replies) {
@@ -1125,7 +1129,7 @@ private fun ConversationScreenIn(
                 },
                 state = list,
                 reverseLayout = true,
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 16.dp + floatingRoom),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 16.dp + floatingRoom + if (threadSheet != null) with(density) { sheetHeight.toDp() } else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) { with(CountingScope(this, keyIndex)) {
                 // Every change eases in and out (2026-11-23, hen: "everything with a transition, no sharp changes").
@@ -1347,12 +1351,26 @@ private fun ConversationScreenIn(
                 scope.launch { list.animateScrollToItem(0) }
                 unseenCount = 0
             }
-            // A thread's sheet (2026-11-29, hen: "1 · Lift"): the chat dims and the sheet rises in one move, what it
-            // answers riding on its top edge; the writing bubble and the Push answer it while it is up.
+            // A thread's sheet (2026-11-29, hen: "1 · Lift"; then "the real image should appear there, right above the
+            // sheet"): it rises over the chat's bottom, and the chat glides so the message it answers (the picture
+            // itself) rests right above it; the writing bubble and the Push answer it while it is up.
             val closeSheet: () -> Unit = {
                 threadSheet = null
                 sheetQuiet = false
                 if (actions.replying != null) actions.replyTo?.invoke(null, "")
+            }
+            LaunchedEffect(threadSheet, sheetHeight) {
+                val t = threadSheet ?: return@LaunchedEffect
+                if (sheetHeight == 0) return@LaunchedEffect
+                val index = keyIndex[t.id] ?: return@LaunchedEffect
+                if (list.layoutInfo.visibleItemsInfo.none { it.index == index }) list.scrollToItem(index)
+                withFrameNanos { }
+                val info = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return@LaunchedEffect
+                // The list runs from the bottom: the message's lower edge, from the list's bottom, and where the
+                // sheet's top is.
+                val lower = info.offset - list.layoutInfo.viewportStartOffset
+                val target = sheetHeight + floatingHeight
+                list.animateScrollBy((lower - target).toFloat(), androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing))
             }
             // A swipe to reply opens the same sheet (no bar over the writing bubble).
             LaunchedEffect(actions.replying) {
@@ -1374,7 +1392,7 @@ private fun ConversationScreenIn(
                 sheetTarget != null, Modifier.matchParentSize().padding(bottom = floatingRoom),
                 enter = androidx.compose.animation.fadeIn(sheetMotion), exit = androidx.compose.animation.fadeOut(sheetMotion),
             ) {
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).clickable(interactionSource = null, indication = null, onClick = closeSheet))
+                Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = closeSheet))
             }
             androidx.compose.animation.AnimatedVisibility(
                 sheetTarget != null, Modifier.align(Alignment.BottomCenter).padding(bottom = floatingRoom),
@@ -1384,18 +1402,16 @@ private fun ConversationScreenIn(
                 var shown by remember { mutableStateOf(sheetTarget) }
                 sheetTarget?.let { shown = it }
                 shown?.let { (root, ref) ->
+                    val thread = replies.of(root.id, ref.item)
+                    // Their faces in the sheet as in the chat: ringed after the last of my replies they read, a dashed
+                    // circle under the last their phone has (2026-11-29, hen: "his avatar as presence in the sheet").
+                    val sheetFaces = remember(thread, group?.members) { ReadMarks.places(thread, group?.members).groupBy { it.host } }
                     ThreadSheet(
-                        replies.of(root.id, ref.item), closeSheet,
-                        lifted = {
-                            val picture = root.media?.items?.any { it.kind != com.chencohen.ptt.messaging.MediaKind.FILE && (ref.item.isEmpty() || it.id == ref.item) } == true
-                            if (picture) LiftedPicture(root, ref.item, actions.mediaPreview)
-                            else Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(LibraryColors.Background).padding(start = 12.dp, end = 12.dp, top = 14.dp)) {
-                                MemberHue(if (root.outgoing) null else root.author) {
-                                    Bubble(root, actions, talk.playing, showAuthor = group != null && !root.outgoing, group = group != null, reach = reaches[root.id])
-                                }
-                            }
-                        },
-                    ) { m -> replyRow(m, m.outgoing) }
+                        thread, closeSheet, Modifier.onSizeChanged { sheetHeight = it.height },
+                    ) { m ->
+                        replyRow(m, m.outgoing)
+                        sheetFaces[m.id]?.let { faces -> SheetFaces(faces) }
+                    }
                 }
             }
             // The live pills and boxes, floating over the chat under the header.

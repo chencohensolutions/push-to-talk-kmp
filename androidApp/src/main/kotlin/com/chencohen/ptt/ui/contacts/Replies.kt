@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
 import com.chencohen.ptt.messaging.MediaKind
+import com.chencohen.ptt.messaging.ReadMarks
 import com.chencohen.ptt.messaging.ReplyRef
 import com.chencohen.ptt.messaging.Replies
 import com.chencohen.ptt.messaging.TextMessage
@@ -294,39 +295,27 @@ private fun ReplyInMessage(m: TextMessage, rootMine: Boolean, ink: androidx.comp
     }
 }
 
-/** One picture or video of a message (its first, for the whole) at the sheet's width, or null while it can't be had. */
+/** Under one of my replies in the sheet: whose phone has it (a faint face) and who read it (a whole one), on my side. */
 @Composable
-internal fun LiftedPicture(message: TextMessage, item: String, preview: suspend (String, String) -> ByteArray?, modifier: Modifier = Modifier) {
-    val media = message.media ?: return
-    val one = media.items.firstOrNull { it.id == item } ?: media.items.firstOrNull { it.kind != MediaKind.FILE } ?: return
-    if (one.kind == MediaKind.FILE) return
-    var bitmap by remember(message.id, one.id) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(message.id, one.id) {
-        bitmap = withContext(Dispatchers.IO) {
-            runCatching {
-                val bytes = preview(message.id, one.id) ?: return@runCatching null
-                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-            }.getOrNull()
+internal fun SheetFaces(faces: List<ReadMarks.Place>) {
+    Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
+        faces.sortedBy { it.read }.forEach { f ->
+            Box(Modifier.graphicsLayer { alpha = if (f.read) 1f else 0.45f }) { Avatar(f.who, size = 20.dp) }
         }
-    }
-    val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.28f).dp
-    Box(modifier.fillMaxWidth().height(maxHeight).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(androidx.compose.ui.graphics.Color.Black)) {
-        bitmap?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize()) }
     }
 }
 
 /**
- * A thread's half sheet (2026-11-29, hen: "1 · Lift"): over the dimmed chat, above the writing bubble, which answers
- * this thread while it is up (the Push too). What it answers rides up with it and rests on its top edge ([lifted]: the
- * picture, or the message's bubble), so it needs no header; under it the replies as the chat's own bubbles, each on its
- * own side, at full size, the newest at the bottom. Drag it down, tap the chat above or Back to close.
+ * A thread's sheet (2026-11-29, hen: "1 · Lift", then "a sheet that looks like the chat" and "the real image should
+ * appear there, right above the sheet"): over the chat's bottom, above the writing bubble, which answers this thread
+ * while it is up (the Push too); the chat glides so what it answers rests right above it. The replies on the chat's own
+ * page, as its bubbles, each on its own side, the newest at the bottom. Drag it down, tap the chat above or Back to close.
  */
 @Composable
 internal fun ThreadSheet(
     replies: List<TextMessage>,
     close: () -> Unit,
     modifier: Modifier = Modifier,
-    lifted: @Composable () -> Unit,
     reply: @Composable (TextMessage) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -354,11 +343,10 @@ internal fun ThreadSheet(
                 }
             },
     ) {
-        lifted()
         Column(
             // The chat's own page (2026-11-29, hen: "a sheet that looks like the chat"): its background, its bubbles
             // and their spacing, the newest at the bottom over the writing bubble.
-            Modifier.fillMaxWidth().weight(1f, fill = false).background(LibraryColors.Background),
+            Modifier.fillMaxWidth().weight(1f, fill = false).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(LibraryColors.Background),
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 4.dp).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(LibraryColors.Muted.copy(alpha = 0.5f)))
             Column(
