@@ -439,6 +439,20 @@ internal fun VideosAtOnceCard(chat: String, talk: com.chencohen.ptt.messaging.Ta
             set(talk.copy(videosAtOnce = if (on) talk.videosAtOnce + chat else talk.videosAtOnce - chat))
         }
     }
+    // Original videos (2026-11-28, hen: "add download original video settings in contact settings screen, respect
+    // global, on, off"): as Settings › Storage (the default), at once, or only on the viewer's Original button.
+    com.chencohen.ptt.ui.style.SectionTitle(stringResource(R.string.media_original_videos_title))
+    com.chencohen.ptt.ui.style.SettingsCard {
+        val own = talk.originalVideosFor[chat]
+        fun choose(value: Boolean?) = set(talk.copy(originalVideosFor = if (value == null) talk.originalVideosFor - chat else talk.originalVideosFor + (chat to value)))
+        ChoiceRow(
+            stringResource(R.string.media_original_videos_follow),
+            stringResource(if (talk.originalVideosAtOnce) R.string.media_original_videos_follow_on else R.string.media_original_videos_follow_off),
+            own == null,
+        ) { choose(null) }
+        ChoiceRow(stringResource(R.string.media_original_videos_on), stringResource(R.string.media_original_videos_on_body), own == true) { choose(true) }
+        ChoiceRow(stringResource(R.string.media_original_videos_off), stringResource(R.string.media_original_videos_off_body), own == false) { choose(false) }
+    }
 }
 
 /** A contact's or group's Chat direction (2026-11-24, hen): follow the phone (the default), right to left, left to right. */

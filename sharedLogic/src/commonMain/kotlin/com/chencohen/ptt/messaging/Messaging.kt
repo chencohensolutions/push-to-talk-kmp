@@ -196,6 +196,11 @@ data class TalkSettings(
      */
     val originalVideosAtOnce: Boolean = false,
     /**
+     * A chat's own Original videos (its page, 2026-11-28, hen: "add download original video settings in contact
+     * settings screen, respect global, on, off"): true or false there; a chat not in it follows [originalVideosAtOnce].
+     */
+    val originalVideosFor: Map<String, Boolean> = emptyMap(),
+    /**
      * Voice or Video per contact or group (2026-11-23, hen: "remember that setting for that contact"): what the Talk
      * screen's and the reply bubble's Voice | Video chose last for it; [pushVideo] for one never chosen.
      */
@@ -359,6 +364,9 @@ data class TalkSettings(
 
     /** [chat]'s Voice | Video set to [video]. */
     fun withVideoFor(chat: String, video: Boolean): TalkSettings = copy(videoFor = videoFor + (chat to video))
+
+    /** Whether a video in [chat] asks for its original as it opens: the chat's own choice, else Settings'. */
+    fun originalVideosIn(chat: String?): Boolean = chat?.let { originalVideosFor[it] } ?: originalVideosAtOnce
 }
 
 /** A draft written live by someone ([MessagingState.drafts]): its text and when it last changed. */
@@ -1351,6 +1359,7 @@ internal class Messaging(
         clearCacheWhenLow = settings.clearCacheWhenLow,
         streamVideos = settings.streamVideos,
         originalVideosAtOnce = settings.originalVideosAtOnce,
+        originalVideosFor = settings.originalVideosFor,
     )
 
     fun setTalkSettings(talk: TalkSettings) {
@@ -1407,6 +1416,7 @@ internal class Messaging(
         settings.clearCacheWhenLow = talk.clearCacheWhenLow
         settings.streamVideos = talk.streamVideos
         settings.originalVideosAtOnce = talk.originalVideosAtOnce
+        settings.originalVideosFor = talk.originalVideosFor
         val talk = talk.copy(liveTypingKnown = known, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1))
         _state.update { it.copy(talkSettings = talk) }
         if (talk.mediaCacheGb < before.mediaCacheGb || (talk.clearCacheWhenLow && !before.clearCacheWhenLow)) scope.launch { runCatching { media.trimCache() } }

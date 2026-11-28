@@ -1077,6 +1077,14 @@
     <string name="storage_original_videos">Get original videos at once</string>
     <string name="storage_original_videos_body">Off: a video opens with its preview, and Original fetches the rest</string>
     <string name="media_original_get">Original · %1$s MB</string>
+    <string name="media_original_videos_title">Original videos</string>
+    <string name="media_original_videos_follow">As in Settings</string>
+    <string name="media_original_videos_follow_on">Now: downloaded as a video opens</string>
+    <string name="media_original_videos_follow_off">Now: only with the Original button</string>
+    <string name="media_original_videos_on">Download at once</string>
+    <string name="media_original_videos_on_body">The original comes as a video opens</string>
+    <string name="media_original_videos_off">Only when asked</string>
+    <string name="media_original_videos_off_body">The preview plays; Original downloads the rest</string>
     <string name="storage_stream_videos">Stream original videos</string>
     <string name="storage_stream_videos_body">Played from the server, never kept on the phone</string>
     <string name="storage_stream_note">A video bigger than the cache limit always streams.</string>

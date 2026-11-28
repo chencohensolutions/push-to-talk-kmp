@@ -131,7 +131,10 @@ A row, "Storage · Cache size, low storage, streaming videos", opens Settings �
 - **Clear when storage is low** (on by default): under 2 GB free on the phone, the cache is cleared.
 - **Videos › Get original videos at once** (off by default; 2026-11-28, hen: "add option in settings to request the
   original video automatically"): off, a video someone sent opens playing its preview, and its original comes on the
-  viewer's Original button; on, the original is asked for as the video opens, as before.
+  viewer's Original button; on, the original is asked for as the video opens, as before. A contact's or group's page
+  overrides it under Original videos: As in Settings (the default, saying what that is now), Download at once, or Only
+  when asked (`TalkSettings.originalVideosFor`; hen: "add download original video settings in contact settings screen,
+  respect global, on, off").
 - **Videos › Stream original videos** (off by default): an original video plays from the server and is never kept on
   the phone. A video bigger than the cache limit always streams.
 - **On your server**: a note that what you share is kept there, encrypted so only the chat can open it; originals go
