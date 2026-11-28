@@ -222,6 +222,8 @@ internal fun MediaMessage(
     replyItem: ((itemId: String) -> Unit)? = null,
     /** The replies' chip on each picture (by id), if it has replies. */
     itemThread: (@Composable (itemId: String) -> Unit)? = null,
+    /** The whole message's replies, as the bottom half's foot (in its ink). */
+    foot: (@Composable (androidx.compose.ui.graphics.Color) -> Unit)? = null,
 ) {
     val media = message.media ?: return
     // The item whose words above it are being written now (after Aa), and what is written so far.
@@ -323,9 +325,9 @@ internal fun MediaMessage(
                 }
                 else -> FileRow(item) { if (!selecting) open(message.id, item.id) }
             }
-            // Replies to this one picture: their chip on its corner (2026-11-29, hen picked B); they open under the
-            // message, so the pictures and half bubbles stay joined.
-            itemThread?.let { chip -> Box(Modifier.align(Alignment.BottomEnd).padding(10.dp)) { chip(item.id) } }
+            // Replies to this one picture: their latest on its lower edge (2026-11-29, hen picked "1 · Lift"); the
+            // time is in the half bubble under the pictures, so it is never covered.
+            itemThread?.let { line -> Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { line(item.id) } }
             }
             }
         }
@@ -375,6 +377,7 @@ internal fun MediaMessage(
                 if (failed) stringResource(R.string.chat_status_failed) + " · " + time else time,
                 color = if (failed) LibraryColors.Warning else muted, style = LibraryType.Tiny, modifier = Modifier.align(Alignment.End),
             )
+            foot?.invoke(ink)
         }
         }
     }
