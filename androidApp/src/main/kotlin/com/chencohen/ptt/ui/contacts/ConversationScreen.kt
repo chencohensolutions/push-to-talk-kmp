@@ -189,6 +189,12 @@ class ConversationActions(
     val transfers: androidx.compose.runtime.State<Map<String, Float>> = NoProgress,
     /** Each video of mine whose clip is being made now (0 to 1), by item id. */
     val encoding: androidx.compose.runtime.State<Map<String, Float>> = NoProgress,
+    /** A swipe or Reply: the writing bubble answers message id (its item, "" the whole), or nothing (null); null: not here. */
+    val replyTo: ((id: String?, item: String) -> Unit)? = null,
+    /** What the writing bubble answers now (MessagingState.replying). */
+    val replying: com.chencohen.ptt.messaging.ReplyRef? = null,
+    /** Folds the sub-thread under message id (its item, "" the whole) to one line, or opens it. */
+    val foldReplies: (id: String, item: String, folded: Boolean) -> Unit = { _, _, _ -> },
 )
 
 /** A video call shown inside the chat (2026-11-24, hen): theirs under the header, mine with the call's bar at the bottom. */
@@ -418,6 +424,10 @@ private fun ConversationScreenIn(
                     // A burst or voice message: Save as file (it was the long press; now that selects).
                     save = one?.takeIf { it.clip != null && !it.deleted }?.let { m -> actions.saveClip?.let { s -> { selected.clear(); s(m.id) } } },
                     delete = { sheet = ChatSheet.Delete(chosen.map { it.id }, chosen.all { it.outgoing && !it.deleted }) },
+                    // Reply (2026-11-28, hen): the long press's way to what a swipe does, for the whole message.
+                    reply = one?.takeIf { !it.deleted && it.call == null && it.media?.quiet != true && canWriteHere(group, contact) }?.let { m ->
+                        actions.replyTo?.let { r -> { selected.clear(); r(m.id, "") } }
+                    },
                 )
                 // React with one of my faces (2026-11-24, hen): under the bar, for one message.
                 val react = actions.react
@@ -1020,6 +1030,17 @@ private fun ConversationScreenIn(
         val pairs = remember(messages, talk.own?.clip, talk.playing?.clip) { ReadMarks.overlappingVideos(messages.filter(keeps), System.currentTimeMillis()) }
         val pairedEarlier = remember(pairs) { pairs.values.toSet() }
         val byId = remember(messages) { messages.associateBy { it.id } }
+        val replies = remember(messages) { com.chencohen.ptt.messaging.Replies(messages) }
+        // Where each message's row is in the list, as last laid out: the new-reply pill glides to its message.
+        val keyIndex = remember(user) { HashMap<Any, Int>() }
+        // A reply that came since the chat opened, to a message up in the chat: the pill over the bottom says so.
+        val seenReplies = remember(user) { HashSet<String>(replies.inThread) }
+        var newReply by remember(user) { mutableStateOf<TextMessage?>(null) }
+        LaunchedEffect(replies) {
+            val fresh = messages.filter { it.id in replies.inThread && it.id !in seenReplies }
+            seenReplies += fresh.map { it.id }
+            fresh.lastOrNull { !it.outgoing }?.let { newReply = it }
+        }
         // Push-to-talk from both sides with nothing else between, ten minutes apart at most, is one session: one quiet
         // line (2026-11-24, hen: "Push-to-talk · testbot ×5, you ×4 · 21:40–21:45"), a tap lists them.
         val traceRuns = remember(messages, talk.own?.clip, talk.talkers[user]?.clip) { traceRunsOf(messages, keeps, talk.own?.clip, talk.talkers[user]?.clip) }
@@ -1068,7 +1089,7 @@ private fun ConversationScreenIn(
                 reverseLayout = true,
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 16.dp + floatingRoom),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
+            ) { with(CountingScope(this, keyIndex)) {
                 // Every change eases in and out (2026-11-23, hen: "everything with a transition, no sharp changes").
                 val ease = androidx.compose.animation.core.tween<Float>(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)
                 // While a bubble changes its size in place (an edit, Send's flight, a live draft growing), the others follow
@@ -1124,7 +1145,49 @@ private fun ConversationScreenIn(
                         prev = m
                     }
                 }
+                // Replies sit in a sub-thread under what they answer (2026-11-28, hen; option B), not in the flow.
+                val canReply = { m: TextMessage -> canWrite && actions.replyTo != null && selected.isEmpty() && !m.deleted && m.call == null && m.media?.quiet != true }
+                val replyRow: @Composable (TextMessage) -> Unit = { m ->
+                    val faces = if (m.outgoing) marks[m.id].orEmpty() else emptyList()
+                    Column(Modifier.zIndex(if (faces.isEmpty()) 0f else 1f)) {
+                        SwipeToReply(canReply(m), { actions.replyTo?.invoke(m.id, "") }) {
+                            val edit = edits.of(m.id)
+                            if (edit != null && m.media == null) {
+                                EditBubble(
+                                    edit,
+                                    change = { v ->
+                                        edit.value = v
+                                        actions.editLive(m.id, v.text, v.selection.start, v.selection.end)
+                                    },
+                                    done = { save -> if (save) actions.edit(m.id, edit.value.text) else actions.editLive(m.id, null, -1, -1) },
+                                    gone = { edits.gone(edit) },
+                                    filled = reaches[m.id] == ReadMarks.Reach.RECEIVED,
+                                )
+                            } else MemberHue(if (m.outgoing) null else m.author) {
+                                Bubble(
+                                    m, actions, talk.playing, showAuthor = group != null && !m.outgoing, group = group != null, reach = reaches[m.id],
+                                    bubbleModifier = Modifier.graphicsLayer { alpha = seeThrough },
+                                    liveEdit = liveEdits[m.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
+                                    startEdit = if (m.outgoing && m.media == null && m.clip == null && m.face == 0 && !m.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(m.id, m.body, offset, width)) } else null,
+                                    selected = m.id in selected,
+                                    select = { if (m.id in selected) selected.remove(m.id) else selected.add(m.id) },
+                                    selecting = selected.isNotEmpty(),
+                                )
+                            }
+                        }
+                        if (m.outgoing) MarkGap(m.id, faces, homes, marksAcross, nameOfMark)
+                    }
+                }
+                val subThread: @Composable (TextMessage, String) -> Unit = { root, item ->
+                    SubThread(
+                        replies.of(root.id, item), folded = item in root.repliesFolded, fold = { f -> actions.foldReplies(root.id, item, f) },
+                        replyHere = if (canReply(root)) ({ actions.replyTo?.invoke(root.id, item) }) else null,
+                        modifier = Modifier.padding(top = 2.dp),
+                        reply = replyRow,
+                    )
+                }
                 messages.asReversed().forEach { message ->
+                    if (message.id in replies.inThread) return@forEach
                     val day = dayOf(message.at)
                     newerDay?.let { if (it != day) divider(it) }
                     newerDay = day
@@ -1180,6 +1243,7 @@ private fun ConversationScreenIn(
                         val fresh = remember { message.outgoing && !slot && System.currentTimeMillis() - message.at < 2_000 }
                         // (Above the other items while it has faces: one gliding in passes over the bubbles between.)
                         Column(Modifier.animateItem(if (message.outgoing) null else ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f)) {
+                          SwipeToReply(canReply(message) && message.media == null && !slot, { actions.replyTo?.invoke(message.id, "") }) {
                           Box((if (grows) Modifier.growIn(true, FLIGHT_MS) else Modifier).then(if (fresh) Modifier.fadeIn() else Modifier)) {
                             val edit = edits.of(message.id)
                             // (A picture message's caption is edited in its own bottom half, in the Bubble.)
@@ -1223,16 +1287,20 @@ private fun ConversationScreenIn(
                                     selected = message.id in selected,
                                     select = { if (message.id in selected) selected.remove(message.id) else selected.add(message.id) },
                                     selecting = selected.isNotEmpty(),
+                                    replyItem = if (canReply(message) && !slot) ({ item -> actions.replyTo?.invoke(message.id, item) }) else null,
+                                    itemThread = if (message.media != null && replies.count(message.id) > 0) ({ item -> subThread(message, item) }) else null,
                                 )
                                 }
                             }
                           }
+                          }
                           if (message.outgoing) MarkGap(message.id, faces, homes, marksAcross, nameOfMark)
+                          if (replies.of(message.id).isNotEmpty()) subThread(message, "")
                         }
                     }
                 }
                 newerDay?.let { divider(it) }
-            }
+            } }
           }
             // Messages scrolled under the header (the list is not at its oldest end), and under the buttons' strip
             // (the newest has passed the writing bubble on its way down).
@@ -1243,6 +1311,23 @@ private fun ConversationScreenIn(
             // The header's line (2026-11-26, hen): at the very top of the list, only while messages are beneath it.
             Box(Modifier.align(Alignment.TopCenter)) { HeaderHairline { list.canScrollForward } }
             DayPill(list, messages, byId, Modifier.align(Alignment.TopCenter).padding(top = 6.dp))
+            newReply?.let { reply ->
+                val root = reply.replyTo?.id
+                val away by remember(root) { androidx.compose.runtime.derivedStateOf { root != null && list.layoutInfo.visibleItemsInfo.none { it.key == root } } }
+                // Seen once its message comes into view.
+                LaunchedEffect(away) { if (!away) newReply = null }
+                androidx.compose.animation.AnimatedVisibility(
+                    away, Modifier.align(Alignment.BottomCenter).padding(bottom = floatingRoom + 12.dp),
+                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
+                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)),
+                ) {
+                    NewReplyPill(reply.author ?: contact?.name ?: user) {
+                        val index = keyIndex[root]
+                        newReply = null
+                        if (index != null) scope.launch { list.animateScrollToItem(index) }
+                    }
+                }
+            }
             // Scrolled up more than a screen (2026-11-24, hen): a round ⌄ above the writing bubble, on their side (the
             // right in Hebrew), with how many came in meanwhile; a tap glides to the end.
             ScrollDownButton(list, unseen, unseenCount, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = floatingRoom + 12.dp)) {
@@ -1309,6 +1394,23 @@ private fun ConversationScreenIn(
                         )
                     }
                 }
+                // What the writing bubble answers (2026-11-28, hen): over it, ✕ to write a plain message again.
+                val replyTarget = actions.replying?.let { r -> allMessages.firstOrNull { it.id == r.id }?.let { it to r } }
+                androidx.compose.animation.AnimatedVisibility(
+                    canWrite && replyTarget != null,
+                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(180)),
+                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(150)),
+                ) {
+                    var shown by remember { mutableStateOf(replyTarget) }
+                    replyTarget?.let { shown = it }
+                    shown?.let { (target, ref) ->
+                        Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp)) {
+                            ReplyBar(target, ref, contact?.name ?: user, actions.mediaPreview) { actions.replyTo?.invoke(null, "") }
+                        }
+                    }
+                }
+                // A new reply: writing at once.
+                LaunchedEffect(actions.replying) { if (actions.replying != null && canWrite) draft.editing = true }
                 if (canWrite) {
                     // Its place comes straight from the keyboard's animated insets (the column's imePadding): no size or
                     // position animation of its own, so it rises and sinks with the keyboard, frame by frame.
@@ -1538,6 +1640,7 @@ private fun ConversationActionsWith(a: ConversationActions, mediaRemove: (String
     setPushVideo = a.setPushVideo, answering = a.answering, edit = a.edit, editLive = a.editLive, delete = a.delete, undoDelete = a.undoDelete, deleteNow = a.deleteNow,
     sendFace = a.sendFace, react = a.react, sendLiveWaiting = a.sendLiveWaiting, callInChat = a.callInChat, fullScreen = a.fullScreen, handOver = a.handOver, takeBack = a.takeBack,
     mediaPreview = a.mediaPreview, mediaClip = a.mediaClip, mediaText = a.mediaText, mediaRemove = mediaRemove, openMedia = a.openMedia, attach = a.attach, camera = a.camera, mediaDraft = a.mediaDraft, mediaCaption = a.mediaCaption, uploads = a.uploads, transfers = a.transfers, encoding = a.encoding,
+    replyTo = a.replyTo, replying = a.replying, foldReplies = a.foldReplies,
 )
 
 
@@ -1873,6 +1976,10 @@ private fun Bubble(message: TextMessage, actions: ConversationActions, playing: 
     held: Boolean = false,
     /** My picture message whose caption is being edited. */
     mediaEdit: MediaEdit? = null,
+    /** A picture message: a swipe on one of its pictures (its id) or on its top or bottom half ("") replies to it. */
+    replyItem: ((String) -> Unit)? = null,
+    /** A picture message: the sub-thread under each of its pictures (by id). */
+    itemThread: (@Composable (String) -> Unit)? = null,
 ) {
     // Shared media (2026-11-28, hen): as wide as the screen, outside a bubble.
     if (message.media != null && !message.deleted) {
@@ -1891,6 +1998,8 @@ private fun Bubble(message: TextMessage, actions: ConversationActions, playing: 
                 texting = selected && message.outgoing,
                 setText = { itemId, text -> actions.mediaText(message.id, itemId, text) },
                 removeItem = { itemId -> actions.mediaRemove(message.id, itemId) },
+                replyItem = replyItem,
+                itemThread = itemThread,
             ) }
         }
         if (message.reactions.isNotEmpty()) com.chencohen.ptt.ui.face.Reactions(message.reactions, Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
@@ -2377,7 +2486,7 @@ private fun canWriteHere(group: GroupChat?, contact: Contact?) = if (group != nu
  * Edit (one text of mine), Info (one) and Delete on the end side. Icons follow the reading direction.
  */
 @Composable
-private fun SelectionBar(count: Int, close: () -> Unit, edit: (() -> Unit)?, info: (() -> Unit)?, delete: () -> Unit, save: (() -> Unit)? = null) {
+private fun SelectionBar(count: Int, close: () -> Unit, edit: (() -> Unit)?, info: (() -> Unit)?, delete: () -> Unit, save: (() -> Unit)? = null, reply: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         val closeLabel = stringResource(R.string.chat_close_selection)
         Box(Modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = closeLabel, onClick = close), contentAlignment = Alignment.Center) {
@@ -2389,6 +2498,7 @@ private fun SelectionBar(count: Int, close: () -> Unit, edit: (() -> Unit)?, inf
             Box(Modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = label, onClick = onClick), contentAlignment = Alignment.Center) {
                 com.chencohen.ptt.ui.style.FineIcon(icon, label, tint = tint, key = key)
             }
+        androidx.compose.animation.AnimatedVisibility(reply != null) { action(LibraryIcons.Reply, stringResource(R.string.chat_reply)) { reply?.invoke() } }
         androidx.compose.animation.AnimatedVisibility(edit != null) { action(LibraryIcons.Edit, stringResource(R.string.chat_edit)) { edit?.invoke() } }
         androidx.compose.animation.AnimatedVisibility(save != null) { action(LibraryIcons.Download, stringResource(R.string.kept_save)) { save?.invoke() } }
         androidx.compose.animation.AnimatedVisibility(info != null) { action(LibraryIcons.Info, stringResource(R.string.chat_info)) { info?.invoke() } }
@@ -2915,4 +3025,25 @@ internal val LocalMemberHues = androidx.compose.runtime.compositionLocalOf<Map<S
 internal fun MemberHue(who: String?, content: @Composable () -> Unit) {
     val hue = who?.let { LocalMemberHues.current[it] }
     if (hue == null) content() else com.chencohen.ptt.ui.style.TheirHue(hue, content)
+}
+
+/** The list's builder, noting where each keyed row is ([index], cleared as the list is built again). */
+private class CountingScope(private val scope: androidx.compose.foundation.lazy.LazyListScope, private val index: HashMap<Any, Int>) : androidx.compose.foundation.lazy.LazyListScope by scope {
+    private var count = 0
+
+    init {
+        index.clear()
+    }
+
+    override fun item(key: Any?, contentType: Any?, content: @Composable androidx.compose.foundation.lazy.LazyItemScope.() -> Unit) {
+        if (key != null) index[key] = count
+        count++
+        scope.item(key, contentType, content)
+    }
+
+    override fun items(count: Int, key: ((index: Int) -> Any)?, contentType: (index: Int) -> Any?, itemContent: @Composable androidx.compose.foundation.lazy.LazyItemScope.(index: Int) -> Unit) {
+        if (key != null) for (i in 0 until count) index[key(i)] = this.count + i
+        this.count += count
+        scope.items(count, key, contentType, itemContent)
+    }
 }

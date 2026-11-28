@@ -1,0 +1,273 @@
+package com.chencohen.ptt.ui.contacts
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.chencohen.ptt.R
+import com.chencohen.ptt.messaging.MediaKind
+import com.chencohen.ptt.messaging.ReplyRef
+import com.chencohen.ptt.messaging.Replies
+import com.chencohen.ptt.messaging.TextMessage
+import com.chencohen.ptt.ui.style.LibraryColors
+import com.chencohen.ptt.ui.style.LibraryIcons
+import com.chencohen.ptt.ui.style.LibraryType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+// Replies as sub-threads (2026-11-28, hen: "reply on a message or a specific image ... see the comment as sub thread
+// below the message"; option B of mockups/replies/reply-options.png, and "collapse the replies"). The logic is
+// sharedLogic's Replies; here are the swipe, the bar over the writing bubble and the sub-thread under a message.
+
+/** How far a swipe must go before letting go replies (with a tick), and how far it can go. */
+private val SWIPE_TRIGGER = 52.dp
+private val SWIPE_MAX = 76.dp
+
+/**
+ * A message or one picture that a swipe toward the end (right; left in Hebrew) answers, as in Signal: it follows the
+ * finger, the Reply arrow fades in behind it, a tick once it would reply, and it springs back as it is let go.
+ */
+@Composable
+internal fun SwipeToReply(enabled: Boolean, onReply: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (!enabled) {
+        Box(modifier) { content() }
+        return
+    }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val scope = rememberCoroutineScope()
+    val offset = remember { Animatable(0f) }
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val trigger = with(density) { SWIPE_TRIGGER.toPx() }
+    val max = with(density) { SWIPE_MAX.toPx() }
+    var armed by remember { mutableStateOf(false) }
+    Box(
+        modifier.pointerInput(rtl) {
+            detectHorizontalDragGestures(
+                onDragEnd = {
+                    if (armed) onReply()
+                    armed = false
+                    scope.launch { offset.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 500f)) }
+                },
+                onDragCancel = {
+                    armed = false
+                    scope.launch { offset.animateTo(0f, tween(150)) }
+                },
+            ) { change, dx ->
+                val toward = if (rtl) -dx else dx
+                // Heavier the further it goes, so it never runs off.
+                val next = (offset.value + toward * (1f - offset.value / max * 0.6f)).coerceIn(0f, max)
+                if (next > 0f) change.consume()
+                scope.launch { offset.snapTo(next) }
+                val now = next >= trigger
+                if (now && !armed) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                armed = now
+            }
+        },
+    ) {
+        Box(
+            Modifier.align(Alignment.CenterStart).padding(start = 10.dp).size(30.dp)
+                .graphicsLayer {
+                    val shown = (offset.value / trigger).coerceIn(0f, 1f)
+                    alpha = shown
+                    scaleX = 0.6f + 0.4f * shown
+                    scaleY = scaleX
+                }
+                .background(LibraryColors.Raised, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { Icon(LibraryIcons.Reply, null, tint = LibraryColors.OnBackground, modifier = Modifier.size(18.dp)) }
+        Box(Modifier.graphicsLayer { translationX = if (rtl) -offset.value else offset.value }) { content() }
+    }
+}
+
+/** Who wrote [message], for "Reply to …": "your message" for mine, the author in a group, else the contact. */
+@Composable
+internal fun replyName(message: TextMessage, contactName: String): String = when {
+    message.outgoing -> stringResource(R.string.chat_reply_you)
+    else -> message.author ?: contactName
+}
+
+/** A few words of what [message] (its item [item], or the whole) says, for the reply bar. */
+@Composable
+internal fun replySnippet(message: TextMessage, item: String): String {
+    val media = message.media
+    val one = media?.items?.firstOrNull { it.id == item }
+    return when {
+        one != null -> one.text.ifBlank { null } ?: kindWord(one.kind)
+        media != null -> media.caption.ifBlank { null } ?: kindWord(media.items.firstOrNull()?.kind ?: MediaKind.IMAGE)
+        message.clip != null -> stringResource(R.string.chat_reply_video).takeIf { message.clip!!.video } ?: "🎙"
+        else -> message.body
+    }
+}
+
+@Composable
+private fun kindWord(kind: Int): String = stringResource(
+    when (kind) {
+        MediaKind.VIDEO -> R.string.chat_reply_video
+        MediaKind.FILE -> R.string.chat_reply_file
+        else -> R.string.chat_reply_picture
+    },
+)
+
+/** A small preview of one picture or video of a message (the first one, for the whole), or null while it can't be had. */
+@Composable
+private fun replyThumb(message: TextMessage, item: String, preview: suspend (String, String) -> ByteArray?): ImageBitmap? {
+    val media = message.media ?: return null
+    val one = media.items.firstOrNull { it.id == item } ?: media.items.firstOrNull { it.kind != MediaKind.FILE } ?: return null
+    if (one.kind == MediaKind.FILE) return null
+    var bitmap by remember(message.id, one.id) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(message.id, one.id) {
+        bitmap = withContext(Dispatchers.IO) {
+            runCatching {
+                val bytes = preview(message.id, one.id) ?: return@runCatching null
+                val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    return bitmap
+}
+
+/**
+ * Over the writing bubble while a reply is being written: the picture (when one) and who and what it answers, ✕ to
+ * write a plain message again. A coral line on its start edge, as the writing bubble's outline.
+ */
+@Composable
+internal fun ReplyBar(target: TextMessage, ref: ReplyRef, contactName: String, preview: suspend (String, String) -> ByteArray?, close: () -> Unit) {
+    val items = target.media?.items.orEmpty()
+    val index = items.indexOfFirst { it.id == ref.item }
+    val who = replyName(target, contactName)
+    val title = if (index >= 0 && items.size > 1) stringResource(R.string.chat_reply_to_picture, who, index + 1, items.size) else stringResource(R.string.chat_reply_to, who)
+    val coral = LibraryColors.Writing
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(LibraryColors.Raised)
+            .drawBehind { drawRect(coral, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)) }
+            .padding(start = 11.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val thumb = replyThumb(target, ref.item, preview)
+        if (thumb != null) {
+            Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.padding(end = 9.dp).size(36.dp).clip(RoundedCornerShape(6.dp)))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, color = coral, style = LibraryType.Tiny, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(replySnippet(target, ref.item), color = LibraryColors.OnBackground, style = LibraryType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        val label = stringResource(R.string.chat_reply_cancel)
+        Box(Modifier.size(40.dp).clickable(role = Role.Button, onClickLabel = label, onClick = close), contentAlignment = Alignment.Center) {
+            Icon(LibraryIcons.Close, label, tint = LibraryColors.Muted, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+/**
+ * The sub-thread under a message, or under one picture of it: a thin line on the start side, the replies drawn by
+ * [reply] (the chat's own bubbles), the last [Replies.SHOWN] of them with "N earlier replies" over them, then Reply and
+ * Hide replies. Folded ([folded], kept on this phone), it is one line, "3 replies", that opens it again.
+ */
+@Composable
+internal fun SubThread(
+    replies: List<TextMessage>,
+    folded: Boolean,
+    fold: (Boolean) -> Unit,
+    replyHere: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    reply: @Composable (TextMessage) -> Unit,
+) {
+    if (replies.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    val line = LibraryColors.Muted.copy(alpha = 0.35f)
+    val accent = LibraryColors.Accent
+    Column(
+        modifier.fillMaxWidth().padding(start = 14.dp, top = 2.dp, bottom = 2.dp)
+            .drawBehind {
+                val x = 1.dp.toPx()
+                drawLine(line, Offset(x, 4.dp.toPx()), Offset(x, size.height - 4.dp.toPx()), 2.dp.toPx())
+            }
+            .padding(start = 10.dp)
+            .animateContentSize(tween(200)),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        @Composable
+        fun action(text: String, onClick: () -> Unit, icon: Boolean = false) = Row(
+            Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon) Icon(LibraryIcons.Reply, null, tint = accent, modifier = Modifier.padding(end = 4.dp).size(14.dp))
+            Text(text, color = accent, style = LibraryType.Tiny)
+        }
+        if (folded) {
+            action(pluralStringResource(R.plurals.chat_replies, replies.size, replies.size), { fold(false) }, icon = true)
+            return@Column
+        }
+        val shown = Replies.shown(replies, open)
+        if (shown.size < replies.size) {
+            val earlier = replies.size - shown.size
+            action(pluralStringResource(R.plurals.chat_replies_earlier, earlier, earlier), { open = true })
+        }
+        shown.forEach { m -> androidx.compose.runtime.key(m.id) { reply(m) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (replyHere != null) action(stringResource(R.string.chat_reply), replyHere, icon = true)
+            action(stringResource(R.string.chat_replies_hide), { open = false; fold(true) })
+        }
+    }
+}
+
+/**
+ * Over the chat's bottom, while a reply that came since the chat opened sits up in the chat out of view: "Dana replied
+ * up in the chat", a tap glides there (2026-11-28, mock: a calm pill, no count).
+ */
+@Composable
+internal fun NewReplyPill(who: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.clip(CircleShape).background(LibraryColors.Raised).clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(LibraryIcons.ArrowUp, null, tint = LibraryColors.Accent, modifier = Modifier.padding(end = 6.dp).size(14.dp))
+        Text(stringResource(R.string.chat_replies_new, who), color = LibraryColors.Accent, style = LibraryType.Small)
+    }
+}

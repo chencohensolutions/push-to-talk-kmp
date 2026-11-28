@@ -108,7 +108,19 @@ internal data class Content(
      * "delete them from other peer instantly", with the Undo putting it back). Older apps skip it.
      */
     @ProtoNumber(35) val restore: RestoreContent? = null,
+    /**
+     * The message (or the one picture of it) this [text] answers (2026-11-28, hen: "reply on a message or a specific
+     * image", shown as a sub-thread under it). Older apps skip it and show the reply as a plain message.
+     */
+    @ProtoNumber(36) val replyTo: ReplyToContent? = null,
 )
+
+/** What a reply answers: a message's [id], and one item of it ([item], an attachment's id) or the whole ("" ). */
+@Serializable
+internal data class ReplyToContent(@ProtoNumber(1) val id: String = "", @ProtoNumber(2) val item: String = "")
+
+internal fun ReplyRef.toContent() = ReplyToContent(id, item)
+internal fun ReplyToContent.toRef(): ReplyRef? = id.takeIf { it.isNotEmpty() }?.let { ReplyRef(it, item) }
 
 /** One message of shared items: its [id] (the message's), when it was sent, a caption, and up to 30 items. */
 @Serializable
@@ -688,6 +700,7 @@ internal data class GroupStateContent(
     @ProtoNumber(7) val invited: List<GroupMemberContent> = emptyList(),
     /** The owner deleted the group. */
     @ProtoNumber(8) val deleted: Boolean = false,
+    @ProtoNumber(9) val replyTo: ReplyToContent? = null,
 ) {
     override fun equals(other: Any?): Boolean = other is GroupStateContent && id == other.id && owner == other.owner &&
         version == other.version && name == other.name && picture.contentEquals(other.picture) &&
@@ -847,6 +860,7 @@ internal fun historyParts(messages: List<TextMessage>): List<List<HistoryItem>> 
         val item = HistoryItem(
             id = m.id, fromSender = m.outgoing, body = if (m.deleted) "" else m.body, at = m.at, face = m.face,
             media = if (m.deleted) null else m.media, editedAt = m.editedAt ?: 0, deleted = m.deleted,
+            replyTo = m.replyTo?.toContent(),
         )
         val size = kotlinx.serialization.protobuf.ProtoBuf.encodeToByteArray(HistoryItem.serializer(), item).size + 8
         if (size > HISTORY_PART_BYTES) continue

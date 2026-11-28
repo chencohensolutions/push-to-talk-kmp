@@ -1063,4 +1063,46 @@ class ContentTest {
         val scannable = byteArrayOf(1, 2, 3)
         assertTrue(SafetyCode.parse(SafetyCode.format(scannable))!!.contentEquals(scannable))
     }
+    @Test
+    fun aReplyReachesThePeerUnderTheMessageItAnswers() = runTest {
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        dana.messaging.sendText("hen", "sunset at the beach")
+        advanceUntilIdle()
+        val root = assertNotNull(hen.state.lastMessages["dana"])
+
+        // Hen swipes Dana's message: the composer answers it, and the next text is that reply (once).
+        hen.messaging.replyTo("dana", root.id, "")
+        assertEquals(ReplyRef(root.id), hen.state.replying["dana"])
+        hen.messaging.sendText("dana", "lovely")
+        advanceUntilIdle()
+        assertNull(hen.state.replying["dana"], "used up by the reply")
+        val reply = assertNotNull(dana.state.lastMessages["hen"])
+        assertEquals("lovely", reply.body)
+        assertEquals(ReplyRef(root.id), reply.replyTo)
+
+        // A reply to that reply answers the same message: the sub-thread stays one level deep.
+        dana.messaging.replyTo("hen", reply.id, "")
+        dana.messaging.sendText("hen", "thanks")
+        advanceUntilIdle()
+        assertEquals(ReplyRef(root.id), hen.state.lastMessages["dana"]?.replyTo)
+        val replies = Replies(dana.state.conversations["hen"].orEmpty())
+        assertEquals(listOf("lovely", "thanks"), replies.of(root.id).map { it.body })
+        assertEquals(2, replies.count(root.id))
+
+        // Cancelled: nothing answered; folded on this phone only.
+        hen.messaging.replyTo("dana", root.id, "")
+        hen.messaging.replyTo("dana", null, "")
+        hen.messaging.sendText("dana", "plain")
+        advanceUntilIdle()
+        assertNull(dana.state.lastMessages["hen"]?.replyTo)
+        dana.messaging.foldReplies(root.id, "", folded = true)
+        assertEquals(setOf(""), dana.state.conversations["hen"]!!.first { it.id == root.id }.repliesFolded)
+        assertTrue(hen.state.conversations["dana"]!!.first { it.id == root.id }.repliesFolded.isEmpty())
+
+        hen.stop()
+        dana.stop()
+    }
 }

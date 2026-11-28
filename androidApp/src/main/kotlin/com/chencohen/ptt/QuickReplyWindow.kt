@@ -856,6 +856,9 @@ object QuickReplyWindow {
                     openContact = { openChat(context, current) },
                     sendFace = { code, fallback -> readNow(context, current); com.chencohen.ptt.sendFace(context, current, code, fallback) },
                     react = { id, code -> com.chencohen.ptt.react(context, id, code) },
+                replyTo = { id, item -> com.chencohen.ptt.replyTo(context, current, id, item) },
+                replying = state.replying[current],
+                foldReplies = { id, item, folded -> com.chencohen.ptt.foldReplies(context, id, item, folded) },
                     send = { body ->
                         typed.value = ""
                         answered = true

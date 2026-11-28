@@ -473,6 +473,9 @@ fun HomeApp(
                 openSafetyNumber = { push("safety/$user") },
                 sendFace = { code, fallback -> com.chencohen.ptt.sendFace(context, user, code, fallback) },
                 react = { id, code -> com.chencohen.ptt.react(context, id, code) },
+                replyTo = { id, item -> com.chencohen.ptt.replyTo(context, user, id, item) },
+                replying = messagingState.replying[user],
+                foldReplies = { id, item, folded -> com.chencohen.ptt.foldReplies(context, id, item, folded) },
                 send = { body ->
                     messaging.sendText(user, body) { result ->
                         if (result is ContactResult.Failed) messages.post(resources.getString(R.string.contact_failed, result.message))

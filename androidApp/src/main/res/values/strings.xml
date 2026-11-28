@@ -787,6 +787,24 @@
     <string name="chat_yesterday">Yesterday</string>
     <string name="chat_selected">%1$d selected</string>
     <string name="chat_edit">Edit</string>
+    <string name="chat_reply">Reply</string>
+    <string name="chat_reply_to">Reply to %1$s</string>
+    <string name="chat_reply_to_picture">Reply to %1$s · picture %2$d of %3$d</string>
+    <string name="chat_reply_you">your message</string>
+    <string name="chat_reply_cancel">Don’t reply</string>
+    <string name="chat_reply_picture">Picture</string>
+    <string name="chat_reply_video">Video</string>
+    <string name="chat_reply_file">File</string>
+    <string name="chat_replies_hide">Hide replies</string>
+    <string name="chat_replies_new">%1$s replied up in the chat</string>
+    <plurals name="chat_replies">
+        <item quantity="one">1 reply</item>
+        <item quantity="other">%d replies</item>
+    </plurals>
+    <plurals name="chat_replies_earlier">
+        <item quantity="one">1 earlier reply</item>
+        <item quantity="other">%d earlier replies</item>
+    </plurals>
     <string name="chat_info">Info</string>
     <string name="chat_info_sent">Sent</string>
     <string name="chat_info_received">Received</string>

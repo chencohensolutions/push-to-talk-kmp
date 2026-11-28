@@ -218,6 +218,10 @@ internal fun MediaMessage(
     setText: (itemId: String, text: String) -> Unit = { _, _ -> },
     /** Mine, selected: takes one picture, video or file out of the message for everyone. */
     removeItem: (itemId: String) -> Unit = {},
+    /** A swipe on one picture (its id) or on the top or bottom half ("", the whole message) replies to it. */
+    replyItem: ((itemId: String) -> Unit)? = null,
+    /** The sub-thread of replies under each picture (by id), if any. */
+    itemThread: (@Composable (itemId: String) -> Unit)? = null,
 ) {
     val media = message.media ?: return
     // The item whose words above it are being written now (after Aa), and what is written so far.
@@ -252,9 +256,11 @@ internal fun MediaMessage(
     Column(modifier.fillMaxWidth(), horizontalAlignment = side) {
         // The top half bubble: who, in a group; else when they were taken.
         val taken = takenAndWhere(media.items)
+        com.chencohen.ptt.ui.contacts.SwipeToReply(replyItem != null && !selecting, { replyItem?.invoke("") }, Modifier.align(side)) {
         Column(Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).half(top = true).padding(horizontal = 14.dp, vertical = if (author != null || taken != null) 6.dp else 5.dp)) {
             if (author != null) Text(author, color = if (com.chencohen.ptt.ui.contacts.LocalMemberHues.current.isEmpty()) LibraryColors.Accent else LibraryColors.OnTheirs, style = LibraryType.Small)
             if (taken != null) Text(taken, color = muted, style = LibraryType.Tiny, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
         }
         media.items.forEachIndexed { index, item ->
             // Said once on top for them all; above a picture only where its place or time changed from the one before,
@@ -281,6 +287,7 @@ internal fun MediaMessage(
             if (change != null) Box(Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle()) {
                 PictureNote(change, color = muted, top = if (item.text.isNotBlank() && writing != item.id) 0.dp else 6.dp)
             } else if (index > 0 && writing != item.id && item.text.isBlank()) Spacer(Modifier.height(2.dp))
+            com.chencohen.ptt.ui.contacts.SwipeToReply(replyItem != null && !selecting, { replyItem?.invoke(item.id) }) {
             when (item.kind) {
                 MediaKind.IMAGE, MediaKind.VIDEO -> Picture(
                     message, item, preview, select = select,
@@ -296,6 +303,9 @@ internal fun MediaMessage(
                 }
                 else -> FileRow(item) { if (!selecting) open(message.id, item.id) }
             }
+            }
+            // Replies to this one picture, under it (2026-11-28, hen: "reply on ... a specific image").
+            itemThread?.let { thread -> Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { thread(item.id) } }
         }
         // Mine sent before the caption: the caption box under the chat is its bottom half while I write it.
         if (mine && media.quiet) return@Column
@@ -306,6 +316,7 @@ internal fun MediaMessage(
         // The bottom half bubble: the caption and the time.
         var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
         val captionPlace = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }
+        com.chencohen.ptt.ui.contacts.SwipeToReply(replyItem != null && !selecting, { replyItem?.invoke("") }, Modifier.align(side)) {
         Column(
             Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).half(top = false)
                 .then(if (failed) Modifier.clickable { retry(message.id) } else Modifier)
@@ -342,6 +353,7 @@ internal fun MediaMessage(
                 if (failed) stringResource(R.string.chat_status_failed) + " · " + time else time,
                 color = if (failed) LibraryColors.Warning else muted, style = LibraryType.Tiny, modifier = Modifier.align(Alignment.End),
             )
+        }
         }
     }
 }

@@ -669,3 +669,32 @@ in Talk everything the camera saved in DCIM/Camera since then (pictures and vide
 asked for one shot at a time into a gallery entry Talk makes in DCIM/Camera and opens again after each shot; Back ends
 the round and its shots join the draft. Either way every shot is an ordinary photo in the gallery, kept after it is sent
 (`rememberCamera` in ui/media/MediaPickers.kt).
+
+## Replies, as sub-threads under what they answer (2026-11-28, hen: option B)
+
+hen: "i want to add a way to reply on a message or a specific image. i want to be able to see the comment as sub thread
+somehow below the message", then "i want to be able to collapse the replies". Mock: project files
+`mockups/replies/reply-options.png` (B).
+
+- **Starting one.** Swipe a message toward the end of the line (right; left in Hebrew), as in Signal: it follows the
+  finger, the Reply arrow fades in behind it, a tick once it would reply, and it springs back as it is let go
+  (`SwipeToReply`). On a picture message, a swipe on one picture answers that picture, a swipe on its top or bottom half
+  answers the whole message. Long press › Reply (in the selection bar) answers the whole message too.
+- **Writing it.** A bar over the writing bubble (`ReplyBar`): a coral line on its start edge, the picture's small
+  preview when it answers one, "Reply to Dana" (or "Reply to Dana · picture 2 of 3", or "Reply to your message") and a
+  few words of what it answers; ✕ ("Don’t reply") writes a plain message again. The writing bubble opens at once. The
+  next text or face sent is the reply (`MessagingState.replying`, `Messaging.replyTo`), then the bar goes.
+- **Where it shows.** Under the message it answers, or under the one picture of it (between it and the next picture),
+  never in the chat's own flow (`Replies`): a thin line on the start side, the replies as the chat's own bubbles (mine
+  move as mine do, their faces in the gaps; a group's names in them). The last two show; older ones fold into "3
+  earlier replies", a tap shows them all. Under them, Reply (answers the same message or picture) and Hide replies.
+- **Folded.** Hide replies folds a sub-thread to one line, "3 replies", that opens it again; kept on this phone only
+  (`TextMessage.repliesFolded`, by item).
+- **One level.** A reply to a reply answers that reply's message (and picture), so a sub-thread never nests.
+- **New replies up in the chat.** One that comes while the chat is open, to a message out of view, shows a calm pill over
+  the bottom, "↑ Dana replied up in the chat"; a tap glides there, and it goes once that message is in view.
+- **Elsewhere.** A reply whose message isn't in the chat (not loaded yet, or from before an install) shows in the flow as
+  a plain message. On the wire it is a text with `reply_to` (Content 36: the message's id and the picture's); older apps
+  show it as a plain message. Notifications and the chat list show it as any text.
+- Not yet: pictures sent as a reply, and a push or a voice message as a reply.
+
