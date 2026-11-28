@@ -1160,7 +1160,9 @@ private fun ConversationScreenIn(
                 }
                 // Replies sit in a sub-thread under what they answer (2026-11-28, hen; option B), not in the flow.
                 val canReply = { m: TextMessage -> canWrite && actions.replyTo != null && selected.isEmpty() && !m.deleted && m.call == null && m.media?.quiet != true }
-                val replyRow: @Composable (TextMessage) -> Unit = { m ->
+                // In a thread every reply sits along its line, on the side of the message it answers (2026-11-29, hen's
+                // S25: a reply on the other side read as a message of the chat's own flow).
+                val replyRow: @Composable (TextMessage, Boolean) -> Unit = { m, rootMine ->
                     val faces = if (m.outgoing) marks[m.id].orEmpty() else emptyList()
                     Column(Modifier.zIndex(if (faces.isEmpty()) 0f else 1f)) {
                         SwipeToReply(canReply(m), { actions.replyTo?.invoke(m.id, "") }) {
@@ -1179,6 +1181,7 @@ private fun ConversationScreenIn(
                             } else MemberHue(if (m.outgoing) null else m.author) {
                                 Bubble(
                                     m, actions, talk.playing, showAuthor = group != null && !m.outgoing, group = group != null, reach = reaches[m.id],
+                                    side = if (rootMine) Alignment.CenterEnd else Alignment.CenterStart,
                                     bubbleModifier = Modifier.graphicsLayer { alpha = seeThrough },
                                     liveEdit = liveEdits[m.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
                                     startEdit = if (m.outgoing && m.media == null && m.clip == null && m.face == 0 && !m.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(m.id, m.body, offset, width)) } else null,
@@ -1203,7 +1206,7 @@ private fun ConversationScreenIn(
                         replies.of(root.id, item), folded = item in root.repliesFolded,
                         rootMine = root.outgoing, line = line,
                         open = key in openThreads, setOpen = { o -> threadMoved(); if (o) openThreads += key else openThreads -= key },
-                        reply = replyRow,
+                        reply = { m -> replyRow(m, root.outgoing) },
                     )
                 }
                 messages.asReversed().forEach { message ->
@@ -2011,6 +2014,8 @@ private fun Bubble(message: TextMessage, actions: ConversationActions, playing: 
     held: Boolean = false,
     /** My picture message whose caption is being edited. */
     mediaEdit: MediaEdit? = null,
+    /** Where the bubble sits in its row; null: by who wrote it (mine at the end). */
+    side: Alignment? = null,
     /** A picture message: a swipe on one of its pictures (its id) or on its top or bottom half ("") replies to it. */
     replyItem: ((String) -> Unit)? = null,
     /** A picture message: the sub-thread under each of its pictures (by id). */
@@ -2065,7 +2070,7 @@ private fun Bubble(message: TextMessage, actions: ConversationActions, playing: 
     Box(
         Modifier.fillMaxWidth().background(highlight, RoundedCornerShape(10.dp))
             .then(if (selecting && select != null) Modifier.clickable(role = Role.Checkbox, onClick = select) else Modifier),
-        contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart,
+        contentAlignment = side ?: if (mine) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
         Column(
             bubbleModifier
