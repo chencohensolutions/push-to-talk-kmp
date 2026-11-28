@@ -1035,11 +1035,13 @@ private fun ConversationScreenIn(
         val keyIndex = remember(user) { HashMap<Any, Int>() }
         // A reply that came since the chat opened, to a message up in the chat: the pill over the bottom says so.
         val seenReplies = remember(user) { HashSet<String>(replies.inThread) }
-        var newReply by remember(user) { mutableStateOf<TextMessage?>(null) }
+        val newReplies = remember(user) { androidx.compose.runtime.mutableStateListOf<TextMessage>() }
+        // "3 earlier replies" opened, by "message/item", while the chat is open.
+        val openThreads = remember(user) { androidx.compose.runtime.mutableStateListOf<String>() }
         LaunchedEffect(replies) {
             val fresh = messages.filter { it.id in replies.inThread && it.id !in seenReplies }
             seenReplies += fresh.map { it.id }
-            fresh.lastOrNull { !it.outgoing }?.let { newReply = it }
+            newReplies += fresh.filter { !it.outgoing }
         }
         // Push-to-talk from both sides with nothing else between, ten minutes apart at most, is one session: one quiet
         // line (2026-11-24, hen: "Push-to-talk · testbot ×5, you ×4 · 21:40–21:45"), a tap lists them.
@@ -1179,10 +1181,15 @@ private fun ConversationScreenIn(
                     }
                 }
                 val subThread: @Composable (TextMessage, String) -> Unit = { root, item ->
+                    // The line takes the colour of the bubble it hangs from (theirs: the member's in a group).
+                    var line = LibraryColors.Mine
+                    if (!root.outgoing) MemberHue(root.author) { line = LibraryColors.Theirs }
+                    val key = root.id + "/" + item
                     SubThread(
                         replies.of(root.id, item), folded = item in root.repliesFolded, fold = { f -> actions.foldReplies(root.id, item, f) },
                         replyHere = if (canReply(root)) ({ actions.replyTo?.invoke(root.id, item) }) else null,
-                        modifier = Modifier.padding(top = 2.dp),
+                        rootMine = root.outgoing, line = line,
+                        open = key in openThreads, setOpen = { o -> if (o) openThreads += key else openThreads -= key },
                         reply = replyRow,
                     )
                 }
@@ -1311,19 +1318,24 @@ private fun ConversationScreenIn(
             // The header's line (2026-11-26, hen): at the very top of the list, only while messages are beneath it.
             Box(Modifier.align(Alignment.TopCenter)) { HeaderHairline { list.canScrollForward } }
             DayPill(list, messages, byId, Modifier.align(Alignment.TopCenter).padding(top = 6.dp))
-            newReply?.let { reply ->
-                val root = reply.replyTo?.id
-                val away by remember(root) { androidx.compose.runtime.derivedStateOf { root != null && list.layoutInfo.visibleItemsInfo.none { it.key == root } } }
-                // Seen once its message comes into view.
-                LaunchedEffect(away) { if (!away) newReply = null }
-                androidx.compose.animation.AnimatedVisibility(
-                    away, Modifier.align(Alignment.BottomCenter).padding(bottom = floatingRoom + 12.dp),
-                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
-                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)),
-                ) {
-                    NewReplyPill(reply.author ?: contact?.name ?: user) {
-                        val index = root?.let { keyIndex[it] }
-                        newReply = null
+            // New replies to messages out of view (Fable's spec): seen once their message is in view; the oldest first.
+            val visibleKeys by remember { androidx.compose.runtime.derivedStateOf { list.layoutInfo.visibleItemsInfo.map { it.key }.toSet() } }
+            LaunchedEffect(visibleKeys, newReplies.size) { newReplies.removeAll { it.replyTo?.id in visibleKeys } }
+            val oldest = newReplies.firstOrNull()
+            androidx.compose.animation.AnimatedVisibility(
+                oldest != null, Modifier.align(Alignment.BottomCenter).padding(bottom = floatingRoom + 8.dp),
+                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
+                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)),
+            ) {
+                var shown by remember { mutableStateOf(oldest) }
+                oldest?.let { shown = it }
+                shown?.let { reply ->
+                    NewReplyPill(reply.author ?: contact?.name ?: user, newReplies.size.coerceAtLeast(1)) {
+                        val ref = reply.replyTo ?: return@NewReplyPill
+                        newReplies.removeAll { it.replyTo?.id == ref.id }
+                        // Its thread opens, as it glides there.
+                        actions.foldReplies(ref.id, ref.item, false)
+                        val index = keyIndex[ref.id]
                         if (index != null) scope.launch { list.animateScrollToItem(index) }
                     }
                 }

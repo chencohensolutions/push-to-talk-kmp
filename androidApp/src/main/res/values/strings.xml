@@ -795,8 +795,12 @@
     <string name="chat_reply_picture">Picture</string>
     <string name="chat_reply_video">Video</string>
     <string name="chat_reply_file">File</string>
-    <string name="chat_replies_hide">Hide replies</string>
-    <string name="chat_replies_new">%1$s replied up in the chat</string>
+    <string name="chat_replies_hide">Hide</string>
+    <string name="chat_replies_new">%1$s replied</string>
+    <plurals name="chat_replies_new_count">
+        <item quantity="one">1 new reply</item>
+        <item quantity="other">%d new replies</item>
+    </plurals>
     <plurals name="chat_replies">
         <item quantity="one">1 reply</item>
         <item quantity="other">%d replies</item>

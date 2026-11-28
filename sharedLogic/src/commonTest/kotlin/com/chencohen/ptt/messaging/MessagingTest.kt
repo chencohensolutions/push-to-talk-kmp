@@ -1079,6 +1079,11 @@ class MessagingTest {
         dana.messaging.foldReplies(root.id, "", folded = true)
         assertEquals(setOf(""), dana.state.conversations["hen"]!!.first { it.id == root.id }.repliesFolded)
         assertTrue(hen.state.conversations["dana"]!!.first { it.id == root.id }.repliesFolded.isEmpty())
+        // My own reply opens it again.
+        dana.messaging.replyTo("hen", root.id, "")
+        dana.messaging.sendText("hen", "one more")
+        advanceUntilIdle()
+        assertTrue(dana.state.conversations["hen"]!!.first { it.id == root.id }.repliesFolded.isEmpty())
 
         hen.stop()
         dana.stop()

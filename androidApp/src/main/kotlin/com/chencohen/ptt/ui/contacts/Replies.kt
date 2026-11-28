@@ -1,6 +1,5 @@
 package com.chencohen.ptt.ui.contacts
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -118,7 +118,7 @@ internal fun SwipeToReply(enabled: Boolean, onReply: () -> Unit, modifier: Modif
                 }
                 .background(LibraryColors.Raised, CircleShape),
             contentAlignment = Alignment.Center,
-        ) { Icon(LibraryIcons.Reply, null, tint = LibraryColors.OnBackground, modifier = Modifier.size(18.dp)) }
+        ) { Icon(LibraryIcons.Reply, null, tint = if (armed) LibraryColors.Accent else LibraryColors.OnBackground, modifier = Modifier.size(18.dp)) }
         Box(Modifier.graphicsLayer { translationX = if (rtl) -offset.value else offset.value }) { content() }
     }
 }
@@ -203,10 +203,16 @@ internal fun ReplyBar(target: TextMessage, ref: ReplyRef, contactName: String, p
     }
 }
 
+/** One clock for a sub-thread's folding and opening: height, fades and faces together (2026-11-25 rule: one move). */
+private const val FOLD_MS = 300
+
 /**
- * The sub-thread under a message, or under one picture of it: a thin line on the start side, the replies drawn by
- * [reply] (the chat's own bubbles), the last [Replies.SHOWN] of them with "N earlier replies" over them, then Reply and
- * Hide replies. Folded ([folded], kept on this phone), it is one line, "3 replies", that opens it again.
+ * The sub-thread under a message, or under one picture of it (Fable's spec, 2026-11-28): a 2-dp line on the side of the
+ * message it hangs from ([rootMine]: the end, else the start), in that bubble's colour ([line]), flush under it; the
+ * replies as the chat's own bubbles, each on its own side; the last [Replies.SHOWN] with "3 earlier replies" over them;
+ * then Reply at the start and Hide at the far end. Folded ([folded], kept on this phone) it is one line: the repliers'
+ * circles, "3 replies", the last one's time and a chevron, with a dot while some are unread. Folding and opening are one
+ * 300 ms move; nothing slides sideways, so nothing flips in Hebrew.
  */
 @Composable
 internal fun SubThread(
@@ -214,60 +220,123 @@ internal fun SubThread(
     folded: Boolean,
     fold: (Boolean) -> Unit,
     replyHere: (() -> Unit)?,
+    rootMine: Boolean,
+    line: androidx.compose.ui.graphics.Color,
+    /** "3 earlier replies" opened, kept while the chat is open. */
+    open: Boolean,
+    setOpen: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     reply: @Composable (TextMessage) -> Unit,
 ) {
     if (replies.isEmpty()) return
-    var open by remember { mutableStateOf(false) }
-    val line = LibraryColors.Muted.copy(alpha = 0.35f)
     val accent = LibraryColors.Accent
+    val lineColor = line.copy(alpha = 0.6f)
+    val unread = replies.any { !it.outgoing && !it.read }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // The line's side: where the message it hangs from is (the end for mine), in this chat's direction.
+    val lineAtEnd = rootMine
     Column(
-        modifier.fillMaxWidth().padding(start = 14.dp, top = 2.dp, bottom = 2.dp)
+        modifier.fillMaxWidth()
+            .padding(top = 0.dp, bottom = 2.dp)
             .drawBehind {
-                val x = 1.dp.toPx()
-                drawLine(line, Offset(x, 4.dp.toPx()), Offset(x, size.height - 4.dp.toPx()), 2.dp.toPx())
+                val w = 2.dp.toPx()
+                val inset = 14.dp.toPx() - w / 2
+                val left = (lineAtEnd && !rtl) || (!lineAtEnd && rtl)
+                val x = if (left) size.width - inset else inset
+                drawLine(lineColor, Offset(x, 0f), Offset(x, size.height - 10.dp.toPx()), w, androidx.compose.ui.graphics.StrokeCap.Round)
             }
-            .padding(start = 10.dp)
-            .animateContentSize(tween(200)),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .then(if (lineAtEnd) Modifier.padding(end = 24.dp) else Modifier.padding(start = 24.dp)),
     ) {
         @Composable
-        fun action(text: String, onClick: () -> Unit, icon: Boolean = false) = Row(
-            Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp, vertical = 5.dp),
+        fun action(text: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit, icon: Boolean = false, modifier: Modifier = Modifier) = Row(
+            modifier.height(40.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (icon) Icon(LibraryIcons.Reply, null, tint = accent, modifier = Modifier.padding(end = 4.dp).size(14.dp))
-            Text(text, color = accent, style = LibraryType.Tiny)
+            if (icon) Icon(LibraryIcons.Reply, null, tint = color, modifier = Modifier.padding(end = 4.dp).size(14.dp))
+            Text(text, color = color, style = LibraryType.Tiny)
         }
-        if (folded) {
-            action(pluralStringResource(R.plurals.chat_replies, replies.size, replies.size), { fold(false) }, icon = true)
-            return@Column
+        val spec = tween<androidx.compose.ui.unit.IntSize>(FOLD_MS)
+        val fade = tween<Float>(FOLD_MS)
+        // Folded: one line.
+        androidx.compose.animation.AnimatedVisibility(
+            folded,
+            enter = androidx.compose.animation.expandVertically(spec, expandFrom = Alignment.Top) + androidx.compose.animation.fadeIn(fade),
+            exit = androidx.compose.animation.shrinkVertically(spec, shrinkTowards = Alignment.Top) + androidx.compose.animation.fadeOut(fade),
+            modifier = Modifier.align(if (lineAtEnd) Alignment.End else Alignment.Start),
+        ) {
+            val who = replies.map { if (it.outgoing) "" else it.author ?: it.user }.distinct().takeLast(3)
+            val time = remember(replies.last().at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(replies.last().at)) }
+            Row(
+                Modifier.height(36.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { fold(false) }.padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (unread) Box(Modifier.padding(end = 6.dp).size(6.dp).background(accent, CircleShape))
+                Box(Modifier.padding(end = 8.dp)) {
+                    who.forEachIndexed { i, user ->
+                        Box(Modifier.padding(start = (i * 12).dp)) { Avatar(user, size = 20.dp, name = user.ifEmpty { "•" }) }
+                    }
+                }
+                Text(pluralStringResource(R.plurals.chat_replies, replies.size, replies.size), color = accent, style = LibraryType.Small)
+                Text(" · $time", color = LibraryColors.Muted, style = LibraryType.Tiny)
+                Icon(LibraryIcons.ChevronDown, null, tint = LibraryColors.Muted, modifier = Modifier.padding(start = 4.dp).size(14.dp))
+            }
         }
-        val shown = Replies.shown(replies, open)
-        if (shown.size < replies.size) {
-            val earlier = replies.size - shown.size
-            action(pluralStringResource(R.plurals.chat_replies_earlier, earlier, earlier), { open = true })
-        }
-        shown.forEach { m -> androidx.compose.runtime.key(m.id) { reply(m) } }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (replyHere != null) action(stringResource(R.string.chat_reply), replyHere, icon = true)
-            action(stringResource(R.string.chat_replies_hide), { open = false; fold(true) })
+        // Open: the replies, their earlier ones folded under "3 earlier replies", then Reply and Hide.
+        androidx.compose.animation.AnimatedVisibility(
+            !folded,
+            enter = androidx.compose.animation.expandVertically(spec, expandFrom = Alignment.Top) + androidx.compose.animation.fadeIn(fade),
+            exit = androidx.compose.animation.shrinkVertically(spec, shrinkTowards = Alignment.Top) + androidx.compose.animation.fadeOut(fade),
+        ) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val hidden = replies.size - Replies.SHOWN
+                if (hidden > 0) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        !open,
+                        enter = androidx.compose.animation.expandVertically(spec) + androidx.compose.animation.fadeIn(fade),
+                        exit = androidx.compose.animation.shrinkVertically(spec) + androidx.compose.animation.fadeOut(fade),
+                        modifier = Modifier.align(if (lineAtEnd) Alignment.End else Alignment.Start),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (replies.dropLast(Replies.SHOWN).any { !it.outgoing && !it.read }) Box(Modifier.padding(start = 6.dp).size(6.dp).background(accent, CircleShape))
+                            action(pluralStringResource(R.plurals.chat_replies_earlier, hidden, hidden), accent, { setOpen(true) })
+                        }
+                    }
+                    androidx.compose.animation.AnimatedVisibility(
+                        open,
+                        enter = androidx.compose.animation.expandVertically(spec, expandFrom = Alignment.Bottom) + androidx.compose.animation.fadeIn(fade),
+                        exit = androidx.compose.animation.shrinkVertically(spec, shrinkTowards = Alignment.Bottom) + androidx.compose.animation.fadeOut(fade),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            replies.dropLast(Replies.SHOWN).forEach { m -> androidx.compose.runtime.key(m.id) { reply(m) } }
+                        }
+                    }
+                }
+                replies.takeLast(Replies.SHOWN).forEach { m -> androidx.compose.runtime.key(m.id) { reply(m) } }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (replyHere != null) action(stringResource(R.string.chat_reply), accent, replyHere, icon = true)
+                    Box(Modifier.weight(1f))
+                    action(stringResource(R.string.chat_replies_hide), LibraryColors.Muted, { fold(true) })
+                }
+            }
         }
     }
 }
 
 /**
- * Over the chat's bottom, while a reply that came since the chat opened sits up in the chat out of view: "Dana replied
- * up in the chat", a tap glides there (2026-11-28, mock: a calm pill, no count).
+ * Over the chat's bottom while replies came since the chat opened to messages out of view (Fable's spec): "↑ Dana
+ * replied", or "↑ 3 new replies"; a tap glides to the oldest and opens its thread.
  */
 @Composable
-internal fun NewReplyPill(who: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun NewReplyPill(who: String, count: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
         modifier.clip(CircleShape).background(LibraryColors.Raised).clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(LibraryIcons.ArrowUp, null, tint = LibraryColors.Accent, modifier = Modifier.padding(end = 6.dp).size(14.dp))
-        Text(stringResource(R.string.chat_replies_new, who), color = LibraryColors.Accent, style = LibraryType.Small)
+        Text(
+            if (count > 1) pluralStringResource(R.plurals.chat_replies_new_count, count, count) else stringResource(R.string.chat_replies_new, who),
+            color = LibraryColors.Accent, style = LibraryType.Small,
+        )
     }
 }
