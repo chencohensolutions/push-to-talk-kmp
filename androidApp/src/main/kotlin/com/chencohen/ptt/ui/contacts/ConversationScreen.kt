@@ -1038,6 +1038,17 @@ private fun ConversationScreenIn(
         val newReplies = remember(user) { androidx.compose.runtime.mutableStateListOf<TextMessage>() }
         // "3 earlier replies" opened, by "message/item", while the chat is open.
         val openThreads = remember(user) { androidx.compose.runtime.mutableStateListOf<String>() }
+        // While a sub-thread opens or folds, the chat around it follows in the same frame (2026-11-29, hen: "when
+        // expanding or collapsing the feed should move in one motion"): no placement glide of its own trailing.
+        var threadsMoving by remember(user) { mutableStateOf(0L) }
+        val threadMoved: () -> Unit = {
+            val at = System.currentTimeMillis()
+            threadsMoving = at
+            scope.launch {
+                delay(THREAD_MOVE_MS)
+                if (threadsMoving == at) threadsMoving = 0L
+            }
+        }
         LaunchedEffect(replies) {
             val fresh = messages.filter { it.id in replies.inThread && it.id !in seenReplies }
             seenReplies += fresh.map { it.id }
@@ -1098,7 +1109,7 @@ private fun ConversationScreenIn(
                 // it in the same frame: no placement animation of their own trailing it (2026-11-24, hen: "don't make
                 // the surrounding objects move with delay"). Otherwise (one added or gone) they glide.
                 // (Send's flight is not one: its slot is kept unseen, so the others make room for it in one glide.)
-                val morphing = editing != null || edits.closing.isNotEmpty() || shownDrafts.isNotEmpty() || liveEdits.isNotEmpty() || gapsChanged || gapsMoving
+                val morphing = editing != null || edits.closing.isNotEmpty() || shownDrafts.isNotEmpty() || liveEdits.isNotEmpty() || gapsChanged || gapsMoving || threadsMoving != 0L
                 val move = if (morphing) null else androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)
                 // Both kept pushing at once: a video call may suit them (2026-11-23, hen).
                 if (talk.suggestCall == user) {
@@ -1181,7 +1192,7 @@ private fun ConversationScreenIn(
                     }
                 }
                 val repliesChip: @Composable (TextMessage, String, Modifier) -> Unit = { root, item, modifier ->
-                    RepliesChip(replies.of(root.id, item), item in root.repliesFolded, { actions.foldReplies(root.id, item, item !in root.repliesFolded) }, modifier)
+                    RepliesChip(replies.of(root.id, item), item in root.repliesFolded, { threadMoved(); actions.foldReplies(root.id, item, item !in root.repliesFolded) }, modifier)
                 }
                 val subThread: @Composable (TextMessage, String) -> Unit = { root, item ->
                     // The line takes the colour of the bubble it hangs from (theirs: the member's in a group).
@@ -1191,7 +1202,7 @@ private fun ConversationScreenIn(
                     SubThread(
                         replies.of(root.id, item), folded = item in root.repliesFolded,
                         rootMine = root.outgoing, line = line,
-                        open = key in openThreads, setOpen = { o -> if (o) openThreads += key else openThreads -= key },
+                        open = key in openThreads, setOpen = { o -> threadMoved(); if (o) openThreads += key else openThreads -= key },
                         reply = replyRow,
                     )
                 }
@@ -1345,6 +1356,7 @@ private fun ConversationScreenIn(
                         val ref = reply.replyTo ?: return@NewReplyPill
                         newReplies.removeAll { it.replyTo?.id == ref.id }
                         // Its thread opens, as it glides there.
+                        threadMoved()
                         actions.foldReplies(ref.id, ref.item, false)
                         val index = keyIndex[ref.id]
                         if (index != null) scope.launch { list.animateScrollToItem(index) }
@@ -3070,3 +3082,6 @@ private class CountingScope(private val scope: androidx.compose.foundation.lazy.
         scope.items(count, key, contentType, itemContent)
     }
 }
+
+/** How long the chat follows a sub-thread opening or folding frame by frame: its 300 ms, and the fold's way to the store. */
+private const val THREAD_MOVE_MS = 700L
