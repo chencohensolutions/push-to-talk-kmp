@@ -100,7 +100,7 @@ internal fun MediaViewer(
     /** An original video read from the server as it plays (OriginalState.Streaming). */
     stream: (messageId: String, itemId: String, position: Long) -> com.chencohen.ptt.media.OriginalStream? = { _, _, _ -> null },
     /** A video's preview clip (its 1080p MP4), played until its original is asked for. */
-    clip: suspend (messageId: String, itemId: String) -> ByteArray? = { _, _ -> null },
+    clipBytes: suspend (messageId: String, itemId: String) -> ByteArray? = { _, _ -> null },
     /** Settings › Storage › Get original videos at once: else a video's original comes only from its Original button. */
     videosAtOnce: Boolean = true,
 ) {
@@ -248,7 +248,7 @@ internal fun MediaViewer(
                 translationY = lerp(chat.center.y - centre.y - start * keptShift, restY)
                 clipTo(minOf(at, unfolded))
             }) {
-                ItemPage(message, item, originals["${message.id}/${item.id}"], preview, zoomOf(item.id), stream = stream, clip = clip, tap = { chrome = !chrome }, whole = {
+                ItemPage(message, item, originals["${message.id}/${item.id}"], preview, zoomOf(item.id), stream = stream, clip = clipBytes, tap = { chrome = !chrome }, whole = {
                     zoomScope.launch {
                         unfoldOf(item.id).animateTo(1f, androidx.compose.animation.core.tween(300, easing = ease))
                     }

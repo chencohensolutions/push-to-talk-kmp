@@ -580,7 +580,7 @@ fun HomeApp(
                             open = messaging::openOriginal,
                             cancel = messaging::cancelOriginal,
                             stream = messaging::streamOriginal,
-                            clip = { m, i -> messaging.mediaClip(m, i) },
+                            clipBytes = { m, i -> messaging.mediaClip(m, i) },
                             videosAtOnce = messagingState.talkSettings.originalVideosAtOnce,
                             keeping = { m, i -> messaging.askHoldings(m, i); messaging.mediaKeeping(m, i) },
                             back = ::pop,
