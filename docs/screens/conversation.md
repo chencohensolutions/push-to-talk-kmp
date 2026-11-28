@@ -678,16 +678,16 @@ project files `mockups/replies/reply-options.png` (B).
 
 - **Starting one.** Swipe toward the end of the line (right; left in Hebrew), as in Signal (`SwipeToReply`): it follows
   the finger, heavier as it goes (at most 76 dp); the Reply arrow (a 30-dp raised circle) fades and grows in behind it;
-  at 52 dp one haptic tick and the arrow turns teal; let go, it springs back and the reply starts. A swipe on one
-  picture answers that picture (only it slides); on a picture message's top or bottom half, or a text, the whole
-  message; on a reply, the same message (threads never nest). Long press › Reply in the selection bar answers the whole
+  at 52 dp one haptic tick and the arrow turns teal; let go, it springs back and the reply starts. The whole message
+  slides as one, halves and pictures together (2026-11-29, hen); it answers the picture the swipe started on, else
+  (a top or bottom half, or a text) the whole message; on a reply, the same message (threads never nest). Long press › Reply in the selection bar answers the whole
   message.
 - **Writing it.** A bar over the writing bubble (`ReplyBar`): raised, 12-dp corners, a 3-dp coral line on its start
   edge, the picture's 36-dp preview when it answers one, "Reply to Dana" / "תשובה לדנה" (or "· picture 2 of 3", or "your
   message") in coral and a line of what it answers; ✕ ("Don’t reply") writes a plain message again. The keyboard opens at
   once. The next text or face sent is the reply (`MessagingState.replying`, `Messaging.replyTo`), and the bar goes.
 - **Where it shows** (2026-11-29, hen picked "B · Count chip on the bubble", `mockups/replies/reply-layouts-v2.png`).
-  A chip like a reaction (`RepliesChip`) sits on the bubble's bottom edge on its outer side, or on the bottom corner of
+  A chip like a reaction (`RepliesChip`) sits on the bubble's bottom edge on its outer side (5 dp over it, in the bubble's bottom padding, so it never covers the time), or on the bottom corner of
   the picture the replies answer: a dot while some are unread, the repliers' faces (up to three, overlapped), how many,
   and a chevron. A tap opens or folds the replies (kept on this phone, `TextMessage.repliesFolded`, by picture; a new
   reply of theirs doesn't open them, my own does). Open, they hang under the message, never in the chat's own flow

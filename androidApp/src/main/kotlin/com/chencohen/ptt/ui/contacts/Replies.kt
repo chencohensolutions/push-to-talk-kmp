@@ -73,7 +73,12 @@ private val SWIPE_MAX = 76.dp
  * finger, the Reply arrow fades in behind it, a tick once it would reply, and it springs back as it is let go.
  */
 @Composable
-internal fun SwipeToReply(enabled: Boolean, onReply: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun SwipeToReply(
+    enabled: Boolean, onReply: () -> Unit, modifier: Modifier = Modifier,
+    /** Instead of [onReply]: given where the swipe started, so one swipe over a whole message can answer the picture under the finger. */
+    onReplyAt: ((androidx.compose.ui.geometry.Offset) -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
     if (!enabled) {
         Box(modifier) { content() }
         return
@@ -86,11 +91,13 @@ internal fun SwipeToReply(enabled: Boolean, onReply: () -> Unit, modifier: Modif
     val trigger = with(density) { SWIPE_TRIGGER.toPx() }
     val max = with(density) { SWIPE_MAX.toPx() }
     var armed by remember { mutableStateOf(false) }
+    var start by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     Box(
         modifier.pointerInput(rtl) {
             detectHorizontalDragGestures(
+                onDragStart = { start = it },
                 onDragEnd = {
-                    if (armed) onReply()
+                    if (armed) onReplyAt?.invoke(start) ?: onReply()
                     armed = false
                     scope.launch { offset.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 500f)) }
                 },

@@ -253,10 +253,29 @@ internal fun MediaMessage(
         } }
         else -> this.background(LibraryColors.Theirs)
     }
-    Column(modifier.fillMaxWidth(), horizontalAlignment = side) {
+    // One swipe moves the whole message, halves and pictures together (2026-11-29, hen: "when swiping only half of
+    // bubble moves"); it answers the picture the finger started on, else the whole message.
+    val itemPlaces = remember(message.id) { HashMap<String, androidx.compose.ui.layout.LayoutCoordinates>() }
+    var columnPlace by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    com.chencohen.ptt.ui.contacts.SwipeToReply(
+        replyItem != null && !selecting, { replyItem?.invoke("") }, modifier.fillMaxWidth(),
+        onReplyAt = { at ->
+            val column = columnPlace
+            val hit = media.items.firstOrNull { item ->
+                val place = itemPlaces[item.id]
+                if (column == null || place == null || !column.isAttached || !place.isAttached) false
+                else {
+                    val top = column.localPositionOf(place, androidx.compose.ui.geometry.Offset.Zero).y
+                    at.y >= top && at.y < top + place.size.height
+                }
+            }
+            replyItem?.invoke(hit?.id.orEmpty())
+        },
+    ) {
+    Column(Modifier.fillMaxWidth().onGloballyPositioned { columnPlace = it }, horizontalAlignment = side) {
         // The top half bubble: who, in a group; else when they were taken.
         val taken = takenAndWhere(media.items)
-        com.chencohen.ptt.ui.contacts.SwipeToReply(replyItem != null && !selecting, { replyItem?.invoke("") }, Modifier.align(side)) {
+        Box(Modifier.align(side)) {
         Column(Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).half(top = true).padding(horizontal = 14.dp, vertical = if (author != null || taken != null) 6.dp else 5.dp)) {
             if (author != null) Text(author, color = if (com.chencohen.ptt.ui.contacts.LocalMemberHues.current.isEmpty()) LibraryColors.Accent else LibraryColors.OnTheirs, style = LibraryType.Small)
             if (taken != null) Text(taken, color = muted, style = LibraryType.Tiny, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -287,7 +306,7 @@ internal fun MediaMessage(
             if (change != null) Box(Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle()) {
                 PictureNote(change, color = muted, top = if (item.text.isNotBlank() && writing != item.id) 0.dp else 6.dp)
             } else if (index > 0 && writing != item.id && item.text.isBlank()) Spacer(Modifier.height(2.dp))
-            com.chencohen.ptt.ui.contacts.SwipeToReply(replyItem != null && !selecting, { replyItem?.invoke(item.id) }) {
+            Box(Modifier.onGloballyPositioned { itemPlaces[item.id] = it }) {
             Box {
             when (item.kind) {
                 MediaKind.IMAGE, MediaKind.VIDEO -> Picture(
@@ -319,7 +338,7 @@ internal fun MediaMessage(
         // The bottom half bubble: the caption and the time.
         var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
         val captionPlace = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }
-        com.chencohen.ptt.ui.contacts.SwipeToReply(replyItem != null && !selecting, { replyItem?.invoke("") }, Modifier.align(side)) {
+        Box(Modifier.align(side)) {
         Column(
             Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).half(top = false)
                 .then(if (failed) Modifier.clickable { retry(message.id) } else Modifier)
@@ -358,6 +377,7 @@ internal fun MediaMessage(
             )
         }
         }
+    }
     }
 }
 

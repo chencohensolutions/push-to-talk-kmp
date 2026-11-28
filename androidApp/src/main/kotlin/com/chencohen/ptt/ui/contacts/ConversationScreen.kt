@@ -1317,10 +1317,11 @@ private fun ConversationScreenIn(
                             }
                           }
                           }
-                          // The whole message's replies: their chip on its bubble's bottom edge, on its outer side (B).
+                          // The whole message's replies: their chip on its bubble's bottom edge, on its outer side (B), only in the bubble's
+                          // bottom padding so it never covers the time (2026-11-29, hen: "the pill hides the time").
                           if (replies.of(message.id).isNotEmpty()) repliesChip(
                               message, "",
-                              Modifier.align(if (message.outgoing) Alignment.End else Alignment.Start).padding(horizontal = if (message.media != null) 22.dp else 10.dp).overlapUp(12.dp).zIndex(2f),
+                              Modifier.align(if (message.outgoing) Alignment.End else Alignment.Start).padding(horizontal = if (message.media != null) 22.dp else 10.dp).overlapUp(5.dp).zIndex(2f),
                           )
                           if (message.outgoing) MarkGap(message.id, faces, homes, marksAcross, nameOfMark)
                           // Open, the replies hang under it: the whole message's, then each picture's in order.
