@@ -1074,6 +1074,9 @@
     <string name="storage_clear_low_body">When the phone has less than 2 GB free, the cache is cleared</string>
     <string name="storage_cache_note">Over the limit, what you looked at longest ago goes first, and it comes again from the server when you open it. What you\'re looking at stays, and so does a copy that is the only one.</string>
     <string name="storage_videos_section">Videos</string>
+    <string name="storage_original_videos">Get original videos at once</string>
+    <string name="storage_original_videos_body">Off: a video opens with its preview, and Original fetches the rest</string>
+    <string name="media_original_get">Original · %1$s MB</string>
     <string name="storage_stream_videos">Stream original videos</string>
     <string name="storage_stream_videos_body">Played from the server, never kept on the phone</string>
     <string name="storage_stream_note">A video bigger than the cache limit always streams.</string>

@@ -1077,6 +1077,9 @@
     <string name="storage_clear_low_body">כשבטלפון נשארים פחות מ־2 GB פנויים, המטמון מתנקה</string>
     <string name="storage_cache_note">מעל המגבלה, מה שנצפה הכי מזמן יוצא ראשון, ויחזור מהשרת כשתפתחו אותו. מה שפתוח עכשיו נשאר, וכך גם עותק שהוא היחיד.</string>
     <string name="storage_videos_section">סרטונים</string>
+    <string name="storage_original_videos">הורדת סרטונים מקוריים מיד</string>
+    <string name="storage_original_videos_body">כבוי: סרטון נפתח בתצוגה המקדימה, ו״מקור״ מוריד את המלא</string>
+    <string name="media_original_get">מקור · %1$s MB</string>
     <string name="storage_stream_videos">הזרמת סרטונים מקוריים</string>
     <string name="storage_stream_videos_body">מתנגנים מהשרת ולא נשמרים בטלפון</string>
     <string name="storage_stream_note">סרטון גדול ממגבלת המטמון תמיד מוזרם.</string>

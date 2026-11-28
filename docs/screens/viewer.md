@@ -40,6 +40,11 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   original on this phone now" with **Allow all photos** (Android's prompt, or Talk's app settings once Android stops
   asking); once allowed, it opens.
 
+- **Videos** (2026-11-28, hen: "download the original video is disabled by default, add option in settings to request
+  the original video automatically. play video preview in video screen, add button to force requesting the original"):
+  a video someone sent plays its preview clip (1080p, kept in cache/viewer-clips) with "⤓ Original · N MB" at the
+  bottom; the original comes only on that button, unless Settings › Storage › Get original videos at once is on (off
+  by default). Mine opens its original as before.
 - **Share** and **Gallery** (2026-11-28, hen: "add also share button, preferably the original"; "view image and mark
   it as visible in android gallery"), beside ⓘ: Share sends the original to another app when it is here (my own from
   the Gallery; one that came as a copy named as sent, `GalleryCopy.kt` `shareItem`), else a picture's preview as a JPEG;

@@ -190,6 +190,12 @@ data class TalkSettings(
     /** Settings › Storage › Stream original videos: played from the server, none kept here (off by default). */
     val streamVideos: Boolean = false,
     /**
+     * Settings › Storage › Get original videos at once (2026-11-28, hen: "download the original video is disabled by
+     * default, add option in settings to request the original video automatically"): off, a video opened full screen
+     * plays its preview, and its original comes only when asked for there.
+     */
+    val originalVideosAtOnce: Boolean = false,
+    /**
      * Voice or Video per contact or group (2026-11-23, hen: "remember that setting for that contact"): what the Talk
      * screen's and the reply bubble's Voice | Video chose last for it; [pushVideo] for one never chosen.
      */
@@ -1344,6 +1350,7 @@ internal class Messaging(
         mediaCacheGb = settings.mediaCacheGb,
         clearCacheWhenLow = settings.clearCacheWhenLow,
         streamVideos = settings.streamVideos,
+        originalVideosAtOnce = settings.originalVideosAtOnce,
     )
 
     fun setTalkSettings(talk: TalkSettings) {
@@ -1399,6 +1406,7 @@ internal class Messaging(
         settings.mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1)
         settings.clearCacheWhenLow = talk.clearCacheWhenLow
         settings.streamVideos = talk.streamVideos
+        settings.originalVideosAtOnce = talk.originalVideosAtOnce
         val talk = talk.copy(liveTypingKnown = known, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1))
         _state.update { it.copy(talkSettings = talk) }
         if (talk.mediaCacheGb < before.mediaCacheGb || (talk.clearCacheWhenLow && !before.clearCacheWhenLow)) scope.launch { runCatching { media.trimCache() } }

@@ -298,6 +298,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_CLEAR_CACHE_LOW) != "false"
         set(value) = store.putString(KEY_CLEAR_CACHE_LOW, value.toString())
 
+    /** Settings › Storage › Get original videos at once (default off). */
+    var originalVideosAtOnce: Boolean
+        get() = store.getString(KEY_ORIGINAL_VIDEOS) == "true"
+        set(value) = store.putString(KEY_ORIGINAL_VIDEOS, value.toString())
+
     /** Settings › Storage › Stream original videos (default off). */
     var streamVideos: Boolean
         get() = store.getString(KEY_STREAM_VIDEOS) == "true"
@@ -396,6 +401,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_MEDIA_CACHE_GB = "media_cache_gb"
         private const val KEY_CLEAR_CACHE_LOW = "media_clear_cache_low"
         private const val KEY_STREAM_VIDEOS = "media_stream_videos"
+        private const val KEY_ORIGINAL_VIDEOS = "media_original_videos_at_once"
         private const val KEY_BUBBLE_VIDEO = "talk_bubble_video"
         private const val KEY_UNMUTE_FOR_TALK = "unmute_for_talk"
         private const val KEY_LOWER_OTHERS_FOR_TALK = "lower_others_for_talk"
