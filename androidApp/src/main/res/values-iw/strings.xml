@@ -798,8 +798,14 @@
     <string name="chat_reply_picture">תמונה</string>
     <string name="chat_reply_video">סרטון</string>
     <string name="chat_reply_file">קובץ</string>
-    <string name="chat_replies_hide">הסתרת התשובות</string>
-    <string name="chat_replies_new">תשובה חדשה מ%1$s למעלה בצ׳אט</string>
+    <string name="chat_replies_hide">הסתרה</string>
+    <string name="chat_replies_new">תשובה מ%1$s</string>
+    <plurals name="chat_replies_new_count">
+        <item quantity="one">תשובה חדשה אחת</item>
+        <item quantity="two">שתי תשובות חדשות</item>
+        <item quantity="many">%d תשובות חדשות</item>
+        <item quantity="other">%d תשובות חדשות</item>
+    </plurals>
     <plurals name="chat_replies">
         <item quantity="one">תשובה אחת</item>
         <item quantity="two">שתי תשובות</item>

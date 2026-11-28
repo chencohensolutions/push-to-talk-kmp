@@ -2377,6 +2377,8 @@ internal class Messaging(
     private fun takeReplying(chat: String): ReplyRef? {
         val ref = _state.value.replying[chat] ?: return null
         _state.update { it.copy(replying = it.replying - chat) }
+        // My own reply opens its folded sub-thread (a new reply of theirs doesn't).
+        store.message(ref.id)?.takeIf { ref.item in it.repliesFolded }?.let { store.putMessage(it.copy(repliesFolded = it.repliesFolded - ref.item)) }
         return ref
     }
 
