@@ -14,6 +14,10 @@ packages:
   libsignal:
     url: https://github.com/signalapp/libsignal
     exactVersion: 0.108.5
+  # Live talk's rooms (docs/ios.md, "Live talk"): LiveKit's Swift SDK, as Android's LiveKit client.
+  LiveKit:
+    url: https://github.com/livekit/client-sdk-swift
+    exactVersion: 2.20.1
   # The Rust half of libsignal, prebuilt by Signal; its package pins the download's checksum.
   LibSignalFfi:
     path: Packages/LibSignalFfi
@@ -48,6 +52,8 @@ targets:
         product: LibSignalClient
       - package: LibSignalFfi
         product: LibSignalFfi
+      - package: LiveKit
+        product: LiveKit
     preBuildScripts:
       - name: Build the shared Kotlin logic
         basedOnDependencyAnalysis: false
