@@ -692,7 +692,7 @@ project files `mockups/replies/reply-options.png` (B).
   and a chevron. A tap opens or folds the replies (kept on this phone, `TextMessage.repliesFolded`, by picture; a new
   reply of theirs doesn't open them, my own does). Open, they hang under the message, never in the chat's own flow
   (`Replies`), from a thin elbow line on the side of the message they answer, in that bubble's colour; the chat's own
-  bubbles, indented, each on its own side; a picture's replies come after the whole message's, so pictures and half
+  bubbles at full text size, indented, all on the line's side (whose each is shows by its colour); a picture's replies come after the whole message's, so pictures and half
   bubbles stay joined. The last two show; "3 earlier replies" (a dot while some are unread) opens the rest, kept open
   while the chat is open. Folding and opening are one 300-ms move. There are no buttons under the replies: a swipe on
   any of them, or on the message, answers it.
