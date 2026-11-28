@@ -1071,7 +1071,6 @@ private fun ConversationScreenIn(
         }
         Isolated {
         Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { autoplay.viewport = it.boundsInWindow() }) {
-          androidx.compose.runtime.CompositionLocalProvider(LocalVideoAutoplay provides autoplay) {
             // Replies sit in their thread's sheet (2026-11-29, hen: "1 · Lift"), not in the chat's flow.
             val canReply = { m: TextMessage -> canWrite && actions.replyTo != null && selected.isEmpty() && !m.deleted && m.call == null && m.media?.quiet != true }
             // In the sheet every reply is a bubble of the chat, on its own side.
@@ -1106,6 +1105,7 @@ private fun ConversationScreenIn(
                     }
                 }
             }
+          androidx.compose.runtime.CompositionLocalProvider(LocalVideoAutoplay provides autoplay) {
             // The Talk tab: its stage where the messages are, clear of the strip.
             // Live video there fills the stage, and the pills and video are drawn in it, not over the top.
             if (stage != null) Box(Modifier.fillMaxSize().padding(bottom = floatingRoom)) { stage(videoPanel || myPanel) { liveOverlay() } } else
