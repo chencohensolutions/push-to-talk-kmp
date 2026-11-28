@@ -26,6 +26,8 @@ struct ConversationScreen: View {
         let group = isGroup ? IosViews.shared.group(state: state, chat: chat) : nil
         let list = IosViews.shared.messages(state: state, chat: chat, limit: shown)
         let total = IosViews.shared.messageCount(state: state, chat: chat)
+        let push = IosViews.shared.push(state: state, chat: chat)
+        let talking = IosViews.shared.talking(state: state, chat: chat, me: model.ptt.myUser)
         VStack(spacing: 0) {
             banner(contact: contact, group: group)
             MessageList(
@@ -38,8 +40,17 @@ struct ConversationScreen: View {
                 retry: { controller.retry(id: $0) },
                 delete: { id, everyone in controller.deleteMessages(ids: [id], forEveryone: everyone) }
             )
+            // Live talk's pills float over the chat, under the header (docs/screens/conversation.md, "Voice pills").
+            .overlay(alignment: .top) {
+                TalkPills(chat: chat, push: push, talking: talking, state: state)
+            }
             if canWrite(contact: contact, group: group) {
                 composer
+                // Push-to-talk in the middle, on its own strip below the line to write (docs/ios.md, "Live talk").
+                PushButton(chat: chat, push: push)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    .background(Palette.background)
             }
         }
         .background(Palette.background.ignoresSafeArea())
