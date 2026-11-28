@@ -768,6 +768,8 @@
     <string name="chat_suggest_call">לעבור לשיחת וידאו?</string>
     <string name="chat_my_draft">ההודעה שלך</string>
     <string name="chat_edited">נערכה</string>
+    <string name="chat_item_removed">התמונה הוסרה</string>
+    <string name="chat_delete_now">מחיקה עכשיו</string>
     <string name="chat_deleted">ההודעה נמחקה</string>
     <string name="chat_delete">מחיקה לכולם</string>
     <string name="chat_undo">ביטול</string>
@@ -1075,9 +1077,27 @@
     <string name="storage_clear_low_body">כשבטלפון נשארים פחות מ־2 GB פנויים, המטמון מתנקה</string>
     <string name="storage_cache_note">מעל המגבלה, מה שנצפה הכי מזמן יוצא ראשון, ויחזור מהשרת כשתפתחו אותו. מה שפתוח עכשיו נשאר, וכך גם עותק שהוא היחיד.</string>
     <string name="storage_videos_section">סרטונים</string>
+    <string name="storage_original_videos">הורדת סרטונים מקוריים מיד</string>
+    <string name="storage_original_videos_body">כבוי: סרטון נפתח בתצוגה המקדימה, ו״מקור״ מוריד את המלא</string>
+    <string name="media_original_get">מקור · %1$s MB</string>
+    <string name="media_original_videos_title">סרטונים מקוריים</string>
+    <string name="media_original_videos_follow">כמו בהגדרות</string>
+    <string name="media_original_videos_follow_on">כרגע: יורדים כשסרטון נפתח</string>
+    <string name="media_original_videos_follow_off">כרגע: רק בכפתור ״מקור״</string>
+    <string name="media_original_videos_on">הורדה מיד</string>
+    <string name="media_original_videos_on_body">המקור יורד כשסרטון נפתח</string>
+    <string name="media_original_videos_off">רק כשמבקשים</string>
+    <string name="media_original_videos_off_body">התצוגה המקדימה מתנגנת, ו״מקור״ מוריד את המלא</string>
     <string name="storage_stream_videos">הזרמת סרטונים מקוריים</string>
     <string name="storage_stream_videos_body">מתנגנים מהשרת ולא נשמרים בטלפון</string>
     <string name="storage_stream_note">סרטון גדול ממגבלת המטמון תמיד מוזרם.</string>
     <string name="storage_server_section">בשרת שלך</string>
     <string name="storage_server_note">מה שמשתפים נשמר בשרת שלך, מוצפן כך שרק הצ׳אט יכול לפתוח. המקוריים עולים מיד אחרי השיתוף, ב־Wi-Fi, כך שהם נפתחים גם כשהטלפון הזה כבוי. כשה־1 TB בשרת מתמלא, מה שנפתח הכי מזמן יוצא ראשון.</string>
+    <string name="media_gallery_show">הצגה בגלריה</string>
+    <string name="media_gallery_hide">הסרה מהגלריה</string>
+    <string name="media_gallery_shown">בגלריה, בתיקייה Talk</string>
+    <string name="media_gallery_hidden">הוסר מהגלריה</string>
+    <string name="media_share_wait">המקור עוד בדרך. אפשר לשתף שוב כשיגיע.</string>
+    <string name="media_share">שיתוף</string>
+    <string name="media_remove_item">הסרה מההודעה</string>
 </resources>

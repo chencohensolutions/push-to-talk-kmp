@@ -69,6 +69,10 @@ internal fun StorageSettingsScreen(settings: TalkSettings, used: suspend () -> L
         PageNote(stringResource(R.string.storage_cache_note))
         SectionTitle(stringResource(R.string.storage_videos_section))
         SettingsCard {
+            SwitchRow(stringResource(R.string.storage_original_videos), stringResource(R.string.storage_original_videos_body), settings.originalVideosAtOnce) { on ->
+                change(settings.copy(originalVideosAtOnce = on))
+            }
+            RowDivider()
             SwitchRow(stringResource(R.string.storage_stream_videos), stringResource(R.string.storage_stream_videos_body), settings.streamVideos) { on ->
                 change(settings.copy(streamVideos = on))
             }

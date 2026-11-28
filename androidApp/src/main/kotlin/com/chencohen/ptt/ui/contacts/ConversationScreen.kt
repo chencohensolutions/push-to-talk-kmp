@@ -136,8 +136,12 @@ class ConversationActions(
     val playKept: (com.chencohen.ptt.messaging.TextMessage) -> Unit = {},
     /** My sent text [id] edited to the new text (2026-11-24, hen). */
     val edit: (id: String, body: String) -> Unit = { _, _ -> },
-    /** Messages deleted, for everyone (mine only) or for me (sent once their Undo has passed). */
+    /** Messages deleted, for everyone (mine only) or for me; the others are told at once. */
     val delete: (ids: List<String>, forEveryone: Boolean) -> Unit = { _, _ -> },
+    /** Undo, within UNDO_MS: messages [ids] deleted, or ([item]) that item taken out of ids[0], put back for everyone. */
+    val undoDelete: (ids: List<String>, item: String?) -> Unit = { _, _ -> },
+    /** Ends that Undo now: the delete is done at once (2026-11-28, hen: "add button delete now"). */
+    val deleteNow: (ids: List<String>, item: String?) -> Unit = { _, _ -> },
     /** Editing [id] live: the text as it stands (null: cancelled). */
     val editLive: (id: String, text: String?, selStart: Int, selEnd: Int) -> Unit = { _, _, _, _ -> },
     /** Writing started (the draft opened): what they wrote counts as read (the quick-reply window). */
@@ -165,6 +169,8 @@ class ConversationActions(
     val mediaPreview: suspend (messageId: String, itemId: String) -> ByteArray? = { _, _ -> null },
     /** Sets the words above item itemId of my message (after sending: a quiet edit). */
     val mediaText: (messageId: String, itemId: String, text: String) -> Unit = { _, _, _ -> },
+    /** Takes one item out of my message for everyone. */
+    val mediaRemove: (messageId: String, itemId: String) -> Unit = { _, _ -> },
     /** A video's clip (its 1080p HEVC preview, an MP4), opened; null: none, or can't be had now. */
     val mediaClip: suspend (messageId: String, itemId: String) -> ByteArray? = { _, _ -> null },
     /** A shared picture or video tapped: the viewer (its original comes with it). */
@@ -311,8 +317,10 @@ private fun ConversationScreenIn(
     // A video burst tapped in the chat plays full screen over it (2026-11-23, hen); Back or a tap closes it.
     var fullVideo by remember(user) { mutableStateOf<String?>(null) }
     val chatActions = actions
+    // A picture taken out of a sent message waits for its Undo too (set below, where the Undo is).
+    val removeItemSoon = remember(user) { arrayOf<(String, String) -> Unit>({ _, _ -> }) }
     val actions = remember(chatActions) {
-        ConversationActionsWith(chatActions) { id ->
+        ConversationActionsWith(chatActions, mediaRemove = { id, item -> removeItemSoon[0](id, item) }) { id ->
             fullVideo = id
             chatActions.playClip(id)
         }
@@ -325,23 +333,23 @@ private fun ConversationScreenIn(
     // Selected messages (2026-11-24, hen, Signal's way: a long press): the header turns into their actions.
     val selected = remember(user) { androidx.compose.runtime.mutableStateListOf<String>() }
     var sheet by remember(user) { mutableStateOf<ChatSheet?>(null) }
-    // Deleted (2026-11-24, hen): gone from the chat at once, done once its 4 s Undo has passed.
+    // Deleted (2026-11-24, hen), a whole message or one picture taken out of one: gone at once, for the others too
+    // (2026-11-28, hen: "delete them from other peer instantly, don't wait 5 seconds"), with an Undo for 5 s that puts
+    // it back for everyone ("allow to undo deleted image or message in 5 seconds grace"); Delete now ends the Undo at
+    // once and puts the pill away ("add button delete now instead waiting 5 seconds").
     var pendingDelete by remember(user) { mutableStateOf<PendingDelete?>(null) }
-    val deleteNow by androidx.compose.runtime.rememberUpdatedState(actions.delete)
     LaunchedEffect(pendingDelete) {
-        val d = pendingDelete ?: return@LaunchedEffect
-        delay(4_000)
-        deleteNow(d.ids, d.forEveryone)
+        if (pendingDelete == null) return@LaunchedEffect
+        delay(com.chencohen.ptt.messaging.UNDO_MS)
         pendingDelete = null
     }
-    androidx.compose.runtime.DisposableEffect(user) { onDispose { pendingDelete?.let { deleteNow(it.ids, it.forEveryone) } } }
-    fun deleteSoon(ids: List<String>, forEveryone: Boolean) {
-        // One already waiting goes now.
-        pendingDelete?.let { actions.delete(it.ids, it.forEveryone) }
-        pendingDelete = PendingDelete(ids, forEveryone)
+    fun deleteSoon(ids: List<String>, forEveryone: Boolean, item: String? = null) {
+        if (item != null) chatActions.mediaRemove(ids.first(), item) else chatActions.delete(ids, forEveryone)
+        pendingDelete = PendingDelete(ids, forEveryone, item)
         selected.clear()
         sheet = null
     }
+    removeItemSoon[0] = { id, item -> deleteSoon(listOf(id), true, item) }
     // Opened from the Talk tab's row (TalkTabMove): the row rises into the header, the messages come in, the bottom stays.
     val talkMove = remember(user) { if (embeddedHeader == null) TalkTabMove.take(user) else null }
     val rise = remember(user) { androidx.compose.animation.core.Animatable(if (talkMove != null) 0f else 1f) }
@@ -365,9 +373,8 @@ private fun ConversationScreenIn(
     var window by remember(user) { androidx.compose.runtime.mutableIntStateOf(CHAT_WINDOW) }
     val total = androidx.compose.runtime.rememberUpdatedState(allMessages.size)
     @Suppress("NAME_SHADOWING")
-    val messages = remember(messages, pendingDelete, window) {
-        val shown = if (messages.size > window) messages.subList(messages.size - window, messages.size) else messages
-        pendingDelete?.let { d -> shown.filter { it.id !in d.ids } } ?: shown
+    val messages = remember(messages, window) {
+        if (messages.size > window) messages.subList(messages.size - window, messages.size) else messages
     }
     Box(
         Modifier.fillMaxSize().onGloballyPositioned { flight.origin = it.positionInWindow() }.pointerInput(Unit) {
@@ -1272,11 +1279,33 @@ private fun ConversationScreenIn(
                             .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val n = pendingDelete?.ids?.size ?: 1
-                        Text(if (n > 1) stringResource(R.string.chat_deleted_several, n) else stringResource(R.string.chat_deleted), color = LibraryColors.OnInverse, style = LibraryType.Small)
+                        // Kept while it fades out, so its words don't change as it goes.
+                        var shownDelete by remember { mutableStateOf<PendingDelete?>(null) }
+                        pendingDelete?.let { shownDelete = it }
+                        val n = shownDelete?.ids?.size ?: 1
+                        Text(
+                            when {
+                                shownDelete?.item != null -> stringResource(R.string.chat_item_removed)
+                                n > 1 -> stringResource(R.string.chat_deleted_several, n)
+                                else -> stringResource(R.string.chat_deleted)
+                            },
+                            color = LibraryColors.OnInverse, style = LibraryType.Small,
+                        )
                         Text(
                             stringResource(R.string.chat_undo), color = com.chencohen.ptt.ui.style.Pink, style = LibraryType.Small,
-                            modifier = Modifier.padding(start = 8.dp).clickable(role = Role.Button) { pendingDelete = null }.padding(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(start = 8.dp).clickable(role = Role.Button) {
+                                pendingDelete?.let { chatActions.undoDelete(it.ids, it.item) }
+                                pendingDelete = null
+                            }.padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
+                        // Delete now: the Undo ends and the pill goes (2026-11-28, hen: "add button delete now instead
+                        // waiting 5 seconds"; it is also how the pill is dismissed).
+                        Text(
+                            stringResource(R.string.chat_delete_now), color = LibraryColors.OnInverse, style = LibraryType.Small,
+                            modifier = Modifier.clickable(role = Role.Button) {
+                                pendingDelete?.let { chatActions.deleteNow(it.ids, it.item) }
+                                pendingDelete = null
+                            }.padding(horizontal = 10.dp, vertical = 8.dp),
                         )
                     }
                 }
@@ -1502,13 +1531,13 @@ private fun rowType(message: TextMessage): String = when {
 }
 
 /** [actions] with the video bubble's tap playing it full screen. */
-private fun ConversationActionsWith(a: ConversationActions, playVideo: (String) -> Unit) = ConversationActions(
+private fun ConversationActionsWith(a: ConversationActions, mediaRemove: (String, String) -> Unit, playVideo: (String) -> Unit) = ConversationActions(
     back = a.back, openContact = a.openContact, openSafetyNumber = a.openSafetyNumber, send = a.send, retry = a.retry, typing = a.typing, draft = a.draft, openTalk = a.openTalk,
     playClip = a.playClip, saveClip = a.saveClip, stopClip = a.stopClip, startVoice = a.startVoice, startVoiceMessage = a.startVoiceMessage, markUrgent = a.markUrgent,
     playVideo = playVideo, finishVoice = a.finishVoice, micDenied = a.micDenied, call = a.call, shareCall = a.shareCall, playKept = a.playKept,
-    setPushVideo = a.setPushVideo, answering = a.answering, edit = a.edit, editLive = a.editLive, delete = a.delete,
+    setPushVideo = a.setPushVideo, answering = a.answering, edit = a.edit, editLive = a.editLive, delete = a.delete, undoDelete = a.undoDelete, deleteNow = a.deleteNow,
     sendFace = a.sendFace, react = a.react, sendLiveWaiting = a.sendLiveWaiting, callInChat = a.callInChat, fullScreen = a.fullScreen, handOver = a.handOver, takeBack = a.takeBack,
-    mediaPreview = a.mediaPreview, mediaClip = a.mediaClip, mediaText = a.mediaText, openMedia = a.openMedia, attach = a.attach, camera = a.camera, mediaDraft = a.mediaDraft, mediaCaption = a.mediaCaption, uploads = a.uploads, transfers = a.transfers, encoding = a.encoding,
+    mediaPreview = a.mediaPreview, mediaClip = a.mediaClip, mediaText = a.mediaText, mediaRemove = mediaRemove, openMedia = a.openMedia, attach = a.attach, camera = a.camera, mediaDraft = a.mediaDraft, mediaCaption = a.mediaCaption, uploads = a.uploads, transfers = a.transfers, encoding = a.encoding,
 )
 
 
@@ -1861,6 +1890,7 @@ private fun Bubble(message: TextMessage, actions: ConversationActions, playing: 
                 editGone = mediaEdit?.gone ?: {},
                 texting = selected && message.outgoing,
                 setText = { itemId, text -> actions.mediaText(message.id, itemId, text) },
+                removeItem = { itemId -> actions.mediaRemove(message.id, itemId) },
             ) }
         }
         if (message.reactions.isNotEmpty()) com.chencohen.ptt.ui.face.Reactions(message.reactions, Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
@@ -2330,8 +2360,9 @@ internal fun Modifier.liveCaret(layout: androidx.compose.ui.text.TextLayoutResul
     }
 }
 
-/** Messages waiting for their Undo to pass before they are deleted. */
-internal data class PendingDelete(val ids: List<String>, val forEveryone: Boolean)
+/** Messages just deleted (or [item] taken out of ids[0]), while their Undo shows. */
+internal data class PendingDelete(val ids: List<String>, val forEveryone: Boolean, val item: String? = null)
+
 
 /** A sheet over the chat: a message's Info, or how to delete the selected ones. */
 internal sealed interface ChatSheet {

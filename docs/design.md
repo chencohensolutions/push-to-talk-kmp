@@ -559,9 +559,11 @@ SHA-256) and whether a push notifies (`notify`: once per version). `AppUpdates` 
   network, battery not low) downloads and installs it in the background. It installs only when nothing is going on
   (`AppUpdate.quiet`: no call, no talk playing, queued or held, no live room) and the app isn't on screen, and tries
   again every few minutes otherwise; installing restarts the app. The session asks for no confirmation
-  (`USER_ACTION_NOT_REQUIRED`, and update ownership on Android 14+), which Android grants once Talk installed the
-  version on the phone itself (installer of record): the first update of a phone installed by hand needs one
-  confirmation, later ones none. When Android still wants the user, its screen isn't popped from the background: the
+  (`USER_ACTION_NOT_REQUIRED`, and update ownership on Android 14+). Android grants that to an app updating itself
+  that holds `UPDATE_PACKAGES_WITHOUT_USER_ACTION` (in the manifest since 2026-11-28, hen: "auto update without
+  interaction"; before it Android ignored the flag and asked every time) and targets a recent SDK, whoever installed
+  the version on the phone. What a phone still needs, once: Install unknown apps turned on for Talk (Android's own
+  switch, which no app can turn on), and Samsung's Auto Blocker off where it is on. When Android still wants the user, its screen isn't popped from the background: the
   notification "Talk 1.3.0 is available. Tap to update." opens it. Install unknown apps off: the notification too,
   once per version. Off: a notification once per version, and the update starts on its tap.
 - **Offer:** a home card on Talk and Chats with **Update**; Settings says where it stands (up to date and when it

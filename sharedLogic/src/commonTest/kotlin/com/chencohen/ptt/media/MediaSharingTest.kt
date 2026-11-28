@@ -25,6 +25,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.random.Random
 import kotlin.test.Test
@@ -456,12 +457,91 @@ class MediaSharingTest {
     }
 
     @Test
+    fun onePictureTakenOutOfASentMessageIsGoneForThemAndFromTheServer() = runTest {
+        val (server, hen, dana) = paired()
+        val message = hen.work.async { hen.messaging.shareMedia("dana", listOf("a", "b"), "two") }.also { advanceUntilIdle() }.await().single()
+        val (keep, gone) = message.media!!.items
+        val shown = dana.work.async { dana.messaging.media.preview(message.id, gone.id) }
+        advanceUntilIdle()
+        assertNotNull(shown.await())
+        val blobs = gone.previews.map { it.blob }
+        assertTrue(blobs.all { it in server.files })
+        assertTrue(hen.work.async { hen.messaging.removeMediaItem(message.id, gone.id) }.also { advanceUntilIdle() }.await())
+        for (phone in listOf(hen, dana)) {
+            val items = phone.store.message(message.id)!!.media!!.items
+            assertEquals(listOf(keep.id), items.map { it.id })
+            assertTrue(blobs.none { phone.files.read(it) != null }, "its previews are gone from the phone")
+        }
+        assertTrue(blobs.none { it in server.files }, "and from the server: the key alone opens nothing")
+        assertEquals("two", dana.store.message(message.id)!!.media!!.caption)
+        // The last one is deleting the message, not this.
+        assertFalse(hen.work.async { hen.messaging.removeMediaItem(message.id, keep.id) }.also { advanceUntilIdle() }.await())
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun aPictureTakenOutIsGoneForThemAtOnceAndUndoPutsItBack() = runTest {
+        val (server, hen, dana) = paired()
+        val message = hen.work.async { hen.messaging.shareMedia("dana", listOf("a", "b"), "two") }.also { advanceUntilIdle() }.await().single()
+        val (keep, gone) = message.media!!.items
+        val blobs = gone.previews.map { it.blob }
+        assertTrue(hen.work.async { hen.messaging.removeMediaItem(message.id, gone.id) }.also { runCurrent() }.await())
+        // Gone for dana at once; the server keeps it for the Undo's seconds.
+        assertEquals(listOf(keep.id), dana.store.message(message.id)!!.media!!.items.map { it.id })
+        assertTrue(blobs.all { it in server.files })
+        assertTrue(hen.work.async { hen.messaging.undoRemoval(message.id, gone.id) }.also { advanceUntilIdle() }.await())
+        for (phone in listOf(hen, dana)) assertEquals(listOf(keep.id, gone.id), phone.store.message(message.id)!!.media!!.items.map { it.id })
+        assertTrue(blobs.all { it in server.files }, "kept on the server: put back, nothing to delete")
+        assertNotNull(dana.work.async { dana.messaging.media.preview(message.id, gone.id) }.also { advanceUntilIdle() }.await(), "dana opens it again")
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun aDeletedMessageIsGoneForThemAtOnceAndUndoPutsItBack() = runTest {
+        val (server, hen, dana) = paired()
+        val message = hen.work.async { hen.messaging.shareMedia("dana", listOf("a"), "the sea") }.also { advanceUntilIdle() }.await().single()
+        val blobs = message.media!!.items.single().previews.map { it.blob }
+        assertTrue(hen.work.async { hen.messaging.deleteMessage(message.id) }.also { runCurrent() }.await())
+        assertNull(hen.store.message(message.id))
+        assertTrue(dana.store.message(message.id)!!.deleted, "a mark of the delete on dana's phone at once")
+        assertTrue(blobs.all { it in server.files })
+        assertEquals(1, hen.work.async { hen.messaging.undoDelete(listOf(message.id)) }.also { advanceUntilIdle() }.await())
+        for (phone in listOf(hen, dana)) {
+            val back = phone.store.message(message.id)!!
+            assertFalse(back.deleted)
+            assertEquals("the sea", back.media!!.caption)
+        }
+        assertTrue(blobs.all { it in server.files })
+        // Deleted again, then Delete now: gone from the server without waiting for the Undo to pass.
+        hen.work.async { hen.messaging.deleteMessage(message.id) }.also { runCurrent() }.await()
+        assertTrue(blobs.all { it in server.files })
+        hen.work.async { hen.messaging.deleteNow(listOf(message.id)) }.also { runCurrent() }.await()
+        runCurrent()
+        assertTrue(blobs.none { it in server.files })
+        assertEquals(0, hen.work.async { hen.messaging.undoDelete(listOf(message.id)) }.also { advanceUntilIdle() }.await())
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
     fun aCropKeepsATenthAtLeast() {
         val c = com.chencohen.ptt.messaging.CropContent(top = 8_000, bottom = 5_000).clean()!!
         assertEquals(8_000, c.top)
         assertEquals(1_000, c.bottom)
         assertNull(com.chencohen.ptt.messaging.CropContent().clean(), "nothing trimmed and no point: no crop")
         assertEquals(0.5f to 0.25f, com.chencohen.ptt.messaging.CropContent(top = 2_000, bottom = 0, focusX = 5_000, focusY = 4_000, hasFocus = true).focusInCrop)
+        // The sides too (zoomed in): a tenth of the width stays, and the point is placed within the kept part.
+        val sides = com.chencohen.ptt.messaging.CropContent(left = 9_500, right = 2_000).clean()!!
+        assertEquals(9_000, sides.left)
+        assertEquals(0, sides.right)
+        assertEquals(1_000, sides.keptWidth)
+        val zoomed = com.chencohen.ptt.messaging.CropContent(left = 2_000, right = 4_000, focusX = 4_000, focusY = 5_000, hasFocus = true)
+        assertEquals(0.5f, zoomed.focusInCrop.first)
+        val item = com.chencohen.ptt.messaging.AttachmentContent(width = 4000, height = 3000, crop = zoomed)
+        assertEquals(1600, item.shownWidth)
+        assertEquals(3000, item.shownHeight)
     }
 
     @Test

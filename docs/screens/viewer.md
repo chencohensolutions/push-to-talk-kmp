@@ -17,9 +17,10 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
 - **The whole screen.** Not zoomed, the picture is as large as the screen allows (fitted, edge to edge, under the
   system bars; the bars float over it). A tap hides the top bar, the pill and the system's bars, so nothing covers
   it; another tap brings them back.
-- **Zoom, as Journal's** (`ui/media/ViewerZoom.kt`, copied from Journal's): a double tap steps fitted → filling the
-  screen → the original's own pixels (1:1) → fitted, around the tapped point (a step too close to the one before is
-  left out). A pinch zooms around the fingers, from a little below fitted (it springs back) to twice the original's
+- **Zoom, as Journal's** (`ui/media/ViewerZoom.kt`, copied from Journal's): a double tap on a fitted picture zooms
+  in, around the tapped point, to exactly filling the screen, and a double tap on a zoomed one goes back to fitted
+  (2026-11-28, hen: "why when she double taps it's not zoom to fit exactly the screen"; "double tap zooming almost to
+  fit": the original's own pixels, 1:1, a level near filling, used to come first). 1:1 is a pinch snap. A pinch zooms around the fingers, from a little below fitted (it springs back) to twice the original's
   pixels, and let go within 15% of fitted, filling or 1:1 it snaps there. Zoomed, one finger pans and a flick glides
   on and slows down; the picture never moves past its edges, and a side smaller than the screen stays centred. While
   zoomed a swipe pans instead of changing pictures; a picture swiped away goes back to fitted. The original opens at
@@ -28,8 +29,8 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   small at the top right with the part on screen outlined and the rest dimmed; grey until what is on screen is at the
   original's quality, its colour then fading in. Zoomed past what the decoded picture holds, the part on screen (and
   15% around it) is decoded from the original at the screen's detail each time the picture stops for 150 ms, and
-  fades in over it (JPEG, PNG, WebP, HEIF; the EXIF turn kept). A picture left zoomed opens there again (a 550 ms
-  glide after it lands) while the app runs; Journal keeps that in the photo's note, Talk has none.
+  fades in over it (JPEG, PNG, WebP, HEIF; the EXIF turn kept). A picture always opens fitted: unlike Journal, the zoom
+  it was left at isn't brought back (2026-11-28, hen, on Sharon's phone: "doesn't zoom to fit screen").
 - **The original's pill**, at the bottom while it isn't here: "Asking for the original", then "Getting the original ·
   3 of 8 MB" with a thin red bar and ✕ (stops; what came is kept and opening it again goes on). If it can't come:
   "The original is no longer on their phone", "The file on their phone was changed since it was shared", or "The
@@ -39,6 +40,17 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   original on this phone now" with **Allow all photos** (Android's prompt, or Talk's app settings once Android stops
   asking); once allowed, it opens.
 
+- **Videos** (2026-11-28, hen: "download the original video is disabled by default, add option in settings to request
+  the original video automatically. play video preview in video screen, add button to force requesting the original"):
+  a video someone sent plays its preview clip (1080p, kept in cache/viewer-clips) with "⤓ Original · N MB" at the
+  bottom; the original comes only on that button, unless Settings › Storage › Get original videos at once is on (off
+  by default). Mine opens its original as before.
+- **Share** and **Gallery** (2026-11-28, hen: "add also share button, preferably the original"; "view image and mark
+  it as visible in android gallery"), beside ⓘ: Share sends the original to another app when it is here (my own from
+  the Gallery; one that came as a copy named as sent, `GalleryCopy.kt` `shareItem`), else a picture's preview as a JPEG;
+  a video without its original asks for it and says so. Gallery (shown on a received picture or video once its original
+  is here) copies the original, untouched, into Pictures/Talk or Movies/Talk, an entry Talk owns; teal while it is
+  there, a tap again takes it out; a short toast says which (`GalleryCopy`, the "talk_gallery" preferences).
 - **Info** (the ⓘ at the top right, `ui/media/MediaInfo.kt`): a sheet over the picture, 3/4 of the screen at most,
   scrolling; back or a tap above it closes it. *The original*: its size, type, taken time and place as shared, then
   every EXIF tag the file has once the original is on this phone ("Its EXIF shows once the original is on this phone"
@@ -63,11 +75,20 @@ picture has a composition): it opens the crop editor on the message's pictures, 
 everyone (docs/design.md, "Sharing media"). The viewer always shows the whole original; until it is here, a cropped
 preview is drawn where its part lies in the picture.
 
-The editor (`ui/media/CropEditor.kt`, 2026-11-28, hen: "interact with no text, only icons") is black, icons only: Close,
-the counter ("1 / N"), and the corners icon (the whole picture) on top; the original with the trimmed parts dimmed, a
-white line and a handle at the top and bottom edge, thirds inside; under it the shape icons (free, 4:5, 1:1, 16:9; the
-one the crop is at is filled). Drag an edge to trim (it snaps at 4:5, 1:1 and 16:9 with a light tick), drag inside to
-move the kept part, tap to set the point of interest (a ring with a dot). With several pictures, a filmstrip picks one
+The editor (`ui/media/CropEditor.kt`, 2026-11-28, hen: "interact with no text, only icons") is black: Close and the
+counter ("1 / N") on top; the picture with a frame across it (white lines and handles at its top and bottom, thirds
+inside), the rest dimmed. Drag a line from anywhere near it to trim (the picture stays put), pinch to zoom in so the
+sides are trimmed too (`CropContent.left`/`right`), drag with one finger to move the picture under the frame, tap to set
+the point of interest (a ring with a dot) (hen: "i want to be able to move the lines"; "zoom the image so also part of
+the sides will get cropped"). The frame sits in the middle of the screen; a line dragged moves over a still picture,
+and on letting go frame and picture glide back so the frame is in the middle ("show the selected rectangle in center
+of screen") and as wide as the screen whenever the kept part's shape fits in its height ("the width of the rectangle
+should be full screen width if possible"). Under the frame, outside it, two pills in numbers only, left to right in any language: the kept part's
+size in the original's pixels ("2412 × 1810") and the widest screen it fills without being enlarged ("2160p");
+narrower than 1080 they read "960 × 720" and "< 1080p" in red, the frame turns red, with a tick ("show the
+resolution outside the box"; "don't write עד, think about better solution"; "i want to know when i zooming pass of 1080p"; "see the dimensions of the cropped section and what is the
+maximum resolution it is without scaling"). Under the picture, the reset icon brings the whole picture back (the
+ratio shapes are gone: "remove the ratio buttons, add reset button"). With several pictures, a filmstrip picks one
 (a teal dot on those set) and the copy icon gives them all this one's crop. The coral check applies the changes.
 
 

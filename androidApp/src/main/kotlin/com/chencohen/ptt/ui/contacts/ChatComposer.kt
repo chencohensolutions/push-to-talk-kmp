@@ -589,6 +589,9 @@ internal fun ChatButtons(
             }
             // The same width as the left side's, so the big button sits in the middle of the screen.
             Spacer(Modifier.weight(1f).padding(start = 8.dp))
+            // As wide as + on the left, so Push stays in the middle of the screen (2026-11-28, hen: "the voice button is
+            // not centered due to the plus button, make the push to talk centered when possible").
+            if (actions.attach != null) Spacer(Modifier.width(small))
         }
     }
 }

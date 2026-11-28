@@ -163,7 +163,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        // The navigation bar is see-through in every mode (2026-11-28, hen, on a phone with buttons or an older
+        // Android: "the navigation gesture area is not transparent"): no scrim, no contrast veil. The screens draw
+        // their own strip in the page's colour behind it where they need one.
+        enableEdgeToEdge(navigationBarStyle = androidx.activity.SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
         // The app's own Hebrew addresses this user in their form (Settings › Profile; Android 14+).
         Gendered.applyMine(this, getSharedPreferences("ptt_prefs", MODE_PRIVATE).getString("my_gender", null)?.toIntOrNull() ?: 0)

@@ -79,23 +79,32 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
      */
     override suspend fun crop(source: String, crop: com.chencohen.ptt.messaging.CropContent, widths: (croppedWidth: Int) -> List<Int>): PreparedCrop? = withContext(Dispatchers.IO) {
         val uri = Uri.parse(source)
+        val whole = com.chencohen.ptt.messaging.CropContent.WHOLE.toLong()
+        // Scaled so the KEPT part is as wide as the widest preview (2026-11-28, hen, on Sharon's phone: "how come 376 ×
+        // 544 preview resolution?": the whole picture was scaled to the preview's width, then cut, so a zoomed-in crop
+        // came out a fraction of it), never past the original's own pixels; only the kept part is decoded.
         var scale = 1.0
-        val full = runCatching {
+        var keptAcross = 0
+        val part = runCatching {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val most = widths(info.size.width).maxOrNull() ?: info.size.width
-                scale = fit(info.size.width, most)
-                if (scale < 1.0) decoder.setTargetSize((info.size.width * scale).roundToInt().coerceAtLeast(1), (info.size.height * scale).roundToInt().coerceAtLeast(1))
+                keptAcross = (info.size.width * crop.keptWidth / whole).toInt().coerceAtLeast(1)
+                val most = widths(keptAcross).maxOrNull() ?: keptAcross
+                scale = fit(keptAcross, most)
+                val w = (info.size.width * scale).roundToInt().coerceAtLeast(1)
+                val h = (info.size.height * scale).roundToInt().coerceAtLeast(1)
+                if (scale < 1.0) decoder.setTargetSize(w, h)
+                val top = (h * crop.top / whole).toInt()
+                val kept = (h * crop.kept / whole).toInt().coerceIn(1, h - top)
+                val left = (w * crop.left / whole).toInt()
+                val across = (w * crop.keptWidth / whole).toInt().coerceIn(1, w - left)
+                if (top != 0 || kept != h || left != 0 || across != w) decoder.crop = android.graphics.Rect(left, top, left + across, top + kept)
             }
         }.getOrNull() ?: return@withContext null
-        val top = (full.height.toLong() * crop.top / com.chencohen.ptt.messaging.CropContent.WHOLE).toInt()
-        val kept = (full.height.toLong() * crop.kept / com.chencohen.ptt.messaging.CropContent.WHOLE).toInt().coerceIn(1, full.height - top)
-        val part = if (top == 0 && kept == full.height) full else Bitmap.createBitmap(full, 0, top, full.width, kept)
         val started = System.nanoTime()
-        val previews = previews(part, widths((full.width / scale).roundToInt()))
-        if (part !== full) part.recycle()
-        full.recycle()
-        Log.i(TAG, "Cropped ${crop.top}/${crop.bottom}: previews " + previews.joinToString { "${it.width}px ${it.bytes.size / 1024} KB" } + " in ${(System.nanoTime() - started) / 1_000_000} ms")
+        val previews = previews(part, widths(keptAcross))
+        part.recycle()
+        Log.i(TAG, "Cropped ${crop.top}/${crop.bottom}/${crop.left}/${crop.right}: previews " + previews.joinToString { "${it.width}px ${it.bytes.size / 1024} KB" } + " in ${(System.nanoTime() - started) / 1_000_000} ms")
         PreparedCrop(previews)
     }
 

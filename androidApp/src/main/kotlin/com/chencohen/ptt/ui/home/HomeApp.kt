@@ -509,9 +509,12 @@ fun HomeApp(
                 edit = { id, body -> messaging.editText(id, body) },
                 editLive = { id, text, s, e -> messaging.editLive(id, text, s, e) },
                 delete = { ids, everyone -> messaging.deleteMessages(ids, everyone) },
+                undoDelete = { ids, item -> messaging.undoDelete(ids, item) },
+                deleteNow = { ids, item -> messaging.deleteNow(ids, item) },
                 mediaPreview = { id, item -> messaging.mediaPreview(id, item) },
                 mediaClip = { id, item -> messaging.mediaClip(id, item) },
                 mediaText = { id, item, text -> messaging.setMediaText(id, item, text) },
+                mediaRemove = { id, item -> messaging.removeMediaItem(id, item) },
                 openMedia = { id, item -> push("view/$id/$item") },
                 mediaDraft = mediaDrafts[user]?.let { drafts ->
                     com.chencohen.ptt.ui.media.MediaDraft(
@@ -577,6 +580,8 @@ fun HomeApp(
                             open = messaging::openOriginal,
                             cancel = messaging::cancelOriginal,
                             stream = messaging::streamOriginal,
+                            clipBytes = { m, i -> messaging.mediaClip(m, i) },
+                            videosAtOnce = messagingState.talkSettings.originalVideosIn(message.user),
                             keeping = { m, i -> messaging.askHoldings(m, i); messaging.mediaKeeping(m, i) },
                             back = ::pop,
                             crop = if (message.outgoing && messaging.mediaSource(message.id, item) != null) { i -> cropSent(message, i) } else null,

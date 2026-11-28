@@ -99,6 +99,10 @@ internal fun MediaViewer(
     crop: ((itemId: String) -> Unit)? = null,
     /** An original video read from the server as it plays (OriginalState.Streaming). */
     stream: (messageId: String, itemId: String, position: Long) -> com.chencohen.ptt.media.OriginalStream? = { _, _, _ -> null },
+    /** A video's preview clip (its 1080p MP4), played until its original is asked for. */
+    clipBytes: suspend (messageId: String, itemId: String) -> ByteArray? = { _, _ -> null },
+    /** Settings › Storage › Get original videos at once: else a video's original comes only from its Original button. */
+    videosAtOnce: Boolean = true,
 ) {
     val media = message.media ?: return back()
     val items = media.items.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.VIDEO || it.id == startItem }
@@ -135,25 +139,10 @@ internal fun MediaViewer(
     // Each picture's zoom (Journal's, ViewerZoom.kt); one swiped away goes back to fitted.
     val zoomScope = androidx.compose.runtime.rememberCoroutineScope()
     val zooms = remember { mutableMapOf<String, PhotoZoom>() }
-    fun zoomOf(id: String) = zooms.getOrPut(id) { PhotoZoom(zoomScope, keptZooms["${message.id}/$id"]) }
+    fun zoomOf(id: String) = zooms.getOrPut(id) { PhotoZoom(zoomScope) }
     LaunchedEffect(pager.currentPage) { val now = items.getOrNull(pager.currentPage)?.id; zooms.forEach { (id, z) -> if (id != now) z.reset() } }
-    // Leaving a picture (a swipe, or closing): where it was zoomed is kept; fitted forgets it.
-    val currentId = items.getOrNull(pager.currentPage)?.id
-    DisposableEffect(currentId) {
-        onDispose {
-            val id = currentId ?: return@onDispose
-            val part = zooms[id]?.zoomedPart
-            if (part != null) keptZooms["${message.id}/$id"] = part else keptZooms.remove("${message.id}/$id")
-        }
-    }
-    // A picture zoomed last time opens as usual, then glides there once the opening move and any swipe have settled.
-    LaunchedEffect(currentId) {
-        val id = currentId ?: return@LaunchedEffect
-        val zoom = zoomOf(id)
-        if (!zoom.hasSaved) return@LaunchedEffect
-        androidx.compose.runtime.snapshotFlow { shown.value >= 1f && !pager.isScrollInProgress }.first { it }
-        zoom.resume()
-    }
+    // A picture always opens fitted (2026-11-28, hen, on Sharon's phone: "the image view screen doesn't zoom to fit
+    // screen"): the zoom a picture was left at is no longer brought back.
     // A tap hides the bars and the system's, so the picture has the whole screen; another brings them back (as Journal).
     var chrome by remember { mutableStateOf(true) }
     val view = androidx.compose.ui.platform.LocalView.current
@@ -171,7 +160,10 @@ internal fun MediaViewer(
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { items[it].id }, userScrollEnabled = p >= 1f && !zoomedNow) { page ->
             val item = items[page]
             // Each item on screen is asked for: the original comes while the preview shows.
-            LaunchedEffect(item.id) { open(message.id, item.id) }
+            // A video someone sent plays its preview, and its original comes on Original, unless Settings › Storage
+            // says at once (2026-11-28, hen: "play video preview in video screen, add button to force requesting the
+            // original video"). Mine, on this phone, opens as it is.
+            LaunchedEffect(item.id) { if (item.kind != MediaKind.VIDEO || videosAtOnce || message.outgoing || item.clip == null) open(message.id, item.id) }
             val current = page == pager.currentPage
             Box(Modifier.fillMaxSize().graphicsLayer {
                 val at = if (current) p else 1f
@@ -191,12 +183,18 @@ internal fun MediaViewer(
                     }
                     val top = crop.top.toFloat() / com.chencohen.ptt.messaging.CropContent.WHOLE
                     val bottom = crop.bottom.toFloat() / com.chencohen.ptt.messaging.CropContent.WHOLE
+                    val left = crop.left.toFloat() / com.chencohen.ptt.messaging.CropContent.WHOLE
+                    val right = crop.right.toFloat() / com.chencohen.ptt.messaging.CropContent.WHOLE
                     val boxTop = size.height / 2 - fitH / 2
+                    val boxLeft = size.width / 2 - fitW / 2
                     val shownTop = boxTop + fitH * top * (1f - open)
                     val shownBottom = boxTop + fitH - fitH * bottom * (1f - open)
+                    // Only a crop of the sides cuts them; else the picture keeps the screen's width.
+                    val shownLeft = if (crop.left > 0 || crop.right > 0) boxLeft + fitW * left * (1f - open) else 0f
+                    val shownRight = if (crop.left > 0 || crop.right > 0) boxLeft + fitW - fitW * right * (1f - open) else size.width
                     shape = object : androidx.compose.ui.graphics.Shape {
                         override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) =
-                            androidx.compose.ui.graphics.Outline.Rectangle(androidx.compose.ui.geometry.Rect(0f, shownTop, size.width, shownBottom))
+                            androidx.compose.ui.graphics.Outline.Rectangle(androidx.compose.ui.geometry.Rect(shownLeft, shownTop, shownRight, shownBottom))
                     }
                     clip = true
                 }
@@ -224,30 +222,33 @@ internal fun MediaViewer(
                 val top = crop.top.toFloat() / com.chencohen.ptt.messaging.CropContent.WHOLE
                 val kept = crop.kept.toFloat() / com.chencohen.ptt.messaging.CropContent.WHOLE
                 val keptShift = fitH * (top + kept / 2) - fitH / 2
-                val cropScale = minOf(size.width / fitW, size.height / (fitH * kept))
+                val across = crop.keptWidth.toFloat() / com.chencohen.ptt.messaging.CropContent.WHOLE
+                val keptShiftX = fitW * (crop.left.toFloat() / com.chencohen.ptt.messaging.CropContent.WHOLE + across / 2) - fitW / 2
+                val cropScale = minOf(size.width / (fitW * across), size.height / (fitH * kept))
                 // Where it rests now: its crop filling the screen, or the whole picture fitted, or between.
                 val restScale = cropScale + (1f - cropScale) * unfolded
                 val restY = -cropScale * keptShift * (1f - unfolded)
+                val restX = -cropScale * keptShiftX * (1f - unfolded)
                 if (chat == null) {
                     alpha = if (from == null && current) p else 1f
                     scaleX = restScale
                     scaleY = restScale
-                    translationX = 0f
+                    translationX = restX
                     translationY = restY
                     clipTo(unfolded)
                     return@graphicsLayer
                 }
                 val centre = androidx.compose.ui.geometry.Offset(window!!.left + size.width / 2, window.top + size.height / 2)
                 fun lerp(a: Float, b: Float) = a + (b - a) * at
-                val start = chat.width / fitW
+                val start = chat.width / (fitW * across)
                 val scale = lerp(start, restScale)
                 scaleX = scale
                 scaleY = scale
-                translationX = lerp(chat.center.x - centre.x, 0f)
+                translationX = lerp(chat.center.x - centre.x - start * keptShiftX, restX)
                 translationY = lerp(chat.center.y - centre.y - start * keptShift, restY)
                 clipTo(minOf(at, unfolded))
             }) {
-                ItemPage(message, item, originals["${message.id}/${item.id}"], preview, zoomOf(item.id), stream = stream, tap = { chrome = !chrome }, whole = {
+                ItemPage(message, item, originals["${message.id}/${item.id}"], preview, zoomOf(item.id), stream = stream, clip = clipBytes, tap = { chrome = !chrome }, whole = {
                     zoomScope.launch {
                         unfoldOf(item.id).animateTo(1f, androidx.compose.animation.core.tween(300, easing = ease))
                     }
@@ -272,6 +273,51 @@ internal fun MediaViewer(
             if (item != null && crop != null && item.kind == MediaKind.IMAGE) Box(Modifier.size(48.dp).clip(CircleShape).clickable { crop(item.id) }, contentAlignment = Alignment.Center) {
                 Icon(LibraryIcons.Crop, stringResource(R.string.media_crop), tint = if (item.crop != null) LibraryColors.Accent else Color.White)
             }
+            // Share (2026-11-28, hen: "add also share button, preferably the original"): the original when it is here,
+            // else the picture's preview; a video without its original asks for it first.
+            if (item != null && (item.kind == MediaKind.IMAGE || item.kind == MediaKind.VIDEO)) {
+                val context = LocalContext.current
+                val here = originals["${message.id}/${item.id}"] as? OriginalState.Ready
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).clickable {
+                        scope.launch {
+                            val bytes = if (here == null && item.kind == MediaKind.IMAGE) preview(message.id, item.id) else null
+                            val ok = withContext(Dispatchers.IO) { shareItem(context, item, here, bytes) }
+                            if (!ok) {
+                                open(message.id, item.id)
+                                android.widget.Toast.makeText(context, R.string.media_share_wait, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(LibraryIcons.Share, stringResource(R.string.media_share), tint = Color.White) }
+            }
+            // In the Gallery (2026-11-28, hen: "view image and mark it as visible in android gallery"): a received
+            // original, once it is here, copied into Pictures/Talk (or Movies/Talk); teal while it is there, a tap
+            // again takes the copy out. My own pictures are in the Gallery already.
+            val ready = item?.let { originals["${message.id}/${it.id}"] as? OriginalState.Ready }
+            if (item != null && ready != null && !ready.local && (item.kind == MediaKind.IMAGE || item.kind == MediaKind.VIDEO)) {
+                val context = LocalContext.current
+                val key = "${message.id}/${item.id}"
+                var inGallery by remember(key) { mutableStateOf<Boolean?>(null) }
+                LaunchedEffect(key) { inGallery = withContext(Dispatchers.IO) { GalleryCopy.shown(context, key) } }
+                var busy by remember(key) { mutableStateOf(false) }
+                val label = stringResource(if (inGallery == true) R.string.media_gallery_hide else R.string.media_gallery_show)
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !busy && inGallery != null, onClickLabel = label) {
+                        busy = true
+                        val showing = inGallery != true
+                        scope.launch {
+                            inGallery = withContext(Dispatchers.IO) {
+                                if (showing) GalleryCopy.show(context, key, ready.path, item) else { GalleryCopy.hide(context, key); false }
+                            }
+                            busy = false
+                            android.widget.Toast.makeText(context, if (inGallery == true) R.string.media_gallery_shown else R.string.media_gallery_hidden, android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(LibraryIcons.Photo, label, tint = if (inGallery == true) LibraryColors.Accent else Color.White) }
+            }
             // Info (2026-11-28, hen): the original's EXIF, what this phone keeps of it, and who holds what.
             if (item != null) Box(Modifier.size(48.dp).clip(CircleShape).clickable { info = true }, contentAlignment = Alignment.Center) {
                 Icon(LibraryIcons.Info, stringResource(R.string.media_info), tint = Color.White)
@@ -279,7 +325,10 @@ internal fun MediaViewer(
         }
         if (item != null && bar > 0f) {
             Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp).graphicsLayer { alpha = p * bar }) {
-                OriginalPill(item, originals["${message.id}/${item.id}"], again = { open(message.id, item.id) }, cancel = { cancel(message.id, item.id) }, allow = { allowPhotos { open(message.id, item.id) } })
+                OriginalPill(
+                    item, originals["${message.id}/${item.id}"], again = { open(message.id, item.id) }, cancel = { cancel(message.id, item.id) }, allow = { allowPhotos { open(message.id, item.id) } },
+                    offer = item.kind == MediaKind.VIDEO && item.clip != null && !message.outgoing,
+                )
             }
         }
         // Where the screen is on the whole picture while zoomed (Journal's minimap): shown with the bars, or while moving.
@@ -306,6 +355,7 @@ private fun ItemPage(
     preview: suspend (String, String) -> ByteArray?,
     zoom: PhotoZoom,
     stream: (String, String, Long) -> com.chencohen.ptt.media.OriginalStream?,
+    clip: suspend (String, String) -> ByteArray? = { _, _ -> null },
     tap: () -> Unit,
     whole: () -> Unit = {},
 ) {
@@ -319,9 +369,12 @@ private fun ItemPage(
             runCatching { if (JxlCoder.isJXL(bytes)) JxlCoder.decode(bytes) else android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
         }
     }
+    val clipPath = if (item.kind == MediaKind.VIDEO && item.clip != null && ready == null && state !is OriginalState.Streaming) clipFile(context, message.id, item, clip) else null
     when {
         item.kind == MediaKind.VIDEO && ready != null -> Player(ready.path, shapeOf(item)) { MediaItem.fromUri(uriOf(ready.path)) }
         item.kind == MediaKind.VIDEO && state is OriginalState.Streaming -> StreamedPlayer(state, shapeOf(item), stream)
+        // The preview clip, until the original is here: written once to the cache, played from there.
+        clipPath != null -> Player("clip:$clipPath", shapeOf(item)) { MediaItem.fromUri(Uri.fromFile(File(clipPath))) }
         item.kind == MediaKind.IMAGE -> {
             val full by produceState<Bitmap?>(null, ready?.path) {
                 val path = ready?.path ?: return@produceState
@@ -340,7 +393,9 @@ private fun ItemPage(
             // The whole original is drawn: a cropped picture opens out to it.
             LaunchedEffect(full != null || sharp != null) { if (full != null || sharp != null) whole() }
             val image = sharp ?: full ?: small
-            val whole = small ?: full
+            // The minimap's picture is the whole one its outline is measured on: a cropped picture's preview is only its
+            // crop, so the original's (2026-11-28, hen: "i don't think the zoom minimap rectangle is accurate").
+            val whole = if (item.crop != null) full ?: sharp else small ?: full
             val minimapPicture = remember(whole) { whole?.asImageBitmap() }
             androidx.compose.runtime.SideEffect { zoom.picture = minimapPicture }
             val shownSide = image?.let { maxOf(it.width, it.height) } ?: 0
@@ -370,7 +425,9 @@ private fun ItemPage(
                     else Box(Modifier.zoomedLayout(zoom, ratio).drawBehind {
                         val top = size.height * cropped.top / com.chencohen.ptt.messaging.CropContent.WHOLE
                         val tall = size.height * cropped.kept / com.chencohen.ptt.messaging.CropContent.WHOLE
-                        drawImage(bitmap, dstOffset = androidx.compose.ui.unit.IntOffset(0, top.toInt()), dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), tall.toInt().coerceAtLeast(1)))
+                        val left = size.width * cropped.left / com.chencohen.ptt.messaging.CropContent.WHOLE
+                        val wide = size.width * cropped.keptWidth / com.chencohen.ptt.messaging.CropContent.WHOLE
+                        drawImage(bitmap, dstOffset = androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()), dstSize = androidx.compose.ui.unit.IntSize(wide.toInt().coerceAtLeast(1), tall.toInt().coerceAtLeast(1)))
                     })
                 }
             }
@@ -444,7 +501,19 @@ private fun StreamedPlayer(state: OriginalState.Streaming, shape: Float, stream:
 
 /** How far the original got, at the bottom: "Getting the original · 3 of 8 MB" with ✕, or why it didn't come. */
 @Composable
-private fun OriginalPill(item: AttachmentContent, state: OriginalState?, again: () -> Unit, cancel: () -> Unit, allow: () -> Unit) {
+private fun OriginalPill(item: AttachmentContent, state: OriginalState?, again: () -> Unit, cancel: () -> Unit, allow: () -> Unit, offer: Boolean = false) {
+    // A video playing its preview: Original asks for the whole one (2026-11-28, hen).
+    if (state == null && offer) {
+        Row(
+            Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xCC1B1F20)).clickable(onClick = again).padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(LibraryIcons.Download, null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.media_original_get, mb(item.size)), color = Color.White, style = LibraryType.Tiny)
+        }
+        return
+    }
     val text = when (state) {
         null, is OriginalState.Ready, is OriginalState.Streaming -> return
         OriginalState.Asking -> stringResource(R.string.media_original_asking)
@@ -485,6 +554,20 @@ private fun OriginalPill(item: AttachmentContent, state: OriginalState?, again: 
             }
         }
     }
+}
+
+/** Item [item]'s preview clip as a file in cache/viewer-clips, once its bytes are read; null until then. */
+@Composable
+private fun clipFile(context: Context, messageId: String, item: AttachmentContent, clip: suspend (String, String) -> ByteArray?): String? {
+    val path by produceState<String?>(null, messageId, item.id, item.clip?.blob) {
+        value = withContext(Dispatchers.IO) {
+            val file = File(context.cacheDir, "viewer-clips/${item.clip?.blob ?: item.id}.mp4")
+            if (file.isFile && file.length() > 0) return@withContext file.absolutePath
+            val bytes = clip(messageId, item.id) ?: return@withContext null
+            runCatching { file.parentFile?.mkdirs(); file.writeBytes(bytes); file.absolutePath }.getOrNull()
+        }
+    }
+    return path
 }
 
 private fun mb(bytes: Long): String = if (bytes < 1_000_000) "%.1f".format(bytes / 1_000_000.0) else (bytes / 1_000_000).toString()

@@ -674,7 +674,7 @@
     <string name="update_available">Talk %1$s is available</string>
     <string name="update_tap">Tap to update</string>
     <string name="update_tap_again">Tap to try again</string>
-    <string name="update_card_body">Update now: Android asks you to confirm. Your chats and contacts stay.</string>
+    <string name="update_card_body">Update now. Your chats and contacts stay.</string>
     <string name="update_action">Update</string>
     <string name="update_downloading">Downloading Talk %1$s… %2$d%%</string>
     <string name="update_installing">Installing Talk %1$s…</string>
@@ -689,7 +689,7 @@
     <string name="update_debug_body">Test builds don’t update themselves. The release app does.</string>
     <string name="update_check_now">Check now</string>
     <string name="update_channel">App updates</string>
-    <string name="update_notification_body">Tap to update. Android asks you to confirm.</string>
+    <string name="update_notification_body">Tap to update.</string>
     <string name="update_automatic">Install updates automatically</string>
     <string name="update_automatic_body">When nothing is going on: no call or talk, the app closed. Off: a notification, and you tap to update.</string>
     <string name="ready_channel">Talk is ready</string>
@@ -765,6 +765,8 @@
     <string name="chat_suggest_call">Switch to a video call?</string>
     <string name="chat_my_draft">Your message</string>
     <string name="chat_edited">edited</string>
+    <string name="chat_item_removed">Picture removed</string>
+    <string name="chat_delete_now">Delete now</string>
     <string name="chat_deleted">Message deleted</string>
     <string name="chat_delete">Delete for everyone</string>
     <string name="chat_undo">Undo</string>
@@ -1072,9 +1074,27 @@
     <string name="storage_clear_low_body">When the phone has less than 2 GB free, the cache is cleared</string>
     <string name="storage_cache_note">Over the limit, what you looked at longest ago goes first, and it comes again from the server when you open it. What you\'re looking at stays, and so does a copy that is the only one.</string>
     <string name="storage_videos_section">Videos</string>
+    <string name="storage_original_videos">Get original videos at once</string>
+    <string name="storage_original_videos_body">Off: a video opens with its preview, and Original fetches the rest</string>
+    <string name="media_original_get">Original · %1$s MB</string>
+    <string name="media_original_videos_title">Original videos</string>
+    <string name="media_original_videos_follow">As in Settings</string>
+    <string name="media_original_videos_follow_on">Now: downloaded as a video opens</string>
+    <string name="media_original_videos_follow_off">Now: only with the Original button</string>
+    <string name="media_original_videos_on">Download at once</string>
+    <string name="media_original_videos_on_body">The original comes as a video opens</string>
+    <string name="media_original_videos_off">Only when asked</string>
+    <string name="media_original_videos_off_body">The preview plays; Original downloads the rest</string>
     <string name="storage_stream_videos">Stream original videos</string>
     <string name="storage_stream_videos_body">Played from the server, never kept on the phone</string>
     <string name="storage_stream_note">A video bigger than the cache limit always streams.</string>
     <string name="storage_server_section">On your server</string>
     <string name="storage_server_note">What you share is kept on your server, encrypted so only the chat can open it. Originals go up right after sharing, on Wi-Fi, so they open even when this phone is off. When the server\'s 1 TB fills, what was fetched longest ago goes first.</string>
+    <string name="media_gallery_show">Show in Gallery</string>
+    <string name="media_gallery_hide">Remove from Gallery</string>
+    <string name="media_gallery_shown">In your Gallery, in Talk</string>
+    <string name="media_gallery_hidden">Removed from your Gallery</string>
+    <string name="media_share_wait">The original is still coming. Share again once it is here.</string>
+    <string name="media_share">Share</string>
+    <string name="media_remove_item">Remove from the message</string>
 </resources>

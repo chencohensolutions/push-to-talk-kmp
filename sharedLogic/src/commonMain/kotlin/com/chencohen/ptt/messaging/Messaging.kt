@@ -190,6 +190,17 @@ data class TalkSettings(
     /** Settings › Storage › Stream original videos: played from the server, none kept here (off by default). */
     val streamVideos: Boolean = false,
     /**
+     * Settings › Storage › Get original videos at once (2026-11-28, hen: "download the original video is disabled by
+     * default, add option in settings to request the original video automatically"): off, a video opened full screen
+     * plays its preview, and its original comes only when asked for there.
+     */
+    val originalVideosAtOnce: Boolean = false,
+    /**
+     * A chat's own Original videos (its page, 2026-11-28, hen: "add download original video settings in contact
+     * settings screen, respect global, on, off"): true or false there; a chat not in it follows [originalVideosAtOnce].
+     */
+    val originalVideosFor: Map<String, Boolean> = emptyMap(),
+    /**
      * Voice or Video per contact or group (2026-11-23, hen: "remember that setting for that contact"): what the Talk
      * screen's and the reply bubble's Voice | Video chose last for it; [pushVideo] for one never chosen.
      */
@@ -353,6 +364,9 @@ data class TalkSettings(
 
     /** [chat]'s Voice | Video set to [video]. */
     fun withVideoFor(chat: String, video: Boolean): TalkSettings = copy(videoFor = videoFor + (chat to video))
+
+    /** Whether a video in [chat] asks for its original as it opens: the chat's own choice, else Settings'. */
+    fun originalVideosIn(chat: String?): Boolean = chat?.let { originalVideosFor[it] } ?: originalVideosAtOnce
 }
 
 /** A draft written live by someone ([MessagingState.drafts]): its text and when it last changed. */
@@ -361,6 +375,9 @@ data class DeviceVersion(val version: String, val at: Long)
 
 /** TalkSettings.colorsFor's key for Settings' chat colours, for every chat. */
 const val GLOBAL_COLORS = "*"
+
+/** How long a delete, or a picture taken out of a message, can be undone (2026-11-28, hen: "5 seconds grace"). */
+const val UNDO_MS = 5_000L
 
 /** TalkSettings.colorsFor's key for [chat]'s bubble brightness ("*bright" for every chat's). */
 fun brightKey(chat: String): String = if (chat == GLOBAL_COLORS) "*bright" else "$chat*bright"
@@ -749,6 +766,7 @@ internal class Messaging(
         },
         onEdit = { group, author, edit -> takeEdit(group.chat, author, mine = author == device()?.user, edit) },
         onDelete = { group, author, delete -> takeDelete(group.chat, author, mine = author == device()?.user, delete) },
+        onRestore = { group, author, device, restore -> takeRestore(group.chat, author, mine = author == device()?.user, device, restore) },
         onViewing = { group, author, open -> if (author != device()?.user) takeViewing(typingKey(group.chat, author), open) },
         onLiveWaiting = { group, author, waiting -> if (author != device()?.user) takeLiveWaiting(typingKey(group.chat, author), waiting) },
         onWarm = { group, author, open -> if (author != device()?.user) takeWarm(group.chat, open) },
@@ -896,6 +914,15 @@ internal class Messaging(
 
     /** The words above item [itemId] of my message [messageId], set after sending (a quiet edit). */
     suspend fun setMediaText(messageId: String, itemId: String, text: String): Boolean = media.setText(messageId, itemId, text)
+
+    /** Takes item [itemId] out of my message [messageId] for everyone (a message's last item: delete the message instead). */
+    suspend fun removeMediaItem(messageId: String, itemId: String): Boolean = media.removeItem(messageId, itemId)
+
+    /** Puts item [itemId] back into my message [messageId], within the Undo's seconds (MediaSharing.undoRemoval). */
+    suspend fun undoRemoval(messageId: String, itemId: String): Boolean = media.undoRemoval(messageId, itemId)
+
+    /** Ends the Undo of item [itemId] taken out of [messageId] now (MediaSharing.removeNow). */
+    suspend fun removeNow(messageId: String, itemId: String) = media.removeNow(messageId, itemId)
 
     /** Sends a draft [draftMedia] made, with [caption]. */
     suspend fun sendDraft(drafts: List<TextMessage>, caption: String, removed: Set<String> = emptySet(), texts: Map<String, String> = emptyMap()): List<TextMessage> =
@@ -1331,6 +1358,8 @@ internal class Messaging(
         mediaCacheGb = settings.mediaCacheGb,
         clearCacheWhenLow = settings.clearCacheWhenLow,
         streamVideos = settings.streamVideos,
+        originalVideosAtOnce = settings.originalVideosAtOnce,
+        originalVideosFor = settings.originalVideosFor,
     )
 
     fun setTalkSettings(talk: TalkSettings) {
@@ -1386,6 +1415,8 @@ internal class Messaging(
         settings.mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1)
         settings.clearCacheWhenLow = talk.clearCacheWhenLow
         settings.streamVideos = talk.streamVideos
+        settings.originalVideosAtOnce = talk.originalVideosAtOnce
+        settings.originalVideosFor = talk.originalVideosFor
         val talk = talk.copy(liveTypingKnown = known, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1))
         _state.update { it.copy(talkSettings = talk) }
         if (talk.mediaCacheGb < before.mediaCacheGb || (talk.clearCacheWhenLow && !before.clearCacheWhenLow)) scope.launch { runCatching { media.trimCache() } }
@@ -2628,19 +2659,32 @@ internal class Messaging(
     }
 
     /**
-     * Deletes this user's own message [id] for everyone (2026-11-24, hen): gone here (its clip's file too), then end
-     * to end to the chat (its people and this user's other phones), kept and pushed silently like a text.
+     * Deletes this user's own message [id] for everyone (2026-11-24, hen): gone here, then end to end to the chat (its
+     * people and this user's other phones), kept and pushed silently like a text.
+     *
+     * The others are told at once (2026-11-28, hen: "delete them from other peer instantly, don't wait 5 seconds"),
+     * while what this phone and the server keep of it (its clip's file, its pictures' previews and original) waits
+     * [UNDO_MS] for [undoDelete], which puts it back for everyone. A clip or a call can't be put back on the others'
+     * phones (they drop its audio), so its delete is sent only once the Undo has passed.
      */
     suspend fun deleteMessage(id: String): Boolean {
         val message = store.message(id)?.takeIf { it.outgoing && !it.deleted } ?: return false
         editWanted.remove(id)
         store.removeMessage(message)
-        if (message.clip != null) talk.forgetClip(id)
-        // Shared pictures deleted for everyone: no one has them any more (2026-11-28, hen): their previews and original
-        // go from the server, and the others' phones drop what they kept.
-        if (message.media != null) media.revoke(message)
         publish()
-        val content = Content(delete = DeleteContent(id))
+        val tellLater = message.clip != null || message.call != null
+        wait(message) {
+            if (message.clip != null) talk.forgetClip(id)
+            // Shared pictures deleted for everyone: no one has them any more (2026-11-28, hen): their previews and
+            // original go from the server, and the others' phones drop what they kept.
+            if (message.media != null) media.revoke(message)
+            if (tellLater) tellDeleted(message)
+        }
+        return tellLater || tellDeleted(message)
+    }
+
+    private suspend fun tellDeleted(message: TextMessage): Boolean {
+        val content = Content(delete = DeleteContent(message.id))
         try {
             Group.idOf(message.user)?.let { group -> groups.send(group, content, PushKind.SYNC) } ?: sender.send(message.user, content, pushKind = PushKind.SYNC)
         } catch (e: CancellationException) {
@@ -2651,21 +2695,108 @@ internal class Messaging(
         return true
     }
 
+    /** Deleted moments ago (for everyone, or for me), kept for their Undo, with what waits for it to pass. */
+    private class Undoable(val message: TextMessage, val job: Job, val finish: suspend () -> Unit)
+
+    private val undoable = HashMap<String, Undoable>()
+
+    /** [finish] runs once the Undo's [UNDO_MS] have passed, or at once on [deleteNow]; [undoDelete] drops it. */
+    private fun wait(message: TextMessage, finish: suspend () -> Unit) {
+        undoable.remove(message.id)?.job?.cancel()
+        val job = scope.launch {
+            delay(UNDO_MS)
+            if (undoable[message.id]?.message === message) undoable.remove(message.id)
+            finish()
+        }
+        undoable[message.id] = Undoable(message, job, finish)
+    }
+
+    /**
+     * Ends the Undo of [ids] now (2026-11-28, hen: "add button delete now instead waiting 5 seconds"): what waited for
+     * it (files, the server's copies, a clip's delete) goes at once.
+     */
+    suspend fun deleteNow(ids: List<String>) {
+        for (id in ids) {
+            val waiting = undoable.remove(id) ?: continue
+            waiting.job.cancel()
+            forMe.remove(id)
+            waiting.finish()
+        }
+    }
+
     /** Deletes [ids] for everyone: only this user's own (each as [deleteMessage]); how many went. */
     suspend fun deleteMessages(ids: List<String>): Int = ids.count { deleteMessage(it) }
 
-    /** Deletes [ids] from this phone only (2026-11-24, hen: "Delete for me"): anyone's, nothing is sent. */
+    /** Deletes [ids] from this phone only (2026-11-24, hen: "Delete for me"): anyone's, nothing is sent. Undoable as [deleteMessage]. */
     fun deleteForMe(ids: List<String>): Int {
         var gone = 0
         for (id in ids) {
             val message = store.message(id) ?: continue
             editWanted.remove(id)
             store.removeMessage(message)
-            if (message.clip != null) talk.forgetClip(id)
+            wait(message) { if (message.clip != null) talk.forgetClip(id) }
+            forMe += id
             gone++
         }
         if (gone > 0) publish()
         return gone
+    }
+
+    /** Of [undoable], those deleted for me only: nothing was sent, nothing to send back. */
+    private val forMe = HashSet<String>()
+
+    /**
+     * Puts back messages [ids] deleted within the last [UNDO_MS] (2026-11-28, hen: "allow to undo deleted image or
+     * message in 5 seconds grace"): here, and, deleted for everyone, on the others' phones too (RestoreContent), which
+     * fetch its pictures again from the server, which still has them.
+     */
+    suspend fun undoDelete(ids: List<String>): Int {
+        var back = 0
+        for (id in ids) {
+            val waiting = undoable.remove(id) ?: continue
+            waiting.job.cancel()
+            val message = waiting.message
+            store.putMessage(message)
+            back++
+            if (forMe.remove(id) || message.clip != null || message.call != null) continue
+            sendRestore(message)
+        }
+        if (back > 0) publish()
+        return back
+    }
+
+    /** [message] (mine) as it is now, to its chat: the others put it back (RestoreContent). */
+    internal suspend fun sendRestore(message: TextMessage) {
+        val content = Content(restore = RestoreContent(message.id, message.body, message.at, message.editedAt ?: 0L, message.media, message.face))
+        try {
+            Group.idOf(message.user)?.let { group -> groups.send(group, content, PushKind.SYNC) } ?: sender.send(message.user, content, pushKind = PushKind.SYNC)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            println("TalkDelete: restore of ${message.id} not sent: $e")
+        }
+    }
+
+    /**
+     * A message [author] (in [chat]) deleted, or took an item out of, and put back: as it is now, here too. Only theirs
+     * ([mine]: this user's own, from another phone), and only one that is gone or a mark of a delete, or has pictures.
+     */
+    private fun takeRestore(chat: String, author: String?, mine: Boolean, device: Int, restore: RestoreContent) {
+        if (!validId(restore.id)) return
+        val found = store.message(restore.id)
+        if (found != null && (found.user != chat || found.outgoing != mine || (author != null && !mine && found.author != author))) return
+        if (found != null && !found.deleted && found.media == null) return
+        if (found != null && (found.clip != null || found.call != null)) return
+        val shared = media.accept(restore.media, device)
+        if (shared == null && restore.body.isBlank()) return
+        val base = found ?: TextMessage(
+            restore.id, chat, outgoing = mine, body = "", at = restore.at, read = true,
+            status = if (mine) MessageStatus.SENT else MessageStatus.DELIVERED, author = if (mine) null else author,
+        )
+        store.putMessage(base.copy(body = restore.body.take(4_000), media = shared, deleted = false, face = restore.face, editedAt = restore.editedAt.takeIf { it > 0 }))
+        publish()
+        println("TalkDelete: ${restore.id} put back in $chat")
+        if (shared != null) scope.launch { runCatching { media.fetchPreviews(restore.id, videos = false) } }
     }
 
     /** A delete from [author] in [chat] (as [takeEdit]): this user's own on another phone goes; theirs leaves a mark. */
@@ -2757,6 +2888,11 @@ internal class Messaging(
         if (message == null) return
         when (edit.stage) {
             EditContent.FINAL -> {
+                // One item taken out of the message by its sender (2026-11-28, hen).
+                if (edit.removedItem.isNotEmpty()) {
+                    media.takeRemoval(message, edit.removedItem)
+                    return
+                }
                 // A picture's new composition, or the words above a picture or video (2026-11-28, hen).
                 if (edit.item != null) {
                     media.takeRecrop(message, edit.item)
@@ -2858,6 +2994,7 @@ internal class Messaging(
             content.reaction?.let { takeReaction(to, null, it) }
             content.edit?.let { takeEdit(to, null, mine = true, it) }
             content.delete?.let { takeDelete(to, null, mine = true, it) }
+            content.restore?.let { takeRestore(to, null, mine = true, envelope.senderDevice, it) }
             content.clip?.let { talk.receiveClip(to, self.user, it, envelope.serverTimestamp, outgoingCopy = true) }
             content.talkKey?.let { live.takeKey("${self.user}.${envelope.senderDevice}", it) }
             content.call?.let { calls.receive(to, self.user, it, envelope.serverTimestamp, ownCopy = true) }
@@ -2886,6 +3023,7 @@ internal class Messaging(
         }
         content.edit?.let { takeEdit(contact.user, null, mine = false, it) }
         content.delete?.let { takeDelete(contact.user, null, mine = false, it) }
+        content.restore?.let { takeRestore(contact.user, null, mine = false, envelope.senderDevice, it) }
         content.historyRequest?.let { request ->
             scope.launch {
                 try {
