@@ -118,9 +118,13 @@ enum DeviceKeys {
         ] as CFDictionary)
     }
 
-    /// The identity (key and certificate) of `alias`: among the Keychain's identities, the one whose private key
-    /// carries this alias's tag.
+    /// The identity (key and certificate) of `alias`: among the Keychain's identities, the one whose certificate has
+    /// this alias's public key. (A key's own attributes, as SecKeyCopyAttributes gives them, don't carry its
+    /// Keychain tag, so the tag can't tell the identities apart.)
     static func identity(alias: String) -> SecIdentity? {
+        guard let key = privateKey(alias: alias), let publicKey = SecKeyCopyPublicKey(key),
+              let wanted = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?
+        else { return nil }
         let query: [String: Any] = [
             kSecClass as String: kSecClassIdentity,
             kSecReturnRef as String: true,
@@ -128,14 +132,14 @@ enum DeviceKeys {
         ]
         var items: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &items) == errSecSuccess, let found = items as? [Any] else { return nil }
-        let wanted = tag(alias)
         for item in found {
             let identity = item as! SecIdentity
-            var key: SecKey?
-            guard SecIdentityCopyPrivateKey(identity, &key) == errSecSuccess, let key,
-                  let attributes = SecKeyCopyAttributes(key) as? [String: Any]
+            var certificate: SecCertificate?
+            guard SecIdentityCopyCertificate(identity, &certificate) == errSecSuccess, let certificate,
+                  let certificateKey = SecCertificateCopyKey(certificate),
+                  let point = SecKeyCopyExternalRepresentation(certificateKey, nil) as Data?
             else { continue }
-            if let tag = attributes[kSecAttrApplicationTag as String] as? Data, tag == wanted { return identity }
+            if point == wanted { return identity }
         }
         return nil
     }
