@@ -250,9 +250,6 @@ internal fun Modifier.overlapUp(by: androidx.compose.ui.unit.Dp): Modifier = thi
     },
 )
 
-/** One clock for a sub-thread's folding and opening: height and fades together (2026-11-25 rule: one move). */
-private const val FOLD_MS = 300
-
 /**
  * The replies under a message (or a picture of it), open while not [folded] (its chip folds them): hung from a thin
  * elbow line on the side of the message they answer ([rootMine]: the end, else the start), in that bubble's colour
