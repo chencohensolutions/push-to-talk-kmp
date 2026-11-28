@@ -238,39 +238,45 @@ internal fun NewReplyPill(who: String, count: Int, modifier: Modifier = Modifier
 }
 
 /**
- * Replies in the chat as one line in what they answer (2026-11-29, hen picked "1 · Lift",
- * mockups/replies/fable-combined.png): the latest reply's face and words at message size, and how many on the far
- * side. In a bubble ([onPicture] false) it is the bubble's darker foot, under its time; on a picture, its lower edge
- * over a soft shade (a picture's time is in the half bubble under it, so nothing covers it). Unread: bold, with a white
- * dot. A tap opens the thread's sheet; the chat never changes height for it.
+ * Replies readable in the chat (2026-11-29, hen: "i want to be able to see the comments in feed"; Fable's "Under",
+ * mockups/replies/fable-infeed.png): the last three, oldest first, each its writer's face and words at message size
+ * (two lines at most); more than three, one line "5 earlier replies" above them, so it stops growing. Unread: bold, with
+ * a white dot. Under a picture ([onPicture]) it is a card fused under it edge to edge, in a darker shade of the message's
+ * colour ([shade]); in a bubble, its darker foot under the time. A tap opens the thread's sheet; nothing opens in place.
  */
 @Composable
-internal fun ReplyLine(replies: List<TextMessage>, onPicture: Boolean, ink: androidx.compose.ui.graphics.Color, open: () -> Unit, modifier: Modifier = Modifier) {
-    val last = replies.lastOrNull() ?: return
-    val unread = replies.any { !it.outgoing && !it.read }
-    val who = if (last.outgoing) "" else last.author ?: last.user
+internal fun ReplyCard(replies: List<TextMessage>, onPicture: Boolean, ink: androidx.compose.ui.graphics.Color, shade: androidx.compose.ui.graphics.Color, open: () -> Unit, modifier: Modifier = Modifier) {
+    if (replies.isEmpty()) return
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
     val white = androidx.compose.ui.graphics.Color.White
-    val color = if (onPicture) white else ink
-    Row(
-        modifier
+    val shown = replies.takeLast(3)
+    Column(
+        modifier.fillMaxWidth()
             .then(
-                if (onPicture) Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.7f))))
-                    .padding(start = 12.dp, end = 12.dp, top = 18.dp, bottom = 8.dp)
-                else Modifier.padding(top = 6.dp).clip(RoundedCornerShape(10.dp)).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 5.dp),
+                if (onPicture) Modifier.background(shade).padding(horizontal = 14.dp, vertical = 8.dp)
+                else Modifier.padding(top = 6.dp).clip(RoundedCornerShape(10.dp)).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 6.dp),
             )
             .clickable(role = Role.Button, onClickLabel = label, onClick = open),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Avatar(who, size = 22.dp, name = who.ifEmpty { "•" })
-        Text(
-            replySnippet(last, ""), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            style = if (unread) LibraryType.Message.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else LibraryType.Message,
-            color = color,
-            modifier = Modifier.weight(1f, fill = !onPicture).padding(horizontal = 8.dp),
+        if (replies.size > shown.size) Text(
+            pluralStringResource(R.plurals.chat_replies_earlier, replies.size - shown.size, replies.size - shown.size),
+            style = LibraryType.Message, color = ink.copy(alpha = 0.7f),
         )
-        if (unread) Box(Modifier.padding(end = 6.dp).size(7.dp).clip(CircleShape).background(white))
-        if (replies.size > 1) Text(replies.size.toString(), style = LibraryType.Message, color = color.copy(alpha = 0.75f))
+        shown.forEach { m ->
+            val unread = !m.outgoing && !m.read
+            val who = if (m.outgoing) "" else m.author ?: m.user
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Avatar(who, size = 22.dp, name = who.ifEmpty { "•" })
+                Text(
+                    replySnippet(m, ""), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = if (unread) LibraryType.Message.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else LibraryType.Message,
+                    color = ink,
+                    modifier = Modifier.weight(1f, fill = false).padding(horizontal = 8.dp),
+                )
+                if (unread) Box(Modifier.size(7.dp).clip(CircleShape).background(white))
+            }
+        }
     }
 }
 

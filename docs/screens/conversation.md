@@ -670,7 +670,7 @@ asked for one shot at a time into a gallery entry Talk makes in DCIM/Camera and 
 the round and its shots join the draft. Either way every shot is an ordinary photo in the gallery, kept after it is sent
 (`rememberCamera` in ui/media/MediaPickers.kt).
 
-## Replies, in what they answer and in a sheet (2026-11-29, hen picked "1 · Lift")
+## Replies, under what they answer and in a sheet (2026-11-29, hen: "1 · Lift", then "Under")
 
 hen: "i want to add a way to reply on a message or a specific image. i want to be able to see the comment as sub thread
 somehow below the message", then "i want to be able to collapse the replies"; after inline sub-threads and a count chip
@@ -682,11 +682,13 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   keyboard. The whole message slides as one, halves and pictures together; it answers the picture the swipe started on,
   else (a top or bottom half, or a text) the whole message; on a reply, the same message (threads never nest). Long
   press › Reply in the selection bar answers the whole message.
-- **Where it shows** (`ReplyLine`). Inside what it answers, one line at message size: the latest reply's face and words,
-  and how many on the far side when more than one; unread, bold with a white dot. A whole message's line is its
-  bubble's darker foot, under the time (a picture message's: its bottom half's); a picture's line is that picture's
-  lower edge over a soft shade (its time is in the half bubble under it, so nothing is covered). Replies are never in
-  the chat's own flow (`Replies`), and the chat never moves when a thread opens or closes.
+- **Where it shows** (`ReplyCard`; 2026-11-29, hen: "i want to be able to see the comments in feed", Fable's "Under",
+  `fable-infeed.png`). The last three replies, readable in the chat: each its writer's face and words at message size
+  (two lines at most), oldest first; more than three, one line "5 earlier replies" above them, so it stops growing.
+  Unread: bold with a white dot. A picture's replies are a card fused under that picture edge to edge, in a darker
+  shade of the message's colour, so the next picture starts where they end; a whole message's are its bubble's darker
+  foot, under the time (a picture message's: its bottom half's). Nothing opens in place: a tap opens the sheet. Replies
+  are never in the chat's own flow (`Replies`).
 - **The sheet** (`ThreadSheet`). A tap on the line: the chat dims and a sheet rises over it in one 260-ms move, with
   what it answers riding on its top edge (the picture at the sheet's width, or the message's bubble), so it has no
   header. Under it the replies, the chat's own bubbles at full size, each on its own side, the newest at the bottom.

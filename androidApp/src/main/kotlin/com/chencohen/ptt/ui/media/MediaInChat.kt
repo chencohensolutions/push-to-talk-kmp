@@ -308,7 +308,7 @@ internal fun MediaMessage(
             if (change != null) Box(Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle()) {
                 PictureNote(change, color = muted, top = if (item.text.isNotBlank() && writing != item.id) 0.dp else 6.dp)
             } else if (index > 0 && writing != item.id && item.text.isBlank()) Spacer(Modifier.height(2.dp))
-            Box(Modifier.onGloballyPositioned { itemPlaces[item.id] = it }) {
+            Column(Modifier.onGloballyPositioned { itemPlaces[item.id] = it }) {
             Box {
             when (item.kind) {
                 MediaKind.IMAGE, MediaKind.VIDEO -> Picture(
@@ -325,10 +325,10 @@ internal fun MediaMessage(
                 }
                 else -> FileRow(item) { if (!selecting) open(message.id, item.id) }
             }
-            // Replies to this one picture: their latest on its lower edge (2026-11-29, hen picked "1 · Lift"); the
-            // time is in the half bubble under the pictures, so it is never covered.
-            itemThread?.let { line -> Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { line(item.id) } }
             }
+            // Replies to this one picture: the last three, fused under it edge to edge (2026-11-29, hen: "see the
+            // comments in feed"; Fable's "Under"), so the next picture starts where they end.
+            itemThread?.invoke(item.id)
             }
         }
         // Mine sent before the caption: the caption box under the chat is its bottom half while I write it.
