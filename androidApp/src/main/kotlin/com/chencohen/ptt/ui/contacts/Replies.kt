@@ -321,7 +321,7 @@ internal fun ThreadSheet(
     val scroll = androidx.compose.foundation.rememberScrollState()
     LaunchedEffect(replies.size) { scroll.animateScrollTo(scroll.maxValue) }
     androidx.activity.compose.BackHandler(onBack = close)
-    val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.62f).dp
+    val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.8f).dp
     Column(
         modifier.fillMaxWidth().heightIn(max = maxHeight)
             .graphicsLayer { translationY = drag.value }
@@ -342,11 +342,13 @@ internal fun ThreadSheet(
     ) {
         lifted()
         Column(
-            Modifier.fillMaxWidth().weight(1f, fill = false).background(LibraryColors.Raised),
+            // The chat's own page (2026-11-29, hen: "a sheet that looks like the chat"): its background, its bubbles
+            // and their spacing, the newest at the bottom over the writing bubble.
+            Modifier.fillMaxWidth().weight(1f, fill = false).background(LibraryColors.Background),
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 4.dp).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(LibraryColors.Muted.copy(alpha = 0.5f)))
             Column(
-                Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(scroll).padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(scroll).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 replies.forEach { m -> androidx.compose.runtime.key(m.id) { reply(m) } }

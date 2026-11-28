@@ -691,7 +691,9 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   are never in the chat's own flow (`Replies`).
 - **The sheet** (`ThreadSheet`). A tap on the line: the chat dims and a sheet rises over it in one 260-ms move, with
   what it answers riding on its top edge (the picture at the sheet's width, or the message's bubble), so it has no
-  header. Under it the replies, the chat's own bubbles at full size, each on its own side, the newest at the bottom.
+  header. Under it the replies on the chat's own page (2026-11-29, hen: "a sheet that looks like the chat"): its
+  background, its bubbles at full size with their times, each on its own side, the newest at the bottom; up to 80% of
+  the screen.
   While it is up, the writing bubble and the Push answer this thread (`MessagingState.replying`, set again after each
   reply goes); opened by a tap, the keyboard waits for a tap on the writing bubble. Drag it down, tap the dimmed chat or
   Back to close; closing it ends the reply. A swipe on a reply in it answers the same thread.

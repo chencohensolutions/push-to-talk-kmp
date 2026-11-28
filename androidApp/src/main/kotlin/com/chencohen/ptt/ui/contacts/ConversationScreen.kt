@@ -1389,7 +1389,7 @@ private fun ConversationScreenIn(
                         lifted = {
                             val picture = root.media?.items?.any { it.kind != com.chencohen.ptt.messaging.MediaKind.FILE && (ref.item.isEmpty() || it.id == ref.item) } == true
                             if (picture) LiftedPicture(root, ref.item, actions.mediaPreview)
-                            else Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(LibraryColors.Raised).padding(start = 12.dp, end = 12.dp, top = 14.dp)) {
+                            else Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(LibraryColors.Background).padding(start = 12.dp, end = 12.dp, top = 14.dp)) {
                                 MemberHue(if (root.outgoing) null else root.author) {
                                     Bubble(root, actions, talk.playing, showAuthor = group != null && !root.outgoing, group = group != null, reach = reaches[root.id])
                                 }
