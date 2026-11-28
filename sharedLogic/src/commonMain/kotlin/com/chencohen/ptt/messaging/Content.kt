@@ -700,7 +700,6 @@ internal data class GroupStateContent(
     @ProtoNumber(7) val invited: List<GroupMemberContent> = emptyList(),
     /** The owner deleted the group. */
     @ProtoNumber(8) val deleted: Boolean = false,
-    @ProtoNumber(9) val replyTo: ReplyToContent? = null,
 ) {
     override fun equals(other: Any?): Boolean = other is GroupStateContent && id == other.id && owner == other.owner &&
         version == other.version && name == other.name && picture.contentEquals(other.picture) &&
@@ -843,6 +842,7 @@ internal data class HistoryItem(
     @ProtoNumber(6) val media: MediaContent? = null,
     @ProtoNumber(7) val editedAt: Long = 0,
     @ProtoNumber(8) val deleted: Boolean = false,
+    @ProtoNumber(9) val replyTo: ReplyToContent? = null,
 )
 
 /** The bytes of history items in one part: well under the server's 256 KiB envelope, after padding and encryption. */

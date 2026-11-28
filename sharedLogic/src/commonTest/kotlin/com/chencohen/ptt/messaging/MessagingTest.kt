@@ -1040,29 +1040,7 @@ class MessagingTest {
         assertTrue(server.identityKeys["ruth"].contentEquals(hen.engine.identityKey()))
         hen.stop()
     }
-}
 
-class ContentTest {
-    @Test
-    fun padsToBlocksAndBack() {
-        val content = Content(text = TextContent("hello", 42))
-        val padded = ContentCodec.encode(content)
-        assertEquals(0, padded.size % ContentCodec.BLOCK)
-        // Every message says what its phone can play.
-        assertEquals(content.copy(caps = ContentCodec.myCaps), ContentCodec.decode(padded))
-        assertNull(ContentCodec.decode(ByteArray(160)))
-    }
-
-    @Test
-    fun pairCodesRoundTrip() {
-        val code = PairCode("hen.c", byteArrayOf(0x05) + ByteArray(32) { it.toByte() }, "AbCdEfGhIjKlMnOpQrStUv", ByteArray(16) { (it * 7).toByte() }, "ab12ab12ab12ab12")
-        val text = code.format()
-        assertTrue(text.startsWith("ptt://pair?v=1&u=hen.c&k="), text)
-        assertEquals(PairCodeParse.Code(code), PairCode.parse(text))
-        assertEquals(PairCodeParse.NotACode, PairCode.parse("ptt://pair?v=1&u=hen&k=AAAA&t=x&s=y"))
-        val scannable = byteArrayOf(1, 2, 3)
-        assertTrue(SafetyCode.parse(SafetyCode.format(scannable))!!.contentEquals(scannable))
-    }
     @Test
     fun aReplyReachesThePeerUnderTheMessageItAnswers() = runTest {
         val server = FakeServer()
@@ -1104,5 +1082,28 @@ class ContentTest {
 
         hen.stop()
         dana.stop()
+    }
+}
+
+class ContentTest {
+    @Test
+    fun padsToBlocksAndBack() {
+        val content = Content(text = TextContent("hello", 42))
+        val padded = ContentCodec.encode(content)
+        assertEquals(0, padded.size % ContentCodec.BLOCK)
+        // Every message says what its phone can play.
+        assertEquals(content.copy(caps = ContentCodec.myCaps), ContentCodec.decode(padded))
+        assertNull(ContentCodec.decode(ByteArray(160)))
+    }
+
+    @Test
+    fun pairCodesRoundTrip() {
+        val code = PairCode("hen.c", byteArrayOf(0x05) + ByteArray(32) { it.toByte() }, "AbCdEfGhIjKlMnOpQrStUv", ByteArray(16) { (it * 7).toByte() }, "ab12ab12ab12ab12")
+        val text = code.format()
+        assertTrue(text.startsWith("ptt://pair?v=1&u=hen.c&k="), text)
+        assertEquals(PairCodeParse.Code(code), PairCode.parse(text))
+        assertEquals(PairCodeParse.NotACode, PairCode.parse("ptt://pair?v=1&u=hen&k=AAAA&t=x&s=y"))
+        val scannable = byteArrayOf(1, 2, 3)
+        assertTrue(SafetyCode.parse(SafetyCode.format(scannable))!!.contentEquals(scannable))
     }
 }

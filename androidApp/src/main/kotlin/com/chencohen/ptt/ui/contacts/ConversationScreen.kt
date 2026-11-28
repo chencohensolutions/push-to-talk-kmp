@@ -1322,7 +1322,7 @@ private fun ConversationScreenIn(
                     exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)),
                 ) {
                     NewReplyPill(reply.author ?: contact?.name ?: user) {
-                        val index = keyIndex[root]
+                        val index = root?.let { keyIndex[it] }
                         newReply = null
                         if (index != null) scope.launch { list.animateScrollToItem(index) }
                     }
