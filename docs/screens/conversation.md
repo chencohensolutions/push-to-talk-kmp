@@ -686,7 +686,7 @@ project files `mockups/replies/reply-options.png` (B).
   edge, the picture's 36-dp preview when it answers one, "Reply to Dana" / "תשובה לדנה" (or "· picture 2 of 3", or "your
   message") in coral and a line of what it answers; ✕ ("Don’t reply") writes a plain message again. The keyboard opens at
   once. The next text or face sent is the reply (`MessagingState.replying`, `Messaging.replyTo`), and the bar goes.
-- **Where it shows.** Under the message, or under the one picture it answers (before the next picture), never in the
+- **Where it shows.** Under the message, or under the one picture it answers (before the next picture; the last picture's under the bottom half, which stays on its picture), never in the
   chat's own flow (`Replies`). A 2-dp line, round ends, on the side of the message it hangs from (the end for mine, the
   start for theirs), in that bubble's colour at 60% (a group member's own colour), flush under it; the replies are the
   chat's own bubbles, each on its own side, indented 24 dp from the line's side; my replies move as mine do (dashed,

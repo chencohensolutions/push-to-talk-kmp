@@ -305,12 +305,20 @@ internal fun MediaMessage(
             }
             }
             // Replies to this one picture, under it (2026-11-28, hen: "reply on ... a specific image").
-            itemThread?.let { thread -> Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { thread(item.id) } }
+            // (The last one's go under the bottom half: nothing between it and its picture, 2026-11-28, hen.)
+            if (index < media.items.lastIndex) itemThread?.let { thread -> Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { thread(item.id) } }
         }
         // Mine sent before the caption: the caption box under the chat is its bottom half while I write it.
-        if (mine && media.quiet) return@Column
+        val lastThread: @Composable () -> Unit = {
+            media.items.lastOrNull()?.let { last -> itemThread?.let { thread -> Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp)) { thread(last.id) } } }
+        }
+        if (mine && media.quiet) {
+            lastThread()
+            return@Column
+        }
         if (edit != null) {
             CaptionEdit(edit, editChange, editDone, editGone)
+            lastThread()
             return@Column
         }
         // The bottom half bubble: the caption and the time.
@@ -355,6 +363,7 @@ internal fun MediaMessage(
             )
         }
         }
+        lastThread()
     }
 }
 
