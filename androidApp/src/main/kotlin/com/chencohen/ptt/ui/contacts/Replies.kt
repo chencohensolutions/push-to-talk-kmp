@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -211,19 +212,57 @@ internal fun ReplyBar(target: TextMessage, ref: ReplyRef, contactName: String, p
 private const val FOLD_MS = 300
 
 /**
- * The sub-thread under a message, or under one picture of it (Fable's spec, 2026-11-28): a 2-dp line on the side of the
- * message it hangs from ([rootMine]: the end, else the start), in that bubble's colour ([line]), flush under it; the
- * replies as the chat's own bubbles, each on its own side; the last [Replies.SHOWN] with "3 earlier replies" over them;
- * then Reply at the start and Hide at the far end. Folded ([folded], kept on this phone) it is one line: the repliers'
- * circles, "3 replies", the last one's time and a chevron, with a dot while some are unread. Folding and opening are one
- * 300 ms move; nothing slides sideways, so nothing flips in Hebrew.
+ * The replies' chip (2026-11-29, hen picked "B · Count chip on the bubble", mockups/replies/reply-layouts-v2.png): on
+ * the bubble's bottom edge, or a picture's corner, like a reaction: a dot while some are unread, the repliers' faces (up
+ * to three, overlapped), how many, and a chevron; a tap opens the replies under it or folds them (kept on this phone).
+ */
+@Composable
+internal fun RepliesChip(replies: List<TextMessage>, folded: Boolean, toggle: () -> Unit, modifier: Modifier = Modifier) {
+    if (replies.isEmpty()) return
+    val unread = replies.any { !it.outgoing && !it.read }
+    val who = replies.map { if (it.outgoing) "" else it.author ?: it.user }.distinct().takeLast(3)
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (folded) 0f else 180f, tween(FOLD_MS), label = "chevron")
+    val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
+    Row(
+        modifier.height(28.dp).clip(CircleShape).background(LibraryColors.Background).padding(2.dp)
+            .clip(CircleShape).background(LibraryColors.Raised)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = toggle)
+            .padding(start = 4.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (unread) Box(Modifier.padding(start = 2.dp, end = 4.dp).size(6.dp).background(LibraryColors.Accent, CircleShape))
+        Box(Modifier.padding(end = 5.dp)) {
+            who.forEachIndexed { i, user ->
+                Box(Modifier.padding(start = (i * 11).dp)) { Avatar(user, size = 18.dp, name = user.ifEmpty { "•" }) }
+            }
+        }
+        Text(replies.size.toString(), color = LibraryColors.Accent, style = LibraryType.Small)
+        Icon(LibraryIcons.ChevronDown, null, tint = LibraryColors.Muted, modifier = Modifier.padding(start = 3.dp).size(12.dp).graphicsLayer { rotationZ = turn })
+    }
+}
+
+/** Overlaps what is above by [by]: drawn that much higher, and takes that much less room (a chip on a bubble's edge). */
+internal fun Modifier.overlapUp(by: androidx.compose.ui.unit.Dp): Modifier = this.then(
+    Modifier.layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val up = by.roundToPx().coerceAtMost(placeable.height)
+        layout(placeable.width, placeable.height - up) { placeable.place(0, -up) }
+    },
+)
+
+/** One clock for a sub-thread's folding and opening: height and fades together (2026-11-25 rule: one move). */
+private const val FOLD_MS = 300
+
+/**
+ * The replies under a message (or a picture of it), open while not [folded] (its chip folds them): hung from a thin
+ * elbow line on the side of the message they answer ([rootMine]: the end, else the start), in that bubble's colour
+ * ([line]); the chat's own bubbles, indented, each on its own side; the last [Replies.SHOWN] with "3 earlier replies"
+ * over them. Folding and opening are one 300 ms move; nothing slides sideways, so nothing flips in Hebrew.
  */
 @Composable
 internal fun SubThread(
     replies: List<TextMessage>,
     folded: Boolean,
-    fold: (Boolean) -> Unit,
-    replyHere: (() -> Unit)?,
     rootMine: Boolean,
     line: androidx.compose.ui.graphics.Color,
     /** "3 earlier replies" opened, kept while the chat is open. */
@@ -234,94 +273,66 @@ internal fun SubThread(
 ) {
     if (replies.isEmpty()) return
     val accent = LibraryColors.Accent
-    val lineColor = line.copy(alpha = 0.6f)
-    val unread = replies.any { !it.outgoing && !it.read }
+    val lineColor = line.copy(alpha = 0.7f)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    // The line's side: where the message it hangs from is (the end for mine), in this chat's direction.
     val lineAtEnd = rootMine
-    Column(
-        modifier.fillMaxWidth()
-            .padding(top = 0.dp, bottom = 2.dp)
-            .drawBehind {
-                val w = 2.dp.toPx()
-                val inset = 14.dp.toPx() - w / 2
-                val left = (lineAtEnd && !rtl) || (!lineAtEnd && rtl)
-                val x = if (left) size.width - inset else inset
-                drawLine(lineColor, Offset(x, 0f), Offset(x, size.height - 10.dp.toPx()), w, androidx.compose.ui.graphics.StrokeCap.Round)
-            }
-            .then(if (lineAtEnd) Modifier.padding(end = 24.dp) else Modifier.padding(start = 24.dp)),
+    val spec = tween<androidx.compose.ui.unit.IntSize>(FOLD_MS)
+    val fade = tween<Float>(FOLD_MS)
+    androidx.compose.animation.AnimatedVisibility(
+        !folded,
+        modifier = modifier.fillMaxWidth(),
+        enter = androidx.compose.animation.expandVertically(spec, expandFrom = Alignment.Top) + androidx.compose.animation.fadeIn(fade),
+        exit = androidx.compose.animation.shrinkVertically(spec, shrinkTowards = Alignment.Top) + androidx.compose.animation.fadeOut(fade),
     ) {
-        @Composable
-        fun action(text: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit, icon: Boolean = false, modifier: Modifier = Modifier) = Row(
-            modifier.height(40.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            Modifier.fillMaxWidth()
+                .padding(top = 2.dp, bottom = 2.dp)
+                .drawBehind {
+                    // The elbow: down from under the bubble, then a small curve in toward the replies.
+                    val w = 2.dp.toPx()
+                    val inset = 22.dp.toPx()
+                    val r = 8.dp.toPx()
+                    val right = (lineAtEnd && !rtl) || (!lineAtEnd && rtl)
+                    val x = if (right) size.width - inset else inset
+                    val bottom = size.height - 14.dp.toPx()
+                    val toward = if (right) -1f else 1f
+                    val path = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(x, 0f)
+                        lineTo(x, bottom - r)
+                        quadraticTo(x, bottom, x + toward * r, bottom)
+                    }
+                    drawPath(path, lineColor, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                }
+                .then(if (lineAtEnd) Modifier.padding(end = 30.dp, start = 8.dp) else Modifier.padding(start = 30.dp, end = 8.dp)),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (icon) Icon(LibraryIcons.Reply, null, tint = color, modifier = Modifier.padding(end = 4.dp).size(14.dp))
-            Text(text, color = color, style = LibraryType.Tiny)
-        }
-        val spec = tween<androidx.compose.ui.unit.IntSize>(FOLD_MS)
-        val fade = tween<Float>(FOLD_MS)
-        // Folded: one line.
-        androidx.compose.animation.AnimatedVisibility(
-            folded,
-            enter = androidx.compose.animation.expandVertically(spec, expandFrom = Alignment.Top) + androidx.compose.animation.fadeIn(fade),
-            exit = androidx.compose.animation.shrinkVertically(spec, shrinkTowards = Alignment.Top) + androidx.compose.animation.fadeOut(fade),
-            modifier = Modifier.align(if (lineAtEnd) Alignment.End else Alignment.Start),
-        ) {
-            val who = replies.map { if (it.outgoing) "" else it.author ?: it.user }.distinct().takeLast(3)
-            val time = remember(replies.last().at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(replies.last().at)) }
-            Row(
-                Modifier.height(36.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { fold(false) }.padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (unread) Box(Modifier.padding(end = 6.dp).size(6.dp).background(accent, CircleShape))
-                Box(Modifier.padding(end = 8.dp)) {
-                    who.forEachIndexed { i, user ->
-                        Box(Modifier.padding(start = (i * 12).dp)) { Avatar(user, size = 20.dp, name = user.ifEmpty { "•" }) }
+            val hidden = replies.size - Replies.SHOWN
+            if (hidden > 0) {
+                androidx.compose.animation.AnimatedVisibility(
+                    !open,
+                    enter = androidx.compose.animation.expandVertically(spec) + androidx.compose.animation.fadeIn(fade),
+                    exit = androidx.compose.animation.shrinkVertically(spec) + androidx.compose.animation.fadeOut(fade),
+                    modifier = Modifier.align(if (lineAtEnd) Alignment.End else Alignment.Start),
+                ) {
+                    Row(
+                        Modifier.height(36.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { setOpen(true) }.padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (replies.dropLast(Replies.SHOWN).any { !it.outgoing && !it.read }) Box(Modifier.padding(end = 6.dp).size(6.dp).background(accent, CircleShape))
+                        Text(pluralStringResource(R.plurals.chat_replies_earlier, hidden, hidden), color = accent, style = LibraryType.Tiny)
                     }
                 }
-                Text(pluralStringResource(R.plurals.chat_replies, replies.size, replies.size), color = accent, style = LibraryType.Small)
-                Text(" · $time", color = LibraryColors.Muted, style = LibraryType.Tiny)
-                Icon(LibraryIcons.ChevronDown, null, tint = LibraryColors.Muted, modifier = Modifier.padding(start = 4.dp).size(14.dp))
-            }
-        }
-        // Open: the replies, their earlier ones folded under "3 earlier replies", then Reply and Hide.
-        androidx.compose.animation.AnimatedVisibility(
-            !folded,
-            enter = androidx.compose.animation.expandVertically(spec, expandFrom = Alignment.Top) + androidx.compose.animation.fadeIn(fade),
-            exit = androidx.compose.animation.shrinkVertically(spec, shrinkTowards = Alignment.Top) + androidx.compose.animation.fadeOut(fade),
-        ) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val hidden = replies.size - Replies.SHOWN
-                if (hidden > 0) {
-                    androidx.compose.animation.AnimatedVisibility(
-                        !open,
-                        enter = androidx.compose.animation.expandVertically(spec) + androidx.compose.animation.fadeIn(fade),
-                        exit = androidx.compose.animation.shrinkVertically(spec) + androidx.compose.animation.fadeOut(fade),
-                        modifier = Modifier.align(if (lineAtEnd) Alignment.End else Alignment.Start),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (replies.dropLast(Replies.SHOWN).any { !it.outgoing && !it.read }) Box(Modifier.padding(start = 6.dp).size(6.dp).background(accent, CircleShape))
-                            action(pluralStringResource(R.plurals.chat_replies_earlier, hidden, hidden), accent, { setOpen(true) })
-                        }
+                androidx.compose.animation.AnimatedVisibility(
+                    open,
+                    enter = androidx.compose.animation.expandVertically(spec, expandFrom = Alignment.Bottom) + androidx.compose.animation.fadeIn(fade),
+                    exit = androidx.compose.animation.shrinkVertically(spec, shrinkTowards = Alignment.Bottom) + androidx.compose.animation.fadeOut(fade),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        replies.dropLast(Replies.SHOWN).forEach { m -> androidx.compose.runtime.key(m.id) { reply(m) } }
                     }
-                    androidx.compose.animation.AnimatedVisibility(
-                        open,
-                        enter = androidx.compose.animation.expandVertically(spec, expandFrom = Alignment.Bottom) + androidx.compose.animation.fadeIn(fade),
-                        exit = androidx.compose.animation.shrinkVertically(spec, shrinkTowards = Alignment.Bottom) + androidx.compose.animation.fadeOut(fade),
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            replies.dropLast(Replies.SHOWN).forEach { m -> androidx.compose.runtime.key(m.id) { reply(m) } }
-                        }
-                    }
-                }
-                replies.takeLast(Replies.SHOWN).forEach { m -> androidx.compose.runtime.key(m.id) { reply(m) } }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (replyHere != null) action(stringResource(R.string.chat_reply), accent, replyHere, icon = true)
-                    Box(Modifier.weight(1f))
-                    action(stringResource(R.string.chat_replies_hide), LibraryColors.Muted, { fold(true) })
                 }
             }
+            replies.takeLast(Replies.SHOWN).forEach { m -> androidx.compose.runtime.key(m.id) { reply(m) } }
         }
     }
 }

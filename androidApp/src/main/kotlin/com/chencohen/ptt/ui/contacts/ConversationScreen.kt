@@ -1180,14 +1180,16 @@ private fun ConversationScreenIn(
                         if (m.outgoing) MarkGap(m.id, faces, homes, marksAcross, nameOfMark)
                     }
                 }
+                val repliesChip: @Composable (TextMessage, String, Modifier) -> Unit = { root, item, modifier ->
+                    RepliesChip(replies.of(root.id, item), item in root.repliesFolded, { actions.foldReplies(root.id, item, item !in root.repliesFolded) }, modifier)
+                }
                 val subThread: @Composable (TextMessage, String) -> Unit = { root, item ->
                     // The line takes the colour of the bubble it hangs from (theirs: the member's in a group).
                     var line = LibraryColors.Mine
                     if (!root.outgoing) MemberHue(root.author) { line = LibraryColors.Theirs }
                     val key = root.id + "/" + item
                     SubThread(
-                        replies.of(root.id, item), folded = item in root.repliesFolded, fold = { f -> actions.foldReplies(root.id, item, f) },
-                        replyHere = if (canReply(root)) ({ actions.replyTo?.invoke(root.id, item) }) else null,
+                        replies.of(root.id, item), folded = item in root.repliesFolded,
                         rootMine = root.outgoing, line = line,
                         open = key in openThreads, setOpen = { o -> if (o) openThreads += key else openThreads -= key },
                         reply = replyRow,
@@ -1295,14 +1297,23 @@ private fun ConversationScreenIn(
                                     select = { if (message.id in selected) selected.remove(message.id) else selected.add(message.id) },
                                     selecting = selected.isNotEmpty(),
                                     replyItem = if (canReply(message) && !slot) ({ item -> actions.replyTo?.invoke(message.id, item) }) else null,
-                                    itemThread = if (message.media != null && replies.count(message.id) > 0) ({ item -> subThread(message, item) }) else null,
+                                    itemThread = if (message.media != null && replies.count(message.id) > 0) ({ item -> repliesChip(message, item, Modifier) }) else null,
                                 )
                                 }
                             }
                           }
                           }
+                          // The whole message's replies: their chip on its bubble's bottom edge, on its outer side (B).
+                          if (replies.of(message.id).isNotEmpty()) repliesChip(
+                              message, "",
+                              Modifier.align(if (message.outgoing) Alignment.End else Alignment.Start).padding(horizontal = if (message.media != null) 22.dp else 10.dp).overlapUp(12.dp).zIndex(2f),
+                          )
                           if (message.outgoing) MarkGap(message.id, faces, homes, marksAcross, nameOfMark)
-                          if (replies.of(message.id).isNotEmpty()) subThread(message, "")
+                          // Open, the replies hang under it: the whole message's, then each picture's in order.
+                          if (replies.count(message.id) > 0) {
+                              subThread(message, "")
+                              message.media?.items?.forEach { item -> if (replies.of(message.id, item.id).isNotEmpty()) subThread(message, item.id) }
+                          }
                         }
                     }
                 }

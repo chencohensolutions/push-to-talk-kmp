@@ -220,7 +220,7 @@ internal fun MediaMessage(
     removeItem: (itemId: String) -> Unit = {},
     /** A swipe on one picture (its id) or on the top or bottom half ("", the whole message) replies to it. */
     replyItem: ((itemId: String) -> Unit)? = null,
-    /** The sub-thread of replies under each picture (by id), if any. */
+    /** The replies' chip on each picture (by id), if it has replies. */
     itemThread: (@Composable (itemId: String) -> Unit)? = null,
 ) {
     val media = message.media ?: return
@@ -288,6 +288,7 @@ internal fun MediaMessage(
                 PictureNote(change, color = muted, top = if (item.text.isNotBlank() && writing != item.id) 0.dp else 6.dp)
             } else if (index > 0 && writing != item.id && item.text.isBlank()) Spacer(Modifier.height(2.dp))
             com.chencohen.ptt.ui.contacts.SwipeToReply(replyItem != null && !selecting, { replyItem?.invoke(item.id) }) {
+            Box {
             when (item.kind) {
                 MediaKind.IMAGE, MediaKind.VIDEO -> Picture(
                     message, item, preview, select = select,
@@ -303,20 +304,10 @@ internal fun MediaMessage(
                 }
                 else -> FileRow(item) { if (!selecting) open(message.id, item.id) }
             }
+            // Replies to this one picture: their chip on its corner (2026-11-29, hen picked B); they open under the
+            // message, so the pictures and half bubbles stay joined.
+            itemThread?.let { chip -> Box(Modifier.align(Alignment.BottomEnd).padding(10.dp)) { chip(item.id) } }
             }
-            // Replies to this one picture, under it (2026-11-28, hen: "reply on ... a specific image").
-            // The last one's sit on the bottom half bubble with no room between (2026-11-28, hen: "there shouldn't be
-            // spacing above the bottom half bubble", "the reply supposed to be on the image"): the bubble takes the
-            // empty space under the thread's tap row.
-            val flush = index == media.items.lastIndex && !(mine && media.quiet)
-            itemThread?.let { thread ->
-                Box(
-                    Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = if (flush) 0.dp else 4.dp)
-                        .then(if (flush) Modifier.layout { m, c ->
-                            val p = m.measure(c)
-                            layout(p.width, (p.height - 10.dp.roundToPx()).coerceAtLeast(0)) { p.place(0, 0) }
-                        } else Modifier),
-                ) { thread(item.id) }
             }
         }
         // Mine sent before the caption: the caption box under the chat is its bottom half while I write it.

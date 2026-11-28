@@ -686,18 +686,16 @@ project files `mockups/replies/reply-options.png` (B).
   edge, the picture's 36-dp preview when it answers one, "Reply to Dana" / "תשובה לדנה" (or "· picture 2 of 3", or "your
   message") in coral and a line of what it answers; ✕ ("Don’t reply") writes a plain message again. The keyboard opens at
   once. The next text or face sent is the reply (`MessagingState.replying`, `Messaging.replyTo`), and the bar goes.
-- **Where it shows.** Under the message, or under the one picture it answers (before the next picture; the last picture's right on the bottom half bubble, no gap), never in the
-  chat's own flow (`Replies`). A 2-dp line, round ends, on the side of the message it hangs from (the end for mine, the
-  start for theirs), in that bubble's colour at 60% (a group member's own colour), flush under it; the replies are the
-  chat's own bubbles, each on its own side, indented 24 dp from the line's side; my replies move as mine do (dashed,
-  solid, filled), their faces in the gaps; a group's names in them.
-- **Earlier ones.** The last two show; "3 earlier replies" (with a dot while some of them are unread) opens the rest in
-  place, kept open while the chat is open.
-- **Folding.** Under the replies, Reply (teal, at the start) and Hide (muted, at the far end), 40-dp targets. Hide folds
-  the sub-thread to one 36-dp line on the line's side: a dot while some are unread, the repliers' faces (up to three,
-  overlapped), "3 replies", the last one's time and a chevron; a tap opens it. Folding and opening are one 300-ms move
-  (height and fades on one clock, nothing slides sideways). Kept on this phone (`TextMessage.repliesFolded`, by
-  picture): a new reply of theirs doesn't open it, my own reply does.
+- **Where it shows** (2026-11-29, hen picked "B · Count chip on the bubble", `mockups/replies/reply-layouts-v2.png`).
+  A chip like a reaction (`RepliesChip`) sits on the bubble's bottom edge on its outer side, or on the bottom corner of
+  the picture the replies answer: a dot while some are unread, the repliers' faces (up to three, overlapped), how many,
+  and a chevron. A tap opens or folds the replies (kept on this phone, `TextMessage.repliesFolded`, by picture; a new
+  reply of theirs doesn't open them, my own does). Open, they hang under the message, never in the chat's own flow
+  (`Replies`), from a thin elbow line on the side of the message they answer, in that bubble's colour; the chat's own
+  bubbles, indented, each on its own side; a picture's replies come after the whole message's, so pictures and half
+  bubbles stay joined. The last two show; "3 earlier replies" (a dot while some are unread) opens the rest, kept open
+  while the chat is open. Folding and opening are one 300-ms move. There are no buttons under the replies: a swipe on
+  any of them, or on the message, answers it.
 - **New replies out of view.** A calm pill over the bottom: "↑ Dana replied" / "↑ תשובה מדנה", or "↑ 3 new replies";
   a tap glides to the oldest one's message and opens its thread. Replies go from the pill once their message is in view.
 - **Elsewhere.** A reply whose message isn't in the chat (not loaded yet, or from before an install) shows in the flow as
