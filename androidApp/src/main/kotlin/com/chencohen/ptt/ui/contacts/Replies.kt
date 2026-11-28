@@ -242,7 +242,7 @@ internal fun NewReplyPill(who: String, count: Int, modifier: Modifier = Modifier
  * Replies readable in the chat (2026-11-29, hen: "see the comments in feed", then "original red, original width of the
  * bubble", "peer reply is blue bubble inside the red middle bubble", "show time in bubbles";
  * mockups/replies/middle-bubble.png): the last three, oldest first; more than three, one line "5 earlier replies"
- * above them. A reply by the message's writer is plain text with their face; one by the other side is their own
+ * above them. A reply by the message's writer is plain text (no faces, hen: "without avatars"); one by the other side is their own
  * bubble nested in it. Mine on mine's side, theirs on theirs, each with its time. Under a picture ([onPicture]) they
  * are a middle half bubble of the message, in its own colour and width, joined to the picture; in a bubble, its foot
  * under the time. A tap opens the thread's sheet; nothing opens in place.
@@ -274,7 +274,6 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
 @Composable
 private fun ReplyInMessage(m: TextMessage, rootMine: Boolean, ink: androidx.compose.ui.graphics.Color) {
     val unread = !m.outgoing && !m.read
-    val who = if (m.outgoing) "" else m.author ?: m.user
     val time = remember(m.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(m.at)) }
     val style = if (unread) LibraryType.Message.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else LibraryType.Message
     val nested = m.outgoing != rootMine
@@ -283,8 +282,6 @@ private fun ReplyInMessage(m: TextMessage, rootMine: Boolean, ink: androidx.comp
             val fill = if (m.outgoing) LibraryColors.Mine else LibraryColors.Theirs
             val words = if (nested) (if (m.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs) else ink
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // The face on the outer side: theirs at the start, mine at the end.
-                if (!m.outgoing) Avatar(who, size = 24.dp, name = who.ifEmpty { "•" })
                 Column(
                     Modifier.weight(1f, fill = false)
                         .then(if (nested) Modifier.clip(RoundedCornerShape(16.dp)).background(fill).padding(horizontal = 12.dp, vertical = 6.dp) else Modifier),
@@ -292,7 +289,6 @@ private fun ReplyInMessage(m: TextMessage, rootMine: Boolean, ink: androidx.comp
                     Text(replySnippet(m, ""), maxLines = 3, overflow = TextOverflow.Ellipsis, style = style, color = words)
                     Text(time, style = LibraryType.Tiny, color = words.copy(alpha = 0.7f), modifier = Modifier.align(Alignment.End))
                 }
-                if (m.outgoing) Avatar(who, size = 24.dp, name = "•")
             }
         }
     }

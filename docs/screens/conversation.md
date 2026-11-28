@@ -686,8 +686,8 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   the bubble, peer reply is blue bubble inside the red middle bubble ... show time in bubbles";
   `mockups/replies/middle-bubble.png`). The last three replies, readable in the chat, oldest first; more than three,
   one line "5 earlier replies" above them, so it stops growing. A reply by the message's writer is plain words at
-  message size with their face; one by the other side is their own bubble nested inside; mine on mine's side (the left
-  in Hebrew) with my face at the outer edge, theirs on theirs; each with its time. A picture's replies are a middle
+  message size; one by the other side is their own bubble nested inside; mine on mine's side (the left in Hebrew),
+  theirs on theirs; each with its time; no faces (hen: "without avatars"). A picture's replies are a middle
   half bubble joined under that picture, in the message's own colour and at its bubbles' width; a whole message's are
   its bubble's foot, under the time (a picture message's: its bottom half's). Unread: bold. Nothing opens in place: a
   tap opens the sheet. Replies are never in the chat's own flow (`Replies`).
