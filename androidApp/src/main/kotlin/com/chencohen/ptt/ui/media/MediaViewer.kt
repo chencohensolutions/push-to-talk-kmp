@@ -135,25 +135,10 @@ internal fun MediaViewer(
     // Each picture's zoom (Journal's, ViewerZoom.kt); one swiped away goes back to fitted.
     val zoomScope = androidx.compose.runtime.rememberCoroutineScope()
     val zooms = remember { mutableMapOf<String, PhotoZoom>() }
-    fun zoomOf(id: String) = zooms.getOrPut(id) { PhotoZoom(zoomScope, keptZooms["${message.id}/$id"]) }
+    fun zoomOf(id: String) = zooms.getOrPut(id) { PhotoZoom(zoomScope) }
     LaunchedEffect(pager.currentPage) { val now = items.getOrNull(pager.currentPage)?.id; zooms.forEach { (id, z) -> if (id != now) z.reset() } }
-    // Leaving a picture (a swipe, or closing): where it was zoomed is kept; fitted forgets it.
-    val currentId = items.getOrNull(pager.currentPage)?.id
-    DisposableEffect(currentId) {
-        onDispose {
-            val id = currentId ?: return@onDispose
-            val part = zooms[id]?.zoomedPart
-            if (part != null) keptZooms["${message.id}/$id"] = part else keptZooms.remove("${message.id}/$id")
-        }
-    }
-    // A picture zoomed last time opens as usual, then glides there once the opening move and any swipe have settled.
-    LaunchedEffect(currentId) {
-        val id = currentId ?: return@LaunchedEffect
-        val zoom = zoomOf(id)
-        if (!zoom.hasSaved) return@LaunchedEffect
-        androidx.compose.runtime.snapshotFlow { shown.value >= 1f && !pager.isScrollInProgress }.first { it }
-        zoom.resume()
-    }
+    // A picture always opens fitted (2026-11-28, hen, on Sharon's phone: "the image view screen doesn't zoom to fit
+    // screen"): the zoom a picture was left at is no longer brought back.
     // A tap hides the bars and the system's, so the picture has the whole screen; another brings them back (as Journal).
     var chrome by remember { mutableStateOf(true) }
     val view = androidx.compose.ui.platform.LocalView.current

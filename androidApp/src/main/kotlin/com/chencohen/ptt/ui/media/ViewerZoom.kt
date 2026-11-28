@@ -213,8 +213,14 @@ internal class PhotoZoom(private val scope: CoroutineScope, private var restorin
         if (isZoomed && velocity.getDistance() > FLING_MIN) fling(velocity)
     }
 
-    /** Double tap: the next of fitted → filling the screen → the original's size around [focus], then back to fitted. */
+    /**
+     * Double tap: zoomed in, back to fitted; fitted, in to the first level past it (filling the screen, or the
+     * original's own size when that comes first) around [focus]. Two taps always come back to an exact fit (2026-11-28,
+     * hen: "why when she double taps it's not zoom to fit exactly the screen"; on a tall 1440 × 3120 screen a wide photo
+     * went fitted → filling → its own size, so the second tap zoomed further in).
+     */
     fun step(focus: Offset) {
+        if (isZoomed) return zoomTo(1f)
         val next = levels.firstOrNull { it > scale * 1.02f }
         if (next == null) zoomTo(1f) else zoomTo(next, focus)
     }
