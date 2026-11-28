@@ -663,6 +663,8 @@ The iPhone's conversation has push-to-talk, voice only, in the foreground:
   live) it turns teal with a teal ring; pressed before the chat's room is ready it is paler with still grey dashes
   round it, no words, nothing turning. A refused press (the microphone is a call's or another app's, or the room
   can't be reached) gives one short buzz and no words.
+- **Read at once**: a message that comes while the conversation is on screen is read then (the chat is opened again
+  whenever it has unread messages, as on Android), so they see it read.
 - **The microphone permission** is asked on the first press (that press only asks), never when the app starts or a
   chat opens. Refused: the message bar says Talk needs the microphone.
 - **Voice pills** come down from under the header in one move and go back up the same way: theirs with their face

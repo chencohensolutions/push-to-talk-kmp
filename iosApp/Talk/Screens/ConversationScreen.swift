@@ -67,6 +67,11 @@ struct ConversationScreen: View {
             }
         }
         .onAppear { controller.openChat(user: chat) }
+        // A message that came while it is on screen is read now, as on Android (HomeApp): opened again, so the shared
+        // code marks it read and tells them.
+        .onChange(of: state.unread[chat]?.int32Value ?? 0) { _, now in
+            if now > 0 { controller.openChat(user: chat) }
+        }
         .onDisappear {
             if !text.isEmpty { controller.typing(user: chat, typing: false) }
             controller.openChat(user: nil)
