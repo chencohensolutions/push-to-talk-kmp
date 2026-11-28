@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -108,8 +109,10 @@ internal fun SwipeToReply(enabled: Boolean, onReply: () -> Unit, modifier: Modif
             }
         },
     ) {
+        // The arrow is drawn over the row's own height (never taller than a thin half bubble, 2026-11-28, hen: no gap).
+        Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterStart) {
         Box(
-            Modifier.align(Alignment.CenterStart).padding(start = 10.dp).size(30.dp)
+            Modifier.padding(start = 10.dp).requiredSize(30.dp)
                 .graphicsLayer {
                     val shown = (offset.value / trigger).coerceIn(0f, 1f)
                     alpha = shown
@@ -119,6 +122,7 @@ internal fun SwipeToReply(enabled: Boolean, onReply: () -> Unit, modifier: Modif
                 .background(LibraryColors.Raised, CircleShape),
             contentAlignment = Alignment.Center,
         ) { Icon(LibraryIcons.Reply, null, tint = if (armed) LibraryColors.Accent else LibraryColors.OnBackground, modifier = Modifier.size(18.dp)) }
+        }
         Box(Modifier.graphicsLayer { translationX = if (rtl) -offset.value else offset.value }) { content() }
     }
 }
