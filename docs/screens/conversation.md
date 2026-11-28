@@ -682,13 +682,15 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   keyboard. The whole message slides as one, halves and pictures together; it answers the picture the swipe started on,
   else (a top or bottom half, or a text) the whole message; on a reply, the same message (threads never nest). Long
   press › Reply in the selection bar answers the whole message.
-- **Where it shows** (`ReplyCard`; 2026-11-29, hen: "i want to be able to see the comments in feed", Fable's "Under",
-  `fable-infeed.png`). The last three replies, readable in the chat: each its writer's face and words at message size
-  (two lines at most), oldest first; more than three, one line "5 earlier replies" above them, so it stops growing.
-  Unread: bold with a white dot. A picture's replies are a card fused under that picture edge to edge, in a darker
-  shade of the message's colour, so the next picture starts where they end; a whole message's are its bubble's darker
-  foot, under the time (a picture message's: its bottom half's). Nothing opens in place: a tap opens the sheet. Replies
-  are never in the chat's own flow (`Replies`).
+- **Where it shows** (`ReplyCard`; 2026-11-29, hen: "see the comments in feed", then "original red, original width of
+  the bubble, peer reply is blue bubble inside the red middle bubble ... show time in bubbles";
+  `mockups/replies/middle-bubble.png`). The last three replies, readable in the chat, oldest first; more than three,
+  one line "5 earlier replies" above them, so it stops growing. A reply by the message's writer is plain words at
+  message size with their face; one by the other side is their own bubble nested inside; mine on mine's side (the left
+  in Hebrew) with my face at the outer edge, theirs on theirs; each with its time. A picture's replies are a middle
+  half bubble joined under that picture, in the message's own colour and at its bubbles' width; a whole message's are
+  its bubble's foot, under the time (a picture message's: its bottom half's). Unread: bold. Nothing opens in place: a
+  tap opens the sheet. Replies are never in the chat's own flow (`Replies`).
 - **The sheet** (`ThreadSheet`). A tap on the line: the chat dims and a sheet rises over it in one 260-ms move, with
   what it answers riding on its top edge (the picture at the sheet's width, or the message's bubble), so it has no
   header. Under it the replies on the chat's own page (2026-11-29, hen: "a sheet that looks like the chat"): its

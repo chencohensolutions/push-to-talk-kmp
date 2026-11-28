@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -238,43 +239,60 @@ internal fun NewReplyPill(who: String, count: Int, modifier: Modifier = Modifier
 }
 
 /**
- * Replies readable in the chat (2026-11-29, hen: "i want to be able to see the comments in feed"; Fable's "Under",
- * mockups/replies/fable-infeed.png): the last three, oldest first, each its writer's face and words at message size
- * (two lines at most); more than three, one line "5 earlier replies" above them, so it stops growing. Unread: bold, with
- * a white dot. Under a picture ([onPicture]) it is a card fused under it edge to edge, in a darker shade of the message's
- * colour ([shade]); in a bubble, its darker foot under the time. A tap opens the thread's sheet; nothing opens in place.
+ * Replies readable in the chat (2026-11-29, hen: "see the comments in feed", then "original red, original width of the
+ * bubble", "peer reply is blue bubble inside the red middle bubble", "show time in bubbles";
+ * mockups/replies/middle-bubble.png): the last three, oldest first; more than three, one line "5 earlier replies"
+ * above them. A reply by the message's writer is plain text with their face; one by the other side is their own
+ * bubble nested in it. Mine on mine's side, theirs on theirs, each with its time. Under a picture ([onPicture]) they
+ * are a middle half bubble of the message, in its own colour and width, joined to the picture; in a bubble, its foot
+ * under the time. A tap opens the thread's sheet; nothing opens in place.
  */
 @Composable
-internal fun ReplyCard(replies: List<TextMessage>, onPicture: Boolean, ink: androidx.compose.ui.graphics.Color, shade: androidx.compose.ui.graphics.Color, open: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture: Boolean, ink: androidx.compose.ui.graphics.Color, colour: androidx.compose.ui.graphics.Color, open: () -> Unit, modifier: Modifier = Modifier) {
     if (replies.isEmpty()) return
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
-    val white = androidx.compose.ui.graphics.Color.White
     val shown = replies.takeLast(3)
-    Column(
-        modifier.fillMaxWidth()
-            .then(
-                if (onPicture) Modifier.background(shade).padding(horizontal = 14.dp, vertical = 8.dp)
-                else Modifier.padding(top = 6.dp).clip(RoundedCornerShape(10.dp)).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 6.dp),
+    val body: @Composable () -> Unit = {
+        Column(
+            (if (onPicture) Modifier.padding(horizontal = 12.dp).width(bubbleMaxWidth()).background(colour).padding(horizontal = 10.dp, vertical = 8.dp)
+            else Modifier.fillMaxWidth().padding(top = 6.dp))
+                .clickable(role = Role.Button, onClickLabel = label, onClick = open),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (replies.size > shown.size) Text(
+                pluralStringResource(R.plurals.chat_replies_earlier, replies.size - shown.size, replies.size - shown.size),
+                style = LibraryType.Small, color = ink.copy(alpha = 0.75f),
             )
-            .clickable(role = Role.Button, onClickLabel = label, onClick = open),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        if (replies.size > shown.size) Text(
-            pluralStringResource(R.plurals.chat_replies_earlier, replies.size - shown.size, replies.size - shown.size),
-            style = LibraryType.Message, color = ink.copy(alpha = 0.7f),
-        )
-        shown.forEach { m ->
-            val unread = !m.outgoing && !m.read
-            val who = if (m.outgoing) "" else m.author ?: m.user
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(who, size = 22.dp, name = who.ifEmpty { "•" })
-                Text(
-                    replySnippet(m, ""), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    style = if (unread) LibraryType.Message.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else LibraryType.Message,
-                    color = ink,
-                    modifier = Modifier.weight(1f, fill = false).padding(horizontal = 8.dp),
-                )
-                if (unread) Box(Modifier.size(7.dp).clip(CircleShape).background(white))
+            shown.forEach { m -> ReplyInMessage(m, rootMine, ink) }
+        }
+    }
+    if (onPicture) Box(modifier.fillMaxWidth(), contentAlignment = if (rootMine) Alignment.CenterEnd else Alignment.CenterStart) { body() }
+    else Box(modifier) { body() }
+}
+
+/** One reply in [ReplyCard]: the writer's own as words on the message's colour, the other side's as their bubble. */
+@Composable
+private fun ReplyInMessage(m: TextMessage, rootMine: Boolean, ink: androidx.compose.ui.graphics.Color) {
+    val unread = !m.outgoing && !m.read
+    val who = if (m.outgoing) "" else m.author ?: m.user
+    val time = remember(m.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(m.at)) }
+    val style = if (unread) LibraryType.Message.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else LibraryType.Message
+    val nested = m.outgoing != rootMine
+    Box(Modifier.fillMaxWidth(), contentAlignment = if (m.outgoing) Alignment.CenterEnd else Alignment.CenterStart) {
+        MemberHue(if (m.outgoing) null else m.author) {
+            val fill = if (m.outgoing) LibraryColors.Mine else LibraryColors.Theirs
+            val words = if (nested) (if (m.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs) else ink
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // The face on the outer side: theirs at the start, mine at the end.
+                if (!m.outgoing) Avatar(who, size = 24.dp, name = who.ifEmpty { "•" })
+                Column(
+                    Modifier.weight(1f, fill = false)
+                        .then(if (nested) Modifier.clip(RoundedCornerShape(16.dp)).background(fill).padding(horizontal = 12.dp, vertical = 6.dp) else Modifier),
+                ) {
+                    Text(replySnippet(m, ""), maxLines = 3, overflow = TextOverflow.Ellipsis, style = style, color = words)
+                    Text(time, style = LibraryType.Tiny, color = words.copy(alpha = 0.7f), modifier = Modifier.align(Alignment.End))
+                }
+                if (m.outgoing) Avatar(who, size = 24.dp, name = "•")
             }
         }
     }

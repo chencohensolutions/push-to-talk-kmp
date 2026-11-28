@@ -1185,11 +1185,11 @@ private fun ConversationScreenIn(
                 }
                 // A thread's last replies in what it answers; a tap opens its sheet.
                 val threadLine: @Composable (TextMessage, String, Boolean, Color) -> Unit = { root, item, onPicture, ink ->
-                    // Under a picture: the message's colour, darker (theirs: the member's in a group).
-                    val shade = androidx.compose.ui.graphics.lerp(if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs, Color.Black, 0.3f)
+                    // Under a picture: a middle half of the message, in its own colour (theirs: the member's in a group).
+                    val colour = if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs
                     ReplyCard(
-                        replies.of(root.id, item), onPicture,
-                        if (onPicture) (if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs) else ink, shade,
+                        replies.of(root.id, item), root.outgoing, onPicture,
+                        if (onPicture) (if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs) else ink, colour,
                         { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, item) },
                     )
                 }
