@@ -49,8 +49,9 @@ sealed interface UpdateState {
  * new one is out; the phone reads the server's `appRelease` then (a notification, "Talk 1.3.0 is available. Tap to
  * update."), each time the app comes to the screen (the card), and on Check now. It never asks GitHub for releases
  * itself and never looks on a timer. Update downloads the APK, checks its SHA-256, that it is this app, newer, and
- * signed with the same key, then installs it with PackageInstaller: Android asks the user (once for Install unknown
- * apps, and to confirm the update unless it lets the app update itself without asking, Android 12+).
+ * signed with the same key, then installs it with PackageInstaller. Android asks the user once per phone, to turn on
+ * Install unknown apps for Talk; after that an update goes through without a tap (Android 12+: the session's
+ * USER_ACTION_NOT_REQUIRED, which needs UPDATE_PACKAGES_WITHOUT_USER_ACTION in the manifest and Talk updating itself).
  */
 object AppUpdates {
     private const val TAG = "AppUpdates"
@@ -327,8 +328,9 @@ object AppUpdates {
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(app.packageName)
             setSize(file.length())
-            // No confirmation when Android allows it: Talk installed the version on the phone itself (installer of
-            // record), so later updates go through with nobody's help.
+            // No confirmation (2026-11-28, hen: updates with no interaction): Android grants it to an app updating
+            // itself that holds UPDATE_PACKAGES_WITHOUT_USER_ACTION and targets a recent SDK, even when a browser or
+            // Files installed the version on the phone. Without the permission it was ignored and Android asked.
             if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             if (Build.VERSION.SDK_INT >= 33) setPackageSource(PackageInstaller.PACKAGE_SOURCE_OTHER)
             // Talk keeps owning its updates, so no other installer takes them over (Android 14+).

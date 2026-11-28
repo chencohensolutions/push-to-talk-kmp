@@ -674,7 +674,7 @@
     <string name="update_available">Talk %1$s is available</string>
     <string name="update_tap">Tap to update</string>
     <string name="update_tap_again">Tap to try again</string>
-    <string name="update_card_body">Update now: Android asks you to confirm. Your chats and contacts stay.</string>
+    <string name="update_card_body">Update now. Your chats and contacts stay.</string>
     <string name="update_action">Update</string>
     <string name="update_downloading">Downloading Talk %1$s… %2$d%%</string>
     <string name="update_installing">Installing Talk %1$s…</string>
@@ -689,7 +689,7 @@
     <string name="update_debug_body">Test builds don’t update themselves. The release app does.</string>
     <string name="update_check_now">Check now</string>
     <string name="update_channel">App updates</string>
-    <string name="update_notification_body">Tap to update. Android asks you to confirm.</string>
+    <string name="update_notification_body">Tap to update.</string>
     <string name="update_automatic">Install updates automatically</string>
     <string name="update_automatic_body">When nothing is going on: no call or talk, the app closed. Off: a notification, and you tap to update.</string>
     <string name="ready_channel">Talk is ready</string>
