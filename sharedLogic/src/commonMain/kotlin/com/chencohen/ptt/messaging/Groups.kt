@@ -65,6 +65,8 @@ internal class Groups(
     private val onEdit: (group: Group, author: String, edit: EditContent) -> Unit = { _, _, _ -> },
     /** A message in the group deleted by its author (DeleteContent). */
     private val onDelete: (group: Group, author: String, delete: DeleteContent) -> Unit = { _, _, _ -> },
+    /** A message in the group its author put back after deleting it (RestoreContent). */
+    private val onRestore: (group: Group, author: String, device: Int, restore: RestoreContent) -> Unit = { _, _, _, _ -> },
     /** A member has the group's chat in view, or left it (ViewingContent). */
     private val onViewing: (group: Group, author: String, open: Boolean) -> Unit = { _, _, _ -> },
     private val onProfile: (group: Group, author: String, profile: ProfileContent) -> Unit = { _, _, _ -> },
@@ -445,6 +447,7 @@ internal class Groups(
         content.typing?.let { if (author != self.user) onTyping(group, author, it) }
         content.edit?.let { onEdit(group, author, it) }
         content.delete?.let { onDelete(group, author, it) }
+        content.restore?.let { onRestore(group, author, envelope.senderDevice, it) }
         content.viewing?.let { onViewing(group, author, it.open) }
         content.profile?.let { onProfile(group, author, it) }
         content.reaction?.let { onReaction(group, author, it) }
