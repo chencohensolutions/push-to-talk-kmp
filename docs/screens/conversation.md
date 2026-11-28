@@ -345,7 +345,8 @@ only while scrolled under" below).
 ## Bottom buttons (2026-11-25, hen)
 
 Push-to-talk sits in the middle of the screen, and the voice message button just to its left, the same in Hebrew and
-English (not mirrored). No call buttons in the chat.
+English (not mirrored). No call buttons in the chat. With + at the start of the row, an empty space as wide as it at
+the end keeps Push in the middle (2026-11-28, hen: "make the push to talk centered when possible").
 Since 2026-11-26 they are smaller and rest on a solid strip (below): Push 64 dp, Voice message 48 dp.
 When hands-free gets no floor for 2.5 s it ends, and a press still on its way is let go too, so a late floor
 never goes on with no Stop (2026-11-26).
