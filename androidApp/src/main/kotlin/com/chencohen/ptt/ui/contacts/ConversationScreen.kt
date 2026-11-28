@@ -1320,7 +1320,7 @@ private fun ConversationScreenIn(
             DayPill(list, messages, byId, Modifier.align(Alignment.TopCenter).padding(top = 6.dp))
             // New replies to messages out of view (Fable's spec): seen once their message is in view; the oldest first.
             val visibleKeys by remember { androidx.compose.runtime.derivedStateOf { list.layoutInfo.visibleItemsInfo.map { it.key }.toSet() } }
-            LaunchedEffect(visibleKeys, newReplies.size) { newReplies.removeAll { it.replyTo?.id in visibleKeys } }
+            LaunchedEffect(visibleKeys, newReplies.size) { newReplies.removeAll { r -> r.replyTo?.id?.let { it in visibleKeys } == true } }
             val oldest = newReplies.firstOrNull()
             androidx.compose.animation.AnimatedVisibility(
                 oldest != null, Modifier.align(Alignment.BottomCenter).padding(bottom = floatingRoom + 8.dp),

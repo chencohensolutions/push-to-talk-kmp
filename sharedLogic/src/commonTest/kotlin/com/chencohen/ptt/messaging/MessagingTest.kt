@@ -1067,7 +1067,8 @@ class MessagingTest {
         advanceUntilIdle()
         assertEquals(ReplyRef(root.id), hen.state.lastMessages["dana"]?.replyTo)
         val replies = Replies(dana.state.conversations["hen"].orEmpty())
-        assertEquals(listOf("lovely", "thanks"), replies.of(root.id).map { it.body })
+        // The test phones share one fixed clock, so the order is a tie here; RepliesTest checks oldest first.
+        assertEquals(setOf("lovely", "thanks"), replies.of(root.id).map { it.body }.toSet())
         assertEquals(2, replies.count(root.id))
 
         // Cancelled: nothing answered; folded on this phone only.
