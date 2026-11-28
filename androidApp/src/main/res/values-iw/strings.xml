@@ -768,6 +768,8 @@
     <string name="chat_suggest_call">לעבור לשיחת וידאו?</string>
     <string name="chat_my_draft">ההודעה שלך</string>
     <string name="chat_edited">נערכה</string>
+    <string name="chat_item_removed">התמונה הוסרה</string>
+    <string name="chat_delete_now">מחיקה עכשיו</string>
     <string name="chat_deleted">ההודעה נמחקה</string>
     <string name="chat_delete">מחיקה לכולם</string>
     <string name="chat_undo">ביטול</string>
@@ -1080,5 +1082,11 @@
     <string name="storage_stream_note">סרטון גדול ממגבלת המטמון תמיד מוזרם.</string>
     <string name="storage_server_section">בשרת שלך</string>
     <string name="storage_server_note">מה שמשתפים נשמר בשרת שלך, מוצפן כך שרק הצ׳אט יכול לפתוח. המקוריים עולים מיד אחרי השיתוף, ב־Wi-Fi, כך שהם נפתחים גם כשהטלפון הזה כבוי. כשה־1 TB בשרת מתמלא, מה שנפתח הכי מזמן יוצא ראשון.</string>
+    <string name="media_gallery_show">הצגה בגלריה</string>
+    <string name="media_gallery_hide">הסרה מהגלריה</string>
+    <string name="media_gallery_shown">בגלריה, בתיקייה Talk</string>
+    <string name="media_gallery_hidden">הוסר מהגלריה</string>
+    <string name="media_share_wait">המקור עוד בדרך. אפשר לשתף שוב כשיגיע.</string>
+    <string name="media_share">שיתוף</string>
     <string name="media_remove_item">הסרה מההודעה</string>
 </resources>

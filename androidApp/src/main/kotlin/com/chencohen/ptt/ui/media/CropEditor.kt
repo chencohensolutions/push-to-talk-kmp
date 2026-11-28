@@ -178,12 +178,15 @@ private fun CropArea(target: CropTarget, crop: CropContent, resets: Int, preview
         val ratio = if (item.width > 0 && item.height > 0) item.width.toFloat() / item.height else bitmap?.let { it.width.toFloat() / it.height } ?: 1f
         val boxW = constraints.maxWidth.toFloat()
         val boxH = constraints.maxHeight.toFloat()
-        // The frame's width: the whole picture's when it fits, which zooming in spreads over the kept part.
         // Room for the size line under the frame (2026-11-28, hen: "show the resolution outside the box").
         val label = with(LocalDensity.current) { 36.dp.toPx() }
-        val frameW = minOf(boxW, (boxH - 2 * label).coerceAtLeast(boxH / 2) * ratio)
-        val frameLeft = (boxW - frameW) / 2
         val whole = CropContent.WHOLE.toFloat()
+        // The frame's width: the screen's whenever the kept part's shape lets it fit in the height (2026-11-28, hen:
+        // "the width of the rectangle should be full screen width if possible"). It holds still while a line is
+        // dragged or the picture pinched, and glides to the new fit when the finger lets go.
+        fun fittedW(c: CropContent) = minOf(boxW, (boxH - 2 * label).coerceAtLeast(boxH / 2) * ratio * c.keptWidth.coerceAtLeast(1) / c.kept.coerceAtLeast(1))
+        var frameW by remember(target.item.id, resets, boxW, boxH) { androidx.compose.runtime.mutableFloatStateOf(fittedW(crop)) }
+        fun frameLeft() = (boxW - frameW) / 2
         fun drawnW(c: CropContent) = frameW * whole / c.keptWidth.coerceAtLeast(1)
         fun drawnH(c: CropContent) = drawnW(c) / ratio
         fun frameH(c: CropContent) = drawnH(c) * c.kept / whole
@@ -206,7 +209,7 @@ private fun CropArea(target: CropTarget, crop: CropContent, resets: Int, preview
                         val c = current.value
                         val dw = drawnW(c)
                         val dh = drawnH(c)
-                        val left = frameLeft - dw * c.left / whole
+                        val left = frameLeft() - dw * c.left / whole
                         val top = frameTop - dh * c.top / whole
                         val x = ((at.x - left) / dw * whole).roundToInt().coerceIn(c.left, CropContent.WHOLE - c.right)
                         val y = ((at.y - top) / dh * whole).roundToInt().coerceIn(c.top, CropContent.WHOLE - c.bottom)
@@ -243,7 +246,7 @@ private fun CropArea(target: CropTarget, crop: CropContent, resets: Int, preview
                                     moved = true
                                     val dw = drawnW(c)
                                     val dh = drawnH(c)
-                                    val left = frameLeft - dw * c.left / whole
+                                    val left = frameLeft() - dw * c.left / whole
                                     val top = frameTop - dh * c.top / whole
                                     val fh = frameH(c)
                                     // The kept part, as parts of the picture: its width and height shrink as it grows.
@@ -256,7 +259,7 @@ private fun CropArea(target: CropTarget, crop: CropContent, resets: Int, preview
                                     val v = (centroid.y - top) / dh
                                     val left2 = centroid.x + pan.x - u * dw2
                                     val top2 = centroid.y + pan.y - v * dh2
-                                    val l = ((frameLeft - left2) / dw2 * whole).coerceIn(0f, whole - kw)
+                                    val l = ((frameLeft() - left2) / dw2 * whole).coerceIn(0f, whole - kw)
                                     val t = ((frameTop - top2) / dh2 * whole).coerceIn(0f, whole - kh)
                                     // A frame taller than the picture now shows: it shrinks to it.
                                     val khShown = minOf(kh, fh / dh2 * whole)
@@ -297,17 +300,24 @@ private fun CropArea(target: CropTarget, crop: CropContent, resets: Int, preview
                             }
                         }
                         if (!moved) return@awaitEachGesture
-                        val from = frameTop
-                        val to = centred(current.value)
-                        if (abs(to - from) > 0.5f) glide.launch {
-                            androidx.compose.animation.core.animate(from, to, animationSpec = androidx.compose.animation.core.tween(250)) { v, _ -> frameTop = v }
+                        // Frame and picture glide together: to the width that fits, and to the middle.
+                        val c = current.value
+                        val fromTop = frameTop
+                        val fromW = frameW
+                        val toW = fittedW(c)
+                        val toTop = (boxH - toW * c.kept / (c.keptWidth.coerceAtLeast(1) * ratio)) / 2
+                        if (abs(toTop - fromTop) > 0.5f || abs(toW - fromW) > 0.5f) glide.launch {
+                            androidx.compose.animation.core.animate(0f, 1f, animationSpec = androidx.compose.animation.core.tween(250)) { v, _ ->
+                                frameW = fromW + (toW - fromW) * v
+                                frameTop = fromTop + (toTop - fromTop) * v
+                            }
                         }
                     }
                 },
         ) {
             val dw = drawnW(crop)
             val dh = drawnH(crop)
-            val imageLeft = frameLeft - dw * crop.left / whole
+            val imageLeft = frameLeft() - dw * crop.left / whole
             val imageTop = frameTop - dh * crop.top / whole
             val fh = frameH(crop)
             val edge = if (blurry) Color(0xFFFF5A4E) else Color.White
@@ -323,24 +333,24 @@ private fun CropArea(target: CropTarget, crop: CropContent, resets: Int, preview
             }
             Box(Modifier.fillMaxSize().drawBehind {
                 val dim = Color(0x99000000)
-                val right = frameLeft + frameW
+                val right = frameLeft() + frameW
                 val bottom = frameTop + fh
                 drawRect(dim, Offset.Zero, Size(size.width, frameTop))
                 drawRect(dim, Offset(0f, bottom), Size(size.width, size.height - bottom))
-                drawRect(dim, Offset(0f, frameTop), Size(frameLeft, fh))
+                drawRect(dim, Offset(0f, frameTop), Size(frameLeft(), fh))
                 drawRect(dim, Offset(right, frameTop), Size(size.width - right, fh))
                 val line = 2.dp.toPx()
-                drawRect(edge, Offset(frameLeft, frameTop), Size(frameW, line))
-                drawRect(edge, Offset(frameLeft, bottom - line), Size(frameW, line))
+                drawRect(edge, Offset(frameLeft(), frameTop), Size(frameW, line))
+                drawRect(edge, Offset(frameLeft(), bottom - line), Size(frameW, line))
                 if (crop.left > 0 || crop.right > 0 || frameW < size.width) {
-                    drawRect(edge, Offset(frameLeft, frameTop), Size(line, fh))
+                    drawRect(edge, Offset(frameLeft(), frameTop), Size(line, fh))
                     drawRect(edge, Offset(right - line, frameTop), Size(line, fh))
                 }
                 // Thirds, as a guide to the composition.
                 val faint = Color(0x59FFFFFF)
                 for (i in 1..2) {
-                    drawRect(faint, Offset(frameLeft + frameW * i / 3, frameTop), Size(1f, fh))
-                    drawRect(faint, Offset(frameLeft, frameTop + fh * i / 3), Size(frameW, 1f))
+                    drawRect(faint, Offset(frameLeft() + frameW * i / 3, frameTop), Size(1f, fh))
+                    drawRect(faint, Offset(frameLeft(), frameTop + fh * i / 3), Size(frameW, 1f))
                 }
             })
             Handle(stringResource(R.string.crop_top), with(density) { frameTop.toDp() }, boxW, edge)

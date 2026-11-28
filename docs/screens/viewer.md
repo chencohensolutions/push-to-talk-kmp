@@ -39,6 +39,12 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   original on this phone now" with **Allow all photos** (Android's prompt, or Talk's app settings once Android stops
   asking); once allowed, it opens.
 
+- **Share** and **Gallery** (2026-11-28, hen: "add also share button, preferably the original"; "view image and mark
+  it as visible in android gallery"), beside ⓘ: Share sends the original to another app when it is here (my own from
+  the Gallery; one that came as a copy named as sent, `GalleryCopy.kt` `shareItem`), else a picture's preview as a JPEG;
+  a video without its original asks for it and says so. Gallery (shown on a received picture or video once its original
+  is here) copies the original, untouched, into Pictures/Talk or Movies/Talk, an entry Talk owns; teal while it is
+  there, a tap again takes it out; a short toast says which (`GalleryCopy`, the "talk_gallery" preferences).
 - **Info** (the ⓘ at the top right, `ui/media/MediaInfo.kt`): a sheet over the picture, 3/4 of the screen at most,
   scrolling; back or a tap above it closes it. *The original*: its size, type, taken time and place as shared, then
   every EXIF tag the file has once the original is on this phone ("Its EXIF shows once the original is on this phone"
@@ -70,7 +76,8 @@ sides are trimmed too (`CropContent.left`/`right`), drag with one finger to move
 the point of interest (a ring with a dot) (hen: "i want to be able to move the lines"; "zoom the image so also part of
 the sides will get cropped"). The frame sits in the middle of the screen; a line dragged moves over a still picture,
 and on letting go frame and picture glide back so the frame is in the middle ("show the selected rectangle in center
-of screen"). Under the frame, outside it, two pills in numbers only, left to right in any language: the kept part's
+of screen") and as wide as the screen whenever the kept part's shape fits in its height ("the width of the rectangle
+should be full screen width if possible"). Under the frame, outside it, two pills in numbers only, left to right in any language: the kept part's
 size in the original's pixels ("2412 × 1810") and the widest screen it fills without being enlarged ("2160p");
 narrower than 1080 they read "960 × 720" and "< 1080p" in red, the frame turns red, with a tick ("show the
 resolution outside the box"; "don't write עד, think about better solution"; "i want to know when i zooming pass of 1080p"; "see the dimensions of the cropped section and what is the

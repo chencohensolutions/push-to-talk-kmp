@@ -281,6 +281,51 @@ internal fun MediaViewer(
             if (item != null && crop != null && item.kind == MediaKind.IMAGE) Box(Modifier.size(48.dp).clip(CircleShape).clickable { crop(item.id) }, contentAlignment = Alignment.Center) {
                 Icon(LibraryIcons.Crop, stringResource(R.string.media_crop), tint = if (item.crop != null) LibraryColors.Accent else Color.White)
             }
+            // Share (2026-11-28, hen: "add also share button, preferably the original"): the original when it is here,
+            // else the picture's preview; a video without its original asks for it first.
+            if (item != null && (item.kind == MediaKind.IMAGE || item.kind == MediaKind.VIDEO)) {
+                val context = LocalContext.current
+                val here = originals["${message.id}/${item.id}"] as? OriginalState.Ready
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).clickable {
+                        scope.launch {
+                            val bytes = if (here == null && item.kind == MediaKind.IMAGE) preview(message.id, item.id) else null
+                            val ok = withContext(Dispatchers.IO) { shareItem(context, item, here, bytes) }
+                            if (!ok) {
+                                open(message.id, item.id)
+                                android.widget.Toast.makeText(context, R.string.media_share_wait, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(LibraryIcons.Share, stringResource(R.string.media_share), tint = Color.White) }
+            }
+            // In the Gallery (2026-11-28, hen: "view image and mark it as visible in android gallery"): a received
+            // original, once it is here, copied into Pictures/Talk (or Movies/Talk); teal while it is there, a tap
+            // again takes the copy out. My own pictures are in the Gallery already.
+            val ready = item?.let { originals["${message.id}/${it.id}"] as? OriginalState.Ready }
+            if (item != null && ready != null && !ready.local && (item.kind == MediaKind.IMAGE || item.kind == MediaKind.VIDEO)) {
+                val context = LocalContext.current
+                val key = "${message.id}/${item.id}"
+                var inGallery by remember(key) { mutableStateOf<Boolean?>(null) }
+                LaunchedEffect(key) { inGallery = withContext(Dispatchers.IO) { GalleryCopy.shown(context, key) } }
+                var busy by remember(key) { mutableStateOf(false) }
+                val label = stringResource(if (inGallery == true) R.string.media_gallery_hide else R.string.media_gallery_show)
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !busy && inGallery != null, onClickLabel = label) {
+                        busy = true
+                        val showing = inGallery != true
+                        scope.launch {
+                            inGallery = withContext(Dispatchers.IO) {
+                                if (showing) GalleryCopy.show(context, key, ready.path, item) else { GalleryCopy.hide(context, key); false }
+                            }
+                            busy = false
+                            android.widget.Toast.makeText(context, if (inGallery == true) R.string.media_gallery_shown else R.string.media_gallery_hidden, android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(LibraryIcons.Photo, label, tint = if (inGallery == true) LibraryColors.Accent else Color.White) }
+            }
             // Info (2026-11-28, hen): the original's EXIF, what this phone keeps of it, and who holds what.
             if (item != null) Box(Modifier.size(48.dp).clip(CircleShape).clickable { info = true }, contentAlignment = Alignment.Center) {
                 Icon(LibraryIcons.Info, stringResource(R.string.media_info), tint = Color.White)

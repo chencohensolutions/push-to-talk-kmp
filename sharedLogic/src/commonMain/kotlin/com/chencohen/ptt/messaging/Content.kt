@@ -103,6 +103,11 @@ internal data class Content(
      * Older apps skip it.
      */
     @ProtoNumber(34) val holdings: HoldingsContent? = null,
+    /**
+     * A message its author deleted, or took an item out of, and then undid within the Undo's seconds (2026-11-28, hen:
+     * "delete them from other peer instantly", with the Undo putting it back). Older apps skip it.
+     */
+    @ProtoNumber(35) val restore: RestoreContent? = null,
 )
 
 /** One message of shared items: its [id] (the message's), when it was sent, a caption, and up to 30 items. */
@@ -488,6 +493,17 @@ internal data class ViewingContent(@ProtoNumber(1) val open: Boolean = false)
 /** Message [id] deleted by its author, for everyone. */
 @Serializable
 internal data class DeleteContent(@ProtoNumber(1) val id: String = "")
+
+/** Message [id] as its author put it back (its words and its items, all of them). */
+@Serializable
+internal data class RestoreContent(
+    @ProtoNumber(1) val id: String = "",
+    @ProtoNumber(2) val body: String = "",
+    @ProtoNumber(3) val at: Long = 0,
+    @ProtoNumber(4) val editedAt: Long = 0,
+    @ProtoNumber(5) val media: MediaContent? = null,
+    @ProtoNumber(6) val face: Int = 0,
+)
 
 @Serializable
 internal data class HereContent(@ProtoNumber(1) val open: Boolean = false)

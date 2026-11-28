@@ -13,6 +13,7 @@ import com.chencohen.ptt.talk.BlobException
 import com.chencohen.ptt.messaging.Content
 import com.chencohen.ptt.messaging.CropContent
 import com.chencohen.ptt.messaging.EditContent
+import com.chencohen.ptt.messaging.RestoreContent
 import com.chencohen.ptt.messaging.MediaPart
 import com.chencohen.ptt.messaging.MediaReplyContent
 import com.chencohen.ptt.messaging.MediaReplyStatus
@@ -609,20 +610,70 @@ internal class MediaSharing(
         val updated = message.copy(media = rest, body = fallback(rest))
         store.putMessage(updated)
         publish()
-        uploading.remove("$messageId/$itemId")?.cancel()
-        val original = store.mediaSource(messageId, "$itemId$ORIGINAL_BLOB")
-        original?.let { files.deleteOriginal(it) }
-        val blobs = item.parts.map { it.blob } + listOfNotNull(original)
-        for (blob in blobs) if (!named(blob, "")) files.delete(blob)
-        _originals.update { all -> all - "$messageId/$itemId" }
-        val (peer, group) = conversationOf(message.user)
-        scope?.launch {
+        // Gone for the others at once (2026-11-28, hen: "delete them from other peer instantly"); this phone's files and
+        // the server's copy wait [UNDO_MS] for [undoRemoval], which puts the item back for everyone.
+        val key = "$messageId/$itemId"
+        removing.remove(key)?.second?.cancel()
+        val cleanup: suspend () -> Unit = {
+            removing.remove(key)
+            cleanups.remove(key)
+            uploading.remove(key)?.cancel()
+            val original = store.mediaSource(messageId, "$itemId$ORIGINAL_BLOB")
+            original?.let { files.deleteOriginal(it) }
+            val blobs = item.parts.map { it.blob } + listOfNotNull(original)
+            for (blob in blobs) if (!named(blob, "")) files.delete(blob)
+            _originals.update { all -> all - key }
+            val (peer, group) = conversationOf(message.user)
             for (blob in blobs) {
                 uploaded.remove("$blob@${message.user}")
                 runCatching { this@MediaSharing.blobs.unshare(blob, peer, group) }
             }
         }
+        val later = scope?.launch { delay(com.chencohen.ptt.messaging.UNDO_MS); cleanup() }
+        if (later == null) cleanup() else {
+            removing[key] = message to later
+            cleanups[key] = cleanup
+        }
         if (message.status != MessageStatus.PENDING) send(message.user, Content(edit = EditContent(messageId, editedAt = now(), removedItem = itemId)), PushKind.SYNC, "")
+        return true
+    }
+
+    /** Items taken out of my messages moments ago, by "message/item": the message as it was, and the cleanup that waits. */
+    private val removing = HashMap<String, Pair<TextMessage, Job>>()
+    private val cleanups = HashMap<String, suspend () -> Unit>()
+
+    /** Ends the Undo of item [itemId] of [messageId] now (2026-11-28, hen: "add button delete now"): its files go at once. */
+    suspend fun removeNow(messageId: String, itemId: String) {
+        val key = "$messageId/$itemId"
+        val (_, job) = removing[key] ?: return
+        job.cancel()
+        cleanups.remove(key)?.invoke()
+    }
+
+    /**
+     * Puts item [itemId] back into my message [messageId] within [UNDO_MS] of [removeItem] (2026-11-28, hen: "allow to
+     * undo deleted image"): here, at its place, and on the others' phones (RestoreContent with all its items).
+     */
+    suspend fun undoRemoval(messageId: String, itemId: String): Boolean {
+        val (before, job) = removing.remove("$messageId/$itemId") ?: return false
+        cleanups.remove("$messageId/$itemId")
+        job.cancel()
+        val item = before.media?.items?.firstOrNull { it.id == itemId } ?: return false
+        val now = store.message(messageId)?.takeIf { !it.deleted } ?: return false
+        val media = now.media ?: return false
+        if (media.items.any { it.id == itemId }) return false
+        // At its old place among the items there now.
+        val order = before.media.items.map { it.id }
+        val items = (media.items + item).sortedBy { i -> order.indexOf(i.id).let { if (it < 0) Int.MAX_VALUE else it } }
+        val back = media.copy(items = items)
+        val updated = now.copy(media = back, body = fallback(back))
+        store.putMessage(updated)
+        publish()
+        if (updated.status != MessageStatus.PENDING) send(
+            updated.user,
+            Content(restore = RestoreContent(updated.id, updated.body, updated.at, updated.editedAt ?: 0L, updated.media, updated.face)),
+            PushKind.SYNC, "",
+        )
         return true
     }
 

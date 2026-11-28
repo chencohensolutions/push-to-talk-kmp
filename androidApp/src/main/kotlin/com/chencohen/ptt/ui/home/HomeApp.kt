@@ -509,6 +509,8 @@ fun HomeApp(
                 edit = { id, body -> messaging.editText(id, body) },
                 editLive = { id, text, s, e -> messaging.editLive(id, text, s, e) },
                 delete = { ids, everyone -> messaging.deleteMessages(ids, everyone) },
+                undoDelete = { ids, item -> messaging.undoDelete(ids, item) },
+                deleteNow = { ids, item -> messaging.deleteNow(ids, item) },
                 mediaPreview = { id, item -> messaging.mediaPreview(id, item) },
                 mediaClip = { id, item -> messaging.mediaClip(id, item) },
                 mediaText = { id, item, text -> messaging.setMediaText(id, item, text) },
