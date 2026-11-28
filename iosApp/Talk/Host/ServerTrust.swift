@@ -16,6 +16,11 @@ enum ServerTrust {
     /// name checks serverAuth), at whatever address it was reached.
     static func chains(_ challenge: URLAuthenticationChallenge, to cas: [Data]) -> Bool {
         guard let trust = challenge.protectionSpace.serverTrust else { return false }
+        return chains(trust, to: cas)
+    }
+
+    /// The same for a trust of Swift's own connections (RtcPipe).
+    static func chains(_ trust: SecTrust, to cas: [Data]) -> Bool {
         let anchors = cas.compactMap { SecCertificateCreateWithData(nil, $0 as CFData) }
         guard !anchors.isEmpty else { return false }
         guard SecTrustSetPolicies(trust, SecPolicyCreateSSL(true, nil)) == errSecSuccess,
