@@ -305,20 +305,24 @@ internal fun MediaMessage(
             }
             }
             // Replies to this one picture, under it (2026-11-28, hen: "reply on ... a specific image").
-            // (The last one's go under the bottom half: nothing between it and its picture, 2026-11-28, hen.)
-            if (index < media.items.lastIndex) itemThread?.let { thread -> Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { thread(item.id) } }
+            // The last one's sit on the bottom half bubble with no room between (2026-11-28, hen: "there shouldn't be
+            // spacing above the bottom half bubble", "the reply supposed to be on the image"): the bubble takes the
+            // empty space under the thread's tap row.
+            val flush = index == media.items.lastIndex && !(mine && media.quiet)
+            itemThread?.let { thread ->
+                Box(
+                    Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = if (flush) 0.dp else 4.dp)
+                        .then(if (flush) Modifier.layout { m, c ->
+                            val p = m.measure(c)
+                            layout(p.width, (p.height - 10.dp.roundToPx()).coerceAtLeast(0)) { p.place(0, 0) }
+                        } else Modifier),
+                ) { thread(item.id) }
+            }
         }
         // Mine sent before the caption: the caption box under the chat is its bottom half while I write it.
-        val lastThread: @Composable () -> Unit = {
-            media.items.lastOrNull()?.let { last -> itemThread?.let { thread -> Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp)) { thread(last.id) } } }
-        }
-        if (mine && media.quiet) {
-            lastThread()
-            return@Column
-        }
+        if (mine && media.quiet) return@Column
         if (edit != null) {
             CaptionEdit(edit, editChange, editDone, editGone)
-            lastThread()
             return@Column
         }
         // The bottom half bubble: the caption and the time.
@@ -363,7 +367,6 @@ internal fun MediaMessage(
             )
         }
         }
-        lastThread()
     }
 }
 
