@@ -140,6 +140,8 @@ class ConversationActions(
     val delete: (ids: List<String>, forEveryone: Boolean) -> Unit = { _, _ -> },
     /** Undo, within UNDO_MS: messages [ids] deleted, or ([item]) that item taken out of ids[0], put back for everyone. */
     val undoDelete: (ids: List<String>, item: String?) -> Unit = { _, _ -> },
+    /** Ends that Undo now: the delete is done at once (2026-11-28, hen: "add button delete now"). */
+    val deleteNow: (ids: List<String>, item: String?) -> Unit = { _, _ -> },
     /** Editing [id] live: the text as it stands (null: cancelled). */
     val editLive: (id: String, text: String?, selStart: Int, selEnd: Int) -> Unit = { _, _, _, _ -> },
     /** Writing started (the draft opened): what they wrote counts as read (the quick-reply window). */
@@ -333,8 +335,8 @@ private fun ConversationScreenIn(
     var sheet by remember(user) { mutableStateOf<ChatSheet?>(null) }
     // Deleted (2026-11-24, hen), a whole message or one picture taken out of one: gone at once, for the others too
     // (2026-11-28, hen: "delete them from other peer instantly, don't wait 5 seconds"), with an Undo for 5 s that puts
-    // it back for everyone ("allow to undo deleted image or message in 5 seconds grace"); its ✕ puts the Undo away
-    // ("allow dismiss the undo message").
+    // it back for everyone ("allow to undo deleted image or message in 5 seconds grace"); Delete now ends the Undo at
+    // once and puts the pill away ("add button delete now instead waiting 5 seconds").
     var pendingDelete by remember(user) { mutableStateOf<PendingDelete?>(null) }
     LaunchedEffect(pendingDelete) {
         if (pendingDelete == null) return@LaunchedEffect
@@ -1296,11 +1298,15 @@ private fun ConversationScreenIn(
                                 pendingDelete = null
                             }.padding(horizontal = 10.dp, vertical = 8.dp),
                         )
-                        val dismiss = stringResource(R.string.message_dismiss)
-                        Box(
-                            Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(role = Role.Button, onClickLabel = dismiss) { pendingDelete = null },
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(LibraryIcons.Close, dismiss, tint = LibraryColors.OnInverse, modifier = Modifier.size(16.dp)) }
+                        // Delete now: the Undo ends and the pill goes (2026-11-28, hen: "add button delete now instead
+                        // waiting 5 seconds"; it is also how the pill is dismissed).
+                        Text(
+                            stringResource(R.string.chat_delete_now), color = LibraryColors.OnInverse, style = LibraryType.Small,
+                            modifier = Modifier.clickable(role = Role.Button) {
+                                pendingDelete?.let { chatActions.deleteNow(it.ids, it.item) }
+                                pendingDelete = null
+                            }.padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
                     }
                 }
                 if (canWrite) {
@@ -1529,7 +1535,7 @@ private fun ConversationActionsWith(a: ConversationActions, mediaRemove: (String
     back = a.back, openContact = a.openContact, openSafetyNumber = a.openSafetyNumber, send = a.send, retry = a.retry, typing = a.typing, draft = a.draft, openTalk = a.openTalk,
     playClip = a.playClip, saveClip = a.saveClip, stopClip = a.stopClip, startVoice = a.startVoice, startVoiceMessage = a.startVoiceMessage, markUrgent = a.markUrgent,
     playVideo = playVideo, finishVoice = a.finishVoice, micDenied = a.micDenied, call = a.call, shareCall = a.shareCall, playKept = a.playKept,
-    setPushVideo = a.setPushVideo, answering = a.answering, edit = a.edit, editLive = a.editLive, delete = a.delete, undoDelete = a.undoDelete,
+    setPushVideo = a.setPushVideo, answering = a.answering, edit = a.edit, editLive = a.editLive, delete = a.delete, undoDelete = a.undoDelete, deleteNow = a.deleteNow,
     sendFace = a.sendFace, react = a.react, sendLiveWaiting = a.sendLiveWaiting, callInChat = a.callInChat, fullScreen = a.fullScreen, handOver = a.handOver, takeBack = a.takeBack,
     mediaPreview = a.mediaPreview, mediaClip = a.mediaClip, mediaText = a.mediaText, mediaRemove = mediaRemove, openMedia = a.openMedia, attach = a.attach, camera = a.camera, mediaDraft = a.mediaDraft, mediaCaption = a.mediaCaption, uploads = a.uploads, transfers = a.transfers, encoding = a.encoding,
 )

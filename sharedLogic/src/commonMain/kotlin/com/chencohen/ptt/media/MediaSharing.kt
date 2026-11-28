@@ -616,6 +616,7 @@ internal class MediaSharing(
         removing.remove(key)?.second?.cancel()
         val cleanup: suspend () -> Unit = {
             removing.remove(key)
+            cleanups.remove(key)
             uploading.remove(key)?.cancel()
             val original = store.mediaSource(messageId, "$itemId$ORIGINAL_BLOB")
             original?.let { files.deleteOriginal(it) }
@@ -629,13 +630,25 @@ internal class MediaSharing(
             }
         }
         val later = scope?.launch { delay(com.chencohen.ptt.messaging.UNDO_MS); cleanup() }
-        if (later == null) cleanup() else removing[key] = message to later
+        if (later == null) cleanup() else {
+            removing[key] = message to later
+            cleanups[key] = cleanup
+        }
         if (message.status != MessageStatus.PENDING) send(message.user, Content(edit = EditContent(messageId, editedAt = now(), removedItem = itemId)), PushKind.SYNC, "")
         return true
     }
 
     /** Items taken out of my messages moments ago, by "message/item": the message as it was, and the cleanup that waits. */
     private val removing = HashMap<String, Pair<TextMessage, Job>>()
+    private val cleanups = HashMap<String, suspend () -> Unit>()
+
+    /** Ends the Undo of item [itemId] of [messageId] now (2026-11-28, hen: "add button delete now"): its files go at once. */
+    suspend fun removeNow(messageId: String, itemId: String) {
+        val key = "$messageId/$itemId"
+        val (_, job) = removing[key] ?: return
+        job.cancel()
+        cleanups.remove(key)?.invoke()
+    }
 
     /**
      * Puts item [itemId] back into my message [messageId] within [UNDO_MS] of [removeItem] (2026-11-28, hen: "allow to
@@ -643,6 +656,7 @@ internal class MediaSharing(
      */
     suspend fun undoRemoval(messageId: String, itemId: String): Boolean {
         val (before, job) = removing.remove("$messageId/$itemId") ?: return false
+        cleanups.remove("$messageId/$itemId")
         job.cancel()
         val item = before.media?.items?.firstOrNull { it.id == itemId } ?: return false
         val now = store.message(messageId)?.takeIf { !it.deleted } ?: return false

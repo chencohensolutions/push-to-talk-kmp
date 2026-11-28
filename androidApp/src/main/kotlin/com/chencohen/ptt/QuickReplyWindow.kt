@@ -894,6 +894,7 @@ object QuickReplyWindow {
                     editLive = { id, text, s, e -> editLive(context, id, text, s, e) },
                     delete = { ids, everyone -> deleteMessages(context, ids, everyone) },
                     undoDelete = { ids, item -> undoDelete(context, ids, item) },
+                    deleteNow = { ids, item -> deleteNow(context, ids, item) },
                 ),
                 seeThrough = seeThrough.floatValue,
                 embeddedHeader = {

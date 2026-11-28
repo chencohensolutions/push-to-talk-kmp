@@ -907,6 +907,9 @@ internal class Messaging(
     /** Puts item [itemId] back into my message [messageId], within the Undo's seconds (MediaSharing.undoRemoval). */
     suspend fun undoRemoval(messageId: String, itemId: String): Boolean = media.undoRemoval(messageId, itemId)
 
+    /** Ends the Undo of item [itemId] taken out of [messageId] now (MediaSharing.removeNow). */
+    suspend fun removeNow(messageId: String, itemId: String) = media.removeNow(messageId, itemId)
+
     /** Sends a draft [draftMedia] made, with [caption]. */
     suspend fun sendDraft(drafts: List<TextMessage>, caption: String, removed: Set<String> = emptySet(), texts: Map<String, String> = emptyMap()): List<TextMessage> =
         media.keep(drafts, caption, removed, texts = texts).map { deliver(it) }
@@ -2652,10 +2655,7 @@ internal class Messaging(
         store.removeMessage(message)
         publish()
         val tellLater = message.clip != null || message.call != null
-        undoable.remove(id)?.second?.cancel()
-        undoable[id] = message to scope.launch {
-            delay(UNDO_MS)
-            undoable.remove(id)
+        wait(message) {
             if (message.clip != null) talk.forgetClip(id)
             // Shared pictures deleted for everyone: no one has them any more (2026-11-28, hen): their previews and
             // original go from the server, and the others' phones drop what they kept.
@@ -2678,7 +2678,33 @@ internal class Messaging(
     }
 
     /** Deleted moments ago (for everyone, or for me), kept for their Undo, with what waits for it to pass. */
-    private val undoable = HashMap<String, Pair<TextMessage, Job>>()
+    private class Undoable(val message: TextMessage, val job: Job, val finish: suspend () -> Unit)
+
+    private val undoable = HashMap<String, Undoable>()
+
+    /** [finish] runs once the Undo's [UNDO_MS] have passed, or at once on [deleteNow]; [undoDelete] drops it. */
+    private fun wait(message: TextMessage, finish: suspend () -> Unit) {
+        undoable.remove(message.id)?.job?.cancel()
+        val job = scope.launch {
+            delay(UNDO_MS)
+            if (undoable[message.id]?.message === message) undoable.remove(message.id)
+            finish()
+        }
+        undoable[message.id] = Undoable(message, job, finish)
+    }
+
+    /**
+     * Ends the Undo of [ids] now (2026-11-28, hen: "add button delete now instead waiting 5 seconds"): what waited for
+     * it (files, the server's copies, a clip's delete) goes at once.
+     */
+    suspend fun deleteNow(ids: List<String>) {
+        for (id in ids) {
+            val waiting = undoable.remove(id) ?: continue
+            waiting.job.cancel()
+            forMe.remove(id)
+            waiting.finish()
+        }
+    }
 
     /** Deletes [ids] for everyone: only this user's own (each as [deleteMessage]); how many went. */
     suspend fun deleteMessages(ids: List<String>): Int = ids.count { deleteMessage(it) }
@@ -2690,12 +2716,7 @@ internal class Messaging(
             val message = store.message(id) ?: continue
             editWanted.remove(id)
             store.removeMessage(message)
-            undoable.remove(id)?.second?.cancel()
-            undoable[id] = message to scope.launch {
-                delay(UNDO_MS)
-                undoable.remove(id)
-                if (message.clip != null) talk.forgetClip(id)
-            }
+            wait(message) { if (message.clip != null) talk.forgetClip(id) }
             forMe += id
             gone++
         }
@@ -2714,8 +2735,9 @@ internal class Messaging(
     suspend fun undoDelete(ids: List<String>): Int {
         var back = 0
         for (id in ids) {
-            val (message, job) = undoable.remove(id) ?: continue
-            job.cancel()
+            val waiting = undoable.remove(id) ?: continue
+            waiting.job.cancel()
+            val message = waiting.message
             store.putMessage(message)
             back++
             if (forMe.remove(id) || message.clip != null || message.call != null) continue

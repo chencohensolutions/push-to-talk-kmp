@@ -514,8 +514,11 @@ class MediaSharingTest {
             assertEquals("the sea", back.media!!.caption)
         }
         assertTrue(blobs.all { it in server.files })
-        // Deleted again and left: once the Undo has passed, gone from the server.
-        hen.work.async { hen.messaging.deleteMessage(message.id) }.also { advanceUntilIdle() }.await()
+        // Deleted again, then Delete now: gone from the server without waiting for the Undo to pass.
+        hen.work.async { hen.messaging.deleteMessage(message.id) }.also { runCurrent() }.await()
+        assertTrue(blobs.all { it in server.files })
+        hen.work.async { hen.messaging.deleteNow(listOf(message.id)) }.also { runCurrent() }.await()
+        runCurrent()
         assertTrue(blobs.none { it in server.files })
         assertEquals(0, hen.work.async { hen.messaging.undoDelete(listOf(message.id)) }.also { advanceUntilIdle() }.await())
         hen.stop()

@@ -293,6 +293,8 @@ class MessagingController internal constructor(
     fun deleteMessages(ids: List<String>, forEveryone: Boolean) = onWork { if (forEveryone) messaging.deleteMessages(ids) else messaging.deleteForMe(ids) }
 
     /** Undo (within UNDO_MS): messages [ids] deleted, or (with [item]) that item taken out of message ids[0], put back. */
+    fun deleteNow(ids: List<String>, item: String?) = onWork { if (item != null) messaging.removeNow(ids.first(), item) else messaging.deleteNow(ids) }
+
     fun undoDelete(ids: List<String>, item: String?) = onWork { if (item != null) messaging.undoRemoval(ids.first(), item) else messaging.undoDelete(ids) }
 
     /** Editing [id] live (null: cancelled). */

@@ -412,6 +412,12 @@ fun undoDelete(context: Context, ids: List<String>, item: String?) {
     kotlinx.coroutines.CoroutineScope(messagingWork).launch { if (item != null) messaging.undoRemoval(ids.first(), item) else messaging.undoDelete(ids) }
 }
 
+/** Ends an Undo now (its delete done at once), from the quick-reply window. */
+fun deleteNow(context: Context, ids: List<String>, item: String?) {
+    val messaging = hub(context)
+    kotlinx.coroutines.CoroutineScope(messagingWork).launch { if (item != null) messaging.removeNow(ids.first(), item) else messaging.deleteNow(ids) }
+}
+
 /** Editing live from the quick-reply window (null: cancelled). */
 fun editLive(context: Context, id: String, text: String?, selStart: Int = -1, selEnd: Int = -1) {
     val messaging = hub(context)

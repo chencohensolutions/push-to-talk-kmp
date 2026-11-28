@@ -766,6 +766,7 @@
     <string name="chat_my_draft">Your message</string>
     <string name="chat_edited">edited</string>
     <string name="chat_item_removed">Picture removed</string>
+    <string name="chat_delete_now">Delete now</string>
     <string name="chat_deleted">Message deleted</string>
     <string name="chat_delete">Delete for everyone</string>
     <string name="chat_undo">Undo</string>

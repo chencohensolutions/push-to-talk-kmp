@@ -176,14 +176,15 @@ text). The sheets are drawn in the screen (no dialog window, so the quick-reply 
 
 **Delete** (2026-11-24, hen): Delete for everyone (all selected are mine) or Delete for me (anyone's, this phone only,
 nothing sent). The messages leave the chat at once (they fade and the others close up), for the others too
-(2026-11-28, hen: "delete them from other peer instantly, don't wait 5 seconds"), with "Message deleted · Undo · ✕"
+(2026-11-28, hen: "delete them from other peer instantly, don't wait 5 seconds"), with "Message deleted · Undo · Delete now"
 above the writing bubble for 5 s ("allow to undo deleted image or message in 5 seconds grace, allow dismiss the undo
-message"). Undo puts them back here and on the others' phones (`RestoreContent`, Content field 35: the message as it
-is, its words and items; their phones fetch its previews again); ✕ puts the pill away. What this phone and the server
+message"; "add button delete now instead waiting 5 seconds"). Undo puts them back here and on the others' phones (`RestoreContent`, Content field 35: the message as it
+is, its words and items; their phones fetch its previews again); Delete now ends the 5 s at once (what waited goes now)
+and puts the pill away. What this phone and the server
 keep of them (a clip's file, the pictures' previews and originals) goes only once the 5 s (`UNDO_MS`) have passed, so
 an Undo finds them still there. A burst, voice message or call can't be put back on the others' phones, so its delete
 is sent only after the 5 s. Taking one picture out of a sent message (the bin on it) works the same way: "Picture
-removed · Undo · ✕", gone for the others at once, back at its place on Undo.
+removed · Undo · Delete now", gone for the others at once, back at its place on Undo.
 For everyone It goes end to end (`DeleteContent`, Content field 20, kept and pushed silently, to my other phones and,
 in a group, through its Send); older apps skip it. Their phones keep a faint "Message deleted" in its place (any live
 edit view cleared, a burst's or voice message's file removed); my other phones drop it. Only the author's delete
