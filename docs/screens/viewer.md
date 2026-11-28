@@ -18,9 +18,9 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   system bars; the bars float over it). A tap hides the top bar, the pill and the system's bars, so nothing covers
   it; another tap brings them back.
 - **Zoom, as Journal's** (`ui/media/ViewerZoom.kt`, copied from Journal's): a double tap on a fitted picture zooms
-  in, around the tapped point, to filling the screen (or to the original's own pixels, 1:1, when that comes first), and
-  a double tap on a zoomed one goes back to fitted (2026-11-28, hen: "why when she double taps it's not zoom to fit
-  exactly the screen"; on a tall 1440 × 3120 screen the third step, 1:1 after filling, had a wide photo zoom further in). A pinch zooms around the fingers, from a little below fitted (it springs back) to twice the original's
+  in, around the tapped point, to exactly filling the screen, and a double tap on a zoomed one goes back to fitted
+  (2026-11-28, hen: "why when she double taps it's not zoom to fit exactly the screen"; "double tap zooming almost to
+  fit": the original's own pixels, 1:1, a level near filling, used to come first). 1:1 is a pinch snap. A pinch zooms around the fingers, from a little below fitted (it springs back) to twice the original's
   pixels, and let go within 15% of fitted, filling or 1:1 it snaps there. Zoomed, one finger pans and a flick glides
   on and slows down; the picture never moves past its edges, and a side smaller than the screen stays centred. While
   zoomed a swipe pans instead of changing pictures; a picture swiped away goes back to fitted. The original opens at
