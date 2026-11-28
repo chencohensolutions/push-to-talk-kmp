@@ -1079,5 +1079,11 @@
     <string name="storage_stream_note">A video bigger than the cache limit always streams.</string>
     <string name="storage_server_section">On your server</string>
     <string name="storage_server_note">What you share is kept on your server, encrypted so only the chat can open it. Originals go up right after sharing, on Wi-Fi, so they open even when this phone is off. When the server\'s 1 TB fills, what was fetched longest ago goes first.</string>
+    <string name="media_gallery_show">Show in Gallery</string>
+    <string name="media_gallery_hide">Remove from Gallery</string>
+    <string name="media_gallery_shown">In your Gallery, in Talk</string>
+    <string name="media_gallery_hidden">Removed from your Gallery</string>
+    <string name="media_share_wait">The original is still coming. Share again once it is here.</string>
+    <string name="media_share">Share</string>
     <string name="media_remove_item">Remove from the message</string>
 </resources>

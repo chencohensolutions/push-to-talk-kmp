@@ -39,6 +39,12 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   original on this phone now" with **Allow all photos** (Android's prompt, or Talk's app settings once Android stops
   asking); once allowed, it opens.
 
+- **Share** and **Gallery** (2026-11-28, hen: "add also share button, preferably the original"; "view image and mark
+  it as visible in android gallery"), beside ⓘ: Share sends the original to another app when it is here (my own from
+  the Gallery; one that came as a copy named as sent, `GalleryCopy.kt` `shareItem`), else a picture's preview as a JPEG;
+  a video without its original asks for it and says so. Gallery (shown on a received picture or video once its original
+  is here) copies the original, untouched, into Pictures/Talk or Movies/Talk, an entry Talk owns; teal while it is
+  there, a tap again takes it out; a short toast says which (`GalleryCopy`, the "talk_gallery" preferences).
 - **Info** (the ⓘ at the top right, `ui/media/MediaInfo.kt`): a sheet over the picture, 3/4 of the screen at most,
   scrolling; back or a tap above it closes it. *The original*: its size, type, taken time and place as shared, then
   every EXIF tag the file has once the original is on this phone ("Its EXIF shows once the original is on this phone"
