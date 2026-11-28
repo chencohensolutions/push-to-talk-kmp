@@ -29,6 +29,8 @@ final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
     private var room: Room?
     private var pipe: RtcPipe?
     private var mic: LocalAudioTrack?
+    /// A microphone publish is under way (it may hang in the audio system): no second one is begun beside it.
+    private var publishing = false
     /// How loud each remote identity plays (set before their track may be here).
     private var volumes: [String: Double] = [:]
     /// Remote identities whose audio track decrypts now (E2EE state ok), told once each.
@@ -141,23 +143,45 @@ final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
         guard AVAudioApplication.shared.recordPermission == .granted else { return done(false) }
         guard let room = locked({ self.room }) else { return done(false) }
         if locked({ self.mic }) != nil { return done(true) }
+        let begin = locked { () -> Bool in
+            if publishing { return false }
+            publishing = true
+            return true
+        }
+        guard begin else { return done(false) }
+        // Answered once: by the publish, or after micWait when the audio system doesn't answer (seen on a simulator
+        // whose Mac audio hung). Then the press gives up instead of staying "connecting"; a late publish is undone.
+        let answer = Once(done)
+        DispatchQueue.global().asyncAfter(deadline: .now() + Self.micWait) {
+            if answer.call(false) { NSLog("Talk: the microphone didn't open in time") }
+        }
         Task {
+            defer { locked { publishing = false } }
             let track = await LocalAudioTrack.createTrack(name: "talk", options: Self.micOptions, reportStatistics: false)
             do {
                 // Muted before it is published: nothing of the microphone leaves the phone until a press unmutes it.
                 try await track.mute()
                 try await room.localParticipant.publish(audioTrack: track, options: AudioPublishOptions(name: "talk", dtx: true, red: true))
-                guard locked({ self.room === room }) else {
-                    try? await track.stop()
-                    return done(false)
+                // Kept only while this room is still the one, and the press hasn't given up on it (too late).
+                let kept = locked { () -> Bool in
+                    guard self.room === room else { return false }
+                    self.mic = track
+                    return true
                 }
-                locked { self.mic = track }
-                NSLog("Talk: microphone track ready in the room (muted)")
-                done(true)
+                if kept, answer.call(true) {
+                    NSLog("Talk: microphone track ready in the room (muted)")
+                    return
+                }
+                locked { if self.mic === track { self.mic = nil } }
+                if let publication = room.localParticipant.localAudioTracks.first(where: { $0.track === track }) {
+                    try? await room.localParticipant.unpublish(publication: publication)
+                }
+                try? await track.stop()
+                _ = answer.call(false)
             } catch {
                 NSLog("Talk: the microphone wasn't published: %@", "\(error)")
                 try? await track.stop()
-                done(false)
+                _ = answer.call(false)
             }
         }
     }
@@ -307,6 +331,9 @@ final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
 
     // MARK: - The microphone
 
+    /** How long a microphone track may take to open before the press gives up. */
+    private static let micWait: TimeInterval = 6
+
     /// WebRTC's own echo cancelling and noise suppression (and gain control), as Android's room microphone.
     private static let micOptions = AudioCaptureOptions(
         echoCancellation: true,
@@ -321,6 +348,30 @@ final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
               let type = AVAudioSession.InterruptionType(rawValue: raw)
         else { return }
         locked { interrupted = type == .began }
+    }
+}
+
+/// A Kotlin callback answered once, from whichever side comes first.
+private final class Once: @unchecked Sendable {
+    private let lock = NSLock()
+    private var answer: ((KotlinBoolean) -> Void)?
+
+    init(_ answer: @escaping (KotlinBoolean) -> Void) { self.answer = answer }
+
+    var done: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return answer == nil
+    }
+
+    /// True when this call answered it.
+    func call(_ value: Bool) -> Bool {
+        lock.lock()
+        let pending = answer
+        answer = nil
+        lock.unlock()
+        pending?(KotlinBoolean(bool: value))
+        return pending != nil
     }
 }
 

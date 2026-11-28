@@ -79,7 +79,9 @@ Live talk, voice, in the foreground (push-to-talk in LiveKit rooms, through Live
   mixed with others: media loudness, never a call's (hen: a push is always loud like the speaker). Apple's voice
   processing is off; WebRTC's own echo canceller and noise suppression take the room's playback as their reference,
   as on Android. The microphone counts as someone else's while a phone call is on (CallKit's call observer) or the
-  audio session was interrupted.
+  audio session was interrupted. A microphone track that doesn't open within 6 s is given up on (the press then
+  ends as refused instead of staying "connecting"), and only one is being opened at a time: a simulator whose
+  Mac audio hung (a macOS microphone prompt for the Simulator not answered) never answers its audio session.
 - **The Push button** in a conversation, under the line to write, and the voice pills over the chat
   (docs/screens/conversation.md, "On iOS"). A push goes into the room only (hen, 2026-11-27), so nothing is recorded
   on the phone: the transport's `capture` gives no packets.
