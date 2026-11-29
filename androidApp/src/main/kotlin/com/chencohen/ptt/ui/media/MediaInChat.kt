@@ -630,6 +630,27 @@ private suspend fun placeName(context: android.content.Context, lat: Double, lon
 @Composable
 private fun Modifier.underPicture(bitmap: Bitmap?): Modifier = if (bitmap != null && !bitmap.hasAlpha()) this else background(LibraryColors.Raised)
 
+/**
+ * Where [item]'s asked [AttachmentContent.crop] lies in a preview [width] x [height] made for its
+ * [AttachmentContent.previewCrop] (the part of both, in the preview's pixels); null when the preview is the crop's own.
+ */
+internal fun askedPart(item: AttachmentContent, width: Int, height: Int): Pair<androidx.compose.ui.unit.IntOffset, androidx.compose.ui.unit.IntSize>? {
+    item.previewCrop ?: return null
+    val whole = com.chencohen.ptt.messaging.CropContent.WHOLE.toFloat()
+    val from = item.previewCrop.clean() ?: com.chencohen.ptt.messaging.CropContent()
+    val to = item.crop ?: com.chencohen.ptt.messaging.CropContent()
+    val left = maxOf(to.left, from.left).toFloat()
+    val top = maxOf(to.top, from.top).toFloat()
+    val right = minOf(whole - to.right, whole - from.right)
+    val bottom = minOf(whole - to.bottom, whole - from.bottom)
+    if (right <= left || bottom <= top) return null
+    val x = ((left - from.left) / from.keptWidth.coerceAtLeast(1) * width).toInt().coerceIn(0, width - 1)
+    val y = ((top - from.top) / from.kept.coerceAtLeast(1) * height).toInt().coerceIn(0, height - 1)
+    val w = ((right - left) / from.keptWidth.coerceAtLeast(1) * width).toInt().coerceIn(1, width - x)
+    val h = ((bottom - top) / from.kept.coerceAtLeast(1) * height).toInt().coerceIn(1, height - y)
+    return androidx.compose.ui.unit.IntOffset(x, y) to androidx.compose.ui.unit.IntSize(w, h)
+}
+
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 internal fun Picture(message: TextMessage, item: AttachmentContent, preview: suspend (String, String) -> ByteArray?, select: (() -> Unit)?, words: (() -> Unit)? = null, remove: (() -> Unit)? = null, onClick: () -> Unit) {
@@ -653,7 +674,16 @@ internal fun Picture(message: TextMessage, item: AttachmentContent, preview: sus
             // Where it lies on screen: the viewer grows out of here and shrinks back into it.
             .onGloballyPositioned { if (it.isAttached) spot.placed(it.boundsInWindow()) }.combinedClickable(onLongClick = select, onClick = { spot.claim(); onClick() }).semantics { contentDescription = label },
     ) {
-        bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), alignment = align, contentScale = ContentScale.Crop) }
+        bitmap?.let { b ->
+            // A crop someone asked for that the sender's phone hasn't drawn yet (2026-11-29, hen: anyone in the chat
+            // edits a picture's crop): its part cut from the preview this phone has.
+            val part = remember(b, item.previewCrop, item.crop) { askedPart(item, b.width, b.height) }
+            if (part == null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), alignment = align, contentScale = ContentScale.Crop)
+            else {
+                val painter = remember(b, part) { androidx.compose.ui.graphics.painter.BitmapPainter(b.asImageBitmap(), part.first, part.second) }
+                Image(painter, null, Modifier.fillMaxSize(), alignment = align, contentScale = ContentScale.Crop)
+            }
+        }
         // A video with its clip plays in place, muted, once (2026-11-28, hen: autoplay muted on screen, no loop, an
         // unmute button); its first frame shows until the clip's does, and again with ▶ once it ended.
         var playing by remember(key) { mutableStateOf(false) }

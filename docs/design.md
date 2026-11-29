@@ -888,6 +888,18 @@ the original is here, the cropped preview sits where its part lies. Where a box 
 picture is cut around the point of interest. (`MediaSharingTest.aDraftsPictureIsCroppedBeforeItGoes`,
 `aSentPicturesCompositionChangesQuietlyOnTheirPhone`.)
 
+Anyone in the chat may change a picture's composition, not only its sender (2026-11-29, hen: "every user in the chat
+can edit the crop image of a message"; hen's pick: the sender's phone redraws it). A phone that didn't share the
+picture sends only the numbers, a quiet edit (`EditContent.cropAsk`, `CropAskContent`: the item, its crop, when it was
+asked); the phone that shared it (it can still read the file) makes the previews as above and sends the usual
+`EditContent.item` edit, so only that phone ever changes what a picture shows. Until it does (it may be off), every
+other phone shows the new crop cut from the previews it has: `AttachmentContent.previewCrop` (kept on the phone only,
+dropped by `accept`) says what those previews show, `drawnCrop` reads it, and the chat draws the part of both
+(`askedPart`). The latest ask wins (`#cropat` beside the item's source: an older ask or redraw is ignored, and a redraw
+that answers an older ask leaves the newer crop showing). The editor works on the whole picture: the original shared
+from this phone, or fetched to it, or a preview that shows all of it; otherwise it waits for the original.
+(`MediaSharingTest.anyoneInTheChatCropsAPictureAndTheSendersPhoneDrawsIt`.)
+
 ## Next
 
 iOS's next milestones ([ios.md](ios.md), "What is next"): live talk, calls, media, notifications, TestFlight.

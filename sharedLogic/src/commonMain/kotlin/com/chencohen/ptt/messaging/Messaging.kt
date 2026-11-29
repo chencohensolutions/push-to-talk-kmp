@@ -912,8 +912,9 @@ internal class Messaging(
     suspend fun draftMedia(chat: String, sources: List<String>): List<TextMessage> = media.prepare(chat, sources, "", keep = false)
 
     /**
-     * Picture [itemId] of my message [messageId] (a draft, or sent) given the composition [crop] (null: all of it):
-     * previews made again from the original; a sent one's chat is told quietly. Answers the item now; null: not done.
+     * Picture [itemId] of message [messageId] (a draft, or sent, mine or anyone's in the chat: 2026-11-29, hen) given the
+     * composition [crop] (null: all of it). Shared from this phone: previews made again from the original; otherwise the
+     * chat is asked, and the phone that shared it makes them. Quiet either way. Answers the item now; null: not done.
      */
     suspend fun recrop(messageId: String, itemId: String, crop: CropContent?): AttachmentContent? = media.recrop(messageId, itemId, crop)
 
@@ -2914,6 +2915,13 @@ internal class Messaging(
 
     internal fun takeEdit(chat: String, author: String?, mine: Boolean, edit: EditContent) {
         val found = store.message(edit.id)
+        // A new composition for a picture, which anyone in the chat may ask for (2026-11-29, hen): the message only has
+        // to be in this chat; the phone that shared the picture makes its previews.
+        edit.cropAsk?.let { ask ->
+            println("TalkEdit: crop asked for ${edit.id}/${ask.item} in $chat: ${if (found?.user == chat) "taken" else "not in this chat"}")
+            if (found != null && edit.stage == EditContent.FINAL) media.takeCropAsk(chat, found, ask)
+            return
+        }
         val message = found?.takeIf {
             it.user == chat && it.outgoing == mine && it.clip == null && it.call == null && (author == null || mine || it.author == author)
         }
@@ -2928,7 +2936,7 @@ internal class Messaging(
                 }
                 // A picture's new composition, or the words above a picture or video (2026-11-28, hen).
                 if (edit.item != null) {
-                    media.takeRecrop(message, edit.item)
+                    media.takeRecrop(message, edit.item, edit.editedAt)
                     return
                 }
                 if (edit.notify && message.media != null) return takeCaption(chat, mine, message, edit)

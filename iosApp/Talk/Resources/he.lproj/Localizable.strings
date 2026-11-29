@@ -953,6 +953,7 @@
 "crop_focus" = "נקודת עניין";
 "crop_picture" = "תמונה %1$ld";
 "crop_failed" = "החיתוך לא השתנה: אי אפשר לקרוא כאן את המקור, או שאין רשת";
+"crop_wait_original" = "התמונה המלאה עוד בדרך. נסו שוב בעוד רגע";
 "media_info_close" = "סגירת המידע";
 "media_info_original" = "המקור";
 "media_info_exif_later" = "נתוני ה־EXIF יוצגו כשהמקור יהיה בטלפון הזה.";

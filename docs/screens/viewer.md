@@ -70,9 +70,12 @@ Still to come: Share and Save as icons (no menu), the thumbnail strip.
 
 ## Crop and focus
 
-On my own pictures (when this phone can still read the file shared), the top bar has a crop icon (teal once the
-picture has a composition): it opens the crop editor on the message's pictures, and Done changes them quietly for
-everyone (docs/design.md, "Sharing media"). The viewer always shows the whole original; until it is here, a cropped
+On every picture in the chat, anyone's (2026-11-29, hen: "every user in the chat can edit the crop image of a
+message"), the top bar has a crop icon (teal once the picture has a composition): it opens the crop editor on the
+message's pictures, and Done changes them quietly for everyone; on someone else's picture the sender's phone makes the
+new previews, and until then the new crop is cut from the ones each phone has (docs/design.md, "Sharing media"). On a
+cropped picture whose original isn't here yet, the icon says the whole picture is still coming (the viewer is fetching
+it). The viewer always shows the whole original; until it is here, a cropped
 preview is drawn where its part lies in the picture.
 
 The editor (`ui/media/CropEditor.kt`, 2026-11-28, hen: "interact with no text, only icons") is black: Close and the
