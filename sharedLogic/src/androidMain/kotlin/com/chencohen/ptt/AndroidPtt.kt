@@ -341,7 +341,21 @@ suspend fun stopTalkPlayback(context: Context) {
     withContext(messagingWork) { messaging.talk.stopPlaying() }
 }
 
-/** Messaging's state, for the background talk notifications. */
+/**
+ * Dismiss from the playing notification or a volume key while a push plays (2026-11-29, hen: "dismiss the incoming
+ * voice just like muting incoming phone calls"): [chat]'s pushes are saved for 5 minutes, its talkers told.
+ */
+suspend fun dismissTalk(context: Context, chat: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.talk.dismiss(chat) }
+}
+
+/** Undo on the dismissed notification: [chat]'s pushes play again. */
+suspend fun undismissTalk(context: Context, chat: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.talk.undismiss(chat) }
+}
+
 /** The reply bubble for [chat] is open (null: closed): the other user's phone is told ("here"). */
 fun setHere(context: Context, chat: String?) {
     val messaging = hub(context)

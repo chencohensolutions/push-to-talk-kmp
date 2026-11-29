@@ -7,6 +7,7 @@ import com.chencohen.ptt.messaging.Content
 import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.messaging.MessageStatus
 import com.chencohen.ptt.messaging.MessagingStore
+import com.chencohen.ptt.messaging.TalkDismissContent
 import com.chencohen.ptt.messaging.TalkHeardContent
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.relay.ClipSegment
@@ -130,7 +131,26 @@ data class TalkUiState(
      * user (HeardStatus). The chips under my pill show it while I push.
      */
     val heard: Map<String, Map<String, Int>> = emptyMap(),
+    /**
+     * Chats whose pushes this user dismissed (2026-11-29, hen: "dismiss the incoming voice just like muting incoming
+     * phone calls"), by chat: until when (this phone's clock, ms). Plain pushes from them are saved until then.
+     */
+    val dismissed: Map<String, Long> = emptyMap(),
+    /**
+     * Who dismissed this user's pushes, by chat, then user: until when (this phone's clock, ms). The talker sees it
+     * ("Dismissed you · 4:12") and can still push urgent.
+     */
+    val dismissedBy: Map<String, Map<String, Long>> = emptyMap(),
+    /** Pushes not played here because their chat was dismissed: not shown as someone talking (no notification, no window). */
+    val dismissedClips: Set<String> = emptySet(),
 )
+
+/** [user] (or anyone, null) has dismissed this user's pushes in [chat] at [now]. */
+fun TalkUiState.dismissedIn(chat: String, now: Long, user: String? = null): Boolean =
+    dismissedBy[chat].orEmpty().any { (u, until) -> until > now && (user == null || u == user) }
+
+/** This user dismissed [chat]'s pushes at [now]: until when, else null. */
+fun TalkUiState.dismissing(chat: String, now: Long): Long? = dismissed[chat]?.takeIf { it > now }
 
 /** [talker] started in [chat]: one more of its talkers (the same burst again replaces itself), and the newest. */
 internal fun TalkUiState.withTalker(chat: String, talker: Talker): TalkUiState {
@@ -192,6 +212,12 @@ interface TalkPrefs {
 
     /** [chat]'s page › Let urgent pushes through Do Not Disturb (off by default; 2026-11-25, hen). */
     fun urgentThroughDnd(chat: String): Boolean = false
+
+    /** The dismissals kept (chat to until, ms), so a phone woken from sleep still holds them. */
+    fun dismissals(): Map<String, Long> = emptyMap()
+
+    /** Keeps the dismissals (chat to until, ms). */
+    fun saveDismissals(all: Map<String, Long>) {}
 }
 
 /**
@@ -1291,14 +1317,19 @@ internal class Talk(
      */
     private fun saveIfCantHear(burst: Incoming): Boolean {
         val allowed = prefs.urgentThroughDnd(burst.from)
-        when (val d = CanHearRules.decide(hearNow(), burst.urgent, allowed, dndGate?.canOpen() == true)) {
-            HearDecision.Play -> return false
+        val dismissed = dismissedNow(burst.chat)
+        when (val d = CanHearRules.decide(hearNow(), burst.urgent, allowed, dndGate?.canOpen() == true, dismissed)) {
+            HearDecision.Play -> {
+                if (dismissed) burst.throughDnd = HeardStatus.HEARD_URGENT_DISMISSED
+                return false
+            }
             HearDecision.ThroughDnd -> {
                 if (hearNow() == Hear.DND && !dndOpened && runCatching { dndGate?.open() }.getOrNull() == true) dndOpened = true
                 burst.throughDnd = if (hearNow() == Hear.DND) HeardStatus.HEARD_URGENT_DND else HeardStatus.HEARD_URGENT_SILENT
                 return false
             }
             is HearDecision.Save -> {
+                if (d.status == HeardStatus.SAVED_DISMISSED) _state.update { it.copy(dismissedClips = it.dismissedClips + burst.id) }
                 if (burst.announced && live?.state?.value?.room == burst.chat) live?.silence(burst.chat, "${burst.from}.${burst.device}")
                 host?.talkNotify(burst.chat, burst.from, burst.id, burst.video, d.status)
                 tell(burst, d.status)
@@ -1331,6 +1362,97 @@ internal class Talk(
                 throw e
             } catch (_: Exception) {
             }
+        }
+    }
+
+    /** [chat]'s pushes are dismissed here now (its 5 minutes not over). */
+    private fun dismissedNow(chat: String): Boolean = dismissals()[chat]?.let { it > now() } == true
+
+    /** The dismissals still running, read from [prefs] the first time (a phone woken from sleep keeps them). */
+    private fun dismissals(): Map<String, Long> {
+        val s = _state.value
+        if (!dismissalsRead) {
+            dismissalsRead = true
+            val kept = runCatching { prefs.dismissals() }.getOrDefault(emptyMap()).filterValues { it > now() }
+            if (kept.isNotEmpty()) _state.update { it.copy(dismissed = kept + it.dismissed) }
+            return _state.value.dismissed
+        }
+        return s.dismissed
+    }
+
+    private var dismissalsRead = false
+
+    /**
+     * The user dismissed [chat]'s pushes (2026-11-29, hen: "it should be able to dismiss the incoming voice just like
+     * muting incoming phone calls"; from the notification, a volume key while one plays, or the chat): what of it plays
+     * now stops, plain pushes from it are saved for [forMs] (5 minutes), and its members are told so their phones show
+     * it. Urgent pushes still play.
+     */
+    fun dismiss(chat: String, forMs: Long = CanHearRules.DISMISS_MS) {
+        val until = now() + forMs
+        val all = dismissals().filterValues { it > now() } + (chat to until)
+        _state.update { it.copy(dismissed = all) }
+        runCatching { prefs.saveDismissals(all) }
+        endLater(until) { s ->
+            val left = s.dismissed.filterValues { it > now() }
+            s.copy(dismissed = left, dismissedClips = if (left.isEmpty()) emptySet() else s.dismissedClips)
+        }
+        // What plays or waits to play from it stops, and its talkers learn it was saved.
+        for (burst in bursts.values.filter { it.chat == chat && !it.kept }) {
+            if (burst.playing) stopPlaying()
+            _state.update { it.copy(queued = it.queued - burst.id) }
+            burst.play = false
+            _state.update { it.copy(dismissedClips = it.dismissedClips + burst.id) }
+            if (burst.heardLive || burst.announced) live?.silence(chat, "${burst.from}.${burst.device}")
+            if (!burst.ended || burst.heardLive) tell(burst, HeardStatus.SAVED_DISMISSED)
+            dimmer.quiet("live:${burst.id}")
+            dimmer.quiet("play:${burst.id}")
+        }
+        announceDismissal(chat, (forMs / 1000).toInt())
+        publish()
+    }
+
+    /** Ends [chat]'s dismissal early (Undo): its pushes play again, and its members are told. */
+    fun undismiss(chat: String) {
+        if (chat !in _state.value.dismissed) return
+        val all = dismissals().filterValues { it > now() } - chat
+        _state.update { it.copy(dismissed = all) }
+        runCatching { prefs.saveDismissals(all) }
+        announceDismissal(chat, 0)
+        publish()
+    }
+
+    private fun announceDismissal(chat: String, seconds: Int) {
+        scope.launch {
+            try {
+                sendContent(chat, Content(talkDismissed = TalkDismissContent(seconds)), PushKind.NONE)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** [from] dismissed this user's pushes in [chat] for [dismiss]'s seconds, or ended that (0). */
+    internal fun takeDismissed(chat: String, from: String, dismiss: TalkDismissContent) {
+        if (from == me()?.user) return
+        val seconds = dismiss.seconds.coerceIn(0, (CanHearRules.DISMISS_MS / 1000).toInt() * 2)
+        _state.update { s ->
+            val mine = s.dismissedBy[chat].orEmpty().filterValues { it > now() }
+            val next = if (seconds == 0) mine - from else mine + (from to now() + seconds * 1000L)
+            s.copy(dismissedBy = if (next.isEmpty()) s.dismissedBy - chat else s.dismissedBy + (chat to next))
+        }
+        if (seconds > 0) endLater(now() + seconds * 1000L) { s -> s.copy(dismissedBy = s.dismissedBy.mapValues { (_, m) -> m.filterValues { it > now() } }.filterValues { it.isNotEmpty() }) }
+        publish()
+    }
+
+    /** At [at], [prune] what has run out from the state, so the screens show it over without a clock of their own. */
+    private fun endLater(at: Long, prune: (TalkUiState) -> TalkUiState) {
+        scope.launch {
+            delay((at - now()).coerceAtLeast(0) + 50)
+            _state.update(prune)
+            if (_state.value.dismissed.isEmpty()) runCatching { prefs.saveDismissals(emptyMap()) }
+            publish()
         }
     }
 

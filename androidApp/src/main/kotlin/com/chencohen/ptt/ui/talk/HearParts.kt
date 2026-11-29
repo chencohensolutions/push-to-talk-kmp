@@ -57,6 +57,32 @@ import com.chencohen.ptt.ui.style.LibraryType
 /** Whether a user can hear a push now, from their presence (Hear.UNKNOWN when nobody says). */
 internal val LocalHear = compositionLocalOf<(String) -> Hear> { { Hear.UNKNOWN } }
 
+/**
+ * Until when (this phone's clock, ms) each person of the chat on screen dismissed my pushes there (2026-11-29, hen);
+ * null when they didn't. The header counts it down.
+ */
+internal val LocalDismissedUntil = compositionLocalOf<(String) -> Long?> { { null } }
+
+/** They won't hear a push now: Do Not Disturb, silent, a call, or they dismissed this chat's pushes. */
+internal fun Hear.cant(): Boolean = this == Hear.DND || this == Hear.SILENT || this == Hear.IN_CALL || this == Hear.DISMISSED
+
+internal fun cantHearNow(hear: Hear): Boolean = hear.cant()
+
+/** "4:59": what is left until [until], ticking each second while shown. */
+@Composable
+internal fun timeLeft(until: Long): String {
+    var now by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(until) {
+        while (true) {
+            now = System.currentTimeMillis()
+            if (now >= until) break
+            kotlinx.coroutines.delay(1_000 - now % 1_000)
+        }
+    }
+    val s = ((until - now).coerceAtLeast(0) + 999) / 1000
+    return "%d:%02d".format(s / 60, s % 60)
+}
+
 /** A face with its "can't hear" badge (Do Not Disturb, silent, in a call) at its bottom right on screen, in either direction. */
 @Composable
 internal fun HearFace(user: String, size: Dp, content: @Composable () -> Unit) {
@@ -73,7 +99,7 @@ internal fun HearFace(user: String, size: Dp, content: @Composable () -> Unit) {
  */
 @Composable
 internal fun HearBadge(hear: Hear, size: Dp, modifier: Modifier = Modifier) {
-    val shown = hear == Hear.DND || hear == Hear.SILENT || hear == Hear.IN_CALL
+    val shown = hear.cant()
     // The last one shown, kept while it goes.
     val last = remember { arrayOf(hear) }
     if (shown) last[0] = hear
@@ -90,6 +116,10 @@ internal fun HearBadge(hear: Hear, size: Dp, modifier: Modifier = Modifier) {
                     drawRoundRect(Color.White, Offset(center.x - barW / 2, center.y - barH / 2), Size(barW, barH), CornerRadius(barH / 2))
                 },
             )
+            // Dismissed my pushes for a while (2026-11-29, hen): a clock, as it ends by itself.
+            Hear.DISMISSED -> Box(Modifier.size(size).background(ring, CircleShape).padding(1.5.dp).background(LibraryColors.Muted, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(LibraryIcons.Clock, null, tint = Color.White, modifier = Modifier.size(size * 0.62f))
+            }
             Hear.IN_CALL -> Box(Modifier.size(size).background(ring, CircleShape).padding(1.5.dp).background(LibraryColors.Accent, CircleShape), contentAlignment = Alignment.Center) {
                 com.chencohen.ptt.ui.style.IconsOnAccent { Icon(LibraryIcons.Call, null, tint = Color.White, modifier = Modifier.size(size * 0.6f)) }
             }
@@ -102,7 +132,8 @@ internal fun HearBadge(hear: Hear, size: Dp, modifier: Modifier = Modifier) {
 
 /** A chat header's line for a contact who can't hear now; null when they can (or nobody says). */
 @Composable
-internal fun hearLine(hear: Hear): String? = when (hear) {
+internal fun hearLine(hear: Hear, dismissedUntil: Long? = null): String? = when (hear) {
+    Hear.DISMISSED -> dismissedUntil?.let { stringResource(R.string.hear_dismissed_line, timeLeft(it)) } ?: stringResource(R.string.hear_dismissed)
     Hear.DND -> stringResource(R.string.hear_dnd)
     Hear.SILENT -> stringResource(R.string.hear_silent_line)
     Hear.IN_CALL -> stringResource(R.string.hear_in_call)
@@ -116,7 +147,9 @@ internal fun hearReason(status: Int, hear: Hear): String? = when (status) {
     HeardStatus.SAVED_SILENT -> stringResource(R.string.hear_silent)
     HeardStatus.SAVED_IN_CALL -> stringResource(R.string.hear_in_call)
     HeardStatus.SAVED_URGENT_NOT_ALLOWED -> stringResource(R.string.heard_saved_urgent)
+    HeardStatus.SAVED_DISMISSED -> stringResource(R.string.hear_dismissed)
     else -> when (hear) {
+        Hear.DISMISSED -> stringResource(R.string.hear_dismissed)
         Hear.DND -> stringResource(R.string.hear_dnd)
         Hear.SILENT -> stringResource(R.string.hear_silent)
         Hear.IN_CALL -> stringResource(R.string.hear_in_call)
@@ -133,6 +166,8 @@ internal fun heardLabel(status: Int, urgent: Boolean): String? = when (status) {
     HeardStatus.SAVED_URGENT_NOT_ALLOWED -> stringResource(R.string.heard_saved_urgent)
     HeardStatus.HEARD_URGENT_DND -> stringResource(R.string.heard_urgent_dnd)
     HeardStatus.HEARD_URGENT_SILENT -> stringResource(R.string.heard_urgent_silent)
+    HeardStatus.SAVED_DISMISSED -> stringResource(R.string.heard_saved_dismissed)
+    HeardStatus.HEARD_URGENT_DISMISSED -> stringResource(R.string.heard_urgent_dismissed)
     HeardStatus.HEARING -> if (urgent) stringResource(R.string.heard_urgent) else null
     else -> null
 }
@@ -160,12 +195,12 @@ internal fun HeardLabels(clip: Clip, group: Boolean, nameOf: (String) -> String,
 internal data class PushListener(val user: String, val name: String, val hear: Hear, val status: Int)
 
 /** Whether a listener can't hear my push now: they said it was saved, or their presence says they can't. */
-internal fun PushListener.cantHear(): Boolean = status in SAVED_STATUSES || (status == 0 && (hear == Hear.DND || hear == Hear.SILENT || hear == Hear.IN_CALL))
+internal fun PushListener.cantHear(): Boolean = status in SAVED_STATUSES || (status == 0 && hear.cant())
 
 /** They said it reaches their ears. */
 internal fun PushListener.hearing(): Boolean = HeardStatus.heard(status)
 
-private val SAVED_STATUSES = setOf(HeardStatus.SAVED_DND, HeardStatus.SAVED_SILENT, HeardStatus.SAVED_IN_CALL, HeardStatus.SAVED_URGENT_NOT_ALLOWED)
+private val SAVED_STATUSES = setOf(HeardStatus.SAVED_DND, HeardStatus.SAVED_SILENT, HeardStatus.SAVED_IN_CALL, HeardStatus.SAVED_URGENT_NOT_ALLOWED, HeardStatus.SAVED_DISMISSED)
 
 /**
  * Under my pill while I push (2026-11-26, hen: "show only when not hearing"): a grey chip for each one who can't hear
@@ -200,7 +235,9 @@ internal fun PushHearChip(pushing: String?, listeners: List<PushListener>, group
                     ) {
                         ChipFace(p, cant = true, small = group)
                         val name = android.text.BidiFormatter.getInstance().unicodeWrap(p.name)
-                        val reason = hearReason(p.status, p.hear) ?: ""
+                        val until = LocalDismissedUntil.current(p.user)
+                        val dismissed = p.status == HeardStatus.SAVED_DISMISSED || (p.status == 0 && p.hear == Hear.DISMISSED)
+                        val reason = if (dismissed && until != null) stringResource(R.string.hear_dismissed_line, timeLeft(until)) else hearReason(p.status, p.hear) ?: ""
                         val words = if (group) stringResource(R.string.push_cant_hear_group, name, reason)
                         else com.chencohen.ptt.genderedString(R.string.push_cant_hear, p.user, name, reason)
                         Text(words, color = LibraryColors.Muted, style = LibraryType.Small, maxLines = 1)
@@ -234,6 +271,7 @@ private fun ChipFace(p: PushListener, cant: Boolean, small: Boolean = false) {
             HeardStatus.SAVED_DND -> Hear.DND
             HeardStatus.SAVED_SILENT -> Hear.SILENT
             HeardStatus.SAVED_IN_CALL -> Hear.IN_CALL
+            HeardStatus.SAVED_DISMISSED -> Hear.DISMISSED
             else -> if (p.status == 0) p.hear else Hear.OK
         }
         HearBadge(if (cant) reason else Hear.OK, if (small) 11.dp else 13.dp, Modifier.align(AbsoluteAlignment.BottomRight))

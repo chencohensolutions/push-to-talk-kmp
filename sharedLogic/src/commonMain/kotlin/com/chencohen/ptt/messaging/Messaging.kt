@@ -748,6 +748,7 @@ internal class Messaging(
         },
         onTalkKey = { identity, key -> live.takeKey(identity, key) },
         onTalkHeard = { author, heard -> talk.takeHeard(author, heard) },
+        onTalkDismissed = { group, author, dismiss -> talk.takeDismissed(group.chat, author, dismiss) },
         onCall = { group, author, call, at -> calls.receive(group.chat, author, call, at, ownCopy = author == device()?.user) },
         onRead = { group, author, ids ->
             var changed = false
@@ -818,6 +819,10 @@ internal class Messaging(
 
             override fun notifyOnly(chat: String): Boolean = chat in settings.notifyOnlyChats
             override fun urgentThroughDnd(chat: String): Boolean = chat in settings.urgentThroughDndChats
+            override fun dismissals(): Map<String, Long> = settings.talkDismissals
+            override fun saveDismissals(all: Map<String, Long>) {
+                settings.talkDismissals = all
+            }
 
             override val unmute: Boolean get() = settings.unmuteForTalk
             override val talkVolume: Double get() = settings.talkVolume
@@ -3079,6 +3084,7 @@ internal class Messaging(
         content.history?.let { takeHistory(contact, it, envelope.senderDevice) }
         content.talkKey?.let { live.takeKey("${contact.user}.${envelope.senderDevice}", it) }
         content.talkHeard?.let { talk.takeHeard(contact.user, it) }
+        content.talkDismissed?.let { talk.takeDismissed(contact.user, contact.user, it) }
         content.call?.let { calls.receive(contact.user, contact.user, it, envelope.serverTimestamp, ownCopy = false) }
         content.clip?.let { clip ->
             val fresh = store.message(clip.id) == null

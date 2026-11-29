@@ -55,6 +55,8 @@ internal class Groups(
     private val onTalkKey: (identity: String, key: TalkKeyContent) -> Unit = { _, _ -> },
     /** A member told what became of a push of this phone's (TalkHeardContent). */
     private val onTalkHeard: (author: String, heard: TalkHeardContent) -> Unit = { _, _ -> },
+    /** A member dismissed the group's pushes for a while, or ended that (TalkDismissContent). */
+    private val onTalkDismissed: (group: Group, author: String, dismiss: TalkDismissContent) -> Unit = { _, _, _ -> },
     /** A call's signalling in the group, from [author]. */
     private val onCall: (group: Group, author: String, call: CallContent, at: Long) -> Unit = { _, _, _, _ -> },
     /** A member read messages in the group (2026-11-23, hen: read circles in groups). */
@@ -461,6 +463,7 @@ internal class Groups(
         content.clip?.let { onClip(group, author, it, envelope.serverTimestamp) }
         content.talkKey?.let { onTalkKey("$author.${envelope.senderDevice}", it) }
         content.talkHeard?.let { onTalkHeard(author, it) }
+        content.talkDismissed?.let { onTalkDismissed(group, author, it) }
         content.call?.let { onCall(group, author, it, envelope.serverTimestamp) }
     }
 }
