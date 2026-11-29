@@ -60,4 +60,26 @@ class BarDropTest {
         // A steady order, whoever renewed last.
         assertEquals(listOf("a", "b"), OtherChatPills.of(listOf("b", "a", "c"), rowChat = "c", theirShown = null))
     }
+
+    @Test
+    fun oneButtonStopsMySendingThenEndsTheCallAndTheMuteToggleIsForPlainHolds() {
+        // 2026-11-30, hen: one button in place of Stop and Hang up; the Mute toggle when they only hold Push.
+        val b = BarButtons()
+        fun d(me: Boolean, live: Boolean, free: Boolean, muted: Boolean = false) = b.decide("dana", me, live, free, muted)
+        // Nobody live: Push.
+        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Side.NONE), d(me = false, live = false, free = false))
+        // I send hands-free, alone or with her on: stop my sending.
+        assertEquals(BarButtons.Main.STOP_MINE, d(me = true, live = false, free = false).main)
+        assertEquals(BarButtons.Main.STOP_MINE, d(me = true, live = true, free = true).main)
+        // I stopped; she is still hands-free: end the call. Still live (holding) after the call: end the call too.
+        assertEquals(BarButtons.Shown(BarButtons.Main.END_CALL, BarButtons.Side.NONE), d(me = false, live = true, free = true))
+        assertEquals(BarButtons.Main.END_CALL, d(me = false, live = true, free = false).main)
+        // She stops: back to Push; her plain hold later: Push and the Mute toggle.
+        assertEquals(BarButtons.Main.PUSH, d(me = false, live = false, free = false).main)
+        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Side.MUTE), d(me = false, live = true, free = false))
+        // Muted: the toggle shown muted.
+        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Side.MUTED), d(me = false, live = false, free = false, muted = true))
+        // Another chat: no call carried over.
+        assertEquals(BarButtons.Main.PUSH, b.decide("sharon", false, true, false, false).main)
+    }
 }

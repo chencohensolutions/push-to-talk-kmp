@@ -8,6 +8,7 @@ import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.messaging.MessageStatus
 import com.chencohen.ptt.messaging.MessagingStore
 import com.chencohen.ptt.messaging.TalkDismissContent
+import com.chencohen.ptt.messaging.TalkHungUpContent
 import com.chencohen.ptt.messaging.TalkHeardContent
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.relay.ClipSegment
@@ -144,6 +145,11 @@ data class TalkUiState(
      * only when nobody is, after a renewal's grace ([CallStarts]). Every timer reads it.
      */
     val callSince: Map<String, Long> = emptyMap(),
+    /**
+     * Calls ended (2026-11-30, End call): by chat, who hung up ("" this user) and when. The screens drop their hands-free
+     * lock for that chat when it changes, and show who hung up.
+     */
+    val hungUp: Map<String, HungUp> = emptyMap(),
     val playing: NowPlaying? = null,
     /**
      * Pushes from other chats playing at the same time as [playing], mixed (2026-11-29, hen: "two chats talking to me
@@ -338,6 +344,9 @@ class CallStarts(private val graceMs: Long = GRACE_MS) {
         }
     }
 }
+
+/** A call ended in a chat: by [by] ("" this user), [at] this phone's clock. */
+data class HungUp(val by: String, val at: Long)
 
 /** A quick tap on Push, which does nothing (2026-11-29, hen: "tap shouldn't do anything"). */
 object PushTap {
@@ -1842,6 +1851,42 @@ internal class Talk(
      * TalkSettings.tellsMuted, on unless turned off.
      */
     var tellsMuted: (chat: String) -> Boolean = { true }
+
+    /**
+     * End call in [chat] (2026-11-30, hen: "first hangup just end the call with her, not mutes her for 5 minutes"): my
+     * push there ends (my hands-free with it), what of theirs plays here stops, the chat's room is left, and they are
+     * told (Content.talkHungUp), so their hands-free there ends too. Nothing is muted: their next push comes as any.
+     */
+    fun endCall(chat: String) {
+        endMine(chat)
+        // What of theirs plays here stops; their live voice is silenced until their next push (then heard again).
+        listOfNotNull(_state.value.playing).plus(_state.value.alsoPlaying).filter { it.chat == chat }.forEach { stopOne(it.clip) }
+        _state.value.talking[chat].orEmpty().forEach { t -> live?.silence(chat, "${t.user}.${t.device}") }
+        live?.hangUp(chat)
+        _state.update { it.copy(hungUp = it.hungUp + (chat to HungUp("", now()))) }
+        scope.launch {
+            try {
+                sendContent(chat, Content(talkHungUp = TalkHungUpContent()), PushKind.NONE)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** [from] ended the call in [chat]: my push there ends, my hands-free with it; the screens show who hung up. */
+    internal fun takeHungUp(chat: String, from: String) {
+        if (from == me()?.user) return
+        endMine(chat)
+        _state.update { it.copy(hungUp = it.hungUp + (chat to HungUp(from, now()))) }
+    }
+
+    /** My push in [chat] ends (sent), and no holder keeps my hands-free there. */
+    private fun endMine(chat: String) {
+        if (connecting?.chat == chat || outgoing?.chat == chat) release()
+        val held = handsFreeBy.filterValues { it == chat }.keys
+        held.forEach { setHandsFree(chat, false, it) }
+    }
 
     /** Ends [chat]'s dismissal early (Undo): its pushes play again, and its members are told. */
     fun undismiss(chat: String) {

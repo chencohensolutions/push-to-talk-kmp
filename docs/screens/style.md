@@ -17,7 +17,7 @@ system's light or dark theme.
 |---|---|---|
 | Pink (`Inverse` / `OnInverse`: orange-pink (coral) #E9504F with white, in both themes) | The one main action of a screen (later the talk button), the selected tab, text actions, the profile circle, the new-chat pencil | |
 | Teal (`Accent`) | "Live" and progress: a running step, a check, later someone talking | Buttons and links |
-| Red (`Error`) | Actions that leave, remove or revoke (Register again, Block, Remove contact, later Revoke device), failures | Anything that only changes a setting |
+| Red (`Error`) | Actions that leave, remove or revoke (not the floating bar's call button: calm grey, or the other person's colour, 2026-11-30) (Register again, Block, Remove contact, later Revoke device), failures | Anything that only changes a setting |
 | Orange (`Warning`) | Warnings: the Offline pill's cloud, the rejected card's mark, "Can’t reach your server right now", "Safety number changed" | Links and buttons |
 | `Muted` | Second lines, notes, section labels, outlines, a control that isn't there yet | |
 | `Raised` | Cards and tiles on `Background` | |

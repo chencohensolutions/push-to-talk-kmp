@@ -958,6 +958,11 @@
     <string name="talk_hang_up">ניתוק</string>
     <string name="talk_mute">השתק</string>
     <string name="talk_unmute">בטל השתקה</string>
+    <string name="talk_stop_sending">הפסקת שידור</string>
+    <string name="talk_end_call">סיום שיחה</string>
+    <string name="talk_hung_up">השיחה עם %1$s הסתיימה</string>
+    <string name="talk_hung_up_m">%1$s סיים את השיחה</string>
+    <string name="talk_hung_up_f">%1$s סיימה את השיחה</string>
     <string name="talk_lock_hint">להחליק למעלה לשידור וידאו רציף</string>
     <string name="talk_trace_my_video">שלחת וידאו חי</string>
     <string name="talk_trace_my_voice">דיברת</string>

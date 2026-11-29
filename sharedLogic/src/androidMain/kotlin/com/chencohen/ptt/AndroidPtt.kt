@@ -358,6 +358,12 @@ suspend fun hangUpTalk(context: Context, chat: String) {
     withContext(messagingWork) { messaging.live.hangUp(chat) }
 }
 
+/** End call in [chat] (the floating bar's one button; Talk.endCall): nobody is muted. */
+suspend fun endCall(context: Context, chat: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.talk.endCall(chat) }
+}
+
 /** Undo on the dismissed notification: [chat]'s pushes play again. */
 suspend fun undismissTalk(context: Context, chat: String) {
     val messaging = hub(context)

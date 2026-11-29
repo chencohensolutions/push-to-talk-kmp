@@ -70,6 +70,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.zIndex
@@ -521,6 +522,11 @@ private fun ConversationScreenIn(
         }
         // Nothing waits for anyone's floor (2026-11-27, hen: "remove this logic"): a press is live at once.
         val myPanel = sendingVideo != null || goingLive
+        /**
+         * Something live shows at the top of the chat now (a pill or a box): the floating day chip hides, and shows over
+         * the pill only while the chat is scrolled (DayPill; 2026-11-30, hen).
+         */
+        val liveOnTop = remember(user) { androidx.compose.runtime.mutableStateOf(false) }
         // One run of mine (voice, then video after the slide up, and its hands-free renewals): one time that keeps
         // counting.
         val ownActive = talk.own?.takeIf { it.chat == user && (it.phase == TalkPhase.TALKING || it.phase == TalkPhase.REQUESTING) }
@@ -600,6 +606,9 @@ private fun ConversationScreenIn(
             // we both are transmitting and I see only myself": the other was only waiting for the floor).
             val bothShown = bothLiveNow && (theirVideo || theirVoiceNow != null) && (myPanel || myVoice != null)
             val liveRow = chatLive.liveRow
+            val liveHere = liveRow == null && (theirVideo || myPanel || voicesNow.isNotEmpty() || (group != null && talk.talking[user].orEmpty().isNotEmpty()))
+            androidx.compose.runtime.SideEffect { if (liveOnTop.value != liveHere) liveOnTop.value = liveHere }
+
             if (liveRow != null) {
                 // The floating chat (2026-11-25, hen: "the video and pills should appear from the top of the screen,
                 // not in the chat floating window"): nothing is drawn here; the row at the top of the screen is told.
@@ -1062,6 +1071,23 @@ private fun ConversationScreenIn(
         }
         Isolated {
         // A call in this chat (the room's or the usual): hands-free ends, the call carries the media now.
+        // The call ended (2026-11-30, End call): mine here ends too, and who hung up shows.
+        val hungUp = talk.hungUp[user]
+        val hungUpMessages = com.chencohen.ptt.ui.style.LocalMessages.current
+        val hungUpContext = androidx.compose.ui.platform.LocalContext.current
+        val seenHangUp = remember(user) { arrayOf(hungUp) }
+        LaunchedEffect(hungUp) {
+            if (hungUp == null || hungUp == seenHangUp[0]) return@LaunchedEffect
+            seenHangUp[0] = hungUp
+            if (handsFree) {
+                runs.end()
+                handsFree = false
+            }
+            if (hungUp.by.isNotEmpty()) {
+                val name = if (group != null) hungUp.by else contact?.name ?: hungUp.by
+                hungUpMessages.post(com.chencohen.ptt.Gendered.string(hungUpContext, R.string.talk_hung_up, hungUp.by, name))
+            }
+        }
         LaunchedEffect(chatLive.call != null) {
             if (chatLive.call != null) {
                 runs.end()
@@ -1581,7 +1607,7 @@ private fun ConversationScreenIn(
             }
             // The header's line (2026-11-26, hen): at the very top of the list, only while messages are beneath it.
             Box(Modifier.align(Alignment.TopCenter)) { HeaderHairline { list.canScrollForward } }
-            DayPill(list, rows, Modifier.align(Alignment.TopCenter).padding(top = 6.dp))
+            DayPill(list, rows, Modifier.align(Alignment.TopCenter).zIndex(if (liveOnTop.value) 2f else 0f).padding(top = 6.dp), liveOnTop)
             // New replies to messages out of view (Fable's spec): seen once their message is in view; the oldest first.
             // Watched outside the composition (2026-11-29, hen: "the scroll is janky"): read here as a state, every row
             // coming on or leaving the screen built this whole part again, the list and each row on screen with it.
@@ -2134,7 +2160,38 @@ private fun fadeWith(shown: () -> Boolean): androidx.compose.animation.core.Anim
 /** The day of the topmost message on screen, floating under the header when it isn't today (2026-11-24, hen). Its own
  * composable: as the scroll changes the day, only this is rebuilt. */
 @Composable
-private fun DayPill(list: androidx.compose.foundation.lazy.LazyListState, rows: ChatRows, modifier: Modifier) {
+private fun DayPill(
+    list: androidx.compose.foundation.lazy.LazyListState, rows: ChatRows, modifier: Modifier,
+    /**
+     * A live pill (or box) is at the top of the chat (2026-11-30, hen: "the pill is blending with the day pill behind
+     * it"; "only when scrolling, the day appears above the chat pill"): the chip is hidden then, and shows over the pill
+     * (same centre, above it) only while the chat is scrolled, until [DAY_OVER_PILL_MS] after it stops. Read here, so
+     * a scroll starting or stopping rebuilds only this.
+     */
+    liveOnTop: androidx.compose.runtime.State<Boolean>,
+) {
+    val live = liveOnTop.value
+    val scrolling = list.isScrollInProgress
+    var overPill by remember { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(scrolling) {
+        if (scrolling) overPill = true
+        else {
+            delay(DAY_OVER_PILL_MS)
+            overPill = false
+        }
+    }
+    val shownOver by androidx.compose.animation.core.animateFloatAsState(if (!live || overPill) 1f else 0f, tween(200), label = "day over pill")
+    DayPillIn(list, rows, modifier.offset(y = if (live) DAY_OVER_PILL_DROP else 0.dp).graphicsLayer { alpha = shownOver })
+}
+
+/** How long the day chip stays over a live pill after the chat stops scrolling (2026-11-30, hen: 1 second). */
+private const val DAY_OVER_PILL_MS = 1_000L
+
+/** Over a live pill, the chip's centre on the pill's (the pill 56 dp high, 8 dp below the header; the chip about 26). */
+private val DAY_OVER_PILL_DROP = 17.dp
+
+@Composable
+private fun DayPillIn(list: androidx.compose.foundation.lazy.LazyListState, rows: ChatRows, modifier: Modifier) {
     val topDay by androidx.compose.runtime.remember(rows) {
         androidx.compose.runtime.derivedStateOf {
             // The topmost row's day: its day's divider is the first one above it (further on in the rows).

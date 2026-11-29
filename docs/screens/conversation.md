@@ -297,6 +297,13 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   shade (`bubbleRings`; the floating window's `PillRings`, the same colours as ARGB). Their bubbles by default are the
   page's raised colour, so their ring is their outline's teal then. Mine is red while my push is urgent. Only the ring:
   the face and its letter circle are as they were. The pill's frame (its 1 dp outline) takes the same colour.
+  **The day chip over a live pill** (2026-11-30, hen: "the pill is blending with the day pill behind it"; "only when
+  scrolling, the day appears above the chat pill"): while a live pill or box is at the top of the chat, the pill
+  stays centred and the floating day chip is hidden; scrolling the chat fades it in over the pill (the same centre,
+  above it, with its own soft shadow), and it fades out 1 s after the scrolling stops (`DAY_OVER_PILL_MS`), so the pill
+  shows again. Fades of 200 ms. With nothing live, the chip is as it was. The pill keeps its soft shadow.
+  **A run of pushes' line** keeps its time range start to end in Hebrew (a left-to-right isolate
+  round it, each name and count in its own: `talkSessionLine`, tested; "22:12–21:49" had read backwards).
   **The pill, option A** (2026-11-29, hen picked "A"; it replaces the filled ring below): the pill has no colour of
   its own, a neutral grey (#24272B dark, #ECEAEF light; `pillGrey`) with no coloured outline (only my push still
   connecting keeps its grey dashes round it). Inside, only the face, its thin ring in that person's bubble colour,

@@ -479,6 +479,41 @@ class TalkTest {
     }
 
     @Test
+    fun endCallEndsTheirHandsFreeTooAndMutesNobody() = runTest {
+        // 2026-11-30, hen: "first hangup just end the call with her, not mutes her for 5 minutes"; she sees I hung up.
+        val (_, hen, bot) = paired("testbot")
+        // testbot hands-free to hen.
+        bot.work.launch { bot.talk.press("hen") }
+        advanceUntilIdle()
+        bot.talk.setHandsFree("hen", true, "chat#1")
+        bot.mic.say(0, 5)
+        advanceUntilIdle()
+        assertNotNull(bot.state.talk.own)
+        assertNotNull(bot.talk.state.value.myHandsFreeSince["hen"])
+        // hen ends the call.
+        hen.talk.endCall("testbot")
+        advanceUntilIdle()
+        assertEquals("", hen.state.talk.hungUp["testbot"]?.by)
+        // Her side: her push and her hands-free end, and she sees who hung up.
+        assertNull(bot.state.talk.own, "her push ended")
+        assertNull(bot.talk.state.value.myHandsFreeSince["hen"], "her hands-free ended")
+        assertEquals("hen", bot.state.talk.hungUp["hen"]?.by)
+        // Nobody muted, either way.
+        assertTrue(hen.state.talk.dismissed.isEmpty())
+        assertTrue(bot.state.talk.dismissedBy.isEmpty())
+        // Her next push plays on hen's phone as any.
+        val before = hen.speaker.played.size
+        bot.work.launch { bot.talk.press("hen") }
+        advanceUntilIdle()
+        bot.mic.say(10, 10)
+        bot.work.launch { bot.talk.release() }
+        advanceUntilIdle()
+        assertEquals(before + 1, hen.speaker.played.size)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
     fun aPushHeardOutLoudTellsTheTalkerItIsHeard() = runTest {
         val (_, hen, bot) = paired("testbot")
         val id = push(hen)

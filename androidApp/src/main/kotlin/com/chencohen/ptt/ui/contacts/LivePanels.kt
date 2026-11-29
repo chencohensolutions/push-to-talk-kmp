@@ -1068,11 +1068,7 @@ internal fun TalkSession(run: List<TextMessage>, nameOf: (TextMessage) -> String
     run.forEach { m -> val who = if (m.outgoing) me else nameOf(m); sides[who] = (sides[who] ?: 0) + 1 }
     val from = time.format(java.util.Date(run.first().at))
     val to = time.format(java.util.Date(run.last().at))
-    val words = listOf(
-        stringResource(R.string.talk_session),
-        sides.entries.joinToString(", ") { (who, n) -> if (n > 1) "$who ×$n" else who },
-        if (from == to) from else "$from–$to",
-    ).joinToString(" · ")
+    val words = talkSessionLine(stringResource(R.string.talk_session), sides.entries.map { it.key to it.value }, from, to)
     Column(Modifier.fillMaxWidth()) {
         Text(
             words, color = LibraryColors.Muted, style = LibraryType.Tiny, textAlign = TextAlign.Center,
@@ -1083,6 +1079,22 @@ internal fun TalkSession(run: List<TextMessage>, nameOf: (TextMessage) -> String
         }
     }
 }
+
+/**
+ * A run of pushes' one line: "[label] · Sharon ×5, you ×4 · 21:40–21:45". Each name and count, and the time range,
+ * keep their own direction inside a Hebrew line (2026-11-30, hen: "אתה ×54 · 22:12–21:49" read backwards; a range
+ * is always start–end, left to right): the range in a left-to-right isolate (U+2066 … U+2069), each side in a
+ * first-strong isolate (U+2068 … U+2069).
+ */
+internal fun talkSessionLine(label: String, sides: List<Pair<String, Int>>, from: String, to: String): String {
+    val who = sides.joinToString(", ") { (name, n) -> FSI + (if (n > 1) "$name ×$n" else name) + PDI }
+    val range = LRI + (if (from == to) from else "$from–$to") + PDI
+    return listOf(label, who, range).joinToString(" · ")
+}
+
+private const val FSI = "\u2068"
+private const val LRI = "\u2066"
+private const val PDI = "\u2069"
 
 /** Locked, hands-free: the big button's place shows Stop. */
 @Composable

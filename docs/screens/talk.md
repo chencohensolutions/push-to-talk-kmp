@@ -310,6 +310,15 @@ pictures not; when `playing` ends, the one beside it takes its place, sound only
 out): `Talk.setHandsFree` is told by each holder under its own name (each chat screen shown, the floating window), so
 one screen of the same chat that isn't hands-free never clears what another said (they had all been "chat").
 
+## End call (2026-11-30, hen: "first hangup just end the call with her, not mutes her for 5 minutes")
+
+Ending a call (the floating bar's one button in their colour, or Full screen's Hang up) ends it only: my push there
+ends (my hands-free with it), what of theirs plays here stops, the chat's live room is left, and they are told end to
+end (Content `talkHungUp`, field 38; older apps skip it): their own push and hands-free there end too, in the chat,
+the floating bar and Full screen, and the chat says "hen hung up" (`Talk.endCall`, `takeHungUp`,
+`TalkUiState.hungUp`). Nobody is muted, no `talkDismissed` goes: their next push comes as any (tested). The Mute
+toggle is the separate way to mute, for its 5 minutes.
+
 ## A tap on Push is nothing (2026-11-29, hen: "tap shouldn't do anything")
 
 A press of Push let go within 250 ms (`PushTap`), in the chat and in the floating bar, without sliding to a target or

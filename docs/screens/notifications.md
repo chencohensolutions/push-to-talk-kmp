@@ -163,6 +163,19 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   - **Hang up only with someone else** (2026-11-29, hen: "no need for a hang-up button if I'm the only one sending
     audio, I already have the Stop button"): only while someone else is live to me in the bar's chat; alone, held or
     hands-free, just Stop. The Mute toggle still shows while the chat is muted.
+  - **One button in place of Stop and Hang up** (2026-11-30, hen: "the red button is alarming"): in every dock, while
+    I send hands-free, Push's place is a calm grey round button (#3A3940) with a crossed microphone: a tap stops my
+    sending. After I stop, while the other side is still on the call (hands-free, or still live after a hands-free
+    call), the same button turns, in one move (colour and icon), into their bubble colour with a white handset: a tap
+    ends the call (talk.md, "End call": nobody muted). Nobody else live: back to Push. No red, no words, no timer on
+    it; the separate Hang up and the pink "■ Stop" are gone. Beside it only the Mute toggle, while they only hold Push
+    or while the chat is muted (`BarButtons`, tested).
+  - **Docked at the top, one card** (2026-11-30, hen picked "B: card with two levels"): the bar and the voice pills
+    are one card: the live pills on its top level (drawn by the row's own window, over the card), a thin divider, the
+    bar's buttons below. Idle, only the buttons. The card grows and shrinks in the bar's one 300 ms move, as wide as
+    the pills need, the row's window placed on its top level (`cardFor`, `cardTop`). Videos, the "Full screen" chip, or
+    the videos' own place moved away from the top: the card stays the buttons only and the row is where it was. Other
+    docks as before; dragging the bar away splits them.
   - **Folded, only the handle** (2026-11-29, hen: "when the call ended, the bar went half way out"): a fold leaves
     20 dp of the bar (24 dp on the sides) showing, counted from the screen's own edge (`FloatDock.foldReach`); the
     system bar's height had been added to it, so over a gesture bar half the bar's body showed. Only over a system bar
