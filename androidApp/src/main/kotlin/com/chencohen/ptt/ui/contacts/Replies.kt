@@ -453,12 +453,15 @@ internal fun ThreadPiece(root: TextMessage, replies: List<TextMessage>, preview:
         Column(Modifier.width(bubbleMaxWidth()).background(colour, RoundedCornerShape(BUBBLE_RADIUS)).padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable(role = Role.Button, onClickLabel = sent, onClick = up).padding(top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.padding(vertical = 2.dp).size(44.dp).clip(RoundedCornerShape(8.dp)))
-                Text(root.media?.items?.firstOrNull { it.id == item }?.text?.takeIf { it.isNotBlank() } ?: replySnippet(root, ""), maxLines = 1, overflow = TextOverflow.Ellipsis, style = LibraryType.Small, color = ink, modifier = Modifier.weight(1f))
-                Text(sent, maxLines = 1, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f))
+                if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.align(Alignment.CenterVertically).padding(vertical = 2.dp).size(44.dp).clip(RoundedCornerShape(8.dp)))
+                // Its words as the message's bubble has them, whole and at message size, the time beside them on the
+                // same line when they fit (2026-11-29, hen: "the header should look exactly like a message bubble, but
+                // with time and text as one line if possible").
+                Text(root.media?.items?.firstOrNull { it.id == item }?.text?.takeIf { it.isNotBlank() } ?: replySnippet(root, ""), style = LibraryType.Message, color = ink, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
+                Text(sent, maxLines = 1, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 6.dp))
             }
             ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open)
         }
