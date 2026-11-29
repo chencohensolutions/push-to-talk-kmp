@@ -255,24 +255,26 @@ internal fun MediaMessage(
         } }
         else -> this.background(LibraryColors.Theirs)
     }
-    // One swipe moves the whole message, halves and pictures together (2026-11-29, hen: "when swiping only half of
-    // bubble moves"); it answers the picture the finger started on, else the whole message.
+    // A swipe on the halves moves the whole message (2026-11-29, hen: "when swiping only half of bubble moves") and
+    // answers it; with several pictures, one on a picture moves that picture alone and answers it (hen: "when sliding
+    // on an image with message with many images, only the image should slide"). One picture: the whole message, which
+    // answers that picture when the swipe started on it.
+    val several = media.items.size > 1
     val itemPlaces = remember(message.id) { HashMap<String, androidx.compose.ui.layout.LayoutCoordinates>() }
     var columnPlace by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    fun pictureAt(at: androidx.compose.ui.geometry.Offset) = media.items.firstOrNull { item ->
+        val column = columnPlace
+        val place = itemPlaces[item.id]
+        if (column == null || place == null || !column.isAttached || !place.isAttached) false
+        else {
+            val top = column.localPositionOf(place, androidx.compose.ui.geometry.Offset.Zero).y
+            at.y >= top && at.y < top + place.size.height
+        }
+    }
     com.chencohen.ptt.ui.contacts.SwipeToReply(
         replyItem != null && !selecting, { replyItem?.invoke("") }, modifier.fillMaxWidth(),
-        onReplyAt = { at ->
-            val column = columnPlace
-            val hit = media.items.firstOrNull { item ->
-                val place = itemPlaces[item.id]
-                if (column == null || place == null || !column.isAttached || !place.isAttached) false
-                else {
-                    val top = column.localPositionOf(place, androidx.compose.ui.geometry.Offset.Zero).y
-                    at.y >= top && at.y < top + place.size.height
-                }
-            }
-            replyItem?.invoke(hit?.id.orEmpty())
-        },
+        onReplyAt = { at -> replyItem?.invoke(pictureAt(at)?.id.orEmpty()) },
+        startsAt = if (several) ({ at -> pictureAt(at) == null }) else null,
     ) {
     Column(Modifier.fillMaxWidth().onGloballyPositioned { columnPlace = it }, horizontalAlignment = side) {
         // The top half bubble: who, in a group; else when they were taken.
@@ -308,8 +310,11 @@ internal fun MediaMessage(
             if (change != null) Box(Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle()) {
                 PictureNote(change, color = muted, top = if (item.text.isNotBlank() && writing != item.id) 0.dp else 6.dp)
             } else if (index > 0 && writing != item.id && item.text.isBlank()) Spacer(Modifier.height(2.dp))
-            Column(Modifier.onGloballyPositioned { itemPlaces[item.id] = it }) {
-            Box {
+            Column {
+            com.chencohen.ptt.ui.contacts.SwipeToReply(
+                several && replyItem != null && !selecting, { replyItem?.invoke(item.id) },
+                Modifier.onGloballyPositioned { itemPlaces[item.id] = it },
+            ) {
             when (item.kind) {
                 MediaKind.IMAGE, MediaKind.VIDEO -> Picture(
                     message, item, preview, select = select,

@@ -86,6 +86,8 @@ internal fun SwipeToReply(
     enabled: Boolean, onReply: () -> Unit, modifier: Modifier = Modifier,
     /** Instead of [onReply]: given where the swipe started, so one swipe over a whole message can answer the picture under the finger. */
     onReplyAt: ((androidx.compose.ui.geometry.Offset) -> Unit)? = null,
+    /** Whether a swipe starting here is this one's; one that isn't is left to what is inside (a picture of its own). */
+    startsAt: ((androidx.compose.ui.geometry.Offset) -> Boolean)? = null,
     content: @Composable () -> Unit,
 ) {
     if (!enabled) {
@@ -104,6 +106,7 @@ internal fun SwipeToReply(
     // The gesture outlives recompositions: it calls what is given now.
     val replyNow by androidx.compose.runtime.rememberUpdatedState(onReply)
     val replyAtNow by androidx.compose.runtime.rememberUpdatedState(onReplyAt)
+    val startsAtNow by androidx.compose.runtime.rememberUpdatedState(startsAt)
     Box(
         // Watched before what is inside it (the Initial pass): a playing video inside (an AndroidView) took the drag
         // first, so a swipe on a video never replied (2026-11-29). A drag that goes up or down first is left to the
@@ -111,6 +114,7 @@ internal fun SwipeToReply(
         modifier.pointerInput(rtl) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                if (startsAtNow?.invoke(down.position) == false) return@awaitEachGesture
                 start = down.position
                 val slop = viewConfiguration.touchSlop
                 var dx = 0f

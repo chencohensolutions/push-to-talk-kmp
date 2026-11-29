@@ -679,8 +679,9 @@ somehow below the message", then "i want to be able to collapse the replies"; af
 - **Starting one.** Swipe toward the end of the line (right; left in Hebrew), as in Signal (`SwipeToReply`): it follows
   the finger, heavier as it goes (at most 76 dp); the Reply arrow (a 30-dp raised circle) fades and grows in behind it;
   at 52 dp one haptic tick and the arrow turns teal; let go, it springs back and the thread's sheet opens with the
-  keyboard. The whole message slides as one, halves and pictures together; it answers the picture the swipe started on,
-  else (a top or bottom half, or a text) the whole message; on a reply, the same message (threads never nest). Long
+  keyboard. A swipe on a top or bottom half (or a text) slides the whole message and answers it; in a
+  message of several pictures, a swipe on a picture slides that picture alone and answers it (2026-11-29, hen); with one
+  picture the whole message slides and answers the picture when the swipe started on it; on a reply, the same message (threads never nest). Long
   press › Reply in the selection bar answers the whole message.
 - **Where it shows** (`ReplyCard`; 2026-11-29, hen: "see the comments in feed", then "original red, original width of
   the bubble, peer reply is blue bubble inside the red middle bubble ... show time in bubbles";
