@@ -771,7 +771,8 @@ private const val JOINED_FACES = 4
  */
 @Composable
 internal fun JoinedPillRow(sides: List<VoiceSide>, ring: (VoiceSide) -> Color) {
-    val since = sides.minOf { it.since }
+    // Composed by the live stage even while nobody is joined (both sides gone): nothing then, not a crash.
+    val since = sides.minOfOrNull { it.since } ?: return
     Row(
         Modifier.padding(start = 2.dp, top = 2.dp, bottom = 2.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
