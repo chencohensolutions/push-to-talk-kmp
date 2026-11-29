@@ -345,7 +345,17 @@ internal fun MediaMessage(
                 // (2026-11-29, hen: "there should be connected this two images because its two threads of the same
                 // message, remove the bottom border there").
                 val end = next == null && mine && media.quiet
-                Box(Modifier.align(side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).then(if (end) Modifier.half(top = false) else Modifier.middle())) { thread(item.id, end) }
+                // Its side lines run straight into the next picture: where only the 2 dp between two pictures follows
+                // (no strip of words or of place and time, which joins it already), the window, if it has replies,
+                // reaches over those 2 dp; with no window the two pictures keep them (2026-11-29, hen: "there is thin
+                // white space between the border and the image, it should be connected").
+                val overGap = next != null && writing != next.id && next.text.isBlank() && changeFrom(item, next) == null
+                val join = if (overGap) Modifier.layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    val gap = if (placeable.height > 0) 2.dp.roundToPx() else 0
+                    layout(placeable.width, (placeable.height - gap).coerceAtLeast(0)) { placeable.place(0, 0) }
+                } else Modifier
+                Box(Modifier.align(side).then(join).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).then(if (end) Modifier.half(top = false) else Modifier.middle())) { thread(item.id, end) }
             }
             }
         }
