@@ -701,7 +701,8 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   one fading in as the others glide; their faces in the gaps under my replies as in the chat (its own `MarkHomes`;
   replies have no gaps in the chat). While it is up, the writing bubble and the Push answer this thread
   (`MessagingState.replying`, set again after each reply goes); opened by a tap, the keyboard waits for a tap on the
-  writing bubble. Back closes it and ends the reply.
+  writing bubble. A reply sent from it flies from the writing bubble into its place on the page and becomes the
+  message, the chat's own Send flight (hen: "just like in chat"). Back closes it and ends the reply.
 - **New replies out of view.** A calm pill over the bottom: "↑ Dana replied" / "↑ תשובה מדנה", or "↑ 3 new replies";
   a tap glides to the oldest one's message and opens its sheet. Replies go from the pill once their message is in view.
 - **Elsewhere.** A reply whose message isn't in the chat (not loaded yet, or from before an install) shows in the flow as

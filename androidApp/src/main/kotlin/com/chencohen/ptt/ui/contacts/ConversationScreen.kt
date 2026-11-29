@@ -1096,7 +1096,11 @@ private fun ConversationScreenIn(
                             Bubble(
                                 m, actions, talk.playing, showAuthor = group != null && !m.outgoing, group = group != null, reach = reaches[m.id],
                                 side = if (rootMine) Alignment.CenterEnd else Alignment.CenterStart,
-                                bubbleModifier = Modifier.graphicsLayer { alpha = seeThrough },
+                                // My reply just sent: Send's slot in the thread's page, kept unseen while the writing
+                                // bubble flies into it, as in the chat (2026-11-29, hen: "i should see the bubble
+                                // transform into a message with animation, just like in chat").
+                                bubbleModifier = if (m.id == sentMorph) Modifier.onGloballyPositioned { flight.to = androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }.graphicsLayer { alpha = 0f }
+                                else Modifier.graphicsLayer { alpha = seeThrough },
                                 liveEdit = liveEdits[m.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
                                 startEdit = if (m.outgoing && m.media == null && m.clip == null && m.face == 0 && !m.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(m.id, m.body, offset, width)) } else null,
                                 selected = m.id in selected,
