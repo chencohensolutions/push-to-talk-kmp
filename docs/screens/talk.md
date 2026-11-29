@@ -209,8 +209,9 @@ talker is told why, end to end (TalkHeardContent; HeardStatus).
   hear it now, "Sharon can't hear now · Do Not Disturb · saved" (a group: "testbot · Do Not Disturb · gets it later"),
   with one short buzz when the first shows. Nothing while everyone hears; no "is hearing you". One who stops hearing
   mid-push drops in, one who hears again leaves, each in one move. The labels on my bubbles stay as they are.
-- **Urgent lock** (2026-11-26, hen): let go on the bell and the push goes on hands-free, urgent voice, until Stop (a red
-  Stop with the bell), in the chat and the floating window; renewals stay urgent.
+- **Urgent lock** (2026-11-26, hen): let go on the bell and the push goes on hands-free, urgent voice, until Stop sending
+  (since 2026-11-30 the calm grey crossed microphone, no red, as every hands-free; it was a red Stop with the bell),
+  in the chat and the floating window; renewals stay urgent.
 
 - **The side target is hands-free; the bell only when someone can't hear** (2026-11-26, hen: "the urgent indicator
   should be only if the user didn't hear; until then it should be a microphone icon, and sliding to it turns into
@@ -219,12 +220,12 @@ talker is told why, end to end (TalkHeardContent; HeardStatus).
   - While Push is held, the target shows on its **left on the screen, in Hebrew and in English**, where Voice message
     is; Voice message steps aside while the finger is down and comes back when it lifts. Slide left onto it (72 dp; one
     buzz on reaching it).
-  - By default it is a **microphone, "Hands-free"**: let go on it and the voice push goes on, hands-free, until Stop (the
-    usual Stop, not red; renewed every 55 s as any hands-free push). Not urgent.
+  - By default it is a **microphone, "Hands-free"**: let go on it and the voice push goes on, hands-free, until Stop
+    sending (the grey crossed microphone, not red; renewed every 55 s as any hands-free push). Not urgent.
   - Only when someone in the chat can't hear now (their presence says Do Not Disturb, silent or in a call, or they
     already told that this push was saved: the same rule as the grey chip) it is the **red bell, "Urgent"**: on it the
     push turns urgent (red button with a bell, "You · Urgent"), and let go there it goes on hands-free and urgent until
-    Stop (red Stop with the bell; renewals urgent), as before.
+    Stop sending (the grey crossed microphone; renewals urgent).
   - It changes while held: when someone stops hearing mid-push the microphone turns into the bell in one move (250 ms:
     one shrinks away as the other grows in, the pill's colour turning with them); with the thumb already on it, the
     push turns urgent at its next move or as it lifts.
@@ -266,8 +267,8 @@ The floating window's bottom pill is a bar that stands out over any app, and is 
 - **Two buttons**: Chat (48 dp) at the left and Push (60 dp) at the right, 12 dp apart, in a bar 76 dp tall; Push sits
   right of the bar's middle, under a right thumb. No ✕. The same places in Hebrew and English.
 - **While Push is held**, the Chat button's own place is the slide target (nothing new pops up beside the bar): a teal
-  microphone, "Hands-free": slid onto it and let go, the push goes on as hands-free **voice** until Stop (a normal
-  "■ Stop", renewed as voice; no time on it since 2026-11-29). Only while someone in the chat can't hear now (their phone says Do Not Disturb,
+  microphone, "Hands-free": slid onto it and let go, the push goes on as hands-free **voice** until Stop sending (the
+  grey crossed microphone since 2026-11-30, notifications.md; renewed as voice; no time on it since 2026-11-29). Only while someone in the chat can't hear now (their phone says Do Not Disturb,
   silent or in a call, or this push was saved there) it is the red bell, "Urgent", and the lock is the urgent one, as
   before. The two change places in one cross-fade (220 ms) if that changes while Push is held; once slid onto, it stays
   what it was. The lock for hands-free video is above Push as before; sliding left never opens the camera.
@@ -316,7 +317,7 @@ those out, so the app's chat counted my hands-free from the press and missed a h
 
 ## End call (2026-11-30, hen: "first hangup just end the call with her, not mutes her for 5 minutes")
 
-Ending a call (the floating bar's one button in their colour, or Full screen's Hang up) ends it only: my push there
+Ending a call (End call beside Push in the floating bar and the chat, in their colour, or Full screen's Hang up) ends it only: my push there
 ends (my hands-free with it), what of theirs plays here stops, the chat's live room is left, and they are told end to
 end (Content `talkHungUp`, field 38; older apps skip it): their own push and hands-free there end too, in the chat,
 the floating bar and Full screen, and the chat says "hen hung up" (`Talk.endCall`, `takeHungUp`,

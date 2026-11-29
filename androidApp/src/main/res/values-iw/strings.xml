@@ -954,8 +954,6 @@
     <string name="talk_full_screen">מסך מלא</string>
     <string name="talk_minimize">חזרה לתצוגה הקטנה</string>
     <string name="talk_call_no_room">אי אפשר להפוך לשיחה כרגע</string>
-    <string name="talk_stop">עצירה</string>
-    <string name="talk_hang_up">ניתוק</string>
     <string name="talk_mute">השתק</string>
     <string name="talk_unmute">בטל השתקה</string>
     <string name="talk_stop_sending">הפסקת שידור</string>

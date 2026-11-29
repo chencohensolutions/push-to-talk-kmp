@@ -328,14 +328,11 @@ object TalkBubble {
     private var warming = false
     private var pushBox: FrameLayout? = null
     /**
-     * The one button in Push's place while a call is on (2026-11-30, hen: in place of Stop and Hang up; no red): grey
-     * with a crossed microphone while I send hands-free (a tap stops my sending), their colour with a white handset
-     * after I stop while they are still on the call (a tap ends it). [pillEnd]: how far it is the second.
+     * Stop sending in Push's place while I send hands-free (2026-11-30, hen: in place of Stop and Hang up; no red): grey
+     * with a crossed microphone, a tap stops my sending. End call is beside Push after that (BarButtons, [hangButton]).
      */
     private var stopPill: FrameLayout? = null
     private var stopIcon: ImageView? = null
-    private var endIcon: ImageView? = null
-    private var pillEnd = 0f
 
     // ---- Docked at the top: the bar and the voice pills, one card (2026-11-30, hen picked "B: card with two levels")
     // The live voice pills on the card's top level (drawn by the row's own window, over the card), a thin divider, and
@@ -776,45 +773,41 @@ object TalkBubble {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         stopIcon = white(R.drawable.ic_bubble_mic_off)
-        endIcon = white(R.drawable.ic_bubble_call)
         stopPill = FrameLayout(context).apply {
             visibility = View.INVISIBLE
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(STOP_GREY) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(com.chencohen.ptt.talk.live.BarButtons.STOP_GREY) }
             addView(stopIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-            addView(endIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             contentDescription = context.getString(R.string.talk_stop_sending)
             setOnClickListener {
-                if (barMain == com.chencohen.ptt.talk.live.BarButtons.Main.END_CALL && !locked) endCall(context)
-                else {
-                    // Stop my sending: my hands-free run ends; a call they are still on goes on (the button turns
-                    // into ending it).
-                    locked = false
-                    endTalk(context, send = true)
-                    chat?.let { c -> updateHang(context) }
-                }
+                // Stop my sending: my hands-free run ends; a call they are still on goes on (Push comes back, End
+                // call beside it).
+                locked = false
+                endTalk(context, send = true)
+                chat?.let { c -> updateHang(context) }
             }
         }
         // Decline, only while a call rings (the bar itself has no ✕).
         closeButton = round(R.drawable.ic_bubble_close, R.string.call_decline, dp(48), Color.RED) { closeOrDecline(context) }.apply { visibility = View.INVISIBLE }
-        // Hang up (red, the handset down) while a hands-free call is on, or Mute (neutral, the speaker crossed out)
-        // while they only hold Push to me (2026-11-29, hen): beside Push, coming and going with the bar's own move.
+        // End call (their bubble colour, a white handset) after I stop while they are still on the call (2026-11-30,
+        // hen: "show also the record button when she is still transmitting"), or Mute (neutral, the speaker crossed
+        // out) while they only hold Push to me (2026-11-29, hen): beside Push, smaller, with the bar's own move.
         fun icon(res: Int) = ImageView(context).apply {
             setImageResource(res)
             setPadding(dp(12), dp(12), dp(12), dp(12))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        hangIcon = icon(R.drawable.ic_bubble_hang_up)
+        hangIcon = icon(R.drawable.ic_bubble_call)
         speakerIcon = icon(R.drawable.ic_bubble_speaker)
         // Muted: dark on the white fill.
         muteIcon = icon(R.drawable.ic_bubble_mute).apply { imageTintList = android.content.res.ColorStateList.valueOf(BAR) }
         hangButton = FrameLayout(context).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(URGENT) }
-            contentDescription = context.getString(R.string.talk_hang_up)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PillRings.THEIRS_DEFAULT) }
+            contentDescription = context.getString(R.string.talk_end_call)
             visibility = View.INVISIBLE
             addView(hangIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(speakerIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(muteIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-            setOnClickListener { mute(context) }
+            setOnClickListener { if (hangIsUp) endCall(context) else mute(context) }
         }
         // The slide target, in the Chat button's own place while Push is held (2026-11-26, hen: no new target popping
         // up beside the bar): a teal microphone, "Hands-free" (voice until Stop), or, only while someone in the chat
@@ -1577,24 +1570,19 @@ object TalkBubble {
             put(it, centre - stopLength / 2f, dp(context, 60))
             it.alpha = pillStop * barShown
             it.visibility = if (pillStop > 0f) View.VISIBLE else View.INVISIBLE
-            // Grey with a crossed microphone (stop my sending) into their colour with a white handset (end the call):
-            // colour and icon in one move.
-            (it.background as? GradientDrawable)?.setColor(androidx.core.graphics.ColorUtils.blendARGB(STOP_GREY, theirPill?.ringColor ?: PillRings.THEIRS_DEFAULT, pillEnd))
-            stopIcon?.alpha = 1f - pillEnd
-            endIcon?.alpha = pillEnd
         }
         closeButton?.let {
             put(it, (length - pad - side).toFloat(), side)
             it.alpha = pillDecline * barShown
             it.visibility = if (pillDecline > 0f) View.VISIBLE else View.INVISIBLE
         }
-        // Right after Push (under it, upright), as far in as the bar has grown for it; Hang up and Mute cross-fade.
+        // Right after Push (under it, upright), as far in as the bar has grown for it; End call and Mute cross-fade.
         hangButton?.let {
             put(it, pad + chat + middle + gap * pillHang, side)
             it.alpha = pillHang * barShown
             it.visibility = if (pillHang > 0f) View.VISIBLE else View.INVISIBLE
             val mute = androidx.core.graphics.ColorUtils.blendARGB(MUTE_FILL, MUTED_FILL, pillMuted)
-            (it.background as? GradientDrawable)?.setColor(androidx.core.graphics.ColorUtils.blendARGB(mute, URGENT, pillHangUp))
+            (it.background as? GradientDrawable)?.setColor(androidx.core.graphics.ColorUtils.blendARGB(mute, theirPill?.ringColor ?: PillRings.THEIRS_DEFAULT, pillHangUp))
             hangIcon?.alpha = pillHangUp
             speakerIcon?.alpha = (1f - pillHangUp) * (1f - pillMuted)
             muteIcon?.alpha = (1f - pillHangUp) * pillMuted
@@ -2382,27 +2370,28 @@ object TalkBubble {
     }
 
     /**
-     * The bar's Hang up / Mute (2026-11-29, hen): there while anyone else is live to me in its chat (not while only I
-     * talk, held or hands-free: Stop or letting go ends that); Hang up while a hands-free call is on (mine or theirs), else
-     * Mute. While the chat is muted here (by Mute, Hang up, the notification or a volume key) it stays, for the whole
-     * mute, as the Mute toggle shown muted, whoever talks or not (hen: "the mute button should be togglable"). Only a
+     * The bar's buttons (the chat's live view decides: ChatLive.bar, BarButtons, shared and tested): Push, or Stop
+     * sending in its place while I send hands-free; beside Push, smaller, End call after I stop while they are still on
+     * the call (2026-11-30, hen: "show also the record button when she is still transmitting"), else the Mute toggle
+     * while anyone else is live to me (2026-11-29, hen). While the chat is muted here (by Mute, the notification or a
+     * volume key) the toggle stays, shown muted, for the whole mute (hen: "the mute button should be togglable"). Only a
      * change moves the bar (morphPill).
      */
     private fun updateHang(context: Context) {
         val chat = chat
-        // One button in Push's place (2026-11-30, hen): stop my sending, or end the call; beside it only the Mute toggle
-        // (the chat's live view decides: ChatLive.bar, tested).
         val shownNow = chat?.let { c ->
             val live = view(context).chat(c)
             val (held, heldFree) = heldLive(c).takeIf { !live.muted } ?: (false to false)
             live.barWith(held, heldFree)
-        } ?: com.chencohen.ptt.talk.live.BarButtons.Shown(com.chencohen.ptt.talk.live.BarButtons.Main.PUSH, com.chencohen.ptt.talk.live.BarButtons.Side.NONE)
-        val shown = shownNow.side != com.chencohen.ptt.talk.live.BarButtons.Side.NONE
-        val mutedNow = if (shown) shownNow.side == com.chencohen.ptt.talk.live.BarButtons.Side.MUTED else hangMuted
-        if (shown == hangShown && !hangIsUp && mutedNow == hangMuted && shownNow.main == barMain) return
+        } ?: com.chencohen.ptt.talk.live.BarButtons.NONE
+        // End call beside Push (BarButtons.END_CALL_LOOK: BESIDE), in the Mute toggle's place; the toggle while muted.
+        val endNow = shownNow.endCallShown && shownNow.side != com.chencohen.ptt.talk.live.BarButtons.Side.MUTED
+        val shown = endNow || shownNow.side != com.chencohen.ptt.talk.live.BarButtons.Side.NONE
+        val mutedNow = if (shown && !endNow) shownNow.side == com.chencohen.ptt.talk.live.BarButtons.Side.MUTED else hangMuted
+        if (shown == hangShown && endNow == hangIsUp && mutedNow == hangMuted && shownNow.main == barMain) return
         barMain = shownNow.main
         hangShown = shown
-        hangIsUp = false
+        hangIsUp = endNow
         hangMuted = mutedNow
         morphPill()
     }
@@ -2472,9 +2461,8 @@ object TalkBubble {
 
     /** The pill to what it should be now (Push or Stop, with or without Chat), in one eased move. */
     private fun morphPill() {
-        // The one button: while I send hands-free (stop my sending), or after, while they are still on the call (end it).
-        val toStop = if (stopShown || barMain != com.chencohen.ptt.talk.live.BarButtons.Main.PUSH) 1f else 0f
-        val toEnd = if (!stopShown && barMain == com.chencohen.ptt.talk.live.BarButtons.Main.END_CALL) 1f else if (toStop == 0f) pillEnd else 0f
+        // Stop sending in Push's place while I send hands-free.
+        val toStop = if (stopShown || barMain == com.chencohen.ptt.talk.live.BarButtons.Main.STOP_MINE) 1f else 0f
         // A call rings: Answer (the push button) and Decline, no Chat.
         val toChat = if (ringing == null) 1f else 0f
         val toDecline = 1f - toChat
@@ -2491,15 +2479,13 @@ object TalkBubble {
         val toAt = capsuleGoal
         pillMorph?.cancel()
         pillMorph = null
-        if (pillStop == 0f && toStop > 0f) pillEnd = toEnd
         if (pill == null || (pillStop == toStop && pillChat == toChat && pillDecline == toDecline && pillHang == toHang && pillHangUp == toHangUp && pillMuted == toMuted &&
-                pillFaces == toFaces && capsuleAt == toAt && pillEnd == toEnd && pillCard == cardGoal && cardWidth == cardWidthGoal)) {
+                pillFaces == toFaces && capsuleAt == toAt && pillCard == cardGoal && cardWidth == cardWidthGoal)) {
             fitLocked = false
             return
         }
         val fromFaces = pillFaces
         val fromAt = capsuleAt
-        val fromEnd = pillEnd
         val fromCard = pillCard
         val toCard = cardGoal
         val fromCardW = cardWidth
@@ -2530,12 +2516,11 @@ object TalkBubble {
                 pillMuted = fromMuted + (toMuted - fromMuted) * f
                 pillFaces = fromFaces + (toFaces - fromFaces) * f
                 capsuleAt = fromAt + (toAt - fromAt) * f
-                pillEnd = fromEnd + (toEnd - fromEnd) * f
                 pillCard = fromCard + (toCard - fromCard) * f
                 cardWidth = fromCardW + (toCardW - fromCardW) * f
                 updateStop()
                 hangButton?.let { b ->
-                    b.contentDescription = b.context.getString(if (pillHangUp >= 0.5f) R.string.talk_hang_up else if (pillMuted >= 0.5f) R.string.talk_unmute else R.string.talk_mute)
+                    b.contentDescription = b.context.getString(if (pillHangUp >= 0.5f) R.string.talk_end_call else if (pillMuted >= 0.5f) R.string.talk_unmute else R.string.talk_mute)
                 }
                 shapePill()
             }
@@ -2582,7 +2567,7 @@ object TalkBubble {
     /** The one button's words for TalkBack, as it is now (it has no words of its own). */
     private fun updateStop() {
         val stop = stopPill ?: return
-        stop.contentDescription = stop.context.getString(if (pillEnd >= 0.5f) R.string.talk_end_call else R.string.talk_stop_sending)
+        stop.contentDescription = stop.context.getString(R.string.talk_stop_sending)
     }
 
     private val coolCamera = Runnable {
@@ -4491,8 +4476,6 @@ object TalkBubble {
         cardWidthGoal = 0f
         cardOn = false
         stopIcon = null
-        endIcon = null
-        pillEnd = 0f
         lockHint = null
         bellHint = null
         micHint = null
@@ -5006,7 +4989,6 @@ object TalkBubble {
     private const val CARD_DIVIDER = 0x33FFFFFF
     private const val CARD_PAD_DP = 6
     /** The one button while I send hands-free: the bar's calm grey (2026-11-30, hen: "the red button is alarming"). */
-    private const val STOP_GREY = 0xFF3A3940.toInt()
     /** Another chat's pill in the row (two or more talking to me): its key's prefix, and how faint beside the chosen chat's. */
     private const val OTHER_CHAT = "chat:"
     private const val OTHER_CHAT_FADE = 0.85f

@@ -165,6 +165,8 @@ class ConversationActions(
     val callInChat: (() -> Unit)? = null,
     /** The live talk full screen (2026-11-27, hen: instead of "Make it a call"); null: not here. */
     val fullScreen: ((mic: Boolean, camera: Boolean) -> Unit)? = null,
+    /** End call in this chat (BarButtons' End call beside Push): Talk.endCall, nobody muted. */
+    val endCall: (() -> Unit)? = null,
     /** This chat came on screen: the floating window for it goes; my press it held, back here as (video, urgent). */
     val takeBack: (() -> Pair<Boolean, Boolean>?)? = null,
     /**
@@ -1890,6 +1892,10 @@ private fun ConversationScreenIn(
                                 oneLine = split != null,
                                 urgent = talk.own?.let { it.chat == user && it.urgent } == true,
                                 cantHear = someoneCantHear,
+                                // The shared rule (ChatLive.bar, BarButtons): End call beside Push after I stop, while
+                                // they are still on the call, in the bubble colour of the one on it.
+                                endCall = actions.endCall?.takeIf { here.bar.endCallShown && !handsFree },
+                                endCallWith = here.them?.user,
                                 // At the lock: the voice so far is sent, and a video burst follows, hands-free until Stop.
                                 lock = {
                                     val run = runs.now

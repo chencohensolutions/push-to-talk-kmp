@@ -1243,6 +1243,8 @@ object QuickReplyWindow {
                     },
                     playClip = { id -> CoroutineScope(Dispatchers.Default).launch { runCatching { playClip(context, id) } } },
                     stopClip = { CoroutineScope(Dispatchers.Default).launch { runCatching { stopTalkPlayback(context) } } },
+                    // End call beside Push (BarButtons), as the floating bar's: Talk.endCall.
+                    endCall = { com.chencohen.ptt.endCall(context, current) },
                     startVoice = { startTalk(context, current, pushVideo) },
                     // A voice message needs the chat (its recording, its send).
                     startVoiceMessage = { openChat(context, current) },

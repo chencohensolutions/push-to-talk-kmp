@@ -891,8 +891,6 @@
 "talk_full_screen" = "מסך מלא";
 "talk_minimize" = "חזרה לתצוגה הקטנה";
 "talk_call_no_room" = "אי אפשר להפוך לשיחה כרגע";
-"talk_stop" = "עצירה";
-"talk_hang_up" = "ניתוק";
 "talk_mute" = "השתק";
 "talk_unmute" = "בטל השתקה";
 "talk_stop_sending" = "הפסקת שידור";

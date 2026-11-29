@@ -381,8 +381,16 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   the button up open hands free video"). Holding the Talk button is voice push-to-talk for as long as it's held (the
   voice bar shows it). While holding, a target shows above the button, a camera over a lock; the camera opens as the
   finger starts sliding up (so the video starts fast), and reaching the target (72 dp) sends the voice so far and
-  switches to hands-free video: my box shows at the top and it keeps sending after the finger lifts, until **Stop**,
-  which takes the button's place. The server ends a floor at 60 s, so at 55 s it is let go and taken again at once
+  switches to hands-free video: my box shows at the top and it keeps sending after the finger lifts, until **Stop
+  sending**, which takes the button's place: the floating bar's own (2026-11-30, hen: "the mute icon should be in the
+  chat screen also, not a stop button"), a calm grey round button with the crossed microphone, no words, no red (an
+  urgent hands-free too); a tap stops my sending. After I stop, while the other side is still on the call, Push is
+  back as always and a smaller End call (48 dp; 40 with the keyboard up) comes in on its right, in their bubble
+  colour with the white handset (2026-11-30, hen: "show also the record button when she is still transmitting"); a
+  tap ends the call (talk.md, "End call": "hung up", nobody muted). Nobody else live: Push alone. Push stays in the
+  middle (End call is in the right side's room); in the floating chat's one line the line grows for it. The rule is
+  the floating bar's, shared (`ChatLive.bar`, `BarButtons`; notifications.md, "Stop sending, then Push with End
+  call"). The server ends a floor at 60 s, so at 55 s it is let go and taken again at once
   (each part a burst of its own). Leaving the chat stops it. There is no Voice | Video switch any more, and no
   hands-free voice (it went with this gesture). Without the camera allowed, reaching the target asks for it.
 - **Nothing waits** (2026-11-27, hen: "what is the waiting for? ... search all app and remove this logic"): there is
