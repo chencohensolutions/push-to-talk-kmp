@@ -254,6 +254,22 @@ internal fun ChatColors(mine: Int, theirs: Int, bright: List<Int>? = null, conte
     CompositionLocalProvider(LocalLibraryPalette provides palette, LocalChatBright provides bright, content = content)
 }
 
+/**
+ * The palette and brightness in force here, to provide again around something of this screen drawn by another window's
+ * composition (the floating chat's writing bubble and buttons, SplitBottom).
+ */
+@Composable
+internal fun carriedChatColors(): @Composable (@Composable () -> Unit) -> Unit {
+    val palette = LocalLibraryPalette.current
+    val bright = LocalChatBright.current
+    return androidx.compose.runtime.remember(palette, bright) {
+        val carried: @Composable (@Composable () -> Unit) -> Unit = { content ->
+            CompositionLocalProvider(LocalLibraryPalette provides palette, LocalChatBright provides bright, content = content)
+        }
+        carried
+    }
+}
+
 /** [content] with their colour as hue [i] (a group member's), in this theme's shade; mine as it is. */
 @Composable
 internal fun TheirHue(i: Int, content: @Composable () -> Unit) {

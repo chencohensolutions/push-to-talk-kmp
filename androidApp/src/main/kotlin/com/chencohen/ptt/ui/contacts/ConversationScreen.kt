@@ -268,6 +268,8 @@ internal fun ConversationScreen(
      * of a clip playing builds that row and nothing else (2026-11-29, hen: "I think it's architecture"). Null: [talk]'s.
      */
     playing: androidx.compose.runtime.State<NowPlaying?>? = null,
+    /** The floating chat in two windows (2026-11-29, hen): this one the card of messages, [SplitBottom]'s the rest. */
+    split: SplitBottom? = null,
 ) {
     val phone = androidx.compose.ui.platform.LocalLayoutDirection.current
     androidx.compose.runtime.CompositionLocalProvider(
@@ -275,7 +277,7 @@ internal fun ConversationScreen(
     ) {
         com.chencohen.ptt.ui.style.ChatColors(colors.first, colors.second, bright) {
           androidx.compose.runtime.CompositionLocalProvider(LocalMemberHues provides memberHues) {
-            ConversationScreenIn(user, contact, messages, header, actions, group, talk, talkLine, drafts, pushVideo, warmCamera, presences, embeddedHeader, seeThrough, draftCarets, viewing, liveEdits, live, embeddedFull, embeddedCalm, stage, pushTo, writeHint, writeOpens, playing)
+            ConversationScreenIn(user, contact, messages, header, actions, group, talk, talkLine, drafts, pushVideo, warmCamera, presences, embeddedHeader, seeThrough, draftCarets, viewing, liveEdits, live, embeddedFull, embeddedCalm, stage, pushTo, writeHint, writeOpens, playing, split)
           }
         }
     }
@@ -328,6 +330,7 @@ private fun ConversationScreenIn(
     writeOpens: (() -> Unit)? = null,
     /** What plays now, as it goes (ConversationScreen's [playing]); null: [talk]'s. */
     playing: androidx.compose.runtime.State<NowPlaying?>? = null,
+    split: SplitBottom? = null,
 ) {
     // In the floating window, as it floats: its header, no status bar room.
     val embedded = embeddedHeader != null && !embeddedFull
@@ -402,7 +405,14 @@ private fun ConversationScreenIn(
     Column(
         Modifier.fillMaxSize().background(LibraryColors.Background.copy(alpha = seeThrough))
             // The keyboard's room follows its animation frame by frame (2026-11-24, hen); the window grows with it.
-            .then(if (embedded) Modifier.navigationBarsPadding().imePadding() else Modifier.statusBarsPadding().navigationBarsPadding().imePadding()),
+            .then(
+                when {
+                    // The card at the top of the screen: the keyboard and the system's bars are the bottom window's.
+                    split != null -> if (embeddedFull) Modifier.statusBarsPadding() else Modifier
+                    embedded -> Modifier.navigationBarsPadding().imePadding()
+                    else -> Modifier.statusBarsPadding().navigationBarsPadding().imePadding()
+                },
+            ),
     ) {
         val canTalk = if (group != null) group.note == null else contact?.paired == true && !contact.blocked
         androidx.compose.animation.AnimatedContent(
@@ -424,7 +434,9 @@ private fun ConversationScreenIn(
                     count = selected.size,
                     close = { selected.clear() },
                     edit = one?.takeIf { it.outgoing && it.face == 0 && it.media?.quiet != true && it.clip == null && it.call == null && !it.deleted && canWriteHere(group, contact) }?.let { m ->
-                        { selected.clear(); val text = m.media?.caption ?: m.body; edits.start(Editing(m.id, text, text.length, 0)) }
+                        // Split (the floating chat): its card takes no keyboard, so the edit is in the chat itself.
+                        if (split != null) { { selected.clear(); actions.openContact() } }
+                        else { { selected.clear(); val text = m.media?.caption ?: m.body; edits.start(Editing(m.id, text, text.length, 0)) } }
                     },
                     info = one?.let { m -> { sheet = ChatSheet.Info(m.id) } },
                     // A burst or voice message: Save as file (it was the long press; now that selects).
@@ -834,8 +846,11 @@ private fun ConversationScreenIn(
         val canWrite = if (group != null) group.note == null else contact != null && !contact.blocked && contact.paired
         val draft = remember(user) { ChatDraft() }
         val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-        val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-        val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+        val focusHere = androidx.compose.ui.platform.LocalFocusManager.current
+        val keyboardHere = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+        // Split in two windows, the writing bubble is in the bottom one: its focus and its keyboard.
+        val focusManager = remember(split, focusHere) { SplitFocus { split?.focusManager ?: focusHere } }
+        val keyboard: SplitKeyboard = remember(split, keyboardHere) { SplitKeyboard { split?.keyboard ?: keyboardHere } }
         // The floating chat growing into the app's chat, or shrinking back (ChatHandover; 2026-11-26, hen): both show
         // the chat the same way at the moment one takes over from the other, so nothing moves then: at its end, the
         // keyboard away, the draft resting with the same words.
@@ -1099,7 +1114,8 @@ private fun ConversationScreenIn(
         val glow = remember(user) { androidx.compose.animation.core.Animatable(0f) }
         var floatingHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         // As measured, every frame (no animation of its own: it moves with the keyboard and the row).
-        val floatingRoom = with(density) { floatingHeight.toDp() }
+        // Split: the writing bubble and the buttons aren't over this list (they float in their own window below it).
+        val floatingRoom = if (split != null) 0.dp else with(density) { floatingHeight.toDp() }
         // The solid strip behind the buttons (2026-11-26, hen), as it is now (it folds away with the keyboard).
         var stripHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         val autoplay = remember(user) { VideoAutoplay() }
@@ -1663,7 +1679,10 @@ private fun ConversationScreenIn(
             // The live pills and boxes, floating over the chat under the header.
             // (2026-11-25, hen: "just below the header"; they come out from under its edge.)
             if (stage == null) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) { liveOverlay() }
-            // Floating at the bottom: this phone's draft (or a voice message's recording), then the buttons.
+            // Floating at the bottom: this phone's draft (or a voice message's recording), then the buttons. Split, in
+            // the bottom window (SplitBottom), which draws them with this chat's direction and colours.
+            val bottom: @Composable () -> Unit = {
+            val density = androidx.compose.ui.platform.LocalDensity.current
             // How far the keyboard is open, 0 to 1, as it animates: the button row folds away by the same amount.
             val imeNow = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density)
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -1676,7 +1695,7 @@ private fun ConversationScreenIn(
             // Opened from the Talk tab's row: the bottom starts where the tab's own bottom is (the same writing bubble and
             // buttons, above the tabs there) and comes down to its place in the chat's one move (2026-11-29, hen).
             Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { floatingHeight = it.height }
+                Modifier.fillMaxWidth().onSizeChanged { floatingHeight = it.height }
                     .onGloballyPositioned {
                         val edge = it.positionInWindow().y + it.size.height
                         if (stage != null) TalkTabMove.bottomEdge = edge else bottomEdge = edge
@@ -1763,7 +1782,7 @@ private fun ConversationScreenIn(
                             },
                             label = "draft or recording",
                         ) { recording ->
-                            if (recording) RecordingStrip { actions.finishVoice(false) } else PinnedDraft(draft, focus, actions, writing = { edits.abort() }, hint = writeHint, opens = writeOpens, flyMedia = { shot, from -> flight.start("", from, newest?.id, shot) }) { body, from -> flight.start(body, from, newest?.id) }
+                            if (recording) RecordingStrip { actions.finishVoice(false) } else PinnedDraft(draft, focus, actions, writing = { edits.abort() }, hint = writeHint, opens = writeOpens, flyMedia = { shot, from -> if (split == null) flight.start("", from, newest?.id, shot) }) { body, from -> if (split == null) flight.start(body, from, newest?.id) }
                         }
                     }
                 }
@@ -1775,7 +1794,8 @@ private fun ConversationScreenIn(
                 val page = LibraryColors.Background
                 val stripLine = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant
                 val stripLineShown = fadeWith { underStrip }
-                val strip = Modifier.fillMaxWidth().drawBehind {
+                // Split (the floating chat): the buttons float over the app in use, with no strip behind them.
+                val strip = if (split != null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().drawBehind {
                     drawRect(page)
                     drawRect(stripLine.copy(alpha = stripLine.alpha * stripLineShown.value), size = androidx.compose.ui.geometry.Size(size.width, 1f))
                 }
@@ -1805,6 +1825,7 @@ private fun ConversationScreenIn(
                             ChatButtons(
                                 false, talkingHere, recordingVoice, actions, video = false, handsFree = handsFree,
                                 pushTo = pushTo,
+                                close = split?.close,
                                 urgent = talk.own?.let { it.chat == user && it.urgent } == true,
                                 cantHear = someoneCantHear,
                                 // At the lock: the voice so far is sent, and a video burst follows, hands-free until Stop.
@@ -1881,6 +1902,9 @@ private fun ConversationScreenIn(
                 }
                 }
             }
+            }
+            if (split == null) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { bottom() }
+            else SplitBottomOut(split, bottom) { flight.touches++ }
         }
         }
         }
@@ -3315,6 +3339,78 @@ class ChatLive(
 
 /** A group's members' colours (hue indexes by user), for their bubbles, faces, names and live drafts. */
 internal val LocalMemberHues = androidx.compose.runtime.compositionLocalOf<Map<String, Int>> { emptyMap() }
+
+/**
+ * The floating chat in two windows (2026-11-29, hen: "the textbox should be floating from the bottom with dismiss
+ * button, the chat should enter from the top of the screen"): the conversation screen is composed once, in the card
+ * at the top, and hands its writing bubble and buttons to [content], which the window at the bottom of the screen
+ * draws. Two windows and not one over the whole screen, so the app in use between them still takes touches (Android
+ * drops a touch that reaches another app through an overlay window's frame, docs/screens/notifications.md).
+ */
+internal class SplitBottom(
+    /** × beside Push: the floating chat is sent away. */
+    val close: () -> Unit,
+) {
+    /** What the bottom window draws; null until the card has composed it. */
+    val content = androidx.compose.runtime.mutableStateOf<(@Composable () -> Unit)?>(null)
+    /** The bottom window's focus and keyboard (the writing bubble is there), set by that window. */
+    var focusManager: androidx.compose.ui.focus.FocusManager? = null
+    var keyboard: androidx.compose.ui.platform.SoftwareKeyboardController? = null
+}
+
+/** The focus to clear: the bottom window's when split, else this window's. */
+internal class SplitFocus(private val now: () -> androidx.compose.ui.focus.FocusManager) {
+    fun clearFocus() = now().clearFocus()
+}
+
+/** The keyboard to show or hide: the bottom window's when split, else this window's. */
+internal class SplitKeyboard(private val now: () -> androidx.compose.ui.platform.SoftwareKeyboardController?) {
+    fun show() { now()?.show() }
+    fun hide() { now()?.hide() }
+}
+
+/**
+ * Hands [bottom] to [split]'s window, carrying what this screen set around it (the chat's direction, its colours, the
+ * members' hues, who can hear), since that window's composition is another; [touched] counts its touches as the chat's.
+ */
+@Composable
+private fun SplitBottomOut(split: SplitBottom, bottom: @Composable () -> Unit, touched: () -> Unit) {
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val colours = com.chencohen.ptt.ui.style.carriedChatColors()
+    val hues = LocalMemberHues.current
+    val hear = com.chencohen.ptt.ui.talk.LocalHear.current
+    val now = androidx.compose.runtime.rememberUpdatedState(bottom)
+    val directionNow = androidx.compose.runtime.rememberUpdatedState(direction)
+    val coloursNow = androidx.compose.runtime.rememberUpdatedState(colours)
+    val huesNow = androidx.compose.runtime.rememberUpdatedState(hues)
+    val hearNow = androidx.compose.runtime.rememberUpdatedState(hear)
+    val touchedNow = androidx.compose.runtime.rememberUpdatedState(touched)
+    val out: @Composable () -> Unit = remember(split) {
+        val drawn: @Composable () -> Unit = {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides directionNow.value,
+                LocalMemberHues provides huesNow.value,
+                com.chencohen.ptt.ui.talk.LocalHear provides hearNow.value,
+            ) {
+                coloursNow.value {
+                    Box(
+                        Modifier.fillMaxWidth().pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                    if (e.changes.any { it.pressed && !it.previousPressed }) touchedNow.value()
+                                }
+                            }
+                        },
+                    ) { now.value() }
+                }
+            }
+        }
+        drawn
+    }
+    androidx.compose.runtime.SideEffect { if (split.content.value !== out) split.content.value = out }
+    androidx.compose.runtime.DisposableEffect(split) { onDispose { if (split.content.value === out) split.content.value = null } }
+}
 
 /** [content] in member [who]'s colour, when the chat gives them one (a group). */
 @Composable

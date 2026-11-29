@@ -245,6 +245,30 @@ lifecycle on the window's root view), so it never showed; fixed.
 - **Arriving**: 90% solid (was 50%) until it has landed, 450 ms (was a second), then full in 150 ms; it can't be
   touched for those 450 ms, as before. The floating bar arrives the same way.
 
+## The floating chat in two parts (2026-11-29, hen: "the textbox should be floating from the bottom with dismiss button, the chat should enter from the top of the screen")
+
+hen picked "A. Card from the top" (project files `mockups/floating-chat/split-options.png`).
+
+- **The card, at the top**: the header (the face and the name; a tap opens the chat) and the messages, in a card 8 dp in
+  from the sides, rounded, with a shadow, under the status bar and the live row (`TalkBubble.topRoom`). At most 36% of
+  the screen's height, shorter when the bottom part and the keyboard leave less. It comes down from the top edge as the
+  bottom part comes up from the bottom one, in the same move; it goes up and away as that goes down. Pulled up (its
+  header, or the grab bar at its bottom edge) past a third of its height it goes, as ×.
+- **The bottom part**: the chat's own writing bubble and buttons (Push with its slides, +), floating over the app with
+  no strip behind them, and **×** at the right end of the row (a space as wide at the left keeps Push in the middle),
+  hidden like + while Push is held or hands-free. It rides on the keyboard as the floating chat did.
+- **Two windows**, so the app between them still takes touches (Android drops a touch that reaches another app through
+  an overlay window's frame). The conversation screen is composed once, in the card, and hands the bottom part to the
+  other window (`SplitBottom`, with the chat's direction and colours carried along). The card never takes the keys:
+  editing a message from it opens the chat.
+- **Into the chat** (the header, or the floating bar's Chat button): the card's window takes the screen and the card
+  grows into the chat in one move, its top to the screen's top, its sides and corners away, its bottom down to the
+  buttons, which stay where they are, the page's colour coming in behind them; then the app's chat takes over as
+  before. Back from that chat to the floating chat is the same move the other way. Out of the floating bar's pill it is
+  still one window growing over the screen.
+- `QuickReplyWindow` (`addCard`, `placeCard`, `Bottom`, `dragCard`), `ConversationScreen` (`split`, `SplitBottom`),
+  `ChatButtons` (`close`).
+
 ## Dismissed until quiet (2026-11-26, hen: "after dismissing, new text messages should appear as notifications until the chat goes quiet")
 
 Sending the floating chat away (×, a swipe down, Back) or swiping the floating bar down says "not now" for that
