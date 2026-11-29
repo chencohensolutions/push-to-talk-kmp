@@ -331,19 +331,17 @@ internal fun ThreadPage(
     preview: suspend (String, String) -> ByteArray?,
     close: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Room under its last reply for the writing bubble and the buttons floating over the page's bottom. */
+    bottomRoom: androidx.compose.ui.unit.Dp = 0.dp,
     top: @Composable () -> Unit,
     /** One reply as the chat shows it, given the list's item modifier (its fade and glide, as the chat's). */
     reply: @Composable (TextMessage, Modifier) -> Unit,
 ) {
     androidx.activity.compose.BackHandler(onBack = close)
+    // From the bottom, as the chat (2026-11-29, hen: "in sheet the messages should align to bottom, with scroll"): the
+    // newest reply over the writing bubble, what it answers above the oldest, scrolled up to.
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
-    // Opened at its end (the newest reply over the writing bubble), and kept there as replies come while it is.
-    LaunchedEffect(Unit) { list.scrollToItem(replies.size) }
-    LaunchedEffect(replies.size) {
-        val atEnd = !list.canScrollForward || list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 >= replies.size - 1
-        if (atEnd) list.animateScrollToItem(replies.size)
-    }
-    val scrolledAway by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 } }
+    val scrolledAway by remember { androidx.compose.runtime.derivedStateOf { list.layoutInfo.visibleItemsInfo.none { it.key == "top" } } }
     Column(modifier.fillMaxWidth().background(LibraryColors.Background).clickable(interactionSource = null, indication = null) {}) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val back = stringResource(R.string.chat_close_selection)
@@ -364,11 +362,12 @@ internal fun ThreadPage(
         androidx.compose.foundation.lazy.LazyColumn(
             Modifier.fillMaxWidth().weight(1f),
             state = list,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp),
+            reverseLayout = true,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp + bottomRoom),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            items(replies.asReversed(), key = { it.id }) { m -> reply(m, Modifier.animateItem(ease, move, ease).padding(horizontal = 12.dp)) }
             item(key = "top") { Box(Modifier.padding(bottom = 6.dp)) { top() } }
-            items(replies, key = { it.id }) { m -> reply(m, Modifier.animateItem(ease, move, ease).padding(horizontal = 12.dp)) }
         }
     }
 }

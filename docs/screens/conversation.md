@@ -697,7 +697,8 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   as it fades in, one 260-ms move. Its bar: Back, "N replies", who and what it answers, and the picture's small copy once
   the picture has scrolled away. Then the list: first what it answers (that one picture at the screen's width, as the
   chat shows it, a tap opens the viewer; or the message's bubble), then the replies as the chat shows them, each on its
-  own side with its time, a new one fading in as the others glide, opened at its end. Their faces in the gaps under my
+  own side with its time, a new one fading in as the others glide; from the bottom, as the chat (hen: "the messages
+  should align to bottom, with scroll"), the page reaching under the writing bubble. Their faces in the gaps under my
   replies as in the chat (its own `MarkHomes`; replies have no gaps in the chat). While it is up, the writing bubble
   and the Push answer this thread (`MessagingState.replying`, set again after each reply goes); opened by a tap, the
   keyboard waits for a tap on the writing bubble. Back closes it and ends the reply.

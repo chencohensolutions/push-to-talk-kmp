@@ -1379,7 +1379,7 @@ private fun ConversationScreenIn(
             val sheetMotion = androidx.compose.animation.core.tween<Float>(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)
             // It comes up from the bottom as it fades in, one move.
             androidx.compose.animation.AnimatedVisibility(
-                sheetTarget != null, Modifier.matchParentSize().padding(bottom = floatingRoom),
+                sheetTarget != null, Modifier.matchParentSize(),
                 enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 4 } + androidx.compose.animation.fadeIn(sheetMotion),
                 exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 4 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)),
             ) {
@@ -1398,7 +1398,7 @@ private fun ConversationScreenIn(
                     val sheetHomes = remember(root.id, ref.item) { MarkHomes() }
                     val sheetMarks by remember(sheetHomes) { androidx.compose.runtime.derivedStateOf { sheetHomes.shown(sheetPlacesNow.value) } }
                     ThreadPage(
-                        root, ref.item, thread, contact?.name ?: user, actions.mediaPreview, closeSheet, Modifier.fillMaxSize(),
+                        root, ref.item, thread, contact?.name ?: user, actions.mediaPreview, closeSheet, Modifier.fillMaxSize(), bottomRoom = floatingRoom,
                         top = {
                             if (ref.item.isNotEmpty() && root.media?.items?.any { it.id == ref.item } == true) {
                                 com.chencohen.ptt.ui.media.ThreadPicture(root, ref.item, actions.mediaPreview, { actions.openMedia(root.id, ref.item) })
