@@ -719,35 +719,20 @@ private fun VoicePill(side: VoiceSide) {
     Box(Modifier.shadow(6.dp, shape).clip(shape).background(LibraryColors.Raised).border(1.dp, ring, shape)) { VoicePillRow(side, ring) }
 }
 
-/** A voice pill's inside: the face in its glowing ring, then who and the time (a handset before it when hands-free). */
+/**
+ * A voice pill's inside: the face in its glowing ring, and the handset when hands-free; no name and no time
+ * (2026-11-29, hen: "remove the text and time from pills"). The face's description says who.
+ */
 @Composable
 private fun VoicePillRow(side: VoiceSide, ring: Color) {
+    val connecting = side.mine && LocalMyPushConnecting.current
+    val mark = side.handsFree && !connecting
     Row(
-        Modifier.padding(start = 2.dp, top = 2.dp, bottom = 2.dp, end = 16.dp),
+        Modifier.padding(start = 2.dp, top = 2.dp, bottom = 2.dp, end = if (mark) 12.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TalkingFace(side, ring)
-        val time = elapsedSince(side.since)
-        if (side.mine) {
-            // Still connecting: who, greyed, and no time; the time starts when the push is live.
-            val connecting = LocalMyPushConnecting.current
-            val style = LibraryType.Small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, textDirection = layoutTextDirection())
-            if (connecting) Text(side.name, color = LibraryColors.Muted, style = style, maxLines = 1)
-            else Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${side.name} · ", color = LibraryColors.OnBackground, style = style, maxLines = 1)
-                if (side.handsFree) HandsFreeMark()
-                Text(time, color = LibraryColors.OnBackground, style = style, maxLines = 1)
-            }
-        } else {
-            Column {
-                // The name wrapped, the line in the screen's direction: a Latin name doesn't turn a Hebrew line around.
-                Text(com.chencohen.ptt.genderedString(R.string.talk_someone, side.user, android.text.BidiFormatter.getInstance().unicodeWrap(side.name)), color = LibraryColors.OnBackground, style = LibraryType.Small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, textDirection = layoutTextDirection()), maxLines = 1)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (side.handsFree) HandsFreeMark()
-                    Text(time, color = LibraryColors.Muted, style = LibraryType.Tiny.copy(textDirection = layoutTextDirection()))
-                }
-            }
-        }
+        if (mark) HandsFreeMark()
     }
 }
 
@@ -772,15 +757,14 @@ private const val JOINED_FACES = 4
 /**
  * Two or more people live hands-free on voice, mine among them, in one pill (2026-11-29, hen: "two clocks are redundant
  * when both are hands-free, use one clock with the longest time"; "one pill with both avatars"; "avatars must not
- * overlap"): each face side by side in its own glowing ring, theirs first, then the handset and one clock, the
- * longest, from the earliest of [sides]; no names (hen: "remove the text from the pill").
+ * overlap"): each face side by side in its own glowing ring, theirs first, then the handset; no names and no time
+ * (hen: "remove the text and time from pills").
  */
 @Composable
 internal fun JoinedPillRow(sides: List<VoiceSide>, ring: (VoiceSide) -> Color) {
     if (sides.isEmpty()) return
-    val since = sides.minOf { it.since }
     Row(
-        Modifier.padding(start = 2.dp, top = 2.dp, bottom = 2.dp, end = 16.dp),
+        Modifier.padding(start = 2.dp, top = 2.dp, bottom = 2.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Rings 6 dp apart: the face's box is wider than its ring, so its edge comes in.
@@ -790,11 +774,8 @@ internal fun JoinedPillRow(sides: List<VoiceSide>, ring: (VoiceSide) -> Color) {
         if (sides.size > JOINED_FACES) {
             Text("+${sides.size - JOINED_FACES}", color = LibraryColors.Muted, style = LibraryType.Small, modifier = Modifier.padding(start = 6.dp))
         }
-        // No names (2026-11-29, hen: "remove the text from the pill"): the faces say who; the handset and one clock.
-        Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            HandsFreeMark()
-            Text(elapsedSince(since), color = LibraryColors.OnBackground, style = LibraryType.Small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, textDirection = layoutTextDirection()))
-        }
+        // No names and no time (2026-11-29, hen: "remove the text and time from pills"): the faces and the handset.
+        Box(Modifier.padding(start = 6.dp)) { HandsFreeMark() }
     }
 }
 

@@ -289,6 +289,9 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   floor holder's face and name. When one side is on video and the other on voice, the pill sits beside the video box,
   top-aligned, and its time is the longer of the two (the box shows no time): one clock. Voice turning into video: the
   pill itself grows into the box (above), here and in the floating window.
+  **Face only** (2026-11-29, hen: "remove the text and time from pills"): since then a voice pill shows only the face in
+  its glowing ring (and the handset when hands-free), no name, "is talking" or time, here and in the floating window;
+  the joined pill only the faces and the handset. The words above describe it as it was.
   **Hands-free** (2026-11-29, hen: "show some indication that the other peer uses hands free", "a phone icon", no mic
   badge, no double ring): a push locked until Stop shows a small teal handset before its time, mine and theirs. The
   other side learns it from the push's beats: beside each "still pushing" beat, a hands-free one sealed the same way

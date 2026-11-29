@@ -3616,22 +3616,16 @@ object TalkBubble {
             // Its inside in the language's direction, said outright (the cell around it is laid out left to right): the
             // face at the start, the room after the words at the end (2026-11-25: it was at the right in Hebrew too).
             view.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-            view.setPaddingRelative(dp(2), dp(2), dp(18), dp(2))
+            view.setPaddingRelative(dp(2), dp(2), dp(2), dp(2))
             letter.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x33FFFFFF) }
             val faceBox = FrameLayout(context).apply { clipChildren = false }
             faceBox.addView(ring, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER))
             faceBox.addView(letter, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
             faceBox.addView(face, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER))
             view.addView(faceBox, LinearLayout.LayoutParams(dp(60), dp(60)))
-            val words = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPaddingRelative(dp(2), 0, 0, 0) }
-            // Theirs: the name, then the handset and the time under it. Mine: "You · ", the handset and the time on one line.
-            val timeRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            if (mine) timeRow.addView(name)
-            timeRow.addView(mark, LinearLayout.LayoutParams(dp(13), dp(13)).apply { marginEnd = dp(4) })
-            timeRow.addView(time)
-            if (!mine) words.addView(name)
-            words.addView(timeRow)
-            view.addView(words)
+            // The face only, and the handset when hands-free: no name and no time (2026-11-29, hen: "remove the text
+            // and time from pills"). The face's description says who.
+            view.addView(mark, LinearLayout.LayoutParams(dp(13), dp(13)).apply { marginStart = dp(2); marginEnd = dp(8) })
         }
 
         /** Shows [user]'s face ("" mine; null hides), titled [title] (theirs). */
@@ -3747,16 +3741,13 @@ object TalkBubble {
             view.orientation = LinearLayout.HORIZONTAL
             view.gravity = Gravity.CENTER_VERTICAL
             view.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-            view.setPaddingRelative(dp(2), dp(2), dp(18), dp(2))
+            view.setPaddingRelative(dp(2), dp(2), dp(10), dp(2))
             view.visibility = View.GONE
             view.addView(theirs.view, LinearLayout.LayoutParams(dp(60), dp(60)))
             // The rings 6 dp apart: the boxes are wider than the rings.
             view.addView(mine.view, LinearLayout.LayoutParams(dp(60), dp(60)).apply { marginStart = -dp(8) })
-            // No names (hen: "remove the text from the pill"): the faces, the handset and the one clock.
-            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPaddingRelative(dp(6), 0, 0, 0) }
-            row.addView(handsFreeMark(context).apply { visibility = View.VISIBLE }, LinearLayout.LayoutParams(dp(13), dp(13)).apply { marginEnd = dp(4) })
-            row.addView(time)
-            view.addView(row)
+            // No names and no time (hen: "remove the text and time from pills"): the faces and the handset.
+            view.addView(handsFreeMark(context).apply { visibility = View.VISIBLE }, LinearLayout.LayoutParams(dp(13), dp(13)).apply { marginStart = dp(4) })
         }
 
         /** [user] titled [title] and me. */
