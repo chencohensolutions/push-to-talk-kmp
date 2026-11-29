@@ -42,5 +42,85 @@
 			<string>%ld חברים</string>
 		</dict>
 	</dict>
+	<key>chat_replies_earlier</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>↑ תגובה קודמת אחת</string>
+			<key>two</key>
+			<string>↑ שתי תגובות קודמות</string>
+			<key>many</key>
+			<string>↑ %ld תגובות קודמות</string>
+			<key>other</key>
+			<string>↑ %ld תגובות קודמות</string>
+		</dict>
+	</dict>
+	<key>chat_replies_more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>עוד תגובה אחת</string>
+			<key>two</key>
+			<string>עוד שתי תגובות</string>
+			<key>many</key>
+			<string>עוד %ld תגובות</string>
+			<key>other</key>
+			<string>עוד %ld תגובות</string>
+		</dict>
+	</dict>
+	<key>chat_replies_new_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>תגובה חדשה אחת</string>
+			<key>two</key>
+			<string>שתי תגובות חדשות</string>
+			<key>many</key>
+			<string>%ld תגובות חדשות</string>
+			<key>other</key>
+			<string>%ld תגובות חדשות</string>
+		</dict>
+	</dict>
+	<key>chat_replies</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>תגובה אחת</string>
+			<key>two</key>
+			<string>שתי תגובות</string>
+			<key>many</key>
+			<string>%ld תגובות</string>
+			<key>other</key>
+			<string>%ld תגובות</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

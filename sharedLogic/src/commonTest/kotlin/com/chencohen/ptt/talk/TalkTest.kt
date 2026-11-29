@@ -1214,6 +1214,38 @@ class TalkTest {
     }
 
     @Test
+    fun aHandsFreeBeatOpensOnlyAsHandsFreeSoOlderAppsIgnoreIt() {
+        val key = ByteArray(32) { it.toByte() }
+        val plain = TalkBeat.seal(key, burstX, Random(3))
+        val handsFree = TalkBeat.seal(key, burstX, Random(4), handsFree = true)
+        assertEquals(burstX to false, TalkBeat.openAny(key, plain))
+        assertEquals(burstX to true, TalkBeat.openAny(key, handsFree))
+        // An older app opens only the plain beat: the hands-free one, sent beside it, is nothing to it.
+        assertNull(TalkBeat.open(key, handsFree))
+        assertNull(TalkBeat.openAny(ByteArray(32) { 9 }, handsFree))
+    }
+
+    @Test
+    fun theirHandsFreeBeatsMarkThemHandsFreeAndARenewalStartsHandsFree() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        theyStart(hen)
+        hen.talk.onBeat("testbot.1", burstX)
+        runCurrent()
+        assertFalse(hen.state.talk.talkers["testbot"]!!.handsFree, "holding Push: not hands-free")
+        hen.talk.onBeat("testbot.1", burstX, handsFree = true)
+        runCurrent()
+        assertTrue(hen.state.talk.talkers["testbot"]!!.handsFree)
+        assertTrue(hen.state.talk.talking["testbot"]!!.single().handsFree)
+        // The renewal (a new burst a moment later) is hands-free from its start, before its own first beat.
+        val renewal = "cd".repeat(16)
+        hen.clock += 1_000
+        theyStart(hen, renewal)
+        assertTrue(hen.state.talk.talkers["testbot"]!!.let { it.clip == renewal && it.handsFree })
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
     fun aBufferedPushWhoseKeyIsLateStopsBeingLiveAndBecomesAMissedPushWhenTheKeyComes() = runTest {
         val (_, hen, bot) = paired("testbot")
         val id = "cd".repeat(16)
