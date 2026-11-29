@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -285,15 +286,40 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
 ) {
     if (replies.isEmpty()) return
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
-    val tray = if (onPicture) RoundedCornerShape(0.dp) else RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 14.dp, bottomEnd = 14.dp)
+    // The tray is the bubble's own lower part, outlined like my bubble before it's received (2026-11-29, hen: "the
+    // border width ... should be even, just like a real bubble that hasn't received yet"): one 1.5 dp line in the
+    // message's colour, on the bubble's very edge (its sides; in a foot, round its bottom too, at its 16 dp corners);
+    // inside it the chat's background. Under a picture it is a strip between the picture and what follows: sides only.
+    val footBottom = LocalFootBottom.current
+    val tray = if (onPicture) RoundedCornerShape(0.dp) else RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS)
     Box(modifier) {
         Column(
-            // The message's colour shows only as a border around it (2026-11-29, hen: "the red border should be as border
-            // width"): under a picture, a bubble's outline (1.5 dp) in from the strip's sides; in a bubble's foot, out over the bubble's own
-            // padding to 1.5 dp from its sides and bottom.
-            (if (onPicture) Modifier.fillMaxWidth().padding(start = TRAY_FRAME, end = TRAY_FRAME) else Modifier.padding(top = 6.dp).bleed(FOOT_SIDE - TRAY_FRAME, FOOT_BOTTOM - TRAY_FRAME))
+            (if (onPicture) Modifier.fillMaxWidth() else Modifier.padding(top = 6.dp).bleed(FOOT_SIDE, footBottom))
                 .clip(tray)
                 .background(LibraryColors.Background)
+                .drawWithCache {
+                    val w = TRAY_FRAME.toPx()
+                    val r = BUBBLE_RADIUS.toPx()
+                    val line = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(w / 2f, 0f)
+                        if (onPicture) {
+                            lineTo(w / 2f, size.height)
+                            moveTo(size.width - w / 2f, 0f)
+                            lineTo(size.width - w / 2f, size.height)
+                        } else {
+                            val rr = (r - w / 2f).coerceAtLeast(0f)
+                            lineTo(w / 2f, size.height - w / 2f - rr)
+                            arcTo(androidx.compose.ui.geometry.Rect(w / 2f, size.height - w / 2f - 2 * rr, w / 2f + 2 * rr, size.height - w / 2f), 180f, -90f, false)
+                            lineTo(size.width - w / 2f - rr, size.height - w / 2f)
+                            arcTo(androidx.compose.ui.geometry.Rect(size.width - w / 2f - 2 * rr, size.height - w / 2f - 2 * rr, size.width - w / 2f, size.height - w / 2f), 90f, -90f, false)
+                            lineTo(size.width - w / 2f, 0f)
+                        }
+                    }
+                    onDrawWithContent {
+                        drawContent()
+                        drawPath(line, colour, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w))
+                    }
+                }
                 .clickable(role = Role.Button, onClickLabel = label, onClick = open)
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -303,11 +329,14 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     }
 }
 
-/** The frame of a replies tray: what shows of the message's colour around it. */
+/** The frame of a replies tray: a bubble's outline. */
 private val TRAY_FRAME = 1.5.dp
-/** The padding of a bubble (and a picture's bottom half) around its foot: the sides, the bottom. */
+/** A bubble's corners (and a picture's half bubbles'). */
+private val BUBBLE_RADIUS = 16.dp
+/** The padding of a bubble (and a picture's bottom half) at the sides of its foot. */
 private val FOOT_SIDE = 14.dp
-private val FOOT_BOTTOM = 7.dp
+/** The padding under a bubble's foot, which the tray reaches over to the bubble's edge: 8 dp in a text bubble, 7 in a picture's bottom half. */
+internal val LocalFootBottom = androidx.compose.runtime.staticCompositionLocalOf { 8.dp }
 
 /** Spreads this over [side] on each side and [bottom] under it, past the parent's padding, without moving what's around it. */
 private fun Modifier.bleed(side: androidx.compose.ui.unit.Dp, bottom: androidx.compose.ui.unit.Dp): Modifier = this.then(

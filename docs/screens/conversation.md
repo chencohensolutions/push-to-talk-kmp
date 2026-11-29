@@ -687,7 +687,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   the replies, readable in the chat, oldest first (hen: "show all the replies in the chat feed"), in a tray of the
   chat's background framed by the message's colour. Each reply is its own small bubble in its writer's colour (the
   member's hue in a group), one per line, its words at message size and its time beside them; mine flush on the left,
-  theirs flush on the right, as the chat's bubbles; the message's colour only a border as wide as a bubble's outline (1.5 dp) around the tray; no faces (hen: "without avatars"). A picture's tray sits in a middle strip of the message
+  theirs flush on the right, as the chat's bubbles; the message's colour the tray outlined like my bubble before it's received, one even 1.5 dp line on the bubble's edge; no faces (hen: "without avatars"). A picture's tray sits in a middle strip of the message
   joined under that picture, at its bubbles' width; a whole message's is in its bubble's foot (a picture message's:
   its bottom half's). Their read faces sit under my replies in the tray as in the chat (hen: "also show the read
   indicator avatars there"). Unread: bold. Nothing opens in place: a tap opens the thread page. Replies are never in the chat's own flow (`Replies`).

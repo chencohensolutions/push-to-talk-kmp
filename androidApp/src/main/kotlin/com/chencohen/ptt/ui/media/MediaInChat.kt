@@ -386,7 +386,7 @@ internal fun MediaMessage(
                 if (failed) stringResource(R.string.chat_status_failed) + " · " + time else time,
                 color = if (failed) LibraryColors.Warning else muted, style = LibraryType.Tiny, modifier = Modifier.align(Alignment.End),
             )
-            foot?.invoke(ink)
+            foot?.let { f -> androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.contacts.LocalFootBottom provides 7.dp) { f(ink) } }
         }
         }
     }
