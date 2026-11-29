@@ -30,6 +30,7 @@ import com.chencohen.ptt.ui.contacts.LiveKind
 import com.chencohen.ptt.ui.contacts.LiveNow
 import com.chencohen.ptt.ui.contacts.LivePretend
 import com.chencohen.ptt.ui.live.LiveCast
+import com.chencohen.ptt.ui.live.LiveGlide
 import com.chencohen.ptt.ui.live.LiveGroupLayout
 import com.chencohen.ptt.ui.live.LiveItem
 import com.chencohen.ptt.ui.live.LiveLayout
@@ -129,7 +130,12 @@ object TalkBubble {
     private var guide: DockGuide? = null
     /** Where the videos rest, on their own (2026-11-27, hen: "stay at the top in original position"). */
     private var videoPlace = VideoPlace.DEFAULT
-    private var topMove: android.animation.ValueAnimator? = null
+    /**
+     * The row's window on its way to where the videos rest ([anchorTop]): on the items' own curve, length and frames
+     * (2026-11-29, hen: "fix animations"; it was 250 ms on another curve beside their 300 ms), so the window's move
+     * and theirs are one move.
+     */
+    private val topGlide = LiveGlide()
     private var placesRead = false
     private var wasBusy = false
 
@@ -153,6 +159,11 @@ object TalkBubble {
     private var dragLastAt = 0L
     private var dragSpeed = 0f
     private var pillMorph: android.animation.ValueAnimator? = null
+    /** The slide targets are there (Push is held): the lock, and the microphone or the bell in Chat's place. */
+    private var hintsOn = false
+    /** How far the side target has Chat's place, 0 to 1: Chat's face fades out under it and back in after it. */
+    private var hintsShown = 0f
+    private var hintsFade: android.animation.ValueAnimator? = null
     /** "■ Stop": the Stop pill's width. */
     private var stopWidth = 0
     private var chatButton: ImageView? = null
@@ -722,6 +733,9 @@ object TalkBubble {
             pillStop = 0f
             pillChat = 1f
             pillDecline = 0f
+            hintsFade?.cancel()
+            hintsOn = false
+            hintsShown = 0f
             barDrag = false
             folded = false
             barShown = 1f
@@ -825,7 +839,9 @@ object TalkBubble {
 
     /** The push button's icon, and the camera kept open while warming or sending video. */
     private fun showMode(context: Context) {
-        if (!talking && ringing == null) {
+        // Not while locked: between the lock and the video's own push the button keeps its check, which Stop grows out
+        // of (2026-11-29, hen: "fix animations"; the check had snapped to the microphone one frame before the move).
+        if (!talking && ringing == null && !locked) {
             button?.setImageResource(R.drawable.ic_bubble_mic)
             button?.contentDescription = context.getString(R.string.bubble_talk_hint)
         }
@@ -1085,6 +1101,9 @@ object TalkBubble {
         if (on) {
             // Level with the push button, wherever it sits in the pill.
             val holder = pillWindow ?: return
+            hintsOn = true
+            lock.animate().cancel()
+            sideLabel?.animate()?.cancel()
             val at = IntArray(2).also { push.getLocationInWindow(it) }
             if (upright) {
                 lock.translationX = 0f
@@ -1112,7 +1131,7 @@ object TalkBubble {
                 hint.visibility = View.VISIBLE
                 if (shown) hint.animate().alpha(1f).setDuration(150).start()
             }
-            chatButton?.animate()?.alpha(0f)?.setDuration(150)?.start()
+            fadeHints(1f, 150, null)
             sideLabel?.let { label ->
                 label.setText(if (sideBell) R.string.talk_urgent else R.string.talk_hands_free)
                 label.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
@@ -1133,15 +1152,33 @@ object TalkBubble {
             }
             main.removeCallbacks(sideWatch)
             main.postDelayed(sideWatch, 300)
-        } else if (lock.visibility == View.VISIBLE) {
-            lock.visibility = View.INVISIBLE
-            listOf(micHint, bellHint, sideLabel).forEach {
-                it?.animate()?.cancel()
-                it?.visibility = View.INVISIBLE
+        } else if (hintsOn) {
+            // They go as they came, faded, and Chat's face comes back under the target, in the 300 ms and curve of the
+            // bar's own move ([morphPill]): at a lock, the targets going and Push growing into Stop are one move
+            // (2026-11-29, hen: "fix animations"; they had vanished in one frame).
+            hintsOn = false
+            val ease = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
+            listOf(lock, micHint, bellHint, sideLabel).forEach { v ->
+                v ?: return@forEach
+                v.animate().cancel()
+                v.animate().alpha(0f).setDuration(300).setInterpolator(ease).withEndAction { if (!hintsOn) v.visibility = View.INVISIBLE }.start()
             }
-            chatButton?.animate()?.cancel()
-            chatButton?.alpha = pillChat * barShown
+            fadeHints(0f, 300, ease)
             main.removeCallbacks(sideWatch)
+        }
+    }
+
+    /** Chat's face gives its place to the side target ([to] 1) or takes it back (0), in [ms]. */
+    private fun fadeHints(to: Float, ms: Long, ease: android.animation.TimeInterpolator?) {
+        hintsFade?.cancel()
+        hintsFade = android.animation.ValueAnimator.ofFloat(hintsShown, to).apply {
+            duration = ms
+            if (ease != null) interpolator = ease
+            addUpdateListener {
+                hintsShown = it.animatedValue as Float
+                chatButton?.alpha = pillChat * barShown * (1f - hintsShown)
+            }
+            start()
         }
     }
 
@@ -1176,7 +1213,7 @@ object TalkBubble {
     private val sideWatch = object : Runnable {
         override fun run() {
             val lock = lockHint ?: return
-            if (lock.visibility != View.VISIBLE || pillWindow == null) return
+            if (!hintsOn || pillWindow == null) return
             val bell = someoneCantHear(lock.context)
             if (bell != sideBell && !urgent && !sideVoice) {
                 sideBell = bell
@@ -1243,19 +1280,21 @@ object TalkBubble {
         chatButton?.let {
             put(it, pad.toFloat(), side)
             // While Push is held the slide target has its place ([showLockHint]).
-            if (lockHint?.visibility != View.VISIBLE) it.alpha = pillChat * barShown
+            it.alpha = pillChat * barShown * (1f - hintsShown)
             it.visibility = if (pillChat > 0f) View.VISIBLE else View.INVISIBLE
         }
-        // Stop is there in the first third of the move, over the button it grows out of.
-        val stop = (pillStop * 3).coerceAtMost(1f)
+        // Stop comes in over the button it grows out of, over the whole of the move: the button stays whole under
+        // it until Stop is all there, so the red is never thinner on the way (2026-11-29, hen: "fix animations"; the
+        // two had cross-faded in the move's first third, each half gone at its middle: the button went dark for a
+        // moment and Stop was there before its shape had grown).
         pushBox?.let {
             put(it, centre - dp(context, 30), dp(context, 60))
-            it.alpha = (1f - stop) * barShown
-            it.visibility = if (stop < 1f) View.VISIBLE else View.INVISIBLE
+            it.alpha = barShown
+            it.visibility = if (pillStop < 1f) View.VISIBLE else View.INVISIBLE
         }
         stopPill?.let {
             put(it, centre - stopLength / 2f, dp(context, 60))
-            it.alpha = stop * barShown
+            it.alpha = pillStop * barShown
             it.visibility = if (pillStop > 0f) View.VISIBLE else View.INVISIBLE
             it.invalidateOutline()
         }
@@ -1622,51 +1661,53 @@ object TalkBubble {
     }
 
     /**
-     * The videos to where they rest (2026-11-27, hen: "make the videos stay at the top in original position, not
-     * attached to the bar unless they are at the same place"): [videoPlace], or beside the bar when that is the same
-     * place ([FloatDock.videosAt]). The row's window moves (its items keep their own places and moves in it), in 250 ms.
+     * Where the row's window belongs ([topParams]' x and y) for items resting at [goals] (2026-11-27, hen: "make the
+     * videos stay at the top in original position, not attached to the bar unless they are at the same place"):
+     * [videoPlace], or beside the bar when that is the same place ([FloatDock.videosAt]). Null: nothing to place.
      */
-    private fun anchorTop(context: Context, animate: Boolean = true) {
-        val window = topWindow?.takeIf { it.isLaidOut } ?: return
-        val params = topParams ?: return
-        if (topHiding || topTouch?.dragging == true) return
-        val goals = topMotion.goals.filter { !topMotion.leaving(it.key) }.values
-        if (goals.isEmpty()) return
+    private fun anchorGoal(context: Context, goals: Collection<LiveRect>): Pair<Int, Int>? {
+        if (goals.isEmpty()) return null
         val minX = goals.minOf { it.x }
         val maxX = goals.maxOf { it.x + it.w }
         val minY = goals.minOf { it.y }
         var maxY = goals.maxOf { it.bottom }
-        bothChip?.takeIf { it.visibility == View.VISIBLE }?.let { maxY += dp(context, 8) + it.height }
+        if (chipOn) chipRect()?.let { maxY += dp(context, 8) + it.height() }
         val at = windowAt()
         val left0 = at[0] + minX
         val top0 = at[1] + restTop + minY
         val (x, y) = FloatDock.videosAt(videoPlace, maxX - minX, maxY - minY, floatScreen(context), pillWindow?.let { dock }, barRest(), dp(context, 8).toFloat())
-        val toX = (x - left0).toInt()
-        val toY = (y - top0).toInt()
-        if (toX == params.x && toY == params.y && topMove?.isRunning != true) return
-        topMove?.cancel()
-        val wm = context.getSystemService(WindowManager::class.java)
+        return (x - left0).toInt() to (y - top0).toInt()
+    }
+
+    /**
+     * The videos to where they rest ([anchorGoal]). The row's window moves (its items keep their own places and moves
+     * in it): it glides there in the items' own 300 ms and curve ([topGlide]), or is there at once ([animate] false:
+     * nothing shows yet that could be seen moving).
+     */
+    private fun anchorTop(context: Context, animate: Boolean = true) {
+        topWindow?.takeIf { it.isLaidOut } ?: return
+        val params = topParams ?: return
+        if (topHiding || topTouch?.dragging == true) return
+        val (toX, toY) = anchorGoal(context, topMotion.goals.filter { !topMotion.leaving(it.key) }.values) ?: return
         if (!animate) {
-            params.x = toX
-            params.y = toY
-            layoutTop()
-            return
-        }
-        val fromX = params.x
-        val fromY = params.y
-        topMove = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 250
-            interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
-            addUpdateListener {
-                if (topWindow !== window) return@addUpdateListener
-                val f = it.animatedValue as Float
-                params.x = (fromX + (toX - fromX) * f).toInt()
-                params.y = (fromY + (toY - fromY) * f).toInt()
+            topGlide.jump(toX.toFloat(), toY.toFloat())
+            if (params.x != toX || params.y != toY) {
+                params.x = toX
+                params.y = toY
                 layoutTop()
             }
-            start()
+            return
         }
+        if (topGlide.to(toX.toFloat(), toY.toFloat())) frames()
     }
+
+    /**
+     * How far the items' resting top is below the screen's top edge, wherever the row's window is now or is going
+     * ([toY]: its params' y at rest): what comes in or goes out through the top starts or ends that far up, above the
+     * edge itself (2026-11-29, hen: pills and videos "enter from and leave through the very top edge of the screen").
+     */
+    private fun topDrop(context: Context, toY: Int = topParams?.y ?: 0): Float =
+        (restTop + windowAt()[1] + maxOf(topParams?.y ?: 0, toY, 0) + dp(context, 12)).toFloat()
 
     /**
      * The screen edge the videos rest at, which they come in and go out through (2026-11-27, hen: "if the video is
@@ -1791,7 +1832,7 @@ object TalkBubble {
         val rows = com.chencohen.ptt.ui.live.LiveHandoff.chat.takeIf { it.isNotEmpty() } ?: return null
         val left = (window[0] + params.x).toFloat()
         val top = (window[1] + params.y + restTop).toFloat()
-        return { key, t -> rows[key]?.let { s -> LiveRect(s.left - left, s.top - top, s.w, s.h, t.video) } }
+        return { key, t -> rows[key]?.let { s -> LiveRect(s.left - left, s.top - top, s.w, s.h, t.video, t.mark) } }
     }
 
     /** The top row's items where they are now on the screen. */
@@ -2139,7 +2180,8 @@ object TalkBubble {
         runCatching {
             context.startService(Intent(context, TalkReadyService::class.java).setAction(if (send) TalkReadyService.ACTION_SEND else TalkReadyService.ACTION_CANCEL_TALK))
         }
-        (button?.background as? GradientDrawable)?.apply { setColor(PINK); setStroke(0, Color.TRANSPARENT) }
+        // At the lock the button keeps its held look, under Stop as it grows over it; it is put right at Stop.
+        if (!keepLock) (button?.background as? GradientDrawable)?.apply { setColor(PINK); setStroke(0, Color.TRANSPARENT) }
         if (urgent && !keepLock) urgent = false
         if (sideVoice && !keepLock) sideVoice = false
         sendingVideo = false
@@ -2262,7 +2304,10 @@ object TalkBubble {
         }
         theirPill?.show(context, if (theirOn) rowFrom() else null, rowTitle())
         myPill?.show(context, if (mine || myVoice) "" else null, rowTitle())
-        // Hands-free (2026-11-29, hen): theirs from their push's beats, mine locked here or in the chat on screen.
+        // Hands-free (2026-11-29, hen): theirs from their push's beats, mine locked here or in the chat on screen. Only
+        // said to the pills here: the handset itself shows as far as each pill's frame has it (LiveRect.mark), so it
+        // comes with the frame's widening and a pill sent away goes up as it looked, handset and all (hen: "fix
+        // animations"; at Stop it had vanished at once and the pill went up wide and empty).
         val theirFree = theirOn && (rowChat()?.let { messagingState(context).value.talk.talkers[it]?.handsFree } == true || out?.theirHandsFree == true)
         val myFree = myVoice && (voiceLock || out?.myHandsFree == true)
         theirPill?.handsFree = theirFree
@@ -2279,7 +2324,7 @@ object TalkBubble {
         myPill?.tick(0f, mySince())
         syncGroup(context, if (group) members else emptyList())
         // Full screen while both are live or a video shows.
-        bothChip?.visibility = if (bothLive(context) || theirCell?.let { it.on && it.video } == true || myCell?.let { it.on && it.video } == true) View.VISIBLE else View.GONE
+        showChip(bothLive(context) || theirCell?.let { it.on && it.video } == true || myCell?.let { it.on && it.video } == true)
         placeTop(context)
         pickPreview()
         main.removeCallbacks(topTick)
@@ -2307,14 +2352,17 @@ object TalkBubble {
         return chat != null
     }
 
-    /** Where the window's left and top edges are on the screen, without what a drag added. */
-    private fun windowAt(): IntArray {
-        val window = topWindow?.takeIf { it.isAttachedToWindow } ?: return intArrayOf(0, 0)
-        val at = IntArray(2).also { window.getLocationOnScreen(it) }
-        val params = topParams ?: return at
-        val crop = topCrop
-        return intArrayOf(at[0] - params.x - (crop?.left ?: 0), at[1] - params.y - (crop?.top ?: 0))
-    }
+    /**
+     * Where the window's full frame sits on the screen with nothing added (no drag, no anchor, no crop): [topOrigin],
+     * read once at the window's first layout and checked again only while nothing has moved the window for a moment
+     * ([topTick]). Asked of the window each time, its place lagged a frame or two behind what had just been asked of
+     * it (a crop, a step of its glide), and whatever was placed by that jumped (2026-11-29, hen: "fix animations").
+     */
+    private fun windowAt(): IntArray = intArrayOf(topOrigin[0], topOrigin[1])
+
+    private var topOrigin = intArrayOf(0, 0)
+    /** When the window's frame was last asked to change (uptime): its place on the screen is true a moment after. */
+    private var topLaidAt = 0L
 
     /**
      * Where everything in the row rests now (LiveLayout: side by side, centred on the screen, theirs at the language's
@@ -2375,19 +2423,45 @@ object TalkBubble {
         val items = cells.filter { joinedSize == null || it !== mine }.map { cell ->
             if (cell.video) LiveItem(cell.key, h * shape(cell), h, true)
             else if (joinedSize != null && cell === theirs) LiveItem(cell.key, joinedSize.first.toFloat(), joinedSize.second.toFloat(), false)
-            else pills.getValue(cell).let { (w, ph) -> LiveItem(cell.key, w.toFloat(), ph.toFloat(), false) }
+            else pills.getValue(cell).let { (w, ph) -> LiveItem(cell.key, w.toFloat(), ph.toFloat(), false, mark = cell.pill.marked) }
         }
         // The screen's own left edge and width, as the window sees them.
         val placed = LiveLayout.place(items, screen, gap, topRtl, left = -window[0].toFloat())
         val targets = if (joinedSize != null && mine.on) placed + listOfNotNull(placed[LiveLayout.THEIRS]?.let { LiveLayout.MINE to it }) else placed
+        val moved = moveTop(context, targets, window)
+        if (moved) Log.i(TAG, "row: " + targets.entries.joinToString { (k, r) -> "$k ${if (r.video > 0f) "video" else "voice"}${if (r.mark > 0f) " hands-free" else ""} x=${r.x.toInt()} w=${r.w.toInt()} h=${r.h.toInt()}" } + " (screen ${screen.toInt()}, window at ${window[0]},${window[1]}, ${if (topRtl) "right to left" else "left to right"})")
+    }
+
+    /**
+     * The row's ONE move to [targets] (2026-11-25, hen: "every combined animation in one move"): the items in the
+     * window (LiveMotion) and the window itself to where they rest ([anchorTop], [topGlide]), begun together and given
+     * the same frames. With nothing in the row yet, the window is at its place first, so what comes in drops straight
+     * into its own place. True: a move of the items began.
+     */
+    private fun moveTop(context: Context, targets: Map<String, LiveRect>, window: IntArray): Boolean {
+        val goal = anchorGoal(context, targets.values)
+        val params = topParams
+        if (goal != null && params != null && topMotion.rects.isEmpty() && !topHiding && topTouch?.dragging != true) {
+            topGlide.jump(goal.first.toFloat(), goal.second.toFloat())
+            if (params.x != goal.first || params.y != goal.second) {
+                params.x = goal.first
+                params.y = goal.second
+                layoutTop()
+            }
+        }
         // From above the screen's top edge, the shadow too.
-        val moved = topMotion.target(targets, (restTop + window[1] + dp(context, 12)).toFloat(), dp(context, 16).toFloat(), inPlace = System.currentTimeMillis() < inPlaceUntil, away = awayEdge(context, window), from = fromChat(window))
+        val moved = topMotion.target(
+            targets, topDrop(context, goal?.second ?: params?.y ?: 0), dp(context, 16).toFloat(),
+            inPlace = System.currentTimeMillis() < inPlaceUntil, away = awayEdge(context, window), from = fromChat(window),
+        )
         topRoom.intValue = if (targets.isEmpty()) 0 else window[1] + restTop + targets.values.maxOf { it.bottom }.toInt() + dp(context, 8)
-        if (moved) Log.i(TAG, "row: " + targets.entries.joinToString { (k, r) -> "$k ${if (r.video > 0f) "video" else "voice"} x=${r.x.toInt()} w=${r.w.toInt()} h=${r.h.toInt()}" } + " (screen ${screen.toInt()}, window at ${window[0]},${window[1]}, ${if (topRtl) "right to left" else "left to right"})")
+        // The window's goal before its frame is asked for: the frame reaches the screen's top edge from wherever the
+        // window is on the way ([topAbove]).
+        anchorTop(context)
         showTop()
         touchTop()
-        if (topMotion.running) frames()
-        anchorTop(context)
+        if (topMotion.running || topGlide.running) frames()
+        return moved
     }
 
     /**
@@ -2412,7 +2486,7 @@ object TalkBubble {
         val pills = shown.filter { !cells.getValue(it).video }.associateWith { cells.getValue(it).pillSize(screen.toInt()) }
         val slots = shown.map { k ->
             val cell = cells.getValue(k)
-            if (cell.video) LiveSlot(k, true) else pills.getValue(k).let { (w, h) -> LiveSlot(k, false, w.toFloat(), h.toFloat()) }
+            if (cell.video) LiveSlot(k, true) else pills.getValue(k).let { (w, h) -> LiveSlot(k, false, w.toFloat(), h.toFloat(), mark = cell.pill.marked) }
         }
         // "+2 talking · Dana": the newest of those not in view.
         val chip = moreChip
@@ -2433,13 +2507,8 @@ object TalkBubble {
             if (cell.video) size(cell.box, bw.toInt(), bh.toInt())
         }
         val targets = LiveGroupLayout.place(slots, width, gap, topHeight(context).toFloat(), myShape, topRtl, left = -window[0].toFloat() + margin, chip = chipSize)
-        val moved = topMotion.target(targets, (restTop + window[1] + dp(context, 12)).toFloat(), dp(context, 16).toFloat(), inPlace = System.currentTimeMillis() < inPlaceUntil, away = awayEdge(context, window), from = fromChat(window))
-        topRoom.intValue = if (targets.isEmpty()) 0 else window[1] + restTop + targets.values.maxOf { it.bottom }.toInt() + dp(context, 8)
+        val moved = moveTop(context, targets, window)
         if (moved) Log.i(TAG, "group row: " + targets.entries.joinToString { (k, r) -> "$k ${if (r.video > 0f) "video" else "voice"} x=${r.x.toInt()} y=${r.y.toInt()} w=${r.w.toInt()} h=${r.h.toInt()}" } + " (${hidden.size} more; ${if (topRtl) "right to left" else "left to right"})")
-        showTop()
-        touchTop()
-        if (topMotion.running) frames()
-        anchorTop(context)
     }
 
     /** Each cell where the motion has it now, and the chip under them. */
@@ -2461,6 +2530,60 @@ object TalkBubble {
         bothChip?.takeIf { it.visibility == View.VISIBLE }?.translationY = restTop + (rects.values.maxOfOrNull { it.bottom } ?: 0f) + dp(topCard?.context ?: return, 8)
     }
 
+    /** "Full screen" under the row belongs there now ([showChip]); how far it shows, 0 to 1. */
+    private var chipOn = false
+    private var chipShown = 0f
+    private var chipFade: android.animation.ValueAnimator? = null
+
+    /**
+     * "Full screen" under the row comes ([on]) or goes: it fades in or out in the row's own 300 ms and curve while it
+     * rides under the items ([showTop]), so it is part of their move (2026-11-29, hen: "fix animations"; it had popped
+     * in under the pill at once, before the pill grew into the box). Where it counts for the row's place and touches
+     * is [chipOn], from the move's first frame.
+     */
+    private fun showChip(on: Boolean) {
+        if (chipOn == on) return
+        chipOn = on
+        val chip = bothChip ?: return
+        chipFade?.cancel()
+        if (on) chip.visibility = View.VISIBLE
+        chipFade = android.animation.ValueAnimator.ofFloat(chipShown, if (on) 1f else 0f).apply {
+            duration = 300
+            interpolator = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
+            addUpdateListener {
+                chipShown = it.animatedValue as Float
+                if (bothChip !== chip) return@addUpdateListener
+                chip.alpha = chipShown
+                if (!chipOn && chipShown <= 0f) chip.visibility = View.GONE
+            }
+            // Gone with nothing else moving: the window gives up the chip's room now ([cropTop] kept it while it faded).
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (!cancelled && chipFade === animation && topWindow != null && !topHiding && !topMotion.running && !topGlide.running) touchTop()
+                }
+            })
+            start()
+        }
+    }
+
+    /** The chip's frame in the row where it is now (null: none); measured by hand before its first layout. */
+    private fun chipRect(): android.graphics.Rect? {
+        val chip = bothChip ?: return null
+        val across = topFull?.width() ?: return null
+        if (chip.width == 0) chip.measure(View.MeasureSpec.makeMeasureSpec(across, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val w = if (chip.width > 0) chip.width else chip.measuredWidth
+        val h = if (chip.height > 0) chip.height else chip.measuredHeight
+        if (w <= 0 || h <= 0) return null
+        val left = if (chip.width > 0) chip.left else (across - w) / 2
+        val top = chip.top + chip.translationY.toInt()
+        return android.graphics.Rect(left, top, left + w, top + h)
+    }
+
     private var topFrames = false
 
     /** A move's frames, in step with the display; the system's animation speed counts (Remove animations: at once). */
@@ -2468,11 +2591,23 @@ object TalkBubble {
         override fun doFrame(nanos: Long) {
             topFrames = false
             if (topWindow == null) return
-            topMotion.frame(nanos / 1_000_000, android.animation.ValueAnimator.getDurationScale())
+            val now = nanos / 1_000_000
+            val scale = android.animation.ValueAnimator.getDurationScale()
+            topMotion.frame(now, scale)
+            // The window's own step of the same move, on the same clock.
+            if (topGlide.running) {
+                topGlide.frame(now, scale)
+                val params = topParams
+                if (params != null && topTouch?.dragging != true) {
+                    params.x = kotlin.math.round(topGlide.x).toInt()
+                    params.y = kotlin.math.round(topGlide.y).toInt()
+                    layoutTop()
+                }
+            }
             showTop()
             // `adb shell setprop log.tag.TalkBubble VERBOSE`: each frame of a move, to check it is one move.
             if (Log.isLoggable(TAG, Log.VERBOSE)) Log.v(TAG, "frame ${nanos / 1_000_000}: " + topMotion.rects.entries.joinToString { (k, r) -> "$k cx=%.1f top=%.1f w=%.1f h=%.1f".format(r.centreX, restTop + r.y, r.w, r.h) })
-            if (topMotion.running) frames() else settled()
+            if (topMotion.running || topGlide.running) frames() else settled()
         }
     }
 
@@ -2503,16 +2638,21 @@ object TalkBubble {
     private fun touchTop() {
         val window = topWindow?.takeIf { it.isAttachedToWindow } ?: return
         val region = android.graphics.Region()
+        // Up to the screen's own top edge, which what comes in and goes out passes through; nothing shows above it.
+        val edge = -topAbove()
         for (r in topMotion.rects.values + topMotion.goals.values) {
-            region.union(android.graphics.Rect(r.x.toInt(), (restTop + r.y).toInt().coerceAtLeast(0), (r.x + r.w).toInt() + 1, (restTop + r.bottom).toInt().coerceAtLeast(0) + 1))
+            region.union(android.graphics.Rect(r.x.toInt(), (restTop + r.y).toInt().coerceAtLeast(edge), (r.x + r.w).toInt() + 1, (restTop + r.bottom).toInt().coerceAtLeast(edge) + 1))
         }
         // The group's "+N talking" chip is one of the rects (LiveGroupLayout.MORE), so it takes touches already.
-        val chipAt = bothChip?.takeIf { it.width > 0 }?.let { chip ->
-            val top = chip.top + chip.translationY.toInt()
-            android.graphics.Rect(chip.left, top, chip.right, top + chip.height)
+        // "Full screen": where it is and where it will rest under the items, while it belongs there.
+        val chipAt = if (chipOn) chipRect() else null
+        if (chipAt != null) {
+            region.union(chipAt)
+            topMotion.goals.filterKeys { !topMotion.leaving(it) }.values.maxOfOrNull { it.bottom }?.let { bottom ->
+                region.union(android.graphics.Rect(chipAt).apply { offsetTo(left, (restTop + bottom).toInt() + dp(window.context, 8)) })
+            }
         }
-        if (chipAt != null && bothChip?.visibility == View.VISIBLE) region.union(chipAt)
-        val crop = cropTop(window.context, region, chipAt)
+        val crop = cropTop(window.context, region)
         val inWindow = android.graphics.Region(region).also { it.translate(-crop.left, -crop.top) }
         // Only when it changed: setting it asks the window for a layout.
         if (inWindow == touchable) return
@@ -2521,24 +2661,37 @@ object TalkBubble {
     }
 
     /**
-     * The part of the row's full frame the window keeps: what [region] and the chip need, with room for shadows. While
-     * items move it only grows (their goals are in [region] from the move's start, so it holds the whole way); at rest
-     * it shrinks to them, once.
+     * How far the screen's top edge is above the window's full frame, where the window is now or where it is going,
+     * whichever is lower (0: the frame's top is at the edge, as it is with the videos in their place at the top).
      */
-    private fun cropTop(context: Context, region: android.graphics.Region, chip: android.graphics.Rect?): android.graphics.Rect {
+    private fun topAbove(): Int = (windowAt()[1] + maxOf(topParams?.y ?: 0, kotlin.math.round(topGlide.toY).toInt())).coerceAtLeast(0)
+
+    /**
+     * The part of the row's full frame the window keeps: what [region] needs, with room for shadows. While items move
+     * it only grows (their goals are in [region] from the move's start, so it holds the whole way); at rest it shrinks
+     * to them, once. It reaches up to the screen's own top edge wherever the full frame is (above the frame's top when
+     * the videos rest lower down), so what comes in or goes out through the top is cut by the screen's edge and by
+     * nothing under it (2026-11-29, hen: pills and videos "enter from and leave through the very top edge").
+     */
+    private fun cropTop(context: Context, region: android.graphics.Region): android.graphics.Rect {
         val full = topFull ?: return android.graphics.Rect()
         val pad = dp(context, 24)
         val want = android.graphics.Rect(region.bounds)
-        if (chip != null) want.union(chip)
         if (want.isEmpty) want.set(0, 0, 1, 1) else want.inset(-pad, -pad)
-        if (!want.intersect(full)) want.set(0, 0, 1, 1)
+        val bounds = android.graphics.Rect(full).also { it.top = -topAbove() }
+        if (!want.intersect(bounds)) want.set(0, 0, 1, 1)
         val now = topCrop
         val next = when {
-            now == null -> want
-            topMotion.running || topTouch?.dragging == true -> android.graphics.Rect(now).also { it.union(want) }
+            // Nothing showed (the window just added, or emptied and waiting to go): only what is wanted now.
+            now == null || (now.width() <= 1 && now.height() <= 1) -> want
+            topMotion.running || topGlide.running || chipFade?.isRunning == true || topTouch?.dragging == true -> android.graphics.Rect(now).also { it.union(want) }
             // At rest: down to the items, unless that only saves a little.
             now.contains(want) && now.width() - want.width() < pad / 3 && now.height() - want.height() < pad / 3 -> now
-            else -> want
+            // A new frame is always a new size too: Android then puts the window in its new place together with the
+            // first picture drawn for it ([layoutTop]). Only moved, the window could be there a frame before the items
+            // were shifted in it.
+            want.width() != now.width() || want.height() != now.height() -> want
+            else -> android.graphics.Rect(now).also { it.union(want) }
         }
         if (next != now) {
             topCrop = next
@@ -2547,22 +2700,49 @@ object TalkBubble {
         return next
     }
 
-    /** The row's window where [topParams] puts its full frame, cut to [topCrop] ([topShift] keeps the items in place). */
+    /**
+     * The row's window where [topParams] puts its full frame, cut to [topCrop] ([topShift] keeps the items in place).
+     * The window's new frame and the items' shift in it show in the same frame: the window never plays Android's own
+     * move animation ([addTop], setCanPlayMoveAnimation), and a window like that, given a new size, is put in its new
+     * place by Android together with the first picture drawn at that size, which is the one with the new shift.
+     */
     private fun layoutTop() {
         val window = topWindow ?: return
         val params = topParams ?: return
         val real = topReal ?: return
         val full = topFull ?: return
         val crop = topCrop ?: full
-        real.x = params.x + crop.left
-        real.y = params.y + crop.top
-        real.width = crop.width()
-        real.height = crop.height()
         topShift?.let {
             it.translationX = -crop.left.toFloat()
             it.translationY = -crop.top.toFloat()
         }
+        val x = params.x + crop.left
+        val y = params.y + crop.top
+        if (real.x == x && real.y == y && real.width == crop.width() && real.height == crop.height()) return
+        real.x = x
+        real.y = y
+        real.width = crop.width()
+        real.height = crop.height()
+        topLaidAt = android.os.SystemClock.uptimeMillis()
         runCatching { window.context.getSystemService(WindowManager::class.java).updateViewLayout(window, real) }
+    }
+
+    /**
+     * Where the system really keeps the window, looked at only while nothing has asked it to move for a moment (its
+     * place lags behind what was just asked of it): if that isn't where [topOrigin] has it, the row is placed by the
+     * true one from now on.
+     */
+    private fun checkOrigin(window: View): Boolean {
+        val real = topReal ?: return false
+        if (topMotion.running || topGlide.running || topTouch?.dragging == true || !window.isAttachedToWindow) return false
+        if (android.os.SystemClock.uptimeMillis() - topLaidAt < 600) return false
+        val at = IntArray(2).also { window.getLocationOnScreen(it) }
+        val x = at[0] - real.x
+        val y = at[1] - real.y
+        if (x == topOrigin[0] && y == topOrigin[1]) return false
+        Log.i(TAG, "top row: the window's own place is $x,$y, not ${topOrigin[0]},${topOrigin[1]}")
+        topOrigin = intArrayOf(x, y)
+        return true
     }
 
     private var topReal: WindowManager.LayoutParams? = null
@@ -2599,6 +2779,7 @@ object TalkBubble {
             if (theirVideoWanted() && theirCell?.let { it.on && !it.video } == true && theirPictureReady(window.context)) refreshTop(window.context)
             pickPreview()
             myTag?.text = "● " + window.context.getString(R.string.talk_panel_you)
+            checkOrigin(window)
             // A pill's words got wider, their picture's shape changed: everything to its place again.
             placeTop(window.context)
             main.postDelayed(this, 250)
@@ -2613,8 +2794,11 @@ object TalkBubble {
             // My push still connecting (its room isn't ready; 2026-11-27, hen: shown in the pill, without words, nothing
             // spinning): my pill and its frame in still grey dashes, no time, until the push is live.
             val connecting = topWindow?.context?.let { c -> messagingState(c).value.talk.own?.takeIf { it.chat == chat }?.connecting } == true
+            val marked = myPill?.marked
             myPill?.connecting = connecting
             myCell?.connecting(connecting)
+            // Live now, and hands-free: the handset comes in, its pill widening for it, in one move.
+            if (myPill?.marked != marked && !topHiding) topWindow?.context?.let { placeTop(it) }
             myPill?.tick(com.chencohen.ptt.talk.TalkAudio.micLevel, mySince())
             theirCell?.both?.tick(com.chencohen.ptt.talk.TalkAudio.playLevel, com.chencohen.ptt.talk.TalkAudio.micLevel, minOf(theirSince(), mySince()))
             groupCells.values.forEach { it.cell.pill.tick(com.chencohen.ptt.talk.TalkAudio.playLevel, it.member.since) }
@@ -2792,8 +2976,8 @@ object TalkBubble {
         val myVoice = VoicePill(context, mine = true, rtl = rtl)
         // One cell a side: a voice pill that grows into a video box and back (teal theirs, coral mine).
         val both = JoinedPill(context, rtl)
-        val theirItem = LiveCell(context, LiveLayout.THEIRS, TEAL, theirVoice, theirs, both)
-        val myItem = LiveCell(context, LiveLayout.MINE, PINK, myVoice, mine)
+        val theirItem = LiveCell(context, LiveLayout.THEIRS, TEAL, theirVoice, theirs, both).also { it.tag = theirTag }
+        val myItem = LiveCell(context, LiveLayout.MINE, PINK, myVoice, mine).also { it.tag = myTag }
         // The stage: as large as the window, its children put by their left edge and top (never start or end).
         val stage = FrameLayout(context).apply {
             layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -2807,6 +2991,7 @@ object TalkBubble {
         // muted there; shrinking it brings this floating layout back.
         val chip = TextView(context).apply {
             visibility = View.GONE
+            alpha = 0f
             text = "⤢  " + context.getString(R.string.talk_full_screen)
             setTextColor(Color.WHITE)
             textSize = 13f
@@ -2878,6 +3063,15 @@ object TalkBubble {
             y = 0
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             fitInsetsTypes = 0
+            // The window's frame follows the items ([cropTop]) and where the videos rest ([anchorTop]). Android slides
+            // a window whose place changed (its own "move animation", some 250 ms on its own curve), while the items
+            // in it are already shifted for the new frame: at every change what showed jumped by the change and slid
+            // back, and the window's edge, still on its way, cut what was coming in or going out along a straight line
+            // (2026-11-29, hen's recording: the pill drifting in from the side, jumping 41 px as it settled and again
+            // as it left, cut flat under the status bar; the same in QuickReplyWindow, 2026-11-26). Never: its moves
+            // are the row's own. Without that animation Android also puts a resized window in its new place together
+            // with the first picture drawn for it ([layoutTop]).
+            setCanPlayMoveAnimation(false)
             title = "Talk video"
         }
         val touch = TopTouch(context, wm, holder, params)
@@ -2896,6 +3090,11 @@ object TalkBubble {
         topShift = shift
         topFull = android.graphics.Rect(0, 0, wm.currentWindowMetrics.bounds.width(), fullHeight)
         topCrop = null
+        topOrigin = intArrayOf(0, 0)
+        topGlide.jump(0f, 0f)
+        chipFade?.cancel()
+        chipOn = false
+        chipShown = 0f
         topWindow = holder
         topCard = stage
         theirCell = theirItem
@@ -2908,14 +3107,19 @@ object TalkBubble {
         moreChip = more
         topHiding = false
         // Wherever the system put the window (the S25 drew it at the screen's very top, under the status bar;
-        // 2026-11-25), the items rest just below the status bar and are centred on the screen: once the window is
-        // laid out, where it really is is taken into the places (the window itself stays put).
-        holder.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-            if (topWindow !== holder || (left == oldLeft && top == oldTop && right == oldRight && bottom == oldBottom)) return@addOnLayoutChangeListener
+        // 2026-11-25), the items rest just below the status bar and are centred on the screen: at the window's first
+        // layout, with its full frame where it was asked for and nothing moved or cut yet, where it really is is
+        // taken into the places ([topOrigin]). Only then: later its place lags behind what was just asked of it
+        // ([windowAt]; [checkOrigin] looks again while it rests).
+        var first = true
+        holder.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+            if (topWindow !== holder || !first) return@addOnLayoutChangeListener
+            first = false
             val at = IntArray(2).also { holder.getLocationOnScreen(it) }
-            val low = statusTop + dp(2) - (at[1] - params.y - (topCrop?.top ?: 0) + restTop)
+            topOrigin = intArrayOf(at[0] - real.x, at[1] - real.y)
+            val low = statusTop + dp(2) - (topOrigin[1] + restTop)
             if (low > 0) restTop += low
-            Log.i(TAG, "top row: window at ${at[0]},${at[1]}, ${right - left} wide, rests at ${at[1] + restTop}, status bar $statusTop, ${if (rtl) "right to left" else "left to right"}")
+            Log.i(TAG, "top row: window at ${topOrigin[0]},${topOrigin[1]}, ${right - left} wide, rests at ${topOrigin[1] + restTop}, status bar $statusTop, ${if (rtl) "right to left" else "left to right"}")
             holder.post { if (topWindow === holder && !topHiding) placeTop(context) }
         }
         main.removeCallbacks(topPulse)
@@ -2954,7 +3158,7 @@ object TalkBubble {
                 MotionEvent.ACTION_DOWN -> {
                     x0 = e.rawX
                     y0 = e.rawY
-                    topMove?.cancel()
+                    topGlide.stop()
                     px = params.x
                     py = params.y
                     moved = false
@@ -2971,6 +3175,8 @@ object TalkBubble {
                     if (moved) {
                         params.x = px + dx.toInt()
                         params.y = py + dy.toInt()
+                        // Let go, it glides on from here.
+                        topGlide.jump(params.x.toFloat(), params.y.toFloat())
                         layoutTop()
                     }
                 }
@@ -3072,7 +3278,7 @@ object TalkBubble {
             addView(face, FrameLayout.LayoutParams(dp(96), dp(96), Gravity.CENTER))
             addView(tag, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) })
         }
-        val cell = LiveCell(context, m.key, TEAL, VoicePill(context, mine = false, rtl = topRtl), box)
+        val cell = LiveCell(context, m.key, TEAL, VoicePill(context, mine = false, rtl = topRtl), box).also { it.tag = tag }
         // Under the chip, so the chip stays on top.
         stage.addView(cell.view, (stage.indexOfChild(moreChip).takeIf { it >= 0 } ?: stage.childCount), FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
         topTouch?.let { cell.view.setOnTouchListener(it) }
@@ -3137,9 +3343,11 @@ object TalkBubble {
         theirCell?.on = false
         myCell?.on = false
         groupCells.values.forEach { it.cell.on = false }
-        bothChip?.visibility = View.GONE
+        showChip(false)
         topRoom.intValue = 0
-        topMotion.target(emptyMap(), (restTop + windowAt()[1] + dp(window.context, 12)).toFloat())
+        // The window stays where it is on the screen while they go.
+        topGlide.stop()
+        topMotion.target(emptyMap(), topDrop(window.context))
         if (topMotion.running) frames() else removeTop()
     }
 
@@ -3149,6 +3357,11 @@ object TalkBubble {
         main.removeCallbacks(topTick)
         main.removeCallbacks(topPulse)
         topMotion.clear()
+        topGlide.jump(0f, 0f)
+        chipFade?.cancel()
+        chipFade = null
+        chipOn = false
+        chipShown = 0f
         touchable = null
         topRoom.intValue = 0
         videoSurface?.let { com.chencohen.ptt.talk.AndroidTalkVideoOut.detach(it) }
@@ -3204,8 +3417,11 @@ object TalkBubble {
          * language's start side, in view, the pill sliding to that edge and the frame covering the words.
          */
         var slides = false
-        /** The pill's own width, last measured. */
+        /** The box's tag (who): it keeps under the frame's top edge while the frame is smaller than the box. */
+        var tag: View? = null
+        /** The pill's own width now (with its handset only when it has one), and with the handset's room, last measured. */
         private var pillW = 0
+        private var pillFull = 0
         private val density = context.resources.displayMetrics.density
         private val fill = GradientDrawable()
         private val edge = GradientDrawable()
@@ -3274,8 +3490,10 @@ object TalkBubble {
             // Asked afresh, as a window would ask it (a text keeps the width it was last laid out at otherwise).
             pill.forceLayout()
             pill.view.measure(View.MeasureSpec.makeMeasureSpec(most, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-            pillW = pill.view.measuredWidth
-            return pill.view.measuredWidth to pill.view.measuredHeight
+            // The handset's room is always in the pill's own layout; the pill counts as wide as what belongs in it now.
+            pillFull = pill.view.measuredWidth
+            pillW = pillFull - if (pill.marked) 0 else pill.markRoom
+            return pillW to pill.view.measuredHeight
         }
 
         /** The cell at [rect] (null: not in the row), [rest] below the window's top. */
@@ -3304,25 +3522,45 @@ object TalkBubble {
                 edge.cornerRadius = r
                 view.invalidateOutline()
             }
-            // Face only: the pill at its own width (not squeezed into the frame), slid so its face shows; less so as it
-            // grows into a box.
-            val narrow = slides && pillW > 0 && rect.w < pillW - 0.5f
+            // The hands-free handset as far as the frame has it by now (2026-11-29, hen: "fix animations"; it had
+            // switched on and off at once, uncovered or left behind by the frame): it fades and grows in beside the
+            // face as the frame widens for it, and out as the frame narrows, in the frame's own move.
+            val mark = rect.mark.coerceIn(0f, 1f)
+            pill.showMark(mark)
+            // The pill always at its own full width, the handset's room in it (never squeezed into the frame), slid
+            // so that what shows of it, the face and as much of the handset as is there, sits in the frame's middle:
+            // the face keeps its place in the frame while the handset comes in beside it. Face only (a group's frame
+            // narrower than its pill): slid so its face shows; less so as it grows into a box.
             val pillLp = pill.view.layoutParams
-            val wantW = if (narrow) pillW else FrameLayout.LayoutParams.WRAP_CONTENT
+            val wantW = if (pillFull > 0) pillFull else FrameLayout.LayoutParams.WRAP_CONTENT
             if (pillLp.width != wantW) {
                 pillLp.width = wantW
                 pill.view.layoutParams = pillLp
             }
+            val own = pillFull - pill.markRoom * (1f - mark)
+            val fit = if (slides && rect.w < own - 0.5f) rect.w + (own - rect.w) * p else own
             val dir = if (pill.view.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1 else 1
-            pill.view.translationX = if (narrow) (pillW - rect.w) / 2 * (1 - p) * dir else 0f
+            pill.view.translationX = if (pillFull > 0) (pillFull - fit) / 2 * dir else 0f
             fill.setColor(androidx.core.graphics.ColorUtils.blendARGB(0xF2191D1C.toInt(), Color.BLACK, p))
             box.alpha = p
+            // The box's inside is at its full size, centred, so its top is above the frame's while the frame is still
+            // (or again) smaller: the tag keeps its place under the frame's top edge and fades with the box, where the
+            // frame's edge used to cut it off before the rest (2026-11-29, hen: "fix animations").
+            tag?.translationY = ((box.layoutParams.height - rect.h) / 2f).coerceAtLeast(0f)
             val boxShows = if (p > 0f) View.VISIBLE else View.GONE
             if (box.visibility != boxShows) box.visibility = boxShows
             pill.view.alpha = (1f - p) * (1f - merge)
             val pillShows = if (p < 1f) View.VISIBLE else View.GONE
             if (pill.view.visibility != pillShows) pill.view.visibility = pillShows
-            both?.view?.let { j ->
+            both?.let { pair ->
+                val j = pair.view
+                // At its own width, not squeezed into a frame still growing to it: the frame uncovers it.
+                val at = j.layoutParams
+                val w = if (pair.natural > 0) pair.natural else FrameLayout.LayoutParams.WRAP_CONTENT
+                if (at.width != w) {
+                    at.width = w
+                    j.layoutParams = at
+                }
                 j.alpha = merge * (1f - p)
                 val shows = if (merge > 0f && p < 1f) View.VISIBLE else View.GONE
                 if (j.visibility != shows) j.visibility = shows
@@ -3530,6 +3768,10 @@ object TalkBubble {
         sideVoice = false
         urgent = false
         main.removeCallbacks(sideWatch)
+        hintsFade?.cancel()
+        hintsFade = null
+        hintsOn = false
+        hintsShown = 0f
         pillMorph?.cancel()
         pillMorph = null
         stopShown = false
@@ -3578,14 +3820,42 @@ object TalkBubble {
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             maxLines = 1
         }
-        /** Hands-free (2026-11-29, hen: "a phone icon"): a small teal handset before the time. */
-        private val mark = handsFreeMark(context)
+        /**
+         * Hands-free (2026-11-29, hen: "a phone icon"): a small teal handset after the face. Its room is always in the
+         * pill's layout; how far it shows is the frame's to say ([showMark], LiveRect.mark), so it comes and goes with
+         * the frame's own widening and narrowing, in the same move, and a pill on its way out keeps it.
+         */
+        private val mark = handsFreeMark(context).apply {
+            visibility = View.VISIBLE
+            alpha = 0f
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
         var handsFree = false
-            set(value) {
-                if (field == value) return
-                field = value
-                mark.visibility = if (value && !connecting) View.VISIBLE else View.GONE
-            }
+
+        /** The handset belongs in the pill now: hands-free, and not while my push still connects. */
+        val marked: Boolean get() = handsFree && !connecting
+
+        /** The room the handset takes in the pill's width: itself and the space around it. */
+        val markRoom: Int get() = dp(MARK_DP) + dp(MARK_START_DP) + dp(MARK_END_DP)
+        private var markShown = 0f
+
+        /**
+         * The handset [shown] of the way in, 0 to 1: it fades in and grows to its size as it comes out from beside
+         * the face to its place (half its room's width), so it is inside the frame all the way while the frame
+         * widens for it, never cut by the frame's edge.
+         */
+        fun showMark(shown: Float) {
+            if (markShown == shown) return
+            // Said aloud only while it is there.
+            if ((shown > 0f) != (markShown > 0f)) mark.importantForAccessibility = if (shown > 0f) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            markShown = shown
+            mark.alpha = shown
+            mark.scaleX = 0.6f + 0.4f * shown
+            mark.scaleY = 0.6f + 0.4f * shown
+            // Toward the face: the pill's start side (the right in Hebrew).
+            val toFace = if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) 1 else -1
+            mark.translationX = toFace * (1f - shown) * markRoom / 2f
+        }
         /** Whose face shows ("" mine); null: hidden. */
         var shown: String? = null
             private set
@@ -3597,7 +3867,6 @@ object TalkBubble {
                 field = value
                 ring.connecting = value
                 name.setTextColor(if (value) DASH_INK else Color.WHITE)
-                mark.visibility = if (handsFree && !value) View.VISIBLE else View.GONE
                 time.visibility = if (value) View.GONE else View.VISIBLE
             }
         private var liveFrom = 0L
@@ -3625,7 +3894,7 @@ object TalkBubble {
             view.addView(faceBox, LinearLayout.LayoutParams(dp(60), dp(60)))
             // The face only, and the handset when hands-free: no name and no time (2026-11-29, hen: "remove the text
             // and time from pills"). The face's description says who.
-            view.addView(mark, LinearLayout.LayoutParams(dp(13), dp(13)).apply { marginStart = dp(2); marginEnd = dp(8) })
+            view.addView(mark, LinearLayout.LayoutParams(dp(MARK_DP), dp(MARK_DP)).apply { marginStart = dp(MARK_START_DP); marginEnd = dp(MARK_END_DP) })
         }
 
         /** Shows [user]'s face ("" mine; null hides), titled [title] (theirs). */
@@ -3680,6 +3949,11 @@ object TalkBubble {
             if (time.text.toString() != t) time.text = t
         }
     }
+
+    /** A voice pill's handset: its size, and the space before and after it. */
+    private const val MARK_DP = 13
+    private const val MARK_START_DP = 2
+    private const val MARK_END_DP = 8
 
     /** The hands-free mark: a small teal handset (ic_bubble_call), hidden until set. */
     private fun handsFreeMark(context: Context) = ImageView(context).apply {
@@ -3767,11 +4041,16 @@ object TalkBubble {
             if (time.text.toString() != t) time.text = t
         }
 
+        /** Its own width, last measured ([size]). */
+        var natural = 0
+            private set
+
         /** Its own size ([most]: the screen's width). */
         fun size(most: Int): Pair<Int, Int> {
             time.forceLayout()
             view.forceLayout()
             view.measure(View.MeasureSpec.makeMeasureSpec(most, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            natural = view.measuredWidth
             return view.measuredWidth to view.measuredHeight
         }
     }

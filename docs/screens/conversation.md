@@ -305,6 +305,14 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   In a group, two or more hands-free voices in view join the same way: up to four faces, "+N".
   The floating window's row does the same (TalkBubble's `JoinedPill` in their cell, `joinTop`): theirs grows into the
   joined pill while mine glides into it and fades, and the handset shows on its pills; one to one only there.
+  **The handset comes and goes in the pill's own move** (2026-11-29, hen: "fix animations"): a pill that turns
+  hands-free widens about its centre for the handset in the row's one 300 ms move, and the handset fades and grows in
+  beside the face exactly as far as the frame has widened by then (`LiveRect.mark`, `LiveSide.mark`; `LiveStage`'s
+  `markRoom`: the handset's room is always in the pill, and a pill without it counts that much narrower). Before, the
+  handset was there at once, the face jumping aside, and the frame widened after. Narrowing is the same backwards,
+  and a pill that leaves goes up as it looked, handset and all. The same in the floating window
+  ([notifications.md](notifications.md), "The handset is part of the move"). The chips under the row ("⤢ Full
+  screen", "You're both live") come and go in the row's own 300 ms and curve too (they had 200 ms in and 150 out).
   **Still connecting** (2026-11-27, hen: "livekit only, show connection indication without words, only visual", in
   the pill, "not spinning, something with less movement"): a push pressed before the chat's room is ready (right
   after the chat opens, the floating window, the Talk tab) isn't live yet, and nothing is sent. My pill comes down at

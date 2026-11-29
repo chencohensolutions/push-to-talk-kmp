@@ -105,6 +105,17 @@ class LiveGroupLayoutTest {
     }
 
     @Test
+    fun aHandsFreePillHasItsHandsetUnlessOnlyFacesFit() {
+        val free = LiveSlot("a.1", false, 240f, 168f, mark = true)
+        assertEquals(1f, place(free).getValue("a.1").mark, 0f)
+        assertEquals(240f, place(free).getValue("a.1").w, 0f)
+        assertEquals(0f, place(voice("b.1")).getValue("b.1").mark, 0f)
+        // Five of them are wider than the space: faces only, and no handset in a face's width.
+        val rects = place(*(1..5).map { LiveSlot("p$it.1", false, 240f, 168f, mark = true) }.toTypedArray())
+        assertTrue(rects.values.all { it.mark == 0f && it.w == 168f })
+    }
+
+    @Test
     fun theChipSitsCentredUnderEverything() {
         val rects = place(video("a.1"), voice("b.1"), chip = 300f to 60f)
         val chip = rects.getValue(LiveGroupLayout.MORE)

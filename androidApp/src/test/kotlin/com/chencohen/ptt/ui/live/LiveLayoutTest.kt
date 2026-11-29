@@ -272,6 +272,113 @@ class LiveLayoutTest {
     }
 
     @Test
+    fun theHandsetComesInWithItsPillsWideningInOneMove() {
+        // 2026-11-29, hen ("fix animations"): locked hands-free, my pill widens for the handset. The handset is as far
+        // in as the frame is wide, frame by frame, and the pill widens about its centre: one move, not a switch.
+        val face = LiveItem(LiveLayout.MINE, 180f, 180f, video = false)
+        val handsFree = LiveItem(LiveLayout.MINE, 245f, 180f, video = false, mark = true)
+        val motion = resting(face)
+        assertEquals(0f, motion.rects.getValue(LiveLayout.MINE).mark, 0f)
+        assertTrue(motion.target(place(handsFree), off, small = 100f))
+        val all = frames(motion).map { it.getValue(LiveLayout.MINE) }
+        assertTrue("frames of the move: ${all.size}", all.size > 10)
+        for (r in all) {
+            assertEquals(540f, r.centreX, 0.01f)
+            assertEquals((r.w - 180f) / 65f, r.mark, 0.001f)
+        }
+        assertTrue(all.zipWithNext().all { (a, b) -> b.mark >= a.mark && b.w >= a.w })
+        assertEquals(1f, all.last().mark, 0f)
+        assertEquals(245f, all.last().w, 0f)
+        // And out again as the pill narrows, the same way.
+        assertTrue(motion.target(place(face), off, small = 100f))
+        val back = frames(motion, from = 5_000).map { it.getValue(LiveLayout.MINE) }
+        assertTrue(back.zipWithNext().all { (a, b) -> b.mark <= a.mark && b.w <= a.w })
+        assertEquals(0f, back.last().mark, 0f)
+    }
+
+    @Test
+    fun aPillSentAwayGoesUpAsItLookedHandsetAndAll() {
+        // Stop: the pill leaves wide, with its handset, and never changes on the way (it had lost the handset at once).
+        val handsFree = LiveItem(LiveLayout.MINE, 245f, 180f, video = false, mark = true)
+        val motion = resting(handsFree)
+        assertTrue(motion.target(emptyMap(), off))
+        val all = frames(motion).dropLast(1).map { it.getValue(LiveLayout.MINE) }
+        assertTrue(all.size > 10)
+        assertTrue(all.all { it.mark == 1f && it.w == 245f && it.centreX == 540f })
+        assertTrue(all.zipWithNext().all { (a, b) -> b.y <= a.y })
+        assertTrue(motion.rects.isEmpty())
+    }
+
+    @Test
+    fun aVideoBoxHasNoHandset() {
+        val rects = place(theirPill.copy(mark = true), myBox.copy(mark = true))
+        assertEquals(1f, rects.getValue(LiveLayout.THEIRS).mark, 0f)
+        assertEquals(0f, rects.getValue(LiveLayout.MINE).mark, 0f)
+    }
+
+    @Test
+    fun theWindowsGlideIsTheItemsOwnMove() {
+        // The floating row's window moves while the items move in it (2026-11-29, hen: "fix animations"; it had its
+        // own 250 ms and curve). Begun together and given the same frames, what shows (the window's place plus the
+        // item's place in it) goes straight from where it was to where it rests, on the one curve.
+        val motion = resting(theirPill)
+        val glide = LiveGlide()
+        glide.jump(0f, 0f)
+        assertFalse(glide.running)
+        val from = motion.rects.getValue(LiveLayout.THEIRS)
+        assertTrue(motion.target(place(theirPill, myPill), off))
+        assertTrue(glide.to(-200f, 60f))
+        val to = motion.goals.getValue(LiveLayout.THEIRS)
+        var t = 2_000L
+        var frames = 0
+        while (motion.running || glide.running) {
+            motion.frame(t)
+            glide.frame(t)
+            // Both end in the same frame.
+            assertEquals(motion.running, glide.running)
+            val e = LiveMotion.ease(((t - 2_000L) / 300f).coerceIn(0f, 1f))
+            val r = motion.rects.getValue(LiveLayout.THEIRS)
+            assertEquals(from.x + (to.x - 200f - from.x) * e, glide.x + r.x, 0.01f)
+            assertEquals(60f * e, glide.y + r.y, 0.01f)
+            t += 16
+            frames++
+        }
+        assertTrue(frames > 10)
+        assertEquals(-200f, glide.x, 0f)
+        assertEquals(60f, glide.y, 0f)
+        // The same goal asked again: nothing begins.
+        assertFalse(glide.to(-200f, 60f))
+    }
+
+    @Test
+    fun theWindowsGlideStartsOverFromWhereItIsAndStopsUnderAFinger() {
+        val glide = LiveGlide()
+        glide.to(100f, 0f)
+        glide.frame(0)
+        glide.frame(150)
+        val mid = glide.x
+        assertTrue(mid > 0f && mid < 100f)
+        // A new goal mid-way: from where it is, no jump.
+        assertTrue(glide.to(0f, 40f))
+        glide.frame(160)
+        assertEquals(mid, glide.x, 0.01f)
+        glide.frame(310)
+        assertTrue(glide.x < mid && glide.y > 0f)
+        // A finger takes it: it stays where it is.
+        glide.stop()
+        assertFalse(glide.running)
+        val x = glide.x
+        glide.frame(1_000)
+        assertEquals(x, glide.x, 0f)
+        // Animations off: there at once.
+        glide.to(7f, 9f)
+        glide.frame(2_000, scale = 0f)
+        assertFalse(glide.running)
+        assertEquals(7f, glide.x, 0f)
+        assertEquals(9f, glide.y, 0f)
+    }
+
+    @Test
     fun theEaseIsSlowAtBothEndsAndEndsExactly() {
         assertEquals(0f, LiveMotion.ease(0f), 0f)
         assertEquals(1f, LiveMotion.ease(1f), 0f)

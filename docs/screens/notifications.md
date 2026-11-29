@@ -59,6 +59,13 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     button is put by its left edge, `shapePill`). The timer's digits are all one width and Stop is as wide as its
     widest time, so the seconds don't nudge it. The room for the lock above the button is always there, unseen, so
     the window never changes size and the pill never moves when the lock shows; only the pill itself takes touches.
+    **Push into Stop, one move** (2026-11-29, hen: "fix animations", from his recording: the held button's check
+    snapped to the microphone, the targets vanished in one frame, and the button went dark for a moment as Stop
+    cross-faded over it in the move's first third). The button keeps its check and its held glow at the lock; Stop
+    comes in over it across the whole 300 ms while its shape grows out of the button's circle, the button whole under
+    it until Stop is all there, so the red never thins on the way (and back the same way at Stop, the microphone
+    showing through as Stop goes); the lock, the side target and its label fade out, and Chat's face back in, in
+    the same 300 ms and curve (`shapePill`, `showLockHint`, `showMode`).
   - **Voice** (2026-11-24, hen, "B, a slim pill at the top"): a slim pill at the top centre, entering like the video
     box (from the top edge, resting just below the status bar): their face in a teal ring that glows with their voice
     (brightness, glow and thickness follow the level, 60 ms up and 200 ms down; no wave), "Sharon is talking" and the
@@ -94,6 +101,30 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     My box keeps my face until my camera's picture really comes through the room, as theirs keeps their face until
     their first picture; mine stays a box from the lock to Stop, through a hands-free renewal. The both-live chip
     shows only while both items show.
+    **The window around them, and one clock for it** (2026-11-29, hen: "read the video from my phone, fix the
+    animations"). Since 2026-11-27 the window is cut down to the items at rest (Android drops a touch that reaches
+    another app through an overlay's frame), growing for a move and shrinking after it. Android slid the window
+    itself each time its place changed (its own "move animation") while the items in it were already shifted for the
+    new frame: in the recording a pill drifted in from the side, jumped 41 px as it settled and again as it left,
+    and was cut along a straight line under the status bar, or lower, by the window's edge still on its way. That
+    animation is off for this window (`setCanPlayMoveAnimation(false)`, as in the floating chat), and with it off
+    Android puts a resized window in its new place together with the first picture drawn for it, so a change of the
+    frame is never seen. The window's frame reaches up to the screen's very top edge during a move, wherever the
+    videos rest (`cropTop`, `topAbove`), so what comes in or goes out through the top is cut by the screen's edge
+    only, over the status bar. Where the window sits is read once, at its first layout (`topOrigin`; asked each time,
+    its place lagged behind what had just been asked of it). When the videos' resting place changes with a move
+    (beside the bar, at the bottom), the window glides there on the items' own curve, length and frames
+    (`LiveGlide`, begun with the move: one move; it had its own 250 ms and curve); with nothing in the row yet it is
+    there first, so what comes in drops straight into its place. "⤢ Full screen" fades in and out over the same
+    300 ms as it rides under the items (it had popped in under the pill before the pill grew), and the window no
+    longer keeps the chip's old place once it is gone. A box's tag keeps under the frame's top edge while a pill
+    grows into the box or the box shrinks back (the frame's edge had cut it off first).
+    **The handset is part of the move** (2026-11-29, hen: "fix animations"): locked hands-free, the pill widens for
+    its handset in one move and the handset fades and grows in beside the face exactly as far as the frame has
+    widened (`LiveRect.mark`, moved by `LiveMotion` like the frame); it had switched on at once and been uncovered
+    by the frame. A pill sent away keeps what it had: at Stop it goes up as it looked, handset and all (the handset
+    had vanished in one frame and the pill gone up wide and empty). The handset's room is always in the pill's own
+    layout, so the face never jumps.
     `adb shell setprop log.tag.TalkBubble VERBOSE` logs each frame of a move.
 - **Where it rests, folding, and the videos' own place** (2026-11-27, hen: "drag the floating bar ... along the
   edges", "auto hide in a smart way", "make the videos stay at the top in original position, not attached to the bar

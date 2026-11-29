@@ -47,8 +47,10 @@ class LiveStageTest {
     private var root: androidx.compose.ui.platform.ViewRootForTest? = null
     private var window: android.view.View? = null
     private var origin = androidx.compose.ui.geometry.Offset.Zero
+    /** The room a pill keeps for its hands-free handset (0: the pills have none). */
+    private var room = 0.dp
 
-    /** The row in a 400 × 700 space, one pixel a dp, pills 120 × 60, boxes 200 high; then [steps] run on it. */
+    /** The row in a 400 × 700 space, one pixel a dp, pills 120 × 60 (and their handset's [room]), boxes 200 high; then [steps] run on it. */
     private fun stage(direction: LayoutDirection, steps: () -> Unit) {
         // One display frame for each 16 ms the clock is moved on, not all of them at once.
         org.robolectric.shadows.ShadowChoreographer.setPaused(true)
@@ -66,7 +68,8 @@ class LiveStageTest {
                 Box(Modifier.requiredSize(400.dp, 700.dp).onGloballyPositioned { origin = it.positionInRoot() }) {
                     LiveStage(
                         sides.value, boxHeight = 200.dp, ring = { Color.Red },
-                        pill = { side -> Box(note(side.key).size(120.dp, 60.dp)) },
+                        markRoom = room,
+                        pill = { side, _ -> Box(note(side.key).size(120.dp + room, 60.dp)) },
                     ) { side, w, h, _ -> Box(Modifier.requiredSize(w, h)) { Box(note(side.key).size(1.dp)) } }
                 }
             }
@@ -166,6 +169,35 @@ class LiveStageTest {
             val leaving = move()
             assertTrue(leaving.dropLast(1).all { kotlin.math.abs(it.getValue(mine).centreX - 200f) <= 0.5f })
             assertNull(leaving.last()[mine])
+        }
+    }
+
+    @Test
+    fun handsFreeThePillWidensForItsHandsetAboutItsCentreInOneMove() {
+        // 2026-11-29, hen ("fix animations"): the handset was there at once, the face jumping aside, before the frame
+        // grew. The frame is as wide as the face alone until the handset belongs, then widens for it in one move.
+        room = 30.dp
+        try {
+            for (direction in listOf(LayoutDirection.Rtl, LayoutDirection.Ltr)) stage(direction) {
+                sides.value = listOf(LiveSide(mine, false, 0.75f))
+                val pill = move().last().getValue(mine)
+                // The handset's room is in the pill, and doesn't count while it has no handset.
+                assertEquals(120, pill.w)
+                assertEquals(200f, pill.centreX, 0.5f)
+                sides.value = listOf(LiveSide(mine, false, 0.75f, mark = true))
+                val frames = move()
+                assertTrue("frames of the widening: ${frames.size}", frames.size > 8)
+                assertTrue(frames.all { kotlin.math.abs(it.getValue(mine).centreX - 200f) <= 0.5f && kotlin.math.abs(it.getValue(mine).y - 8f) <= 0.5f })
+                assertTrue(frames.zipWithNext().all { (a, b) -> b.getValue(mine).w >= a.getValue(mine).w })
+                assertEquals(150, frames.last().getValue(mine).w)
+                // Sent away, it goes up as wide as it was, handset and all.
+                sides.value = emptyList()
+                val leaving = move()
+                assertTrue(leaving.dropLast(1).all { it.getValue(mine).w == 150 && kotlin.math.abs(it.getValue(mine).centreX - 200f) <= 0.5f })
+                assertNull(leaving.last()[mine])
+            }
+        } finally {
+            room = 0.dp
         }
     }
 }
