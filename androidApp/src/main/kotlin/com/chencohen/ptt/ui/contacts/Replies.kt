@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -345,7 +346,7 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
                 .drawBehind {
                     drawRect(background)
                     val g = glow()
-                    if (g > 0f) drawRect(colour.copy(alpha = 0.3f * g))
+                    if (g > 0f) drawRect(if (colour.luminance() > 0.8f) ink.copy(alpha = 0.12f * g) else colour.copy(alpha = 0.3f * g))
                 }
                 .then(if (window) Modifier else Modifier.drawWithCache {
                     val w = TRAY_FRAME.toPx()
@@ -565,8 +566,10 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
                     val g = glow()
                     if (g > 0f) {
                         val o = 3.dp.toPx()
+                        // A light bubble (theirs, white on the light page) glows in its ink: white on white didn't show.
+                        val ringColour = if (colour.luminance() > 0.8f) ink.copy(alpha = 0.35f * g) else colour.copy(alpha = 0.5f * g)
                         drawRoundRect(
-                            colour.copy(alpha = 0.5f * g), topLeft = androidx.compose.ui.geometry.Offset(-o, -o),
+                            ringColour, topLeft = androidx.compose.ui.geometry.Offset(-o, -o),
                             size = androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o),
                             cornerRadius = androidx.compose.ui.geometry.CornerRadius(BUBBLE_RADIUS.toPx() + o),
                         )
@@ -633,6 +636,11 @@ internal fun laterLabel(count: Int, at: Long): String {
  * its bottom edge (newest first); [edge] is those 72 dp in pixels. It is looked up again once, as pictures near it load and change the list.
  */
 internal suspend fun androidx.compose.foundation.lazy.LazyListState.goTo(down: Boolean, edge: Float, index: () -> Int?) {
+    // Already wholly on screen: it stays where it is (only its glow), no flash of the list jumping away and back.
+    index()?.let { target ->
+        val seen = layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
+        if (seen != null && seen.offset >= layoutInfo.viewportStartOffset && seen.offset + seen.size <= layoutInfo.viewportEndOffset) return
+    }
     scrollToItem(index() ?: return)
     androidx.compose.runtime.withFrameNanos { }
     val i = index() ?: return
