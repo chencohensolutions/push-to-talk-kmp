@@ -914,8 +914,9 @@ message, each chat's Voice | Video, its people's "can hear"; `MessagingState.liv
 chat a `ChatLive`: `talkers` (everyone else talking to me, by start, never this phone's own push, with
 `showsTalking`'s mute and urgent rules; the rest `silenced`), `them` (them rather than my other phone, P10), `mine`
 (my push, held or hands-free), `myHandsFreeSince`, `callSince`, `joined` (`Joined`), `mutedUntil`, `mutedBy`,
-`cantHear` (`CanHearRules.cantHear`), `hungUp`, and the floating bar's `bar` (`BarButtons`, now shared and pure: a
-call is on while the chat's call time runs). `LiveView.live`/`order`/`target` (with the bar's `TalkTarget` memory
+`cantHear` (`CanHearRules.cantHear`), `hungUp`, and the talk buttons' `bar` (`BarButtons`, now shared and pure, read by the floating bar and the chat: Stop sending
+alone while I'm hands-free, then Push with End call while the call goes on; a call is on while the chat's call time
+runs). `LiveView.live`/`order`/`target` (with the bar's `TalkTarget` memory
 as `LiveRuns`) and `heard` (the notification's "heard in the room"). A talker's video is decided once
 (`LiveInputs.video`: pictures arriving, or the message says so). The notification, the widget, the floating window,
 the chat, the Talk tab (`TalkLine` for the button's words), full screen's renewal loop, the woken screen and iOS read

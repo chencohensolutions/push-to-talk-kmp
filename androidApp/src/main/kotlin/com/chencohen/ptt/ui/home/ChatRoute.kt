@@ -274,6 +274,7 @@ internal fun ChatRoute(
             call = { video -> host.now.call(chat, video) },
             sendLiveWaiting = { waiting -> messaging.sendLiveWaiting(chat, waiting) },
             fullScreen = { mic, cam -> com.chencohen.ptt.ui.calls.LiveFull.open(chat, fromFloating = false, mic = mic, camera = cam) },
+            endCall = { messaging.endCall(chat) },
             handOver = { video, urgent -> com.chencohen.ptt.TalkBubble.takeOver(context, chat, chatNameNow.value, video, urgent) },
             takeBack = { com.chencohen.ptt.TalkBubble.handBack(chat) },
             callInChat = {

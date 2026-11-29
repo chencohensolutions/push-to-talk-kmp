@@ -163,13 +163,19 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   - **Hang up only with someone else** (2026-11-29, hen: "no need for a hang-up button if I'm the only one sending
     audio, I already have the Stop button"): only while someone else is live to me in the bar's chat; alone, held or
     hands-free, just Stop. The Mute toggle still shows while the chat is muted.
-  - **One button in place of Stop and Hang up** (2026-11-30, hen: "the red button is alarming"): in every dock, while
-    I send hands-free, Push's place is a calm grey round button (#3A3940) with a crossed microphone: a tap stops my
-    sending. After I stop, while the other side is still on the call (hands-free, or still live after a hands-free
-    call), the same button turns, in one move (colour and icon), into their bubble colour with a white handset: a tap
-    ends the call (talk.md, "End call": nobody muted). Nobody else live: back to Push. No red, no words, no timer on
-    it; the separate Hang up and the pink "■ Stop" are gone. Beside it only the Mute toggle, while they only hold Push
-    or while the chat is muted (`ChatLive.bar`, `BarButtons`, shared and tested). A call is "on" while the chat's call
+  - **Stop sending, then Push with End call** (2026-11-30, hen: "the red button is alarming"; "show also the record
+    button when she is still transmitting"): in every dock, while I send hands-free, Push's place is a calm grey round
+    button (`BarButtons.STOP_GREY`, #3A3940) with a crossed microphone, alone: a tap stops my sending. After I stop,
+    while the other side is still on the call (hands-free, or still live after a hands-free call), Push is back (hold
+    or slide to talk again, as always) and beside it, in the Mute toggle's place and smaller (48 dp to Push's 60), End
+    call in their bubble colour with a white handset, sliding in with the bar's one move: a tap ends the call
+    (talk.md, "End call": nobody muted). Nobody else live: Push alone. No red, no words, no timer on them; the separate
+    red Hang up and the pink "■ Stop" are gone. The Mute toggle is beside Push while they only hold Push, or while the
+    chat is muted (then it keeps its place over End call). The rule is shared (`ChatLive.bar`, `BarButtons` in
+    sharedLogic, tested): `pushShown`, `stopSendingShown`, `endCallShown`, the toggle's `side`; the chat draws the
+    same rule (conversation.md). How End call goes with Push is one constant, `BarButtons.END_CALL_LOOK`: `BESIDE`
+    (built), hen's B (a handset badge on Push's corner) and C (one capsule, Push | End call) are named there, not built.
+    A call is "on" while the chat's call
     time runs (`TalkUiState.callSince`: someone hands-free, and its 5 s grace), the same call time every timer shows
     (refactor step 1; the bar had its own memory of the call, kept until they went quiet). Its tap goes through `Talk.endCall` alone, the same call as
     Full screen's Hang up, which lets my push go itself; the bar only puts its own press away (2026-11-30, refactor

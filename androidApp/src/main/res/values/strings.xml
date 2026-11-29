@@ -943,8 +943,6 @@
     <string name="talk_full_screen">Full screen</string>
     <string name="talk_minimize">Back to the small view</string>
     <string name="talk_call_no_room">Can\u2019t make this a call right now</string>
-    <string name="talk_stop">Stop</string>
-    <string name="talk_hang_up">Hang up</string>
     <string name="talk_mute">Mute</string>
     <string name="talk_unmute">Unmute</string>
     <string name="talk_stop_sending">Stop sending</string>

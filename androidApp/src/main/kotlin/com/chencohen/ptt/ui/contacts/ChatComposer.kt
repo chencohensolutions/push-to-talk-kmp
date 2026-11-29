@@ -330,7 +330,10 @@ internal fun ChatButtons(
     actions: ConversationActions,
     /** This chat's push is video (the camera goes too). */
     video: Boolean = false,
-    /** Locked hands-free (2026-11-24, hen): the button is Stop. */
+    /**
+     * Locked hands-free (2026-11-24, hen): the button is Stop sending, grey with a crossed microphone (2026-11-30, hen:
+     * "the mute icon should be in the chat screen also, not a stop button"; the shared BarButtons rule).
+     */
     handsFree: Boolean = false,
     /** Slid up to the lock while held: hands-free video (2026-11-24, hen). */
     lock: () -> Unit = {},
@@ -364,6 +367,13 @@ internal fun ChatButtons(
      * Push and ×, as narrow as they are; the side target still comes out left of Push, over the bubble, while held.
      */
     oneLine: Boolean = false,
+    /**
+     * End call beside Push (BarButtons: after I stop, while they are still on the call; 2026-11-30, hen: "show also the
+     * record button when she is still transmitting"): null, not shown. Smaller than Push, in [endCallWith]'s bubble
+     * colour with a white handset.
+     */
+    endCall: (() -> Unit)? = null,
+    endCallWith: String? = null,
 ) {
     val microphone = rememberMicrophone(actions.micDenied)
     // Smaller (2026-11-26, hen: "make the banner smaller, the red button smaller"): Push 64 dp (it was 84), Voice
@@ -490,7 +500,7 @@ internal fun ChatButtons(
             }
             Box(Modifier.size(big)) {
                 if (handsFree) {
-                    StopLive(big, stopLive, urgent)
+                    StopSending(big, stopLive)
                 } else Box(
                     Modifier.fillMaxSize()
                         .shadow(10.dp, CircleShape)
@@ -608,8 +618,27 @@ internal fun ChatButtons(
                     }
                 }
             }
-            // The same width as the left side's, so the big button sits in the middle of the screen.
-            if (oneLine) Spacer(Modifier.width(4.dp)) else Spacer(Modifier.weight(1f).padding(start = 8.dp))
+            // End call beside Push, on its right (BarButtons.END_CALL_LOOK: BESIDE), coming and going in one move. In the
+            // right side's room, as wide as the left side's, so the big button stays in the middle of the screen; on
+            // one line the line grows for it.
+            val endNow = remember { arrayOf(endCall) }
+            if (endCall != null) endNow[0] = endCall
+            val endRing = bubbleRings()(false, endCallWith)
+            val endButton: @Composable () -> Unit = {
+                androidx.compose.animation.AnimatedVisibility(
+                    endCall != null,
+                    enter = androidx.compose.animation.fadeIn(tween(300)) + androidx.compose.animation.scaleIn(tween(300), initialScale = 0.6f) +
+                        (if (oneLine) androidx.compose.animation.expandHorizontally(tween(300)) else androidx.compose.animation.EnterTransition.None),
+                    exit = androidx.compose.animation.fadeOut(tween(200)) + androidx.compose.animation.scaleOut(tween(200), targetScale = 0.6f) +
+                        (if (oneLine) androidx.compose.animation.shrinkHorizontally(tween(200)) else androidx.compose.animation.ExitTransition.None),
+                ) {
+                    EndCallButton(small, endRing) { endNow[0]?.invoke() }
+                }
+            }
+            if (oneLine) {
+                Spacer(Modifier.width(4.dp))
+                Box(Modifier.padding(end = if (endCall != null) 4.dp else 0.dp)) { endButton() }
+            } else Box(Modifier.weight(1f).padding(start = 12.dp), contentAlignment = Alignment.CenterStart) { endButton() }
             // As wide as + on the left, so Push stays in the middle of the screen (2026-11-28, hen: "the voice button is
             // not centered due to the plus button, make the push to talk centered when possible").
             if (close != null) {

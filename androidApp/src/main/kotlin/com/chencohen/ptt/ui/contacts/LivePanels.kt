@@ -49,6 +49,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -1097,22 +1099,37 @@ private const val FSI = "\u2068"
 private const val LRI = "\u2066"
 private const val PDI = "\u2069"
 
-/** Locked, hands-free: the big button's place shows Stop. */
+/**
+ * Locked, hands-free: the big button's place shows Stop sending, the floating bar's own (2026-11-30, hen: "the mute
+ * icon should be in the chat screen also, not a stop button"): calm grey (BarButtons.STOP_GREY) with the crossed
+ * microphone, no words, no red. A tap stops my sending.
+ */
 @Composable
-internal fun StopLive(size: Dp, stop: () -> Unit, urgent: Boolean = false) {
-    val label = stringResource(R.string.talk_stop)
-    // Locked on the urgent bell (2026-11-26, hen): a red Stop with the bell.
-    val fill by androidx.compose.animation.animateColorAsState(if (urgent) LibraryColors.Error else com.chencohen.ptt.ui.style.Pink, tween(220), label = "stop fill")
+internal fun StopSending(size: Dp, stop: () -> Unit) {
+    val label = stringResource(R.string.talk_stop_sending)
     Box(
-        Modifier.size(size).shadow(10.dp, CircleShape).background(fill, CircleShape)
-            .clickable(role = Role.Button, onClickLabel = label, onClick = stop),
+        Modifier.size(size).shadow(10.dp, CircleShape).background(Color(com.chencohen.ptt.talk.live.BarButtons.STOP_GREY), CircleShape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = stop).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (urgent) com.chencohen.ptt.ui.style.IconsOnAccent { androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.Bell, null, tint = Color.White, modifier = Modifier.size(size * 0.3f)) }
-            else Box(Modifier.size(size * 0.26f).background(Color.White, RoundedCornerShape(4.dp)))
-            Text(label, color = Color.White, style = LibraryType.Tiny, modifier = Modifier.padding(top = 4.dp))
-        }
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_bubble_mic_off), null, Modifier.size(size * 0.42f))
+    }
+}
+
+/**
+ * End call beside Push (2026-11-30, hen: "show also the record button when she is still transmitting"), the floating
+ * bar's own: [ring], their bubble colour, with the white handset; smaller than Push. A tap ends the call (Talk.endCall:
+ * "hung up", nobody muted).
+ */
+@Composable
+internal fun EndCallButton(size: Dp, ring: Color, end: () -> Unit) {
+    val label = stringResource(R.string.talk_end_call)
+    Box(
+        Modifier.size(size).shadow(6.dp, CircleShape).background(ring, CircleShape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = end).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_bubble_call), null, Modifier.size(size * 0.5f))
     }
 }
 

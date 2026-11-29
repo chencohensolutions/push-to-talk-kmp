@@ -892,8 +892,6 @@
 "talk_full_screen" = "Full screen";
 "talk_minimize" = "Back to the small view";
 "talk_call_no_room" = "Can’t make this a call right now";
-"talk_stop" = "Stop";
-"talk_hang_up" = "Hang up";
 "talk_mute" = "Mute";
 "talk_unmute" = "Unmute";
 "talk_stop_sending" = "Stop sending";

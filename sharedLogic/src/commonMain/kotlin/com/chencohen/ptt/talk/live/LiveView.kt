@@ -211,29 +211,54 @@ object Joined {
 }
 
 /**
- * Which buttons the floating bar shows for its chat (2026-11-30, hen: one button in place of Stop and Hang up; "the
- * red button is alarming"): Push; while I send hands-free, a calm grey "stop my sending" (a crossed microphone);
- * after I stop, while the other side is still on the call, the same button in their colour with a white handset,
- * ending the call. Beside it the Mute toggle while they only hold Push, or while the chat is muted. A call is "on"
+ * Which talk buttons show for a chat, the floating bar's and the chat's (and iOS's later; the screens only draw it):
+ * - while I send hands-free, only a calm grey "stop my sending" (a crossed microphone) in Push's place (2026-11-30,
+ *   hen: one button in place of Stop and Hang up, "the red button is alarming"; "the mute icon should be in the chat
+ *   screen also, not a stop button");
+ * - after I stop, while the other side is still on the call, Push again (hold or slide to talk back) and with it a
+ *   smaller End call in their bubble colour with a white handset (2026-11-30, hen: "show also the record button when
+ *   she is still transmitting");
+ * - nobody else live: Push alone.
+ * Beside Push (the floating bar) the Mute toggle while they only hold Push, or while the chat is muted. A call is "on"
  * while the chat's call time runs ([call]: someone hands-free, and TalkUiState.callSince's grace after).
  */
 object BarButtons {
-    enum class Main { PUSH, STOP_MINE, END_CALL }
+    enum class Main { PUSH, STOP_MINE }
     enum class Side { NONE, MUTE, MUTED }
-    data class Shown(val main: Main, val side: Side)
+
+    /** Push or Stop sending in Push's place ([main]), End call with Push ([endCallShown]), the Mute toggle ([side]). */
+    data class Shown(val main: Main, val side: Side, val endCallShown: Boolean) {
+        val pushShown: Boolean get() = main == Main.PUSH
+        val stopSendingShown: Boolean get() = main == Main.STOP_MINE
+    }
+
+    /** How End call is drawn with Push: each surface draws [END_CALL_LOOK]. */
+    enum class EndCallLook {
+        /** A smaller round End call beside Push (built). */
+        BESIDE,
+        /** A small handset badge on Push's corner (hen's option B; not built yet). */
+        BADGE,
+        /** One capsule, Push | End call (hen's option C; not built yet). */
+        CAPSULE,
+    }
+
+    /** The one place to switch End call's look (Android: TalkBubble's bar, ChatComposer's ChatButtons). */
+    val END_CALL_LOOK: EndCallLook = EndCallLook.BESIDE
+
+    /** Stop sending's grey (no red), on every surface, as ARGB. */
+    const val STOP_GREY: Int = 0xFF3A3940.toInt()
+
+    val NONE: Shown = Shown(Main.PUSH, Side.NONE, false)
 
     fun decide(meHandsFree: Boolean, othersLive: Boolean, othersHandsFree: Boolean, muted: Boolean, call: Boolean): Shown {
-        val main = when {
-            meHandsFree -> Main.STOP_MINE
-            othersLive && call -> Main.END_CALL
-            else -> Main.PUSH
-        }
+        val main = if (meHandsFree) Main.STOP_MINE else Main.PUSH
+        val endCall = !meHandsFree && othersLive && call
         val side = when {
             muted -> Side.MUTED
-            othersLive && main == Main.PUSH -> Side.MUTE
+            othersLive && !meHandsFree && !endCall -> Side.MUTE
             else -> Side.NONE
         }
-        return Shown(main, side)
+        return Shown(main, side, endCall)
     }
 }
 

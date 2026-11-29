@@ -165,6 +165,8 @@ class ConversationActions(
     val callInChat: (() -> Unit)? = null,
     /** The live talk full screen (2026-11-27, hen: instead of "Make it a call"); null: not here. */
     val fullScreen: ((mic: Boolean, camera: Boolean) -> Unit)? = null,
+    /** End call in this chat (BarButtons' End call beside Push): Talk.endCall, nobody muted. */
+    val endCall: (() -> Unit)? = null,
     /** This chat came on screen: the floating window for it goes; my press it held, back here as (video, urgent). */
     val takeBack: (() -> Pair<Boolean, Boolean>?)? = null,
     /**
@@ -840,7 +842,11 @@ private fun ConversationScreenIn(
             if (newest == null) return@LaunchedEffect
             // A draft that became this message is in its place already: nothing scrolls.
             if (rowsNow.value.landed(newest.id)) return@LaunchedEffect
-            if (newest.outgoing || list.firstVisibleItemIndex <= 1) {
+            // Only a text I send takes me to the end from up the list. A push of mine (held, hands-free and its renewals,
+            // a voice message) leaves the list where I am, and shows as unseen at the arrow (2026-11-30, hen: "when I
+            // scrolled up and push the record button it scrolls to the end, I don't think it should").
+            val atEnd = list.firstVisibleItemIndex <= 1
+            if (atEnd || (newest.outgoing && newest.clip == null)) {
                 list.glideToEnd()
                 unseen = false
             } else {
@@ -1889,6 +1895,10 @@ private fun ConversationScreenIn(
                                 oneLine = split != null,
                                 urgent = talk.own?.let { it.chat == user && it.urgent } == true,
                                 cantHear = someoneCantHear,
+                                // The shared rule (ChatLive.bar, BarButtons): End call beside Push after I stop, while
+                                // they are still on the call, in the bubble colour of the one on it.
+                                endCall = actions.endCall?.takeIf { here.bar.endCallShown && !handsFree },
+                                endCallWith = here.them?.user,
                                 // At the lock: the voice so far is sent, and a video burst follows, hands-free until Stop.
                                 lock = {
                                     val run = runs.now
