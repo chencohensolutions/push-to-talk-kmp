@@ -1204,8 +1204,14 @@ private fun ConversationScreenIn(
                     // "also show the read indicator avatars there if needed"): ringed after the last of my replies they
                     // read, a dashed circle under the last their phone has.
                     val ids = remember(thread) { thread.map { it.id }.toSet() }
-                    val trayPlaces = remember(readerMessages, ids, hiddenReaders, group?.members) {
-                        ReadMarks.places(readerMessages.filter { it.id in ids }, group?.members, hiddenReaders)
+                    // Only where they haven't caught up (2026-11-29, hen: "don't show the avatar on every thread, show
+                    // only if it hasn't received or read it yet"): once someone has read my last reply here, no face of
+                    // theirs in this tray.
+                    val lastMine = thread.lastOrNull { it.outgoing }?.id
+                    val trayPlaces = remember(readerMessages, ids, hiddenReaders, group?.members, lastMine) {
+                        val all = ReadMarks.places(readerMessages.filter { it.id in ids }, group?.members, hiddenReaders)
+                        val caughtUp = all.filter { it.read && it.host == lastMine }.map { it.who }.toSet()
+                        all.filter { it.who !in caughtUp }
                     }
                     val trayPlacesNow = androidx.compose.runtime.rememberUpdatedState(trayPlaces)
                     val trayHomes = remember(root.id, item) { MarkHomes() }

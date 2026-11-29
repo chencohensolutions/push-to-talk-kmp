@@ -689,7 +689,8 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   member's hue in a group), one per line, its words at message size and its time beside them; mine flush on the left,
   theirs flush on the right, as the chat's bubbles; the message's colour the tray outlined like my bubble before it's received, one even 1.5 dp line on the bubble's edge; no faces (hen: "without avatars"). A picture's tray sits in a middle strip of the message
   joined under that picture, at its bubbles' width; a whole message's is in its bubble's foot (a picture message's:
-  its bottom half's). Their read faces sit under my replies in the tray as in the chat (hen: "also show the read
+  its bottom half's). Their read faces sit under my replies in the tray as in the chat, only until they have read my last reply there
+  (hen: "show only if it hasn't received or read it yet") (hen: "also show the read
   indicator avatars there"). Unread: bold. Nothing opens in place: a tap opens the thread page. Replies are never in the chat's own flow (`Replies`).
 - **The thread's page** (`ThreadPage`; 2026-11-29, hen: "the sheet need to be the whole screen with the relevant image
   or bubble at the top", then "in sheet the messages should align to bottom, with scroll" and "like in fixed to top
