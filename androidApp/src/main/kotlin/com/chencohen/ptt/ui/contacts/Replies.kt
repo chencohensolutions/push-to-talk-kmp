@@ -444,16 +444,20 @@ internal fun ThreadPiece(root: TextMessage, replies: List<TextMessage>, preview:
     val ink = if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs
     val time = remember(root.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(root.at)) }
     val sent = stringResource(R.string.chat_piece_sent, dayLabel(dayOf(root.at)), time)
-    val thumb = replyThumb(root, "", preview)
-    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+    // The picture these replies answer, not the message's first (2026-11-29, hen: "when i reply on an image i see
+    // different image"), and big enough to tell (hen: "the small image should be bigger").
+    val item = replies.lastOrNull { !it.replyTo?.item.isNullOrEmpty() }?.replyTo?.item.orEmpty()
+    val thumb = replyThumb(root, item, preview)
+    // Placed as the chat's own bubbles are (hen: "placed as a bubble, there is too spacing on the left").
+    Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(Modifier.width(bubbleMaxWidth()).background(colour, RoundedCornerShape(BUBBLE_RADIUS)).padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable(role = Role.Button, onClickLabel = sent, onClick = up).padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)))
-                Text(replySnippet(root, ""), maxLines = 1, overflow = TextOverflow.Ellipsis, style = LibraryType.Small, color = ink, modifier = Modifier.weight(1f))
+                if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.padding(vertical = 2.dp).size(44.dp).clip(RoundedCornerShape(8.dp)))
+                Text(replySnippet(root, item), maxLines = 1, overflow = TextOverflow.Ellipsis, style = LibraryType.Small, color = ink, modifier = Modifier.weight(1f))
                 Text(sent, maxLines = 1, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f))
             }
             ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open)
@@ -469,7 +473,7 @@ internal fun ThreadPiece(root: TextMessage, replies: List<TextMessage>, preview:
 internal fun MoreReplies(message: TextMessage, count: Int, lastAt: Long, go: () -> Unit) {
     val time = remember(lastAt) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(lastAt)) }
     val label = stringResource(R.string.chat_more_replies, pluralStringResource(R.plurals.chat_replies_more, count, count), dayLabel(dayOf(lastAt)), time)
-    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = if (message.outgoing) Alignment.CenterEnd else Alignment.CenterStart) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = if (message.outgoing) Alignment.CenterEnd else Alignment.CenterStart) {
         Text(
             label, style = LibraryType.Tiny, color = LibraryColors.Muted,
             modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = go).padding(horizontal = 10.dp, vertical = 4.dp),
