@@ -318,30 +318,22 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     // inside it the chat's background. Under a picture it is a closed box between the picture and what follows (2026-11-29,
     // hen: open sides there looked "teared").
     val footBottom = LocalFootBottom.current
-    val tray = if (onPicture) RoundedCornerShape(0.dp) else RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS)
+    // Under a picture as wide as the screen it is a window in the bubble's strip instead: the strip's colour an even
+    // 6 dp round it, no line against the picture (2026-11-29, hen: "Still teard, also remove the border below the image
+    // when image is edge to edge"), so the strip runs on into the bubble's bottom half.
+    val window = onPicture || closed
+    val tray = if (window) RoundedCornerShape(WINDOW_RADIUS) else RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS)
     Box(modifier) {
         Column(
-            (if (onPicture) Modifier.fillMaxWidth() else Modifier.padding(top = if (flush) 0.dp else 6.dp).bleed(FOOT_SIDE, footBottom))
+            (if (window) Modifier.fillMaxWidth().padding(WINDOW_EDGE) else Modifier.padding(top = if (flush) 0.dp else 6.dp).bleed(FOOT_SIDE, footBottom))
                 .clip(tray)
                 .background(LibraryColors.Background)
-                .drawWithCache {
+                .then(if (window) Modifier else Modifier.drawWithCache {
                     val w = TRAY_FRAME.toPx()
                     val r = BUBBLE_RADIUS.toPx()
                     val line = androidx.compose.ui.graphics.Path().apply {
-                        if (onPicture || closed) {
-                            // Across the top, so the tray is closed under the picture over it.
-                            moveTo(0f, w / 2f)
-                            lineTo(size.width, w / 2f)
-                        }
                         moveTo(w / 2f, 0f)
-                        if (onPicture) {
-                            // A closed box between the pictures: where a half bubble follows, its bottom line melts into it.
-                            lineTo(w / 2f, size.height)
-                            moveTo(size.width - w / 2f, 0f)
-                            lineTo(size.width - w / 2f, size.height)
-                            moveTo(0f, size.height - w / 2f)
-                            lineTo(size.width, size.height - w / 2f)
-                        } else {
+                        run {
                             val rr = (r - w / 2f).coerceAtLeast(0f)
                             lineTo(w / 2f, size.height - w / 2f - rr)
                             arcTo(androidx.compose.ui.geometry.Rect(w / 2f, size.height - w / 2f - 2 * rr, w / 2f + 2 * rr, size.height - w / 2f), 180f, -90f, false)
@@ -354,7 +346,7 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
                         drawContent()
                         drawPath(line, colour, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w))
                     }
-                }
+                })
                 .clickable(role = Role.Button, onClickLabel = label, onClick = open)
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -365,6 +357,10 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     }
 }
 
+/** The bubble's colour round a replies window under an edge-to-edge picture. */
+private val WINDOW_EDGE = 6.dp
+/** A replies window's corners: the bubble's, less the edge round it. */
+private val WINDOW_RADIUS = 10.dp
 /** The frame of a replies tray: a bubble's outline. */
 private val TRAY_FRAME = 1.5.dp
 /** A bubble's corners (and a picture's half bubbles'). */
@@ -531,8 +527,9 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
         }
     }
     val tray: @Composable () -> Unit = {
-        Box(Modifier.padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
-            ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, flush = true, closed = wide, header = header)
+        if (wide) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, header = header)
+        else Box(Modifier.padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
+            ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, flush = true, header = header)
         }
     }
     if (wide) {
