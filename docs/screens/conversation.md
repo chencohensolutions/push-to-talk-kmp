@@ -306,10 +306,16 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   page's raised colour, so their ring is their outline's teal then. Mine is red while my push is urgent. Only the ring:
   the face and its letter circle are as they were. The pill's frame (its 1 dp outline) takes the same colour.
   **The day chip over a live pill** (2026-11-30, hen: "the pill is blending with the day pill behind it"; "only when
-  scrolling, the day appears above the chat pill"): while a live pill or box is at the top of the chat, the pill
-  stays centred and the floating day chip is hidden; scrolling the chat fades it in over the pill (the same centre,
-  above it, with its own soft shadow), and it fades out 1 s after the scrolling stops (`DAY_OVER_PILL_MS`), so the pill
-  shows again. Fades of 200 ms. With nothing live, the chip is as it was. The pill keeps its soft shadow.
+  scrolling, the day appears above the chat pill"): while a live pill or box (or a row of them) is at the top of the
+  chat, the floating day chip is hidden. **Nothing overlaps** (2026-11-30, hen: "the day pill is on top of the chat
+  pill, it shouldn't. The chat pill should move down and the day pill enter, with one move, also on exit"): as the
+  chat starts scrolling, the live pills slide down by the chip's height plus a 4 dp gap and, in the same move, the
+  chip comes into the room above them (in its usual place, fading in from 12 dp higher); 1 s after the scrolling
+  stops (`DAY_OVER_PILL_MS`) the chip leaves and the pills slide back up, the same move backwards. One progress
+  (`DayRoom`) drives the chip's fade and offset and the pills' offset: 300 ms, FastOutSlowIn, vertical only (no
+  mirroring in Hebrew). Scrolling again while the chip leaves turns the move back from where it is. No room is made
+  while the top day is today (the chip shows none then). With nothing live, the chip is as it was. The pill keeps its
+  soft shadow.
   **A run of pushes' line** keeps its time range start to end in Hebrew (a left-to-right isolate
   round it, each name and count in its own: `talkSessionLine`, tested; "22:12–21:49" had read backwards).
   **The pill, option A** (2026-11-29, hen picked "A"; it replaces the filled ring below): the pill has no colour of
