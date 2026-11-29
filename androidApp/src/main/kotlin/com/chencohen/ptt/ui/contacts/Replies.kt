@@ -454,7 +454,12 @@ internal fun ThreadPiece(root: TextMessage, replies: List<TextMessage>, preview:
     val thumb = replyThumb(root, item, preview)
     // Placed as the chat's own bubbles are (hen: "placed as a bubble, there is too spacing on the left").
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-        Column(Modifier.width(bubbleMaxWidth()).clip(RoundedCornerShape(BUBBLE_RADIUS)).background(colour)) {
+        // One even line in the bubble's colour all round, drawn over the picture tile too, so the tile and the tray share
+        // the frame (2026-11-29, hen: "actually show the border around the image too").
+        Column(
+            Modifier.width(bubbleMaxWidth()).clip(RoundedCornerShape(BUBBLE_RADIUS)).background(colour)
+                .border(TRAY_FRAME, colour, RoundedCornerShape(BUBBLE_RADIUS)),
+        ) {
             Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
                 // The picture as a square tile in the bubble's corner, flush with its edges, cut around its point of
                 // interest; a tap opens the picture viewer (2026-11-29, hen picked "corner tile",
