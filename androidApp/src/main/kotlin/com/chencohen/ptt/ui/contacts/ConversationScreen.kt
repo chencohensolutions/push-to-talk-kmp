@@ -1592,7 +1592,9 @@ private fun ConversationScreenIn(
                 if (canWrite) {
                     // Its place comes straight from the keyboard's animated insets (the column's imePadding): no size or
                     // position animation of its own, so it rises and sinks with the keyboard, frame by frame.
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    // Over the buttons' strip (drawn at zIndex 1 in the page's colour), so the strip doesn't cover the lower
+                    // part of its shadow (2026-11-29, hen: "the shadow around the text box is clipped").
+                    Box(Modifier.zIndex(1.5f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
                         androidx.compose.animation.AnimatedContent(
                             recordingVoice,
                             // Not clipped to its own size (AnimatedContent's default), which cut the writing bubble's shadow
