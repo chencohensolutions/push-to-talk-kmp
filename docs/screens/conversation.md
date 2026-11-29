@@ -699,7 +699,8 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   and the original time) on top, the picture across the whole screen past the chat's margins at 3:2, cut around its
   point of interest (a tap opens the viewer), then the replies (2026-11-29, hen picked C of
   `mockups/replies/v4/picture-wide.png`, "the היי and original time above the image"). Its earlier parts, and a whole
-  message's thread, are only the slim line with a 22 dp picture as a hint, then the replies (hen: "show the image only
+  message's thread, are only the slim line with a 32 dp picture as a hint, flush in the bubble's corner inside its 1.5 dp frame, the
+  frame's line under it too (hen: "wrapped with the bubble border, also from the bottom of the tiny image"), then the replies (hen: "show the image only
   on the last sub thread, previous thread pieces should only show the text with an hint", `picture-last.png`). Pictures
   keep their place before they load, so nothing grows while scrolling. Other pieces stand where the chat's bubbles do.
 - **Where it shows** (`ReplyCard`; 2026-11-29, hen picked "chip tray" A, `mockups/replies/v3/chip-lines.png`). All

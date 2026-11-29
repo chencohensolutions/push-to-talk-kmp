@@ -479,16 +479,20 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     // Its words at message size with the time beside them, one slim line, a pill's height (hen: "time and text as one
     // line", "slimmer, just like a pill"). A tap goes up to the message.
     val head: @Composable (Modifier) -> Unit = { modifier ->
+        val hinted = picture != null && !wide
         Row(
             modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = sent, onClick = up)
-                .padding(start = FOOT_SIDE, end = FOOT_SIDE, top = 4.dp, bottom = 1.dp),
+                .padding(start = if (hinted) 0.dp else FOOT_SIDE, end = FOOT_SIDE, top = if (hinted) 0.dp else 4.dp, bottom = if (hinted) 0.dp else 1.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (hinted) 10.dp else 8.dp),
         ) {
-            if (picture != null && !wide) {
-                // Its place kept from the start, so nothing grows when the picture comes (hen: "scrolling is janky").
-                Box(Modifier.size(HINT_SIDE).clip(RoundedCornerShape(6.dp)).background(ink.copy(alpha = 0.08f))) {
+            if (hinted) {
+                // Flush in the bubble's corner, inside its frame, with the frame's line under it too, between it and the
+                // replies (2026-11-29, hen: "a tiny picture, but wrapped with the bubble border, also from the bottom of
+                // the tiny image there should be border"). Its place kept from the start (hen: "scrolling is janky").
+                Box(Modifier.size(HINT_SIDE).background(ink.copy(alpha = 0.08f))) {
                     if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, alignment = align, modifier = Modifier.matchParentSize())
+                    Box(Modifier.matchParentSize().border(TRAY_FRAME, colour))
                 }
             }
             Text(
@@ -528,8 +532,8 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     }
 }
 
-/** The tiny picture before an earlier part's words. */
-private val HINT_SIDE = 22.dp
+/** The tiny picture in an earlier part's corner, as high as its slim line. */
+private val HINT_SIDE = 32.dp
 
 /** The chat list's side margin, which a picture thread's picture runs past to the screen's edges. */
 private val LIST_SIDE = 12.dp
