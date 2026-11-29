@@ -282,6 +282,20 @@ The floating window's bottom pill is a bar that stands out over any app, and is 
   screen into the conversation ([conversation.md](conversation.md), "From floating to the chat, one move").
 - Debug builds: `adb shell am broadcast -n com.chencohen.ptt/.DebugTriggers -a bubble --es chat <user>` shows the bar.
 
+## Two chats talking to me at once (2026-11-29, hen, option 2: hear them all)
+
+Pushes from different chats play together, mixed, each in its own playback (`TalkUiState.alsoPlaying` beside
+`playing`; `BesidePlaying`): a chat's next push still waits its turn (`queued`), another chat's plays at once. Muting
+one stops only its own (`stopOne`); urgent, Do Not Disturb, dismissals and the keeping settings apply to each as
+before, and the dimmer counts each. Only `playing` shows pictures (the one decoder): one beside it is heard, its
+pictures not; when `playing` ends, the one beside it takes its place, sound only. The live room is one at a time
+(LiveTalk has one transport): the other chat's push comes by the server's buffer or its clip, as for any chat whose
+room this phone isn't in, and plays from there. Two LiveKit rooms at once were not tried.
+
+**My hands-free said by each screen** (2026-11-29: testbot locked hands-free on the Talk tab and no hands-free beat went
+out): `Talk.setHandsFree` is told by each holder under its own name (each chat screen shown, the floating window), so
+one screen of the same chat that isn't hands-free never clears what another said (they had all been "chat").
+
 ## A tap on Push is nothing (2026-11-29, hen: "tap shouldn't do anything")
 
 A press of Push let go within 250 ms (`PushTap`), in the chat and in the floating bar, without sliding to a target or

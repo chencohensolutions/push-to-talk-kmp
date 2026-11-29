@@ -1072,8 +1072,12 @@ private fun ConversationScreenIn(
         LaunchedEffect(handsFree) { chatLive.onBothLive(handsFree) }
         // My push here is hands-free: its beats say so, and the other side's pill of mine shows it (2026-11-29, hen).
         val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
-        LaunchedEffect(user, handsFree) { runCatching { com.chencohen.ptt.setTalkHandsFree(appContext, user, handsFree, "chat") } }
-        androidx.compose.runtime.DisposableEffect(user) { onDispose { runCatching { com.chencohen.ptt.setTalkHandsFree(appContext, user, false, "chat") } } }
+        // Said as this screen's own (each instance its own holder, 2026-11-29: the Talk tab composes this screen again
+        // for its pages, and a page of the same chat that wasn't hands-free cleared what the one that was had said, so
+        // testbot's hands-free beat never went out).
+        val holder = remember { "chat#" + System.identityHashCode(Any()) + "#" + System.nanoTime() }
+        LaunchedEffect(user, handsFree) { runCatching { com.chencohen.ptt.setTalkHandsFree(appContext, user, handsFree, holder) } }
+        androidx.compose.runtime.DisposableEffect(user) { onDispose { runCatching { com.chencohen.ptt.setTalkHandsFree(appContext, user, false, holder) } } }
         LaunchedEffect(bothLive, chatLive.autoCall) {
             if (bothLive && chatLive.autoCall && actions.callInChat != null) {
                 delay(10_000)

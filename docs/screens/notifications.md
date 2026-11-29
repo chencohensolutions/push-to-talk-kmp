@@ -142,6 +142,16 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     countdown's Undo (`TalkDismiss.undo`: the notification goes, and they are told when "Tell people when I mute them"
     applies). It comes and goes with the bar's own 300 ms move (`morphPill`), the bar's window fitted to the new
     length, and Hang up, Mute and muted cross-fade into each other in the same move.
+  - **Two or more chats talking to me** (2026-11-29, hen, option 2): the bar shows a face for each, in the order
+    they started, where the chat button is (each in a ring of its bubble colour), a light capsule (#3A3940) behind
+    the chosen one and the others dimmed to 0.7. Push, Mute and Hang up are the chosen chat's. The chosen one is the
+    latest to start, until a face is tapped; a tap sticks while two or more are live, and while I talk to one it stays
+    (`TalkTarget`, tested). A tap on the chosen face opens its chat. The capsule slides to the tapped face, faces come
+    and go and the bar's length changes in one 300 ms move, and the window refits. Upright on a side, the faces stack
+    above Push. The row at the top shows the chosen chat's pills (one chat's row at a time, as before).
+  - **Hang up only with someone else** (2026-11-29, hen: "no need for a hang-up button if I'm the only one sending
+    audio, I already have the Stop button"): only while someone else is live to me in the bar's chat; alone, held or
+    hands-free, just Stop. The Mute toggle still shows while the chat is muted.
   - **Swiped away, it goes** (2026-11-29, hen: "when swiping down the floating bar it gets stuck half out of the
     screen, it shouldn't, it should go away"): let go after a swipe toward its edge, a fling (its speed over the
     swipe's last 100 ms, not only the last two touches, which a finger slowing as it lifts kept under the fling's) or a

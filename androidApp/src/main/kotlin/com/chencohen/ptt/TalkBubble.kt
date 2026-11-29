@@ -40,6 +40,7 @@ import com.chencohen.ptt.ui.live.LiveMotion
 import com.chencohen.ptt.ui.live.LiveRect
 import com.chencohen.ptt.ui.live.PillRings
 import com.chencohen.ptt.talk.otherTalker
+import com.chencohen.ptt.talk.liveChats
 import androidx.compose.ui.graphics.toArgb
 import com.chencohen.ptt.ui.live.Dock
 import com.chencohen.ptt.ui.live.DockEdge
@@ -169,6 +170,135 @@ object TalkBubble {
     private var hangMuted = false
     private var speakerIcon: ImageView? = null
     private var hangButton: FrameLayout? = null
+
+    // ---- Two (or more) chats talking to me at once (2026-11-29, hen, option 2) ------------------------------------
+
+    /** What [show] last said for each chat: its title, live, with video, who. */
+    private data class Shown(val title: String, val live: Boolean, val video: Boolean, val who: String?)
+    private val shownFor = HashMap<String, Shown>()
+    /** Which of the chats live to me Push talks to (the latest to start, unless I tapped one). */
+    private val target = com.chencohen.ptt.talk.TalkTarget()
+    /** The chats shown as faces on the bar, in the order they started (two or more), else none. */
+    private var faceChats: List<String> = emptyList()
+    private val faceViews = LinkedHashMap<String, ImageView>()
+    private var capsule: View? = null
+    /** How far the bar shows its faces (0: the one chat button, 1: the faces), and the capsule's place (a face index). */
+    private var pillFaces = 0f
+    private var capsuleAt = 0f
+    private var facesMove: android.animation.ValueAnimator? = null
+    /** The faces' count and the capsule's goal as last laid out. */
+    private var facesCount = 0
+    private var capsuleGoal = 0f
+
+    /** Every chat live to me now, with when it started (TalkUiState.liveChats), and mine when I talk in the bar's. */
+    private fun liveNow(context: Context): Map<String, Long> {
+        val talk = messagingState(context).value.talk
+        val live = talk.liveChats(com.chencohen.ptt.myUser(context), com.chencohen.ptt.myDevice(context), System.currentTimeMillis()).toMutableMap()
+        chat?.let { c -> if ((talking || locked) && c !in live) live[c] = talkStarted.takeIf { it > 0 } ?: System.currentTimeMillis() }
+        return live
+    }
+
+    /** The chosen chat, when two or more are live to me; null otherwise (the bar is the one chat's). */
+    private fun chosenChat(context: Context): String? {
+        val live = liveNow(context)
+        if (live.size < 2) return null
+        return target.target(live, pinned = chat?.takeIf { talking || locked })
+    }
+
+    /**
+     * The bar's faces as the chats live to me are now: one per chat when two or more are (the chosen one in the
+     * capsule, the others dimmed), else the one chat button. The bar's chat follows the chosen one. Only a change moves
+     * the bar, in one move.
+     */
+    private fun updateFaces(context: Context) {
+        val row = pill ?: return
+        val live = liveNow(context)
+        val faces = if (live.size >= 2) live.keys.toList() else emptyList()
+        val chosen = if (faces.isNotEmpty()) target.target(live, pinned = chat?.takeIf { talking || locked }) else null
+        // The bar talks to the chosen chat.
+        if (chosen != null && chosen != chat) {
+            val s = shownFor[chosen]
+            val app = context.applicationContext
+            setHere(app, chosen)
+            chat = chosen
+            title = s?.title ?: chosen
+            if (s?.who != null) from = s.who
+            burstLive = s?.live == true
+            burstVideo = s?.live == true && s.video
+            chatFaceOf = null
+            showChatFace(context)
+            refreshTop(app)
+            Log.i(TAG, "two or more talking: Push talks to $chosen")
+        }
+        if (faces != faceChats) {
+            faceChats = faces
+            // A face for each, made once; the gone ones' views stay until the move ends (they fade with it).
+            for (c in faces) if (c !in faceViews) faceViews[c] = faceView(context, row, c)
+        }
+        val goal = chosen?.let { faces.indexOf(it).toFloat() } ?: capsuleAt
+        val count = if (faces.isNotEmpty()) faces.size else facesCount
+        val toFaces = if (faces.isNotEmpty()) 1f else 0f
+        if (toFaces == pillFaces && goal == capsuleGoal && count == facesCount && facesMove?.isRunning != true) return
+        val fromFaces = pillFaces
+        val fromAt = capsuleAt
+        capsuleGoal = goal
+        facesCount = maxOf(count, 1)
+        facesMove?.cancel()
+        facesMove = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 300
+            interpolator = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
+            addUpdateListener {
+                val f = it.animatedValue as Float
+                pillFaces = fromFaces + (toFaces - fromFaces) * f
+                capsuleAt = fromAt + (goal - fromAt) * f
+                shapePill()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    // Faces of chats no longer live go once the bar is back without them.
+                    faceViews.keys.filter { it !in faceChats }.forEach { k -> faceViews.remove(k)?.let { v -> (v.parent as? android.view.ViewGroup)?.removeView(v) } }
+                    if (faceChats.isEmpty()) facesCount = 0
+                    shapePill()
+                }
+            })
+            start()
+        }
+    }
+
+    /** [chat]'s face on the bar: its picture (or letter) in a ring of its bubble colour; a tap chooses it, or opens it. */
+    private fun faceView(context: Context, row: FrameLayout, chat: String): ImageView {
+        fun dp(v: Int) = dp(context, v)
+        val title = shownFor[chat]?.title ?: chat
+        val state = messagingState(context).value
+        val ring = PillRings.ringOf(state.talkSettings, chat, false, chat.takeIf { Group.idOf(it) == null }, emptyList(), lightPage(context))
+        val v = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x33FFFFFF); setStroke(dp(2), ring) }
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            clipToOutline = true
+            setImageBitmap(letterFace(context, title))
+            contentDescription = title
+            alpha = 0f
+            setOnClickListener {
+                if (this@TalkBubble.chat == chat) intoChat(context, chat)
+                else {
+                    target.tap(chat)
+                    updateFaces(context)
+                }
+            }
+        }
+        // Over the capsule, under the bar's other buttons.
+        row.addView(v, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.LEFT or Gravity.TOP))
+        if (Group.idOf(chat) == null) (context.applicationContext as? TalkApp)?.let { app ->
+            app.scope.launch {
+                val id = kotlinx.coroutines.withTimeoutOrNull(1_000) { com.chencohen.ptt.ui.face.Faces.ids(app).first { it.containsKey(chat) } }?.get(chat) ?: return@launch
+                val bitmap = runCatching { com.chencohen.ptt.ui.face.Faces.load(app, chat, id) }.getOrNull() ?: return@launch
+                main.post { v.setImageBitmap(bitmap.asAndroidBitmap()) }
+            }
+        }
+        return v
+    }
+
     private var hangIcon: ImageView? = null
     private var muteIcon: ImageView? = null
     /** The bar's own face (solid, with its light rim): the voice's ring is drawn on it. */
@@ -344,6 +474,14 @@ object TalkBubble {
     /** [who] talks in [chat] now ([live], with [video]) or just did (the pill stays for a reply). */
     fun show(context: Context, chat: String, title: String, live: Boolean, video: Boolean = false, who: String? = null) = main.post {
         val app = context.applicationContext
+        // Several chats talking to me at once (2026-11-29, hen, option 2): each one's news is kept, and only the chosen
+        // one's drives the bar and its row (TalkTarget; the others show as faces on the bar).
+        shownFor[chat] = Shown(title, live, video, who)
+        val chosen = chosenChat(app)
+        if (chosen != null && chosen != chat && pillWindow != null) {
+            updateFaces(app)
+            return@post
+        }
         if (pillWindow == null) {
             if (!allowed(app)) return@post
             // The floating chat shows this conversation: it has its own buttons, and tells the row what is live.
@@ -1366,7 +1504,10 @@ object TalkBubble {
         val bar = dp(context, BAR_DP)
         val stopLength = if (upright) dp(context, STOP_UPRIGHT_DP) else stopWidth
         val middle = dp(context, 60) + (stopLength - dp(context, 60)) * pillStop
-        val chat = (side + gap) * pillChat
+        // The faces when several chats talk to me: one per chat, 6 dp apart, where the one chat button was.
+        val faceGap = dp(context, 6)
+        val faces = (side + faceGap) * (facesCount - 1).coerceAtLeast(0) * pillFaces * pillChat
+        val chat = (side + gap) * pillChat + faces
         val decline = (gap + side) * pillDecline
         val hang = (gap + side) * pillHang
         val length = ((pad + chat + middle + hang + decline + pad) / 2).toInt() * 2
@@ -1391,9 +1532,25 @@ object TalkBubble {
         val centre = pad + chat + middle / 2
         chatButton?.let {
             put(it, pad.toFloat(), side)
-            // While Push is held the slide target has its place ([showLockHint]).
-            it.alpha = pillChat * barShown * (1f - hintsShown)
-            it.visibility = if (pillChat > 0f) View.VISIBLE else View.INVISIBLE
+            // While Push is held the slide target has its place ([showLockHint]). The faces take its place.
+            it.alpha = pillChat * barShown * (1f - hintsShown) * (1f - pillFaces)
+            it.visibility = if (pillChat > 0f && pillFaces < 1f) View.VISIBLE else View.INVISIBLE
+        }
+        // The capsule behind the chosen face, sliding to another on a tap (one move); the others dimmed.
+        val cap = capsule ?: View(context).apply {
+            background = GradientDrawable().apply { cornerRadius = dp(context, 28).toFloat(); setColor(CAPSULE) }
+            row.addView(this, 0, FrameLayout.LayoutParams(dp(context, 56), dp(context, 56), Gravity.LEFT or Gravity.TOP))
+        }.also { capsule = it }
+        put(cap, pad - dp(context, 4) + (side + faceGap) * capsuleAt, dp(context, 56))
+        cap.alpha = pillFaces * pillChat * barShown * (1f - hintsShown)
+        cap.visibility = if (pillFaces > 0f) View.VISIBLE else View.INVISIBLE
+        val order = faceChats.ifEmpty { faceViews.keys.toList() }
+        faceViews.forEach { (c, v) ->
+            val i = order.indexOf(c).coerceAtLeast(0)
+            put(v, pad + (side + faceGap) * i * pillFaces, side)
+            val chosen = c == this.chat
+            v.alpha = pillFaces * pillChat * barShown * (1f - hintsShown) * (if (chosen) 1f else FACE_DIM) * (if (c in faceChats) 1f else pillFaces)
+            v.visibility = if (pillFaces > 0f) View.VISIBLE else View.INVISIBLE
         }
         // Stop comes in over the button it grows out of, over the whole of the move: the button stays whole under
         // it until Stop is all there, so the red is never thinner on the way (2026-11-29, hen: "fix animations"; the
@@ -2206,8 +2363,8 @@ object TalkBubble {
     private fun meHandsFree(chat: String): Boolean = (locked && this.chat == chat) || (outsideChat == chat && outside?.myHandsFree == true)
 
     /**
-     * The bar's Hang up / Mute (2026-11-29, hen): there while I'm hands-free or anyone else is live to me in its chat
-     * (not while only I hold Push: letting go ends that); Hang up while a hands-free call is on (mine or theirs), else
+     * The bar's Hang up / Mute (2026-11-29, hen): there while anyone else is live to me in its chat (not while only I
+     * talk, held or hands-free: Stop or letting go ends that); Hang up while a hands-free call is on (mine or theirs), else
      * Mute. While the chat is muted here (by Mute, Hang up, the notification or a volume key) it stays, for the whole
      * mute, as the Mute toggle shown muted, whoever talks or not (hen: "the mute button should be togglable"). Only a
      * change moves the bar (morphPill).
@@ -2217,7 +2374,9 @@ object TalkBubble {
         val (others, theirFree) = chat?.let { othersLive(context, it) } ?: (false to false)
         val mine = chat != null && meHandsFree(chat)
         val muted = chat != null && messagingState(context).value.talk.muted(chat, System.currentTimeMillis())
-        val shown = mine || others || muted
+        // Only when someone else is live to me there (2026-11-29, hen: "no need for a hang-up button if I'm the only one
+        // sending audio, I already have the Stop button"), or while the chat is muted.
+        val shown = others || muted
         val up = if (muted) false else if (shown) mine || theirFree else hangIsUp
         val mutedNow = if (shown) muted else hangMuted
         if (shown == hangShown && up == hangIsUp && mutedNow == hangMuted) return
@@ -3980,6 +4139,7 @@ object TalkBubble {
             button?.scaleX = scale
             button?.scaleY = scale
             updateStop()
+            updateFaces(context)
             updateHang(context)
             main.postDelayed(this, 60)
         }
@@ -4134,6 +4294,14 @@ object TalkBubble {
         button = null
         closeButton = null
         hangButton = null
+        faceViews.clear()
+        faceChats = emptyList()
+        capsule = null
+        pillFaces = 0f
+        capsuleAt = 0f
+        facesCount = 0
+        facesMove?.cancel()
+        facesMove = null
         hangIcon = null
         muteIcon = null
         speakerIcon = null
@@ -4583,6 +4751,9 @@ object TalkBubble {
     private const val BAR_DP = 76
     /** Mute's fill: the bar's neutral round button (Chat's). */
     private const val MUTE_FILL = 0x33FFFFFF
+    /** The light capsule behind the chosen face on the dark bar, and how dim the other faces are. */
+    private const val CAPSULE = 0xFF3A3940.toInt()
+    private const val FACE_DIM = 0.7f
     /** The toggle muted: filled white, the crossed speaker dark on it. */
     private const val MUTED_FILL = 0xFFFFFFFF.toInt()
     /** Room at each end of the bar's window: for the side target's label while it shows, else only for the shadow. */

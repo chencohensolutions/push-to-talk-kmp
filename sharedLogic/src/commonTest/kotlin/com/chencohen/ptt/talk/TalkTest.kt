@@ -328,6 +328,80 @@ class TalkTest {
     }
 
     @Test
+    fun theChosenChatIsTheLatestToStartUnlessTappedAndATapSticksWhileBothAreLive() {
+        // 2026-11-29, hen (option 2): two chats talking to me at once, one face each on the floating bar.
+        val t = TalkTarget()
+        assertNull(t.target(emptyMap()))
+        assertEquals("dana", t.target(mapOf("dana" to 100L)))
+        // Sharon starts after Dana: Sharon is chosen.
+        assertEquals("sharon", t.target(mapOf("dana" to 100L, "sharon" to 200L)))
+        // Tapped Dana: Dana, while both are live, even when a third starts later.
+        t.tap("dana")
+        assertEquals("dana", t.target(mapOf("dana" to 100L, "sharon" to 200L)))
+        assertEquals("dana", t.target(mapOf("dana" to 100L, "sharon" to 200L, "bot" to 300L)))
+        // Dana stops: the latest again, and the tap is over.
+        assertEquals("bot", t.target(mapOf("sharon" to 200L, "bot" to 300L)))
+        assertEquals("bot", t.target(mapOf("dana" to 400L, "sharon" to 200L, "bot" to 300L).filterKeys { it != "dana" }))
+        // Pinned (I talk to Sharon now): Sharon whatever else starts.
+        assertEquals("sharon", t.target(mapOf("sharon" to 200L, "bot" to 300L), pinned = "sharon"))
+        // Alone, a tap doesn't stick for later.
+        t.tap("bot")
+        assertEquals("bot", t.target(mapOf("bot" to 300L)))
+        assertEquals("dana", t.target(mapOf("bot" to 300L, "dana" to 500L)))
+    }
+
+    @Test
+    fun twoChatsTalkingToMeAtOncePlayTogetherAndEachChatsNextWaitsItsTurn() = runTest {
+        // 2026-11-29, hen (option 2): hear them all at the same time.
+        val server = FakeServer()
+        val hen = TalkPhone(server, "hen", this, 1)
+        val dana = TalkPhone(server, "dana", this, 2)
+        val sharon = TalkPhone(server, "sharon", this, 3)
+        listOf(hen, dana, sharon).forEach { it.controller.start() }
+        advanceUntilIdle()
+        for (other in listOf(dana, sharon)) {
+            val (code, _) = hen.messaging.newPairCode()
+            other.messaging.pairWith(code, verified = true)
+            advanceUntilIdle()
+            assertTrue(hen.messaging.accept(other.address.user))
+            advanceUntilIdle()
+        }
+        // Dana pushes and keeps talking; Sharon pushes meanwhile.
+        dana.work.launch { dana.talk.press("hen") }
+        advanceTimeBy(300)
+        dana.mic.say(0, 10)
+        advanceTimeBy(300)
+        sharon.work.launch { sharon.talk.press("hen") }
+        advanceTimeBy(300)
+        sharon.mic.say(100, 10)
+        advanceTimeBy(300)
+        val playing = hen.state.talk.playing
+        assertNotNull(playing)
+        assertEquals(1, hen.state.talk.alsoPlaying.size, "both at once")
+        assertEquals(setOf("dana", "sharon"), (listOf(playing) + hen.state.talk.alsoPlaying).map { it.chat }.toSet())
+        assertTrue(hen.state.talk.queued.isEmpty())
+        dana.work.launch { dana.talk.release() }
+        sharon.work.launch { sharon.talk.release() }
+        advanceTimeBy(5_000)
+        assertEquals(2, hen.speaker.played.size, "two playbacks, mixed")
+        listOf(hen, dana, sharon).forEach { it.stop() }
+    }
+
+    @Test
+    fun aScreenThatIsntHandsFreeNeverClearsAnotherOnesHandsFreeForTheSameChat() = runTest {
+        // 2026-11-29: testbot locked hands-free on the Talk tab, and no hands-free beat went out (the tab composes the
+        // chat screen again; one not hands-free said "not" for the same chat, under the same holder name).
+        val (_, hen, bot) = paired("testbot")
+        hen.talk.setHandsFree("testbot", true, "chat#1")
+        hen.talk.setHandsFree("testbot", false, "chat#2")
+        assertNotNull(hen.talk.state.value.myHandsFreeSince["testbot"], "still hands-free: its beats say so")
+        hen.talk.setHandsFree("testbot", false, "chat#1")
+        assertNull(hen.talk.state.value.myHandsFreeSince["testbot"])
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
     fun aPushHeardOutLoudTellsTheTalkerItIsHeard() = runTest {
         val (_, hen, bot) = paired("testbot")
         val id = push(hen)
