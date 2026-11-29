@@ -1208,7 +1208,9 @@ private fun ConversationScreenIn(
                     if (threadSheet?.id != root.id || (threadSheet?.item != item && threadSheet?.item != WHOLE_THREAD)) {
                     // Under a picture: a middle half of the message, in its own colour (theirs: the member's in a group).
                     val colour = if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs
-                    val thread = replies.of(root.id, item).filter { it.id in time.kept }
+                    // Every reply, the later ones too, also in the message itself (2026-11-29, hen: "i still want to be able to see
+                    // all reactions in the original bubble"); the later ones show again where they came, as pieces.
+                    val thread = replies.of(root.id, item)
                     ReplyCard(
                         thread, root.outgoing, onPicture,
                         if (onPicture) (if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs) else ink, colour,
@@ -1348,7 +1350,7 @@ private fun ConversationScreenIn(
                                     selecting = selected.isNotEmpty(),
                                     replyItem = if (canReply(message) && !slot) ({ item -> actions.replyTo?.invoke(message.id, item) }) else null,
                                     itemThread = if (message.media != null && replies.count(message.id) > 0) ({ item -> threadLine(message, item, true, Color.White) }) else null,
-                                    foot = if (replies.of(message.id).any { it.id in time.kept }) ({ ink -> threadLine(message, "", false, ink) }) else null,
+                                    foot = if (replies.of(message.id).isNotEmpty()) ({ ink -> threadLine(message, "", false, ink) }) else null,
                                 )
                                 }
                             }
