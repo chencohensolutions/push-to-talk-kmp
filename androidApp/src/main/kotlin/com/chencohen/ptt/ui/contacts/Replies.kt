@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
@@ -227,7 +226,10 @@ private fun replyThumb(message: TextMessage, item: String, preview: suspend (Str
                 // Kept small, so scrolling back to it finds it at once instead of decoding the preview again.
                 val scale = side.toFloat() / minOf(full.width, full.height)
                 val small = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(full, (full.width * scale).toInt().coerceAtLeast(1), (full.height * scale).toInt().coerceAtLeast(1), true) else full
-                small.asImageBitmap().also { thumbs.put(key, it) }
+                // Handed to the GPU here too, as the chat's own pictures are (2026-11-29, hen: "the scroll is janky"): a
+                // plain bitmap is uploaded in the first frame that draws it, and a part's wide picture stalled that frame.
+                val ready = small.copy(android.graphics.Bitmap.Config.HARDWARE, false)?.also { if (it !== small) small.recycle() } ?: small.also { it.prepareToDraw() }
+                ready.asImageBitmap().also { thumbs.put(key, it) }
             }.getOrNull()
         }
     }
@@ -406,6 +408,17 @@ private fun Modifier.bleed(side: androidx.compose.ui.unit.Dp, bottom: androidx.c
     },
 )
 
+/** At most [share] of the width it is given (as widthIn(max = ...) of that width would keep it). */
+private fun Modifier.widthUpTo(share: Float): Modifier = this.then(
+    Modifier.layout { measurable, constraints ->
+        val placeable = if (!constraints.hasBoundedWidth) measurable.measure(constraints) else {
+            val most = kotlin.math.round(constraints.maxWidth * share).toInt()
+            measurable.measure(constraints.copy(minWidth = minOf(constraints.minWidth, most), maxWidth = most))
+        }
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    },
+)
+
 /** One reply in [ReplyCard]: a small bubble in its writer's colour, its words and (with [showTime]) its time on one line. */
 @Composable
 private fun ReplyInMessage(m: TextMessage, showTime: Boolean = true) {
@@ -414,14 +427,16 @@ private fun ReplyInMessage(m: TextMessage, showTime: Boolean = true) {
     val style = if (unread) LibraryType.Message.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else LibraryType.Message
     // Mine on the left edge, theirs on the right edge, as the chat's own bubbles (2026-11-29, hen: "the chips should
     // align to left and right as if it a chat screen"); absolute, so Hebrew and English alike.
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val most = maxWidth * 0.8f
+    // Its width is kept to four fifths of the tray's as it is measured, not by a BoxWithConstraints (2026-11-29, hen:
+    // "the scroll is janky"): that one composed every chip in a composition of its own while its row was measured,
+    // an eighth of the main thread's work in a scroll.
+    Box(Modifier.fillMaxWidth()) {
         MemberHue(if (m.outgoing) null else m.author) {
             val fill = if (m.outgoing) LibraryColors.Mine else LibraryColors.Theirs
             val words = if (m.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs
             Row(
                 Modifier.align(if (m.outgoing) androidx.compose.ui.AbsoluteAlignment.CenterLeft else androidx.compose.ui.AbsoluteAlignment.CenterRight)
-                    .widthIn(max = most)
+                    .widthUpTo(0.8f)
                     .clip(RoundedCornerShape(17.dp)).background(fill).padding(horizontal = 12.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

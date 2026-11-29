@@ -1412,8 +1412,16 @@ private fun ConversationScreenIn(
             Box(Modifier.align(Alignment.TopCenter)) { HeaderHairline { list.canScrollForward } }
             DayPill(list, messages, byId, Modifier.align(Alignment.TopCenter).padding(top = 6.dp))
             // New replies to messages out of view (Fable's spec): seen once their message is in view; the oldest first.
-            val visibleKeys by remember { androidx.compose.runtime.derivedStateOf { list.layoutInfo.visibleItemsInfo.map { it.key }.toSet() } }
-            LaunchedEffect(visibleKeys, newReplies.size) { newReplies.removeAll { r -> r.replyTo?.id?.let { it in visibleKeys } == true } }
+            // Watched outside the composition (2026-11-29, hen: "the scroll is janky"): read here as a state, every row
+            // coming on or leaving the screen built this whole part again, the list and each row on screen with it.
+            // Nothing is worked out while no reply waits.
+            LaunchedEffect(list) {
+                androidx.compose.runtime.snapshotFlow {
+                    newReplies.size to if (newReplies.isEmpty()) emptySet<Any>() else list.layoutInfo.visibleItemsInfo.mapTo(HashSet<Any>()) { it.key }
+                }.collect { (_, visibleKeys) ->
+                    if (visibleKeys.isNotEmpty()) newReplies.removeAll { r -> r.replyTo?.id?.let { it in visibleKeys } == true }
+                }
+            }
             val oldest = newReplies.firstOrNull()
             androidx.compose.animation.AnimatedVisibility(
                 oldest != null, Modifier.align(Alignment.BottomCenter).padding(bottom = floatingRoom + 8.dp),

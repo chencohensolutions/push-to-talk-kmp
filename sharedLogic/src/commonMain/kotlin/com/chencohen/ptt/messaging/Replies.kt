@@ -60,8 +60,11 @@ class Replies(messages: List<TextMessage>) {
         /** The last of my replies in each place a thread shows (under its message, and each piece): their faces' gaps. */
         val gaps: Set<String>,
     ) {
+        /** Each thread's pieces, by its message and item: sorted out once, not looked for in every row drawn (2026-11-29, hen: "the scroll is janky"). */
+        private val byThread: Map<Pair<String, String>, List<Piece>> = pieces.groupBy { it.root to it.item }
+
         /** The pieces of the thread on message [id]'s [item] ("" the whole message), oldest first. */
-        fun piecesOf(id: String, item: String): List<Piece> = pieces.filter { it.root == id && it.item == item }
+        fun piecesOf(id: String, item: String): List<Piece> = byThread[id to item].orEmpty()
     }
 
     fun timeline(messages: List<TextMessage>): Timeline {
