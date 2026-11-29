@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.stringResource
@@ -220,6 +221,17 @@ fun HomeApp(
         if (only != null && only.startsWith("chat/") && leaveToWindow(only.removePrefix("chat/"))) return
         saved = stack.dropLast(1).joinToString("\n")
     }
+    // Opening and leaving a chat is one move over the page under it (2026-11-29, hen: "the transition exit and enter
+    // the chat should feel seamless"): the clock both layers are drawn by (ChatMove), and Back from a chat, which
+    // runs it down first and only then takes the chat off the stack.
+    val chatMove = remember { com.chencohen.ptt.ui.contacts.ChatMove() }
+    fun leaveChat() {
+        val last = stack.lastOrNull()
+        if (last == null || !last.startsWith("chat/") || chatMove.closing) return pop()
+        // Back to the floating chat it was opened from: the window takes over, nothing moves here.
+        if (stack.size == 1 && leaveToWindow(last.removePrefix("chat/"))) return
+        chatMove.closing = true
+    }
     fun home() {
         saved = ""
     }
@@ -242,6 +254,8 @@ fun HomeApp(
     // A notification tapped: its conversation, over home.
     LaunchedEffect(openedChat) {
         if (openedChat != null) {
+            // From outside the app (a notification, the floating chat growing into it): the chat is there at once.
+            chatMove.snapNext = true
             saved = "chat/$openedChat"
             onChatTaken()
         }
@@ -468,7 +482,7 @@ fun HomeApp(
                 )
             },
             actions = ConversationActions(
-                back = ::pop,
+                back = ::leaveChat,
                 openContact = { Group.idOf(user)?.let { push("group/$it") } ?: push("contact/$user") },
                 openSafetyNumber = { push("safety/$user") },
                 sendFace = { code, fallback -> com.chencohen.ptt.sendFace(context, user, code, fallback) },
@@ -597,6 +611,49 @@ fun HomeApp(
             // the chat and shrinks back into it (2026-11-28, hen: "seamless transition between chat and the image").
             val viewing = top?.takeIf { it.startsWith("view/") && stack.size >= 2 && stack[stack.size - 2].startsWith("chat/") }
             val page = if (viewing != null) stack[stack.size - 2] else top
+            // A chat on top is a layer of its own over the page under it (home, mostly), so the two can be on screen
+            // together while it comes and goes (2026-11-29, hen: "the transition exit and enter the chat should feel
+            // seamless"; it was a swap of one page for the other in one frame, with the chat's header and messages
+            // then moving by themselves over an empty page).
+            val chatPage = page?.takeIf { it.startsWith("chat/") && it.length > 5 }
+            val underPage = if (chatPage != null) stack.getOrNull(stack.size - (if (viewing != null) 3 else 2)) else page
+            // Worked out here, in the frame the chat first shows, so that frame is already the move's first: a chat
+            // put on top of the page that was showing comes in; anything else (the app opening on a chat, another
+            // chat in its place) is there at once.
+            if (chatMove.first || chatMove.chat != chatPage) {
+                val comes = chatPage != null && !chatMove.first && !chatMove.snapNext && chatMove.page == underPage
+                chatMove.fromRow = comes && com.chencohen.ptt.ui.contacts.TalkTabMove.waits(chatPage.removePrefix("chat/"))
+                chatMove.shown = if (comes) 0f else 1f
+                chatMove.moving = comes
+                chatMove.closing = false
+                chatMove.dragging = false
+                chatMove.chat = chatPage
+                chatMove.snapNext = false
+            }
+            chatMove.first = false
+            chatMove.page = page
+            LaunchedEffect(chatPage, chatMove.closing, chatMove.dragging) {
+                if (chatPage == null || chatMove.dragging) return@LaunchedEffect
+                val to = if (chatMove.closing) 0f else 1f
+                if (chatMove.shown != to) {
+                    // What joins the screen for the move (the chat coming, or the page under one leaving) is built
+                    // and drawn first, unseen, and only then the clock starts: the frame that builds a whole page is
+                    // a long one, and a clock already running jumped over it (the move began part of the way in).
+                    chatMove.moving = true
+                    repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+                    androidx.compose.animation.core.animate(
+                        chatMove.shown, to,
+                        animationSpec = androidx.compose.animation.core.tween(com.chencohen.ptt.ui.contacts.ChatMove.MS, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                    ) { v, _ -> chatMove.shown = v }
+                }
+                // Gone from view: now off the stack. The page under it is already drawn, so nothing changes then.
+                if (chatMove.closing) saved = pages(saved).dropLast(1).joinToString("\n") else chatMove.moving = false
+            }
+            // The page under a chat is built only while the chat moves (or Back is being swiped), and the move's steps
+            // only redraw the two layers: nothing is built again as it goes.
+            val underShown = chatMove.moving
+            @Composable
+            fun Page(page: String?) {
             val name = page.orEmpty()
             val pageUser = page?.substringAfter('/', "")?.takeIf { it.isNotEmpty() }
             when {
@@ -1131,6 +1188,51 @@ fun HomeApp(
                     )
                 }
                 else -> LaunchedEffect(page) { home() }
+            }
+            }
+            // Under: the page itself, or the one a chat is moving over, which draws back a little as the chat comes
+            // (not under a chat that rises out of its Talk row: there the chat's own parts start from the tab's).
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    if (chatPage != null && !chatMove.fromRow) {
+                        val s = 1f - com.chencohen.ptt.ui.contacts.ChatMove.RECEDE * chatMove.shown
+                        scaleX = s
+                        scaleY = s
+                    }
+                },
+            ) {
+                if (chatPage == null || underShown) Page(underPage)
+            }
+            // Over it: the whole chat (header, messages, bottom) as one layer, fading in while it comes up a little;
+            // up and down only, so Hebrew doesn't mirror it.
+            if (chatPage != null) {
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        // Whole a little before the move's end (and until a little after a leave's start), so the two
+                        // pages are seen through each other only briefly.
+                        alpha = (chatMove.shown / com.chencohen.ptt.ui.contacts.ChatMove.WHOLE).coerceAtMost(1f)
+                        if (!chatMove.fromRow) translationY = com.chencohen.ptt.ui.contacts.ChatMove.RISE.toPx() * (1f - chatMove.shown)
+                    },
+                ) {
+                    // Back, the button or the swipe: the swipe draws the move back part of the way as the finger goes;
+                    // let go, it runs to its end, and taken back, the chat comes back up. Before the chat's own Back
+                    // handlers (a selection, a sheet, the keyboard), which come first.
+                    androidx.activity.compose.PredictiveBackHandler(enabled = viewing == null && !chatMove.closing) { progress ->
+                        try {
+                            progress.collect { e ->
+                                chatMove.dragging = true
+                                chatMove.moving = true
+                                chatMove.shown = 1f - com.chencohen.ptt.ui.contacts.ChatMove.SWIPE * e.progress
+                            }
+                            leaveChat()
+                            chatMove.dragging = false
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            chatMove.dragging = false
+                            throw e
+                        }
+                    }
+                    CompositionLocalProvider(com.chencohen.ptt.ui.contacts.LocalChatMove provides chatMove) { Page(chatPage) }
+                }
             }
             if (viewing != null) Viewer(viewing)
             cropping?.let { session ->

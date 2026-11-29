@@ -96,7 +96,8 @@ member who hides their presence shows no circle; a message of mine counts as rea
 
 **Transitions** (2026-11-23, hen: "everything with a transition, no sharp changes"): every item in the chat fades and
 slides in and out and glides when it moves (200 ms); the marks cross-fade; the button row folds away and back with the
-keyboard.
+keyboard. The chat itself opens and leaves in one move over the page under it (2026-11-29, hen; see
+[chats.md](chats.md), "Opening and leaving a chat is one move").
 
 **Video bursts in the chat** (2026-11-23, hen: "every video a person sends will be in the chat"): a push-to-video burst,
 sent or received, is a video bubble at its time: its first picture (decoded from the clip kept on the phone, in

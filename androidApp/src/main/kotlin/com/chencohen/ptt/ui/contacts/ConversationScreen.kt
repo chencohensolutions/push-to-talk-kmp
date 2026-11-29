@@ -356,23 +356,14 @@ private fun ConversationScreenIn(
         sheet = null
     }
     removeItemSoon[0] = { id, item -> deleteSoon(listOf(id), true, item) }
-    // Opened from the Talk tab's row (TalkTabMove): the row rises into the header, the messages come in, the bottom stays.
-    val talkMove = remember(user) { if (embeddedHeader == null) TalkTabMove.take(user) else null }
-    val rise = remember(user) { androidx.compose.animation.core.Animatable(if (talkMove != null) 0f else 1f) }
-    LaunchedEffect(user) { if (talkMove != null) rise.animateTo(1f, androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    // Opened from the Talk tab's row (TalkTabMove): the row rises into the header, the messages come in, the bottom
+    // stays. By the page's own move (ChatMove; 2026-11-29, hen: "the transition exit and enter the chat should feel
+    // seamless"), not a clock of its own: the tab stays drawn under the chat and fades with it, and Back (HomeApp)
+    // runs the same move down, whichever way Back was asked.
+    val pageMove = LocalChatMove.current
+    val talkMove = remember(user) { if (embeddedHeader == null && pageMove != null) TalkTabMove.take(user) else null }
     var headerTop by remember(user) { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    var leaving by remember(user) { mutableStateOf(false) }
-    val riseScope = androidx.compose.runtime.rememberCoroutineScope()
-    // Only in the app: the floating window has no Back dispatcher, and a BackHandler there crashes it even when off.
-    if (talkMove != null) {
-        androidx.activity.compose.BackHandler(enabled = !leaving) {
-            leaving = true
-            riseScope.launch {
-                rise.animateTo(0f, androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-                actions.back()
-            }
-        }
-    }
+    var bottomEdge by remember(user) { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val allMessages = messages
     // The thread open in its sheet over the chat (2026-11-29, hen: "3 · Sheet"), while the chat is open.
     var threadSheet by remember(user) { mutableStateOf<com.chencohen.ptt.messaging.ReplyRef?>(null) }
@@ -412,7 +403,7 @@ private fun ConversationScreenIn(
             },
             label = "header or selection",
             modifier = Modifier.onGloballyPositioned { headerTop = it.positionInWindow().y }
-                .graphicsLayer { if (talkMove != null) translationY = (talkMove - headerTop) * (1f - rise.value) },
+                .graphicsLayer { if (talkMove != null && pageMove != null) translationY = (talkMove - headerTop) * (1f - pageMove.shown) },
         ) { selecting ->
             if (selecting) {
                 val chosen = selected.mapNotNull { id -> allMessages.firstOrNull { it.id == id } }
@@ -1144,7 +1135,7 @@ private fun ConversationScreenIn(
             if (stage != null) Box(Modifier.fillMaxSize().padding(bottom = floatingRoom)) { stage(videoPanel || myPanel) { liveOverlay() } } else
             LazyColumn(
                 Modifier.fillMaxSize()
-                    .graphicsLayer { if (talkMove != null) { alpha = rise.value; translationY = 40.dp.toPx() * (1f - rise.value) } }
+                    .graphicsLayer { if (talkMove != null && pageMove != null) translationY = 40.dp.toPx() * (1f - pageMove.shown) }
                     .pointerInput(Unit) {
                     // A tap on the chat puts the keyboard away (the draft stays).
                     detectTapGestures(onTap = {
@@ -1527,7 +1518,19 @@ private fun ConversationScreenIn(
                 imeNow,
             )
             val rowShown = if (imeFull > 0) 1f - (imeNow.toFloat() / imeFull).coerceIn(0f, 1f) else 1f
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { floatingHeight = it.height }.graphicsLayer { alpha = seeThrough }) {
+            // Opened from the Talk tab's row: the bottom starts where the tab's own bottom is (the same writing bubble and
+            // buttons, above the tabs there) and comes down to its place in the chat's one move (2026-11-29, hen).
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { floatingHeight = it.height }
+                    .onGloballyPositioned {
+                        val edge = it.positionInWindow().y + it.size.height
+                        if (stage != null) TalkTabMove.bottomEdge = edge else bottomEdge = edge
+                    }
+                    .graphicsLayer {
+                        alpha = seeThrough
+                        if (talkMove != null && pageMove != null && TalkTabMove.bottomEdge > 0f && bottomEdge > 0f) translationY = (TalkTabMove.bottomEdge - bottomEdge) * (1f - pageMove.shown)
+                    },
+            ) {
                 // The call's bar and buttons (its videos are in the top panel).
                 if (chatLive.call != null) chatLive.call.bottom()
                 androidx.compose.animation.AnimatedVisibility(
