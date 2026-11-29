@@ -696,9 +696,10 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   layout but hybrid"; `mockups/replies/thread-page.png`). A tap on the replies (or a swipe to reply) opens it over the
   whole chat, under the chat's header, rising a little as it fades in, one 260-ms move. The chat's header is its header
   (hen: one header, one back, `mockups/replies/thread-header.png` 1): "Replies" under the name, and its back (and the
-  system Back) closes the thread first. At the top what it answers, fixed (that one picture at the screen's width as the chat shows it, at
-  most 40% of the screen, a tap opens the viewer; or the message's bubble). Under that the replies as the chat shows
-  them, from the bottom (the newest over the writing bubble, scrolling up), each on its own side with its time, a new
+  system Back) closes the thread first. At the top what it answers (that one picture at the screen's width as the chat shows it, a tap opens the viewer;
+  or the message's bubble), and the replies at the bottom while they fit; once they don't, the page scrolls as one, what
+  it answers going up with the oldest replies (hen: "on top only if there is space, otherwise it should scroll up").
+  The replies as the chat shows them, opened at the end (the newest over the writing bubble), each on its own side with its time, a new
   one fading in as the others glide; their faces in the gaps under my replies as in the chat (its own `MarkHomes`;
   replies have no gaps in the chat). While it is up, the writing bubble and the Push answer this thread
   (`MessagingState.replying`, set again after each reply goes); opened by a tap, the keyboard waits for a tap on the

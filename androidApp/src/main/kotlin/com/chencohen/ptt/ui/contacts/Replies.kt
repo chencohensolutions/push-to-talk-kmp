@@ -1,5 +1,6 @@
 package com.chencohen.ptt.ui.contacts
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -317,7 +318,7 @@ private fun ReplyInMessage(m: TextMessage, rootMine: Boolean, ink: androidx.comp
 
 /**
  * A thread's page (2026-11-29, hen: "the sheet need to be the whole screen with the relevant image or bubble at the
- * top", picked "B · Picture scrolls away", mockups/replies/thread-page.png): over the whole chat, under its header (which
+ * top", picked "B · Picture scrolls away", then "on top only if there is space, otherwise it should scroll up", mockups/replies/thread-page.png): over the whole chat, under its header (which
  * is the thread's while it is up: its back closes it, "Replies" under the name) and above the writing bubble, which
  * answers this thread while it is up (the Push too). What it answers ([top]: the picture at the screen's width, or the message's bubble),
  * fixed (hen: "like in fixed to top layout but hybrid"), and under it the replies as the chat shows them, from the
@@ -339,26 +340,31 @@ internal fun ThreadPage(
     reply: @Composable (TextMessage, Modifier) -> Unit,
 ) {
     androidx.activity.compose.BackHandler(onBack = close)
-    // From the bottom, as the chat (2026-11-29, hen: "in sheet the messages should align to bottom, with scroll"): the
-    // newest reply over the writing bubble, what it answers above the oldest, scrolled up to.
-    val list = androidx.compose.foundation.lazy.rememberLazyListState()
-    Column(modifier.fillMaxWidth().background(LibraryColors.Background).clickable(interactionSource = null, indication = null) {}) {
-        // What it answers, fixed at the top (2026-11-29, hen: "like in fixed to top layout but hybrid"): the
-        // replies scroll under it from the bottom, as the chat. A tall picture is cut to 40% of the screen.
-        val topMax = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.4f).dp
-        Box(Modifier.fillMaxWidth().heightIn(max = topMax).clipToBounds(), contentAlignment = Alignment.TopCenter) { top() }
-        val ease = tween<Float>(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-        val move = tween<androidx.compose.ui.unit.IntOffset>(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-        androidx.compose.foundation.lazy.LazyColumn(
-            Modifier.fillMaxWidth().weight(1f),
-            state = list,
-            reverseLayout = true,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp + bottomRoom),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+    // What it answers at the top and the replies at the bottom while they fit; once they don't, one page that scrolls,
+    // what it answers going up and away with the oldest replies (2026-11-29, hen: "it suppose to be on top only if
+    // there is space, otherwise it should scroll up"). It opens at its end, the newest over the writing bubble, and
+    // stays there as replies come.
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; scroll.scrollTo(scroll.maxValue) }
+    LaunchedEffect(replies.size) {
+        val atEnd = scroll.maxValue - scroll.value < 200
+        androidx.compose.runtime.withFrameNanos { }
+        if (atEnd) scroll.animateScrollTo(scroll.maxValue, tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth().background(LibraryColors.Background).clickable(interactionSource = null, indication = null) {}) {
+        val page = maxHeight
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = page).padding(bottom = 16.dp + bottomRoom),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Holds the list's place at its end, so a new reply comes in above it, in view.
-            item(key = "end") { Box(Modifier.height(0.dp)) }
-            items(replies.asReversed(), key = { it.id }) { m -> reply(m, Modifier.animateItem(ease, move, ease).padding(horizontal = 12.dp)) }
+            Box(Modifier.fillMaxWidth().padding(bottom = 6.dp), contentAlignment = Alignment.TopCenter) { top() }
+            // A reply that comes grows in as the others glide up, the chat's 200 ms ease.
+            Column(
+                Modifier.fillMaxWidth().animateContentSize(tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                replies.forEach { m -> androidx.compose.runtime.key(m.id) { reply(m, Modifier.padding(horizontal = 12.dp)) } }
+            }
         }
     }
 }
