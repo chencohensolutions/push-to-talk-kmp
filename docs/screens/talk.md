@@ -294,6 +294,10 @@ Mock: project files `mockups/dismiss-push/dismiss-push.png`.
   as with Do Not Disturb: a silent "Missed push", and the talker told `SAVED_DISMISSED`. A quiet notification counts
   down, "testbot dismissed for 5 min", with **Undo** (`Talk.undismiss`). The dismissals are kept in the settings, so a
   phone woken from sleep by the next push still holds them.
+- **Kept, not lost**: off screen, the dismissed chat's talk room is left at once and not joined again (no warm-up, no
+  join on their next push) while the dismissal lasts (`LiveTalk.held`, `holdOff`). The server's recorder then counts
+  this phone as away and keeps each push in its talk buffer, so the saved push has what was said and plays later.
+  Silencing it in the room would have kept nothing, as the buffer is only for those not in the room.
 - **Urgent breaks through**: an urgent push plays despite a dismissal (`HEARD_URGENT_DISMISSED`); Do Not Disturb still
   needs the contact's "Let urgent pushes through", as before.
 - **Talker**: told end to end (Content `talkDismissed`, seconds left; 0 on Undo). Their face shows a clock badge, the

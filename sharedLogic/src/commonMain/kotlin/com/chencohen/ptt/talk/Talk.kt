@@ -1366,6 +1366,8 @@ internal class Talk(
     }
 
     /** [chat]'s pushes are dismissed here now (its 5 minutes not over). */
+    internal fun isDismissed(chat: String): Boolean = dismissedNow(chat)
+
     private fun dismissedNow(chat: String): Boolean = dismissals()[chat]?.let { it > now() } == true
 
     /** The dismissals still running, read from [prefs] the first time (a phone woken from sleep keeps them). */
@@ -1408,6 +1410,7 @@ internal class Talk(
             dimmer.quiet("live:${burst.id}")
             dimmer.quiet("play:${burst.id}")
         }
+        live?.holdOff(chat)
         announceDismissal(chat, (forMs / 1000).toInt())
         publish()
     }

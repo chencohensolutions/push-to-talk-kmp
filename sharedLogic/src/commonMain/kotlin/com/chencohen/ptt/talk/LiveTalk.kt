@@ -213,6 +213,8 @@ internal class LiveTalk(
      * True when it took.
      */
     fun warm(chat: String): Boolean {
+        // Dismissed here: not joined quietly, so the server keeps their pushes for this phone (held).
+        if (held(chat) && onScreen != chat) return false
         val t = now()
         val fresh = warmChat != chat || t >= warmUntil
         if (fresh) warmSince = t
@@ -302,7 +304,8 @@ internal class LiveTalk(
     fun burst(chat: String, talker: String?) {
         lastBurst = now()
         if (talker != null) startedAt[talker] = now()
-        if (_state.value.room != chat) scope.launch { enter(chat) }
+        val dismissed = talker != null && held(chat) && onScreen != chat
+        if (_state.value.room != chat && !dismissed) scope.launch { enter(chat) }
         leaveLater()
     }
 
@@ -420,6 +423,29 @@ internal class LiveTalk(
     /** A burst is heard through the room, [waitedMs] after its start came (the readout and the log). */
     fun heard(waitedMs: Long) {
         _state.update { it.copy(lastLatencyMs = waitedMs, heardCount = it.heardCount + 1) }
+    }
+
+    /**
+     * Chats whose pushes the user dismissed now (2026-11-29, hen: "dismissing is for 5 minutes"): their room isn't joined
+     * from the background, so the server's talk buffer keeps their pushes for this phone, to play later.
+     */
+    var held: (chat: String) -> Boolean = { false }
+
+    /**
+     * [chat] was just dismissed: off screen and not in a call, its room is left now, so the next pushes come through
+     * the server's buffer (saved, with what was said) instead of the room (silenced, with nothing kept).
+     */
+    fun holdOff(chat: String) {
+        if (_state.value.room != chat || onScreen == chat || pushShowing == chat || inCall) return
+        if (warmChat == chat) {
+            warmChat = null
+            warmUntil = 0
+        }
+        leaving?.cancel()
+        scope.launch {
+            runCatching { transport?.leave() }
+            _state.update { it.copy(room = null, present = emptySet()) }
+        }
     }
 
     /** Another device's key came (Content.talkKey). */
