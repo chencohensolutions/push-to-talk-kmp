@@ -221,7 +221,7 @@ internal fun MediaMessage(
     /** A swipe on one picture (its id) or on the top or bottom half ("", the whole message) replies to it. */
     replyItem: ((itemId: String) -> Unit)? = null,
     /** The replies' chip on each picture (by id), if it has replies. */
-    itemThread: (@Composable (itemId: String) -> Unit)? = null,
+    itemThread: (@Composable (itemId: String, end: Boolean) -> Unit)? = null,
     /** The whole message's replies, as the bottom half's foot (in its ink). */
     foot: (@Composable (androidx.compose.ui.graphics.Color) -> Unit)? = null,
 ) {
@@ -335,8 +335,15 @@ internal fun MediaMessage(
             // comments in feed"; Fable's "Under"), so the next picture starts where they end.
             // Drawn as the message's own middle strip, the same width and look as its halves, so it doesn't tear from
             // them (2026-11-29, hen: "the bubble get tares").
+            // Square only where a part of the bubble with words follows it (the bottom half, or the next picture's strip),
+            // its side lines running straight on into that part; where none does (the next picture right under it, or my
+            // caption still being written under the chat) it is the bubble's end there, rounded as a bubble's bottom is
+            // (2026-11-29, hen: "it is still torn. also, don't show border radius in the white board").
             itemThread?.let { thread ->
-                Box(Modifier.align(side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle()) { thread(item.id) }
+                val next = media.items.getOrNull(index + 1)
+                val end = if (next == null) mine && media.quiet
+                else writing != next.id && next.text.isBlank() && changeFrom(item, next) == null
+                Box(Modifier.align(side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).then(if (end) Modifier.half(top = false) else Modifier.middle())) { thread(item.id, end) }
             }
             }
         }

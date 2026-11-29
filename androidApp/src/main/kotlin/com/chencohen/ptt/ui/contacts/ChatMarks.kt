@@ -225,8 +225,10 @@ internal fun Modifier.myHalfBubble(look: BubbleLook, top: Boolean, progress: Flo
         val h = size.height
         val x0 = w / 2f
         val x1 = size.width - w / 2f
+        // Its fill out to its very edges, as myBubble's and myMiddleBubble's are, so a strip next to it is exactly as wide
+        // (2026-11-29, hen: "it is still torn": it was half a line narrower on each side than the strip over it).
         val round = RoundRect(
-            x0, if (top) w / 2f else -r, x1, if (top) h + r else h - w / 2f,
+            0f, if (top) 0f else -r, size.width, if (top) h + r else h,
             topLeftCornerRadius = if (top) CornerRadius(r) else CornerRadius.Zero, topRightCornerRadius = if (top) CornerRadius(r) else CornerRadius.Zero,
             bottomRightCornerRadius = if (top) CornerRadius.Zero else CornerRadius(r), bottomLeftCornerRadius = if (top) CornerRadius.Zero else CornerRadius(r),
         )
@@ -251,6 +253,8 @@ internal fun Modifier.myHalfBubble(look: BubbleLook, top: Boolean, progress: Flo
         val length = PathMeasure().apply { setPath(line, false) }.length
         val area = Path().apply { addRoundRect(round) }
         onDrawBehind {
+            // Nothing of it with nothing in it (a picture's replies' strip while they are in their sheet).
+            if (h <= 0f) return@onDrawBehind
             val f = look.fill.value
             clipRect(0f, 0f, size.width, size.height) {
                 if (f > 0f) drawPath(area, fillColor.copy(alpha = fillColor.alpha * f))

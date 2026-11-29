@@ -1205,7 +1205,7 @@ private fun ConversationScreenIn(
                     }
                 }
                 // A thread's last replies in what it answers; a tap opens its sheet.
-                val threadLine: @Composable (TextMessage, String, Boolean, Color) -> Unit = { root, item, onPicture, ink ->
+                val threadLine: @Composable (TextMessage, String, Boolean, Boolean, Color) -> Unit = { root, item, onPicture, end, ink ->
                     // While its sheet is up they are there, not here (2026-11-29, hen: "hiding the replies because that
                     // information is already in the sheet").
                     if (threadSheet?.id != root.id || threadSheet?.item != item) {
@@ -1220,6 +1220,7 @@ private fun ConversationScreenIn(
                         // A tray opens its own thread: one picture's, or the whole message's (2026-11-29, hen: "there
                         // should be threads on image, or whole message", a picture's showing the whole message's "is confusing").
                         { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, item) },
+                        end = end,
                     )
                     }
                 }
@@ -1359,8 +1360,8 @@ private fun ConversationScreenIn(
                                     select = { if (message.id in selected) selected.remove(message.id) else selected.add(message.id) },
                                     selecting = selected.isNotEmpty(),
                                     replyItem = if (canReply(message) && !slot) ({ item -> actions.replyTo?.invoke(message.id, item) }) else null,
-                                    itemThread = if (message.media != null && replies.count(message.id) > 0) ({ item -> threadLine(message, item, true, Color.White) }) else null,
-                                    foot = if (replies.of(message.id).isNotEmpty()) ({ ink -> threadLine(message, "", false, ink) }) else null,
+                                    itemThread = if (message.media != null && replies.count(message.id) > 0) ({ item, end -> threadLine(message, item, true, end, Color.White) }) else null,
+                                    foot = if (replies.of(message.id).isNotEmpty()) ({ ink -> threadLine(message, "", false, false, ink) }) else null,
                                 )
                                 }
                             }
@@ -2136,7 +2137,7 @@ private fun Bubble(message: TextMessage, actions: ConversationActions, playing: 
     /** A picture message: a swipe on one of its pictures (its id) or on its top or bottom half ("") replies to it. */
     replyItem: ((String) -> Unit)? = null,
     /** A picture message: the sub-thread under each of its pictures (by id). */
-    itemThread: (@Composable (String) -> Unit)? = null,
+    itemThread: (@Composable (String, Boolean) -> Unit)? = null,
     /** Its replies' line, in the bubble's darker foot under the time (given the bubble's ink). */
     foot: (@Composable (Color) -> Unit)? = null,
 ) {

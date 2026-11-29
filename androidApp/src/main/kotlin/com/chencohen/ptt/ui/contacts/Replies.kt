@@ -305,8 +305,8 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     faces: @Composable (TextMessage) -> Unit = {},
     /** Right under a piece's head, with no strip of the bubble's colour between (hen: "only red border below the image, no padding"). */
     flush: Boolean = false,
-    /** Its top edge drawn too, so it closes under a picture wider than it (2026-11-29, hen: "its teared in several places"). */
-    closed: Boolean = false,
+    /** Under a picture, the bubble's end (a thread piece's, or no part with words follows it): only then its bottom is closed, round the bubble's own corners. */
+    end: Boolean = false,
     /** Over its first reply: how many more the thread has elsewhere, a tap goes up to them. */
     header: (@Composable () -> Unit)? = null,
 ) {
@@ -322,11 +322,19 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     // sides and bottom only as wide as a bubble's outline, none against the picture (2026-11-29, hen: "Still teard, also
     // remove the border below the image when image is edge to edge", "border width should be as bubble border width"),
     // so the strip runs on into the bubble's bottom half.
-    val window = onPicture || closed
-    val tray = if (window) RoundedCornerShape(bottomStart = WINDOW_RADIUS, bottomEnd = WINDOW_RADIUS) else RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS)
+    // Where a part of the bubble with words follows it (a message's bottom half) it has no corners and no bottom line of
+    // its own: a plain rectangle between the strip's two side lines, which run straight on into the part that closes it
+    // (2026-11-29, hen: "it is still torn. also, don't show border radius in the white board"). Only as the bubble's
+    // end, nothing of it under it, is its bottom closed, round the bubble's corners less the line.
+    val window = onPicture
+    val tray = when {
+        !window -> RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS)
+        end -> RoundedCornerShape(bottomStart = WINDOW_RADIUS, bottomEnd = WINDOW_RADIUS)
+        else -> androidx.compose.ui.graphics.RectangleShape
+    }
     Box(modifier) {
         Column(
-            (if (window) Modifier.fillMaxWidth().padding(start = TRAY_FRAME, end = TRAY_FRAME, bottom = TRAY_FRAME) else Modifier.padding(top = if (flush) 0.dp else 6.dp).bleed(FOOT_SIDE, footBottom))
+            (if (window) Modifier.fillMaxWidth().padding(start = TRAY_FRAME, end = TRAY_FRAME, bottom = if (end) TRAY_FRAME else 0.dp) else Modifier.padding(top = if (flush) 0.dp else 6.dp).bleed(FOOT_SIDE, footBottom))
                 .clip(tray)
                 .background(LibraryColors.Background)
                 .then(if (window) Modifier else Modifier.drawWithCache {
@@ -358,7 +366,7 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     }
 }
 
-/** A replies window's bottom corners: the bubble's, less its outline. */
+/** A replies window's bottom corners where it ends the bubble: the bubble's, less its outline. */
 private val WINDOW_RADIUS = 14.5.dp
 /** The frame of a replies tray: a bubble's outline. */
 private val TRAY_FRAME = 1.5.dp
@@ -526,7 +534,7 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
         }
     }
     val tray: @Composable () -> Unit = {
-        if (wide) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, header = header)
+        if (wide) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = true, header = header)
         else Box(Modifier.padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
             ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, flush = true, header = header)
         }
