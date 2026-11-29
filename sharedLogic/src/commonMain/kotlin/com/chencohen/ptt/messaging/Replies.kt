@@ -39,31 +39,49 @@ class Replies(messages: List<TextMessage>) {
     fun lastAt(id: String): Long? = threads[id]?.values?.maxOfOrNull { list -> list.maxOf { it.at } }
 
     /**
-     * Where [message] stands in the chat's real-time order (2026-11-29, hen: "if i write a comment on a message it
-     * becomes the newest message"; picked Fable's A, the whole thread moves): at its newest reply, else when it was sent.
+     * A run of a thread's replies that came after other messages, shown on its own at the time it came (2026-11-29,
+     * hen picked Fable's C, mockups/replies/v3/fable-order.png: "message stays, replies come down"). [root]: the
+     * message they answer; [replies]: oldest first, every item's together.
      */
-    fun orderAt(message: TextMessage): Long = maxOf(message.at, lastAt(message.id) ?: message.at)
-
-    /**
-     * The chat's own flow (no replies) in real-time order, each by [orderAt]; ties keep the order of [messages].
-     */
-    fun flow(messages: List<TextMessage>): List<TextMessage> = messages.filter { it.id !in inThread }.sortedBy { orderAt(it) }
-
-    /** [flow] with each message's replies right after it, oldest first: the order a reader meets them in. */
-    fun timeline(messages: List<TextMessage>): List<TextMessage> = flow(messages).flatMap { m ->
-        listOf(m) + threads[m.id]?.values?.flatten()?.sortedBy { it.at }.orEmpty()
+    data class Piece(val root: String, val replies: List<TextMessage>) {
+        val at: Long get() = replies.first().at
+        val key: String get() = "more@" + replies.first().id
     }
 
     /**
-     * The messages whose thread moved them down, so their first place keeps a marker: another message of the flow
-     * came between when they were sent and their newest reply. (One that is still last only grows.)
+     * How [messages]' threads fall in time: the replies that came before the next message of the chat stay under the
+     * message they answer ([kept]); each later run, between two messages of the chat, is a [Piece] of its own. The
+     * chat then reads in real time, and nothing moves.
      */
-    fun moved(messages: List<TextMessage>): Set<String> {
-        val flow = messages.filter { it.id !in inThread }
-        return flow.filter { root ->
-            val last = lastAt(root.id) ?: return@filter false
-            last > root.at && flow.any { it.id != root.id && it.at > root.at && it.at < last }
-        }.mapTo(HashSet()) { it.id }
+    class Timeline(
+        val kept: Set<String>,
+        val pieces: List<Piece>,
+        /** The last of my replies in each place a thread shows (under its message, and each piece): their faces' gaps. */
+        val gaps: Set<String>,
+    ) {
+        /** The pieces of message [id]'s thread, oldest first. */
+        fun piecesOf(id: String): List<Piece> = pieces.filter { it.root == id }
+    }
+
+    fun timeline(messages: List<TextMessage>): Timeline {
+        val flow = messages.filter { it.id !in inThread }.sortedBy { it.at }
+        val byId = messages.associateBy { it.id }
+        val kept = HashSet<String>()
+        val pieces = ArrayList<Piece>()
+        val gaps = HashSet<String>()
+        for ((rootId, items) in threads) {
+            val root = byId[rootId] ?: continue
+            val all = items.values.flatten().sortedBy { it.at }
+            // The chat's messages after the root, by time: each starts a new run.
+            val after = flow.filter { it.id != rootId && it.at > root.at }.map { it.at }
+            val runs = all.groupBy { r -> after.count { it <= r.at } }.toSortedMap()
+            for ((run, list) in runs) {
+                list.lastOrNull { it.outgoing }?.let { gaps += it.id }
+                if (run == 0) kept += list.map { it.id } else pieces += Piece(rootId, list)
+            }
+        }
+        pieces.sortBy { it.at }
+        return Timeline(kept, pieces, gaps)
     }
 
     /** The message whose sub-thread holds reply [id]; null when it is in the chat's own flow. */

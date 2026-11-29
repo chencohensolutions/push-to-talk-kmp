@@ -787,8 +787,12 @@
     <string name="chat_yesterday">Yesterday</string>
     <string name="chat_selected">%1$d selected</string>
     <string name="chat_edit">Edit</string>
-    <string name="chat_moved_marker">↓ %1$s · %2$s</string>
-    <string name="chat_moved_tab">Sent %1$s %2$s ↑</string>
+    <string name="chat_more_replies">↓ %1$s · %2$s %3$s</string>
+    <string name="chat_piece_sent">%1$s %2$s ↑</string>
+    <plurals name="chat_replies_more">
+        <item quantity="one">%d more reply</item>
+        <item quantity="other">%d more replies</item>
+    </plurals>
     <string name="chat_thread">Replies</string>
     <string name="chat_reply">Reply</string>
     <string name="chat_reply_to">Reply to %1$s</string>

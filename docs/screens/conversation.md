@@ -683,21 +683,21 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   message of several pictures, a swipe on a picture slides that picture alone and answers it (2026-11-29, hen); with one
   picture the whole message slides and answers the picture when the swipe started on it; on a reply, the same message (threads never nest). Long
   press › Reply in the selection bar answers the whole message.
-- **Real-time order** (`Replies.flow`, `orderAt`, `moved`; 2026-11-29, hen: "if i write a comment on a message it
-  becomes the newest message and in the original position there is indication that the message sent at that time";
-  picked Fable's A, `mockups/replies/v3/fable-order.png`). A message with replies stands in the chat where its newest
-  reply came, with all its replies, under that day's divider; both phones order the same. When another message stands
-  between its first place and its newest reply, its first place keeps a one-line marker (`MovedMarker`): an outline in
-  its colour on its side, its picture's thumbnail or first words, "↓ N replies · day", and its own time; a tap scrolls
-  down to it. Over the moved message, "Sent yesterday 18:00 ↑" (`MovedTab`) scrolls back up. One still last only grows.
+- **Real-time order** (`Replies.timeline`, `ThreadPiece`, `MoreReplies`; 2026-11-29, hen: "suggest a smart way to sort
+  the threads so it will reflect the real time of messages", picked Fable's C, "message stays, replies come down",
+  `mockups/replies/v3/fable-order.png`). Nothing moves. A message keeps, under it, the replies that came before the
+  chat's next message; each later run of replies (between two of the chat's messages) is a piece of its own where it
+  came: a bubble in the message's colour on its side whose slim head names what it answers (thumbnail or first words,
+  "yesterday 18:00 ↑"; a tap goes up to it) over the replies' tray. Under the message, "↓ 2 more replies · today 09:12"
+  goes down to the last piece. A tap on any tray opens the thread's page with all of it.
 - **Where it shows** (`ReplyCard`; 2026-11-29, hen picked "chip tray" A, `mockups/replies/v3/chip-lines.png`). All
   the replies, readable in the chat, oldest first (hen: "show all the replies in the chat feed"), in a tray of the
   chat's background framed by the message's colour. Each reply is its own small bubble in its writer's colour (the
   member's hue in a group), one per line, its words at message size and its time beside them; mine flush on the left,
   theirs flush on the right, as the chat's bubbles; the message's colour the tray outlined like my bubble before it's received, one even 1.5 dp line on the bubble's edge; no faces (hen: "without avatars"). A picture's tray sits in a middle strip of the message
   joined under that picture, at its bubbles' width; a whole message's is in its bubble's foot (a picture message's:
-  its bottom half's). No faces in a tray (hen: "remove the avatar from inside the thread"): a thread is one item of the chat,
-  and each person's face sits once in the chat, under the newest item they read. Unread: bold. Nothing opens in place: a tap opens the thread page. Replies are never in the chat's own flow (`Replies`).
+  its bottom half's). No faces inside a tray (hen: "remove the avatar from inside the thread"): the faces of my last reply in a place sit
+  under that place (the message, or the piece), in the chat's own gaps. Unread: bold. Nothing opens in place: a tap opens the thread page. Replies are never in the chat's own flow (`Replies`).
 - **The thread's page** (`ThreadPage`; 2026-11-29, hen: "the sheet need to be the whole screen with the relevant image
   or bubble at the top", then "in sheet the messages should align to bottom, with scroll" and "like in fixed to top
   layout but hybrid"; `mockups/replies/thread-page.png`). A tap on the replies (or a swipe to reply) opens it over the

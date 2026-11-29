@@ -37,21 +37,20 @@ class RepliesTest {
     }
 
     @Test
-    fun aThreadStandsAtItsNewestReply() {
+    fun laterRepliesComeDownAsPieces() {
         val messages = listOf(
             text("old", 1),
-            text("a", 2),
-            text("b", 3),
+            text("r0", 2, ReplyRef("old")),
+            text("a", 3),
             text("r1", 4, ReplyRef("old")),
-            text("last", 5),
-            text("r2", 6, ReplyRef("last")),
+            text("r2", 5, ReplyRef("old")),
+            text("b", 6),
+            text("r3", 7, ReplyRef("old")),
         )
-        val replies = Replies(messages)
-        assertEquals(listOf("a", "b", "old", "last"), replies.flow(messages).map { it.id })
-        assertEquals(listOf("a", "b", "old", "r1", "last", "r2"), replies.timeline(messages).map { it.id })
-        // "old" moved past a and b; "last" was still last, so it only grew.
-        assertEquals(setOf("old"), replies.moved(messages))
-        assertEquals(4L, replies.orderAt(messages[0]))
-        assertEquals(2L, replies.orderAt(messages[1]))
+        val t = Replies(messages).timeline(messages)
+        assertEquals(setOf("r0"), t.kept)
+        assertEquals(listOf(listOf("r1", "r2"), listOf("r3")), t.pieces.map { p -> p.replies.map { it.id } })
+        assertEquals(listOf(4L, 7L), t.pieces.map { it.at })
+        assertEquals(2, t.piecesOf("old").size)
     }
 }

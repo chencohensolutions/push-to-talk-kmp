@@ -772,13 +772,15 @@ private fun ConversationScreenIn(
         // (rows coming and going made the chat jump): each gap is part of its message's own item, with no room at all
         // without faces, and a face that moves on glides from its gap to the next while one closes and the other opens.
         val hiddenReaders = if (group != null) presences.filterValues { !ReadMarks.showsReader(it) }.keys else if (ReadMarks.showsReader(header.presence)) emptySet() else setOf(user)
-        // Replies have no gaps of their own: a thread is one item of the chat, in real-time order (by its newest reply),
-        // so a face for a reply read sits under its thread, and everything above a face is read (2026-11-29, hen: "remove
-        // the avatar from inside the thread"; Fable's A).
+        // The chat reads in real time (2026-11-29, hen picked Fable's C): a message stays where it was sent with the
+        // replies that came before the next message, and each later run of replies comes down as a piece of its own
+        // where it came. Faces stay in the chat's gaps, never inside a tray (hen: "remove the avatar from inside the
+        // thread"): a reply has a gap only as the last of mine in its place (under its message, or its piece).
         val threading = remember(messages) { com.chencohen.ptt.messaging.Replies(messages) }
+        val time = remember(threading, messages) { threading.timeline(messages) }
         val threadIds = threading.inThread
-        val places = remember(readerMessages, hiddenReaders, group?.members, keeps, threading) {
-            ReadMarks.places(threading.timeline(readerMessages), group?.members, hiddenReaders) { (it.clip == null || it.deleted || keeps(it)) && it.id !in threadIds }
+        val places = remember(readerMessages, hiddenReaders, group?.members, keeps, threading, time) {
+            ReadMarks.places(readerMessages, group?.members, hiddenReaders) { (it.clip == null || it.deleted || keeps(it)) && (it.id !in threadIds || it.id in time.gaps) }
         }
         val placesNow = androidx.compose.runtime.rememberUpdatedState(places)
         val homes = remember(user) { MarkHomes() }
@@ -1043,13 +1045,9 @@ private fun ConversationScreenIn(
         val pairedEarlier = remember(pairs) { pairs.values.toSet() }
         val byId = remember(messages) { messages.associateBy { it.id } }
         val replies = threading
-        // The chat in real-time order (2026-11-29, hen picked Fable's A: "if i write a comment on a message it becomes
-        // the newest message and in the original position there is indication that the message sent at that time"):
-        // each message where its newest reply came, and a marker at the first place of each that moved.
-        val movedIds = remember(replies, messages) { replies.moved(messages) }
-        val ordered = remember(replies, messages, movedIds) {
-            (replies.flow(messages).map { Triple(replies.orderAt(it), it, false) } +
-                messages.filter { it.id in movedIds }.map { Triple(it.at, it, true) }).sortedBy { it.first }
+        // The chat's messages and the later pieces of threads, in time.
+        val ordered: List<Pair<Long, Any>> = remember(replies, messages, time) {
+            (messages.filter { it.id !in replies.inThread }.map { it.at to (it as Any) } + time.pieces.map { it.at to (it as Any) }).sortedBy { it.first }
         }
         // Where each message's row is in the list, as last laid out: the new-reply pill glides to its message.
         val keyIndex = remember(user) { HashMap<Any, Int>() }
@@ -1210,7 +1208,7 @@ private fun ConversationScreenIn(
                     if (threadSheet != com.chencohen.ptt.messaging.ReplyRef(root.id, item)) {
                     // Under a picture: a middle half of the message, in its own colour (theirs: the member's in a group).
                     val colour = if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs
-                    val thread = replies.of(root.id, item)
+                    val thread = replies.of(root.id, item).filter { it.id in time.kept }
                     ReplyCard(
                         thread, root.outgoing, onPicture,
                         if (onPicture) (if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs) else ink, colour,
@@ -1218,23 +1216,34 @@ private fun ConversationScreenIn(
                     )
                     }
                 }
-                ordered.asReversed().forEach { (orderAt, message, marker) ->
-                    val day = dayOf(orderAt)
+                ordered.asReversed().forEach { (at, entry) ->
+                    val day = dayOf(at)
                     newerDay?.let { if (it != day) divider(it) }
                     newerDay = day
-                    if (marker) {
-                        // Where a moved message was sent: one line; a tap goes down to it.
-                        item(key = "was@" + message.id, contentType = "was") {
-                            Box(Modifier.animateItem(ease, move, ease)) {
-                                MemberHue(if (message.outgoing) null else message.author) {
-                                    MovedMarker(message, replies.count(message.id), replies.lastAt(message.id) ?: message.at, actions.mediaPreview) {
-                                        scope.launch { list.scrollToKey(message.id, newer = true) }
-                                    }
+                    if (entry is com.chencohen.ptt.messaging.Replies.Piece) {
+                        val root = byId[entry.root] ?: return@forEach
+                        // Replies that came after other messages, where they came: a slim head names what they answer
+                        // (a tap goes up to it), then the tray; under it the faces of my last reply here.
+                        item(key = entry.key, contentType = "piece") {
+                            val mineLast = entry.replies.lastOrNull { it.outgoing }
+                            val faces = mineLast?.let { marks[it.id] }.orEmpty()
+                            Column(Modifier.animateItem(ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f)) {
+                                MemberHue(if (root.outgoing) null else root.author) {
+                                    ThreadPiece(
+                                        root, entry.replies, actions.mediaPreview,
+                                        up = { scope.launch { keyIndex[root.id]?.let { list.animateScrollToItem(it) } } },
+                                        open = {
+                                            val item = entry.replies.last().replyTo?.item?.takeIf { i -> root.media?.items?.any { it.id == i } == true }.orEmpty()
+                                            sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, item)
+                                        },
+                                    )
                                 }
+                                if (mineLast != null) MarkGap(mineLast.id, faces, homes, marksAcross, nameOfMark)
                             }
                         }
                         return@forEach
                     }
+                    val message = entry as TextMessage
                     val earlier = pairs[message.id]?.let { byId[it] }
                     if (earlier != null) {
                         item(key = "pair@" + earlier.id, contentType = "pair") {
@@ -1287,8 +1296,6 @@ private fun ConversationScreenIn(
                         val fresh = remember { message.outgoing && !slot && System.currentTimeMillis() - message.at < 2_000 }
                         // (Above the other items while it has faces: one gliding in passes over the bubbles between.)
                         Column(Modifier.animateItem(if (message.outgoing) null else ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f)) {
-                          // Moved down by its thread: when it was sent; a tap goes up to its marker.
-                          if (message.id in movedIds) MovedTab(message) { scope.launch { list.scrollToKey("was@" + message.id, newer = false) } }
                           SwipeToReply(canReply(message) && message.media == null && !slot, { actions.replyTo?.invoke(message.id, "") }) {
                           Box((if (grows) Modifier.growIn(true, FLIGHT_MS) else Modifier).then(if (fresh) Modifier.fadeIn() else Modifier)) {
                             val edit = edits.of(message.id)
@@ -1335,13 +1342,23 @@ private fun ConversationScreenIn(
                                     selecting = selected.isNotEmpty(),
                                     replyItem = if (canReply(message) && !slot) ({ item -> actions.replyTo?.invoke(message.id, item) }) else null,
                                     itemThread = if (message.media != null && replies.count(message.id) > 0) ({ item -> threadLine(message, item, true, Color.White) }) else null,
-                                    foot = if (replies.of(message.id).isNotEmpty()) ({ ink -> threadLine(message, "", false, ink) }) else null,
+                                    foot = if (replies.of(message.id).any { it.id in time.kept }) ({ ink -> threadLine(message, "", false, ink) }) else null,
                                 )
                                 }
                             }
                           }
                           }
                           if (message.outgoing) MarkGap(message.id, faces, homes, marksAcross, nameOfMark)
+                          // Its thread goes on further down: "↓ 2 more replies · today 09:12"; a tap goes to the last piece.
+                          time.piecesOf(message.id).takeIf { it.isNotEmpty() }?.let { more ->
+                              MoreReplies(message, more.sumOf { it.replies.size }, more.last().replies.last().at) {
+                                  scope.launch { keyIndex[more.last().key]?.let { list.animateScrollToItem(it) } }
+                              }
+                          }
+                          // The faces of my last reply that stayed under it.
+                          replies.threads[message.id]?.values?.flatten()?.filter { it.id in time.kept && it.outgoing }?.maxByOrNull { it.at }?.let { r ->
+                              MarkGap(r.id, marks[r.id].orEmpty(), homes, marksAcross, nameOfMark)
+                          }
                         }
                     }
                 }
