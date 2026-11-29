@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.items
@@ -98,28 +97,51 @@ internal fun SwipeToReply(
     val max = with(density) { SWIPE_MAX.toPx() }
     var armed by remember { mutableStateOf(false) }
     var start by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    // The gesture outlives recompositions: it calls what is given now.
+    val replyNow by androidx.compose.runtime.rememberUpdatedState(onReply)
+    val replyAtNow by androidx.compose.runtime.rememberUpdatedState(onReplyAt)
     Box(
+        // Watched before what is inside it (the Initial pass): a playing video inside (an AndroidView) took the drag
+        // first, so a swipe on a video never replied (2026-11-29). A drag that goes up or down first is left to the
+        // list; one toward the end is the swipe's, and from then on what is inside doesn't get it.
         modifier.pointerInput(rtl) {
-            detectHorizontalDragGestures(
-                onDragStart = { start = it },
-                onDragEnd = {
-                    if (armed) onReplyAt?.invoke(start) ?: onReply()
+            androidx.compose.foundation.gestures.awaitEachGesture {
+                val down = androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                start = down.position
+                val slop = viewConfiguration.touchSlop
+                var dx = 0f
+                var dy = 0f
+                var dragging = false
+                var ended = false
+                while (true) {
+                    val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) { ended = dragging; break }
+                    val delta = change.position - change.previousPosition
+                    if (!dragging) {
+                        dx += delta.x
+                        dy += delta.y
+                        val toward = if (rtl) -dx else dx
+                        if (kotlin.math.abs(dy) > slop && kotlin.math.abs(dy) > kotlin.math.abs(dx)) break
+                        if (kotlin.math.abs(dx) > slop) {
+                            if (toward <= 0f) break
+                            dragging = true
+                        } else continue
+                    }
+                    change.consume()
+                    val step = if (rtl) -delta.x else delta.x
+                    // Heavier the further it goes, so it never runs off.
+                    val next = (offset.value + step * (1f - offset.value / max * 0.6f)).coerceIn(0f, max)
+                    scope.launch { offset.snapTo(next) }
+                    val now = next >= trigger
+                    if (now && !armed) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    armed = now
+                }
+                if (dragging) {
+                    if (ended && armed) replyAtNow?.invoke(start) ?: replyNow()
                     armed = false
                     scope.launch { offset.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 500f)) }
-                },
-                onDragCancel = {
-                    armed = false
-                    scope.launch { offset.animateTo(0f, tween(150)) }
-                },
-            ) { change, dx ->
-                val toward = if (rtl) -dx else dx
-                // Heavier the further it goes, so it never runs off.
-                val next = (offset.value + toward * (1f - offset.value / max * 0.6f)).coerceIn(0f, max)
-                if (next > 0f) change.consume()
-                scope.launch { offset.snapTo(next) }
-                val now = next >= trigger
-                if (now && !armed) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                armed = now
+                }
             }
         },
     ) {
