@@ -315,6 +315,9 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     footer: (@Composable () -> Unit)? = null,
     /** How lit it is just after a jump to it, 0 to 1 (read while drawing): its background tinted with the bubble's colour. */
     glow: () -> Float = { 0f },
+    /** The reply a [divider] row goes over: the first that came later, after other messages. */
+    dividerBefore: String? = null,
+    divider: (@Composable () -> Unit)? = null,
 ) {
     if (replies.isEmpty()) return
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
@@ -372,7 +375,10 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             header?.invoke()
-            replies.forEach { m -> androidx.compose.runtime.key(m.id) { Column { ReplyInMessage(m); faces(m) } } }
+            replies.forEach { m ->
+                if (m.id == dividerBefore) divider?.invoke()
+                androidx.compose.runtime.key(m.id) { Column { ReplyInMessage(m); faces(m) } }
+            }
             footer?.invoke()
         }
     }
@@ -620,6 +626,25 @@ internal fun ThreadLink(label: String, go: () -> Unit, top: Boolean = false) {
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = LibraryType.Tiny, color = LibraryColors.Muted, maxLines = 1)
+    }
+}
+
+/**
+ * In a message's own tray, over the first of its replies that came later, after other messages: a thin line each side
+ * of "↓ Later in the chat · today 00:32"; a tap goes there (2026-11-29, hen: the link with "more" under replies that are
+ * all already shown "is misleading").
+ */
+@Composable
+internal fun LaterDivider(at: Long, go: () -> Unit) {
+    val time = remember(at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(at)) }
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = go).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.weight(1f).height(1.dp).background(LibraryColors.Muted.copy(alpha = 0.35f)))
+        Text(stringResource(R.string.chat_later_in_chat, dayLabel(dayOf(at)), time), style = LibraryType.Tiny, color = LibraryColors.Muted, maxLines = 1)
+        Box(Modifier.weight(1f).height(1.dp).background(LibraryColors.Muted.copy(alpha = 0.35f)))
     }
 }
 

@@ -793,6 +793,7 @@
         <item quantity="one">↑ one earlier reply</item>
         <item quantity="other">↑ %d earlier replies</item>
     </plurals>
+    <string name="chat_later_in_chat">↓ Later in the chat · %1$s %2$s</string>
     <string name="chat_piece_sent">%1$s %2$s ↑</string>
     <plurals name="chat_replies_more">
         <item quantity="one">%d more reply</item>
