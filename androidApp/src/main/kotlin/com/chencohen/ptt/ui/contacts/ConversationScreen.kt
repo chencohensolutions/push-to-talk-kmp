@@ -1199,10 +1199,22 @@ private fun ConversationScreenIn(
                     if (threadSheet != com.chencohen.ptt.messaging.ReplyRef(root.id, item)) {
                     // Under a picture: a middle half of the message, in its own colour (theirs: the member's in a group).
                     val colour = if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs
+                    val thread = replies.of(root.id, item)
+                    // Their faces under my replies in the tray, as in the chat and the thread's page (2026-11-29, hen:
+                    // "also show the read indicator avatars there if needed"): ringed after the last of my replies they
+                    // read, a dashed circle under the last their phone has.
+                    val ids = remember(thread) { thread.map { it.id }.toSet() }
+                    val trayPlaces = remember(readerMessages, ids, hiddenReaders, group?.members) {
+                        ReadMarks.places(readerMessages.filter { it.id in ids }, group?.members, hiddenReaders)
+                    }
+                    val trayPlacesNow = androidx.compose.runtime.rememberUpdatedState(trayPlaces)
+                    val trayHomes = remember(root.id, item) { MarkHomes() }
+                    val trayMarks by remember(trayHomes) { androidx.compose.runtime.derivedStateOf { trayHomes.shown(trayPlacesNow.value) } }
                     ReplyCard(
-                        replies.of(root.id, item), root.outgoing, onPicture,
+                        thread, root.outgoing, onPicture,
                         if (onPicture) (if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs) else ink, colour,
                         { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, item) },
+                        faces = { m -> if (m.outgoing) MarkGap(m.id, trayMarks[m.id].orEmpty(), trayHomes, marksAcross, nameOfMark) },
                     )
                     }
                 }

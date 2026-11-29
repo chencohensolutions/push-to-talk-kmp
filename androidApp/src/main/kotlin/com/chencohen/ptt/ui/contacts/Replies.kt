@@ -278,7 +278,10 @@ internal fun NewReplyPill(who: String, count: Int, modifier: Modifier = Modifier
  * it); under a text message, in its bubble's foot. A tap opens the thread's page.
  */
 @Composable
-internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture: Boolean, ink: androidx.compose.ui.graphics.Color, colour: androidx.compose.ui.graphics.Color, open: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture: Boolean, ink: androidx.compose.ui.graphics.Color, colour: androidx.compose.ui.graphics.Color, open: () -> Unit, modifier: Modifier = Modifier,
+    /** Under each reply: the read faces that sit there (under mine), as the chat's [MarkGap]. */
+    faces: @Composable (TextMessage) -> Unit = {},
+) {
     if (replies.isEmpty()) return
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
     val tray = RoundedCornerShape(if (onPicture) 0.dp else 14.dp)
@@ -291,7 +294,7 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            replies.forEach { m -> androidx.compose.runtime.key(m.id) { ReplyInMessage(m) } }
+            replies.forEach { m -> androidx.compose.runtime.key(m.id) { Column { ReplyInMessage(m); faces(m) } } }
         }
     }
 }
