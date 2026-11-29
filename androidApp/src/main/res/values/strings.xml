@@ -788,6 +788,7 @@
     <string name="chat_selected">%1$d selected</string>
     <string name="chat_edit">Edit</string>
     <string name="chat_more_replies">↓ %1$s · %2$s %3$s</string>
+    <string name="chat_more_in_thread">↑ %1$s in the thread</string>
     <string name="chat_piece_sent">%1$s %2$s ↑</string>
     <plurals name="chat_replies_more">
         <item quantity="one">%d more reply</item>

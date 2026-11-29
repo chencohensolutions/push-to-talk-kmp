@@ -702,7 +702,12 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   message's thread, are only the slim line with a 32 dp picture as a hint, flush in the bubble's corner inside its 1.5 dp frame, the
   frame's line under it too (hen: "wrapped with the bubble border, also from the bottom of the tiny image"), then the replies (hen: "show the image only
   on the last sub thread, previous thread pieces should only show the text with an hint", `picture-last.png`). Pictures
-  keep their place before they load, so nothing grows while scrolling. Other pieces stand where the chat's bubbles do.
+  keep their place before they load, so nothing grows while scrolling. A part's tray says over its first reply how many
+  more the thread has elsewhere, "↑ 9 more replies in the thread" (a tap goes up to the part before; hen: "above the
+  first message show information about the previous thread segments with number of total more messages"). No frame is
+  left open (hen: "its teared in several places"): a tray under a picture is a closed box, a part's tray under its
+  edge-to-edge picture has its top edge, and a message whose threads go on has one "↓ N more replies" link for all of
+  them. Other pieces stand where the chat's bubbles do.
 - **Where it shows** (`ReplyCard`; 2026-11-29, hen picked "chip tray" A, `mockups/replies/v3/chip-lines.png`). All
   the replies, readable in the chat, oldest first (hen: "show all the replies in the chat feed"), in a tray of the
   chat's background framed by the message's colour. Each reply is its own small bubble in its writer's colour (the

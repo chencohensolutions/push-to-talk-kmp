@@ -791,6 +791,7 @@
     <string name="chat_selected">%1$d נבחרו</string>
     <string name="chat_edit">עריכה</string>
     <string name="chat_more_replies">↓ %1$s · %2$s %3$s</string>
+    <string name="chat_more_in_thread">↑ %1$s בשרשור</string>
     <string name="chat_piece_sent">%1$s %2$s ↑</string>
     <plurals name="chat_replies_more">
         <item quantity="one">עוד תשובה אחת</item>

@@ -305,13 +305,18 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     faces: @Composable (TextMessage) -> Unit = {},
     /** Right under a piece's head, with no strip of the bubble's colour between (hen: "only red border below the image, no padding"). */
     flush: Boolean = false,
+    /** Its top edge drawn too, so it closes under a picture wider than it (2026-11-29, hen: "its teared in several places"). */
+    closed: Boolean = false,
+    /** Over its first reply: how many more the thread has elsewhere, a tap goes up to them. */
+    header: (@Composable () -> Unit)? = null,
 ) {
     if (replies.isEmpty()) return
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
     // The tray is the bubble's own lower part, outlined like my bubble before it's received (2026-11-29, hen: "the
     // border width ... should be even, just like a real bubble that hasn't received yet"): one 1.5 dp line in the
     // message's colour, on the bubble's very edge (its sides; in a foot, round its bottom too, at its 16 dp corners);
-    // inside it the chat's background. Under a picture it is a strip between the picture and what follows: sides only.
+    // inside it the chat's background. Under a picture it is a closed box between the picture and what follows (2026-11-29,
+    // hen: open sides there looked "teared").
     val footBottom = LocalFootBottom.current
     val tray = if (onPicture) RoundedCornerShape(0.dp) else RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS)
     Box(modifier) {
@@ -323,11 +328,19 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
                     val w = TRAY_FRAME.toPx()
                     val r = BUBBLE_RADIUS.toPx()
                     val line = androidx.compose.ui.graphics.Path().apply {
+                        if (onPicture || closed) {
+                            // Across the top, so the tray is closed under the picture over it.
+                            moveTo(0f, w / 2f)
+                            lineTo(size.width, w / 2f)
+                        }
                         moveTo(w / 2f, 0f)
                         if (onPicture) {
+                            // A closed box between the pictures: where a half bubble follows, its bottom line melts into it.
                             lineTo(w / 2f, size.height)
                             moveTo(size.width - w / 2f, 0f)
                             lineTo(size.width - w / 2f, size.height)
+                            moveTo(0f, size.height - w / 2f)
+                            lineTo(size.width, size.height - w / 2f)
                         } else {
                             val rr = (r - w / 2f).coerceAtLeast(0f)
                             lineTo(w / 2f, size.height - w / 2f - rr)
@@ -346,6 +359,7 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
+            header?.invoke()
             replies.forEach { m -> androidx.compose.runtime.key(m.id) { Column { ReplyInMessage(m); faces(m) } } }
         }
     }
@@ -458,7 +472,7 @@ internal fun ThreadPage(
  * A tap on the tray opens the thread's page.
  */
 @Composable
-internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMessage>, latest: Boolean, preview: suspend (String, String) -> ByteArray?, up: () -> Unit, open: () -> Unit, look: (itemId: String) -> Unit) {
+internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMessage>, latest: Boolean, others: Int, preview: suspend (String, String) -> ByteArray?, up: () -> Unit, earlier: () -> Unit, open: () -> Unit, look: (itemId: String) -> Unit) {
     val mine = root.outgoing
     val colour = if (mine) LibraryColors.Mine else LibraryColors.Theirs
     val ink = if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs
@@ -502,9 +516,21 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
             Text(sent, maxLines = 1, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f))
         }
     }
+    // Over the first reply, the rest of the thread: "↑ 9 more replies in the thread", a tap goes up to the part before
+    // (2026-11-29, hen: "above the first message show information about the previous thread segments with number of
+    // total more messages of the whole thread").
+    val othersLabel = if (others > 0) stringResource(R.string.chat_more_in_thread, pluralStringResource(R.plurals.chat_replies_more, others, others)) else null
+    val header: (@Composable () -> Unit)? = othersLabel?.let { label ->
+        {
+            Text(
+                label, style = LibraryType.Tiny, color = LibraryColors.Muted,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = earlier).padding(horizontal = 4.dp, vertical = 2.dp),
+            )
+        }
+    }
     val tray: @Composable () -> Unit = {
         Box(Modifier.padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
-            ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, flush = true)
+            ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, flush = true, closed = wide, header = header)
         }
     }
     if (wide) {

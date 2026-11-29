@@ -1237,8 +1237,14 @@ private fun ConversationScreenIn(
                             Column(Modifier.animateItem(ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f)) {
                                 MemberHue(if (root.outgoing) null else root.author) {
                                     ThreadPiece(
-                                        root, entry.item, entry.replies, latest = time.piecesOf(root.id, entry.item).lastOrNull()?.key == entry.key, preview = actions.mediaPreview,
+                                        root, entry.item, entry.replies, latest = time.piecesOf(root.id, entry.item).lastOrNull()?.key == entry.key,
+                                        others = replies.of(root.id, entry.item).size - entry.replies.size, preview = actions.mediaPreview,
                                         up = { scope.launch { list.goTo { keyIndex[root.id] } } },
+                                        earlier = {
+                                            val parts = time.piecesOf(root.id, entry.item)
+                                            val before = parts.getOrNull(parts.indexOfFirst { it.key == entry.key } - 1)
+                                            scope.launch { list.goTo { keyIndex[before?.key ?: root.id] } }
+                                        },
                                         open = { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, entry.item) },
                                         look = { item -> actions.openMedia(root.id, item) },
                                     )
@@ -1362,8 +1368,9 @@ private fun ConversationScreenIn(
                           }
                           if (message.outgoing) MarkGap(message.id, faces, homes, marksAcross, nameOfMark)
                           // Its thread goes on further down: "↓ 2 more replies · today 09:12"; a tap goes to the next part.
-                          // One link for each of its threads (the whole message's, each picture's) that goes on.
-                          time.pieces.filter { it.root == message.id }.groupBy { it.item }.values.sortedBy { it.first().at }.forEach { more ->
+                          // One link for all its threads (the whole message's and each picture's) that go on, to the
+                          // first part further down (2026-11-29, hen: three lines of them was "teared").
+                          time.pieces.filter { it.root == message.id }.takeIf { it.isNotEmpty() }?.let { more ->
                               MoreReplies(message, more.sumOf { it.replies.size }, more.first().at) {
                                   scope.launch { list.goTo { keyIndex[more.first().key] } }
                               }
