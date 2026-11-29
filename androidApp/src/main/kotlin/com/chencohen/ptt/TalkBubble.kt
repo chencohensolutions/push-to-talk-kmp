@@ -174,6 +174,10 @@ object TalkBubble {
     private var pushBox: FrameLayout? = null
     private var stopPill: TextView? = null
     private var lockHint: ImageView? = null
+    /** The lock's room on the screen's inside of the bar: in the window only while the targets show ([showLockHint]). */
+    private var hintsRoom: View? = null
+    /** The bar's window's length along its edge now (fitted to the bar: [fitBar]). */
+    private var barLong = 0
     /** The red bell beside Push while it is held: slid onto it, the push is urgent (2026-11-25, hen). */
     private var bellHint: ImageView? = null
     /**
@@ -662,8 +666,14 @@ object TalkBubble {
         }
         val hints = FrameLayout(context).apply {
             clipChildren = false
+            // Out of the window until Push is held: a window bigger than what it draws blocks taps under it
+            // (Android doesn't let a touch through another app's overlay, with its "isn't adapted to the latest
+            // Android version" toast; 2026-11-29, hen: "when the floating bar is docked to the side I can't tap on the
+            // screen around it at the same height", "also problems when docked to bottom").
+            visibility = View.GONE
             addView(lockHint, if (upright) FrameLayout.LayoutParams(dp(58), dp(42), Gravity.CENTER) else FrameLayout.LayoutParams(dp(42), dp(58), Gravity.CENTER))
         }
+        hintsRoom = hints
         val holder = LinearLayout(context).apply {
             orientation = if (upright) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             gravity = if (upright) Gravity.CENTER_VERTICAL else Gravity.CENTER_HORIZONTAL
@@ -723,8 +733,11 @@ object TalkBubble {
             // To the screen's edge (over the system bars): the holder's padding keeps the pill where it was.
             flags = flags or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
             if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
+            // Resized with the bar ([fitBar]): put at once, never slid by Android to its new frame.
+            setCanPlayMoveAnimation(false)
             title = "Talk pill"
         }
+        barLong = dp(PILL_WINDOW_DP)
         return try {
             wm.addView(holder, params)
             pillWindow = holder
@@ -1102,6 +1115,7 @@ object TalkBubble {
             // Level with the push button, wherever it sits in the pill.
             val holder = pillWindow ?: return
             hintsOn = true
+            hintsRoom?.visibility = View.VISIBLE
             lock.animate().cancel()
             sideLabel?.animate()?.cancel()
             val at = IntArray(2).also { push.getLocationInWindow(it) }
@@ -1165,6 +1179,7 @@ object TalkBubble {
             }
             fadeHints(0f, 300, ease)
             main.removeCallbacks(sideWatch)
+            main.postDelayed({ if (!hintsOn) hintsRoom?.visibility = View.GONE }, 320)
         }
     }
 
@@ -1246,6 +1261,29 @@ object TalkBubble {
      * even, so the centre is a whole pixel), Chat at its left end, Close at its right, and in the middle the Push
      * button giving way to Stop, which widens out of the button's own circle.
      */
+    /**
+     * The bar's window as long as the bar is now along its edge, with room for its shadow and the target's label, about
+     * the same centre: the room for Stop isn't kept while Push shows (2026-11-29, hen: taps beside the bar, under the
+     * window's empty ends, were blocked).
+     */
+    private fun fitBar(context: Context, length: Int) {
+        val holder = pillWindow ?: return
+        val params = pillParams ?: return
+        if (moving) return
+        val want = length + 2 * dp(context, 24)
+        if (want == barLong) return
+        if (dock.edge.upright) {
+            val old = if (params.height > 0) params.height else barLong
+            params.y += (old - want) / 2
+            params.height = want
+        } else {
+            params.width = want
+        }
+        barLong = want
+        touchArea = null
+        runCatching { context.getSystemService(WindowManager::class.java).updateViewLayout(holder, params) }
+    }
+
     private fun shapePill() {
         val row = pill ?: return
         val context = row.context
@@ -1259,6 +1297,7 @@ object TalkBubble {
         val chat = (side + gap) * pillChat
         val decline = (gap + side) * pillDecline
         val length = ((pad + chat + middle + decline + pad) / 2).toInt() * 2
+        fitBar(context, length)
         val lp = row.layoutParams
         val (w, h) = if (upright) bar to length else length to bar
         if (lp.width != w || lp.height != h) {

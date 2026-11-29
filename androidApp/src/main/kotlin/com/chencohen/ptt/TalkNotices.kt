@@ -70,8 +70,12 @@ object TalkPlaying {
      */
     fun leftApp(app: TalkApp) {
         app.scope.launch {
-            val playing = messagingState(app).value.talk.playing ?: return@launch
-            if (!playing.live || quiet || chatInFront(app) == playing.chat || !TalkBubble.allowed(app)) return@launch
+            // Heard through the room too, as leaving the chat counts it (2026-11-29, hen: "when testbot transmitting and
+            // I opened the chat and exit, I suppose to see that he is still transmitting, it doesn't": with my own
+            // hands-free push on, their burst is heard in the room, never "plays", so only mine came over).
+            val talk = messagingState(app).value.talk
+            val playing = talk.playing?.takeIf { it.live } ?: heardInRoom(app, talk) ?: return@launch
+            if (quiet || chatInFront(app) == playing.chat || !TalkBubble.allowed(app)) return@launch
             TalkBubble.takingOverRow()
             TalkBubble.show(app, playing.chat, TalkBubble.titleOf(app, playing.chat, playing.from), live = true, video = playing.video, who = playing.from)
         }
