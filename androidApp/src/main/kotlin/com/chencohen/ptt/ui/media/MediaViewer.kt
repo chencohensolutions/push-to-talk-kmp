@@ -269,7 +269,8 @@ internal fun MediaViewer(
                 Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(message.at)), color = Color(0xCCFFFFFF), style = LibraryType.Tiny)
             }
             if (items.size > 1) Text("${pager.currentPage + 1} / ${items.size}", color = Color.White, style = LibraryType.Tiny, modifier = Modifier.padding(end = 4.dp))
-            // Crop and focus, on my own pictures (2026-11-28, hen: "edit the composition after message sent").
+            // Crop and focus (2026-11-28, hen: "edit the composition after message sent"), on anyone's picture in the chat
+            // (2026-11-29, hen: "every user in the chat can edit the crop image of a message").
             if (item != null && crop != null && item.kind == MediaKind.IMAGE) Box(Modifier.size(48.dp).clip(CircleShape).clickable { crop(item.id) }, contentAlignment = Alignment.Center) {
                 Icon(LibraryIcons.Crop, stringResource(R.string.media_crop), tint = if (item.crop != null) LibraryColors.Accent else Color.White)
             }
@@ -395,7 +396,7 @@ private fun ItemPage(
             val image = sharp ?: full ?: small
             // The minimap's picture is the whole one its outline is measured on: a cropped picture's preview is only its
             // crop, so the original's (2026-11-28, hen: "i don't think the zoom minimap rectangle is accurate").
-            val whole = if (item.crop != null) full ?: sharp else small ?: full
+            val whole = if (item.drawnCrop != null) full ?: sharp else small ?: full
             val minimapPicture = remember(whole) { whole?.asImageBitmap() }
             androidx.compose.runtime.SideEffect { zoom.picture = minimapPicture }
             val shownSide = image?.let { maxOf(it.width, it.height) } ?: 0
@@ -418,7 +419,7 @@ private fun ItemPage(
                     },
             ) {
                 // Until the original is here, a cropped preview sits where its part lies in the whole picture.
-                val cropped = item.crop?.takeIf { image != null && image === small }
+                val cropped = item.drawnCrop?.takeIf { image != null && image === small }
                 image?.let {
                     val bitmap = remember(it) { it.asImageBitmap() }
                     if (cropped == null) Image(bitmap, null, Modifier.zoomedLayout(zoom, ratio).detailOver(detail), contentScale = ContentScale.FillBounds)

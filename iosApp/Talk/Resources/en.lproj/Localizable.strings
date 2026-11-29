@@ -954,6 +954,7 @@
 "crop_focus" = "Point of interest";
 "crop_picture" = "Picture %1$ld";
 "crop_failed" = "The crop didn't change: the original can't be read here, or no network";
+"crop_wait_original" = "The whole picture is still coming. Try again in a moment";
 "media_info_close" = "Close info";
 "media_info_original" = "The original";
 "media_info_exif_later" = "Its EXIF shows once the original is on this phone.";

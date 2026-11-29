@@ -401,9 +401,6 @@ class MediaSharingTest {
         val theirs = dana.store.message(message.id)!!
         dana.messaging.media.takeRecrop(theirs, forged)
         assertContentEquals(item.key, dana.store.message(message.id)!!.media!!.items.single().key, "the item's key stays")
-        val mine = dana.work.async { dana.messaging.recrop(message.id, item.id, null) }
-        advanceUntilIdle()
-        assertNull(mine.await(), "not theirs to crop")
 
         // Back to the whole picture.
         val whole = hen.work.async { hen.messaging.recrop(message.id, item.id, null) }
@@ -411,6 +408,53 @@ class MediaSharingTest {
         assertNull(assertNotNull(whole.await()).crop)
         assertNull(dana.store.message(message.id)!!.media!!.items.single().crop)
         hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun anyoneInTheChatCropsAPictureAndTheSendersPhoneDrawsIt() = runTest {
+        val (_, hen, dana) = paired()
+        val sent = hen.work.async { hen.messaging.shareMedia("dana", listOf("a"), "") }
+        advanceUntilIdle()
+        val message = sent.await().single()
+        val item = message.media!!.items.single()
+        dana.work.async { dana.messaging.media.preview(message.id, item.id) }.also { advanceUntilIdle() }.await()
+
+        // Dana asks; Hen's phone, which shared it, makes the previews and tells the chat.
+        val crop = com.chencohen.ptt.messaging.CropContent(top = 2_000)
+        val asked = dana.work.async { dana.messaging.recrop(message.id, item.id, crop) }
+        advanceUntilIdle()
+        assertEquals(crop, assertNotNull(asked.await()).crop)
+        val mine = hen.store.message(message.id)!!.media!!.items.single()
+        assertEquals(crop, mine.crop)
+        assertNull(mine.previewCrop)
+        assertTrue(mine.previews.map { it.blob } != item.previews.map { it.blob }, "new previews")
+        val theirs = dana.store.message(message.id)!!.media!!.items.single()
+        assertEquals(crop, theirs.crop)
+        assertNull(theirs.previewCrop, "the previews are the new crop's")
+        assertEquals(mine.previews.map { it.blob }, theirs.previews.map { it.blob })
+        assertContentEquals(item.key, theirs.key)
+        val bytes = dana.work.async { dana.messaging.media.preview(message.id, item.id) }
+        advanceUntilIdle()
+        assertTrue(bytes.await()!!.decodeToString().startsWith("crop "))
+
+        // An older ask than the last one taken changes nothing.
+        dana.messaging.takeEdit("dana", null, mine = false, com.chencohen.ptt.messaging.EditContent(message.id, cropAsk = com.chencohen.ptt.messaging.CropAskContent(item.id, null, 1)))
+        assertEquals(crop, dana.store.message(message.id)!!.media!!.items.single().crop)
+        hen.messaging.takeEdit("dana", null, mine = false, com.chencohen.ptt.messaging.EditContent(message.id, cropAsk = com.chencohen.ptt.messaging.CropAskContent(item.id, null, 1)))
+        advanceUntilIdle()
+        assertEquals(crop, hen.store.message(message.id)!!.media!!.items.single().crop)
+
+        // While the sender's phone hasn't drawn it, the asker shows the new crop cut from the previews it has.
+        val later = com.chencohen.ptt.messaging.CropContent(top = 3_000, bottom = 1_000)
+        hen.stop()
+        val again = dana.work.async { dana.messaging.recrop(message.id, item.id, later) }
+        advanceUntilIdle()
+        assertNotNull(again.await())
+        val waiting = dana.store.message(message.id)!!.media!!.items.single()
+        assertEquals(later, waiting.crop)
+        assertEquals(crop, waiting.previewCrop)
+        assertEquals(crop, waiting.drawnCrop)
         dana.stop()
     }
 

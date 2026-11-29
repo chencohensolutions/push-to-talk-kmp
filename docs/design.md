@@ -124,7 +124,7 @@ the phones read it), padded to a multiple of 160 bytes (a 0x80 byte, then zeros)
 `read`, `ids`), `typing` (5: `typing`), and on the copies for the sender's own devices `destination` (15). Later
 fields are added the same way and older apps skip them; among them `about` (27: the app version) and `colors` (28:
 `ColorsContent` `mine`, `theirs`, `at`; the chat colours the sender chose for a one-to-one chat, in the sender's
-words, sent with `PushKind.NONE` when they change; see docs/screens/conversation.md, Chat colours).
+words, sent with `PushKind.NONE` when they change; see docs/screens/conversation.md, Chat colours), and `reply_to` (36: `ReplyToContent` `id`, `item`; beside a `text`, the message, or the one picture of it, that the text answers; also kept in a history item, 9; see docs/screens/conversation.md, Replies).
 
 ### Pairing
 
@@ -887,6 +887,18 @@ anything else and keeps what the item is, so only its look changes). Opening it 
 the original is here, the cropped preview sits where its part lies. Where a box is another shape than the crop, the
 picture is cut around the point of interest. (`MediaSharingTest.aDraftsPictureIsCroppedBeforeItGoes`,
 `aSentPicturesCompositionChangesQuietlyOnTheirPhone`.)
+
+Anyone in the chat may change a picture's composition, not only its sender (2026-11-29, hen: "every user in the chat
+can edit the crop image of a message"; hen's pick: the sender's phone redraws it). A phone that didn't share the
+picture sends only the numbers, a quiet edit (`EditContent.cropAsk`, `CropAskContent`: the item, its crop, when it was
+asked); the phone that shared it (it can still read the file) makes the previews as above and sends the usual
+`EditContent.item` edit, so only that phone ever changes what a picture shows. Until it does (it may be off), every
+other phone shows the new crop cut from the previews it has: `AttachmentContent.previewCrop` (kept on the phone only,
+dropped by `accept`) says what those previews show, `drawnCrop` reads it, and the chat draws the part of both
+(`askedPart`). The latest ask wins (`#cropat` beside the item's source: an older ask or redraw is ignored, and a redraw
+that answers an older ask leaves the newer crop showing). The editor works on the whole picture: the original shared
+from this phone, or fetched to it, or a preview that shows all of it; otherwise it waits for the original.
+(`MediaSharingTest.anyoneInTheChatCropsAPictureAndTheSendersPhoneDrawsIt`.)
 
 ## Next
 

@@ -102,6 +102,11 @@ data class MessagingState(
      * [Messaging.picture].
      */
     val pictures: Map<String, String> = emptyMap(),
+    /**
+     * What the composer of each chat answers now (2026-11-28, hen: replies as sub-threads): set by a swipe on a message
+     * or one picture, or Reply after a long press; the next text or face sent there is that reply.
+     */
+    val replying: Map<String, ReplyRef> = emptyMap(),
 )
 
 /** Settings › Talk, and each chat's When I'm away. */
@@ -907,8 +912,9 @@ internal class Messaging(
     suspend fun draftMedia(chat: String, sources: List<String>): List<TextMessage> = media.prepare(chat, sources, "", keep = false)
 
     /**
-     * Picture [itemId] of my message [messageId] (a draft, or sent) given the composition [crop] (null: all of it):
-     * previews made again from the original; a sent one's chat is told quietly. Answers the item now; null: not done.
+     * Picture [itemId] of message [messageId] (a draft, or sent, mine or anyone's in the chat: 2026-11-29, hen) given the
+     * composition [crop] (null: all of it). Shared from this phone: previews made again from the original; otherwise the
+     * chat is asked, and the phone that shared it makes them. Quiet either way. Answers the item now; null: not done.
      */
     suspend fun recrop(messageId: String, itemId: String, crop: CropContent?): AttachmentContent? = media.recrop(messageId, itemId, crop)
 
@@ -1186,6 +1192,7 @@ internal class Messaging(
                     item.id, contact.user, outgoing = !item.fromSender, body = item.body.take(4_000), at = item.at, read = true,
                     status = if (item.fromSender) MessageStatus.SENT else MessageStatus.DELIVERED,
                     editedAt = item.editedAt.takeIf { it > 0 }, deleted = item.deleted, face = item.face, media = media,
+                    replyTo = item.replyTo?.toRef(),
                 ),
             )
             added++
@@ -2264,7 +2271,7 @@ internal class Messaging(
 
     /** Sends this user's face [code] (an Expression code) to [user] as a message; older apps see [fallback]. */
     suspend fun sendFace(user: String, code: Int, fallback: String): TextMessage {
-        val message = TextMessage(newId(), user, outgoing = true, body = fallback, at = now(), status = MessageStatus.PENDING, face = code + 1)
+        val message = TextMessage(newId(), user, outgoing = true, body = fallback, at = now(), status = MessageStatus.PENDING, face = code + 1, replyTo = takeReplying(user))
         store.putMessage(message)
         publish()
         return deliver(message)
@@ -2351,10 +2358,37 @@ internal class Messaging(
      * connected it waits in the outbox and goes when it is ([flushOutbox]).
      */
     suspend fun sendText(user: String, body: String): TextMessage {
-        val message = TextMessage(newId(), user, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING)
+        val message = TextMessage(newId(), user, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = takeReplying(user))
         store.putMessage(message)
         publish()
         return deliver(message)
+    }
+
+    /**
+     * The composer of [chat] answers message [id] now, or its item [item] ("" the whole message); null [id]: not any
+     * more. A reply to a reply answers that one's message and item, so a sub-thread stays one level deep.
+     */
+    fun replyTo(chat: String, id: String?, item: String) {
+        val target = id?.let { store.message(it) }?.takeIf { it.user == chat && !it.deleted }
+        val ref = target?.let { it.replyTo ?: ReplyRef(it.id, item.takeIf { i -> it.media?.items?.any { a -> a.id == i } == true }.orEmpty()) }
+        _state.update { it.copy(replying = if (ref == null) it.replying - chat else it.replying + (chat to ref)) }
+    }
+
+    /** What [chat]'s composer answers, taken for the message being sent now. */
+    private fun takeReplying(chat: String): ReplyRef? {
+        val ref = _state.value.replying[chat] ?: return null
+        _state.update { it.copy(replying = it.replying - chat) }
+        // My own reply opens its folded sub-thread (a new reply of theirs doesn't).
+        store.message(ref.id)?.takeIf { ref.item in it.repliesFolded }?.let { store.putMessage(it.copy(repliesFolded = it.repliesFolded - ref.item)) }
+        return ref
+    }
+
+    /** Folds the sub-thread under message [id] (its item [item], "" the whole) to one line, or opens it (this phone only). */
+    fun foldReplies(id: String, item: String, folded: Boolean) {
+        val message = store.message(id) ?: return
+        if ((item in message.repliesFolded) == folded) return
+        store.putMessage(message.copy(repliesFolded = if (folded) message.repliesFolded + item else message.repliesFolded - item))
+        publish()
     }
 
     /** Sends one kept text; answers it with its new status. */
@@ -2370,7 +2404,7 @@ internal class Messaging(
             // Read again: pictures sent first may have had their caption written while they uploaded.
             val going = store.message(message.id) ?: message
             sentMedia = going.media
-            val text = Content(text = TextContent(going.body, going.at, going.id, face = going.face), media = going.media)
+            val text = Content(text = TextContent(going.body, going.at, going.id, face = going.face), media = going.media, replyTo = going.replyTo?.toContent())
             val push = if (going.media?.quiet == true) PushKind.SYNC else PushKind.MESSAGE
             val group = Group.idOf(message.user)
             if (group != null) groups.send(group, text, push) else sender.send(message.user, text, pushKind = push)
@@ -2881,6 +2915,13 @@ internal class Messaging(
 
     internal fun takeEdit(chat: String, author: String?, mine: Boolean, edit: EditContent) {
         val found = store.message(edit.id)
+        // A new composition for a picture, which anyone in the chat may ask for (2026-11-29, hen): the message only has
+        // to be in this chat; the phone that shared the picture makes its previews.
+        edit.cropAsk?.let { ask ->
+            println("TalkEdit: crop asked for ${edit.id}/${ask.item} in $chat: ${if (found?.user == chat) "taken" else "not in this chat"}")
+            if (found != null && edit.stage == EditContent.FINAL) media.takeCropAsk(chat, found, ask)
+            return
+        }
         val message = found?.takeIf {
             it.user == chat && it.outgoing == mine && it.clip == null && it.call == null && (author == null || mine || it.author == author)
         }
@@ -2895,7 +2936,7 @@ internal class Messaging(
                 }
                 // A picture's new composition, or the words above a picture or video (2026-11-28, hen).
                 if (edit.item != null) {
-                    media.takeRecrop(message, edit.item)
+                    media.takeRecrop(message, edit.item, edit.editedAt)
                     return
                 }
                 if (edit.notify && message.media != null) return takeCaption(chat, mine, message, edit)
@@ -2989,7 +3030,7 @@ internal class Messaging(
             val to = content.destination.takeIf { it.isNotEmpty() } ?: return
             content.text?.let { text ->
                 val id = text.id.ifEmpty { envelope.id }
-                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = text.sentAt, face = text.face, media = media.accept(content.media, envelope.senderDevice)))
+                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = text.sentAt, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef()))
             }
             content.reaction?.let { takeReaction(to, null, it) }
             content.edit?.let { takeEdit(to, null, mine = true, it) }
@@ -3011,7 +3052,7 @@ internal class Messaging(
             val id = text.id.ifEmpty { envelope.id }
             if (store.message(id) != null) return
             val read = readsAtOnce(contact.user)
-            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice)))
+            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef()))
             _state.update { it.copy(typing = it.typing - contact.user, drafts = it.drafts - contact.user) }
             scope.launch {
                 // Shared media is received once its previews are on this phone (2026-11-28, hen): only then the face.

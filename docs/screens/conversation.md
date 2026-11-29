@@ -96,7 +96,8 @@ member who hides their presence shows no circle; a message of mine counts as rea
 
 **Transitions** (2026-11-23, hen: "everything with a transition, no sharp changes"): every item in the chat fades and
 slides in and out and glides when it moves (200 ms); the marks cross-fade; the button row folds away and back with the
-keyboard.
+keyboard. The chat itself opens and leaves in one move over the page under it (2026-11-29, hen; see
+[chats.md](chats.md), "Opening and leaving a chat is one move").
 
 **Video bursts in the chat** (2026-11-23, hen: "every video a person sends will be in the chat"): a push-to-video burst,
 sent or received, is a video bubble at its time: its first picture (decoded from the clip kept on the phone, in
@@ -592,7 +593,7 @@ between two half bubbles a bubble's widest on the sender's side in their bubble'
 (three behind it) are read, decoded and made into GPU bitmaps on a background thread, two at a time, before they scroll
 in, and the last ones drawn are kept (an eighth of the app's memory), and the chat composes and measures its rows a screen ahead of the scroll (half a
 screen behind) between frames (`LazyLayoutCacheWindow`), so scrolling stays smooth. A long history: only the newest 200 messages are
-laid out, and 200 more each time the scroll comes within 40 rows of the oldest shown; the store keeps each chat's
+rows, and 200 more join each time the scroll comes within 80 rows of the oldest shown (`ChatRowsController.showOlder`), worked out in the background before the scroll gets there; the store keeps each chat's
 messages in order and hands out unchanged chats' lists again, so nothing sorts the whole history on a change (2026-11-28, hen:
 "load images just before scroll reveals the image"; `PrefetchPictures`). The top one says who sent them, only in a group and only on
 other members' pictures, and where and when they were taken ("Tel Aviv · Yesterday 18:40": the place named on each phone by Android's
@@ -669,6 +670,153 @@ in Talk everything the camera saved in DCIM/Camera since then (pictures and vide
 asked for one shot at a time into a gallery entry Talk makes in DCIM/Camera and opens again after each shot; Back ends
 the round and its shots join the draft. Either way every shot is an ordinary photo in the gallery, kept after it is sent
 (`rememberCamera` in ui/media/MediaPickers.kt).
+
+## Replies, under what they answer and in a sheet (2026-11-29, hen: "1 · Lift", then "Under")
+
+hen: "i want to add a way to reply on a message or a specific image. i want to be able to see the comment as sub thread
+somehow below the message", then "i want to be able to collapse the replies"; after inline sub-threads and a count chip
+("i still don't like it"), "combine inside and sheet". Mocks: project files `mockups/replies/` (`fable-combined.png`, 1).
+
+- **Starting one.** Swipe toward the end of the line (right; left in Hebrew), as in Signal (`SwipeToReply`): it follows
+  the finger, heavier as it goes (at most 76 dp); the Reply arrow (a 30-dp raised circle) fades and grows in behind it;
+  at 52 dp one haptic tick and the arrow turns teal; let go, it springs back and the thread's sheet opens with the
+  keyboard. A swipe on a top or bottom half (or a text) slides the whole message and answers it; in a
+  message of several pictures, a swipe on a picture slides that picture alone and answers it (2026-11-29, hen); with one
+  picture the whole message slides and answers the picture when the swipe started on it (a picture message is several rows of the list: one pull moves them all, `SwipeShare`, and the arrow shows in the row under the finger); on a reply, the same message (threads never nest). Long
+  press › Reply in the selection bar answers the whole message.
+- **Real-time order** (`Replies.timeline`, `ThreadPiece`, `MoreReplies`; 2026-11-29, hen: "suggest a smart way to sort
+  the threads so it will reflect the real time of messages", picked Fable's C, "message stays, replies come down",
+  `mockups/replies/v3/fable-order.png`). Nothing moves. A message shows all its replies, as before (hen: "i still want to be able to see all reactions in
+  the original bubble"); each later run of replies (broken by anything else that came: the chat's messages and other
+  threads' replies) is a piece of its own where it came: a bubble in the message's colour on its side whose slim head names what it answers (thumbnail or first words,
+  "yesterday 18:00 ↑"; a tap goes up to it) over the replies' tray. Under the message and under each piece but the last,
+  "↓ 2 more replies · today 09:12" (how many are still to come, and when the next part came) goes down to the next
+  part (hen: "let thread breaks on each message outside the thread with the bottom links to the next comment"). Each thread is one picture's or the whole message's, with
+  its own pieces and links (a message with both has a link for each), and a tap on a tray or piece opens that thread's
+  page only (hen: "there should be threads on image, or whole message"; a picture's tap showing the whole message's
+  replies "is confusing"); a
+  piece's head is one slim line, a pill's height: the words at message size, cut short with an ellipsis, and the time
+  beside them (hen: "the blue header should be slimmer, just like a pill"). A picture thread's latest part shows the picture: the slim line (the words
+  and the original time) on top, the picture across the whole screen as the message itself shows it (its kept part and shape, cut around its
+  point of interest; hen: "the image aspect ratio and cropped should be respected as the original image in the message"; a tap opens the viewer), its line and replies as wide as the widest bubble (hen: "the bubble width should be as max width of a message bubble"), then the replies (2026-11-29, hen picked C of
+  `mockups/replies/v4/picture-wide.png`, "the היי and original time above the image"). Its earlier parts, and a whole
+  message's thread, are only the slim line with a 32 dp picture as a hint, flush in the bubble's corner inside its 1.5 dp frame, the
+  frame's line under it too (hen: "wrapped with the bubble border, also from the bottom of the tiny image"), then the replies (hen: "show the image only
+  on the last sub thread, previous thread pieces should only show the text with an hint", `picture-last.png`). Pictures
+  keep their place before they load, so nothing grows while scrolling. A tap on a part's picture opens the viewer growing
+  out of that very picture and shrinking back into it, as the message's own picture does (2026-11-29, hen: "it should
+  transition exactly as original image is opened"; `pictureOwner`, the drawing last tapped). A picture's thread names only the picture's own words, never the message's (with none, only the time; hen: "if the
+  thread is on an image ... don't show the message text"). The links to the rest of a thread are rows of its trays, nothing under them (2026-11-29, hen: "show previous thread link
+  before the first message, less margin at the top and after the last message show link for the next thread segment,
+  with total message counts", "remove the link below the thread"; picked Fable's A, `mockups/replies/v5/segment-links.png`):
+  full width, small, muted and centred, the down row 30 dp high and the up row close under the head or picture (4 dp
+  over its words; hen: "too much spacing between the link and the image"). The first row of a part, "↑ 2 earlier replies" ("↑ 2 תגובות קודמות"),
+  counts the thread's replies before it and goes to the part before (or the message); the last row, "↓ 3 more replies ·
+  today 13:31", counts all still to come and goes to the next part. The message's own tray, which shows all its replies, has no down row: a thin divider over each run of
+  replies, a line with when it came ("today 00:32"), groups it, and its replies show no time of their own (hen: "show time only on deviders, non on messages in the main thread"); over a run that came later it reads "↓ today 01:58" and goes to where it shows (hen: the "more"
+  link there "is misleading", "isn't it supposed to group messages in a row?"). The latest part has only the up row. A jump is instant, with no scroll to watch however old the part is (hen: "don't show
+  full scroll animation because it can be very long if the message is years old"): a part that fits is centred, a
+  taller one shows its end going up and its start going down, 72 dp from that edge; then it glows for 600 ms (held 200,
+  fading 400): its tray tinted with its colour at 30% and a ring 3 dp round it at 50% (hen: "brief highlight indication
+  that this is the thread"; `jump-highlight.png`). In Hebrew a reply is a תגובה (hen: "its not תשובות, its תגובות"). No frame is
+  left open (hen: "its teared in several places"): under an edge-to-edge picture (in the message, and a part's) the
+  replies are a window in the bubble's strip, its colour round their sides and bottom as wide as a bubble's 1.5 dp outline and none against the picture (hen:
+  "border width should be as bubble border width"), so
+  the strip runs on into the bubble's bottom half (hen: "Still teard, also remove the border below the image when image
+  is edge to edge"), square and open below where a pink part with words or the message's next picture follows it (hen: "connected this
+  two images because its two threads of the same message"), and rounded like the bubble's end where nothing does (hen: "square only if there is text in red below it"; the halves are filled to the full width, so the
+  outline runs straight into them), and a message whose threads go on has one "↓ N more replies" link for all of
+  them. Other pieces stand where the chat's bubbles do.
+- **Where it shows** (`ReplyCard`; 2026-11-29, hen picked "chip tray" A, `mockups/replies/v3/chip-lines.png`). All
+  the replies, readable in the chat, oldest first (hen: "show all the replies in the chat feed"), in a tray of the
+  chat's background framed by the message's colour. Each reply is its own small bubble in its writer's colour (the
+  member's hue in a group), one per line, its words at message size and its time beside them; mine flush on the left,
+  theirs flush on the right, as the chat's bubbles; the message's colour the tray outlined like my bubble before it's received, one even 1.5 dp line on the bubble's edge; no faces (hen: "without avatars"). A picture's tray sits in a middle strip of the message
+  joined under that picture, at its bubbles' width; a whole message's is in its bubble's foot (a picture message's:
+  its bottom half's). No faces inside a tray (hen: "remove the avatar from inside the thread"): the faces of my last reply in a place sit
+  under that place (the message, or the piece), in the chat's own gaps. Unread: bold. Nothing opens in place: a tap opens the thread page. Replies are never in the chat's own flow (`Replies`).
+- **The thread's page** (`ThreadPage`; 2026-11-29, hen: "the sheet need to be the whole screen with the relevant image
+  or bubble at the top", then "in sheet the messages should align to bottom, with scroll" and "like in fixed to top
+  layout but hybrid"; `mockups/replies/thread-page.png`). A tap on the replies (or a swipe to reply) opens it over the
+  whole chat, under the chat's header, rising a little as it fades in, one 260-ms move. The chat's header is its header
+  (hen: one header, one back, `mockups/replies/thread-header.png` 1): "Replies" under the name, and its back (and the
+  system Back) closes the thread first. At the top what it answers (that one picture at the screen's width as the chat shows it, a tap opens the viewer;
+  or the message's bubble), and the replies at the bottom while they fit; once they don't, the page scrolls as one, what
+  it answers going up with the oldest replies (hen: "on top only if there is space, otherwise it should scroll up").
+  The replies as the chat shows them, opened at the end (the newest over the writing bubble), each on its own side with its time, a new
+  one fading in as the others glide; their faces in the gaps under my replies as in the chat (its own `MarkHomes`;
+  replies have no gaps in the chat). While it is up, the writing bubble and the Push answer this thread
+  (`MessagingState.replying`, set again after each reply goes); opened by a tap, the keyboard waits for a tap on the
+  writing bubble. A reply sent from it flies from the writing bubble into its place on the page and becomes the
+  message, the chat's own Send flight (hen: "just like in chat"). Back closes it and ends the reply.
+- **New replies out of view.** A calm pill over the bottom: "↑ Dana replied" / "↑ תשובה מדנה", or "↑ 3 new replies";
+  a tap glides to the oldest one's message and opens its sheet. Replies go from the pill once their message is in view.
+- **Elsewhere.** A reply whose message isn't in the chat (not loaded yet, or from before an install) shows in the flow as
+  a plain message. On the wire it is a text with `reply_to` (Content 36: the message's id and the picture's); older apps
+  show it as a plain message. Notifications and the chat list show it as any text.
+- Not yet: pictures, a push or a voice message as a reply; landing on the oldest unread reply when the chat opens; "↩" in
+  the chat list's line; flashing the reply the pill leads to.
+
+## What builds the chat again (2026-11-29, hen: "I think it's architecture")
+
+Nothing about how the chat looks or behaves; only what work a change costs.
+
+- **Its own slice of the state** (`ChatSlice`, `ChatSlicer` in sharedLogic; `ChatRoute` in `ui/home/ChatRoute.kt`). The
+  chat reads its chat's part of the messaging state and nothing else: its messages (the state's own list), its contact
+  or group, who types, writes live, views and waits in it, its people's presence and whether they can hear, the live
+  edits of its messages, the talk that concerns it, its call, and its own settings. A change anywhere else (another
+  contact's presence, another chat's message or draft, a setting of another chat) leaves the slice the same instance,
+  and the chat does nothing. Home held the whole state and built the open chat again at every change.
+- **A clip playing.** How far a clip has played is not in the slice: a clip's own row reads it as it draws
+  (`BubbleCalls.playing`), so each step builds that one row.
+- **The same things handed down.** The chat's actions and its live side (`ConversationActions`, `ChatLive`) are made
+  once per chat, their calls reaching home as it is when they are made (`ChatHost`); they are made again only when
+  what they carry changed (what the writing bubble answers, pictures waiting in it, a call in the chat, the Keep
+  switches). A thread's line and a jump to a part of a thread are made once per chat too. So a row whose message,
+  marks and place didn't change is skipped when the list is built again.
+- Who has the chat in view and who waits live are each until a time: looked at again when the nearest one is up.
+- **The rows, worked out whole** (`ChatRows`, `ChatRow` in sharedLogic). One pure
+  step, `ChatRows.build(input, words, previous)`, makes the chat's rows, newest first: day dividers, messages (with
+  their sender's name in a group only on the first of a run, how far mine got, the faces of their gap and their
+  threads), pairs of videos, runs of push-to-talk, the later parts of threads, live drafts and the message a draft
+  became. Replies, how far each got, the faces, pairs, runs and names are found over the whole chat, and only then the
+  rows of the newest messages shown are made: a row is the same however much history is shown, showing more only adds
+  rows above, and a reply whose message is above what is shown is never a plain message in the flow. Keys stay: a run
+  of pushes keeps its first burst's (`trace@…`) as it gets more, a draft's row is its message's. A row equal to the one
+  there was is that very one, so a receipt changes the rows it touches and no other. `ChatWords` is what only the
+  phone knows (where a day starts, a day's and a time's words).
+- **The list draws the rows** (`ChatRowsController` in sharedLogic, one per open chat; the app's chat, the floating
+  chat and the Talk tab's alike). The screen tells it what the chat is now (its messages, members, who shows no face,
+  what is taken as read while they watch, the Keep switches, who talks, their live drafts) and it works the rows out
+  on a background thread, only the latest when several changes came meanwhile, and hands them out whole
+  (`StateFlow<ChatRows>`); the first rows are made at once, so a chat never opens empty. The list is
+  `items(count, key, contentType)` over those rows, and each row only draws what it is given: the screen no longer
+  sorts the chat, finds its threads, pairs, runs, names, reaches or faces, or keeps its own window. A jump, the
+  new-reply pill and the day under the header find a row by its key in the rows' index; the pictures loaded ahead
+  (`PrefetchPictures`) are the rows' own; an open push-to-talk run is remembered by its row's key (`trace@` its first
+  burst), which stays as bursts join it. What the list and its effects read as "the chat" is the chat the rows were
+  made from (`ChatRows.messages`), so a new message, its row, its scroll and Send's flight are of the same moment.
+- **Big rows are split** (`ChatRow.MediaTop`, `MediaItem`, `MediaTray`, `MediaBottom`, `PieceTray`). A picture
+  message is a row for its top half bubble, a row for each picture, video or file, the replies under a picture six
+  to a row (`ChatRows.TRAY_CHUNK`), and a row for its bottom half bubble (the caption, the time, the whole message's
+  replies in its foot; its key is the message's id). A thread's later part with more than six replies is its head with
+  the first six, then rows of six. So a message of many pictures and replies is never made and measured whole, and a
+  reply changes one row. The rows of one message go on from one another with no room between: the 6 dp between two
+  rows is each row's own, over it (`ChatRow.spaceAbove`), not the list's. What is the whole message's goes by its
+  rows' `group`: a swipe to reply pulls all its rows, a long press selects them all, Send's slot is all of them
+  together, a jump lights every row of the part it lands on (the ring's top on its first row, its bottom on its last),
+  and a reply's pill counts its message as seen when any of its rows is in view. A jump up from a picture's thread
+  lands on that picture's row. The message whole, of the same parts (`MediaMessage`), is what a thread's page shows.
+- **What is on screen stays where it is.** The list holds its place by the key of its first row in view (the lowest:
+  it is upside down), and a row's key is its own for as long as it is in the chat. Older history joins above the rows
+  there were; a reply to a message far up comes down as a row of its own under what is in view, or changes the one row
+  of the tray it joins; a receipt changes what rows show and no key. As new messages come the controller shows as many
+  more, so the oldest row shown stays and no row leaves at the far end. Only where the first row in view is itself gone
+  (two videos just became a pair, a thread's part now starts with another reply) the next row in view that is still
+  there is put back where it was, in the same frame. At the chat's end its own rules stand: a new message or their
+  draft scrolls into view there, and my own always does.
+  The thread's page still finds its own faces as before. The day under the header now also shows while a thread's
+  later part is the topmost row.
 
 ## On iOS (2026-11-28; docs/ios.md, "Live talk")
 

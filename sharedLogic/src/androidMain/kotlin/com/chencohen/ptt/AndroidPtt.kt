@@ -595,6 +595,18 @@ fun react(context: Context, id: String, code: Int?) {
     background.launch { messaging.react(id, code) }
 }
 
+/** [chat]'s writing bubble answers message [id] (its item [item], "" the whole), or nothing ([id] null). */
+fun replyTo(context: Context, chat: String, id: String?, item: String) {
+    val messaging = hub(context)
+    kotlinx.coroutines.CoroutineScope(messagingWork).launch { messaging.replyTo(chat, id, item) }
+}
+
+/** Folds the sub-thread under message [id] (its item [item], "" the whole) to one line, or opens it. */
+fun foldReplies(context: Context, id: String, item: String, folded: Boolean) {
+    val messaging = hub(context)
+    kotlinx.coroutines.CoroutineScope(messagingWork).launch { messaging.foldReplies(id, item, folded) }
+}
+
 /** The expressions this user has faces for. */
 suspend fun myFaceCodes(context: Context): List<Int> {
     val messaging = hub(context)

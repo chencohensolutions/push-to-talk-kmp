@@ -1,0 +1,170 @@
+package com.chencohen.ptt.messaging
+
+import com.chencohen.ptt.calls.CallPhase
+import com.chencohen.ptt.calls.CallUi
+import com.chencohen.ptt.talk.Hear
+import com.chencohen.ptt.talk.TalkUiState
+
+/**
+ * What one chat's screen reads of [MessagingState], and nothing else (2026-11-29, hen: "I think it's architecture"):
+ * the chat's own messages (the very list the state holds), its contact or group, who is typing, writing live, viewing
+ * and waiting in it, its people's presence, the talk that concerns it, and its own settings. The screen was given the
+ * whole state, so anything anywhere (another contact's presence, another chat's message, each step of a clip playing)
+ * built the open chat again. Two slices of states that differ only outside the chat are equal.
+ */
+data class ChatSlice(
+    val chat: String,
+    val contact: Contact?,
+    val group: Group?,
+    /** The chat's messages, oldest first: the state's own list, not a copy. */
+    val messages: List<TextMessage>,
+    /** [MessagingState.typing]'s entries of this chat, by its keys there (the chat, or "chat/who" in a group). */
+    val typing: Map<String, Long>,
+    /** [MessagingState.drafts]' entries of this chat, by the same keys. */
+    val drafts: Map<String, Draft>,
+    /** The contact's presence (one to one). */
+    val presence: UserPresence?,
+    /** A group's readers' presence, by user (one to one: none, [presence] says it). */
+    val presences: Map<String, UserPresence>,
+    /** Whether each of the chat's people can hear a push now, as shown (hearShown, else their presence). */
+    val hears: Map<String, Hear>,
+    /** The live edits of this chat's messages, by message id. */
+    val liveEdits: Map<String, LiveEdit>,
+    /** [MessagingState.viewing]'s and [MessagingState.liveWaiting]'s entries of this chat, by their keys there. */
+    val viewing: Map<String, Long>,
+    val liveWaiting: Map<String, Long>,
+    /** A call in this chat's talk room with this phone's camera on. */
+    val roomCallCamera: Boolean,
+    /** The call on this phone when it is this chat's; null otherwise. */
+    val call: CallUi?,
+    /** A call is on (any chat). */
+    val anyCall: Boolean,
+    /** What the writing bubble answers here now. */
+    val replying: ReplyRef?,
+    /**
+     * The talk state as this chat needs it: its own talkers, this phone's own push (wherever it is), what plays
+     * (which clip, never how far: [com.chencohen.ptt.talk.NowPlaying.playedMs] and behindMs are 0 here; a row that
+     * shows them reads the state's own), a call suggested here, and what the listeners said of this phone's push here.
+     */
+    val talk: TalkUiState,
+    /** The names of the users [talk] names (who talks here, who this phone's push is busy with), where a contact has one. */
+    val talkNames: Map<String, String>,
+    /** The chat's colours as shown (TalkSettings.colorsOf) and its own brightness (brightOf). */
+    val colors: Pair<Int, Int>,
+    val bright: List<Int>?,
+    /** A group's other members' colours (TalkSettings.memberHues). */
+    val memberHues: Map<String, Int>,
+    val pushVideo: Boolean,
+    val direction: Int,
+    val cameraReady: Boolean,
+    /** Push-to-talk kept here as messages: voice bursts, video bursts. */
+    val keepVoice: Boolean,
+    val keepVideo: Boolean,
+    /** Both live becomes a call by itself here. */
+    val autoCall: Boolean,
+) {
+    val isGroup: Boolean get() = Group.idOf(chat) != null
+
+    /** Whether [clip]'s burst stays here as a message (TalkSettings.keeps). */
+    fun keeps(clip: Clip): Boolean = clip.kind == ClipKind.VOICE || (if (clip.video) keepVideo else keepVoice)
+}
+
+/**
+ * Cuts [chat]'s [ChatSlice] out of each state, for this phone's user [me]. While nothing of the chat changed it hands
+ * back the same slice (the very instance), so whoever watches it has nothing to do; what comes only from the settings
+ * is worked out again only when the settings (or the group's members) changed. One per open chat; not shared between
+ * threads.
+ */
+class ChatSlicer(private val chat: String, private val me: String) {
+    private val groupId = Group.idOf(chat)
+    private val prefix = "$chat/"
+    private var last: ChatSlice? = null
+    private var lookOf: TalkSettings? = null
+    private var lookMembers: List<String> = emptyList()
+    private var look: Look? = null
+
+    private class Look(
+        val colors: Pair<Int, Int>, val bright: List<Int>?, val memberHues: Map<String, Int>, val pushVideo: Boolean, val direction: Int,
+        val cameraReady: Boolean, val keepVoice: Boolean, val keepVideo: Boolean, val autoCall: Boolean,
+    )
+
+    private fun <V> mine(all: Map<String, V>): Map<String, V> = when {
+        all.isEmpty() -> emptyMap()
+        groupId != null -> all.filterKeys { it.startsWith(prefix) }
+        else -> all[chat]?.let { mapOf(chat to it) } ?: emptyMap()
+    }
+
+    fun of(state: MessagingState): ChatSlice {
+        val group = groupId?.let { id -> state.groups.firstOrNull { it.id == id } }
+        val contact = if (groupId == null) state.contacts.firstOrNull { it.user == chat } else null
+        val messages = state.conversations[chat].orEmpty()
+        val readers = group?.readers?.map { it.user }.orEmpty()
+        val others = readers.filter { it != me }
+        val settings = state.talkSettings
+        val look = look?.takeIf { lookOf === settings && lookMembers == others } ?: Look(
+            colors = settings.colorsOf(chat),
+            bright = settings.brightOf(chat),
+            memberHues = if (group != null) settings.memberHues(chat, others) else emptyMap(),
+            pushVideo = settings.pushVideoFor(chat),
+            direction = settings.directionOf(chat),
+            cameraReady = settings.cameraReady,
+            keepVoice = chat in settings.keepVoice,
+            keepVideo = chat in settings.keepVideo,
+            autoCall = chat in settings.bothLiveCall,
+        ).also {
+            this.look = it
+            lookOf = settings
+            lookMembers = others
+        }
+        val people = if (groupId != null) readers else listOf(chat)
+        val talk = state.talk
+        val own = talk.own
+        val talker = talk.talkers[chat]
+        val named = listOfNotNull(talker?.user, own?.takeIf { it.chat == chat }?.busyWith)
+        val liveEdits = if (state.liveEdits.isEmpty()) emptyMap() else {
+            val ids = messages.mapTo(HashSet()) { it.id }
+            state.liveEdits.filterKeys { it in ids }
+        }
+        val next = ChatSlice(
+            chat = chat,
+            contact = contact,
+            group = group,
+            messages = messages,
+            typing = mine(state.typing),
+            drafts = mine(state.drafts),
+            presence = if (groupId == null) state.presence[chat] else null,
+            presences = if (groupId == null) emptyMap() else state.presence.filterKeys { it in readers },
+            hears = people.associateWith { u -> state.hearShown[u] ?: state.presence[u]?.let { Hear.of(it.online, it.hear) } ?: Hear.UNKNOWN },
+            liveEdits = liveEdits,
+            viewing = mine(state.viewing),
+            liveWaiting = mine(state.liveWaiting),
+            roomCallCamera = state.roomCall?.takeIf { it.chat == chat }?.camera == true,
+            call = state.call?.takeIf { it.chat == chat },
+            anyCall = state.call?.let { it.phase != CallPhase.ENDED } == true,
+            replying = state.replying[chat],
+            talk = TalkUiState(
+                talkers = talker?.let { mapOf(chat to it) } ?: emptyMap(),
+                talking = talk.talking[chat]?.let { mapOf(chat to it) } ?: emptyMap(),
+                own = own,
+                playing = talk.playing?.let { if (it.playedMs == 0L && it.behindMs == 0L) it else it.copy(playedMs = 0, behindMs = 0) },
+                queued = emptyList(),
+                suggestCall = talk.suggestCall?.takeIf { it == chat },
+                heard = own?.takeIf { it.chat == chat }?.let { o -> talk.heard[o.clip]?.let { mapOf(o.clip to it) } } ?: emptyMap(),
+            ),
+            talkNames = if (named.isEmpty()) emptyMap() else named.mapNotNull { u -> state.contacts.firstOrNull { it.user == u }?.let { u to it.name } }.toMap(),
+            colors = look.colors,
+            bright = look.bright,
+            memberHues = look.memberHues,
+            pushVideo = look.pushVideo,
+            direction = look.direction,
+            cameraReady = look.cameraReady,
+            keepVoice = look.keepVoice,
+            keepVideo = look.keepVideo,
+            autoCall = look.autoCall,
+        )
+        val was = last
+        if (was != null && was == next) return was
+        last = next
+        return next
+    }
+}

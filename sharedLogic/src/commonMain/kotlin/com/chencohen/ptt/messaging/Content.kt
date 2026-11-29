@@ -108,7 +108,19 @@ internal data class Content(
      * "delete them from other peer instantly", with the Undo putting it back). Older apps skip it.
      */
     @ProtoNumber(35) val restore: RestoreContent? = null,
+    /**
+     * The message (or the one picture of it) this [text] answers (2026-11-28, hen: "reply on a message or a specific
+     * image", shown as a sub-thread under it). Older apps skip it and show the reply as a plain message.
+     */
+    @ProtoNumber(36) val replyTo: ReplyToContent? = null,
 )
+
+/** What a reply answers: a message's [id], and one item of it ([item], an attachment's id) or the whole ("" ). */
+@Serializable
+internal data class ReplyToContent(@ProtoNumber(1) val id: String = "", @ProtoNumber(2) val item: String = "")
+
+internal fun ReplyRef.toContent() = ReplyToContent(id, item)
+internal fun ReplyToContent.toRef(): ReplyRef? = id.takeIf { it.isNotEmpty() }?.let { ReplyRef(it, item) }
 
 /** One message of shared items: its [id] (the message's), when it was sent, a caption, and up to 30 items. */
 @Serializable
@@ -180,7 +192,17 @@ data class AttachmentContent(
      * MP4, played muted in the chat. Null: a picture, a video too long for one, or from an older app.
      */
     @ProtoNumber(22) val clip: PartContent? = null,
+    /**
+     * Kept on this phone only, never sent: while someone else's new [crop] waits for the sender's phone to make its
+     * previews (2026-11-29, hen: "every user in the chat can edit the crop image of a message"), the composition the
+     * previews it has were made for ([CropContent] with nothing trimmed: the whole picture). The chat shows [crop] cut
+     * from them meanwhile. Null: the previews are [crop]'s.
+     */
+    @ProtoNumber(23) val previewCrop: CropContent? = null,
 ) {
+    /** The composition the previews on this phone show (null: the whole picture). */
+    val drawnCrop: CropContent? get() = if (previewCrop != null) previewCrop.clean() else crop
+
     /** Every sealed file of it that a message names: the previews, the poster and the video's clip. */
     val parts: List<PartContent> get() = previews + listOfNotNull(poster, clip)
 
@@ -199,7 +221,7 @@ data class AttachmentContent(
         takenAt == other.takenAt && takenOffsetMin == other.takenOffsetMin && latE7 == other.latE7 &&
         lonE7 == other.lonE7 && hasPlace == other.hasPlace && previews == other.previews && poster == other.poster &&
         originDevice == other.originDevice && thumb.contentEquals(other.thumb) && text == other.text &&
-        crop == other.crop && clip == other.clip
+        crop == other.crop && clip == other.clip && previewCrop == other.previewCrop
     override fun hashCode(): Int = id.hashCode()
 }
 
@@ -250,6 +272,17 @@ data class CropContent(
         const val MIN_KEPT = 1_000
     }
 }
+
+/**
+ * A composition asked for picture [item] of a message ([EditContent.cropAsk]): [crop] (null: the whole picture), at
+ * [at] on the asker's clock; the latest asked wins.
+ */
+@Serializable
+internal data class CropAskContent(
+    @ProtoNumber(1) val item: String = "",
+    @ProtoNumber(2) val crop: CropContent? = null,
+    @ProtoNumber(3) val at: Long = 0,
+)
 
 /** `AttachmentContent.kind`. */
 object MediaKind {
@@ -475,6 +508,12 @@ internal data class EditContent(
      * to delete image from message"), by item id: gone from their phone, and the server no longer gives it to them.
      */
     @ProtoNumber(10) val removedItem: String = "",
+    /**
+     * FINAL: a new composition for one picture of the message, asked by anyone in the chat (2026-11-29, hen: "every
+     * user in the chat can edit the crop image of a message"). Only numbers: the phone that shared the picture makes
+     * its previews from the original and sends them as an [item] edit, so nobody else can change what it shows.
+     */
+    @ProtoNumber(11) val cropAsk: CropAskContent? = null,
 ) {
     companion object {
         const val FINAL = 0
@@ -830,6 +869,7 @@ internal data class HistoryItem(
     @ProtoNumber(6) val media: MediaContent? = null,
     @ProtoNumber(7) val editedAt: Long = 0,
     @ProtoNumber(8) val deleted: Boolean = false,
+    @ProtoNumber(9) val replyTo: ReplyToContent? = null,
 )
 
 /** The bytes of history items in one part: well under the server's 256 KiB envelope, after padding and encryption. */
@@ -847,6 +887,7 @@ internal fun historyParts(messages: List<TextMessage>): List<List<HistoryItem>> 
         val item = HistoryItem(
             id = m.id, fromSender = m.outgoing, body = if (m.deleted) "" else m.body, at = m.at, face = m.face,
             media = if (m.deleted) null else m.media, editedAt = m.editedAt ?: 0, deleted = m.deleted,
+            replyTo = m.replyTo?.toContent(),
         )
         val size = kotlinx.serialization.protobuf.ProtoBuf.encodeToByteArray(HistoryItem.serializer(), item).size + 8
         if (size > HISTORY_PART_BYTES) continue

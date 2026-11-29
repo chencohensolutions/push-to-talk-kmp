@@ -441,6 +441,7 @@ internal class Groups(
                 id, group.chat, outgoing = author == self.user, body = text.body,
                 at = if (author == self.user) text.sentAt else envelope.serverTimestamp, author = author,
                 read = author == self.user, face = text.face, media = acceptMedia(content.media, envelope.senderDevice),
+                replyTo = content.replyTo?.toRef(),
             )
             onText(group, message)
         }

@@ -113,7 +113,21 @@ data class TextMessage(
     val reactions: Map<String, Int> = emptyMap(),
     /** Shared pictures, videos or files ([body] is then the caption, or the fallback older apps show; 2026-11-28, hen). */
     val media: MediaContent? = null,
+    /** A reply (2026-11-28, hen): the message, or the one picture of it, this answers; shown in a sub-thread under it. */
+    val replyTo: ReplyRef? = null,
+    /**
+     * Its sub-threads folded here to one line each (2026-11-28, hen: "collapse the replies"), by item ("" the whole
+     * message's); this phone only.
+     */
+    val repliesFolded: Set<String> = emptySet(),
 )
+
+/**
+ * What a reply answers: the message [id] (always a thread's first message: a reply to a reply answers that one's), and
+ * [item], the id of one picture, video or file of it, or "" for the whole message.
+ */
+@Serializable
+data class ReplyRef(val id: String, val item: String = "")
 
 /** How a call went, for the chat and the Calls tab. */
 enum class CallOutcome {
