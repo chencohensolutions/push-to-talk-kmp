@@ -157,43 +157,59 @@ private suspend fun loadPicture(messageId: String, item: AttachmentContent, prev
     return job.await()
 }
 
-/** How many messages ahead in the scroll's direction, and behind it, have their pictures loaded before they show. */
+/** How many rows ahead in the scroll's direction, and behind it, have their pictures loaded before they show. */
 private const val AHEAD = 8
 private const val BEHIND = 3
 
 /**
- * Loads the pictures of the messages about to scroll into view, in the direction the chat is scrolling, so each has its
- * bitmap before its row comes on screen. [list] is the chat's (upside down: item 0 is the newest), [messages] oldest
- * first, the items keyed by message id.
+ * A row of the chat as the prefetcher sees it: its [key] in the list, and which pictures of [message] it shows at the
+ * screen's width ([full]) or as the tiny one in a thread part's corner ([thumb]).
+ */
+internal class PictureRow(val key: Any, val message: TextMessage?, val full: List<AttachmentContent>, val thumb: AttachmentContent?)
+
+/**
+ * Loads the pictures of the rows about to scroll into view, in the direction the chat is scrolling, so each has its
+ * bitmap before its row comes on screen. [list] is the chat's (upside down: item 0 is the newest), [rows] oldest
+ * first, by the list's keys: messages, and the later parts of threads, whose picture is their message's (2026-11-29,
+ * hen: "it's happening when revealing threads"); [thumb] loads a part's tiny picture.
  */
 @Composable
-internal fun PrefetchPictures(list: androidx.compose.foundation.lazy.LazyListState, messages: List<TextMessage>, preview: suspend (String, String) -> ByteArray?) {
-    val latest = androidx.compose.runtime.rememberUpdatedState(messages)
+internal fun PrefetchPictures(list: androidx.compose.foundation.lazy.LazyListState, rows: List<PictureRow>, preview: suspend (String, String) -> ByteArray?, thumb: suspend (TextMessage, AttachmentContent) -> Unit) {
+    val latest = androidx.compose.runtime.rememberUpdatedState(rows)
     androidx.compose.runtime.LaunchedEffect(list) {
         var lastFirst = -1
         var older = true
+        // Where each row is, by its key; made again (off the main thread) only when the rows change.
+        var indexed: List<PictureRow>? = null
+        var places = HashMap<Any, Int>()
         androidx.compose.runtime.snapshotFlow {
             val visible = list.layoutInfo.visibleItemsInfo
-            Triple(list.firstVisibleItemIndex, visible.firstOrNull()?.key, visible.lastOrNull()?.key)
-        }.collectLatest { (first, newestKey, oldestKey) ->
+            list.firstVisibleItemIndex to visible.map { it.key }
+        }.collectLatest { (first, keys) ->
             if (lastFirst >= 0 && first != lastFirst) older = first > lastFirst
             lastFirst = first
             val all = latest.value
             val goingOlder = older
             // Which pictures, worked out off the main thread too (2026-11-28, hen: "move all logic to the background").
             withContext(decoding) {
-                val newest = all.indexOfLast { it.id == newestKey }.takeIf { it >= 0 } ?: all.lastIndex
-                val oldest = all.indexOfFirst { it.id == oldestKey }.takeIf { it >= 0 } ?: newest
+                if (indexed !== all) {
+                    places = HashMap<Any, Int>(all.size * 2).also { map -> all.forEachIndexed { i, row -> map[row.key] = i } }
+                    indexed = all
+                }
+                // The newest and the oldest row on screen that is a message or a thread's part (a day's line and the
+                // like between them are no row here).
+                val newest = keys.firstNotNullOfOrNull { places[it] } ?: all.lastIndex
+                val oldest = keys.asReversed().firstNotNullOfOrNull { places[it] } ?: newest
                 val from = (oldest - if (goingOlder) AHEAD else BEHIND).coerceAtLeast(0)
                 val to = (newest + if (goingOlder) BEHIND else AHEAD).coerceAtMost(all.lastIndex)
                 if (from > to) return@withContext
                 // Nearest first, in the scroll's direction.
                 val order = if (goingOlder) (oldest downTo from) + (newest..to) else (newest..to) + (oldest downTo from)
                 for (i in order) {
-                    val message = all.getOrNull(i) ?: continue
-                    message.media?.items?.forEach { item ->
-                        if (item.kind == MediaKind.IMAGE || item.kind == MediaKind.VIDEO) loadPicture(message.id, item, preview)
-                    }
+                    val row = all.getOrNull(i) ?: continue
+                    val message = row.message ?: continue
+                    row.full.forEach { item -> loadPicture(message.id, item, preview) }
+                    row.thumb?.let { thumb(message, it) }
                 }
             }
         }
@@ -581,6 +597,14 @@ private suspend fun placeName(context: android.content.Context, lat: Double, lon
     return address.locality ?: address.subLocality ?: address.subAdminArea ?: address.adminArea ?: address.countryName
 }
 
+/**
+ * What shows where a picture will be until it is drawn. Once it is, and it has no see-through parts, nothing is filled
+ * under it (2026-11-29, hen: "the scroll is still janky"): the picture fills its whole box (cut to it), so the fill
+ * under it was the screen's width painted twice in every frame.
+ */
+@Composable
+private fun Modifier.underPicture(bitmap: Bitmap?): Modifier = if (bitmap != null && !bitmap.hasAlpha()) this else background(LibraryColors.Raised)
+
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 internal fun Picture(message: TextMessage, item: AttachmentContent, preview: suspend (String, String) -> ByteArray?, select: (() -> Unit)?, words: (() -> Unit)? = null, remove: (() -> Unit)? = null, onClick: () -> Unit) {
@@ -600,7 +624,7 @@ internal fun Picture(message: TextMessage, item: AttachmentContent, preview: sus
     val align = if (focus == null) Alignment.Center else androidx.compose.ui.BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
     val label = stringResource(if (item.kind == MediaKind.VIDEO) R.string.media_video else R.string.media_picture)
     Box(
-        Modifier.fillMaxWidth().aspectRatio(ratio).background(LibraryColors.Raised)
+        Modifier.fillMaxWidth().aspectRatio(ratio).underPicture(bitmap)
             // Where it lies on screen: the viewer grows out of here and shrinks back into it.
             .onGloballyPositioned { if (it.isAttached) spot.placed(it.boundsInWindow()) }.combinedClickable(onLongClick = select, onClick = { spot.claim(); onClick() }).semantics { contentDescription = label },
     ) {
@@ -844,7 +868,7 @@ internal fun ThreadPicture(message: com.chencohen.ptt.messaging.TextMessage, ite
     // transition exactly as original image is opened").
     val spot = remember(message.id, item.id) { PictureSpot("${message.id}/${item.id}") }
     Box(
-        modifier.fillMaxWidth().aspectRatio(ratio).background(LibraryColors.Raised)
+        modifier.fillMaxWidth().aspectRatio(ratio).underPicture(bitmap)
             .onGloballyPositioned { if (it.isAttached) spot.placed(it.boundsInWindow()) }
             .clickable { spot.claim(); open() },
     ) {

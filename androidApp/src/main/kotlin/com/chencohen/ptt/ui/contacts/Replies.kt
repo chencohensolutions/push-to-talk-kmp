@@ -45,7 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -213,34 +213,51 @@ private fun replyThumb(message: TextMessage, item: String, preview: suspend (Str
     val media = message.media ?: return null
     val one = media.items.firstOrNull { it.id == item } ?: media.items.firstOrNull { it.kind != MediaKind.FILE } ?: return null
     if (one.kind == MediaKind.FILE) return null
-    val key = message.id + "/" + one.id + "@" + side
+    val key = thumbKey(message, one, side)
     var bitmap by remember(key) { mutableStateOf(thumbs.get(key)) }
     LaunchedEffect(key) {
         if (bitmap != null) return@LaunchedEffect
-        bitmap = withContext(Dispatchers.IO) {
-            runCatching {
-                val bytes = preview(message.id, one.id) ?: return@runCatching null
-                val full = if (com.awxkee.jxlcoder.JxlCoder.isJXL(bytes)) com.awxkee.jxlcoder.JxlCoder.decode(bytes)
-                else android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 })
-                    ?: return@runCatching null
-                // Kept small, so scrolling back to it finds it at once instead of decoding the preview again.
-                val scale = side.toFloat() / minOf(full.width, full.height)
-                val small = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(full, (full.width * scale).toInt().coerceAtLeast(1), (full.height * scale).toInt().coerceAtLeast(1), true) else full
-                // Handed to the GPU here too, as the chat's own pictures are (2026-11-29, hen: "the scroll is janky"): a
-                // plain bitmap is uploaded in the first frame that draws it, and a part's wide picture stalled that frame.
-                val ready = small.copy(android.graphics.Bitmap.Config.HARDWARE, false)?.also { if (it !== small) small.recycle() } ?: small.also { it.prepareToDraw() }
-                ready.asImageBitmap().also { thumbs.put(key, it) }
-            }.getOrNull()
-        }
+        bitmap = loadReplyThumb(message, one, preview, side)
     }
     return bitmap
+}
+
+private fun thumbKey(message: TextMessage, one: com.chencohen.ptt.messaging.AttachmentContent, side: Int) = message.id + "/" + one.id + "@" + side
+
+/** The tiny picture's size in a thread's later part (the prefetcher loads it at this size, as the part asks for it). */
+internal const val PIECE_THUMB_SIDE = 240
+
+/**
+ * The small preview of [one] in [message], decoded off the main thread and kept; at once when it is kept already. The
+ * chat's prefetcher asks for it too, rows ahead of a thread's part (2026-11-29, hen: "it's happening when revealing
+ * threads"), so the part finds it there when its row is made.
+ */
+internal suspend fun loadReplyThumb(message: TextMessage, one: com.chencohen.ptt.messaging.AttachmentContent, preview: suspend (String, String) -> ByteArray?, side: Int): ImageBitmap? {
+    val key = thumbKey(message, one, side)
+    thumbs.get(key)?.let { return it }
+    return withContext(Dispatchers.IO) {
+        runCatching {
+            val bytes = preview(message.id, one.id) ?: return@runCatching null
+            val full = if (com.awxkee.jxlcoder.JxlCoder.isJXL(bytes)) com.awxkee.jxlcoder.JxlCoder.decode(bytes)
+            else android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 })
+                ?: return@runCatching null
+            // Kept small, so scrolling back to it finds it at once instead of decoding the preview again.
+            val scale = side.toFloat() / minOf(full.width, full.height)
+            val small = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(full, (full.width * scale).toInt().coerceAtLeast(1), (full.height * scale).toInt().coerceAtLeast(1), true) else full
+            // Handed to the GPU here too, as the chat's own pictures are (2026-11-29, hen: "the scroll is janky"): a
+            // plain bitmap is uploaded in the first frame that draws it, and a part's wide picture stalled that frame.
+            val ready = small.copy(android.graphics.Bitmap.Config.HARDWARE, false)?.also { if (it !== small) small.recycle() } ?: small.also { it.prepareToDraw() }
+            // Two that asked at once (the part and the prefetcher) keep one.
+            thumbs.get(key) ?: ready.asImageBitmap().also { thumbs.put(key, it) }
+        }.getOrNull()
+    }
 }
 
 /** Decoded reply pictures by message, item and size, scaled down to what they show at; at most 48 MB of them. */
 private val thumbs = object : android.util.LruCache<String, ImageBitmap>(48 * 1024 * 1024) {
     override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
 }
-private const val THUMB_SIDE = 240
+private const val THUMB_SIDE = PIECE_THUMB_SIDE
 
 /** A picture thread's picture, as wide as the chat: its short side at about this many pixels. */
 
@@ -347,30 +364,29 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     Box(modifier) {
         Column(
             (if (window) Modifier.fillMaxWidth().padding(start = TRAY_FRAME, end = TRAY_FRAME, bottom = if (end) TRAY_FRAME else 0.dp) else Modifier.padding(top = if (flush) 0.dp else 6.dp).bleed(FOOT_SIDE, footBottom))
-                .clip(tray)
+                // A square tray isn't cut at all: nothing in it reaches past its own box (2026-11-29, hen: "the scroll
+                // is still janky").
+                .then(if (tray === androidx.compose.ui.graphics.RectangleShape) Modifier else Modifier.clip(tray))
                 .drawBehind {
                     drawRect(background)
                     val g = glow()
                     if (g > 0f) drawRect(if (colour.luminance() > 0.8f) ink.copy(alpha = 0.12f * g) else colour.copy(alpha = 0.3f * g))
                 }
-                .then(if (window) Modifier else Modifier.drawWithCache {
+                // Its line down the sides and round the bottom is a whole rounded box's outline whose top is above the
+                // tray, where the tray's own cut takes it off: the same line, drawn as the bubbles' outlines are and
+                // not as a path of its own (2026-11-29, hen: "the scroll is still janky", "it's happening when
+                // revealing threads"; a path is built when the row comes and drawn by a slower way every frame).
+                .then(if (window) Modifier else Modifier.drawWithContent {
+                    drawContent()
                     val w = TRAY_FRAME.toPx()
                     val r = BUBBLE_RADIUS.toPx()
-                    val line = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(w / 2f, 0f)
-                        run {
-                            val rr = (r - w / 2f).coerceAtLeast(0f)
-                            lineTo(w / 2f, size.height - w / 2f - rr)
-                            arcTo(androidx.compose.ui.geometry.Rect(w / 2f, size.height - w / 2f - 2 * rr, w / 2f + 2 * rr, size.height - w / 2f), 180f, -90f, false)
-                            lineTo(size.width - w / 2f - rr, size.height - w / 2f)
-                            arcTo(androidx.compose.ui.geometry.Rect(size.width - w / 2f - 2 * rr, size.height - w / 2f - 2 * rr, size.width - w / 2f, size.height - w / 2f), 90f, -90f, false)
-                            lineTo(size.width - w / 2f, 0f)
-                        }
-                    }
-                    onDrawWithContent {
-                        drawContent()
-                        drawPath(line, colour, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w))
-                    }
+                    val rr = (r - w / 2f).coerceAtLeast(0f)
+                    val over = r + w
+                    drawRoundRect(
+                        colour, topLeft = androidx.compose.ui.geometry.Offset(w / 2f, -over),
+                        size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w / 2f + over),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(rr), style = androidx.compose.ui.graphics.drawscope.Stroke(width = w),
+                    )
                 })
                 .clickable(role = Role.Button, onClickLabel = label, onClick = open)
                 .padding(start = 8.dp, end = 8.dp, top = if (header != null) 0.dp else 8.dp, bottom = if (footer != null) 0.dp else 8.dp),
@@ -423,7 +439,10 @@ private fun Modifier.widthUpTo(share: Float): Modifier = this.then(
 @Composable
 private fun ReplyInMessage(m: TextMessage, showTime: Boolean = true) {
     val unread = !m.outgoing && !m.read
-    val time = remember(m.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(m.at)) }
+    // Its time is worked out only where it shows (in a message's own tray the dividers carry it): a formatter made for
+    // every chip of every tray was part of what a thread's row cost as it came on screen (2026-11-29, hen: "it's
+    // happening when revealing threads").
+    val time = if (showTime) remember(m.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(m.at)) } else ""
     val style = if (unread) LibraryType.Message.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else LibraryType.Message
     // Mine on the left edge, theirs on the right edge, as the chat's own bubbles (2026-11-29, hen: "the chips should
     // align to left and right as if it a chat screen"); absolute, so Hebrew and English alike.
@@ -437,7 +456,10 @@ private fun ReplyInMessage(m: TextMessage, showTime: Boolean = true) {
             Row(
                 Modifier.align(if (m.outgoing) androidx.compose.ui.AbsoluteAlignment.CenterLeft else androidx.compose.ui.AbsoluteAlignment.CenterRight)
                     .widthUpTo(0.8f)
-                    .clip(RoundedCornerShape(17.dp)).background(fill).padding(horizontal = 12.dp, vertical = 5.dp),
+                    // Its fill drawn in its shape, not a box cut to it (2026-11-29, hen: "the scroll is still janky"):
+                    // nothing in a chip reaches its corners, and the cut was a layer and a clip of its own per chip,
+                    // made as its row came on screen and drawn apart from its neighbours every frame.
+                    .background(fill, RoundedCornerShape(17.dp)).padding(horizontal = 12.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -592,7 +614,9 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
                 // same drawn picture the chat keeps (2026-11-29, hen: "the image aspect ratio and cropped should be
                 // respected as the original image in the message"). A tap opens the viewer.
                 com.chencohen.ptt.ui.media.ThreadPicture(root, picture!!.id, preview, open = { look(picture.id) }, modifier = Modifier.bleed(LIST_SIDE, 0.dp))
-                Box(Modifier.width(bubbleMaxWidth()).clip(RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS)).background(colour)) { tray() }
+                // Filled in its shape, not cut to it (2026-11-29, hen: "the scroll is still janky"): the window in it is
+                // cut to its own corners, inside this one's.
+                Box(Modifier.width(bubbleMaxWidth()).background(colour, RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS))) { tray() }
             }
             return@Box
         }

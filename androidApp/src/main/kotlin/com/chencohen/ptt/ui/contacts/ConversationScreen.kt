@@ -438,7 +438,7 @@ private fun ConversationScreenIn(
                 // closes the thread first, and "Replies" is under the name.
                 val threadBack: (() -> Unit)? = if (threadSheet != null) ({ threadSheet = null; sheetQuiet = false; if (actions.replying != null) actions.replyTo?.invoke(null, "") }) else null
                 when {
-                    embedded && embeddedHeader != null -> Box(Modifier.graphicsLayer { alpha = seeThrough }) { embeddedHeader() }
+                    embedded && embeddedHeader != null -> Box(Modifier.seeThrough(seeThrough)) { embeddedHeader() }
                     group != null -> GroupHeader(group, actions, canTalk, chat = user, here = viewing, thread = threadBack)
                     else -> Header(user, contact, header, actions, canTalk, here = viewing.isNotEmpty(), thread = threadBack)
                 }
@@ -668,8 +668,6 @@ private fun ConversationScreenIn(
                 (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - CHAT_WINDOW_EDGE
             }.collect { near -> if (near && total.value > window) window += CHAT_WINDOW }
         }
-        // The pictures about to scroll in are loaded first, in the background (2026-11-28, hen).
-        com.chencohen.ptt.ui.media.PrefetchPictures(list, messages, actions.mediaPreview)
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         var unseen by androidx.compose.runtime.remember(user) { androidx.compose.runtime.mutableStateOf(false) }
         // How many came in while scrolled up (the scroll-down button's badge).
@@ -1041,6 +1039,25 @@ private fun ConversationScreenIn(
         val ordered: List<Pair<Long, Any>> = rememberOffMain(replies, messages, time) {
             (messages.filter { it.id !in replies.inThread }.map { it.at to (it as Any) } + time.pieces.map { it.at to (it as Any) }).sortedBy { it.first }
         }
+        // The pictures about to scroll in are loaded first, in the background (2026-11-28, hen): the messages' own, and
+        // those a thread's later part shows, its picture across the screen or the tiny one in its corner (2026-11-29,
+        // hen: "it's happening when revealing threads"; a part's picture is its message's, often far up the chat and
+        // not drawn lately, and was only decoded once the part's row was being made).
+        val pictureRows = rememberOffMain(ordered, time, byId) {
+            ordered.map { (_, entry) ->
+                if (entry is com.chencohen.ptt.messaging.Replies.Piece) {
+                    val root = byId[entry.root]
+                    val picture = root?.media?.items?.let { items -> items.firstOrNull { it.id == entry.item } ?: items.firstOrNull { it.kind != com.chencohen.ptt.messaging.MediaKind.FILE } }
+                        ?.takeIf { it.kind != com.chencohen.ptt.messaging.MediaKind.FILE }
+                    val wide = picture != null && entry.item.isNotEmpty() && time.piecesOf(entry.root, entry.item).lastOrNull() === entry
+                    com.chencohen.ptt.ui.media.PictureRow(entry.key, root, if (wide) listOf(picture!!) else emptyList(), if (wide) null else picture)
+                } else {
+                    val message = entry as TextMessage
+                    com.chencohen.ptt.ui.media.PictureRow(message.id, message, message.media?.items?.filter { it.kind == com.chencohen.ptt.messaging.MediaKind.IMAGE || it.kind == com.chencohen.ptt.messaging.MediaKind.VIDEO }.orEmpty(), null)
+                }
+            }
+        }
+        com.chencohen.ptt.ui.media.PrefetchPictures(list, pictureRows, actions.mediaPreview) { message, item -> loadReplyThumb(message, item, actions.mediaPreview, PIECE_THUMB_SIDE) }
         // Where each message's row is in the list, as last laid out: the new-reply pill glides to its message.
         val keyIndex = remember(user) { HashMap<Any, Int>() }
         // A reply that came since the chat opened, to a message up in the chat: the pill over the bottom says so.
@@ -1107,7 +1124,7 @@ private fun ConversationScreenIn(
                                 // bubble flies into it, as in the chat (2026-11-29, hen: "i should see the bubble
                                 // transform into a message with animation, just like in chat").
                                 bubbleModifier = if (m.id == sentMorph) Modifier.onGloballyPositioned { flight.to = androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }.graphicsLayer { alpha = 0f }
-                                else Modifier.graphicsLayer { alpha = seeThrough },
+                                else Modifier.seeThrough(seeThrough),
                                 liveEdit = liveEdits[m.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
                                 startEdit = if (m.outgoing && m.media == null && m.clip == null && m.face == 0 && !m.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(m.id, m.body, offset, width)) } else null,
                                 selected = m.id in selected,
@@ -1181,7 +1198,7 @@ private fun ConversationScreenIn(
                     // in the same 200 ms (2026-11-26, hen: "calm, one move"); the list stays pinned to its end.
                     // (Only a draft grows in: the message it became, scrolled away and back, comes whole.)
                     val who = (line as? LiveLine.Draft)?.who ?: (line as? LiveLine.Message)?.who
-                    Box(Modifier.animateItem(ease, move, ease).growIn(line is LiveLine.Draft).graphicsLayer { alpha = seeThrough }) { MemberHue(who) { LiveBubble(line, if (group == null) user else null) } }
+                    Box(Modifier.animateItem(ease, move, ease).growIn(line is LiveLine.Draft).seeThrough(seeThrough)) { MemberHue(who) { LiveBubble(line, if (group == null) user else null) } }
                 }
                 val oneDraft = if (group == null) shownDrafts.firstOrNull() else null
                 if (group == null) {
@@ -1221,6 +1238,15 @@ private fun ConversationScreenIn(
                     // Every reply, the later ones too, also in the message itself (2026-11-29, hen: "i still want to be able to see
                     // all reactions in the original bubble"); the later ones show again where they came, as pieces.
                     val thread = replies.of(root.id, item)
+                    // The dividers are made once per thread, not each time the row is composed (2026-11-29, hen: "it's
+                    // happening when revealing threads").
+                    val parts = time.piecesOf(root.id, item)
+                    val dividers = remember(thread, parts) {
+                        buildMap<String, @Composable () -> Unit> {
+                            thread.firstOrNull()?.let { first -> put(first.id) { LaterDivider(first.at, null) } }
+                            parts.forEach { part -> put(part.replies.first().id) { LaterDivider(part.at) { jump(part.key, true) } } }
+                        }
+                    }
                     ReplyCard(
                         thread, root.outgoing, onPicture,
                         if (onPicture) (if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs) else ink, colour,
@@ -1231,12 +1257,7 @@ private fun ConversationScreenIn(
                         // Over each run of replies a divider with when it came, grouping it; a later run's goes down to
                         // where it shows. The replies here show no time of their own (2026-11-29, hen: "isn't it supposed
                         // to group messages in a row?", "show time only on deviders, non on messages in the main thread").
-                        dividers = buildMap {
-                            thread.firstOrNull()?.let { first -> put(first.id, @Composable { LaterDivider(first.at, null) }) }
-                            time.piecesOf(root.id, item).forEach { part ->
-                                put(part.replies.first().id, @Composable { LaterDivider(part.at) { jump(part.key, true) } })
-                            }
-                        },
+                        dividers = dividers,
                         times = false,
                         glow = { if (litKey == root.id) glow.value else 0f },
                     )
@@ -1250,19 +1271,26 @@ private fun ConversationScreenIn(
                         val root = byId[entry.root] ?: return@forEach
                         // Replies that came after other messages, where they came: a slim head names what they answer
                         // (a tap goes up to it), then the tray; under it the faces of my last reply here.
-                        item(key = entry.key, contentType = "piece") {
-                            // The thread's parts, this one's place among them, and the ones after it.
+                        // A part that shows its picture across the screen and a slim one are two kinds of row: each is
+                        // handed only to its like (2026-11-29, hen: "it's happening when revealing threads").
+                        val widePiece = entry.item.isNotEmpty() && time.piecesOf(root.id, entry.item).lastOrNull() === entry &&
+                            root.media?.items?.firstOrNull { it.id == entry.item }?.let { it.kind != com.chencohen.ptt.messaging.MediaKind.FILE } == true
+                        item(key = entry.key, contentType = if (widePiece) "piece+picture" else "piece") {
+                            // The thread's parts, this one's place among them, and the ones after it: worked out once
+                            // per part, not each time its row is composed.
                             val parts = time.piecesOf(root.id, entry.item)
-                            val place = parts.indexOfFirst { it.key == entry.key }
-                            val later = parts.drop(place + 1)
-                            val mineLast = entry.replies.lastOrNull { it.outgoing }
+                            val place = remember(parts, entry) { parts.indexOfFirst { it === entry } }
+                            val later = remember(parts, place) { parts.drop(place + 1) }
+                            val before = remember(replies, entry) { replies.of(root.id, entry.item).count { it.at < entry.at } }
+                            val after = remember(later) { later.sumOf { it.replies.size } }
+                            val mineLast = remember(entry) { entry.replies.lastOrNull { it.outgoing } }
                             val faces = mineLast?.let { marks[it.id] }.orEmpty()
                             Column(Modifier.animateItem(ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f)) {
                                 MemberHue(if (root.outgoing) null else root.author) {
                                     ThreadPiece(
-                                        root, entry.item, entry.replies, latest = parts.lastOrNull()?.key == entry.key,
-                                        before = replies.of(root.id, entry.item).count { it.at < entry.at },
-                                        after = later.sumOf { it.replies.size }, nextAt = later.firstOrNull()?.at ?: 0L,
+                                        root, entry.item, entry.replies, latest = parts.lastOrNull() === entry,
+                                        before = before,
+                                        after = after, nextAt = later.firstOrNull()?.at ?: 0L,
                                         preview = actions.mediaPreview,
                                         up = { jump(root.id, false) },
                                         earlier = { jump(parts.getOrNull(place - 1)?.key ?: root.id, false) },
@@ -1284,7 +1312,7 @@ private fun ConversationScreenIn(
                             val mineOf = if (earlier.outgoing) earlier else message
                             val faces = marks[mineOf.id].orEmpty()
                             Column(Modifier.animateItem(ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f)) {
-                                Box(Modifier.graphicsLayer { alpha = seeThrough }) { VideoPair(earlier, message) { m -> MemberHue(if (m.outgoing) null else m.author) { Bubble(m, actions, talk.playing, live = talk.talkers[user]?.clip == m.id || talk.own?.clip == m.id, showAuthor = m.id in nameShown, group = group != null, reach = reaches[m.id], compact = true) } } }
+                                Box(Modifier.seeThrough(seeThrough)) { VideoPair(earlier, message) { m -> MemberHue(if (m.outgoing) null else m.author) { Bubble(m, actions, talk.playing, live = talk.talkers[user]?.clip == m.id || talk.own?.clip == m.id, showAuthor = m.id in nameShown, group = group != null, reach = reaches[m.id], compact = true) } } }
                                 if (mineOf.outgoing) MarkGap(mineOf.id, faces, homes, marksAcross, nameOfMark)
                             }
                         }
@@ -1298,7 +1326,7 @@ private fun ConversationScreenIn(
                         val runOf = traceRuns.first[message.id] ?: listOf(message)
                         val nameOf = { m: TextMessage -> if (group != null) m.author ?: m.user else contact?.name ?: user }
                         if (!liveNow && message.id !in traceRuns.second) item(key = message.id, contentType = "trace") {
-                            Box(Modifier.animateItem(ease, move, ease).graphicsLayer { alpha = seeThrough }) {
+                            Box(Modifier.animateItem(ease, move, ease).seeThrough(seeThrough)) {
                                 if (runOf.size == 1) {
                                     TalkTrace(message, nameOf(message))
                                 } else {
@@ -1318,7 +1346,7 @@ private fun ConversationScreenIn(
                         liveItem(liveKey, LiveLine.Message(message, if (group != null) message.author else null, live.lastText[message.id]))
                         return@forEach
                     }
-                    item(key = message.id, contentType = rowType(message)) {
+                    item(key = message.id, contentType = rowType(message, message.id in replies.threads)) {
                         // Sent while their draft is at the end (2026-11-26, hen's recording at 1.8 s: the chat above jumped up
                         // by the new message's height in one frame while the draft flew): its slot grows in over the
                         // flight's time, so the messages above rise with the flight. (With no draft the list glides instead.)
@@ -1359,7 +1387,7 @@ private fun ConversationScreenIn(
                                     // Send's slot: kept unseen while the draft flies into it; where it lies, whole (not as
                                     // clipped while it grows in).
                                     bubbleModifier = if (slot) Modifier.onGloballyPositioned { flight.to = androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }.graphicsLayer { alpha = 0f }
-                                    else Modifier.graphicsLayer { alpha = seeThrough },
+                                    else Modifier.seeThrough(seeThrough),
                                     liveEdit = liveEdits[message.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
                                     startEdit = if (!slot && message.outgoing && message.media?.quiet != true && message.clip == null && message.call == null && !message.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(message.id, message.media?.caption ?: message.body, offset, width)) } else null,
                                     doubleTap = if (message.clip?.video == true && selected.isEmpty()) { { actions.playClip(message.id) } } else null,
@@ -1813,11 +1841,16 @@ private fun traceRunsOf(messages: List<TextMessage>, keeps: (TextMessage) -> Boo
 internal fun Isolated(content: @Composable () -> Unit) = content()
 
 /** What kind of row a message is, so the list reuses a picture's row for a picture and a text's for a text. */
-private fun rowType(message: TextMessage): String = when {
-    message.media != null -> "media"
+/**
+ * A row's kind, by which the list hands a row that left the screen to one coming in. A message with replies in it is a
+ * kind of its own (2026-11-29, hen: "the scroll is still janky", "it's happening when revealing threads"): a plain
+ * bubble's row handed to one with a tray had the whole tray to make in the frame it came in, and the other way round.
+ */
+private fun rowType(message: TextMessage, tray: Boolean = false): String = when {
+    message.media != null -> if (tray) "media+tray" else "media"
     message.clip != null -> "clip"
     message.call != null -> "call"
-    else -> "text"
+    else -> if (tray) "text+tray" else "text"
 }
 
 /** [actions] with the video bubble's tap playing it full screen. */
@@ -1903,6 +1936,13 @@ private fun Modifier.growIn(grow: Boolean = true, ms: Int = 200): Modifier {
         layout(placeable.width, h) { placeable.place(0, h - placeable.height) }
     }
 }
+
+/**
+ * A row as see-through as the chat is while it opens over another screen. With the chat whole (as it is in a scroll)
+ * the row has no layer of its own at all (2026-11-29, hen: "the scroll is still janky"): a layer per row was one more
+ * thing made as each row came on screen and one more drawn every frame, for an alpha of 1.
+ */
+private fun Modifier.seeThrough(alpha: Float): Modifier = if (alpha >= 1f) this else graphicsLayer { this.alpha = alpha }
 
 /** Fades in once, as it comes (a new bubble of mine: its item doesn't fade as a whole, see the list). */
 @Composable
