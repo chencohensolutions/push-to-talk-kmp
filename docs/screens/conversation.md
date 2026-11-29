@@ -706,7 +706,8 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   thread is on an image ... don't show the message text"). The links to the rest of a thread are rows of its trays, nothing under them (2026-11-29, hen: "show previous thread link
   before the first message, less margin at the top and after the last message show link for the next thread segment,
   with total message counts", "remove the link below the thread"; picked Fable's A, `mockups/replies/v5/segment-links.png`):
-  full width, 30 dp, small, muted and centred. The first row of a part, "↑ 2 earlier replies" ("↑ 2 תגובות קודמות"),
+  full width, small, muted and centred, the down row 30 dp high and the up row close under the head or picture (4 dp
+  over its words; hen: "too much spacing between the link and the image"). The first row of a part, "↑ 2 earlier replies" ("↑ 2 תגובות קודמות"),
   counts the thread's replies before it and goes to the part before (or the message); the last row, "↓ 3 more replies ·
   today 13:31", counts all still to come and goes to the next part. The message's own tray has only the down row, the
   latest part only the up row. A jump is instant, with no scroll to watch however old the part is (hen: "don't show

@@ -536,7 +536,7 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     // The links to the rest of the thread are its first and last rows (2026-11-29, hen: "show previous thread link before
     // the first message, less margin at the top and after the last message show link for the next thread segment, with
     // total message counts", "remove the link below the thread"; Fable's A, mockups/replies/v5/segment-links.png).
-    val header: (@Composable () -> Unit)? = if (before > 0) ({ ThreadLink(earlierLabel(before), earlier) }) else null
+    val header: (@Composable () -> Unit)? = if (before > 0) ({ ThreadLink(earlierLabel(before), earlier, top = true) }) else null
     val footer: (@Composable () -> Unit)? = if (after > 0) ({ ThreadLink(laterLabel(after, nextAt), later) }) else null
     val tray: @Composable () -> Unit = {
         if (wide) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = true, header = header, footer = footer, glow = glow)
@@ -612,8 +612,13 @@ internal fun MoreReplies(message: TextMessage, count: Int, lastAt: Long, go: () 
  * small, muted and centred (Fable's A, mockups/replies/v5/segment-links.png).
  */
 @Composable
-internal fun ThreadLink(label: String, go: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(30.dp).clickable(role = Role.Button, onClick = go), contentAlignment = Alignment.Center) {
+internal fun ThreadLink(label: String, go: () -> Unit, top: Boolean = false) {
+    // The top row sits close under what is above it, the head or the picture (2026-11-29, hen: "too much spacing between
+    // the link and the image, make it a bit closer"): 4 dp over its words, 6 under.
+    Box(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = go).then(if (top) Modifier.padding(top = 4.dp, bottom = 6.dp) else Modifier.height(30.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
         Text(label, style = LibraryType.Tiny, color = LibraryColors.Muted, maxLines = 1)
     }
 }
