@@ -282,6 +282,13 @@ The floating window's bottom pill is a bar that stands out over any app, and is 
   screen into the conversation ([conversation.md](conversation.md), "From floating to the chat, one move").
 - Debug builds: `adb shell am broadcast -n com.chencohen.ptt/.DebugTriggers -a bubble --es chat <user>` shows the bar.
 
+## The hands-free timer (2026-11-29, hen picked "A")
+
+A voice pill shows a timer under the face while that person is hands-free: from their own hands-free start
+(`Talker.handsFreeSince`, `TalkUiState.myHandsFreeSince`, kept across the 55 s renewals). Both hands-free, the joined
+pill's one timer counts from the first of the two starts, when the call began (`HandsFreeClock`, tested). Holding Push
+has no timer.
+
 ## Two chats talking to me at once (2026-11-29, hen, option 2: hear them all)
 
 Pushes from different chats play together, mixed, each in its own playback (`TalkUiState.alsoPlaying` beside

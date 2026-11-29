@@ -269,6 +269,19 @@ class TalkTarget {
     }
 }
 
+/**
+ * The hands-free timer under a voice pill's face (2026-11-29, hen picked "A": a timer below the face while that person
+ * is hands-free): a single pill counts from its own hands-free start ([Talker.handsFreeSince],
+ * [TalkUiState.myHandsFreeSince]); a joined pill (both hands-free) from the FIRST of the starts, when the call began.
+ * A start not known (0) is the push's own start ([fallback]).
+ */
+object HandsFreeClock {
+    fun single(handsFreeSince: Long, fallback: Long): Long = handsFreeSince.takeIf { it > 0L } ?: fallback
+
+    /** [starts]: each face's (hands-free start, its push's start). */
+    fun joined(starts: List<Pair<Long, Long>>): Long = starts.minOfOrNull { (h, f) -> single(h, f) } ?: 0L
+}
+
 /** A quick tap on Push, which does nothing (2026-11-29, hen: "tap shouldn't do anything"). */
 object PushTap {
     /** A press let go sooner than this is a tap. */

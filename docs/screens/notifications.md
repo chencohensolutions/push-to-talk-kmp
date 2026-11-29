@@ -119,7 +119,10 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     300 ms as it rides under the items (it had popped in under the pill before the pill grew), and the window no
     longer keeps the chip's old place once it is gone. A box's tag keeps under the frame's top edge while a pill
     grows into the box or the box shrinks back (the frame's edge had cut it off first).
-    **Hands-free is part of the move** (2026-11-29, hen picked "B": no handset; briefly the handset came back, then
+    **Option A** (2026-11-29, hen): the pills as in the chat (conversation.md, "The pill, option A"): grey of their own
+    (#24272B, #ECEAEF light), no coloured outline, the face's thin ring in that person's colour, a hands-free timer under
+    the face (the pill growing down for it, the face staying at the pill's top), the joined pill's one timer from the
+    first hands-free start. **Hands-free was part of the move** (before "A"; 2026-11-29, hen picked "B": no handset; briefly the handset came back, then
     hen: "keep the fill color circle, without handsfree icon"): locked hands-free, the face's ring fills into a disc of
     its colour under the face exactly as far as the row's move has it (`LiveRect.mark`, moved by `LiveMotion` like
     the frame), the pill keeping its width. A pill sent away keeps what it had: at Stop it goes up as it looked, filled

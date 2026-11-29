@@ -2654,7 +2654,7 @@ object TalkBubble {
     private fun groupRow(): Boolean = rowChat()?.let { Group.idOf(it) != null } == true
 
     /** A member live in the row's group chat: [key] their "user.device", on video or voice, since when, hands-free. */
-    private data class GroupMember(val key: String, val user: String, val video: Boolean, val since: Long, val handsFree: Boolean = false)
+    private data class GroupMember(val key: String, val user: String, val video: Boolean, val since: Long, val handsFree: Boolean = false, val handsFreeSince: Long = 0L)
 
     /** Everyone live in the row's group chat now but me (Talk's talking; the test builds' pretended members too). */
     private fun groupMembers(context: Context): List<GroupMember> {
@@ -2666,7 +2666,7 @@ object TalkBubble {
         val now = System.currentTimeMillis()
         val real = state.talk.talking[chat].orEmpty().filter { it.clip != own && state.talk.showsTalking(chat, it, now) }.map { t ->
             val id = "${t.user}.${t.device}"
-            GroupMember(id, t.user, arriving[id] != null || state.conversations[chat]?.firstOrNull { it.id == t.clip }?.clip?.video == true, t.since, t.handsFree)
+            GroupMember(id, t.user, arriving[id] != null || state.conversations[chat]?.firstOrNull { it.id == t.clip }?.clip?.video == true, t.since, t.handsFree, t.handsFreeSince)
         }
         val pretend = if (pretendChat == chat) LivePretend.members.value.map { GroupMember("${it.user}.1", it.user, it.video, it.since, handsFree = true) } else emptyList()
         return real + pretend
@@ -2684,9 +2684,10 @@ object TalkBubble {
     private fun joinedSince(): Long {
         val talk = app?.let { messagingState(it).value.talk }
         val chat = rowChat()
-        val theirs = app?.let { theirTalker(it) }?.handsFreeSince?.takeIf { it > 0 } ?: outside?.theirHandsFreeSince?.takeIf { it > 0 } ?: theirSince()
-        val mine = chat?.let { talk?.myHandsFreeSince?.get(it) }?.takeIf { it > 0 } ?: outside?.myHandsFreeSince?.takeIf { it > 0 } ?: mySince()
-        return maxOf(theirs, mine)
+        val theirs = app?.let { theirTalker(it) }?.handsFreeSince?.takeIf { it > 0 } ?: outside?.theirHandsFreeSince ?: 0L
+        val mine = chat?.let { talk?.myHandsFreeSince?.get(it) }?.takeIf { it > 0 } ?: outside?.myHandsFreeSince ?: 0L
+        // From the first of the two hands-free starts, when the call began (2026-11-29, hen's "A").
+        return com.chencohen.ptt.talk.HandsFreeClock.joined(listOf(theirs to theirSince(), mine to mySince()))
     }
 
     /** What [paintPills] last painted for: the settings, the chat, the theme, who is in the group's cells. */
@@ -2724,7 +2725,7 @@ object TalkBubble {
             j.ink(if (light) ON_RAISED_LIGHT else ON_RAISED_DARK)
             listOf(j.theirs, j.mine).forEach { it.letterColors(letterFill, letterInk); it.ring.dashInk = dash }
         }
-        listOfNotNull(myPill, theirPill).forEach { it.face.letterColors(letterFill, letterInk); it.face.ring.dashInk = dash }
+        listOfNotNull(myPill, theirPill).forEach { it.face.letterColors(letterFill, letterInk); it.face.ring.dashInk = dash; it.timerInk(if (light) ON_RAISED_LIGHT else ON_RAISED_DARK) }
         listOfNotNull(myCell, theirCell).forEach { it.raised = raised; it.dashInk = dash }
         groupCells.values.forEach { g ->
             // Another chat's pill (OTHER_CHAT): that chat's own colours.
@@ -2735,6 +2736,7 @@ object TalkBubble {
             g.cell.edgeColor(ring)
             g.cell.pill.face.letterColors(letterFill, letterInk)
             g.cell.pill.face.ring.dashInk = dash
+            g.cell.pill.timerInk(if (light) ON_RAISED_LIGHT else ON_RAISED_DARK)
             g.cell.raised = raised
             g.cell.dashInk = dash
         }
@@ -2763,7 +2765,7 @@ object TalkBubble {
         val device = com.chencohen.ptt.myDevice(context)
         val now = System.currentTimeMillis()
         return com.chencohen.ptt.ui.live.OtherChatPills.of(talk.liveChats(me, device, now).keys, own, shownAsTheirs).mapNotNull { c ->
-            talk.otherTalker(c, me, device, now)?.let { t -> GroupMember(OTHER_CHAT + c, t.user, false, t.since, t.handsFree) }
+            talk.otherTalker(c, me, device, now)?.let { t -> GroupMember(OTHER_CHAT + c, t.user, false, t.since, t.handsFree, t.handsFreeSince) }
         }
     }
 
@@ -2852,6 +2854,11 @@ object TalkBubble {
         val myFree = myVoice && (voiceLock || out?.myHandsFree == true)
         theirPill?.handsFree = theirFree
         myPill?.handsFree = myFree
+        // Each timer from its own hands-free start (HandsFreeClock.single).
+        theirPill?.timerSince = theirTalker(context)?.handsFreeSince?.takeIf { it > 0 } ?: out?.theirHandsFreeSince ?: 0L
+        theirPill?.timerFallback = theirSince()
+        myPill?.timerSince = rowChat()?.let { messagingState(context).value.talk.myHandsFreeSince[it] } ?: out?.myHandsFreeSince ?: 0L
+        myPill?.timerFallback = mySince()
         // Both hands-free on voice: one pill (theirs grows into it, mine glides in and fades), in the row's one move.
         joinTop(!group && theirOn && !theirsVideo && myFree && theirFree)
         if (joinedNow) theirCell?.both?.show(context, rowFrom(), rowTitle())
@@ -3783,6 +3790,8 @@ object TalkBubble {
             g.cell.video = m.video
             g.cell.pill.show(context, m.user, m.user)
             g.cell.pill.handsFree = m.handsFree
+            g.cell.pill.timerSince = m.handsFreeSince
+            g.cell.pill.timerFallback = m.since
             g.cell.pill.tick(0f)
             val name = android.text.BidiFormatter.getInstance().unicodeWrap(m.user)
             if (g.tag.text.toString() != name) g.tag.text = name
@@ -4035,7 +4044,9 @@ object TalkBubble {
             // 1 dp, as the chat's.
             val w = kotlin.math.round(density).toInt().coerceAtLeast(1)
             val a = (255 * edgeAlpha).toInt().coerceIn(0, 255)
-            if (joined >= 1f) edge.setStroke(w, androidx.core.graphics.ColorUtils.setAlphaComponent(edgeInk, a))
+            // No coloured outline (2026-11-29, hen picked "A"); only my push still connecting shows its grey dashes.
+            if (joined >= 1f && !PILL_OUTLINE) edge.setStroke(0, Color.TRANSPARENT)
+            else if (joined >= 1f) edge.setStroke(w, androidx.core.graphics.ColorUtils.setAlphaComponent(edgeInk, a))
             else {
                 val on = (6f + 5f * joined) * density
                 edge.setStroke(w, androidx.core.graphics.ColorUtils.setAlphaComponent(androidx.core.graphics.ColorUtils.blendARGB(dashInk, edgeInk, joined), a), on, 11f * density - on)
@@ -4056,8 +4067,9 @@ object TalkBubble {
             }
             view.clipToOutline = true
             view.addView(box, FrameLayout.LayoutParams((120 * density).toInt(), (160 * density).toInt(), Gravity.CENTER))
-            view.addView(pill.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
-            both?.let { view.addView(it.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER)) }
+            // At the frame's top (its top edge stays put in every move): a pill growing down for its timer keeps its face.
+            view.addView(pill.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+            both?.let { view.addView(it.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)) }
         }
 
         /** The pill's own size, whatever the cell's is now ([most]: the screen's width). */
@@ -4448,8 +4460,46 @@ object TalkBubble {
             alpha = 0f
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        /** Their push (or mine) goes on hands-free: said by the row; the handset shows as far as the frame's move has it. */
+        /** Their push (or mine) goes on hands-free: said by the row; its timer shows as far as the frame's move has it. */
         var handsFree = false
+            set(value) {
+                if (field == value) return
+                field = value
+                showTimer()
+            }
+
+        /** The face and (off) the handset, side by side; the timer under them. */
+        private val faceRow = LinearLayout(context)
+
+        /**
+         * Hands-free (2026-11-29, hen picked "A"): a timer just below the face, in the pill, from that person's own
+         * hands-free start ([timerSince]; HandsFreeClock.single). It is in the pill's layout only while hands-free, so
+         * the pill grows down for it; it fades in as far as the frame's move has it ([showMark]). The chat's look.
+         */
+        private val timer = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 11.5f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 600, false)
+            fontFeatureSettings = "tnum"
+            includeFontPadding = false
+            maxLines = 1
+            visibility = View.GONE
+            translationY = -dp(context, PILL_TIMER_UP_DP).toFloat()
+        }
+
+        /** When the timer counts from (0: the push's own start, [timerFallback]). */
+        var timerSince = 0L
+        var timerFallback = 0L
+
+        /** The timer's colour: the page's text on the pill. */
+        fun timerInk(color: Int) = timer.setTextColor(color)
+
+        private fun showTimer() {
+            val on = HANDS_FREE_TIMER && marked
+            val shows = if (on) View.VISIBLE else View.GONE
+            if (timer.visibility != shows) timer.visibility = shows
+            view.setPaddingRelative(dp(PILL_PAD_DP), dp(PILL_PAD_DP), dp(PILL_PAD_DP), dp(if (on) PILL_TIMER_BOTTOM_DP else PILL_PAD_DP))
+        }
 
         /** The handset belongs in the pill now: hands-free, and not while my push still connects. */
         val marked: Boolean get() = handsFree && !connecting
@@ -4465,6 +4515,7 @@ object TalkBubble {
          */
         fun showMark(shown: Float) {
             face.fill(if (HANDS_FREE_FILL) shown else 0f)
+            timer.alpha = shown
             if (markShown == shown || !HANDS_FREE_MARK) return
             // Said aloud only while it is there.
             if ((shown > 0f) != (markShown > 0f)) mark.importantForAccessibility = if (shown > 0f) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -4473,7 +4524,7 @@ object TalkBubble {
             mark.scaleX = 0.6f + 0.4f * shown
             mark.scaleY = 0.6f + 0.4f * shown
             // Toward the face: the pill's start side (the right in Hebrew).
-            val toFace = if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) 1 else -1
+            val toFace = if (faceRow.layoutDirection == View.LAYOUT_DIRECTION_RTL) 1 else -1
             mark.translationX = toFace * (1f - shown) * markRoom / 2f
         }
 
@@ -4487,6 +4538,7 @@ object TalkBubble {
                 if (field == value) return
                 field = value
                 face.ring.connecting = value
+                showTimer()
             }
 
         /** The person's chat bubble colour, for the ring (PillRings). */
@@ -4506,15 +4558,20 @@ object TalkBubble {
 
         init {
             face.ring.color = ringColor
-            view.orientation = LinearLayout.HORIZONTAL
-            view.gravity = Gravity.CENTER_VERTICAL
+            view.orientation = LinearLayout.VERTICAL
+            view.gravity = Gravity.CENTER_HORIZONTAL
+            view.clipChildren = false
+            view.setPaddingRelative(dp(PILL_PAD_DP), dp(PILL_PAD_DP), dp(PILL_PAD_DP), dp(PILL_PAD_DP))
+            faceRow.orientation = LinearLayout.HORIZONTAL
+            faceRow.gravity = Gravity.CENTER_VERTICAL
+            faceRow.clipChildren = false
             // Its inside in the language's direction, said outright (the cell around it is laid out left to right): the
             // face at the start, the handset after it.
-            view.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-            view.setPaddingRelative(dp(PILL_PAD_DP), dp(PILL_PAD_DP), dp(PILL_PAD_DP), dp(PILL_PAD_DP))
-            view.clipChildren = false
-            view.addView(face.view, LinearLayout.LayoutParams(dp(FACE_BOX_DP), dp(FACE_BOX_DP)))
-            view.addView(mark, LinearLayout.LayoutParams(dp(MARK_DP), dp(MARK_DP)).apply { marginEnd = dp(MARK_END_DP) })
+            faceRow.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            faceRow.addView(face.view, LinearLayout.LayoutParams(dp(FACE_BOX_DP), dp(FACE_BOX_DP)))
+            faceRow.addView(mark, LinearLayout.LayoutParams(dp(MARK_DP), dp(MARK_DP)).apply { marginEnd = dp(MARK_END_DP) })
+            view.addView(faceRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            view.addView(timer, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
 
         /** Shows [user]'s face ("" mine; null hides), titled [title] (theirs). */
@@ -4529,9 +4586,15 @@ object TalkBubble {
             view.forceLayout()
         }
 
-        /** The voice's [level] on the ring. */
+        /** The voice's [level] on the ring, and the timer's time. */
         fun tick(level: Float) {
             if (view.visibility == View.VISIBLE) face.ring.level(level)
+            if (timer.visibility == View.VISIBLE) {
+                val since = com.chencohen.ptt.talk.HandsFreeClock.single(timerSince, timerFallback.takeIf { it > 0 } ?: System.currentTimeMillis())
+                val s = ((System.currentTimeMillis() - since) / 1000).coerceAtLeast(0)
+                val t = "%d:%02d".format(s / 60, s % 60)
+                if (timer.text.toString() != t) timer.text = t
+            }
         }
     }
 
@@ -4617,11 +4680,12 @@ object TalkBubble {
         private val faces = LinearLayout(context)
         private val time = TextView(context).apply {
             setTextColor(Color.WHITE)
-            textSize = 12f
+            textSize = 11.5f
             typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 600, false)
             fontFeatureSettings = "tnum"
             includeFontPadding = false
             maxLines = 1
+            translationY = -dp(context, PILL_TIMER_UP_DP).toFloat()
         }
 
         init {
@@ -4784,7 +4848,11 @@ object TalkBubble {
     private const val FACE_PHOTO_DP = 36
     private const val FACE_LETTER_DP = 36
     private const val JOINED_OVERLAP_DP = 10
-    private const val JOINED_CLOCK_BOTTOM_DP = 6
+    private const val JOINED_CLOCK_BOTTOM_DP = 2
+    /** The hands-free timer under a face: up into the face box's room under its ring, and the pill's end below it. */
+    private const val PILL_TIMER_UP_DP = 4
+    private const val PILL_TIMER_BOTTOM_DP = 2
+    private const val HANDS_FREE_TIMER = com.chencohen.ptt.ui.contacts.HANDS_FREE_TIMER
     private const val PILL_CORNER_DP = 32f
     /** The letter circle's letter on my bubbles' default green (LibraryPalette.OnMine). */
     private const val LETTER_INK = 0xFFF2FBF5.toInt()
@@ -4815,8 +4883,10 @@ object TalkBubble {
     private const val DASH_INK = 0xFFA9B4B1.toInt()
     private const val DASH_INK_LIGHT = 0xFF5E6866.toInt()
     /** A voice pill's fill (the palette's Raised), and the text on it (OnBackground): dark theme, light theme. */
-    private const val RAISED_DARK = 0xFF1E2725.toInt()
-    private const val RAISED_LIGHT = 0xFFFFFFFF.toInt()
+    private const val RAISED_DARK = 0xFF24272B.toInt()
+    private const val RAISED_LIGHT = 0xFFECEAEF.toInt()
+    /** A voice pill's coloured outline (before 2026-11-29, hen's "A": none). */
+    private const val PILL_OUTLINE = false
     private const val ON_RAISED_DARK = 0xFFFFFFFF.toInt()
     private const val ON_RAISED_LIGHT = 0xFF17201F.toInt()
 

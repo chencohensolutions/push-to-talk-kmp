@@ -422,6 +422,16 @@ class TalkTest {
     }
 
     @Test
+    fun aSinglePillsTimerIsItsOwnHandsFreeStartAndAJoinedOnesTheFirst() {
+        // 2026-11-29, hen ("A"): the timer under the face; joined, one timer from the first hands-free start.
+        assertEquals(5_000L, HandsFreeClock.single(5_000, fallback = 1_000))
+        assertEquals(1_000L, HandsFreeClock.single(0, fallback = 1_000), "not known: the push's own start")
+        assertEquals(3_000L, HandsFreeClock.joined(listOf(3_000L to 2_000L, 8_000L to 7_000L)))
+        assertEquals(2_000L, HandsFreeClock.joined(listOf(0L to 2_000L, 8_000L to 7_000L)))
+        assertEquals(0L, HandsFreeClock.joined(emptyList()))
+    }
+
+    @Test
     fun aPushHeardOutLoudTellsTheTalkerItIsHeard() = runTest {
         val (_, hen, bot) = paired("testbot")
         val id = push(hen)
