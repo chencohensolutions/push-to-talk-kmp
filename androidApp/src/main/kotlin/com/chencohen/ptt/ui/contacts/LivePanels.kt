@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -795,20 +796,34 @@ private fun VoicePillRow(
     val fill = filled ?: if (handsFree) 1f else 0f
     // Hands-free (2026-11-29, hen picked "A"): the face as always, thin ring and all, and its timer just below it, in
     // the pill: from that person's own hands-free start (HandsFreeClock.single). Holding Push: the face only.
+    // The pill's size says only where it is going (the timer's room while hands-free); the timer itself is drawn as
+    // far as the move has it (its alpha), its room left out of the size, so hands-free ending fades it out while the
+    // frame shrinks over it in the same move, never an empty bottom (2026-11-29).
+    val room = with(androidx.compose.ui.platform.LocalDensity.current) { (PILL_TIMER.fontSize * PILL_TIMER_LINE).toDp() }
     Column(
         Modifier.padding(start = PILL_PAD, top = PILL_PAD, end = PILL_PAD, bottom = if (handsFree && HANDS_FREE_TIMER) JOINED_CLOCK_BOTTOM else PILL_PAD),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         TalkingFace(side, ring, if (HANDS_FREE_FILL) fill else 0f)
-        if (handsFree && HANDS_FREE_TIMER) {
+        if (HANDS_FREE_TIMER && (handsFree || fill > 0f)) {
             Text(
                 elapsedSince(com.chencohen.ptt.talk.HandsFreeClock.single(side.handsFreeSince, side.since)),
                 color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER,
-                modifier = Modifier.offset(y = PILL_TIMER_UP).graphicsLayer { alpha = fill },
+                modifier = Modifier.notCounted().offset(y = PILL_TIMER_UP).graphicsLayer { alpha = fill },
             )
         }
+        if (HANDS_FREE_TIMER && handsFree) androidx.compose.foundation.layout.Spacer(Modifier.height(room))
     }
 }
+
+/** Drawn where it is, at its own size, but counted as no height in what holds it (VoicePillRow's timer). */
+private fun Modifier.notCounted(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+    layout(placeable.width, 0) { placeable.place(0, 0) }
+}
+
+/** A timer line's height for its type size (the room it takes under the face). */
+private const val PILL_TIMER_LINE = 1.2f
 
 /**
  * The pill's own grey (2026-11-29, hen picked "A": "no colour of its own", a neutral bar grey): #24272B on the dark

@@ -4080,7 +4080,8 @@ object TalkBubble {
             // The handset's room is always in the pill's own layout; the pill counts as wide as what belongs in it now.
             pillFull = pill.view.measuredWidth
             pillW = pillFull - if (pill.marked) 0 else pill.markRoom
-            return pillW to pill.view.measuredHeight
+            // A timer only fading out doesn't count: the frame shrinks over it as it goes.
+            return pillW to pill.view.measuredHeight - pill.timerRoomNotCounted
         }
 
         /** The cell at [rect] (null: not in the row), [rest] below the window's top. */
@@ -4494,12 +4495,19 @@ object TalkBubble {
         /** The timer's colour: the page's text on the pill. */
         fun timerInk(color: Int) = timer.setTextColor(color)
 
+        /**
+         * The timer is in the pill while hands-free, and while it still fades out after (its alpha going to 0 with the
+         * frame's move); then it goes. Its room counts in the pill's size only while hands-free ([timerRoomNotCounted]),
+         * so the frame shrinks over it as it fades: one move, never an empty bottom (2026-11-29).
+         */
         private fun showTimer() {
-            val on = HANDS_FREE_TIMER && marked
+            val on = HANDS_FREE_TIMER && (marked || timer.alpha > 0f)
             val shows = if (on) View.VISIBLE else View.GONE
             if (timer.visibility != shows) timer.visibility = shows
-            view.setPaddingRelative(dp(PILL_PAD_DP), dp(PILL_PAD_DP), dp(PILL_PAD_DP), dp(if (on) PILL_TIMER_BOTTOM_DP else PILL_PAD_DP))
         }
+
+        /** The timer's room in the pill's measured height that doesn't count now (it is only fading out). */
+        val timerRoomNotCounted: Int get() = if (timer.visibility == View.VISIBLE && !marked) timer.measuredHeight else 0
 
         /** The handset belongs in the pill now: hands-free, and not while my push still connects. */
         val marked: Boolean get() = handsFree && !connecting
@@ -4516,6 +4524,7 @@ object TalkBubble {
         fun showMark(shown: Float) {
             face.fill(if (HANDS_FREE_FILL) shown else 0f)
             timer.alpha = shown
+            if (shown == 0f && !marked && timer.visibility != View.GONE) timer.visibility = View.GONE
             if (markShown == shown || !HANDS_FREE_MARK) return
             // Said aloud only while it is there.
             if ((shown > 0f) != (markShown > 0f)) mark.importantForAccessibility = if (shown > 0f) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -4849,9 +4858,8 @@ object TalkBubble {
     private const val FACE_LETTER_DP = 36
     private const val JOINED_OVERLAP_DP = 10
     private const val JOINED_CLOCK_BOTTOM_DP = 2
-    /** The hands-free timer under a face: up into the face box's room under its ring, and the pill's end below it. */
+    /** The hands-free timer under a face: up into the face box's room under its ring. */
     private const val PILL_TIMER_UP_DP = 4
-    private const val PILL_TIMER_BOTTOM_DP = 2
     private const val HANDS_FREE_TIMER = com.chencohen.ptt.ui.contacts.HANDS_FREE_TIMER
     private const val PILL_CORNER_DP = 32f
     /** The letter circle's letter on my bubbles' default green (LibraryPalette.OnMine). */

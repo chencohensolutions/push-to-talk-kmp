@@ -303,7 +303,9 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   holding or hands-free: no filled disc (`HANDS_FREE_FILL` off), no handset. Hands-free, a timer (m:ss, 11.5 sp,
   semibold, digits all one width) sits just below the face, inside the pill, from that person's own hands-free start
   (`HandsFreeClock.single`); the pill grows down for it and it fades in, in the row's one move (the pill sits at its
-  frame's top, which stays put). Holding Push: the face only. Both hands-free: the pills glide into one, both faces
+  frame's top, which stays put). Hands-free ending, the timer fades out while the frame shrinks over it, in the same
+  300 ms move: it stays drawn while it fades, its room no longer counted in the pill's size (it had gone at once,
+  leaving the frame's bottom empty while it shrank). Holding Push: the face only. Both hands-free: the pills glide into one, both faces
   side by side (their rings apart) and one timer centred below, from the FIRST of the two hands-free starts, when the
   call began (`HandsFreeClock.joined`; it had been the later one). The floating window's pills are the same.
   **Hands-free fills the ring** (before "A"; 2026-11-29, hen picked "B": "on hands-free in the talk pill, the avatar circle should
