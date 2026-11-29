@@ -1753,7 +1753,12 @@ internal class Talk(
             live?.unsilence(chat, "${b.from}.${b.device}")
         }
         val all = dismissals().filterValues { it > now() } - chat
-        _state.update { it.copy(dismissed = all) }
+        // Its pushes marked dismissed count as heard again: the one still going on (a hands-free run's push) shows and
+        // plays at once (2026-11-29, hen: "when I left the chat screen while he transmitted, I didn't see the pill":
+        // after Hang up then Unmute, testbot's push stayed in dismissedClips, so nothing counted it as talking).
+        val ofChat = bursts.values.filter { it.chat == chat }.map { it.id }.toSet() +
+            _state.value.talkers.filterKeys { it == chat }.values.map { it.clip }
+        _state.update { it.copy(dismissed = all, dismissedClips = if (all.isEmpty()) emptySet() else it.dismissedClips - ofChat) }
         runCatching { prefs.saveDismissals(all) }
         if (tellsMuted(chat)) announceDismissal(chat, 0)
         publish()

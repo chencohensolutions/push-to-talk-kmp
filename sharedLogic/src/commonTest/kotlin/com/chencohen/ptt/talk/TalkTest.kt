@@ -603,6 +603,24 @@ class TalkTest {
     }
 
     @Test
+    fun unmutingMidPushShowsTheirPushAsTalkingAgain() = runTest {
+        // 2026-11-29, hen: after Hang up then Unmute, testbot's hands-free push stayed marked dismissed, so leaving the
+        // app showed no pill for him ("app left: … heard=null talkers=[testbot]").
+        val (_, hen, bot) = paired("testbot")
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, burstX, "testbot", 1, peer = "testbot", startedAt = hen.clock)))
+        hen.talk.dismiss("testbot")
+        runCurrent()
+        val during = hen.talk.state.value.talkers.getValue("testbot")
+        assertFalse(hen.talk.state.value.showsTalking("testbot", during, hen.clock))
+        hen.talk.undismiss("testbot")
+        runCurrent()
+        assertFalse(burstX in hen.talk.state.value.dismissedClips)
+        assertTrue(hen.talk.state.value.showsTalking("testbot", hen.talk.state.value.talkers.getValue("testbot"), hen.clock))
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
     fun undoEndsADismissalForBothPhones() = runTest {
         val (_, hen, bot) = paired("testbot")
         bot.talk.dismiss("hen")
