@@ -286,6 +286,8 @@ internal fun NewReplyPill(who: String, count: Int, modifier: Modifier = Modifier
 internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture: Boolean, ink: androidx.compose.ui.graphics.Color, colour: androidx.compose.ui.graphics.Color, open: () -> Unit, modifier: Modifier = Modifier,
     /** Under each reply: the read faces that sit there (under mine), as the chat's [MarkGap]. */
     faces: @Composable (TextMessage) -> Unit = {},
+    /** Right under a piece's head, with no strip of the bubble's colour between (hen: "only red border below the image, no padding"). */
+    flush: Boolean = false,
 ) {
     if (replies.isEmpty()) return
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
@@ -297,7 +299,7 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     val tray = if (onPicture) RoundedCornerShape(0.dp) else RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS)
     Box(modifier) {
         Column(
-            (if (onPicture) Modifier.fillMaxWidth() else Modifier.padding(top = 6.dp).bleed(FOOT_SIDE, footBottom))
+            (if (onPicture) Modifier.fillMaxWidth() else Modifier.padding(top = if (flush) 0.dp else 6.dp).bleed(FOOT_SIDE, footBottom))
                 .clip(tray)
                 .background(LibraryColors.Background)
                 .drawWithCache {
@@ -484,7 +486,7 @@ internal fun ThreadPiece(root: TextMessage, replies: List<TextMessage>, preview:
                 }
             }
             Box(Modifier.padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
-                ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open)
+                ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, flush = true)
             }
         }
     }
