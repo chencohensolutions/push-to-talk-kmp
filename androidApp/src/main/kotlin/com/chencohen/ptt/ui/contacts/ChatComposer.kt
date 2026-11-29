@@ -344,6 +344,11 @@ internal fun ChatButtons(
      * only if the user didn't hear").
      */
     cantHear: Boolean = false,
+    /**
+     * The floating chat (2026-11-29, hen: "the textbox should be floating from the bottom with dismiss button"): ×
+     * at the right end of the row, sending it away; a space as wide at the left end keeps Push in the middle.
+     */
+    close: (() -> Unit)? = null,
 ) {
     val microphone = rememberMicrophone(actions.micDenied)
     // Smaller (2026-11-26, hen: "make the banner smaller, the red button smaller"): Push 64 dp (it was 84), Voice
@@ -367,6 +372,7 @@ internal fun ChatButtons(
             // Hands-free (voice or video, until Stop; 2026-11-26, hen): Voice message is hidden the same way, and comes
             // back when the push stops.
             val aside by androidx.compose.animation.core.animateFloatAsState(if (lifting >= 0f || handsFree) 1f else 0f, tween(180), label = "voice message aside")
+            if (close != null && actions.attach == null) Spacer(Modifier.size(small))
             // +: share pictures, videos or files here (2026-11-28, hen): Gallery (Samsung's, else Android's photo
             // picker) or File. Out of the way while Push is held or hands-free, as Voice message.
             actions.attach?.let { attach ->
@@ -591,7 +597,13 @@ internal fun ChatButtons(
             Spacer(Modifier.weight(1f).padding(start = 8.dp))
             // As wide as + on the left, so Push stays in the middle of the screen (2026-11-28, hen: "the voice button is
             // not centered due to the plus button, make the push to talk centered when possible").
-            if (actions.attach != null) Spacer(Modifier.width(small))
+            if (close != null) {
+                // Out of the way while Push is held or hands-free, as + is.
+                Box(Modifier.graphicsLayer { alpha = 1f - aside }) {
+                    if (aside < 0.99f) RoundButton(LibraryIcons.Close, stringResource(R.string.quick_reply_close), small) { close() }
+                    else Spacer(Modifier.size(small))
+                }
+            } else if (actions.attach != null) Spacer(Modifier.width(small))
         }
     }
 }
