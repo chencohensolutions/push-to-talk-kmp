@@ -684,8 +684,8 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   press › Reply in the selection bar answers the whole message.
 - **Where it shows** (`ReplyCard`; 2026-11-29, hen: "see the comments in feed", then "original red, original width of
   the bubble, peer reply is blue bubble inside the red middle bubble ... show time in bubbles";
-  `mockups/replies/middle-bubble.png`). The last three replies, readable in the chat, oldest first; more than three,
-  one line "5 earlier replies" above them, so it stops growing. A reply by the message's writer is plain words at
+  `mockups/replies/middle-bubble.png`). All the replies, readable in the chat, oldest first (hen: "show all the
+  replies in the chat feed"). A reply by the message's writer is plain words at
   message size; one by the other side is their own bubble nested inside; mine on mine's side (the left in Hebrew),
   theirs on theirs; each with its time; no faces (hen: "without avatars"). A picture's replies are a middle
   half bubble joined under that picture, in the message's own colour and at its bubbles' width; a whole message's are
@@ -693,13 +693,15 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   tap opens the sheet. Replies are never in the chat's own flow (`Replies`).
 - **The sheet** (`ThreadSheet`). A tap on the replies: a sheet rises over the chat's bottom (up to 80% of the
   screen) in one 260-ms move, and the chat glides by the same amount so the message it answers, the real picture,
-  rests right above it (2026-11-29, hen: "the real image should appear there, right above the sheet"); the chat is not
-  dimmed. In it the replies on the chat's own page (hen: "a sheet that looks like the chat"): its background, its
-  bubbles at full size with their times, each on its own side, the newest at the bottom; under my replies their faces
-  as in the chat, whole once read, faint once their phone has it (`SheetFaces`; hen: "his avatar as presence in the
-  sheet"). While it is up, the writing bubble and the Push answer this thread (`MessagingState.replying`, set again
-  after each reply goes); opened by a tap, the keyboard waits for a tap on the writing bubble. Drag it down, tap the
-  chat above it or Back to close; closing it ends the reply. A swipe on a reply in it answers the same thread.
+  rests right above it, its replies hidden there while the sheet is up (2026-11-29, hen: "the parent message should
+  scroll exactly above the sheet, hiding the replies because that information is already in the sheet"); the chat is
+  not dimmed. The sheet is the chat's own page and behaves as the chat (hen: "exactly like the chat in terms of
+  animations and presence"): a list from the bottom, its bubbles at full size with their times, each on its own side,
+  a new reply fading in as the others glide; their faces in the gaps under my replies, ringed after the last one they
+  read and dashed under the last their phone has, gliding as in the chat (its own `MarkHomes`; replies have no gaps
+  in the chat). While it is up, the writing bubble and the Push answer this thread (`MessagingState.replying`, set
+  again after each reply goes); opened by a tap, the keyboard waits for a tap on the writing bubble. Drag it down, tap
+  the chat above it or Back to close; closing it ends the reply. A swipe on a reply in it answers the same thread.
 - **New replies out of view.** A calm pill over the bottom: "↑ Dana replied" / "↑ תשובה מדנה", or "↑ 3 new replies";
   a tap glides to the oldest one's message and opens its sheet. Replies go from the pill once their message is in view.
 - **Elsewhere.** A reply whose message isn't in the chat (not loaded yet, or from before an install) shows in the flow as

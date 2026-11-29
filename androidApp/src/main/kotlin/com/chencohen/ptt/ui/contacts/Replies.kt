@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -242,8 +243,7 @@ internal fun NewReplyPill(who: String, count: Int, modifier: Modifier = Modifier
 /**
  * Replies readable in the chat (2026-11-29, hen: "see the comments in feed", then "original red, original width of the
  * bubble", "peer reply is blue bubble inside the red middle bubble", "show time in bubbles";
- * mockups/replies/middle-bubble.png): the last three, oldest first; more than three, one line "5 earlier replies"
- * above them. A reply by the message's writer is plain text (no faces, hen: "without avatars"); one by the other side is their own
+ * mockups/replies/middle-bubble.png, and "show all the replies in the chat feed"): all of them, oldest first. A reply by the message's writer is plain text (no faces, hen: "without avatars"); one by the other side is their own
  * bubble nested in it. Mine on mine's side, theirs on theirs, each with its time. Under a picture ([onPicture]) they
  * are a middle half bubble of the message, in its own colour and width, joined to the picture; in a bubble, its foot
  * under the time. A tap opens the thread's sheet; nothing opens in place.
@@ -252,7 +252,6 @@ internal fun NewReplyPill(who: String, count: Int, modifier: Modifier = Modifier
 internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture: Boolean, ink: androidx.compose.ui.graphics.Color, colour: androidx.compose.ui.graphics.Color, open: () -> Unit, modifier: Modifier = Modifier) {
     if (replies.isEmpty()) return
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
-    val shown = replies.takeLast(3)
     val body: @Composable () -> Unit = {
         Column(
             (if (onPicture) Modifier.padding(horizontal = 12.dp).width(bubbleMaxWidth()).background(colour).padding(horizontal = 10.dp, vertical = 8.dp)
@@ -260,11 +259,7 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
                 .clickable(role = Role.Button, onClickLabel = label, onClick = open),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (replies.size > shown.size) Text(
-                pluralStringResource(R.plurals.chat_replies_earlier, replies.size - shown.size, replies.size - shown.size),
-                style = LibraryType.Small, color = ink.copy(alpha = 0.75f),
-            )
-            shown.forEach { m -> ReplyInMessage(m, rootMine, ink) }
+            replies.forEach { m -> androidx.compose.runtime.key(m.id) { ReplyInMessage(m, rootMine, ink) } }
         }
     }
     if (onPicture) Box(modifier.fillMaxWidth(), contentAlignment = if (rootMine) Alignment.CenterEnd else Alignment.CenterStart) { body() }
@@ -295,16 +290,6 @@ private fun ReplyInMessage(m: TextMessage, rootMine: Boolean, ink: androidx.comp
     }
 }
 
-/** Under one of my replies in the sheet: whose phone has it (a faint face) and who read it (a whole one), on my side. */
-@Composable
-internal fun SheetFaces(faces: List<ReadMarks.Place>) {
-    Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
-        faces.sortedBy { it.read }.forEach { f ->
-            Box(Modifier.graphicsLayer { alpha = if (f.read) 1f else 0.45f }) { Avatar(f.who, size = 20.dp) }
-        }
-    }
-}
-
 /**
  * A thread's sheet (2026-11-29, hen: "1 · Lift", then "a sheet that looks like the chat" and "the real image should
  * appear there, right above the sheet"): over the chat's bottom, above the writing bubble, which answers this thread
@@ -316,13 +301,12 @@ internal fun ThreadSheet(
     replies: List<TextMessage>,
     close: () -> Unit,
     modifier: Modifier = Modifier,
-    reply: @Composable (TextMessage) -> Unit,
+    /** One reply as the chat shows it, given the list's item modifier (its fade and glide, as the chat's). */
+    reply: @Composable (TextMessage, Modifier) -> Unit,
 ) {
     val density = LocalDensity.current
     val drag = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    val scroll = androidx.compose.foundation.rememberScrollState()
-    LaunchedEffect(replies.size) { scroll.animateScrollTo(scroll.maxValue) }
     androidx.activity.compose.BackHandler(onBack = close)
     val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.8f).dp
     Column(
@@ -349,11 +333,18 @@ internal fun ThreadSheet(
             Modifier.fillMaxWidth().weight(1f, fill = false).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(LibraryColors.Background),
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 4.dp).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(LibraryColors.Muted.copy(alpha = 0.5f)))
-            Column(
-                Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(scroll).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
+            // A list like the chat's (2026-11-29, hen: "the sheet should feel exactly like the chat in terms of
+            // animations and presence"): from the bottom, a new reply fading in as the others glide up, the same
+            // 200 ms ease.
+            val ease = tween<Float>(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+            val move = tween<androidx.compose.ui.unit.IntOffset>(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+            androidx.compose.foundation.lazy.LazyColumn(
+                Modifier.fillMaxWidth().weight(1f, fill = false),
+                reverseLayout = true,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                replies.forEach { m -> androidx.compose.runtime.key(m.id) { reply(m) } }
+                items(replies.asReversed(), key = { it.id }) { m -> reply(m, Modifier.animateItem(ease, move, ease)) }
             }
         }
     }

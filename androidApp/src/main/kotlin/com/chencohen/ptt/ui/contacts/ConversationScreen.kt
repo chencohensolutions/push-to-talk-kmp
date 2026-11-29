@@ -766,9 +766,11 @@ private fun ConversationScreenIn(
         // has, a ringed face after the last one they read (not when they hide their presence). Not rows of the list
         // (rows coming and going made the chat jump): each gap is part of its message's own item, with no room at all
         // without faces, and a face that moves on glides from its gap to the next while one closes and the other opens.
-        val places = remember(readerMessages, presences, header.presence, group?.members, keeps) {
-            val hidden = if (group != null) presences.filterValues { !ReadMarks.showsReader(it) }.keys else if (ReadMarks.showsReader(header.presence)) emptySet() else setOf(user)
-            ReadMarks.places(readerMessages, group?.members, hidden) { it.clip == null || it.deleted || keeps(it) }
+        val hiddenReaders = if (group != null) presences.filterValues { !ReadMarks.showsReader(it) }.keys else if (ReadMarks.showsReader(header.presence)) emptySet() else setOf(user)
+        // Replies have their gaps in their thread's sheet, not in the chat.
+        val threadIds = remember(messages) { com.chencohen.ptt.messaging.Replies(messages).inThread }
+        val places = remember(readerMessages, hiddenReaders, group?.members, keeps, threadIds) {
+            ReadMarks.places(readerMessages, group?.members, hiddenReaders) { (it.clip == null || it.deleted || keeps(it)) && it.id !in threadIds }
         }
         val placesNow = androidx.compose.runtime.rememberUpdatedState(places)
         val homes = remember(user) { MarkHomes() }
@@ -1189,6 +1191,9 @@ private fun ConversationScreenIn(
                 }
                 // A thread's last replies in what it answers; a tap opens its sheet.
                 val threadLine: @Composable (TextMessage, String, Boolean, Color) -> Unit = { root, item, onPicture, ink ->
+                    // While its sheet is up they are there, not here (2026-11-29, hen: "hiding the replies because that
+                    // information is already in the sheet").
+                    if (threadSheet != com.chencohen.ptt.messaging.ReplyRef(root.id, item)) {
                     // Under a picture: a middle half of the message, in its own colour (theirs: the member's in a group).
                     val colour = if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs
                     ReplyCard(
@@ -1196,6 +1201,7 @@ private fun ConversationScreenIn(
                         if (onPicture) (if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs) else ink, colour,
                         { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, item) },
                     )
+                    }
                 }
                 messages.asReversed().forEach { message ->
                     if (message.id in replies.inThread) return@forEach
@@ -1403,14 +1409,24 @@ private fun ConversationScreenIn(
                 sheetTarget?.let { shown = it }
                 shown?.let { (root, ref) ->
                     val thread = replies.of(root.id, ref.item)
-                    // Their faces in the sheet as in the chat: ringed after the last of my replies they read, a dashed
-                    // circle under the last their phone has (2026-11-29, hen: "his avatar as presence in the sheet").
-                    val sheetFaces = remember(thread, group?.members) { ReadMarks.places(thread, group?.members).groupBy { it.host } }
+                    // Their faces in the sheet as in the chat, with the chat's gaps and glides (2026-11-29, hen: "his
+                    // avatar as presence in the sheet", "exactly like the chat"): ringed after the last of my replies
+                    // they read, a dashed circle under the last their phone has.
+                    val ids = remember(thread) { thread.map { it.id }.toSet() }
+                    val sheetPlaces = remember(readerMessages, ids, hiddenReaders, group?.members) {
+                        ReadMarks.places(readerMessages.filter { it.id in ids }, group?.members, hiddenReaders)
+                    }
+                    val sheetPlacesNow = androidx.compose.runtime.rememberUpdatedState(sheetPlaces)
+                    val sheetHomes = remember(root.id, ref.item) { MarkHomes() }
+                    val sheetMarks by remember(sheetHomes) { androidx.compose.runtime.derivedStateOf { sheetHomes.shown(sheetPlacesNow.value) } }
                     ThreadSheet(
                         thread, closeSheet, Modifier.onSizeChanged { sheetHeight = it.height },
-                    ) { m ->
-                        replyRow(m, m.outgoing)
-                        sheetFaces[m.id]?.let { faces -> SheetFaces(faces) }
+                    ) { m, itemModifier ->
+                        val faces = if (m.outgoing) sheetMarks[m.id].orEmpty() else emptyList()
+                        Column(itemModifier.zIndex(if (faces.isEmpty()) 0f else 1f)) {
+                            replyRow(m, m.outgoing)
+                            if (m.outgoing) MarkGap(m.id, faces, sheetHomes, marksAcross, nameOfMark)
+                        }
                     }
                 }
             }
