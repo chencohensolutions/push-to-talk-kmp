@@ -994,6 +994,7 @@
     <string name="crop_focus">נקודת עניין</string>
     <string name="crop_picture">תמונה %1$d</string>
     <string name="crop_failed">החיתוך לא השתנה: אי אפשר לקרוא כאן את המקור, או שאין רשת</string>
+    <string name="crop_wait_original">התמונה המלאה עוד בדרך. נסו שוב בעוד רגע</string>
     <string name="media_info_close">סגירת המידע</string>
     <string name="media_info_original">המקור</string>
     <string name="media_info_exif_later">נתוני ה־EXIF יוצגו כשהמקור יהיה בטלפון הזה.</string>

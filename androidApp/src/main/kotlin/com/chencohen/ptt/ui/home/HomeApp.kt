@@ -289,7 +289,19 @@ fun HomeApp(
         }
     }
     fun cropSent(message: com.chencohen.ptt.messaging.TextMessage, itemId: String) {
-        val targets = message.media?.items.orEmpty().filter { it.kind == com.chencohen.ptt.messaging.MediaKind.IMAGE }.map { com.chencohen.ptt.ui.media.CropTarget(message.id, it, messaging.mediaSource(message.id, it.id)) }
+        // Anyone's picture in the chat (2026-11-29, hen): the editor works on the whole picture, the original shared
+        // from this phone or fetched to it, or a preview that shows all of it; a picture with neither waits for its
+        // original (the viewer is already fetching it).
+        val originals = messaging.originals.value
+        val targets = message.media?.items.orEmpty().filter { it.kind == com.chencohen.ptt.messaging.MediaKind.IMAGE }.mapNotNull { item ->
+            val source = messaging.mediaSource(message.id, item.id) ?: (originals["${message.id}/${item.id}"] as? com.chencohen.ptt.media.OriginalState.Ready)?.path
+            if (source == null && item.drawnCrop != null) null else com.chencohen.ptt.ui.media.CropTarget(message.id, item, source)
+        }
+        if (targets.none { it.item.id == itemId }) {
+            messaging.openOriginal(message.id, itemId)
+            messages.post(resources.getString(R.string.crop_wait_original))
+            return
+        }
         cropping = CropSession(targets, targets.indexOfFirst { it.item.id == itemId }.coerceAtLeast(0)) { crops ->
             messaging.recrop(crops) { now ->
                 recropped++
@@ -584,7 +596,7 @@ fun HomeApp(
                             videosAtOnce = messagingState.talkSettings.originalVideosIn(message.user),
                             keeping = { m, i -> messaging.askHoldings(m, i); messaging.mediaKeeping(m, i) },
                             back = ::pop,
-                            crop = if (message.outgoing && messaging.mediaSource(message.id, item) != null) { i -> cropSent(message, i) } else null,
+                            crop = if (!message.deleted) { i -> cropSent(message, i) } else null,
                         )
                         }
                     }

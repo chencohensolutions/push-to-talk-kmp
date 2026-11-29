@@ -180,7 +180,17 @@ data class AttachmentContent(
      * MP4, played muted in the chat. Null: a picture, a video too long for one, or from an older app.
      */
     @ProtoNumber(22) val clip: PartContent? = null,
+    /**
+     * Kept on this phone only, never sent: while someone else's new [crop] waits for the sender's phone to make its
+     * previews (2026-11-29, hen: "every user in the chat can edit the crop image of a message"), the composition the
+     * previews it has were made for ([CropContent] with nothing trimmed: the whole picture). The chat shows [crop] cut
+     * from them meanwhile. Null: the previews are [crop]'s.
+     */
+    @ProtoNumber(23) val previewCrop: CropContent? = null,
 ) {
+    /** The composition the previews on this phone show (null: the whole picture). */
+    val drawnCrop: CropContent? get() = if (previewCrop != null) previewCrop.clean() else crop
+
     /** Every sealed file of it that a message names: the previews, the poster and the video's clip. */
     val parts: List<PartContent> get() = previews + listOfNotNull(poster, clip)
 
@@ -199,7 +209,7 @@ data class AttachmentContent(
         takenAt == other.takenAt && takenOffsetMin == other.takenOffsetMin && latE7 == other.latE7 &&
         lonE7 == other.lonE7 && hasPlace == other.hasPlace && previews == other.previews && poster == other.poster &&
         originDevice == other.originDevice && thumb.contentEquals(other.thumb) && text == other.text &&
-        crop == other.crop && clip == other.clip
+        crop == other.crop && clip == other.clip && previewCrop == other.previewCrop
     override fun hashCode(): Int = id.hashCode()
 }
 
@@ -250,6 +260,17 @@ data class CropContent(
         const val MIN_KEPT = 1_000
     }
 }
+
+/**
+ * A composition asked for picture [item] of a message ([EditContent.cropAsk]): [crop] (null: the whole picture), at
+ * [at] on the asker's clock; the latest asked wins.
+ */
+@Serializable
+internal data class CropAskContent(
+    @ProtoNumber(1) val item: String = "",
+    @ProtoNumber(2) val crop: CropContent? = null,
+    @ProtoNumber(3) val at: Long = 0,
+)
 
 /** `AttachmentContent.kind`. */
 object MediaKind {
@@ -475,6 +496,12 @@ internal data class EditContent(
      * to delete image from message"), by item id: gone from their phone, and the server no longer gives it to them.
      */
     @ProtoNumber(10) val removedItem: String = "",
+    /**
+     * FINAL: a new composition for one picture of the message, asked by anyone in the chat (2026-11-29, hen: "every
+     * user in the chat can edit the crop image of a message"). Only numbers: the phone that shared the picture makes
+     * its previews from the original and sends them as an [item] edit, so nobody else can change what it shows.
+     */
+    @ProtoNumber(11) val cropAsk: CropAskContent? = null,
 ) {
     companion object {
         const val FINAL = 0
