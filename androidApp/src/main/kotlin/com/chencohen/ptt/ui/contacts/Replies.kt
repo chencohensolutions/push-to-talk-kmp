@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
@@ -438,35 +439,54 @@ internal fun ThreadPage(
  * A tap on the tray opens the thread's page.
  */
 @Composable
-internal fun ThreadPiece(root: TextMessage, replies: List<TextMessage>, preview: suspend (String, String) -> ByteArray?, up: () -> Unit, open: () -> Unit) {
+internal fun ThreadPiece(root: TextMessage, replies: List<TextMessage>, preview: suspend (String, String) -> ByteArray?, up: () -> Unit, open: () -> Unit, look: (itemId: String) -> Unit) {
     val mine = root.outgoing
     val colour = if (mine) LibraryColors.Mine else LibraryColors.Theirs
     val ink = if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs
     val time = remember(root.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(root.at)) }
     val sent = stringResource(R.string.chat_piece_sent, dayLabel(dayOf(root.at)), time)
     // The picture these replies answer, not the message's first (2026-11-29, hen: "when i reply on an image i see
-    // different image"), and big enough to tell (hen: "the small image should be bigger").
+    // different image").
     val item = replies.lastOrNull { !it.replyTo?.item.isNullOrEmpty() }?.replyTo?.item.orEmpty()
+    val picture = root.media?.items?.let { items -> items.firstOrNull { it.id == item } ?: items.firstOrNull { it.kind != MediaKind.FILE } }
     val thumb = replyThumb(root, item, preview)
     // Placed as the chat's own bubbles are (hen: "placed as a bubble, there is too spacing on the left").
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-        Column(Modifier.width(bubbleMaxWidth()).background(colour, RoundedCornerShape(BUBBLE_RADIUS)).padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable(role = Role.Button, onClickLabel = sent, onClick = up).padding(top = 4.dp),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.align(Alignment.CenterVertically).padding(vertical = 2.dp).size(44.dp).clip(RoundedCornerShape(8.dp)))
+        Column(Modifier.width(bubbleMaxWidth()).clip(RoundedCornerShape(BUBBLE_RADIUS)).background(colour)) {
+            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+                // The picture as a square tile in the bubble's corner, flush with its edges, cut around its point of
+                // interest; a tap opens the picture viewer (2026-11-29, hen picked "corner tile",
+                // mockups/replies/v3/picture-piece.png).
+                if (thumb != null && picture != null) {
+                    val focus = picture.crop?.focusInCrop
+                    val align = if (focus == null) Alignment.Center else androidx.compose.ui.BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
+                    Image(
+                        thumb, stringResource(R.string.media_picture), contentScale = ContentScale.Crop, alignment = align,
+                        modifier = Modifier.size(PIECE_TILE).clickable(role = Role.Image) { look(picture.id) },
+                    )
+                }
                 // Its words as the message's bubble has them, whole and at message size, the time beside them on the
                 // same line when they fit (2026-11-29, hen: "the header should look exactly like a message bubble, but
-                // with time and text as one line if possible").
-                Text(root.media?.items?.firstOrNull { it.id == item }?.text?.takeIf { it.isNotBlank() } ?: replySnippet(root, ""), style = LibraryType.Message, color = ink, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
-                Text(sent, maxLines = 1, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 6.dp))
+                // with time and text as one line if possible"); a tap goes up to it.
+                Row(
+                    Modifier.weight(1f).fillMaxHeight().heightIn(min = 40.dp).clickable(role = Role.Button, onClickLabel = sent, onClick = up)
+                        .padding(start = FOOT_SIDE, end = FOOT_SIDE, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(picture?.text?.takeIf { it.isNotBlank() } ?: replySnippet(root, ""), style = LibraryType.Message, color = ink, modifier = Modifier.weight(1f))
+                    Text(sent, maxLines = 1, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 2.dp))
+                }
             }
-            ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open)
+            Box(Modifier.padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
+                ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open)
+            }
         }
     }
 }
+
+/** A picture's tile in a piece's corner. */
+private val PIECE_TILE = 72.dp
 
 /**
  * Under a message whose thread goes on further down (Fable's C): "↓ 2 more replies · today 09:12", on its side; a tap

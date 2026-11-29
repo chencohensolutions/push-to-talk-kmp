@@ -1237,6 +1237,7 @@ private fun ConversationScreenIn(
                                         root, entry.replies, actions.mediaPreview,
                                         up = { scope.launch { list.goTo { keyIndex[root.id] } } },
                                         open = { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, WHOLE_THREAD) },
+                                        look = { item -> actions.openMedia(root.id, item) },
                                     )
                                 }
                                 if (mineLast != null) MarkGap(mineLast.id, faces, homes, marksAcross, nameOfMark)
