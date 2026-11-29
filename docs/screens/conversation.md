@@ -817,3 +817,23 @@ Nothing about how the chat looks or behaves; only what work a change costs.
   draft scrolls into view there, and my own always does.
   The thread's page still finds its own faces as before. The day under the header now also shows while a thread's
   later part is the topmost row.
+
+## On iOS (2026-11-28; docs/ios.md, "Live talk")
+
+The iPhone's conversation has push-to-talk, voice only, in the foreground:
+
+- **Push** (64 pt, coral, a white microphone) sits in the middle of a strip of its own under the line to write, the
+  same in Hebrew and English. Hold it to talk, let go to stop. While my voice really goes out (`IosViews.push` says
+  live) it turns teal with a teal ring; pressed before the chat's room is ready it is paler with still grey dashes
+  round it, no words, nothing turning. A refused press (the microphone is a call's or another app's, or the room
+  can't be reached) gives one short buzz and no words.
+- **Read at once**: a message that comes while the conversation is on screen is read then (the chat is opened again
+  whenever it has unread messages, as on Android), so they see it read.
+- **The microphone permission** is asked on the first press (that press only asks), never when the app starts or a
+  chat opens. Refused: the message bar says Talk needs the microphone.
+- **Voice pills** come down from under the header in one move and go back up the same way: theirs with their face
+  in a teal ring and "Dana is talking" (in their form in Hebrew), mine with a coral ring and "You · 0:03", counted
+  from when my voice really started going out; while it connects, grey dashes and "You" without a time. Theirs
+  first, mine after, centred. Not yet on iOS: the glow with the voice, the hands-free and video targets, the voice
+  message button, the live panel's videos.
+
