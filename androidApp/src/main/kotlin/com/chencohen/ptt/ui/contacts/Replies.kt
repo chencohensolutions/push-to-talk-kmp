@@ -241,7 +241,6 @@ private val thumbs = object : android.util.LruCache<String, ImageBitmap>(48 * 10
 private const val THUMB_SIDE = 240
 
 /** A picture thread's picture, as wide as the chat: its short side at about this many pixels. */
-private const val WIDE_SIDE = 1000
 
 /**
  * Over the writing bubble while a reply is being written: the picture (when one) and who and what it answers, ✕ to
@@ -504,12 +503,12 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     // different image"); a whole message's thread hints at its first picture.
     val picture = root.media?.items?.let { items -> items.firstOrNull { it.id == item } ?: items.firstOrNull { it.kind != MediaKind.FILE } }
         ?.takeIf { it.kind != MediaKind.FILE }
-    // Only a picture thread's latest part shows the picture, across the whole screen; its earlier parts and a whole
+    // Only a picture thread's latest part shows the picture, as the message shows it; its earlier parts and a whole
     // message's thread are one slim line with a tiny picture as a hint (2026-11-29, hen picked C of
     // mockups/replies/v4/picture-wide.png, "the היי and original time above the image", "show the image only on the last
     // sub thread, previous thread pieces should only show the text with an hint"; mockups/replies/v4/picture-last.png).
     val wide = picture != null && item.isNotEmpty() && latest
-    val thumb = if (picture == null) null else replyThumb(root, picture.id, preview, if (wide) WIDE_SIDE else THUMB_SIDE)
+    val thumb = if (picture == null || wide) null else replyThumb(root, picture.id, preview, THUMB_SIDE)
     val focus = picture?.crop?.focusInCrop
     val align = if (focus == null) Alignment.Center else androidx.compose.ui.BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
     // Its words at message size with the time beside them, one slim line, a pill's height (hen: "time and text as one
@@ -551,37 +550,40 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
             ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, flush = true, header = header, footer = footer, glow = glow)
         }
     }
-    if (wide) {
-        Column(Modifier.fillMaxWidth()) {
-            head(Modifier.clip(RoundedCornerShape(topStart = BUBBLE_RADIUS, topEnd = BUBBLE_RADIUS)).background(colour).padding(top = 2.dp))
-            // Across the whole screen, past the chat's side margins, 3:2, cut around its point of interest; a tap opens
-            // the viewer. Its place is kept before it loads.
-            Box(Modifier.bleed(LIST_SIDE, 0.dp).aspectRatio(3f / 2f).background(ink.copy(alpha = 0.08f)).clickable(role = Role.Image) { look(picture!!.id) }) {
-                if (thumb != null) Image(thumb, stringResource(R.string.media_picture), contentScale = ContentScale.Crop, alignment = align, modifier = Modifier.matchParentSize())
-            }
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS)).background(colour)) { tray() }
+    // Placed as the chat's own bubbles are, as wide as the widest (hen: "placed as a bubble, there is too spacing on the
+    // left"; 2026-11-29, "the bubble width should be as max width of a message bubble"). Just after a jump to it, a ring
+    // round it, 3 dp out, in its colour at half (Fable's jump-highlight.png).
+    val ring = Modifier.drawBehind {
+        val g = glow()
+        if (g > 0f) {
+            val o = 3.dp.toPx()
+            // A light bubble (theirs, white on the light page) glows in its ink: white on white didn't show.
+            val ringColour = if (colour.luminance() > 0.8f) ink.copy(alpha = 0.35f * g) else colour.copy(alpha = 0.5f * g)
+            drawRoundRect(
+                ringColour, topLeft = androidx.compose.ui.geometry.Offset(-o, -o),
+                size = androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(BUBBLE_RADIUS.toPx() + o),
+            )
         }
-        return
     }
-    // Placed as the chat's own bubbles are (hen: "placed as a bubble, there is too spacing on the left"), one even line
-    // in the bubble's colour all round (hen: "show the border around the image too").
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+        if (wide) {
+            // As the message itself: its strips as wide as the widest bubble on its side, the picture across the whole
+            // screen between them.
+            val side = if (mine) Alignment.End else Alignment.Start
+            Column(Modifier.fillMaxWidth().then(ring), horizontalAlignment = side) {
+                head(Modifier.width(bubbleMaxWidth()).clip(RoundedCornerShape(topStart = BUBBLE_RADIUS, topEnd = BUBBLE_RADIUS)).background(colour).padding(top = 2.dp))
+                // The picture as the message shows it: its kept part, its shape, cut around its point of interest, the
+                // same drawn picture the chat keeps (2026-11-29, hen: "the image aspect ratio and cropped should be
+                // respected as the original image in the message"). A tap opens the viewer.
+                com.chencohen.ptt.ui.media.ThreadPicture(root, picture!!.id, preview, open = { look(picture.id) }, modifier = Modifier.bleed(LIST_SIDE, 0.dp))
+                Box(Modifier.width(bubbleMaxWidth()).clip(RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS)).background(colour)) { tray() }
+            }
+            return@Box
+        }
+        // One even line in the bubble's colour all round (hen: "show the border around the image too").
         Column(
-            Modifier.width(bubbleMaxWidth())
-                // Just after a jump to it, a ring round it, 3 dp out, in its colour at half (Fable's jump-highlight.png).
-                .drawBehind {
-                    val g = glow()
-                    if (g > 0f) {
-                        val o = 3.dp.toPx()
-                        // A light bubble (theirs, white on the light page) glows in its ink: white on white didn't show.
-                        val ringColour = if (colour.luminance() > 0.8f) ink.copy(alpha = 0.35f * g) else colour.copy(alpha = 0.5f * g)
-                        drawRoundRect(
-                            ringColour, topLeft = androidx.compose.ui.geometry.Offset(-o, -o),
-                            size = androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(BUBBLE_RADIUS.toPx() + o),
-                        )
-                    }
-                }
+            Modifier.width(bubbleMaxWidth()).then(ring)
                 .clip(RoundedCornerShape(BUBBLE_RADIUS)).background(colour)
                 .border(TRAY_FRAME, colour, RoundedCornerShape(BUBBLE_RADIUS)),
         ) {

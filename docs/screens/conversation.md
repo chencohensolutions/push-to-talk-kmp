@@ -696,8 +696,8 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   replies "is confusing"); a
   piece's head is one slim line, a pill's height: the words at message size, cut short with an ellipsis, and the time
   beside them (hen: "the blue header should be slimmer, just like a pill"). A picture thread's latest part shows the picture: the slim line (the words
-  and the original time) on top, the picture across the whole screen past the chat's margins at 3:2, cut around its
-  point of interest (a tap opens the viewer), then the replies (2026-11-29, hen picked C of
+  and the original time) on top, the picture across the whole screen as the message itself shows it (its kept part and shape, cut around its
+  point of interest; hen: "the image aspect ratio and cropped should be respected as the original image in the message"; a tap opens the viewer), its line and replies as wide as the widest bubble (hen: "the bubble width should be as max width of a message bubble"), then the replies (2026-11-29, hen picked C of
   `mockups/replies/v4/picture-wide.png`, "the היי and original time above the image"). Its earlier parts, and a whole
   message's thread, are only the slim line with a 32 dp picture as a hint, flush in the bubble's corner inside its 1.5 dp frame, the
   frame's line under it too (hen: "wrapped with the bubble border, also from the bottom of the tiny image"), then the replies (hen: "show the image only
