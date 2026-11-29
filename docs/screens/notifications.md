@@ -145,12 +145,18 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   - **Two or more chats talking to me** (2026-11-29, hen, option 2): the bar shows a face for each, in the order
     they started, where the chat button is (each in a ring of its bubble colour), a light capsule (#3A3940) behind
     the chosen one and the others dimmed to 0.7. Push, Mute and Hang up are the chosen chat's. The chosen one is the
-    latest to start, until a face is tapped; a tap sticks while two or more are live, and while I talk to one it stays
+    latest to START, until a face is tapped (a run of hands-free renewals is one start, kept through their moment's gap:
+    2026-11-29, the S25's capsule had switched by itself every few seconds, each renewal taken for a new start;
+    `TalkTarget`, tested), and the faces keep their places in that order; a tap sticks while two or more are live, and while I talk to one it stays
     (`TalkTarget`, tested). A tap on the chosen face opens its chat. The capsule slides to the tapped face, faces come
-    and go and the bar's length changes in one 300 ms move, and the window refits. Upright on a side, the faces stack
+    and go and the bar's length changes in one 300 ms move together with anything else changing (Hang up into Mute):
+    one animator (`morphPill`), the window sized once for the move to the longer of before and after and fitted to the
+    bar when it ends (it had been refitted on every frame, and the faces ran on a second animator that kept starting
+    over: 640 ms of sliding in the S25's recording). Upright on a side, the faces stack
     above Push. The row at the top shows every live chat: the chosen chat's pills as
     always (joined when both of us are hands-free), and each other chat talking to me as its own voice pill after them,
-    in its own bubble colour, at 85% (`otherChatsLive`), coming and going in the row's one move.
+    in its own bubble colour, at 85% (`otherChatsLive`), coming and going in the row's one move. The chosen chat is
+    never one of them (`OtherChatPills`), and they keep a steady order.
   - **Hang up only with someone else** (2026-11-29, hen: "no need for a hang-up button if I'm the only one sending
     audio, I already have the Stop button"): only while someone else is live to me in the bar's chat; alone, held or
     hands-free, just Stop. The Mute toggle still shows while the chat is muted.

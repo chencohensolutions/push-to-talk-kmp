@@ -50,6 +50,16 @@ data class VideoPlace(val lean: Lean = Lean.CENTRE, val height: Height = Height.
 /** The screen as the floating window sees it: its size, and the room the status and navigation bars take. */
 data class FloatScreen(val w: Float, val h: Float, val topInset: Float, val bottomInset: Float, val margin: Float)
 
+/**
+ * The other chats' pills in the floating window's row (2026-11-29, hen: the row shows every live chat): every chat
+ * live to me but the row's own ([rowChat]) and the one whose pill is the row's "theirs" now or still going up
+ * ([theirShown]), in a steady order (by name, not by whose push renewed last). The chosen chat never shows twice.
+ */
+object OtherChatPills {
+    fun of(live: Collection<String>, rowChat: String?, theirShown: String?): List<String> =
+        live.filter { it != rowChat && it != theirShown }.distinct().sorted()
+}
+
 object FloatDock {
     const val ALONG_MIN = 0.12f
     const val ALONG_MAX = 0.88f

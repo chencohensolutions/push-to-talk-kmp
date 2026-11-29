@@ -216,20 +216,56 @@ fun TalkUiState.liveChats(me: String?, myDevice: Int, now: Long): Map<String, Lo
 class TalkTarget {
     private var tapped: String? = null
 
+    /**
+     * When each live chat started talking, as this first saw it, kept through its renewals (2026-11-29, S25 log: the
+     * chosen chat flapped every 1 to 4 s, each hands-free renewal counted as a new start), and when it was last live
+     * (a renewal's gap of a moment isn't its end).
+     */
+    private val started = HashMap<String, Long>()
+    private val lastLive = HashMap<String, Long>()
+
     /** I tapped [chat]'s face: it is the chosen one while it is live with another. */
     fun tap(chat: String) {
         tapped = chat
     }
 
     /**
-     * The chosen chat among [live] (chat to when its talking started), [pinned] the chat I talk to now (null: none).
-     * Null when nothing is live.
+     * The live chats in the order they started (each one's start as first seen, kept through renewals): [live] is chat
+     * to when its current push started; [now] the clock.
      */
-    fun target(live: Map<String, Long>, pinned: String? = null): String? {
+    fun order(live: Map<String, Long>, now: Long): List<String> {
+        update(live, now)
+        return live.keys.sortedBy { started[it] ?: Long.MAX_VALUE }
+    }
+
+    private fun update(live: Map<String, Long>, now: Long) {
+        // Gone for more than a renewal's gap: its run is over, a push after it is a new start.
+        started.keys.filter { it !in live && now - (lastLive[it] ?: 0L) > RUN_GAP_MS }.forEach {
+            started.remove(it)
+            lastLive.remove(it)
+        }
+        for ((chat, since) in live) {
+            if (chat !in started) started[chat] = since
+            lastLive[chat] = now
+        }
+    }
+
+    /**
+     * The chosen chat among [live] (chat to when its current push started), [pinned] the chat I talk to now (null:
+     * none), [now] the clock: the one that most recently STARTED talking (a run of renewals is one start), until a face
+     * is tapped. Null when nothing is live.
+     */
+    fun target(live: Map<String, Long>, pinned: String? = null, now: Long = 0L): String? {
+        update(live, now)
         // A tap sticks only while two or more are live, and only while its chat is.
         if (tapped != null && (tapped !in live || live.size < 2)) tapped = null
         if (pinned != null && pinned in live) return pinned
-        return tapped ?: live.maxByOrNull { it.value }?.key
+        return tapped ?: live.keys.maxByOrNull { started[it] ?: live.getValue(it) }
+    }
+
+    companion object {
+        /** A chat quiet for longer than this has stopped; within it, a renewal (55 s pushes, about a second apart). */
+        const val RUN_GAP_MS = 5_000L
     }
 }
 

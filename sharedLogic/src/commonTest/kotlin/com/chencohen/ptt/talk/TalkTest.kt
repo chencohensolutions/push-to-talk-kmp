@@ -331,23 +331,43 @@ class TalkTest {
     fun theChosenChatIsTheLatestToStartUnlessTappedAndATapSticksWhileBothAreLive() {
         // 2026-11-29, hen (option 2): two chats talking to me at once, one face each on the floating bar.
         val t = TalkTarget()
-        assertNull(t.target(emptyMap()))
-        assertEquals("dana", t.target(mapOf("dana" to 100L)))
+        assertNull(t.target(emptyMap(), now = 0))
+        assertEquals("dana", t.target(mapOf("dana" to 100L), now = 100))
         // Sharon starts after Dana: Sharon is chosen.
-        assertEquals("sharon", t.target(mapOf("dana" to 100L, "sharon" to 200L)))
+        assertEquals("sharon", t.target(mapOf("dana" to 100L, "sharon" to 200L), now = 200))
         // Tapped Dana: Dana, while both are live, even when a third starts later.
         t.tap("dana")
-        assertEquals("dana", t.target(mapOf("dana" to 100L, "sharon" to 200L)))
-        assertEquals("dana", t.target(mapOf("dana" to 100L, "sharon" to 200L, "bot" to 300L)))
+        assertEquals("dana", t.target(mapOf("dana" to 100L, "sharon" to 200L), now = 250))
+        assertEquals("dana", t.target(mapOf("dana" to 100L, "sharon" to 200L, "bot" to 300L), now = 300))
         // Dana stops: the latest again, and the tap is over.
-        assertEquals("bot", t.target(mapOf("sharon" to 200L, "bot" to 300L)))
-        assertEquals("bot", t.target(mapOf("dana" to 400L, "sharon" to 200L, "bot" to 300L).filterKeys { it != "dana" }))
+        assertEquals("bot", t.target(mapOf("sharon" to 200L, "bot" to 300L), now = 400))
         // Pinned (I talk to Sharon now): Sharon whatever else starts.
-        assertEquals("sharon", t.target(mapOf("sharon" to 200L, "bot" to 300L), pinned = "sharon"))
-        // Alone, a tap doesn't stick for later.
+        assertEquals("sharon", t.target(mapOf("sharon" to 200L, "bot" to 300L), pinned = "sharon", now = 500))
+        // Alone, a tap doesn't stick for later; a real new start later moves to it.
         t.tap("bot")
-        assertEquals("bot", t.target(mapOf("bot" to 300L)))
-        assertEquals("dana", t.target(mapOf("bot" to 300L, "dana" to 500L)))
+        assertEquals("bot", t.target(mapOf("bot" to 300L), now = 10_000))
+        assertEquals("dana", t.target(mapOf("bot" to 300L, "dana" to 20_000L), now = 20_000))
+    }
+
+    @Test
+    fun hisRenewalsDontMoveTheChosenChatButANewStartDoes() {
+        // 2026-11-29, S25 log: "Push talks to testbot2", then "testbot", then "testbot2" every 1 to 4 s: each hands-free
+        // renewal (a new burst, a new start time) counted as a new start.
+        val t = TalkTarget()
+        // testbot from 0, testbot2 from 3 000: testbot2 is the latest.
+        assertEquals("testbot2", t.target(mapOf("testbot" to 0L, "testbot2" to 3_000L), now = 3_000))
+        // Both go on (asked every moment).
+        assertEquals("testbot2", t.target(mapOf("testbot" to 0L, "testbot2" to 3_000L), now = 54_800))
+        // testbot renews (a new burst at 55 000, a moment's gap first): still testbot2, and the order stays.
+        assertEquals("testbot2", t.target(mapOf("testbot2" to 3_000L), now = 55_000))
+        assertEquals("testbot2", t.target(mapOf("testbot" to 55_200L, "testbot2" to 3_000L), now = 55_200))
+        assertEquals(listOf("testbot", "testbot2"), t.order(mapOf("testbot" to 55_200L, "testbot2" to 3_000L), now = 55_300))
+        // testbot2 renews too: nothing moves.
+        assertEquals("testbot2", t.target(mapOf("testbot" to 55_200L, "testbot2" to 58_000L), now = 58_000))
+        // testbot stops for good, and pushes again later: a real new start, chosen.
+        assertEquals("testbot2", t.target(mapOf("testbot2" to 58_000L), now = 60_000))
+        assertEquals("testbot2", t.target(mapOf("testbot2" to 58_000L), now = 70_000))
+        assertEquals("testbot", t.target(mapOf("testbot" to 71_000L, "testbot2" to 58_000L), now = 71_000))
     }
 
     @Test

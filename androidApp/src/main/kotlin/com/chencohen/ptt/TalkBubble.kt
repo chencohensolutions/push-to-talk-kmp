@@ -187,7 +187,6 @@ object TalkBubble {
     /** How far the bar shows its faces (0: the one chat button, 1: the faces), and the capsule's place (a face index). */
     private var pillFaces = 0f
     private var capsuleAt = 0f
-    private var facesMove: android.animation.ValueAnimator? = null
     /** The faces' count and the capsule's goal as last laid out. */
     private var facesCount = 0
     private var capsuleGoal = 0f
@@ -204,7 +203,7 @@ object TalkBubble {
     private fun chosenChat(context: Context): String? {
         val live = liveNow(context)
         if (live.size < 2) return null
-        return target.target(live, pinned = chat?.takeIf { talking || locked })
+        return target.target(live, pinned = chat?.takeIf { talking || locked }, now = System.currentTimeMillis())
     }
 
     /**
@@ -215,8 +214,10 @@ object TalkBubble {
     private fun updateFaces(context: Context) {
         val row = pill ?: return
         val live = liveNow(context)
-        val faces = if (live.size >= 2) live.keys.toList() else emptyList()
-        val chosen = if (faces.isNotEmpty()) target.target(live, pinned = chat?.takeIf { talking || locked }) else null
+        val now = System.currentTimeMillis()
+        // In the order they started, each run of renewals one start (TalkTarget): the faces don't swap places.
+        val faces = if (live.size >= 2) target.order(live, now) else emptyList()
+        val chosen = if (faces.isNotEmpty()) target.target(live, pinned = chat?.takeIf { talking || locked }, now = now) else null
         // The bar talks to the chosen chat.
         if (chosen != null && chosen != chat) {
             val s = shownFor[chosen]
@@ -237,34 +238,27 @@ object TalkBubble {
             // A face for each, made once; the gone ones' views stay until the move ends (they fade with it).
             for (c in faces) if (c !in faceViews) faceViews[c] = faceView(context, row, c)
         }
-        val goal = chosen?.let { faces.indexOf(it).toFloat() } ?: capsuleAt
+        val goal = chosen?.let { faces.indexOf(it).toFloat() } ?: capsuleGoal
         val count = if (faces.isNotEmpty()) faces.size else facesCount
         val toFaces = if (faces.isNotEmpty()) 1f else 0f
-        if (toFaces == pillFaces && goal == capsuleGoal && count == facesCount && facesMove?.isRunning != true) return
-        val fromFaces = pillFaces
-        val fromAt = capsuleAt
+        if (toFaces == facesGoal && goal == capsuleGoal && count == facesCount) return
+        // Part of the bar's one move (morphPill), with whatever else changes in it at the same time.
         capsuleGoal = goal
-        facesCount = maxOf(count, 1)
-        facesMove?.cancel()
-        facesMove = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 300
-            interpolator = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
-            addUpdateListener {
-                val f = it.animatedValue as Float
-                pillFaces = fromFaces + (toFaces - fromFaces) * f
-                capsuleAt = fromAt + (goal - fromAt) * f
-                shapePill()
-            }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    // Faces of chats no longer live go once the bar is back without them.
-                    faceViews.keys.filter { it !in faceChats }.forEach { k -> faceViews.remove(k)?.let { v -> (v.parent as? android.view.ViewGroup)?.removeView(v) } }
-                    if (faceChats.isEmpty()) facesCount = 0
-                    shapePill()
-                }
-            })
-            start()
-        }
+        facesGoal = toFaces
+        if (count > facesCount || toFaces > 0f) facesCount = maxOf(count, 1)
+        morphPill()
+    }
+
+    /** The chat whose pill is the row's "theirs" now, or still going up. */
+    private var theirShownChat: String? = null
+
+    /** Where the faces are going ([morphPill]): shown (1) or not, the capsule's face. */
+    private var facesGoal = 0f
+
+    /** The faces' move ended: the faces of chats no longer live go, once the bar is back without them. */
+    private fun facesSettled() {
+        faceViews.keys.filter { it !in faceChats }.forEach { k -> faceViews.remove(k)?.let { v -> (v.parent as? android.view.ViewGroup)?.removeView(v) } }
+        if (faceChats.isEmpty() && pillFaces == 0f) facesCount = 0
     }
 
     /** [chat]'s face on the bar: its picture (or letter) in a ring of its bubble colour; a tap chooses it, or opens it. */
@@ -1481,7 +1475,7 @@ object TalkBubble {
         val holder = pillWindow ?: return
         val params = pillParams ?: return
         barLength = length
-        if (moving || length <= 0) return
+        if (moving || length <= 0 || fitLocked) return
         val want = length + 2 * dp(context, if (hintsOn) BAR_LABEL_ROOM_DP else BAR_SHADOW_ROOM_DP)
         if (want == barLong) return
         if (dock.edge.upright) {
@@ -1510,9 +1504,7 @@ object TalkBubble {
         val faceGap = dp(context, 6)
         val faces = (side + faceGap) * (facesCount - 1).coerceAtLeast(0) * pillFaces * pillChat
         val chat = (side + gap) * pillChat + faces
-        val decline = (gap + side) * pillDecline
-        val hang = (gap + side) * pillHang
-        val length = ((pad + chat + middle + hang + decline + pad) / 2).toInt() * 2
+        val length = barLength(context, pillStop, pillChat, pillDecline, pillHang, pillFaces)
         fitBar(context, length)
         val lp = row.layoutParams
         val (w, h) = if (upright) bar to length else length to bar
@@ -2411,9 +2403,24 @@ object TalkBubble {
             pillHangUp = toHangUp
             pillMuted = toMuted
         }
+        val toFaces = facesGoal
+        val toAt = capsuleGoal
         pillMorph?.cancel()
         pillMorph = null
-        if (pill == null || (pillStop == toStop && pillChat == toChat && pillDecline == toDecline && pillHang == toHang && pillHangUp == toHangUp && pillMuted == toMuted)) return
+        if (pill == null || (pillStop == toStop && pillChat == toChat && pillDecline == toDecline && pillHang == toHang && pillHangUp == toHangUp && pillMuted == toMuted &&
+                pillFaces == toFaces && capsuleAt == toAt)) {
+            fitLocked = false
+            return
+        }
+        val fromFaces = pillFaces
+        val fromAt = capsuleAt
+        // The window as long as the longer of where the bar is and where it is going, once, for the whole move; it is
+        // fitted to the bar again when the move ends (2026-11-29: the window refitted on every frame of a move).
+        pill?.context?.let { c ->
+            fitLocked = false
+            fitBar(c, maxOf(barLength(c, pillStop, pillChat, pillDecline, pillHang, pillFaces), barLength(c, toStop, toChat, toDecline, toHang, toFaces)))
+            fitLocked = true
+        }
         val fromStop = pillStop
         val fromChat = pillChat
         val fromDecline = pillDecline
@@ -2431,13 +2438,44 @@ object TalkBubble {
                 pillHang = fromHang + (toHang - fromHang) * f
                 pillHangUp = fromHangUp + (toHangUp - fromHangUp) * f
                 pillMuted = fromMuted + (toMuted - fromMuted) * f
+                pillFaces = fromFaces + (toFaces - fromFaces) * f
+                capsuleAt = fromAt + (toAt - fromAt) * f
                 hangButton?.let { b ->
                     b.contentDescription = b.context.getString(if (pillHangUp >= 0.5f) R.string.talk_hang_up else if (pillMuted >= 0.5f) R.string.talk_unmute else R.string.talk_mute)
                 }
                 shapePill()
             }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    // Cancelled: the next move carries on from here, the window still held for it.
+                    if (cancelled) return
+                    fitLocked = false
+                    facesSettled()
+                    shapePill()
+                }
+            })
             start()
         }
+    }
+
+    /** During a move of the bar ([morphPill]): the window keeps the size it was given for the move. */
+    private var fitLocked = false
+
+    /** The bar's length along its edge for these shares of its parts (shapePill's sum). */
+    private fun barLength(context: Context, stop: Float, chatShown: Float, decline: Float, hang: Float, faces: Float): Int {
+        val pad = dp(context, 8)
+        val gap = dp(context, 12)
+        val side = dp(context, 48)
+        val stopLength = if (dock.edge.upright) dp(context, STOP_UPRIGHT_DP) else stopWidth
+        val middle = dp(context, 60) + (stopLength - dp(context, 60)) * stop
+        val faceRoom = (side + dp(context, 6)) * (facesCount - 1).coerceAtLeast(0) * faces * chatShown
+        val chat = (side + gap) * chatShown + faceRoom
+        return ((pad + chat + middle + (gap + side) * hang + (gap + side) * decline + pad) / 2).toInt() * 2
     }
 
     /** Test builds only (TestBubble): the pill as if locked hands-free ([on]) or not, nothing sent. */
@@ -2717,11 +2755,14 @@ object TalkBubble {
      */
     private fun otherChatsLive(context: Context): List<GroupMember> {
         val own = rowChat()
+        // Never the chat the row's own pills are of, nor the one whose pill is still there from just before a switch
+        // (2026-11-29, S25 log: the chosen chat showed twice, as "theirs" and as its own pill).
+        val shownAsTheirs = theirShownChat
         val talk = messagingState(context).value.talk
         val me = com.chencohen.ptt.myUser(context)
         val device = com.chencohen.ptt.myDevice(context)
         val now = System.currentTimeMillis()
-        return talk.liveChats(me, device, now).keys.filter { it != own }.mapNotNull { c ->
+        return com.chencohen.ptt.ui.live.OtherChatPills.of(talk.liveChats(me, device, now).keys, own, shownAsTheirs).mapNotNull { c ->
             talk.otherTalker(c, me, device, now)?.let { t -> GroupMember(OTHER_CHAT + c, t.user, false, t.since, t.handsFree) }
         }
     }
@@ -2800,6 +2841,8 @@ object TalkBubble {
             cell.video = mine
         }
         theirPill?.show(context, if (theirOn) rowFrom() else null, rowTitle())
+        // Whose pill "theirs" is now (kept while it goes up): no other-chat pill of the same chat beside it.
+        theirShownChat = if (theirOn) rowChat() else theirShownChat.takeIf { theirCell?.let { it.on || topMotion.rects.containsKey(LiveLayout.THEIRS) } == true }
         myPill?.show(context, if (mine || myVoice) "" else null, rowTitle())
         // Hands-free (2026-11-29, hen): theirs from their push's beats, mine locked here or in the chat on screen. Only
         // said to the pills here: the handset itself shows as far as each pill's frame has it (LiveRect.mark), so it
@@ -3284,7 +3327,8 @@ object TalkBubble {
             // Who is live in the group changed (Talk's talking): the row follows.
             if (groupRow() && groupMembers(window.context).map { it.key to it.video } != groupCells.filterValues { it.cell.on && it.goneAt == 0L }.map { (k, g) -> k to g.cell.video }) refreshTop(window.context)
             // The other chats talking to me changed (one started or stopped): the row follows.
-            else if (!groupRow() && otherChatsLive(window.context).map { it.key } != groupCells.filterValues { it.cell.on && it.goneAt == 0L }.keys.toList()) refreshTop(window.context)
+            // As sets: their order isn't a change (it had refreshed the row every 250 ms, its pills flipping).
+            else if (!groupRow() && otherChatsLive(window.context).map { it.key }.toSet() != groupCells.filterValues { it.cell.on && it.goneAt == 0L }.keys) refreshTop(window.context)
             // Their picture's shape came while their pill waited for it: now the pill grows into the box.
             if (theirVideoWanted() && theirCell?.let { it.on && !it.video } == true && theirPictureReady(window.context)) refreshTop(window.context)
             pickPreview()
@@ -4332,8 +4376,10 @@ object TalkBubble {
         pillFaces = 0f
         capsuleAt = 0f
         facesCount = 0
-        facesMove?.cancel()
-        facesMove = null
+        facesGoal = 0f
+        capsuleGoal = 0f
+        fitLocked = false
+        theirShownChat = null
         hangIcon = null
         muteIcon = null
         speakerIcon = null

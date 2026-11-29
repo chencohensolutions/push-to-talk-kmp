@@ -50,4 +50,14 @@ class BarDropTest {
         val tall = 48 * d
         assertEquals(tall + 8 * d, across + (tall + 24 * d) - FloatDock.foldReach(across, tall + 24 * d, tall, 20 * d, 8 * d), 0.01f)
     }
+
+    @Test
+    fun theChosenChatNeverShowsTwiceInTheRow() {
+        // 2026-11-29, S25 log: "chat:testbot2 voice, chat:testbot voice, theirs voice" for two chats.
+        assertEquals(listOf("testbot2"), OtherChatPills.of(listOf("testbot", "testbot2"), rowChat = "testbot", theirShown = "testbot"))
+        // Mid-switch: the row is testbot2's now, testbot's pill still "theirs" going up.
+        assertEquals(emptyList<String>(), OtherChatPills.of(listOf("testbot", "testbot2"), rowChat = "testbot2", theirShown = "testbot"))
+        // A steady order, whoever renewed last.
+        assertEquals(listOf("a", "b"), OtherChatPills.of(listOf("b", "a", "c"), rowChat = "c", theirShown = null))
+    }
 }
