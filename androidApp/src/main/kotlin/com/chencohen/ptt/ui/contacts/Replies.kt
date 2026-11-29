@@ -211,18 +211,29 @@ private fun replyThumb(message: TextMessage, item: String, preview: suspend (Str
     val media = message.media ?: return null
     val one = media.items.firstOrNull { it.id == item } ?: media.items.firstOrNull { it.kind != MediaKind.FILE } ?: return null
     if (one.kind == MediaKind.FILE) return null
-    var bitmap by remember(message.id, one.id) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(message.id, one.id) {
+    val key = message.id + "/" + one.id
+    var bitmap by remember(key) { mutableStateOf(thumbs.get(key)) }
+    LaunchedEffect(key) {
+        if (bitmap != null) return@LaunchedEffect
         bitmap = withContext(Dispatchers.IO) {
             runCatching {
                 val bytes = preview(message.id, one.id) ?: return@runCatching null
-                if (com.awxkee.jxlcoder.JxlCoder.isJXL(bytes)) com.awxkee.jxlcoder.JxlCoder.decode(bytes).asImageBitmap()
-                else android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap()
+                val full = if (com.awxkee.jxlcoder.JxlCoder.isJXL(bytes)) com.awxkee.jxlcoder.JxlCoder.decode(bytes)
+                else android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 })
+                    ?: return@runCatching null
+                // Kept small, so scrolling back to it finds it at once instead of decoding the preview again.
+                val scale = THUMB_SIDE.toFloat() / minOf(full.width, full.height)
+                val small = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(full, (full.width * scale).toInt().coerceAtLeast(1), (full.height * scale).toInt().coerceAtLeast(1), true) else full
+                small.asImageBitmap().also { thumbs.put(key, it) }
             }.getOrNull()
         }
     }
     return bitmap
 }
+
+/** Decoded reply thumbnails by message and item, small (about [THUMB_SIDE] px on the short side). */
+private val thumbs = android.util.LruCache<String, ImageBitmap>(96)
+private const val THUMB_SIDE = 240
 
 /**
  * Over the writing bubble while a reply is being written: the picture (when one) and who and what it answers, ✕ to
@@ -441,15 +452,14 @@ internal fun ThreadPage(
  * A tap on the tray opens the thread's page.
  */
 @Composable
-internal fun ThreadPiece(root: TextMessage, replies: List<TextMessage>, preview: suspend (String, String) -> ByteArray?, up: () -> Unit, open: () -> Unit, look: (itemId: String) -> Unit) {
+internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMessage>, preview: suspend (String, String) -> ByteArray?, up: () -> Unit, open: () -> Unit, look: (itemId: String) -> Unit) {
     val mine = root.outgoing
     val colour = if (mine) LibraryColors.Mine else LibraryColors.Theirs
     val ink = if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs
     val time = remember(root.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(root.at)) }
     val sent = stringResource(R.string.chat_piece_sent, dayLabel(dayOf(root.at)), time)
-    // The picture these replies answer, not the message's first (2026-11-29, hen: "when i reply on an image i see
-    // different image").
-    val item = replies.lastOrNull { !it.replyTo?.item.isNullOrEmpty() }?.replyTo?.item.orEmpty()
+    // The picture this thread answers, not the message's first (2026-11-29, hen: "when i reply on an image i see
+    // different image"); a whole message's thread shows its first picture.
     val picture = root.media?.items?.let { items -> items.firstOrNull { it.id == item } ?: items.firstOrNull { it.kind != MediaKind.FILE } }
     val thumb = replyThumb(root, item, preview)
     // Placed as the chat's own bubbles are (hen: "placed as a bubble, there is too spacing on the left").
@@ -464,19 +474,20 @@ internal fun ThreadPiece(root: TextMessage, replies: List<TextMessage>, preview:
                 // The picture as a square tile in the bubble's corner, flush with its edges, cut around its point of
                 // interest; a tap opens the picture viewer (2026-11-29, hen picked "corner tile",
                 // mockups/replies/v3/picture-piece.png).
-                if (thumb != null && picture != null) {
+                // Its place is kept from the start, so the piece doesn't grow when the picture comes (2026-11-29, hen:
+                // "scrolling is janky ... it compute while revealing the image").
+                if (picture != null && picture.kind != MediaKind.FILE) {
                     val focus = picture.crop?.focusInCrop
                     val align = if (focus == null) Alignment.Center else androidx.compose.ui.BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
-                    Image(
-                        thumb, stringResource(R.string.media_picture), contentScale = ContentScale.Crop, alignment = align,
-                        modifier = Modifier.size(PIECE_TILE).clickable(role = Role.Image) { look(picture.id) },
-                    )
+                    Box(Modifier.size(PIECE_TILE).background(ink.copy(alpha = 0.08f)).clickable(role = Role.Image) { look(picture.id) }) {
+                        if (thumb != null) Image(thumb, stringResource(R.string.media_picture), contentScale = ContentScale.Crop, alignment = align, modifier = Modifier.matchParentSize())
+                    }
                 }
                 // Its words at message size with the time beside them, on one line (2026-11-29, hen: "the header should
                 // look exactly like a message bubble, but with time and text as one line if possible"). Without a tile
                 // it is one slim line, a pill's height (hen: "the blue header should be slimmer, just like a pill");
                 // with one, the words sit at the tile's foot. A tap goes up to the message.
-                val tiled = thumb != null && picture != null
+                val tiled = picture != null && picture.kind != MediaKind.FILE
                 Row(
                     Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClickLabel = sent, onClick = up)
                         .padding(start = FOOT_SIDE, end = FOOT_SIDE, top = if (tiled) 6.dp else 4.dp, bottom = if (tiled) 6.dp else 1.dp),

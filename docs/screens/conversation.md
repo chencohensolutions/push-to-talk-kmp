@@ -690,8 +690,10 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   threads' replies) is a piece of its own where it came: a bubble in the message's colour on its side whose slim head names what it answers (thumbnail or first words,
   "yesterday 18:00 ↑"; a tap goes up to it) over the replies' tray. Under the message and under each piece but the last,
   "↓ 2 more replies · today 09:12" (how many are still to come, and when the next part came) goes down to the next
-  part (hen: "let thread breaks on each message outside the thread with the bottom links to the next comment"). A tap on any tray or piece opens the thread's page with the whole thread, every picture's replies
-  together under the whole message (hen: "tapping on any sub threads should open the sheet with all the threads"); a
+  part (hen: "let thread breaks on each message outside the thread with the bottom links to the next comment"). Each thread is one picture's or the whole message's, with
+  its own pieces and links (a message with both has a link for each), and a tap on a tray or piece opens that thread's
+  page only (hen: "there should be threads on image, or whole message"; a picture's tap showing the whole message's
+  replies "is confusing"); a
   piece's head reads like the message's bubble (its words at message size, the time beside them); on a text message it is
   one slim line, a pill's height, cut short with an ellipsis (hen: "the blue header should be slimmer, just like a pill"); with the picture its replies
   answer as a 72 dp square tile in its corner, flush with its edges, cut around its point of interest, the replies' outlined tray straight under the head with no strip of colour between

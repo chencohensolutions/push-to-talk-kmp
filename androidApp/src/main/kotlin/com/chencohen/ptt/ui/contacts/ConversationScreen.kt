@@ -1205,7 +1205,7 @@ private fun ConversationScreenIn(
                 val threadLine: @Composable (TextMessage, String, Boolean, Color) -> Unit = { root, item, onPicture, ink ->
                     // While its sheet is up they are there, not here (2026-11-29, hen: "hiding the replies because that
                     // information is already in the sheet").
-                    if (threadSheet?.id != root.id || (threadSheet?.item != item && threadSheet?.item != WHOLE_THREAD)) {
+                    if (threadSheet?.id != root.id || threadSheet?.item != item) {
                     // Under a picture: a middle half of the message, in its own colour (theirs: the member's in a group).
                     val colour = if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs
                     // Every reply, the later ones too, also in the message itself (2026-11-29, hen: "i still want to be able to see
@@ -1214,9 +1214,9 @@ private fun ConversationScreenIn(
                     ReplyCard(
                         thread, root.outgoing, onPicture,
                         if (onPicture) (if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs) else ink, colour,
-                        // Any tray opens the page with the whole thread, every picture's replies too (2026-11-29, hen:
-                        // "tapping on any sub threads should open the sheet with all the threads", "with the whole thread").
-                        { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, WHOLE_THREAD) },
+                        // A tray opens its own thread: one picture's, or the whole message's (2026-11-29, hen: "there
+                        // should be threads on image, or whole message", a picture's showing the whole message's "is confusing").
+                        { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, item) },
                     )
                     }
                 }
@@ -1234,16 +1234,16 @@ private fun ConversationScreenIn(
                             Column(Modifier.animateItem(ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f)) {
                                 MemberHue(if (root.outgoing) null else root.author) {
                                     ThreadPiece(
-                                        root, entry.replies, actions.mediaPreview,
+                                        root, entry.item, entry.replies, actions.mediaPreview,
                                         up = { scope.launch { list.goTo { keyIndex[root.id] } } },
-                                        open = { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, WHOLE_THREAD) },
+                                        open = { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, entry.item) },
                                         look = { item -> actions.openMedia(root.id, item) },
                                     )
                                 }
                                 if (mineLast != null) MarkGap(mineLast.id, faces, homes, marksAcross, nameOfMark)
                                 // The thread breaks at each message outside it; each part links to the next (2026-11-29,
                                 // hen: "with the bottom links to the next comment on the thread").
-                                val parts = time.piecesOf(root.id)
+                                val parts = time.piecesOf(root.id, entry.item)
                                 val next = parts.indexOfFirst { it.key == entry.key }.let { i -> parts.getOrNull(i + 1) }
                                 if (next != null) MoreReplies(root, parts.dropWhile { it.key != next.key }.sumOf { it.replies.size }, next.at) {
                                     scope.launch { list.goTo { keyIndex[next.key] } }
@@ -1359,7 +1359,8 @@ private fun ConversationScreenIn(
                           }
                           if (message.outgoing) MarkGap(message.id, faces, homes, marksAcross, nameOfMark)
                           // Its thread goes on further down: "↓ 2 more replies · today 09:12"; a tap goes to the next part.
-                          time.piecesOf(message.id).takeIf { it.isNotEmpty() }?.let { more ->
+                          // One link for each of its threads (the whole message's, each picture's) that goes on.
+                          time.pieces.filter { it.root == message.id }.groupBy { it.item }.values.sortedBy { it.first().at }.forEach { more ->
                               MoreReplies(message, more.sumOf { it.replies.size }, more.first().at) {
                                   scope.launch { list.goTo { keyIndex[more.first().key] } }
                               }
@@ -1423,7 +1424,7 @@ private fun ConversationScreenIn(
             // A swipe to reply opens the same sheet (no bar over the writing bubble).
             LaunchedEffect(actions.replying) {
                 val r = actions.replying
-                if (r != null && r != threadSheet && !(threadSheet?.id == r.id && threadSheet?.item == WHOLE_THREAD && r.item.isEmpty())) {
+                if (r != null && r != threadSheet) {
                     sheetQuiet = false
                     threadSheet = r
                 }
@@ -1431,7 +1432,7 @@ private fun ConversationScreenIn(
             // While it is up the writing bubble answers it, again after each reply is sent.
             LaunchedEffect(threadSheet, actions.replying) {
                 val t = threadSheet ?: return@LaunchedEffect
-                if (actions.replying == null) actions.replyTo?.invoke(t.id, if (t.item == WHOLE_THREAD) "" else t.item)
+                if (actions.replying == null) actions.replyTo?.invoke(t.id, t.item)
             }
             val sheetTarget = threadSheet?.let { t -> allMessages.firstOrNull { it.id == t.id }?.let { it to t } }
             LaunchedEffect(threadSheet != null && sheetTarget == null) { if (threadSheet != null && sheetTarget == null) closeSheet() }
@@ -1445,7 +1446,7 @@ private fun ConversationScreenIn(
                 var shown by remember { mutableStateOf(sheetTarget) }
                 sheetTarget?.let { shown = it }
                 shown?.let { (root, ref) ->
-                    val thread = if (ref.item == WHOLE_THREAD) replies.threads[root.id]?.values?.flatten()?.sortedBy { it.at }.orEmpty() else replies.of(root.id, ref.item)
+                    val thread = replies.of(root.id, ref.item)
                     // Their faces in the sheet as in the chat, with the chat's gaps and glides (2026-11-29, hen: "his
                     // avatar as presence in the sheet", "exactly like the chat"): ringed after the last of my replies
                     // they read, a dashed circle under the last their phone has.
@@ -3198,6 +3199,3 @@ private class CountingScope(private val scope: androidx.compose.foundation.lazy.
     }
 }
 
-
-/** A thread page's "item" for all of a message's replies, every picture's too. */
-internal const val WHOLE_THREAD = "*"

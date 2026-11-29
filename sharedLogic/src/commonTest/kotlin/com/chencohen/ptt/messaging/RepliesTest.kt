@@ -51,7 +51,7 @@ class RepliesTest {
         assertEquals(setOf("r0"), t.kept)
         assertEquals(listOf(listOf("r1", "r2"), listOf("r3")), t.pieces.map { p -> p.replies.map { it.id } })
         assertEquals(listOf(4L, 7L), t.pieces.map { it.at })
-        assertEquals(2, t.piecesOf("old").size)
+        assertEquals(2, t.piecesOf("old", "").size)
     }
 
     @Test
@@ -67,5 +67,23 @@ class RepliesTest {
         )
         val t = Replies(messages).timeline(messages)
         assertEquals(listOf(listOf("x1"), listOf("y1", "y2"), listOf("x2")), t.pieces.map { p -> p.replies.map { it.id } })
+    }
+
+    @Test
+    fun aPicturesThreadIsItsOwn() {
+        val messages = listOf(
+            text("m", 1, media = MediaContent("m", 1, "", listOf(AttachmentContent(id = "p1", kind = MediaKind.IMAGE), AttachmentContent(id = "p2", kind = MediaKind.IMAGE)))),
+            text("w1", 2, ReplyRef("m")),
+            text("p1a", 3, ReplyRef("m", "p1")),
+            text("x", 4),
+            text("w2", 5, ReplyRef("m")),
+            text("p1b", 6, ReplyRef("m", "p1")),
+        )
+        val t = Replies(messages).timeline(messages)
+        // The whole message's thread and the picture's each get their own piece.
+        assertEquals(setOf("w1", "p1a"), t.kept)
+        assertEquals(listOf("w2"), t.piecesOf("m", "").flatMap { p -> p.replies.map { it.id } })
+        assertEquals(listOf("p1b"), t.piecesOf("m", "p1").flatMap { p -> p.replies.map { it.id } })
+        assertEquals(listOf("", "p1"), t.pieces.map { it.item })
     }
 }

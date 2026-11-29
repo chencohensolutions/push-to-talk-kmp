@@ -41,9 +41,10 @@ class Replies(messages: List<TextMessage>) {
     /**
      * A run of a thread's replies that came after other messages, shown on its own at the time it came (2026-11-29,
      * hen picked Fable's C, mockups/replies/v3/fable-order.png: "message stays, replies come down"). [root]: the
-     * message they answer; [replies]: oldest first, every item's together.
+     * message they answer; [item]: the picture they answer ("" the whole message: each thread is one picture's or the
+     * whole message's, 2026-11-29, hen: "there should be threads on image, or whole message"); [replies]: oldest first.
      */
-    data class Piece(val root: String, val replies: List<TextMessage>) {
+    data class Piece(val root: String, val item: String, val replies: List<TextMessage>) {
         val at: Long get() = replies.first().at
         val key: String get() = "more@" + replies.first().id
     }
@@ -59,8 +60,8 @@ class Replies(messages: List<TextMessage>) {
         /** The last of my replies in each place a thread shows (under its message, and each piece): their faces' gaps. */
         val gaps: Set<String>,
     ) {
-        /** The pieces of message [id]'s thread, oldest first. */
-        fun piecesOf(id: String): List<Piece> = pieces.filter { it.root == id }
+        /** The pieces of the thread on message [id]'s [item] ("" the whole message), oldest first. */
+        fun piecesOf(id: String, item: String): List<Piece> = pieces.filter { it.root == id && it.item == item }
     }
 
     fun timeline(messages: List<TextMessage>): Timeline {
@@ -70,14 +71,15 @@ class Replies(messages: List<TextMessage>) {
         val gaps = HashSet<String>()
         for ((rootId, items) in threads) {
             val root = byId[rootId] ?: continue
-            val all = items.values.flatten().sortedBy { it.at }
-            // Everything else after the root, by time (the chat's messages and other threads' replies): each starts a new
-            // run, so the pieces of all threads read in real time against each other.
-            val after = messages.filter { it.id != rootId && rootOf(it) != rootId && it.at > root.at }.map { it.at }
-            val runs = all.groupBy { r -> after.count { it <= r.at } }.toSortedMap()
-            for ((run, list) in runs) {
-                list.lastOrNull { it.outgoing }?.let { gaps += it.id }
-                if (run == 0) kept += list.map { it.id } else pieces += Piece(rootId, list)
+            for ((item, all) in items) {
+                // Everything else after the root, by time (the chat's messages and other messages' threads; not this
+                // message's other threads, which show with it): each starts a new run, so all pieces read in real time.
+                val after = messages.filter { it.id != rootId && rootOf(it) != rootId && it.at > root.at }.map { it.at }
+                val runs = all.groupBy { r -> after.count { it <= r.at } }.toSortedMap()
+                for ((run, list) in runs) {
+                    list.lastOrNull { it.outgoing }?.let { gaps += it.id }
+                    if (run == 0) kept += list.map { it.id } else pieces += Piece(rootId, item, list)
+                }
             }
         }
         pieces.sortBy { it.at }
