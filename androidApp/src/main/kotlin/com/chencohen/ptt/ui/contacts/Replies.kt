@@ -318,14 +318,15 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     // inside it the chat's background. Under a picture it is a closed box between the picture and what follows (2026-11-29,
     // hen: open sides there looked "teared").
     val footBottom = LocalFootBottom.current
-    // Under a picture as wide as the screen it is a window in the bubble's strip instead: the strip's colour an even
-    // 6 dp round it, no line against the picture (2026-11-29, hen: "Still teard, also remove the border below the image
-    // when image is edge to edge"), so the strip runs on into the bubble's bottom half.
+    // Under a picture as wide as the screen it is a window in the bubble's strip instead: the strip's colour round its
+    // sides and bottom only as wide as a bubble's outline, none against the picture (2026-11-29, hen: "Still teard, also
+    // remove the border below the image when image is edge to edge", "border width should be as bubble border width"),
+    // so the strip runs on into the bubble's bottom half.
     val window = onPicture || closed
-    val tray = if (window) RoundedCornerShape(WINDOW_RADIUS) else RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS)
+    val tray = if (window) RoundedCornerShape(bottomStart = WINDOW_RADIUS, bottomEnd = WINDOW_RADIUS) else RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS)
     Box(modifier) {
         Column(
-            (if (window) Modifier.fillMaxWidth().padding(WINDOW_EDGE) else Modifier.padding(top = if (flush) 0.dp else 6.dp).bleed(FOOT_SIDE, footBottom))
+            (if (window) Modifier.fillMaxWidth().padding(start = TRAY_FRAME, end = TRAY_FRAME, bottom = TRAY_FRAME) else Modifier.padding(top = if (flush) 0.dp else 6.dp).bleed(FOOT_SIDE, footBottom))
                 .clip(tray)
                 .background(LibraryColors.Background)
                 .then(if (window) Modifier else Modifier.drawWithCache {
@@ -357,10 +358,8 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     }
 }
 
-/** The bubble's colour round a replies window under an edge-to-edge picture. */
-private val WINDOW_EDGE = 6.dp
-/** A replies window's corners: the bubble's, less the edge round it. */
-private val WINDOW_RADIUS = 10.dp
+/** A replies window's bottom corners: the bubble's, less its outline. */
+private val WINDOW_RADIUS = 14.5.dp
 /** The frame of a replies tray: a bubble's outline. */
 private val TRAY_FRAME = 1.5.dp
 /** A bubble's corners (and a picture's half bubbles'). */

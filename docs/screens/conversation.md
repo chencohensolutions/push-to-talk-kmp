@@ -707,7 +707,8 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   more the thread has elsewhere, "↑ 9 more replies in the thread" (a tap goes up to the part before; hen: "above the
   first message show information about the previous thread segments with number of total more messages"). No frame is
   left open (hen: "its teared in several places"): under an edge-to-edge picture (in the message, and a part's) the
-  replies are a window in the bubble's strip, its colour an even 6 dp round them and no line against the picture, so
+  replies are a window in the bubble's strip, its colour round their sides and bottom as wide as a bubble's 1.5 dp outline and none against the picture (hen:
+  "border width should be as bubble border width"), so
   the strip runs on into the bubble's bottom half (hen: "Still teard, also remove the border below the image when image
   is edge to edge"), and a message whose threads go on has one "↓ N more replies" link for all of
   them. Other pieces stand where the chat's bubbles do.
