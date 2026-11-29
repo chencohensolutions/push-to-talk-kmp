@@ -756,3 +756,22 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   show it as a plain message. Notifications and the chat list show it as any text.
 - Not yet: pictures, a push or a voice message as a reply; landing on the oldest unread reply when the chat opens; "↩" in
   the chat list's line; flashing the reply the pill leads to.
+
+## What builds the chat again (2026-11-29, hen: "I think it's architecture")
+
+Nothing about how the chat looks or behaves; only what work a change costs.
+
+- **Its own slice of the state** (`ChatSlice`, `ChatSlicer` in sharedLogic; `ChatRoute` in `ui/home/ChatRoute.kt`). The
+  chat reads its chat's part of the messaging state and nothing else: its messages (the state's own list), its contact
+  or group, who types, writes live, views and waits in it, its people's presence and whether they can hear, the live
+  edits of its messages, the talk that concerns it, its call, and its own settings. A change anywhere else (another
+  contact's presence, another chat's message or draft, a setting of another chat) leaves the slice the same instance,
+  and the chat does nothing. Home held the whole state and built the open chat again at every change.
+- **A clip playing.** How far a clip has played is not in the slice: a clip's own row reads it as it draws
+  (`BubbleCalls.playing`), so each step builds that one row.
+- **The same things handed down.** The chat's actions and its live side (`ConversationActions`, `ChatLive`) are made
+  once per chat, their calls reaching home as it is when they are made (`ChatHost`); they are made again only when
+  what they carry changed (what the writing bubble answers, pictures waiting in it, a call in the chat, the Keep
+  switches). A thread's line and a jump to a part of a thread are made once per chat too. So a row whose message,
+  marks and place didn't change is skipped when the list is built again.
+- Who has the chat in view and who waits live are each until a time: looked at again when the nearest one is up.

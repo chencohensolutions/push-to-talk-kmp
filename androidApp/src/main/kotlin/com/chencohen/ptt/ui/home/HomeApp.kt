@@ -58,7 +58,6 @@ import com.chencohen.ptt.messaging.PairRequest
 import com.chencohen.ptt.messaging.PairingController
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.messaging.Group
-import com.chencohen.ptt.ui.contacts.GroupChat
 import com.chencohen.ptt.ui.groups.AddMembersScreen
 import com.chencohen.ptt.ui.groups.GroupActions
 import com.chencohen.ptt.ui.groups.GroupRow
@@ -70,9 +69,6 @@ import android.content.ClipboardManager
 import android.content.Intent
 import com.chencohen.ptt.ui.contacts.InviteActions
 import com.chencohen.ptt.ui.contacts.InviteScreen
-import com.chencohen.ptt.ui.contacts.ConversationActions
-import com.chencohen.ptt.ui.contacts.ConversationHeader
-import com.chencohen.ptt.ui.contacts.ConversationScreen
 import com.chencohen.ptt.ui.settings.DevicesScreen
 import com.chencohen.ptt.ui.settings.DevicesView
 import com.chencohen.ptt.ui.settings.LinkPhoneScreen
@@ -388,192 +384,28 @@ fun HomeApp(
     val hearShown = messagingState.hearShown
     val hearOf = remember(presence, hearShown) { { u: String -> hearShown[u] ?: presence[u]?.let { com.chencohen.ptt.talk.Hear.of(it.online, it.hear) } ?: com.chencohen.ptt.talk.Hear.UNKNOWN } }
     // A chat's own screen: the chat page, and the Talk tab's stage (2026-11-26, hen) with its faces row as [header].
+    // Home as the chat holds it (ChatHost): made once, so the chat isn't built again because home was (2026-11-29, hen:
+    // "I think it's architecture"); what it asks for reaches home as it is then.
+    val chatCalls = androidx.compose.runtime.rememberUpdatedState(
+        ChatHostCalls(
+            push = ::push,
+            leaveChat = ::leaveChat,
+            shareIn = ::shareIn,
+            sendShared = ::sendShared,
+            cropDraft = ::cropDraft,
+            call = ::call,
+            callPermissions = callPermissions,
+            playKept = ::playKept,
+            onTalkSettings = onTalkSettings,
+            pressOrUnlock = ::pressOrUnlock,
+            bothLive = { chat, on -> bothLiveIn = if (on) chat else bothLiveIn?.takeIf { it != chat } },
+            callFullScreen = { inChatCallFor = null },
+        ),
+    )
+    val chatHost = remember { ChatHost(chatCalls, messages, mediaDrafts, mediaCaptions, uploads, transfers, encoding) }
     @Composable
     fun ChatScreenFor(user: String, header: (@Composable () -> Unit)? = null, stage: (@Composable (live: Boolean, overlay: @Composable () -> Unit) -> Unit)? = null, pushTo: String? = null, writeHint: String? = null, writeOpens: (() -> Unit)? = null) {
-        // "typing…" ends by itself when its time is up.
-        var now by remember { mutableStateOf(System.currentTimeMillis()) }
-        val group = Group.idOf(user)?.let { id -> messagingState.groups.firstOrNull { it.id == id } }
-        // The composer's + (2026-11-28, hen): what is picked is shared here.
-        val writable = if (Group.idOf(user) != null) group != null && !group.gone && group.isReader(state.device?.user.orEmpty())
-            else messagingState.contacts.firstOrNull { it.user == user }?.let { it.paired && !it.blocked } == true
-        val attachPicker = com.chencohen.ptt.ui.media.rememberMediaPicker { uris -> shareIn(user, uris.map { it.toString() }) }
-        val camera = com.chencohen.ptt.ui.media.rememberCamera { uris -> sendShared(user, uris.map { it.toString() }) }
-        val groupTyping = messagingState.typing.filterKeys { it.startsWith("$user/") }
-        val typingUntil = if (Group.idOf(user) != null) groupTyping.values.maxOrNull() else messagingState.typing[user]
-        LaunchedEffect(typingUntil) {
-            now = System.currentTimeMillis()
-            if (typingUntil != null && typingUntil > now) {
-                kotlinx.coroutines.delay(typingUntil - now)
-                now = System.currentTimeMillis()
-            }
-        }
-        ConversationScreen(
-            user = user,
-            embeddedHeader = header,
-            stage = stage,
-            pushTo = pushTo,
-            writeHint = writeHint,
-            writeOpens = writeOpens,
-            colors = messagingState.talkSettings.colorsOf(user),
-            bright = messagingState.talkSettings.brightOf(user),
-            // In a group, each member's own colour (2026-11-27, hen: "in group chat there should be color for every contact").
-            memberHues = Group.idOf(user)?.let { id ->
-                val g = messagingState.groups.firstOrNull { it.id == id }
-                val me = state.device?.user.orEmpty()
-                g?.readers?.map { it.user }?.filter { it != me }?.let { messagingState.talkSettings.memberHues(user, it) }
-            }.orEmpty(),
-            contact = messagingState.contacts.firstOrNull { it.user == user },
-            messages = messagingState.conversations[user].orEmpty(),
-            header = ConversationHeader(typing = (typingUntil ?: 0) > now, presence = messagingState.presence[user]),
-            drafts = liveDrafts(messagingState.drafts, user, now, Group.idOf(user) != null),
-            draftCarets = liveCarets(messagingState.drafts, user, Group.idOf(user) != null),
-            pushVideo = messagingState.talkSettings.pushVideoFor(user),
-            presences = messagingState.presence,
-            liveEdits = messagingState.liveEdits,
-            viewing = viewingIn(messagingState.viewing, user, System.currentTimeMillis(), Group.idOf(user) != null),
-            direction = messagingState.talkSettings.directionOf(user),
-            live = com.chencohen.ptt.ui.contacts.ChatLive(
-                cameraReady = messagingState.talkSettings.cameraReady,
-                keeps = { m -> m.clip?.let { messagingState.talkSettings.keeps(user, it) } ?: true },
-                liveWaiting = viewingIn(messagingState.liveWaiting, user, System.currentTimeMillis(), Group.idOf(user) != null),
-                autoCall = user in messagingState.talkSettings.bothLiveCall,
-                roomCallCamera = messagingState.roomCall?.takeIf { it.chat == user }?.camera == true,
-                // A push turned into a call opens the call screen (2026-11-26, hen), not a call inside the chat.
-                call = messagingState.call?.takeIf { it.chat == user && inChatCallFor == user && it.phase != com.chencohen.ptt.calls.CallPhase.ENDED && !inPip }?.let { c ->
-                    val transport = remember { runCatching { com.chencohen.ptt.callTransport(context) }.getOrNull() }
-                    com.chencohen.ptt.ui.contacts.InChatCall(
-                        top = { com.chencohen.ptt.ui.calls.ChatCallTop(c, chatName(user), transport) },
-                        bottom = {
-                            com.chencohen.ptt.ui.calls.ChatCallBottom(
-                                c,
-                                com.chencohen.ptt.ui.calls.CallActions(
-                                    hangUp = messaging::hangUp,
-                                    setMicrophone = messaging::setCallMicrophone,
-                                    setCamera = { on -> if (on) callPermissions(true) { if (it) messaging.setCallCamera(true) } else messaging.setCallCamera(false) },
-                                    switchCamera = messaging::switchCallCamera,
-                                ),
-                                fullScreen = { inChatCallFor = null },
-                            )
-                        },
-                    )
-                },
-                onBothLive = { on -> bothLiveIn = if (on) user else bothLiveIn?.takeIf { it != user } },
-                anyCall = messagingState.call?.let { it.phase != com.chencohen.ptt.calls.CallPhase.ENDED } == true,
-            ),
-            warmCamera = messaging::warmCamera,
-            group = Group.idOf(user)?.let { id ->
-                val me = state.device?.user.orEmpty()
-                val typers = groupTyping.filterValues { it > now }.keys.map { it.substringAfter('/') }
-                GroupChat(
-                    name = group?.let { groupName(it) } ?: resources.getString(R.string.group_unnamed),
-                    members = group?.readers?.map { it.user }?.filter { it != me }.orEmpty(),
-                    picture = group?.picture,
-                    line = when {
-                        typers.isNotEmpty() -> com.chencohen.ptt.Gendered.stringFor(context, R.string.group_typing, typers, typers.joinToString(", "))
-                        else -> resources.getQuantityString(R.plurals.group_members, group?.readers?.size ?: 0, group?.readers?.size ?: 0)
-                    },
-                    note = when {
-                        group == null -> resources.getString(R.string.group_missing)
-                        group.gone -> resources.getString(R.string.group_gone)
-                        group.isInvitation(me) -> resources.getString(R.string.group_invitation_note)
-                        !group.isReader(me) -> resources.getString(R.string.group_waiting_owner)
-                        else -> null
-                    },
-                )
-            },
-            actions = ConversationActions(
-                back = ::leaveChat,
-                openContact = { Group.idOf(user)?.let { push("group/$it") } ?: push("contact/$user") },
-                openSafetyNumber = { push("safety/$user") },
-                sendFace = { code, fallback -> com.chencohen.ptt.sendFace(context, user, code, fallback) },
-                react = { id, code -> com.chencohen.ptt.react(context, id, code) },
-                replyTo = { id, item -> com.chencohen.ptt.replyTo(context, user, id, item) },
-                replying = messagingState.replying[user],
-                foldReplies = { id, item, folded -> com.chencohen.ptt.foldReplies(context, id, item, folded) },
-                send = { body ->
-                    messaging.sendText(user, body) { result ->
-                        if (result is ContactResult.Failed) messages.post(resources.getString(R.string.contact_failed, result.message))
-                    }
-                },
-                retry = messaging::retry,
-                typing = { messaging.typing(user, it) },
-                draft = { text, s, e -> if (text.isEmpty()) messaging.draftDone(user) else messaging.draft(user, text, s, e) },
-                playClip = messaging::playClip,
-                saveClip = { id -> saveBurst(context, id, nameOf(user), messages) },
-                stopClip = messaging::stopPlaying,
-                // The chat's microphone is push-to-talk (2026-11-22, hen), not a voice message.
-                startVoice = { pressOrUnlock(user) },
-                startVoiceMessage = { messaging.startVoice(user) },
-                markUrgent = { messaging.markUrgent() },
-                finishVoice = { messaging.releaseTalk(it) },
-                micDenied = { messages.post(resources.getString(R.string.talk_mic_denied)) },
-                call = { video -> call(user, video) },
-                sendLiveWaiting = { waiting -> messaging.sendLiveWaiting(user, waiting) },
-                fullScreen = { mic, cam -> com.chencohen.ptt.ui.calls.LiveFull.open(user, fromFloating = false, mic = mic, camera = cam) },
-                handOver = { video, urgent -> com.chencohen.ptt.TalkBubble.takeOver(context, user, chatName(user), video, urgent) },
-                takeBack = { com.chencohen.ptt.TalkBubble.handBack(user) },
-                callInChat = {
-                    // In the talk room already: it becomes the call at once. Without a room to turn, a
-                    // short word, never a ringing call (2026-11-25, hen: "it's calling the recipient
-                    // instead of opening the call seamlessly").
-                    messaging.startRoomCall(user, video = messagingState.talkSettings.pushVideoFor(user)) {
-                        messages.post(resources.getString(R.string.talk_call_no_room))
-                    }
-                },
-                shareCall = { file -> com.chencohen.ptt.ui.calls.shareCall(context, file) },
-                playKept = ::playKept,
-                setPushVideo = { on -> onTalkSettings(messagingState.talkSettings.withVideoFor(user, on)) },
-                edit = { id, body -> messaging.editText(id, body) },
-                editLive = { id, text, s, e -> messaging.editLive(id, text, s, e) },
-                delete = { ids, everyone -> messaging.deleteMessages(ids, everyone) },
-                undoDelete = { ids, item -> messaging.undoDelete(ids, item) },
-                deleteNow = { ids, item -> messaging.deleteNow(ids, item) },
-                mediaPreview = { id, item -> messaging.mediaPreview(id, item) },
-                mediaClip = { id, item -> messaging.mediaClip(id, item) },
-                mediaText = { id, item, text -> messaging.setMediaText(id, item, text) },
-                mediaRemove = { id, item -> messaging.removeMediaItem(id, item) },
-                openMedia = { id, item -> push("view/$id/$item") },
-                mediaDraft = mediaDrafts[user]?.let { drafts ->
-                    com.chencohen.ptt.ui.media.MediaDraft(
-                        drafts,
-                        send = { caption, removed, texts ->
-                            mediaDrafts.remove(user)
-                            messaging.sendDraft(drafts, caption, removed, texts)
-                        },
-                        sendFirst = { removed, texts ->
-                            mediaDrafts.remove(user)
-                            messaging.sendPicturesFirst(drafts, removed, texts) { id -> if (id != null) mediaCaptions[user] = id }
-                        },
-                        drop = {
-                            mediaDrafts.remove(user)
-                            messaging.dropDraft(drafts)
-                        },
-                        crop = { m, i -> cropDraft(user, m, i) },
-                    )
-                },
-                mediaCaption = mediaCaptions[user]?.let { id ->
-                    com.chencohen.ptt.ui.media.MediaCaption(
-                        id,
-                        live = { text, s, e -> messaging.editLive(id, text, s, e) },
-                        commit = { caption ->
-                            mediaCaptions.remove(user)
-                            messaging.commitCaption(id, caption)
-                        },
-                        abort = {
-                            mediaCaptions.remove(user)
-                            messaging.deleteMessages(listOf(id), true)
-                        },
-                    )
-                },
-                uploads = uploads,
-                transfers = transfers,
-                encoding = encoding,
-                attach = if (writable) attachPicker else null,
-                camera = if (writable) camera else null,
-            ),
-            talk = messagingState.talk,
-            talkLine = com.chencohen.ptt.ui.talk.talkLine(user, messagingState.talk, nameOf, state.device?.user.orEmpty()),
-        )
+        ChatRoute(user, state.device?.user.orEmpty(), messaging, chatHost, inChatCall = inChatCallFor == user && !inPip, header = header, stage = stage, pushTo = pushTo, writeHint = writeHint, writeOpens = writeOpens)
     }
     // The bubbles' strength in each theme (Settings › chat colours).
     androidx.compose.runtime.SideEffect { com.chencohen.ptt.ui.style.ChatShade.take(messagingState.talkSettings.colorsFor[com.chencohen.ptt.ui.style.ChatShade.KEY]) }
@@ -1815,7 +1647,7 @@ private fun FullScreenAskOnce(on: Boolean) {
 }
 
 /** Save as file (2026-11-23, hen): the burst opened on the phone, written as .mkv where saved calls go, with Share. */
-private fun saveBurst(context: android.content.Context, id: String, title: String, messages: com.chencohen.ptt.ui.style.Messages) {
+internal fun saveBurst(context: android.content.Context, id: String, title: String, messages: com.chencohen.ptt.ui.style.Messages) {
     val app = context.applicationContext
     messages.post(app.getString(R.string.burst_saving))
     (app as com.chencohen.ptt.TalkApp).scope.launch {

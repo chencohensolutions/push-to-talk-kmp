@@ -123,8 +123,6 @@ class ConversationActions(
     val startVoiceMessage: () -> Unit = {},
     /** The press slid onto the red bell: an urgent push (2026-11-25, hen). */
     val markUrgent: () -> Unit = {},
-    /** A video burst's bubble tapped: it plays full screen over the chat. */
-    val playVideo: (String) -> Unit = {},
     val finishVoice: (send: Boolean) -> Unit = {},
     /** The microphone wasn't allowed. */
     val micDenied: () -> Unit = {},
@@ -258,6 +256,11 @@ internal fun ConversationScreen(
     bright: List<Int>? = null,
     /** A group's members' colours (TalkSettings.memberHues): their bubbles, faces, names and live drafts. */
     memberHues: Map<String, Int> = emptyMap(),
+    /**
+     * What plays now, with how far it got, held and not read here: a clip's own row reads it as it draws, so each step
+     * of a clip playing builds that row and nothing else (2026-11-29, hen: "I think it's architecture"). Null: [talk]'s.
+     */
+    playing: androidx.compose.runtime.State<NowPlaying?>? = null,
 ) {
     val phone = androidx.compose.ui.platform.LocalLayoutDirection.current
     androidx.compose.runtime.CompositionLocalProvider(
@@ -265,7 +268,7 @@ internal fun ConversationScreen(
     ) {
         com.chencohen.ptt.ui.style.ChatColors(colors.first, colors.second, bright) {
           androidx.compose.runtime.CompositionLocalProvider(LocalMemberHues provides memberHues) {
-            ConversationScreenIn(user, contact, messages, header, actions, group, talk, talkLine, drafts, pushVideo, warmCamera, presences, embeddedHeader, seeThrough, draftCarets, viewing, liveEdits, live, embeddedFull, embeddedCalm, stage, pushTo, writeHint, writeOpens)
+            ConversationScreenIn(user, contact, messages, header, actions, group, talk, talkLine, drafts, pushVideo, warmCamera, presences, embeddedHeader, seeThrough, draftCarets, viewing, liveEdits, live, embeddedFull, embeddedCalm, stage, pushTo, writeHint, writeOpens, playing)
           }
         }
     }
@@ -316,20 +319,30 @@ private fun ConversationScreenIn(
     /** The Talk tab (2026-11-26): the writing bubble says "Message to testbot" and a tap on it opens the chat. */
     writeHint: String? = null,
     writeOpens: (() -> Unit)? = null,
+    /** What plays now, as it goes (ConversationScreen's [playing]); null: [talk]'s. */
+    playing: androidx.compose.runtime.State<NowPlaying?>? = null,
 ) {
     // In the floating window, as it floats: its header, no status bar room.
     val embedded = embeddedHeader != null && !embeddedFull
     val keeps = chatLive.keeps
     // A video burst tapped in the chat plays full screen over it (2026-11-23, hen); Back or a tap closes it.
     var fullVideo by remember(user) { mutableStateOf<String?>(null) }
-    val chatActions = actions
     // A picture taken out of a sent message waits for its Undo too (set below, where the Undo is).
     val removeItemSoon = remember(user) { arrayOf<(String, String) -> Unit>({ _, _ -> }) }
-    val actions = remember(chatActions) {
-        ConversationActionsWith(chatActions, mediaRemove = { id, item -> removeItemSoon[0](id, item) }) { id ->
-            fullVideo = id
-            chatActions.playClip(id)
-        }
+    // What a bubble does that is this screen's own, made once for the chat (2026-11-29, hen: "I think it's
+    // architecture"; the chat's actions were wrapped in a copy for these, a new one whenever they changed): a video
+    // bubble's tap plays it full screen, a picture taken out waits for its Undo, and a clip reads what plays.
+    val latestActions = androidx.compose.runtime.rememberUpdatedState(actions)
+    val talkPlaying = androidx.compose.runtime.rememberUpdatedState(talk.playing)
+    val bubbleCalls = remember(user, playing) {
+        BubbleCalls(
+            playVideo = { id ->
+                fullVideo = id
+                latestActions.value.playClip(id)
+            },
+            removeItem = { id, item -> removeItemSoon[0](id, item) },
+            playing = { (playing ?: talkPlaying).value },
+        )
     }
     // Send (2026-11-24, hen): the pinned draft flies into its place at the end of the chat.
     val flight = remember(user) { SendFlight() }
@@ -350,7 +363,7 @@ private fun ConversationScreenIn(
         pendingDelete = null
     }
     fun deleteSoon(ids: List<String>, forEveryone: Boolean, item: String? = null) {
-        if (item != null) chatActions.mediaRemove(ids.first(), item) else chatActions.delete(ids, forEveryone)
+        if (item != null) actions.mediaRemove(ids.first(), item) else actions.delete(ids, forEveryone)
         pendingDelete = PendingDelete(ids, forEveryone, item)
         selected.clear()
         sheet = null
@@ -618,7 +631,8 @@ private fun ConversationScreenIn(
                     theirIdentity = talk.talkers[user]?.let { "${it.user}.${it.device}" } ?: LivePretend.IDENTITY.takeIf { pretend != LiveKind.None },
                     theirUser = theirUser,
                     theirName = theirName,
-                    behindMs = theirs?.behindMs,
+                    // How far behind it plays, read here as it goes (the screen's talk state doesn't carry it).
+                    behindMs = theirs?.let { t -> bubbleCalls.playing()?.takeIf { it.clip == t.clip }?.behindMs },
                     voices = voicesNow,
                     myUrgent = myUrgent,
                 ) }
@@ -1118,7 +1132,7 @@ private fun ConversationScreenIn(
                             )
                         } else MemberHue(if (m.outgoing) null else m.author) {
                             Bubble(
-                                m, actions, talk.playing, showAuthor = group != null && !m.outgoing, group = group != null, reach = reaches[m.id],
+                                m, actions, bubbleCalls, showAuthor = group != null && !m.outgoing, group = group != null, reach = reaches[m.id],
                                 side = if (rootMine) Alignment.CenterEnd else Alignment.CenterStart,
                                 // My reply just sent: Send's slot in the thread's page, kept unseen while the writing
                                 // bubble flies into it, as in the chat (2026-11-29, hen: "i should see the bubble
@@ -1132,6 +1146,64 @@ private fun ConversationScreenIn(
                                 selecting = selected.isNotEmpty(),
                             )
                         }
+                    }
+                }
+            }
+            // A jump to another part of a thread: at once, then the part glows for 600 ms, held 200 and fading 400, so
+            // it says "this is the thread" (2026-11-29, hen: "make some brief highlight indication that this is the
+            // thread, don't show full scroll animation"; Fable's mockups/replies/v5/jump-highlight.png).
+            // It and the thread's line below are made once for the chat, not each time the list is built (2026-11-29,
+            // hen: "I think it's architecture"): a row given a new one each time counted as changed and was built again.
+            val jumpEdge = with(density) { JUMP_EDGE.toPx() }
+            val jump: (Any, Boolean) -> Unit = remember(user, list, jumpEdge) {
+                { key, down ->
+                    scope.launch {
+                        list.goTo(down, jumpEdge) { keyIndex[key] }
+                        litKey = key
+                        glow.snapTo(1f)
+                        delay(200)
+                        glow.animateTo(0f, androidx.compose.animation.core.tween(400, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+                    }
+                    Unit
+                }
+            }
+            // The threads as they are now, for the thread's line (which stays the same one).
+            val repliesNow = androidx.compose.runtime.rememberUpdatedState(replies)
+            val timeNow = androidx.compose.runtime.rememberUpdatedState(time)
+            // A thread's last replies in what it answers; a tap opens its sheet.
+            val threadLine: @Composable (TextMessage, String, Boolean, Boolean, Color) -> Unit = remember(user, jump) {
+                { root, item, onPicture, end, ink ->
+                    // While its sheet is up they are there, not here (2026-11-29, hen: "hiding the replies because that
+                    // information is already in the sheet").
+                    if (threadSheet?.id != root.id || threadSheet?.item != item) {
+                    // Under a picture: a middle half of the message, in its own colour (theirs: the member's in a group).
+                    val colour = if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs
+                    // Every reply, the later ones too, also in the message itself (2026-11-29, hen: "i still want to be able to see
+                    // all reactions in the original bubble"); the later ones show again where they came, as pieces.
+                    val thread = repliesNow.value.of(root.id, item)
+                    // The dividers are made once per thread, not each time the row is composed (2026-11-29, hen: "it's
+                    // happening when revealing threads").
+                    val parts = timeNow.value.piecesOf(root.id, item)
+                    val dividers = remember(thread, parts) {
+                        buildMap<String, @Composable () -> Unit> {
+                            thread.firstOrNull()?.let { first -> put(first.id) { LaterDivider(first.at, null) } }
+                            parts.forEach { part -> put(part.replies.first().id) { LaterDivider(part.at) { jump(part.key, true) } } }
+                        }
+                    }
+                    ReplyCard(
+                        thread, root.outgoing, onPicture,
+                        if (onPicture) (if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs) else ink, colour,
+                        // A tray opens its own thread: one picture's, or the whole message's (2026-11-29, hen: "there
+                        // should be threads on image, or whole message", a picture's showing the whole message's "is confusing").
+                        { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, item) },
+                        end = end,
+                        // Over each run of replies a divider with when it came, grouping it; a later run's goes down to
+                        // where it shows. The replies here show no time of their own (2026-11-29, hen: "isn't it supposed
+                        // to group messages in a row?", "show time only on deviders, non on messages in the main thread").
+                        dividers = dividers,
+                        times = false,
+                        glow = { if (litKey == root.id) glow.value else 0f },
+                    )
                     }
                 }
             }
@@ -1215,54 +1287,6 @@ private fun ConversationScreenIn(
                         Text(dayLabel(day), color = LibraryColors.Muted, style = LibraryType.Tiny)
                     }
                 }
-                // A jump to another part of a thread: at once, then the part glows for 600 ms, held 200 and fading 400, so
-                // it says "this is the thread" (2026-11-29, hen: "make some brief highlight indication that this is the
-                // thread, don't show full scroll animation"; Fable's mockups/replies/v5/jump-highlight.png).
-                val jumpEdge = with(density) { JUMP_EDGE.toPx() }
-                fun jump(key: Any, down: Boolean) {
-                    scope.launch {
-                        list.goTo(down, jumpEdge) { keyIndex[key] }
-                        litKey = key
-                        glow.snapTo(1f)
-                        delay(200)
-                        glow.animateTo(0f, androidx.compose.animation.core.tween(400, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
-                    }
-                }
-                // A thread's last replies in what it answers; a tap opens its sheet.
-                val threadLine: @Composable (TextMessage, String, Boolean, Boolean, Color) -> Unit = { root, item, onPicture, end, ink ->
-                    // While its sheet is up they are there, not here (2026-11-29, hen: "hiding the replies because that
-                    // information is already in the sheet").
-                    if (threadSheet?.id != root.id || threadSheet?.item != item) {
-                    // Under a picture: a middle half of the message, in its own colour (theirs: the member's in a group).
-                    val colour = if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs
-                    // Every reply, the later ones too, also in the message itself (2026-11-29, hen: "i still want to be able to see
-                    // all reactions in the original bubble"); the later ones show again where they came, as pieces.
-                    val thread = replies.of(root.id, item)
-                    // The dividers are made once per thread, not each time the row is composed (2026-11-29, hen: "it's
-                    // happening when revealing threads").
-                    val parts = time.piecesOf(root.id, item)
-                    val dividers = remember(thread, parts) {
-                        buildMap<String, @Composable () -> Unit> {
-                            thread.firstOrNull()?.let { first -> put(first.id) { LaterDivider(first.at, null) } }
-                            parts.forEach { part -> put(part.replies.first().id) { LaterDivider(part.at) { jump(part.key, true) } } }
-                        }
-                    }
-                    ReplyCard(
-                        thread, root.outgoing, onPicture,
-                        if (onPicture) (if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs) else ink, colour,
-                        // A tray opens its own thread: one picture's, or the whole message's (2026-11-29, hen: "there
-                        // should be threads on image, or whole message", a picture's showing the whole message's "is confusing").
-                        { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, item) },
-                        end = end,
-                        // Over each run of replies a divider with when it came, grouping it; a later run's goes down to
-                        // where it shows. The replies here show no time of their own (2026-11-29, hen: "isn't it supposed
-                        // to group messages in a row?", "show time only on deviders, non on messages in the main thread").
-                        dividers = dividers,
-                        times = false,
-                        glow = { if (litKey == root.id) glow.value else 0f },
-                    )
-                    }
-                }
                 ordered.asReversed().forEach { (at, entry) ->
                     val day = dayOf(at)
                     newerDay?.let { if (it != day) divider(it) }
@@ -1312,7 +1336,7 @@ private fun ConversationScreenIn(
                             val mineOf = if (earlier.outgoing) earlier else message
                             val faces = marks[mineOf.id].orEmpty()
                             Column(Modifier.animateItem(ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f)) {
-                                Box(Modifier.seeThrough(seeThrough)) { VideoPair(earlier, message) { m -> MemberHue(if (m.outgoing) null else m.author) { Bubble(m, actions, talk.playing, live = talk.talkers[user]?.clip == m.id || talk.own?.clip == m.id, showAuthor = m.id in nameShown, group = group != null, reach = reaches[m.id], compact = true) } } }
+                                Box(Modifier.seeThrough(seeThrough)) { VideoPair(earlier, message) { m -> MemberHue(if (m.outgoing) null else m.author) { Bubble(m, actions, bubbleCalls, live = talk.talkers[user]?.clip == m.id || talk.own?.clip == m.id, showAuthor = m.id in nameShown, group = group != null, reach = reaches[m.id], compact = true) } } }
                                 if (mineOf.outgoing) MarkGap(mineOf.id, faces, homes, marksAcross, nameOfMark)
                             }
                         }
@@ -1383,7 +1407,7 @@ private fun ConversationScreenIn(
                                 // A playing video stays solid while the window arrives (never drawn see-through).
                                 MemberHue(if (message.outgoing) null else message.author) {
                                 Bubble(
-                                    message, actions, talk.playing, live = talk.talkers[user]?.clip == message.id || talk.own?.clip == message.id, showAuthor = message.id in nameShown, group = group != null, reach = reaches[message.id], held = slot, liveVideo = liveVideo, liveSince = talk.own?.takeIf { it.clip == message.id }?.startedAt,
+                                    message, actions, bubbleCalls, live = talk.talkers[user]?.clip == message.id || talk.own?.clip == message.id, showAuthor = message.id in nameShown, group = group != null, reach = reaches[message.id], held = slot, liveVideo = liveVideo, liveSince = talk.own?.takeIf { it.clip == message.id }?.startedAt,
                                     // Send's slot: kept unseen while the draft flies into it; where it lies, whole (not as
                                     // clipped while it grows in).
                                     bubbleModifier = if (slot) Modifier.onGloballyPositioned { flight.to = androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }.graphicsLayer { alpha = 0f }
@@ -1518,7 +1542,7 @@ private fun ConversationScreenIn(
                                 com.chencohen.ptt.ui.media.ThreadPicture(root, ref.item, actions.mediaPreview, { actions.openMedia(root.id, ref.item) })
                             } else Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
                                 MemberHue(if (root.outgoing) null else root.author) {
-                                    Bubble(root, actions, talk.playing, showAuthor = group != null && !root.outgoing, group = group != null, reach = reaches[root.id])
+                                    Bubble(root, actions, bubbleCalls, showAuthor = group != null && !root.outgoing, group = group != null, reach = reaches[root.id])
                                 }
                             }
                         },
@@ -1588,7 +1612,7 @@ private fun ConversationScreenIn(
                         Text(
                             stringResource(R.string.chat_undo), color = com.chencohen.ptt.ui.style.Pink, style = LibraryType.Small,
                             modifier = Modifier.padding(start = 8.dp).clickable(role = Role.Button) {
-                                pendingDelete?.let { chatActions.undoDelete(it.ids, it.item) }
+                                pendingDelete?.let { actions.undoDelete(it.ids, it.item) }
                                 pendingDelete = null
                             }.padding(horizontal = 10.dp, vertical = 8.dp),
                         )
@@ -1597,7 +1621,7 @@ private fun ConversationScreenIn(
                         Text(
                             stringResource(R.string.chat_delete_now), color = LibraryColors.OnInverse, style = LibraryType.Small,
                             modifier = Modifier.clickable(role = Role.Button) {
-                                pendingDelete?.let { chatActions.deleteNow(it.ids, it.item) }
+                                pendingDelete?.let { actions.deleteNow(it.ids, it.item) }
                                 pendingDelete = null
                             }.padding(horizontal = 10.dp, vertical = 8.dp),
                         )
@@ -1777,7 +1801,7 @@ private fun ConversationScreenIn(
         // In the quick-reply window Back closes the window (no activity to ask).
         if (androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current != null) {
             androidx.activity.compose.BackHandler {
-                chatActions.stopClip()
+                actions.stopClip()
                 fullVideo = null
             }
         }
@@ -1788,7 +1812,7 @@ private fun ConversationScreenIn(
         ) {
             Box(
                 Modifier.fillMaxSize().background(Color.Black).clickable(role = Role.Button) {
-                    chatActions.stopClip()
+                    actions.stopClip()
                     fullVideo = null
                 },
                 contentAlignment = Alignment.Center,
@@ -1853,17 +1877,16 @@ private fun rowType(message: TextMessage, tray: Boolean = false): String = when 
     else -> if (tray) "text+tray" else "text"
 }
 
-/** [actions] with the video bubble's tap playing it full screen. */
-private fun ConversationActionsWith(a: ConversationActions, mediaRemove: (String, String) -> Unit, playVideo: (String) -> Unit) = ConversationActions(
-    back = a.back, openContact = a.openContact, openSafetyNumber = a.openSafetyNumber, send = a.send, retry = a.retry, typing = a.typing, draft = a.draft, openTalk = a.openTalk,
-    playClip = a.playClip, saveClip = a.saveClip, stopClip = a.stopClip, startVoice = a.startVoice, startVoiceMessage = a.startVoiceMessage, markUrgent = a.markUrgent,
-    playVideo = playVideo, finishVoice = a.finishVoice, micDenied = a.micDenied, call = a.call, shareCall = a.shareCall, playKept = a.playKept,
-    setPushVideo = a.setPushVideo, answering = a.answering, edit = a.edit, editLive = a.editLive, delete = a.delete, undoDelete = a.undoDelete, deleteNow = a.deleteNow,
-    sendFace = a.sendFace, react = a.react, sendLiveWaiting = a.sendLiveWaiting, callInChat = a.callInChat, fullScreen = a.fullScreen, handOver = a.handOver, takeBack = a.takeBack,
-    mediaPreview = a.mediaPreview, mediaClip = a.mediaClip, mediaText = a.mediaText, mediaRemove = mediaRemove, openMedia = a.openMedia, attach = a.attach, camera = a.camera, mediaDraft = a.mediaDraft, mediaCaption = a.mediaCaption, uploads = a.uploads, transfers = a.transfers, encoding = a.encoding,
-    replyTo = a.replyTo, replying = a.replying, foldReplies = a.foldReplies,
+/**
+ * What a bubble does that is the chat screen's own, one instance for the chat: a video bubble's tap ([playVideo]: full
+ * screen), a picture taken out of my message ([removeItem]: with its Undo), and what plays now with how far it got
+ * ([playing]: read only by a row that shows it, so a clip playing builds its own row and no other).
+ */
+internal class BubbleCalls(
+    val playVideo: (String) -> Unit,
+    val removeItem: (messageId: String, itemId: String) -> Unit,
+    val playing: () -> NowPlaying?,
 )
-
 
 /** Their next burst within this of their last is the same run: its time keeps counting. */
 private const val RUN_GAP_MS = 3_000L
@@ -2191,7 +2214,7 @@ private fun lastSeen(at: Long): String {
 }
 
 @Composable
-private fun Bubble(message: TextMessage, actions: ConversationActions, playing: NowPlaying?, live: Boolean = false, showAuthor: Boolean = false, group: Boolean = false, reach: ReadMarks.Reach? = null, liveVideo: Boolean = false, liveSince: Long? = null, compact: Boolean = false, bubbleModifier: Modifier = Modifier,
+private fun Bubble(message: TextMessage, actions: ConversationActions, calls: BubbleCalls, live: Boolean = false, showAuthor: Boolean = false, group: Boolean = false, reach: ReadMarks.Reach? = null, liveVideo: Boolean = false, liveSince: Long? = null, compact: Boolean = false, bubbleModifier: Modifier = Modifier,
     /** Their text being edited live: its text as it stands (null: hidden), shown in place with a soft mark. */
     liveEdit: com.chencohen.ptt.messaging.LiveEdit? = null,
     /** Mine: a double tap edits it, the caret at the tapped character ([Int] the bubble's width now, in pixels). */
@@ -2231,7 +2254,7 @@ private fun Bubble(message: TextMessage, actions: ConversationActions, playing: 
                 editGone = mediaEdit?.gone ?: {},
                 texting = selected && message.outgoing,
                 setText = { itemId, text -> actions.mediaText(message.id, itemId, text) },
-                removeItem = { itemId -> actions.mediaRemove(message.id, itemId) },
+                removeItem = { itemId -> calls.removeItem(message.id, itemId) },
                 replyItem = replyItem,
                 itemThread = itemThread,
                 foot = foot,
@@ -2322,13 +2345,14 @@ private fun Bubble(message: TextMessage, actions: ConversationActions, playing: 
                 ) { isLive ->
                     if (isLive) {
                         // Playing with sound here: a tap opens it full screen.
-                        Box(Modifier.clickable(role = Role.Button) { actions.playVideo(message.id) }) { LiveVideoBubble(mine, liveSince ?: message.at, framed = false) }
+                        Box(Modifier.clickable(role = Role.Button) { calls.playVideo(message.id) }) { LiveVideoBubble(mine, liveSince ?: message.at, framed = false) }
                     } else {
-                        VideoClipContent(message, live, onInverse = mine, play = actions.playVideo, save = actions.saveClip, compact = compact, playHere = actions.playClip)
+                        VideoClipContent(message, live, onInverse = mine, play = calls.playVideo, save = actions.saveClip, compact = compact, playHere = actions.playClip)
                     }
                 }
             } else if (message.clip != null) {
-                ClipContent(message, playing, live, actions.playClip, actions.stopClip, onInverse = mine, save = actions.saveClip)
+                // What plays is read here, by a clip's row alone.
+                ClipContent(message, calls.playing(), live, actions.playClip, actions.stopClip, onInverse = mine, save = actions.saveClip)
             } else if (isFace) {
                 val author = if (mine) "" else message.author ?: message.user
                 com.chencohen.ptt.ui.face.FaceSticker(author, message.face - 1, message.body)
