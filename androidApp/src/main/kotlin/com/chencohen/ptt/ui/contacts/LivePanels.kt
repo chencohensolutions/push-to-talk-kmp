@@ -528,7 +528,7 @@ internal fun LiveStage(
         }
         val rects = motion.rects
         val shown = (sides.map { it.key } + rects.keys).distinct().filter { it != LiveGroupLayout.MORE } + listOfNotNull(LiveGroupLayout.MORE.takeIf { chip != null || it in rects }) +
-            listOfNotNull(JOINED.takeIf { joinedPill != null })
+            listOfNotNull(JOINED.takeIf { joining })
         androidx.compose.ui.layout.Layout(
             content = {
                 shown.forEach { k ->
@@ -771,8 +771,8 @@ private const val JOINED_FACES = 4
  */
 @Composable
 internal fun JoinedPillRow(sides: List<VoiceSide>, ring: (VoiceSide) -> Color) {
-    // Composed by the live stage even while nobody is joined (both sides gone): nothing then, not a crash.
-    val since = sides.minOfOrNull { it.since } ?: return
+    if (sides.isEmpty()) return
+    val since = sides.minOf { it.since }
     Row(
         Modifier.padding(start = 2.dp, top = 2.dp, bottom = 2.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
