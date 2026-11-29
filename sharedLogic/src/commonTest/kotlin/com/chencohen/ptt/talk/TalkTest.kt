@@ -388,6 +388,39 @@ class TalkTest {
     }
 
     @Test
+    fun aMutedChatsNewPushesNeverShowAsTalkingButUrgentOnesDoAndTheMuteEnds() = runTest {
+        // 2026-11-29, hen: "I've silenced Sharon": each new push of hers showed as playing for a moment (the volume keys
+        // armed again, the window shown) before it was known to be saved.
+        val (_, hen, bot) = paired("testbot")
+        hen.talk.dismiss("testbot")
+        advanceUntilIdle()
+        assertTrue(hen.talk.state.value.muted("testbot", hen.clock))
+        // Her floor starts: from that first moment she isn't someone talking to me.
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, burstX, "testbot", 1, peer = "testbot", startedAt = hen.clock)))
+        val plain = hen.talk.state.value.talkers.getValue("testbot")
+        assertFalse(plain.urgent)
+        assertFalse(hen.talk.state.value.showsTalking("testbot", plain, hen.clock))
+        runCurrent()
+        assertFalse(hen.talk.state.value.showsTalking("testbot", plain, hen.clock))
+        // An urgent one comes through.
+        val urgentId = "cd".repeat(16)
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, urgentId, "testbot", 1, peer = "testbot", startedAt = hen.clock, urgent = true)))
+        val urgent = hen.talk.state.value.talkers.getValue("testbot")
+        assertTrue(urgent.urgent)
+        assertTrue(hen.talk.state.value.showsTalking("testbot", urgent, hen.clock))
+        // Only her pushes: nothing else of the chat is held (its messages, calls) and it ends by itself at 5 minutes.
+        assertFalse(hen.talk.state.value.muted("dana", hen.clock))
+        assertFalse(hen.talk.state.value.muted("testbot", hen.clock + CanHearRules.DISMISS_MS + 1))
+        // Five minutes on, her plain pushes show (and play) again.
+        hen.clock += CanHearRules.DISMISS_MS + 1
+        val after = "ef".repeat(16)
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, after, "testbot", 1, peer = "testbot", startedAt = hen.clock)))
+        assertTrue(hen.talk.state.value.showsTalking("testbot", hen.talk.state.value.talkers.getValue("testbot"), hen.clock))
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
     fun undoEndsADismissalForBothPhones() = runTest {
         val (_, hen, bot) = paired("testbot")
         bot.talk.dismiss("hen")

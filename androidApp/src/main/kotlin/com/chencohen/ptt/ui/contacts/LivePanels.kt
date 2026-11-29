@@ -873,9 +873,9 @@ private fun TalkingFace(side: VoiceSide, color: Color, fill: Float = 0f) {
         contentAlignment = Alignment.Center,
     ) {
         if (face != null) {
-            androidx.compose.foundation.Image(face, side.name, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(FACE_PHOTO))
+            androidx.compose.foundation.Image(face, side.name, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(FACE_PHOTO).graphicsLayer { faceScale(fill).let { scaleX = it; scaleY = it } })
         } else {
-            Box(Modifier.size(FACE_LETTER).background(LibraryColors.Mine, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(FACE_LETTER).graphicsLayer { faceScale(fill).let { scaleX = it; scaleY = it } }.background(LibraryColors.Mine, CircleShape), contentAlignment = Alignment.Center) {
                 Text(side.name.take(1).uppercase(), color = LibraryColors.OnMine, style = LibraryType.Small)
             }
         }
@@ -885,8 +885,19 @@ private fun TalkingFace(side: VoiceSide, color: Color, fill: Float = 0f) {
 /** A voice pill's face: its box, the ring's radius, the photo and the letter circle (the floating window's are the same). */
 private val FACE_BOX = 52.dp
 private val RING_RADIUS = 18.dp
-private val FACE_PHOTO = 32.dp
-private val FACE_LETTER = 30.dp
+/**
+ * The face as large as its circle lets it (2026-11-29, hen: "the face should be bigger"): held, the inside of the thin
+ * ring (its 18 dp radius less half its 2 dp line: 34 dp); hands-free, the filled disc (19 dp) less 1 dp: 36 dp, the
+ * colour showing only through the picture's clear parts. Drawn at [FACE_PHOTO] and scaled with the fill ([faceScale]),
+ * in the same move. It was 32 dp (the letter circle 30). The floating window's are the same (FACE_PHOTO_DP).
+ */
+private val FACE_PHOTO = 36.dp
+private val FACE_LETTER = 36.dp
+
+/** The face's scale for a disc [fill] of the way filled: 34 dp held, 36 dp hands-free. */
+internal fun faceScale(fill: Float): Float = (FACE_HELD_DP + (FACE_FILLED_DP - FACE_HELD_DP) * fill.coerceIn(0f, 1f)) / FACE_FILLED_DP
+internal const val FACE_HELD_DP = 34f
+internal const val FACE_FILLED_DP = 36f
 
 /** Theirs as it plays, or mine from the microphone, smoothed as on the Talk button. */
 @Composable

@@ -957,6 +957,7 @@
     <string name="talk_stop">עצירה</string>
     <string name="talk_hang_up">ניתוק</string>
     <string name="talk_mute">השתק</string>
+    <string name="talk_unmute">בטל השתקה</string>
     <string name="talk_lock_hint">להחליק למעלה לשידור וידאו רציף</string>
     <string name="talk_trace_my_video">שלחת וידאו חי</string>
     <string name="talk_trace_my_voice">דיברת</string>

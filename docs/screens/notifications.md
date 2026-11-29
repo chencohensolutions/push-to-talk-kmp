@@ -119,10 +119,11 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     300 ms as it rides under the items (it had popped in under the pill before the pill grew), and the window no
     longer keeps the chip's old place once it is gone. A box's tag keeps under the frame's top edge while a pill
     grows into the box or the box shrinks back (the frame's edge had cut it off first).
-    **Hands-free is part of the move** (2026-11-29, hen picked "B": no handset): locked hands-free, the face's ring
-    fills into a disc of its colour under the face exactly as far as the row's move has it (`LiveRect.mark`, moved
-    by `LiveMotion` like the frame), the pill keeping its width. A pill sent away keeps what it had: at Stop it goes up
-    as it looked, filled and all. The pills are the chat's exactly (docs/screens/conversation.md, "Live in the chat"):
+    **Hands-free is part of the move** (2026-11-29, hen picked "B": no handset; briefly the handset came back, then
+    hen: "keep the fill color circle, without handsfree icon"): locked hands-free, the face's ring fills into a disc of
+    its colour under the face exactly as far as the row's move has it (`LiveRect.mark`, moved by `LiveMotion` like
+    the frame), the pill keeping its width. A pill sent away keeps what it had: at Stop it goes up as it looked, filled
+    and all. The pills are the chat's exactly (docs/screens/conversation.md, "Live in the chat"):
     the same sizes in dp, the page's raised colour in the theme, each ring and outline in its person's chat bubble
     colour (`PillRings`, worked out when the chat, the person, the settings or the theme change), and the joined
     pill's clock under the faces.
@@ -132,10 +133,15 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     Push (letting go ends that). While a hands-free call is on (mine or theirs) it is **Hang up**, red with the handset
     turned down: my hands-free stops as Stop does, everyone live to me there is muted with the dismiss flow (talk.md,
     "Dismiss a push": 5 minutes, urgent still comes through, told unless I chose not to), the chat's live room is left
-    (`LiveTalk.hangUp`) and the floating window goes. While they only hold Push it is **Mute**, the bar's neutral
-    round button with the speaker crossed out: the same muting, the room left only when nothing of mine goes on in
-    it. It comes and goes with the bar's own 300 ms move (`morphPill`), the bar's window fitted to the new length,
-    and Hang up and Mute cross-fade into each other in the same way.
+    (`LiveTalk.hangUp`); the floating window goes only when nobody was muted (only my hands-free ended), else the bar
+    stays with the toggle below shown muted. While they only hold Push it is **Mute**, the bar's neutral round button
+    with the plain speaker: the same muting, the room left only when nothing of mine goes on in it. **Mute is a
+    toggle** (2026-11-29, hen: "in the floating bar the mute button should be togglable"): while the chat is muted here
+    (by Mute, Hang up, the notification's Dismiss or a volume key) it stays in the bar for the whole 5 minutes, whoever
+    talks or not, filled white with the speaker crossed out ("Unmute" to TalkBack); a tap unmutes at once, as the
+    countdown's Undo (`TalkDismiss.undo`: the notification goes, and they are told when "Tell people when I mute them"
+    applies). It comes and goes with the bar's own 300 ms move (`morphPill`), the bar's window fitted to the new
+    length, and Hang up, Mute and muted cross-fade into each other in the same move.
   - **The bar's window is the bar** (2026-11-29): its ends keep 8 dp for the shadow at rest and 24 dp only while the
     side target's label shows (`fitBar`, `hintsOn`), so taps just beside the bar reach the app beneath (InputDispatcher
     had said "partially obscured by Talk pill"). The bottom dock's padding down to the screen's edge stays: the bar

@@ -101,6 +101,54 @@ class LiveTalkTest {
     }
 
     @Test
+    fun aMutedChatsRoomIsLeftEvenWithTheFloatingPushShowingAndNotJoinedAgainForThem() = runTest {
+        // 2026-11-29, hen muted Sharon from the floating bar: the room stayed (its Push showed there) and was joined again
+        // for her pushes, so none of them was kept.
+        val s = Setup(this)
+        var muted = false
+        s.live.held = { muted }
+        s.live.warm("sharon")
+        s.live.pushShowing("sharon")
+        runCurrent()
+        assertEquals("sharon", s.live.state.value.room)
+        muted = true
+        s.live.holdOff("sharon")
+        runCurrent()
+        assertNull(s.live.state.value.room)
+        assertEquals(1, s.transport.leaves)
+        // Her pushes, a warm-up, nothing joins it again while she is muted.
+        s.live.burst("sharon", "sharon")
+        s.live.warm("sharon")
+        runCurrent()
+        assertEquals(1, s.transport.joins.size)
+        assertNull(s.live.state.value.room)
+        // A press of mine does (it goes out to her as any push).
+        s.live.burst("sharon", null)
+        runCurrent()
+        assertEquals(2, s.transport.joins.size)
+        assertEquals("sharon", s.live.state.value.room)
+        // The mute over, her pushes join it again.
+        s.live.hangUp("sharon")
+        runCurrent()
+        muted = false
+        s.live.burst("sharon", "sharon")
+        runCurrent()
+        assertEquals(3, s.transport.joins.size)
+    }
+
+    @Test
+    fun hangUpLeavesTheRoomThoughItsPushShows() = runTest {
+        val s = Setup(this)
+        s.live.warm("sharon")
+        s.live.pushShowing("sharon")
+        runCurrent()
+        s.live.hangUp("sharon")
+        runCurrent()
+        assertNull(s.live.state.value.room)
+        assertEquals(1, s.transport.leaves)
+    }
+
+    @Test
     fun theChatOnScreenJoinsItsRoomAndSendsTheKey() = runTest {
         val s = Setup(this)
         s.live.show("sharon")

@@ -160,6 +160,13 @@ object TalkBubble {
     /** It belongs in the bar now ([updateHang]), and as Hang up. */
     private var hangShown = false
     private var hangIsUp = true
+    /**
+     * Mute is a toggle (2026-11-29, hen: "in the floating bar the mute button should be togglable"): how far it shows
+     * the chat muted (1: filled white, the speaker crossed out; 0: the plain speaker), and whether it is now.
+     */
+    private var pillMuted = 0f
+    private var hangMuted = false
+    private var speakerIcon: ImageView? = null
     private var hangButton: FrameLayout? = null
     private var hangIcon: ImageView? = null
     private var muteIcon: ImageView? = null
@@ -637,12 +644,15 @@ object TalkBubble {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         hangIcon = icon(R.drawable.ic_bubble_hang_up)
-        muteIcon = icon(R.drawable.ic_bubble_mute)
+        speakerIcon = icon(R.drawable.ic_bubble_speaker)
+        // Muted: dark on the white fill.
+        muteIcon = icon(R.drawable.ic_bubble_mute).apply { imageTintList = android.content.res.ColorStateList.valueOf(BAR) }
         hangButton = FrameLayout(context).apply {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(URGENT) }
             contentDescription = context.getString(R.string.talk_hang_up)
             visibility = View.INVISIBLE
             addView(hangIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(speakerIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(muteIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             setOnClickListener { hangUp(context) }
         }
@@ -784,6 +794,8 @@ object TalkBubble {
             pillHangUp = 1f
             hangShown = false
             hangIsUp = true
+            pillMuted = 0f
+            hangMuted = false
             hintsFade?.cancel()
             hintsOn = false
             hintsShown = 0f
@@ -1396,10 +1408,11 @@ object TalkBubble {
             put(it, pad + chat + middle + gap * pillHang, side)
             it.alpha = pillHang * barShown
             it.visibility = if (pillHang > 0f) View.VISIBLE else View.INVISIBLE
-            (it.background as? GradientDrawable)?.setColor(androidx.core.graphics.ColorUtils.blendARGB(MUTE_FILL, URGENT, pillHangUp))
-            // The one underneath stays whole until the one above is all there (docs/screens/style.md, Motion).
+            val mute = androidx.core.graphics.ColorUtils.blendARGB(MUTE_FILL, MUTED_FILL, pillMuted)
+            (it.background as? GradientDrawable)?.setColor(androidx.core.graphics.ColorUtils.blendARGB(mute, URGENT, pillHangUp))
             hangIcon?.alpha = pillHangUp
-            muteIcon?.alpha = 1f - pillHangUp
+            speakerIcon?.alpha = (1f - pillHangUp) * (1f - pillMuted)
+            muteIcon?.alpha = (1f - pillHangUp) * pillMuted
         }
     }
 
@@ -2155,17 +2168,22 @@ object TalkBubble {
     /**
      * The bar's Hang up / Mute (2026-11-29, hen): there while I'm hands-free or anyone else is live to me in its chat
      * (not while only I hold Push: letting go ends that); Hang up while a hands-free call is on (mine or theirs), else
-     * Mute. Only a change moves the bar (morphPill).
+     * Mute. While the chat is muted here (by Mute, Hang up, the notification or a volume key) it stays, for the whole
+     * mute, as the Mute toggle shown muted, whoever talks or not (hen: "the mute button should be togglable"). Only a
+     * change moves the bar (morphPill).
      */
     private fun updateHang(context: Context) {
         val chat = chat
         val (others, theirFree) = chat?.let { othersLive(context, it) } ?: (false to false)
         val mine = chat != null && meHandsFree(chat)
-        val shown = mine || others
-        val up = if (shown) mine || theirFree else hangIsUp
-        if (shown == hangShown && up == hangIsUp) return
+        val muted = chat != null && messagingState(context).value.talk.muted(chat, System.currentTimeMillis())
+        val shown = mine || others || muted
+        val up = if (muted) false else if (shown) mine || theirFree else hangIsUp
+        val mutedNow = if (shown) muted else hangMuted
+        if (shown == hangShown && up == hangIsUp && mutedNow == hangMuted) return
         hangShown = shown
         hangIsUp = up
+        hangMuted = mutedNow
         morphPill()
     }
 
@@ -2178,6 +2196,13 @@ object TalkBubble {
     private fun hangUp(context: Context) {
         val chat = chat ?: return
         val app = context.applicationContext as? TalkApp ?: return
+        // Muted: a tap unmutes at once, as the countdown's Undo (TalkDismiss.undo: the notification goes, and they are
+        // told when this chat tells them).
+        if (hangMuted) {
+            Log.i(TAG, "unmute")
+            TalkDismiss.undo(app, chat)
+            return
+        }
         val hang = hangIsUp
         val (others, _) = othersLive(context, chat)
         Log.i(TAG, if (hang) "hang up" else "mute")
@@ -2187,11 +2212,14 @@ object TalkBubble {
         }
         if (others) TalkDismiss.dismiss(app, chat, if (hang) "hang up" else "mute")
         if (hang || !(talking || locked)) app.scope.launch { com.chencohen.ptt.hangUpTalk(app, chat) }
-        hangShown = false
-        morphPill()
         refreshTop(context)
-        // Nothing else live now: the floating window goes.
-        if (hang && !talking && !locked && ringing == null) dismissNow()
+        // Someone muted: the bar stays, its toggle shown muted (updateHang, as the mute takes) so it can be undone there.
+        // Nobody else was live (only my hands-free): nothing is left, the floating window goes.
+        if (!others && hang && !talking && !locked && ringing == null) {
+            hangShown = false
+            morphPill()
+            dismissNow()
+        }
     }
 
     /** The pill to what it should be now (Push or Stop, with or without Chat), in one eased move. */
@@ -2204,15 +2232,20 @@ object TalkBubble {
         val toHang = if (hangShown && ringing == null) 1f else 0f
         // While it comes in, it is already what it will be; while it goes, it stays what it was.
         val toHangUp = if (hangShown) (if (hangIsUp) 1f else 0f) else pillHangUp
-        if (pillHang == 0f && toHang > 0f) pillHangUp = toHangUp
+        val toMuted = if (hangShown) (if (hangMuted) 1f else 0f) else pillMuted
+        if (pillHang == 0f && toHang > 0f) {
+            pillHangUp = toHangUp
+            pillMuted = toMuted
+        }
         pillMorph?.cancel()
         pillMorph = null
-        if (pill == null || (pillStop == toStop && pillChat == toChat && pillDecline == toDecline && pillHang == toHang && pillHangUp == toHangUp)) return
+        if (pill == null || (pillStop == toStop && pillChat == toChat && pillDecline == toDecline && pillHang == toHang && pillHangUp == toHangUp && pillMuted == toMuted)) return
         val fromStop = pillStop
         val fromChat = pillChat
         val fromDecline = pillDecline
         val fromHang = pillHang
         val fromHangUp = pillHangUp
+        val fromMuted = pillMuted
         pillMorph = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 300
             interpolator = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
@@ -2223,7 +2256,10 @@ object TalkBubble {
                 pillDecline = fromDecline + (toDecline - fromDecline) * f
                 pillHang = fromHang + (toHang - fromHang) * f
                 pillHangUp = fromHangUp + (toHangUp - fromHangUp) * f
-                hangButton?.let { b -> b.contentDescription = b.context.getString(if (pillHangUp >= 0.5f) R.string.talk_hang_up else R.string.talk_mute) }
+                pillMuted = fromMuted + (toMuted - fromMuted) * f
+                hangButton?.let { b ->
+                    b.contentDescription = b.context.getString(if (pillHangUp >= 0.5f) R.string.talk_hang_up else if (pillMuted >= 0.5f) R.string.talk_unmute else R.string.talk_mute)
+                }
                 shapePill()
             }
             start()
@@ -2414,7 +2450,9 @@ object TalkBubble {
         val state = messagingState(context).value
         val arriving = com.chencohen.ptt.talk.LiveTalkVideo.arriving.value
         val own = state.talk.own?.clip
-        val real = state.talk.talking[chat].orEmpty().filter { it.clip != own }.map { t ->
+        // A muted member's pushes don't show (an urgent one does: TalkUiState.showsTalking).
+        val now = System.currentTimeMillis()
+        val real = state.talk.talking[chat].orEmpty().filter { it.clip != own && state.talk.showsTalking(chat, it, now) }.map { t ->
             val id = "${t.user}.${t.device}"
             GroupMember(id, t.user, arriving[id] != null || state.conversations[chat]?.firstOrNull { it.id == t.clip }?.clip?.video == true, t.since, t.handsFree)
         }
@@ -3058,7 +3096,7 @@ object TalkBubble {
             val marked = myPill?.marked
             myPill?.connecting = connecting
             myCell?.connecting(connecting)
-            // Live now, and hands-free: the ring fills into its disc, in one move.
+            // Live now, and hands-free: the handset comes in, its pill widening for it, in one move.
             if (myPill?.marked != marked && !topHiding) topWindow?.context?.let { placeTop(it) }
             myPill?.tick(com.chencohen.ptt.talk.TalkAudio.micLevel)
             theirCell?.both?.tick(com.chencohen.ptt.talk.TalkAudio.playLevel, com.chencohen.ptt.talk.TalkAudio.micLevel, joinedSince())
@@ -3235,8 +3273,8 @@ object TalkBubble {
             myTag = tag()
             addView(myTag, tagAt())
         }
-        val theirVoice = VoicePill(context, mine = false)
-        val myVoice = VoicePill(context, mine = true)
+        val theirVoice = VoicePill(context, mine = false, rtl = rtl)
+        val myVoice = VoicePill(context, mine = true, rtl = rtl)
         // One cell a side: a voice pill that grows into a video box and back (teal theirs, coral mine).
         val both = JoinedPill(context, rtl)
         val theirItem = LiveCell(context, LiveLayout.THEIRS, PillRings.THEIRS_DEFAULT, theirVoice, theirs, both).also { it.tag = theirTag }
@@ -3542,7 +3580,7 @@ object TalkBubble {
             addView(face, FrameLayout.LayoutParams(dp(96), dp(96), Gravity.CENTER))
             addView(tag, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) })
         }
-        val cell = LiveCell(context, m.key, PillRings.THEIRS_DEFAULT, VoicePill(context, mine = false), box).also { it.tag = tag }
+        val cell = LiveCell(context, m.key, PillRings.THEIRS_DEFAULT, VoicePill(context, mine = false, rtl = topRtl), box).also { it.tag = tag }
         // Under the chip, so the chip stays on top.
         stage.addView(cell.view, (stage.indexOfChild(moreChip).takeIf { it >= 0 } ?: stage.childCount), FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
         topTouch?.let { cell.view.setOnTouchListener(it) }
@@ -3683,7 +3721,8 @@ object TalkBubble {
         var slides = false
         /** The box's tag (who): it keeps under the frame's top edge while the frame is smaller than the box. */
         var tag: View? = null
-        /** The pill's own width, last measured. */
+        /** The pill's own width now (with its handset only when it has one), and with the handset's room, last measured. */
+        private var pillW = 0
         private var pillFull = 0
         private val density = context.resources.displayMetrics.density
         private val fill = GradientDrawable()
@@ -3771,9 +3810,10 @@ object TalkBubble {
             // Asked afresh, as a window would ask it (a text keeps the width it was last laid out at otherwise).
             pill.forceLayout()
             pill.view.measure(View.MeasureSpec.makeMeasureSpec(most, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-            // Hands-free or not, the same width (2026-11-29, hen: no handset; the ring fills instead).
+            // The handset's room is always in the pill's own layout; the pill counts as wide as what belongs in it now.
             pillFull = pill.view.measuredWidth
-            return pillFull to pill.view.measuredHeight
+            pillW = pillFull - if (pill.marked) 0 else pill.markRoom
+            return pillW to pill.view.measuredHeight
         }
 
         /** The cell at [rect] (null: not in the row), [rest] below the window's top. */
@@ -3802,24 +3842,27 @@ object TalkBubble {
                 edge.cornerRadius = r
                 view.invalidateOutline()
             }
-            // The hands-free disc as far as the frame's move has filled it by now (LiveRect.mark): it fills as
-            // hands-free begins and empties as it ends, in the row's one move, and a pill sent away keeps it.
+            // The hands-free handset as far as the frame has it by now (2026-11-29, hen: "fix animations"; it had
+            // switched on and off at once, uncovered or left behind by the frame): it fades and grows in beside the
+            // face as the frame widens for it, and out as the frame narrows, in the frame's own move.
             val mark = rect.mark.coerceIn(0f, 1f)
-            pill.showFill(mark)
+            pill.showMark(mark)
             val a = 1f - 0.6f * p
             if (a != edgeAlpha) {
                 edgeAlpha = a
                 drawEdge()
             }
-            // The pill always at its own full width (never squeezed into the frame), centred in it. Face only (a
-            // group's frame narrower than its pill): slid so its face shows; less so as it grows into a box.
+            // The pill always at its own full width, the handset's room in it (never squeezed into the frame), slid
+            // so that what shows of it, the face and as much of the handset as is there, sits in the frame's middle:
+            // the face keeps its place in the frame while the handset comes in beside it. Face only (a group's frame
+            // narrower than its pill): slid so its face shows; less so as it grows into a box.
             val pillLp = pill.view.layoutParams
             val wantW = if (pillFull > 0) pillFull else FrameLayout.LayoutParams.WRAP_CONTENT
             if (pillLp.width != wantW) {
                 pillLp.width = wantW
                 pill.view.layoutParams = pillLp
             }
-            val own = pillFull.toFloat()
+            val own = pillFull - pill.markRoom * (1f - mark)
             val fit = if (slides && rect.w < own - 0.5f) rect.w + (own - rect.w) * p else own
             val dir = if (pill.view.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1 else 1
             pill.view.translationX = if (pillFull > 0) (pillFull - fit) / 2 * dir else 0f
@@ -4043,6 +4086,7 @@ object TalkBubble {
         hangButton = null
         hangIcon = null
         muteIcon = null
+        speakerIcon = null
         pushBox = null
         stopPill = null
         lockHint = null
@@ -4090,23 +4134,51 @@ object TalkBubble {
      * A voice pill at the top (2026-11-24, hen, "B"): the talker's face in a ring glowing with the voice, the ring in
      * their chat bubble colour (2026-11-29, hen: "the circle around the avatar in the pill should be the same colour
      * as in chat"; [ringColor], red for mine while urgent); no name and no time (hen: "remove the text and time from
-     * pills"). Hands-free, the ring fills into a disc of its colour under the face ([showFill]; hen picked "B": no
-     * handset). Only the inside: its frame (shape, colour, outline, shadow) is its LiveCell's, which grows into the
+     * pills"). Hands-free, the ring fills into a disc of its colour under the face ([showMark]; hen picked "B", no
+     * handset: [HANDS_FREE_MARK] off). Only the inside: its frame (shape, colour, outline, shadow) is its LiveCell's, which grows into the
      * video box. Every size is the chat's (LivePanels' VoicePillRow and TalkingFace), in the same dp.
      */
-    private class VoicePill(context: Context, val mine: Boolean) {
+    private class VoicePill(context: Context, val mine: Boolean, rtl: Boolean) {
         private fun dp(v: Int) = dp(view.context, v)
-        val view = FrameLayout(context)
+        val view = LinearLayout(context)
         val face = FaceRing(context)
-        /** Their push (or mine) goes on hands-free: said by the row; the disc fills as far as the frame's move has it. */
+        /**
+         * Hands-free (2026-11-29, hen: "a phone icon"): a small teal handset after the face. Its room is always in the
+         * pill's layout; how far it shows is the frame's to say ([showMark], LiveRect.mark), so it comes and goes with
+         * the frame's own widening and narrowing, in the same move, and a pill on its way out keeps it.
+         */
+        private val mark = handsFreeMark(context).apply {
+            visibility = if (HANDS_FREE_MARK) View.VISIBLE else View.GONE
+            alpha = 0f
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        /** Their push (or mine) goes on hands-free: said by the row; the handset shows as far as the frame's move has it. */
         var handsFree = false
 
-        /** The disc belongs in the pill now: hands-free, and not while my push still connects. */
+        /** The handset belongs in the pill now: hands-free, and not while my push still connects. */
         val marked: Boolean get() = handsFree && !connecting
 
-        /** The hands-free disc [shown] of the way filled, 0 to 1 (LiveRect.mark, carried by the row's one move). */
-        fun showFill(shown: Float) {
-            face.ring.fill = if (HANDS_FREE_FILL) shown else 0f
+        /** The room the handset takes in the pill's width: itself and the space after it (the chat's 13 + 4 + 10 dp). */
+        val markRoom: Int get() = if (HANDS_FREE_MARK) dp(MARK_DP) + dp(MARK_END_DP) else 0
+        private var markShown = 0f
+
+        /**
+         * The handset [shown] of the way in, 0 to 1: it fades in and grows to its size as it comes out from beside
+         * the face to its place (half its room's width), so it is inside the frame all the way while the frame
+         * widens for it, never cut by the frame's edge. (With [HANDS_FREE_FILL], the ring fills as far instead.)
+         */
+        fun showMark(shown: Float) {
+            face.fill(if (HANDS_FREE_FILL) shown else 0f)
+            if (markShown == shown || !HANDS_FREE_MARK) return
+            // Said aloud only while it is there.
+            if ((shown > 0f) != (markShown > 0f)) mark.importantForAccessibility = if (shown > 0f) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            markShown = shown
+            mark.alpha = shown
+            mark.scaleX = 0.6f + 0.4f * shown
+            mark.scaleY = 0.6f + 0.4f * shown
+            // Toward the face: the pill's start side (the right in Hebrew).
+            val toFace = if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) 1 else -1
+            mark.translationX = toFace * (1f - shown) * markRoom / 2f
         }
 
         /** Whose face shows ("" mine); null: hidden. */
@@ -4138,9 +4210,15 @@ object TalkBubble {
 
         init {
             face.ring.color = ringColor
-            view.setPadding(dp(PILL_PAD_DP), dp(PILL_PAD_DP), dp(PILL_PAD_DP), dp(PILL_PAD_DP))
+            view.orientation = LinearLayout.HORIZONTAL
+            view.gravity = Gravity.CENTER_VERTICAL
+            // Its inside in the language's direction, said outright (the cell around it is laid out left to right): the
+            // face at the start, the handset after it.
+            view.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            view.setPaddingRelative(dp(PILL_PAD_DP), dp(PILL_PAD_DP), dp(PILL_PAD_DP), dp(PILL_PAD_DP))
             view.clipChildren = false
-            view.addView(face.view, FrameLayout.LayoutParams(dp(FACE_BOX_DP), dp(FACE_BOX_DP)))
+            view.addView(face.view, LinearLayout.LayoutParams(dp(FACE_BOX_DP), dp(FACE_BOX_DP)))
+            view.addView(mark, LinearLayout.LayoutParams(dp(MARK_DP), dp(MARK_DP)).apply { marginEnd = dp(MARK_END_DP) })
         }
 
         /** Shows [user]'s face ("" mine; null hides), titled [title] (theirs). */
@@ -4184,6 +4262,22 @@ object TalkBubble {
             view.addView(ring, FrameLayout.LayoutParams(dp(FACE_BOX_DP), dp(FACE_BOX_DP), Gravity.CENTER))
             view.addView(letter, FrameLayout.LayoutParams(dp(FACE_LETTER_DP), dp(FACE_LETTER_DP), Gravity.CENTER))
             view.addView(face, FrameLayout.LayoutParams(dp(FACE_PHOTO_DP), dp(FACE_PHOTO_DP), Gravity.CENTER))
+            fill(0f)
+        }
+
+        /**
+         * The disc [f] of the way filled (hands-free), and the face as large as its circle lets it with it (2026-11-29,
+         * hen: "the face should be bigger"): the ring's inside held, the disc less 1 dp hands-free (LivePanels' faceScale).
+         */
+        fun fill(f: Float) {
+            ring.fill = f
+            val s = com.chencohen.ptt.ui.contacts.faceScale(f)
+            if (face.scaleX != s) {
+                face.scaleX = s
+                face.scaleY = s
+                letter.scaleX = s
+                letter.scaleY = s
+            }
         }
 
         /** The letter circle's fill and its letter's colour. */
@@ -4247,10 +4341,16 @@ object TalkBubble {
             faces.addView(theirs.view, LinearLayout.LayoutParams(dp(FACE_BOX_DP), dp(FACE_BOX_DP)))
             // The rings 6 dp apart: the boxes are wider than the rings.
             faces.addView(mine.view, LinearLayout.LayoutParams(dp(FACE_BOX_DP), dp(FACE_BOX_DP)).apply { marginStart = -dp(JOINED_OVERLAP_DP) })
+            // The handset after the faces (the chat's: 6 dp before it, 4 after, 6 more to the pill's end).
+            faces.gravity = Gravity.CENTER_VERTICAL
+            if (HANDS_FREE_MARK) faces.addView(
+                handsFreeMark(context).apply { visibility = View.VISIBLE },
+                LinearLayout.LayoutParams(dp(MARK_DP), dp(MARK_DP)).apply { marginStart = dp(6); marginEnd = dp(4 + 6) },
+            )
             view.addView(faces, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             view.addView(time, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            theirs.ring.fill = if (HANDS_FREE_FILL) 1f else 0f
-            mine.ring.fill = if (HANDS_FREE_FILL) 1f else 0f
+            theirs.fill(if (HANDS_FREE_FILL) 1f else 0f)
+            mine.fill(if (HANDS_FREE_FILL) 1f else 0f)
         }
 
         /** [user] titled [title] and me. */
@@ -4385,16 +4485,33 @@ object TalkBubble {
     private const val PILL_PAD_DP = 2
     private const val FACE_BOX_DP = 52
     private const val RING_RADIUS_DP = 18f
-    private const val FACE_PHOTO_DP = 32
-    private const val FACE_LETTER_DP = 30
+    private const val FACE_PHOTO_DP = 36
+    private const val FACE_LETTER_DP = 36
     private const val JOINED_OVERLAP_DP = 10
     private const val JOINED_CLOCK_BOTTOM_DP = 6
     private const val PILL_CORNER_DP = 32f
     /** The letter circle's letter on my bubbles' default green (LibraryPalette.OnMine). */
     private const val LETTER_INK = 0xFFF2FBF5.toInt()
 
-    /** Hands-free shows as the face's ring filled into a disc (LivePanels' HANDS_FREE_FILL). */
+    /**
+     * Hands-free as the face's ring filled into a disc (LivePanels' HANDS_FREE_FILL), and as a handset beside the face:
+     * off (2026-11-29, hen: "keep the fill color circle, without handsfree icon"; the chat has no handset at all now).
+     * On, the handset comes back here with its room in the pill (markRoom) and in the joined pill.
+     */
     private const val HANDS_FREE_FILL = com.chencohen.ptt.ui.contacts.HANDS_FREE_FILL
+    private const val HANDS_FREE_MARK = false
+
+    /** A voice pill's handset (the chat's HANDS_FREE_ICON), and the room after it (HANDS_FREE_GAP + HANDS_FREE_END). */
+    private const val MARK_DP = 13
+    private const val MARK_END_DP = 14
+
+    /** The hands-free mark: a small teal handset (ic_bubble_call), hidden until set. */
+    private fun handsFreeMark(context: Context) = ImageView(context).apply {
+        setImageResource(R.drawable.ic_bubble_call)
+        imageTintList = android.content.res.ColorStateList.valueOf(TEAL)
+        contentDescription = context.getString(R.string.talk_hands_free_mark)
+        visibility = View.GONE
+    }
 
     private const val PINK = 0xFFE9504F.toInt()
 
@@ -4416,6 +4533,8 @@ object TalkBubble {
     private const val BAR_DP = 76
     /** Mute's fill: the bar's neutral round button (Chat's). */
     private const val MUTE_FILL = 0x33FFFFFF
+    /** The toggle muted: filled white, the crossed speaker dark on it. */
+    private const val MUTED_FILL = 0xFFFFFFFF.toInt()
     /** Room at each end of the bar's window: for the side target's label while it shows, else only for the shadow. */
     private const val BAR_LABEL_ROOM_DP = 24
     private const val BAR_SHADOW_ROOM_DP = 8

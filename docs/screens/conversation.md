@@ -320,7 +320,9 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   The floating window's row does the same (TalkBubble's `JoinedPill` in their cell, `joinTop`): theirs grows into the
   joined pill while mine glides into it and fades; one to one only there. Its pills are the chat's exactly, in the
   same dp: 2 dp round a 52 dp face box (a 56 dp pill), the ring 18 dp out, 2 to 4.5 dp thick with a 7 dp glow, a
-  32 dp photo or a 30 dp letter circle, a 1 dp outline, 32 dp corners, a 6 dp shadow, the page's raised colour in the
+  face as large as its circle lets it (2026-11-29, hen: "the face should be bigger"; it was 32 dp, the letter circle
+  30): 34 dp held, filling the thin ring's inside, and 36 dp hands-free, the disc less 1 dp, so the colour shows only
+  through the picture's clear parts (scaled with the fill, in the same move), a 1 dp outline, 32 dp corners, a 6 dp shadow, the page's raised colour in the
   theme, the joined faces' boxes 10 dp into each other (2026-11-29, hen: "the pills on floating and in chat should look
   the same"; the floating ones had a 60 dp face box, a 19.5 dp ring, a 36 dp photo, 8 dp of shadow and a fixed dark
   95% fill). Hang up is in the floating bar only: the chat's row has no room for it beside the joined pill.

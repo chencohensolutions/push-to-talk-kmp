@@ -104,6 +104,8 @@ data class Talker(
      * clock counts from the later of theirs and mine (2026-11-29, hen: "this is the call time").
      */
     val handsFreeSince: Long = 0L,
+    /** Their push is urgent (its floor said so): it comes through a mute (dismiss) of their chat. */
+    val urgent: Boolean = false,
 )
 
 /** A clip playing now. */
@@ -157,7 +159,19 @@ data class TalkUiState(
     val dismissedBy: Map<String, Map<String, Long>> = emptyMap(),
     /** Pushes not played here because their chat was dismissed: not shown as someone talking (no notification, no window). */
     val dismissedClips: Set<String> = emptySet(),
-)
+) {
+    /** [chat] is muted here now ([dismissed], until its 5 minutes are up). */
+    fun muted(chat: String, now: Long): Boolean = (dismissed[chat] ?: 0L) > now
+
+    /**
+     * [talker] in [chat] shows here as someone talking to me (the notification, the floating window, the volume keys'
+     * dismiss): not a push saved for a mute, and none at all of a muted chat's but an urgent one, which comes through
+     * (2026-11-29, hen: "I've silenced Sharon": every new push of hers showed as playing for a moment and armed the
+     * volume keys again, before it was known to be saved).
+     */
+    fun showsTalking(chat: String, talker: Talker, now: Long): Boolean =
+        talker.clip !in dismissedClips && (!muted(chat, now) || talker.urgent)
+}
 
 /** [user] (or anyone, null) has dismissed this user's pushes in [chat] at [now]. */
 fun TalkUiState.dismissedIn(chat: String, now: Long, user: String? = null): Boolean =
@@ -1098,6 +1112,7 @@ internal class Talk(
                     s.talkerUser, s.talkerDevice, s.burstId, s.startedAt.takeIf { t -> t > 0 } ?: now(),
                     handsFree = carried,
                     handsFreeSince = if (carried) handsFreeFrom[identity] ?: now() else 0L,
+                    urgent = s.urgent,
                 )
                 _state.update { it.withTalker(chat, talker) }
                 signs.started(s.burstId)

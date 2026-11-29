@@ -894,6 +894,7 @@
 "talk_stop" = "עצירה";
 "talk_hang_up" = "ניתוק";
 "talk_mute" = "השתק";
+"talk_unmute" = "בטל השתקה";
 "talk_lock_hint" = "להחליק למעלה לשידור וידאו רציף";
 "talk_trace_my_video" = "שלחת וידאו חי";
 "talk_trace_my_voice" = "דיברת";

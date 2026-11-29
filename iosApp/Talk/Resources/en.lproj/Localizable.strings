@@ -895,6 +895,7 @@
 "talk_stop" = "Stop";
 "talk_hang_up" = "Hang up";
 "talk_mute" = "Mute";
+"talk_unmute" = "Unmute";
 "talk_lock_hint" = "Slide up for hands-free video";
 "talk_trace_my_video" = "You sent live video";
 "talk_trace_my_voice" = "You talked";

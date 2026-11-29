@@ -946,6 +946,7 @@
     <string name="talk_stop">Stop</string>
     <string name="talk_hang_up">Hang up</string>
     <string name="talk_mute">Mute</string>
+    <string name="talk_unmute">Unmute</string>
     <string name="talk_lock_hint">Slide up for hands-free video</string>
     <string name="talk_trace_my_video">You sent live video</string>
     <string name="talk_trace_my_voice">You talked</string>

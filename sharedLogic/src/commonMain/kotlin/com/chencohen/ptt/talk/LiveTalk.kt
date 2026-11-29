@@ -311,7 +311,7 @@ internal class LiveTalk(
         lastBurst = now()
         if (talker != null) startedAt[talker] = now()
         val dismissed = talker != null && held(chat) && onScreen != chat
-        if (_state.value.room != chat && !dismissed) scope.launch { enter(chat) }
+        if (_state.value.room != chat && !dismissed) scope.launch { enter(chat, mine = talker == null) }
         leaveLater()
     }
 
@@ -373,7 +373,7 @@ internal class LiveTalk(
             if (waited % PRESS_ASK == 0L) {
                 // On their own, so that a press let go of doesn't cut a join or a publish half way.
                 if (_state.value.room == chat && identity != null) scope.launch { runCatching { t.readyMic() } }
-                else if (!_state.value.joining) scope.launch { enter(chat) }
+                else if (!_state.value.joining) scope.launch { enter(chat, mine = true) }
             }
             delay(PRESS_POLL)
             waited += PRESS_POLL
@@ -442,7 +442,9 @@ internal class LiveTalk(
      * the server's buffer (saved, with what was said) instead of the room (silenced, with nothing kept).
      */
     fun holdOff(chat: String) {
-        if (_state.value.room != chat || onScreen == chat || pushShowing == chat || inCall) return
+        // The floating window's Push showing for it doesn't keep the room (2026-11-29, hen muted Sharon from the
+        // floating bar: the room stayed, and her pushes were never kept); a press of mine joins it again for itself.
+        if (_state.value.room != chat || onScreen == chat || inCall) return
         leaveNow(chat)
     }
 
@@ -475,8 +477,12 @@ internal class LiveTalk(
         transport?.setKey(identity, key.key, key.index)
     }
 
-    private suspend fun enter(chat: String) {
+    private suspend fun enter(chat: String, mine: Boolean = false) {
         val t = transport ?: return
+        // Muted here (dismissed): its room is joined only for a press of mine or with the chat on screen, never for their
+        // pushes, a warm-up or anything else, so the server keeps their pushes for this phone (held) and they are saved,
+        // not heard (2026-11-29, hen: the room was joined again and again while Sharon was muted).
+        if (!mine && held(chat) && onScreen != chat) return
         leaving?.cancel()
         if (_state.value.joining) return
         if (_state.value.room == chat && !t.stale()) return

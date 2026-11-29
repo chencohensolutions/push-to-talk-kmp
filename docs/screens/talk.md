@@ -297,7 +297,14 @@ Mock: project files `mockups/dismiss-push/dismiss-push.png`.
 - **Kept, not lost**: off screen, the dismissed chat's talk room is left at once and not joined again (no warm-up, no
   join on their next push) while the dismissal lasts (`LiveTalk.held`, `holdOff`). The server's recorder then counts
   this phone as away and keeps each push in its talk buffer, so the saved push has what was said and plays later.
-  Silencing it in the room would have kept nothing, as the buffer is only for those not in the room.
+  Silencing it in the room would have kept nothing, as the buffer is only for those not in the room. Since
+  2026-11-29 (hen muted Sharon from the floating bar and the room stayed, then was joined again and again) this holds
+  whatever is on screen but the chat itself: the floating window's Push showing for the chat no longer keeps the room
+  (`holdOff`), and nothing but a press of mine or the chat on screen joins it while the mute lasts (`LiveTalk.enter`'s
+  `held` check, for every way in: their pushes, a warm-up, the Talk tab). A press of mine still goes out to them.
+  **Not yet**: the push that is playing at the moment of the mute is kept only from the moment the room is left (the
+  server's buffer begins when this phone is away); keeping it whole from its start needs this phone to record the
+  room's audio of a push as it is heard, which it doesn't do yet.
 - **Urgent breaks through**: an urgent push plays despite a dismissal (`HEARD_URGENT_DISMISSED`); Do Not Disturb still
   needs the contact's "Let urgent pushes through", as before.
 - **Talker**: told end to end (Content `talkDismissed`, seconds left; 0 on Undo). Their face shows a clock badge, the
@@ -307,7 +314,14 @@ Mock: project files `mockups/dismiss-push/dismiss-push.png`.
 - **Groups**: per member. A dismissal quiets that group for the one who dismissed; every member's phone shows them as
   dismissed there; their one-to-one chats aren't touched.
 - **Mute and Hang up in the floating bar** (2026-11-29, hen) use this same dismissal (notifications.md, "Hang up and
-  Mute"); Hang up also leaves the chat's live room.
+  Mute"); Hang up also leaves the chat's live room. The bar's Mute is a toggle: muted, a tap ends it as Undo does.
+- **Nothing of a muted chat shows as talking** (2026-11-29, hen: "I've silenced Sharon"): each new push of hers had
+  shown as playing for the moment before it was known to be saved (its floor's start comes before the decision), so
+  the volume keys were armed again for her, the notification and window shown, on every push. Now none of a muted
+  chat's pushes counts as someone talking from its start (`TalkUiState.showsTalking`, `muted`), except an urgent one
+  (its floor says so: `Talker.urgent`), and the volume keys aren't armed for a chat already muted. Her pushes were
+  saved, not heard, all along (its talker silenced in the room and kept so until a push is heard again); the mute is
+  only her pushes (messages and calls come as always), and it ends by itself at the 5 minutes.
 - **Tell people when I mute them** (2026-11-29, hen: "the user should know he is being mute"; "'tell people I mute
   them' enabled by default"; "also in global settings"): a switch in Settings › Talk, on by default, and a chat's own
   choice on its contact's or group's page, "When I mute them": As in Settings (the default), Tell them when I mute
