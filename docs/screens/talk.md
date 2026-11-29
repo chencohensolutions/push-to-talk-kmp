@@ -282,6 +282,43 @@ The floating window's bottom pill is a bar that stands out over any app, and is 
   screen into the conversation ([conversation.md](conversation.md), "From floating to the chat, one move").
 - Debug builds: `adb shell am broadcast -n com.chencohen.ptt/.DebugTriggers -a bubble --es chat <user>` shows the bar.
 
+## The hands-free timer (2026-11-29, hen picked "A")
+
+A voice pill shows a timer under the face while that person is hands-free. Holding Push has no timer.
+
+**One call time per chat** (2026-11-30, hen: "the timer is weird. It should respect the first timer that started,
+that's the call time. It should be the same in the chat, on the floating window and on the call screen"): each chat
+has one call start, the moment the first hands-free in it began, mine or theirs (`TalkUiState.callSince`,
+`CallStarts`, kept up on every change of the talk state). Renewals never move it (each talker's start is kept by
+"user.device", and the call start only ever takes the earlier), nor does someone joining or a pill splitting while
+anyone stays hands-free, nor leaving the chat or opening Full screen. It ends when nobody in the chat is hands-free,
+5 s after (a renewal's moment isn't an end). Every timer reads it: a single pill's, the joined pill's, the floating
+window's pills (other chats' too) and the Full-screen call screen's time. Before, each counted on its own: a single
+pill from that talker's start, the joined one from the later and then the first of two, the floating window from its
+own burst times (reset after a gap), and Full screen from when it was opened; a talker whose hands-free beat came
+late after a renewal fell back to that push's own start, so the timer jumped.
+
+## Two chats talking to me at once (2026-11-29, hen, option 2: hear them all)
+
+Pushes from different chats play together, mixed, each in its own playback (`TalkUiState.alsoPlaying` beside
+`playing`; `BesidePlaying`): a chat's next push still waits its turn (`queued`), another chat's plays at once. Muting
+one stops only its own (`stopOne`); urgent, Do Not Disturb, dismissals and the keeping settings apply to each as
+before, and the dimmer counts each. Only `playing` shows pictures (the one decoder): one beside it is heard, its
+pictures not; when `playing` ends, the one beside it takes its place, sound only. **A second room, only listening** (2026-11-29, hen: the second "isn't seconds late"): while this phone is in one chat's room, another chat's push is heard through that chat's own room, joined only to listen: no microphone, no camera, no key of mine sent there, nothing of the app-wide talk state touched (`LiveTalk.listen`, `listenTransport`; `LiveKitTalkTransport(listenOnly = true)`, a second LiveKit `Room`). Its push waits up to 3 s for that join (`awaitListening`), so the first words are heard live rather than from the buffer; the room is left 10 s after the chat's last push ended (`stopListening`, `LISTEN_LINGER`), at once on a mute or Hang up, and never joined for a muted chat. Hearing, silencing, recording and keys go to whichever room the chat is in (`inRoom`). Opening that chat (or a press of mine in it) makes it the room this phone is in, and the listening one goes. Not yet seen on a phone: whether two LiveKit rooms play together as hoped.
+
+**My hands-free said by each screen** (2026-11-29: testbot locked hands-free on the Talk tab and no hands-free beat went
+out): `Talk.setHandsFree` is told by each holder under its own name (each chat screen shown, the floating window), so
+one screen of the same chat that isn't hands-free never clears what another said (they had all been "chat").
+
+## End call (2026-11-30, hen: "first hangup just end the call with her, not mutes her for 5 minutes")
+
+Ending a call (the floating bar's one button in their colour, or Full screen's Hang up) ends it only: my push there
+ends (my hands-free with it), what of theirs plays here stops, the chat's live room is left, and they are told end to
+end (Content `talkHungUp`, field 38; older apps skip it): their own push and hands-free there end too, in the chat,
+the floating bar and Full screen, and the chat says "hen hung up" (`Talk.endCall`, `takeHungUp`,
+`TalkUiState.hungUp`). Nobody is muted, no `talkDismissed` goes: their next push comes as any (tested). The Mute
+toggle is the separate way to mute, for its 5 minutes.
+
 ## A tap on Push is nothing (2026-11-29, hen: "tap shouldn't do anything")
 
 A press of Push let go within 250 ms (`PushTap`), in the chat and in the floating bar, without sliding to a target or

@@ -1166,6 +1166,15 @@ fun HomeApp(
                     if (back) (context as? android.app.Activity)?.moveTaskToBack(true)
                 }
                 BackHandler { minimize() }
+                // The call ended by them (or by me elsewhere): my microphone here goes off, as after Hang up.
+                val hungUpHere = messagingState.talk.hungUp[live]
+                val hungUpSeen = remember(live) { arrayOf(hungUpHere) }
+                LaunchedEffect(hungUpHere) {
+                    if (hungUpHere == null || hungUpHere == hungUpSeen[0]) return@LaunchedEffect
+                    hungUpSeen[0] = hungUpHere
+                    open = false
+                    camera = false
+                }
                 // Home (the app to the back) while full screen shows: the same, the floating window takes it over.
                 androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
                     if ((context as? android.app.Activity)?.isChangingConfigurations == true) return@LifecycleEventEffect
@@ -1210,7 +1219,9 @@ fun HomeApp(
                     me = state.device?.user.orEmpty(),
                     open = open,
                     camera = camera,
-                    since = since,
+                    // The chat's call time while a hands-free call is on (TalkUiState.callSince; 2026-11-30, hen: "the same in
+                    // the chat, on the floating window and on the call screen"), else from when it opened.
+                    since = messagingState.talk.callSince[live] ?: since,
                     nameOf = nameOf,
                     statsAllowed = messagingState.talkSettings.videoStats,
                     setOpen = { mic, cam ->
@@ -1226,8 +1237,10 @@ fun HomeApp(
                     },
                     minimize = minimize,
                     // Hang up: my press let go, and the chat (the floating window closes as its chat opens).
+                    // Hang up: the call ends (2026-11-30, hen: "end call, no mute"): mine ends, the room is left, they
+                    // are told so their hands-free ends; nobody is muted.
                     end = {
-                        if (open) messaging.releaseTalk(true)
+                        messaging.endCall(live)
                         open = false
                         com.chencohen.ptt.ui.calls.LiveFull.chat.value = null
                         if (stack.lastOrNull() != "chat/$live") push("chat/$live")

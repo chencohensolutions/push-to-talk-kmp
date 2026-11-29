@@ -118,7 +118,16 @@ internal data class Content(
      * (2026-11-29, hen: "i want to see that i was dismissed so i will not send more audio"). Older apps skip it.
      */
     @ProtoNumber(37) val talkDismissed: TalkDismissContent? = null,
+    /**
+     * The sender ended the call in this chat (2026-11-30, hen: End call, "just end the call with her, not mutes her"):
+     * the receiver's own hands-free there ends too, and it shows who hung up. Nothing is muted. Older apps skip it.
+     */
+    @ProtoNumber(38) val talkHungUp: TalkHungUpContent? = null,
 )
+
+/** The call in this chat was ended by the sender. */
+@Serializable
+internal data class TalkHungUpContent(@ProtoNumber(1) val ended: Boolean = true)
 
 /** Pushes in this chat are dismissed by the sender for [seconds] more (0: no longer). */
 @Serializable

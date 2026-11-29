@@ -149,6 +149,67 @@ class LiveTalkTest {
     }
 
     @Test
+    fun anotherChatTalkingWhileInARoomIsHeardThroughItsOwnRoomOnlyListeningAndLeftAfter() = runTest {
+        // 2026-11-29, hen: two chats talking to me at once, the second "isn't seconds late".
+        val s = Setup(this)
+        val second = mutableListOf<FakeTransport>()
+        s.live.listenTransport = { FakeTransport().also { second += it } }
+        s.live.show("sharon")
+        runCurrent()
+        assertEquals("sharon", s.live.state.value.room)
+        // Dana talks meanwhile: her room is joined beside Sharon's, Sharon's kept.
+        s.live.burst("dana", "dana")
+        runCurrent()
+        assertEquals("sharon", s.live.state.value.room, "the room this phone is in stays")
+        assertEquals(setOf("dana"), s.live.listeningIn)
+        assertEquals(1, second.single().joins.size)
+        assertTrue(s.live.inRoom("dana"))
+        assertEquals(0, s.transport.leaves)
+        // Only listening: no key of mine sent there (the first room's key went to Sharon only).
+        assertTrue(s.sent.all { it.first == "sharon" })
+        // Her voice is heard and silenced there, not in Sharon's room.
+        second.single().heard += "dana.1"
+        assertTrue(s.live.hearsLive("dana", "dana.1"))
+        s.live.silence("dana", "dana.1")
+        assertEquals(listOf("dana.1"), second.single().silenced)
+        assertTrue(s.transport.silenced.isEmpty())
+        // Her push ends: the room goes a while later, unless she talks again.
+        s.live.stopListening("dana")
+        advanceTimeBy(LiveTalk.LISTEN_LINGER / 2)
+        s.live.burst("dana", "dana")
+        advanceTimeBy(LiveTalk.LISTEN_LINGER)
+        assertEquals(setOf("dana"), s.live.listeningIn, "kept: she talked again")
+        s.live.stopListening("dana")
+        advanceTimeBy(LiveTalk.LISTEN_LINGER + 100)
+        assertTrue(s.live.listeningIn.isEmpty())
+        assertEquals(1, second.single().leaves)
+        assertEquals("sharon", s.live.state.value.room)
+    }
+
+    @Test
+    fun aMutedChatIsNeverListenedInAndAMuteLeavesItsListeningRoomAtOnce() = runTest {
+        val s = Setup(this)
+        val second = mutableListOf<FakeTransport>()
+        s.live.listenTransport = { FakeTransport().also { second += it } }
+        var muted = setOf<String>()
+        s.live.held = { it in muted }
+        s.live.show("sharon")
+        runCurrent()
+        s.live.burst("dana", "dana")
+        runCurrent()
+        assertEquals(setOf("dana"), s.live.listeningIn)
+        muted = setOf("dana")
+        s.live.holdOff("dana")
+        runCurrent()
+        assertTrue(s.live.listeningIn.isEmpty())
+        assertEquals(1, second.single().leaves)
+        s.live.burst("dana", "dana")
+        runCurrent()
+        assertEquals(1, second.size, "not joined again while muted")
+        assertEquals("sharon", s.live.state.value.room)
+    }
+
+    @Test
     fun theChatOnScreenJoinsItsRoomAndSendsTheKey() = runTest {
         val s = Setup(this)
         s.live.show("sharon")

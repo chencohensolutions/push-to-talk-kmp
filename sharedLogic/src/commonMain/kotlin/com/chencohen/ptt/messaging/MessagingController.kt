@@ -512,6 +512,9 @@ class MessagingController internal constructor(
     /** The Talk button, or the composer's microphone, came up; [send] false cancels a voice message. */
     fun releaseTalk(send: Boolean) = onWork { messaging.talk.release(send) }
 
+    /** End call in [chat] (Talk.endCall): mine ends, the room is left, they are told; nobody is muted. */
+    fun endCall(chat: String) = onWork { messaging.talk.endCall(chat) }
+
     /** The composer's microphone went down: a voice message to [chat]. */
     fun startVoice(chat: String) = onWork { messaging.talk.startVoice(chat) }
 

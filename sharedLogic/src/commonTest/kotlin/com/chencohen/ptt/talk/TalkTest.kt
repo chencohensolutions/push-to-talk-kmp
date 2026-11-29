@@ -328,6 +328,192 @@ class TalkTest {
     }
 
     @Test
+    fun theChosenChatIsTheLatestToStartUnlessTappedAndATapSticksWhileBothAreLive() {
+        // 2026-11-29, hen (option 2): two chats talking to me at once, one face each on the floating bar.
+        val t = TalkTarget()
+        assertNull(t.target(emptyMap(), now = 0))
+        assertEquals("dana", t.target(mapOf("dana" to 100L), now = 100))
+        // Sharon starts after Dana: Sharon is chosen.
+        assertEquals("sharon", t.target(mapOf("dana" to 100L, "sharon" to 200L), now = 200))
+        // Tapped Dana: Dana, while both are live, even when a third starts later.
+        t.tap("dana")
+        assertEquals("dana", t.target(mapOf("dana" to 100L, "sharon" to 200L), now = 250))
+        assertEquals("dana", t.target(mapOf("dana" to 100L, "sharon" to 200L, "bot" to 300L), now = 300))
+        // Dana stops: the latest again, and the tap is over.
+        assertEquals("bot", t.target(mapOf("sharon" to 200L, "bot" to 300L), now = 400))
+        // Pinned (I talk to Sharon now): Sharon whatever else starts.
+        assertEquals("sharon", t.target(mapOf("sharon" to 200L, "bot" to 300L), pinned = "sharon", now = 500))
+        // Alone, a tap doesn't stick for later; a real new start later moves to it.
+        t.tap("bot")
+        assertEquals("bot", t.target(mapOf("bot" to 300L), now = 10_000))
+        assertEquals("dana", t.target(mapOf("bot" to 300L, "dana" to 20_000L), now = 20_000))
+    }
+
+    @Test
+    fun hisRenewalsDontMoveTheChosenChatButANewStartDoes() {
+        // 2026-11-29, S25 log: "Push talks to testbot2", then "testbot", then "testbot2" every 1 to 4 s: each hands-free
+        // renewal (a new burst, a new start time) counted as a new start.
+        val t = TalkTarget()
+        // testbot from 0, testbot2 from 3 000: testbot2 is the latest.
+        assertEquals("testbot2", t.target(mapOf("testbot" to 0L, "testbot2" to 3_000L), now = 3_000))
+        // Both go on (asked every moment).
+        assertEquals("testbot2", t.target(mapOf("testbot" to 0L, "testbot2" to 3_000L), now = 54_800))
+        // testbot renews (a new burst at 55 000, a moment's gap first): still testbot2, and the order stays.
+        assertEquals("testbot2", t.target(mapOf("testbot2" to 3_000L), now = 55_000))
+        assertEquals("testbot2", t.target(mapOf("testbot" to 55_200L, "testbot2" to 3_000L), now = 55_200))
+        assertEquals(listOf("testbot", "testbot2"), t.order(mapOf("testbot" to 55_200L, "testbot2" to 3_000L), now = 55_300))
+        // testbot2 renews too: nothing moves.
+        assertEquals("testbot2", t.target(mapOf("testbot" to 55_200L, "testbot2" to 58_000L), now = 58_000))
+        // testbot stops for good, and pushes again later: a real new start, chosen.
+        assertEquals("testbot2", t.target(mapOf("testbot2" to 58_000L), now = 60_000))
+        assertEquals("testbot2", t.target(mapOf("testbot2" to 58_000L), now = 70_000))
+        assertEquals("testbot", t.target(mapOf("testbot" to 71_000L, "testbot2" to 58_000L), now = 71_000))
+    }
+
+    @Test
+    fun twoChatsTalkingToMeAtOncePlayTogetherAndEachChatsNextWaitsItsTurn() = runTest {
+        // 2026-11-29, hen (option 2): hear them all at the same time.
+        val server = FakeServer()
+        val hen = TalkPhone(server, "hen", this, 1)
+        val dana = TalkPhone(server, "dana", this, 2)
+        val sharon = TalkPhone(server, "sharon", this, 3)
+        listOf(hen, dana, sharon).forEach { it.controller.start() }
+        advanceUntilIdle()
+        for (other in listOf(dana, sharon)) {
+            val (code, _) = hen.messaging.newPairCode()
+            other.messaging.pairWith(code, verified = true)
+            advanceUntilIdle()
+            assertTrue(hen.messaging.accept(other.address.user))
+            advanceUntilIdle()
+        }
+        // Dana pushes and keeps talking; Sharon pushes meanwhile.
+        dana.work.launch { dana.talk.press("hen") }
+        advanceTimeBy(300)
+        dana.mic.say(0, 10)
+        advanceTimeBy(300)
+        sharon.work.launch { sharon.talk.press("hen") }
+        advanceTimeBy(300)
+        sharon.mic.say(100, 10)
+        advanceTimeBy(300)
+        val playing = hen.state.talk.playing
+        assertNotNull(playing)
+        assertEquals(1, hen.state.talk.alsoPlaying.size, "both at once")
+        assertEquals(setOf("dana", "sharon"), (listOf(playing) + hen.state.talk.alsoPlaying).map { it.chat }.toSet())
+        assertTrue(hen.state.talk.queued.isEmpty())
+        dana.work.launch { dana.talk.release() }
+        sharon.work.launch { sharon.talk.release() }
+        advanceTimeBy(5_000)
+        assertEquals(2, hen.speaker.played.size, "two playbacks, mixed")
+        listOf(hen, dana, sharon).forEach { it.stop() }
+    }
+
+    @Test
+    fun aScreenThatIsntHandsFreeNeverClearsAnotherOnesHandsFreeForTheSameChat() = runTest {
+        // 2026-11-29: testbot locked hands-free on the Talk tab, and no hands-free beat went out (the tab composes the
+        // chat screen again; one not hands-free said "not" for the same chat, under the same holder name).
+        val (_, hen, bot) = paired("testbot")
+        hen.talk.setHandsFree("testbot", true, "chat#1")
+        hen.talk.setHandsFree("testbot", false, "chat#2")
+        assertNotNull(hen.talk.state.value.myHandsFreeSince["testbot"], "still hands-free: its beats say so")
+        hen.talk.setHandsFree("testbot", false, "chat#1")
+        assertNull(hen.talk.state.value.myHandsFreeSince["testbot"])
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aSinglePillsTimerIsItsOwnHandsFreeStartAndAJoinedOnesTheFirst() {
+        // 2026-11-29, hen ("A"): the timer under the face; joined, one timer from the first hands-free start.
+        assertEquals(5_000L, HandsFreeClock.single(5_000, fallback = 1_000))
+        assertEquals(1_000L, HandsFreeClock.single(0, fallback = 1_000), "not known: the push's own start")
+        assertEquals(3_000L, HandsFreeClock.joined(listOf(3_000L to 2_000L, 8_000L to 7_000L)))
+        assertEquals(2_000L, HandsFreeClock.joined(listOf(0L to 2_000L, 8_000L to 7_000L)))
+        assertEquals(0L, HandsFreeClock.joined(emptyList()))
+    }
+
+    @Test
+    fun aChatsCallTimeIsItsFirstHandsFreeStartThroughRenewalsAndJoinsUntilNobodyIsHandsFree() {
+        // 2026-11-30, hen: "the timer is weird. It should respect the first timer that started, that's the call time".
+        val c = CallStarts()
+        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 1_000L), now = 1_000))
+        // His renewal: a later start for the same run (or one not known, the new push's): the call time stays.
+        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 56_000L), now = 56_000))
+        // Mine joins at 60 000: still the first.
+        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 1_000L), now = 60_000))
+        // A renewal's moment with nobody hands-free: kept.
+        assertEquals(mapOf("bot" to 1_000L), c.update(emptyMap(), now = 61_000))
+        assertTrue(c.waiting)
+        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 61_500L), now = 61_500))
+        // Nobody hands-free any more: ended after the grace, not before.
+        assertEquals(mapOf("bot" to 1_000L), c.update(emptyMap(), now = 70_000))
+        assertEquals(mapOf("bot" to 1_000L), c.update(emptyMap(), now = 70_000 + CallStarts.GRACE_MS - 1))
+        assertEquals(emptyMap<String, Long>(), c.update(emptyMap(), now = 70_000 + CallStarts.GRACE_MS))
+        // A new call later: its own start.
+        assertEquals(mapOf("bot" to 90_000L), c.update(mapOf("bot" to 90_000L), now = 90_000))
+    }
+
+    @Test
+    fun theCallTimeIsOneForTheChatWhoeverWentHandsFreeFirstAndRenewalsDontMoveIt() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        // testbot hands-free first.
+        theyStart(hen)
+        val first = hen.clock
+        hen.talk.onBeat("testbot.1", burstX, handsFree = true)
+        runCurrent()
+        assertEquals(first, hen.talk.state.value.callSince["testbot"])
+        // Mine joins later: the same call time.
+        hen.clock += 20_000
+        hen.talk.setHandsFree("testbot", true, "chat#1")
+        runCurrent()
+        assertEquals(first, hen.talk.state.value.callSince["testbot"])
+        // His renewal a moment later: the same.
+        hen.clock += 35_000
+        theyStart(hen, "cd".repeat(16))
+        runCurrent()
+        assertEquals(first, hen.talk.state.value.callSince["testbot"])
+        // Every timer reads it: the pill's own and the joined pill's clocks give it too.
+        assertEquals(first, HandsFreeClock.single(hen.talk.state.value.callSince.getValue("testbot"), hen.clock))
+        assertEquals(first, HandsFreeClock.joined(listOf(hen.talk.state.value.callSince.getValue("testbot") to 0L, hen.talk.state.value.myHandsFreeSince.getValue("testbot") to 0L)))
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun endCallEndsTheirHandsFreeTooAndMutesNobody() = runTest {
+        // 2026-11-30, hen: "first hangup just end the call with her, not mutes her for 5 minutes"; she sees I hung up.
+        val (_, hen, bot) = paired("testbot")
+        // testbot hands-free to hen.
+        bot.work.launch { bot.talk.press("hen") }
+        advanceUntilIdle()
+        bot.talk.setHandsFree("hen", true, "chat#1")
+        bot.mic.say(0, 5)
+        advanceUntilIdle()
+        assertNotNull(bot.state.talk.own)
+        assertNotNull(bot.talk.state.value.myHandsFreeSince["hen"])
+        // hen ends the call.
+        hen.talk.endCall("testbot")
+        advanceUntilIdle()
+        assertEquals("", hen.state.talk.hungUp["testbot"]?.by)
+        // Her side: her push and her hands-free end, and she sees who hung up.
+        assertNull(bot.state.talk.own, "her push ended")
+        assertNull(bot.talk.state.value.myHandsFreeSince["hen"], "her hands-free ended")
+        assertEquals("hen", bot.state.talk.hungUp["hen"]?.by)
+        // Nobody muted, either way.
+        assertTrue(hen.state.talk.dismissed.isEmpty())
+        assertTrue(bot.state.talk.dismissedBy.isEmpty())
+        // Her next push plays on hen's phone as any.
+        val before = hen.speaker.played.size
+        bot.work.launch { bot.talk.press("hen") }
+        advanceUntilIdle()
+        bot.mic.say(10, 10)
+        bot.work.launch { bot.talk.release() }
+        advanceUntilIdle()
+        assertEquals(before + 1, hen.speaker.played.size)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
     fun aPushHeardOutLoudTellsTheTalkerItIsHeard() = runTest {
         val (_, hen, bot) = paired("testbot")
         val id = push(hen)
@@ -493,6 +679,24 @@ class TalkTest {
         hen.clock += CanHearRules.DISMISS_MS + 1
         val after = "ef".repeat(16)
         hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, after, "testbot", 1, peer = "testbot", startedAt = hen.clock)))
+        assertTrue(hen.talk.state.value.showsTalking("testbot", hen.talk.state.value.talkers.getValue("testbot"), hen.clock))
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun unmutingMidPushShowsTheirPushAsTalkingAgain() = runTest {
+        // 2026-11-29, hen: after Hang up then Unmute, testbot's hands-free push stayed marked dismissed, so leaving the
+        // app showed no pill for him ("app left: … heard=null talkers=[testbot]").
+        val (_, hen, bot) = paired("testbot")
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, burstX, "testbot", 1, peer = "testbot", startedAt = hen.clock)))
+        hen.talk.dismiss("testbot")
+        runCurrent()
+        val during = hen.talk.state.value.talkers.getValue("testbot")
+        assertFalse(hen.talk.state.value.showsTalking("testbot", during, hen.clock))
+        hen.talk.undismiss("testbot")
+        runCurrent()
+        assertFalse(burstX in hen.talk.state.value.dismissedClips)
         assertTrue(hen.talk.state.value.showsTalking("testbot", hen.talk.state.value.talkers.getValue("testbot"), hen.clock))
         hen.stop()
         bot.stop()

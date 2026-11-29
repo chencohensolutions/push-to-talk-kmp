@@ -167,7 +167,8 @@ else back to the chat (my press ends first there). **Back to the floating window
 on"): leaving full screen that came from the floating window (Back, the chevron, or Home) brings the floating window
 back for the same chat (`TalkBubble.backFromFull`), its row coming over in place (`takingOverRow`): my press, if my
 microphone was on, goes on there as it is, locked as hands-free (my video box with the camera), the room never left;
-muted, it stays muted and the bar and row show with nothing pressed. Only Hang up ends it. Before, shrinking let go
+muted, it stays muted and the bar and row show with nothing pressed. Its time is the chat's call time while a hands-free call is on
+(talk.md, "One call time per chat"), the same as the pills', else from when it opened. Only Hang up ends it. Before, shrinking let go
 of my press first and nothing brought the window back for it. Both live becomes a call after 10 s (the setting) still turns the room into a call as below.
 
 ## A push turned into a call (2026-11-26, hen)

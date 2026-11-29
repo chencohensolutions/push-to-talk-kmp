@@ -119,7 +119,10 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     300 ms as it rides under the items (it had popped in under the pill before the pill grew), and the window no
     longer keeps the chip's old place once it is gone. A box's tag keeps under the frame's top edge while a pill
     grows into the box or the box shrinks back (the frame's edge had cut it off first).
-    **Hands-free is part of the move** (2026-11-29, hen picked "B": no handset; briefly the handset came back, then
+    **Option A** (2026-11-29, hen): the pills as in the chat (conversation.md, "The pill, option A"): grey of their own
+    (#24272B, #ECEAEF light), no coloured outline, the face's thin ring in that person's colour, a hands-free timer under
+    the face (the pill growing down for it, the face staying at the pill's top), the joined pill's one timer from the
+    first hands-free start. **Hands-free was part of the move** (before "A"; 2026-11-29, hen picked "B": no handset; briefly the handset came back, then
     hen: "keep the fill color circle, without handsfree icon"): locked hands-free, the face's ring fills into a disc of
     its colour under the face exactly as far as the row's move has it (`LiveRect.mark`, moved by `LiveMotion` like
     the frame), the pill keeping its width. A pill sent away keeps what it had: at Stop it goes up as it looked, filled
@@ -142,6 +145,46 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     countdown's Undo (`TalkDismiss.undo`: the notification goes, and they are told when "Tell people when I mute them"
     applies). It comes and goes with the bar's own 300 ms move (`morphPill`), the bar's window fitted to the new
     length, and Hang up, Mute and muted cross-fade into each other in the same move.
+  - **Two or more chats talking to me** (2026-11-29, hen, option 2): the bar shows a face for each, in the order
+    they started, where the chat button is (each in a ring of its bubble colour), a light capsule (#3A3940) behind
+    the chosen one and the others dimmed to 0.7. Push, Mute and Hang up are the chosen chat's. The chosen one is the
+    latest to START, until a face is tapped (a run of hands-free renewals is one start, kept through their moment's gap:
+    2026-11-29, the S25's capsule had switched by itself every few seconds, each renewal taken for a new start;
+    `TalkTarget`, tested), and the faces keep their places in that order; a tap sticks while two or more are live, and while I talk to one it stays
+    (`TalkTarget`, tested). A tap on the chosen face opens its chat. The capsule slides to the tapped face, faces come
+    and go and the bar's length changes in one 300 ms move together with anything else changing (Hang up into Mute):
+    one animator (`morphPill`), the window sized once for the move to the longer of before and after and fitted to the
+    bar when it ends (it had been refitted on every frame, and the faces ran on a second animator that kept starting
+    over: 640 ms of sliding in the S25's recording). Upright on a side, the faces stack
+    above Push. The row at the top shows every live chat: the chosen chat's pills as
+    always (joined when both of us are hands-free), and each other chat talking to me as its own voice pill after them,
+    in its own bubble colour, at 85% (`otherChatsLive`), coming and going in the row's one move. The chosen chat is
+    never one of them (`OtherChatPills`), and they keep a steady order.
+  - **Hang up only with someone else** (2026-11-29, hen: "no need for a hang-up button if I'm the only one sending
+    audio, I already have the Stop button"): only while someone else is live to me in the bar's chat; alone, held or
+    hands-free, just Stop. The Mute toggle still shows while the chat is muted.
+  - **One button in place of Stop and Hang up** (2026-11-30, hen: "the red button is alarming"): in every dock, while
+    I send hands-free, Push's place is a calm grey round button (#3A3940) with a crossed microphone: a tap stops my
+    sending. After I stop, while the other side is still on the call (hands-free, or still live after a hands-free
+    call), the same button turns, in one move (colour and icon), into their bubble colour with a white handset: a tap
+    ends the call (talk.md, "End call": nobody muted). Nobody else live: back to Push. No red, no words, no timer on
+    it; the separate Hang up and the pink "■ Stop" are gone. Beside it only the Mute toggle, while they only hold Push
+    or while the chat is muted (`BarButtons`, tested).
+  - **Docked at the top, one card** (2026-11-30, hen picked "B: card with two levels"): the bar and the voice pills
+    are one card: the live pills on its top level (drawn by the row's own window, over the card), a thin divider, the
+    bar's buttons below. Idle, only the buttons. The card grows and shrinks in the bar's one 300 ms move, as wide as
+    the pills need, the row's window placed on its top level (`cardFor`, `cardTop`). Videos, the "Full screen" chip, or
+    the videos' own place moved away from the top: the card stays the buttons only and the row is where it was. Other
+    docks as before; dragging the bar away splits them.
+  - **Folded, only the handle** (2026-11-29, hen: "when the call ended, the bar went half way out"): a fold leaves
+    20 dp of the bar (24 dp on the sides) showing, counted from the screen's own edge (`FloatDock.foldReach`); the
+    system bar's height had been added to it, so over a gesture bar half the bar's body showed. Only over a system bar
+    taller than that (three buttons) the handle shows 8 dp above it. Its content folds with it as it is (it had faded,
+    leaving an empty half bar). Every way out (Close, swiped or flung away, nothing left live) slides it all the way
+    off in one move that nothing stops half way (`slideOff`), and the window goes.
+  - **A hands-free call ending keeps the bar** (2026-11-29, hen: "if there was a hands-free call and it ended, keep the
+    bar on"): my Stop, their stop or Hang up morph the bar back to its idle state (the chat's face and Push, and the
+    Mute toggle while someone is muted) in one move, ready to push again; it folds when quiet as always.
   - **Swiped away, it goes** (2026-11-29, hen: "when swiping down the floating bar it gets stuck half out of the
     screen, it shouldn't, it should go away"): let go after a swipe toward its edge, a fling (its speed over the
     swipe's last 100 ms, not only the last two touches, which a finger slowing as it lifts kept under the fling's) or a

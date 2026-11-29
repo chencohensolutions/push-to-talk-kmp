@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -593,11 +595,14 @@ internal fun LiveStage(
                         }
                         Box(
                             Modifier.testTag("live-$k").graphicsLayer { alpha = fade }.shadow(6.dp, shape).clip(shape)
-                                .background(androidx.compose.ui.graphics.lerp(LibraryColors.Raised, Color.Black, p))
+                                // A neutral grey of its own, no coloured outline (2026-11-29, hen picked "A"); only my push
+                                // still connecting shows its grey dashes round it.
+                                .background(androidx.compose.ui.graphics.lerp(pillGrey(), Color.Black, p))
                                 .then(
                                     if (joined < 1f) Modifier.joiningBorder(line, androidx.compose.ui.unit.lerp(32.dp, 18.dp, p), joined)
-                                    else if (brush != null) Modifier.border(1.dp, brush, shape)
-                                    else Modifier.border(1.dp, line, shape),
+                                    else if (PILL_OUTLINE && brush != null) Modifier.border(1.dp, brush, shape)
+                                    else if (PILL_OUTLINE) Modifier.border(1.dp, line, shape)
+                                    else Modifier,
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -614,13 +619,15 @@ internal fun LiveStage(
                                 val own = full
                                 val fit = if (group && frameW in 0.5f..<own) frameW + (own - frameW) * p else own
                                 val slide = if (full > 0f) (full - fit) / 2 * (if (rtl) -1 else 1) else 0f
+                                // At the frame's top (its top edge stays put in every move): a pill growing down for its
+                                // timer, or shrinking back, keeps its face where it is.
                                 Box(
-                                    Modifier.wrapContentSize(unbounded = true).onSizeChanged { pills[k] = it }
+                                    Modifier.align(Alignment.TopCenter).wrapContentSize(Alignment.TopCenter, unbounded = true).onSizeChanged { pills[k] = it }
                                         .graphicsLayer { alpha = (1f - p) * (if (inJoin) 1f - merge else 1f); translationX = slide },
                                 ) { pill(s, mark) }
                                 // The joined pill comes in as its own pills go, in the first one's frame.
                                 if (hostHere) {
-                                    Box(Modifier.wrapContentSize(unbounded = true).graphicsLayer { alpha = merge }) {
+                                    Box(Modifier.align(Alignment.TopCenter).wrapContentSize(Alignment.TopCenter, unbounded = true).graphicsLayer { alpha = merge }) {
                                         (joinedPill ?: lastJoinedPill[0])?.invoke()
                                     }
                                 }
@@ -748,7 +755,7 @@ internal fun Modifier.joiningBorder(color: Color, corner: Dp, joined: Float): Mo
 private fun VoicePill(side: VoiceSide) {
     val ring = bubbleRings()(side.mine, side.user)
     val shape = RoundedCornerShape(PILL_CORNER)
-    Box(Modifier.shadow(6.dp, shape).clip(shape).background(LibraryColors.Raised).border(1.dp, ring, shape)) { VoicePillRow(side, ring) }
+    Box(Modifier.shadow(6.dp, shape).clip(shape).background(pillGrey())) { VoicePillRow(side, ring) }
 }
 
 /**
@@ -779,15 +786,64 @@ internal fun bubbleRings(): (mine: Boolean, user: String?) -> Color {
 private fun VoicePillRow(
     side: VoiceSide, ring: Color,
     /**
-     * In the live row (LiveStage): how far the hands-free disc is filled by now, 0 to 1 (LiveRect.mark), carried by the
-     * row's own move. Null: a pill on its own, filled while hands-free.
+     * In the live row (LiveStage): how far hands-free shows by now, 0 to 1 (LiveRect.mark), carried by the row's own
+     * move: the timer fades in as the pill grows down for it. Null: a pill on its own, as it is.
      */
     filled: Float? = null,
 ) {
     val connecting = side.mine && LocalMyPushConnecting.current
-    val fill = filled ?: if (side.handsFree && !connecting) 1f else 0f
-    Box(Modifier.padding(PILL_PAD)) { TalkingFace(side, ring, if (HANDS_FREE_FILL) fill else 0f) }
+    val handsFree = side.handsFree && !connecting
+    val fill = filled ?: if (handsFree) 1f else 0f
+    // Hands-free (2026-11-29, hen picked "A"): the face as always, thin ring and all, and its timer just below it, in
+    // the pill: from that person's own hands-free start (HandsFreeClock.single). Holding Push: the face only.
+    // The pill's size says only where it is going (the timer's room while hands-free); the timer itself is drawn as
+    // far as the move has it (its alpha), its room left out of the size, so hands-free ending fades it out while the
+    // frame shrinks over it in the same move, never an empty bottom (2026-11-29).
+    val room = with(androidx.compose.ui.platform.LocalDensity.current) { (PILL_TIMER.fontSize * PILL_TIMER_LINE).toDp() }
+    Column(
+        Modifier.padding(start = PILL_PAD, top = PILL_PAD, end = PILL_PAD, bottom = if (handsFree && HANDS_FREE_TIMER) JOINED_CLOCK_BOTTOM else PILL_PAD),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        TalkingFace(side, ring, if (HANDS_FREE_FILL) fill else 0f)
+        if (HANDS_FREE_TIMER && (handsFree || fill > 0f)) {
+            Text(
+                elapsedSince(com.chencohen.ptt.talk.HandsFreeClock.single(side.handsFreeSince, side.since)),
+                color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER,
+                modifier = Modifier.notCounted().offset(y = PILL_TIMER_UP).graphicsLayer { alpha = fill },
+            )
+        }
+        if (HANDS_FREE_TIMER && handsFree) androidx.compose.foundation.layout.Spacer(Modifier.height(room))
+    }
 }
+
+/** Drawn where it is, at its own size, but counted as no height in what holds it (VoicePillRow's timer). */
+private fun Modifier.notCounted(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+    layout(placeable.width, 0) { placeable.place(0, 0) }
+}
+
+/** A timer line's height for its type size (the room it takes under the face). */
+private const val PILL_TIMER_LINE = 1.2f
+
+/**
+ * The pill's own grey (2026-11-29, hen picked "A": "no colour of its own", a neutral bar grey): #24272B on the dark
+ * page, #ECEAEF on the light one. The floating window's are the same.
+ */
+@Composable
+internal fun pillGrey(): Color = if (LibraryColors.Background.luminance() > 0.5f) Color(0xFFECEAEF) else Color(0xFF24272B)
+
+/** A voice pill's coloured outline (before 2026-11-29, hen's "A": none). */
+private const val PILL_OUTLINE = false
+
+/** The hands-free timer under a face (hen's "A"), and its type: 11.5 sp, semibold, digits all one width. */
+internal const val HANDS_FREE_TIMER = true
+private val PILL_TIMER = androidx.compose.ui.text.TextStyle(
+    fontSize = androidx.compose.ui.unit.TextUnit(11.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontFeatureSettings = "tnum",
+)
+
+/** The timer sits just below the face's ring: up into the face box's room under the ring. */
+private val PILL_TIMER_UP = (-4).dp
 
 /** A voice pill's corners and the room around its face. */
 private val PILL_CORNER = 32.dp
@@ -797,7 +853,7 @@ private val PILL_PAD = 2.dp
  * Hands-free shows as the face's ring filled into a disc of its colour (2026-11-29, hen picked "B", no handset); false
  * keeps the thin ring while hands-free too.
  */
-internal const val HANDS_FREE_FILL = true
+internal const val HANDS_FREE_FILL = false
 
 /** How many faces a joined pill shows; the rest are "+N". */
 private const val JOINED_FACES = 4
@@ -822,18 +878,21 @@ internal fun JoinedPillRow(sides: List<VoiceSide>, ring: (VoiceSide) -> Color) {
             }
         }
         Text(
-            elapsedSince(joinedSince(sides)), color = LibraryColors.OnBackground, maxLines = 1,
-            style = LibraryType.Small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+            elapsedSince(joinedSince(sides)), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER,
+            modifier = Modifier.offset(y = PILL_TIMER_UP),
         )
     }
 }
 
-/** When a joined pill joined: the latest of its faces' hands-free starts (each its burst's start if none is known). */
-internal fun joinedSince(sides: List<VoiceSide>): Long = sides.maxOfOrNull { it.handsFreeSince.takeIf { s -> s > 0L } ?: it.since } ?: 0L
+/**
+ * A joined pill's timer: from the FIRST of its faces' hands-free starts, when the call began (2026-11-29, hen's "A";
+ * it was the later one), each its push's start if none is known (HandsFreeClock.joined).
+ */
+internal fun joinedSince(sides: List<VoiceSide>): Long = com.chencohen.ptt.talk.HandsFreeClock.joined(sides.map { it.handsFreeSince to it.since })
 
 /** The joined pill's faces' overlap (their boxes are wider than their rings), and the room under its clock. */
 private val JOINED_FACE_GAP = (-10).dp
-private val JOINED_CLOCK_BOTTOM = 6.dp
+private val JOINED_CLOCK_BOTTOM = 2.dp
 
 /**
  * A face in a voice pill: a ring around it that glows with the voice (brightness, glow, thickness; 60 ms up, 200 down),
@@ -1009,11 +1068,7 @@ internal fun TalkSession(run: List<TextMessage>, nameOf: (TextMessage) -> String
     run.forEach { m -> val who = if (m.outgoing) me else nameOf(m); sides[who] = (sides[who] ?: 0) + 1 }
     val from = time.format(java.util.Date(run.first().at))
     val to = time.format(java.util.Date(run.last().at))
-    val words = listOf(
-        stringResource(R.string.talk_session),
-        sides.entries.joinToString(", ") { (who, n) -> if (n > 1) "$who ×$n" else who },
-        if (from == to) from else "$from–$to",
-    ).joinToString(" · ")
+    val words = talkSessionLine(stringResource(R.string.talk_session), sides.entries.map { it.key to it.value }, from, to)
     Column(Modifier.fillMaxWidth()) {
         Text(
             words, color = LibraryColors.Muted, style = LibraryType.Tiny, textAlign = TextAlign.Center,
@@ -1024,6 +1079,22 @@ internal fun TalkSession(run: List<TextMessage>, nameOf: (TextMessage) -> String
         }
     }
 }
+
+/**
+ * A run of pushes' one line: "[label] · Sharon ×5, you ×4 · 21:40–21:45". Each name and count, and the time range,
+ * keep their own direction inside a Hebrew line (2026-11-30, hen: "אתה ×54 · 22:12–21:49" read backwards; a range
+ * is always start–end, left to right): the range in a left-to-right isolate (U+2066 … U+2069), each side in a
+ * first-strong isolate (U+2068 … U+2069).
+ */
+internal fun talkSessionLine(label: String, sides: List<Pair<String, Int>>, from: String, to: String): String {
+    val who = sides.joinToString(", ") { (name, n) -> FSI + (if (n > 1) "$name ×$n" else name) + PDI }
+    val range = LRI + (if (from == to) from else "$from–$to") + PDI
+    return listOf(label, who, range).joinToString(" · ")
+}
+
+private const val FSI = "\u2068"
+private const val LRI = "\u2066"
+private const val PDI = "\u2069"
 
 /** Locked, hands-free: the big button's place shows Stop. */
 @Composable

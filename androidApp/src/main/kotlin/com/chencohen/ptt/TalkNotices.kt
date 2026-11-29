@@ -75,8 +75,15 @@ object TalkPlaying {
             // I opened the chat and exit, I suppose to see that he is still transmitting, it doesn't": with my own
             // hands-free push on, their burst is heard in the room, never "plays", so only mine came over).
             val talk = messagingState(app).value.talk
-            val playing = talk.playing?.takeIf { it.live } ?: heardInRoom(app, talk) ?: return@launch
-            if (quiet || chatInFront(app) == playing.chat || !TalkBubble.allowed(app)) return@launch
+            val playing = talk.playing?.takeIf { it.live } ?: heardInRoom(app, talk)
+            // What decided it, so a row that didn't come over shows why (2026-11-29, hen: "I still don't see the other
+            // peer's pill when he transmits and I exit the app").
+            android.util.Log.i(TAG, "app left: playing=${talk.playing?.let { "${it.chat}/${it.from} live=${it.live}" }} heard=${playing?.let { "${it.chat}/${it.from}" }} talkers=${talk.talkers.keys} quiet=$quiet inFront=${chatInFront(app)} allowed=${TalkBubble.allowed(app)}")
+            playing ?: return@launch
+            // Not "is their chat in front": the app has just left the screen, but the chat it showed still counts as in
+            // front for a moment (the messaging hub hears of the stop later), so the chat that was open, the one most
+            // likely live, never came over.
+            if (quiet || !TalkBubble.allowed(app)) return@launch
             TalkBubble.takingOverRow()
             TalkBubble.show(app, playing.chat, TalkBubble.titleOf(app, playing.chat, playing.from), live = true, video = playing.video, who = playing.from)
         }
@@ -141,6 +148,11 @@ object TalkPlaying {
             post(app, playing.chat, playing.from, playing.playedMs, live = true, video = playing.video)
             // Not over the chat it is in (2026-11-24, hen: the talk window covered the chat's own buttons).
             if (!quiet && TalkBubble.allowed(app) && chatInFront(app) != playing.chat) TalkBubble.show(app, playing.chat, TalkBubble.titleOf(app, playing.chat, playing.from), live = true, video = playing.video, who = playing.from)
+            // Another chat's push playing beside it (two talking to me at once, 2026-11-29, hen): the floating window
+            // keeps its news too, a face for it on the bar.
+            for (p in talk.alsoPlaying) {
+                if (!quiet && TalkBubble.allowed(app) && chatInFront(app) != p.chat) TalkBubble.show(app, p.chat, TalkBubble.titleOf(app, p.chat, p.from), live = true, video = false, who = p.from)
+            }
         } else {
             val (chat, from) = shown ?: return
             shown = null

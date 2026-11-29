@@ -8,6 +8,7 @@ import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.messaging.MessageStatus
 import com.chencohen.ptt.messaging.MessagingStore
 import com.chencohen.ptt.messaging.TalkDismissContent
+import com.chencohen.ptt.messaging.TalkHungUpContent
 import com.chencohen.ptt.messaging.TalkHeardContent
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.relay.ClipSegment
@@ -137,7 +138,25 @@ data class TalkUiState(
      * screen and the floating window hand it to each other and across its renewals (Talk.setHandsFree).
      */
     val myHandsFreeSince: Map<String, Long> = emptyMap(),
+    /**
+     * Each chat's call time (2026-11-30, hen: "it should respect the first timer that started, that's the call time. It
+     * should be the same in the chat, on the floating window and on the call screen"): when the first hands-free in it
+     * began, mine or theirs, kept through renewals, joining and splitting while anyone there stays hands-free, and gone
+     * only when nobody is, after a renewal's grace ([CallStarts]). Every timer reads it.
+     */
+    val callSince: Map<String, Long> = emptyMap(),
+    /**
+     * Calls ended (2026-11-30, End call): by chat, who hung up ("" this user) and when. The screens drop their hands-free
+     * lock for that chat when it changes, and show who hung up.
+     */
+    val hungUp: Map<String, HungUp> = emptyMap(),
     val playing: NowPlaying? = null,
+    /**
+     * Pushes from other chats playing at the same time as [playing], mixed (2026-11-29, hen: "two chats talking to me
+     * at once", option 2: hear them all), one each: a chat's next push waits its turn ([queued]), another chat's plays
+     * at once. Only [playing] shows pictures (the one decoder). Empty while one or none plays.
+     */
+    val alsoPlaying: List<NowPlaying> = emptyList(),
     /** Clips waiting to play after [playing], oldest first. */
     val queued: List<String> = emptyList(),
     /** Both kept pushing at once (3 times within a minute) in this chat: a video call may suit them better. */
@@ -187,6 +206,147 @@ fun TalkUiState.otherTalker(chat: String, me: String?, myDevice: Int, now: Long)
 /** The first chat where someone else talks to me now, and who ([otherTalker]). */
 fun TalkUiState.otherTalking(me: String?, myDevice: Int, now: Long): Pair<String, Talker>? =
     talking.keys.firstNotNullOfOrNull { c -> otherTalker(c, me, myDevice, now)?.let { c to it } }
+
+/**
+ * Two (or more) chats talking to me at once (2026-11-29, hen, option 2: hear them all at the same time): a push plays
+ * beside what plays now when nothing of its own chat plays (each chat one at a time, its next waiting its turn).
+ */
+object BesidePlaying {
+    fun plays(chat: String, state: TalkUiState): Boolean =
+        state.playing != null && state.playing.chat != chat && state.alsoPlaying.none { it.chat == chat }
+}
+
+/** Every chat where someone else talks to me now ([otherTalker]), with when they started, oldest first. */
+fun TalkUiState.liveChats(me: String?, myDevice: Int, now: Long): Map<String, Long> =
+    talking.keys.mapNotNull { c -> otherTalker(c, me, myDevice, now)?.let { c to it.since } }.sortedBy { it.second }.toMap()
+
+/**
+ * The chat Push talks to while two or more talk to me at once (2026-11-29, hen, option 2: the floating bar shows a face
+ * for each, the chosen one in a light capsule): the one I tapped, while it is live and another is too; else the one
+ * that started talking last. Held while I talk to it ([target]'s pinned: Push held or hands-free there), so a push
+ * never moves to another chat under the finger. The UI only renders it.
+ */
+class TalkTarget {
+    private var tapped: String? = null
+
+    /**
+     * When each live chat started talking, as this first saw it, kept through its renewals (2026-11-29, S25 log: the
+     * chosen chat flapped every 1 to 4 s, each hands-free renewal counted as a new start), and when it was last live
+     * (a renewal's gap of a moment isn't its end).
+     */
+    private val started = HashMap<String, Long>()
+    private val lastLive = HashMap<String, Long>()
+
+    /** I tapped [chat]'s face: it is the chosen one while it is live with another. */
+    fun tap(chat: String) {
+        tapped = chat
+    }
+
+    /**
+     * The live chats in the order they started (each one's start as first seen, kept through renewals): [live] is chat
+     * to when its current push started; [now] the clock.
+     */
+    fun order(live: Map<String, Long>, now: Long): List<String> {
+        update(live, now)
+        return live.keys.sortedBy { started[it] ?: Long.MAX_VALUE }
+    }
+
+    private fun update(live: Map<String, Long>, now: Long) {
+        // Gone for more than a renewal's gap: its run is over, a push after it is a new start.
+        started.keys.filter { it !in live && now - (lastLive[it] ?: 0L) > RUN_GAP_MS }.forEach {
+            started.remove(it)
+            lastLive.remove(it)
+        }
+        for ((chat, since) in live) {
+            if (chat !in started) started[chat] = since
+            lastLive[chat] = now
+        }
+    }
+
+    /**
+     * The chosen chat among [live] (chat to when its current push started), [pinned] the chat I talk to now (null:
+     * none), [now] the clock: the one that most recently STARTED talking (a run of renewals is one start), until a face
+     * is tapped. Null when nothing is live.
+     */
+    fun target(live: Map<String, Long>, pinned: String? = null, now: Long = 0L): String? {
+        update(live, now)
+        // A tap sticks only while two or more are live, and only while its chat is.
+        if (tapped != null && (tapped !in live || live.size < 2)) tapped = null
+        if (pinned != null && pinned in live) return pinned
+        return tapped ?: live.keys.maxByOrNull { started[it] ?: live.getValue(it) }
+    }
+
+    companion object {
+        /** A chat quiet for longer than this has stopped; within it, a renewal (55 s pushes, about a second apart). */
+        const val RUN_GAP_MS = 5_000L
+    }
+}
+
+/**
+ * The hands-free timer under a voice pill's face (2026-11-29, hen picked "A": a timer below the face while that person
+ * is hands-free): a single pill counts from its own hands-free start ([Talker.handsFreeSince],
+ * [TalkUiState.myHandsFreeSince]); a joined pill (both hands-free) from the FIRST of the starts, when the call began.
+ * A start not known (0) is the push's own start ([fallback]).
+ */
+object HandsFreeClock {
+    fun single(handsFreeSince: Long, fallback: Long): Long = handsFreeSince.takeIf { it > 0L } ?: fallback
+
+    /** [starts]: each face's (hands-free start, its push's start). */
+    fun joined(starts: List<Pair<Long, Long>>): Long = starts.minOfOrNull { (h, f) -> single(h, f) } ?: 0L
+}
+
+/**
+ * One call time per chat (2026-11-30, hen: "the timer is weird. It should respect the first timer that started, that's
+ * the call time"): the moment the first hands-free in the chat began, mine or theirs. A renewal (a new push every 55 s,
+ * its own start time) or someone else going hands-free later never moves it; it ends only once nobody in the chat is
+ * hands-free, [graceMs] after (a renewal's moment between two pushes isn't an end).
+ */
+class CallStarts(private val graceMs: Long = GRACE_MS) {
+    private val since = HashMap<String, Long>()
+    private val quietSince = HashMap<String, Long>()
+
+    /** A chat has gone quiet and waits out its grace: [update] again after it. */
+    val waiting: Boolean get() = quietSince.isNotEmpty()
+
+    /** [handsFree]: each chat where someone is hands-free now, with the earliest hands-free start known there. */
+    fun update(handsFree: Map<String, Long>, now: Long): Map<String, Long> {
+        for ((chat, start) in handsFree) {
+            quietSince.remove(chat)
+            val was = since[chat]
+            since[chat] = if (was == null) start else minOf(was, start)
+        }
+        for (chat in since.keys.toList()) {
+            if (chat in handsFree) continue
+            val quiet = quietSince.getOrPut(chat) { now }
+            if (now - quiet >= graceMs) {
+                since.remove(chat)
+                quietSince.remove(chat)
+            }
+        }
+        return since.toMap()
+    }
+
+    companion object {
+        /** A chat with nobody hands-free for this long has ended its call (a renewal's gap is about a second). */
+        const val GRACE_MS = 5_000L
+
+        /** Who is hands-free in each chat now (theirs and mine), and the earliest of their hands-free starts. */
+        fun handsFreeIn(state: TalkUiState): Map<String, Long> {
+            val out = HashMap<String, Long>()
+            state.talking.forEach { (chat, list) ->
+                list.filter { it.handsFree }.forEach { t ->
+                    val start = t.handsFreeSince.takeIf { it > 0 } ?: t.since
+                    out[chat] = minOf(out[chat] ?: start, start)
+                }
+            }
+            state.myHandsFreeSince.forEach { (chat, start) -> out[chat] = minOf(out[chat] ?: start, start) }
+            return out
+        }
+    }
+}
+
+/** A call ended in a chat: by [by] ("" this user), [at] this phone's clock. */
+data class HungUp(val by: String, val at: Long)
 
 /** A quick tap on Push, which does nothing (2026-11-29, hen: "tap shouldn't do anything"). */
 object PushTap {
@@ -362,6 +522,44 @@ internal class Talk(
     var videoOut: TalkVideoOut? = null
 
     private val _state = MutableStateFlow(TalkUiState())
+
+    /** Each chat's call time, kept up as the state changes ([TalkUiState.callSince]). */
+    private val callStarts = CallStarts()
+    private var callGrace: Job? = null
+    private var callGraceAt = Long.MIN_VALUE
+
+    private fun recomputeCalls() {
+        val s = _state.value
+        val at = now()
+        val calls = callStarts.update(CallStarts.handsFreeIn(s), at)
+        if (calls != s.callSince) {
+            while (true) {
+                val prev = _state.value
+                if (_state.compareAndSet(prev, prev.copy(callSince = calls))) break
+            }
+        }
+        // One gone quiet: looked at again once its grace is over (once for each moment of the clock: a clock standing
+        // still never loops).
+        if (callStarts.waiting && callGrace?.isActive != true && at > callGraceAt) {
+            callGraceAt = at
+            callGrace = scope.launch {
+                delay(CallStarts.GRACE_MS + 100)
+                recomputeCalls()
+            }
+        }
+    }
+
+    /**
+     * Every change of the talk state ([_state]) keeps the call times up ([recomputeCalls]): this class's own `update`,
+     * found before kotlinx's, so no change is missed and nothing has to watch the state for ever.
+     */
+    private inline fun MutableStateFlow<TalkUiState>.update(function: (TalkUiState) -> TalkUiState) {
+        while (true) {
+            val prev = value
+            if (compareAndSet(prev, function(prev))) break
+        }
+        recomputeCalls()
+    }
     val state: StateFlow<TalkUiState> = _state.asStateFlow()
 
     // --- Talking --------------------------------------------------------------------------------------------------
@@ -929,6 +1127,8 @@ internal class Talk(
                 }
             }
         }
+        // A room only listened in for this chat goes a while after its last push (LiveTalk.stopListening).
+        if (_state.value.talking[chat].orEmpty().none { it.clip != burstId }) live?.stopListening(chat)
         bursts[burstId]?.let { burst ->
             finishRecording(burst)
             burst.ended = true
@@ -1001,7 +1201,11 @@ internal class Talk(
      */
     @kotlin.concurrent.Volatile private var handsFreeBy: Map<String, String> = emptyMap()
 
-    /** My push in [chat] goes on hands-free ([on]) or not any more, as [by] holds it: its beats say so (TalkBeat). */
+    /**
+     * My push in [chat] goes on hands-free ([on]) or not any more, as [by] holds it: its beats say so (TalkBeat). Each
+     * holder its own [by] (the floating window, each chat screen shown): one that isn't hands-free never clears what
+     * another said.
+     */
     fun setHandsFree(chat: String, on: Boolean, by: String = "chat") {
         val before = chat in handsFreeBy.values
         handsFreeBy = if (on) handsFreeBy + (by to chat) else handsFreeBy.filterNot { (k, v) -> k == by && v == chat }
@@ -1091,9 +1295,14 @@ internal class Talk(
     /** "Still pushing" while [out] transmits (held, hands-free video, the floating window): once a second, until it stops. */
     private fun beatWhileTransmitting(out: Outgoing) {
         scope.launch {
-            // Only through the room: off it, the clip's own segments (every 200 ms, silence too) are the sign.
+            // Only through the room: off it, the clip's own segments (every 200 ms, silence too) are the sign. Not in the
+            // room yet (the push started before the join, as from the Talk tab), it keeps trying: stopping at the first
+            // miss left a whole push without beats, so its hands-free never reached the other side until the next
+            // renewal (2026-11-29: testbot hands-free, hen saw "theirs voice" without hands-free for 52 s).
             while (outgoing === out && out.granted && !out.released && !out.finished) {
-                if (runCatching { live?.beat(out.chat, out.id, handsFree = out.chat in handsFreeBy.values) }.getOrNull() != true) break
+                // No room path at all (no transport, or the server has no live talk): nothing to keep trying for.
+                if (live?.takesVoice != true) break
+                runCatching { live?.beat(out.chat, out.id, handsFree = out.chat in handsFreeBy.values) }
                 delay(TalkBeat.EVERY_MS)
             }
         }
@@ -1167,7 +1376,7 @@ internal class Talk(
                 burst.announced = true
                 burst.device = s.talkerDevice
                 // In its room already: its voice is kept from its first word (a mute partway through saves it whole).
-                if (live?.state?.value?.room == chat) startRecording(burst)
+                if (live?.inRoom(chat) == true) startRecording(burst)
                 if (s.urgent) burst.urgent = true
                 scope.launch { consider(burst) }
             }
@@ -1193,6 +1402,8 @@ internal class Talk(
         var announced = false
         var ended = false
         var playing = false
+        /** Plays beside another chat's push ([TalkUiState.alsoPlaying]): its sound only, no pictures. */
+        var beside = false
         var play = false
         var decidedPlay = false
         /**
@@ -1532,7 +1743,7 @@ internal class Talk(
             }
             is HearDecision.Save -> {
                 if (d.status == HeardStatus.SAVED_DISMISSED) _state.update { it.copy(dismissedClips = it.dismissedClips + burst.id) }
-                if (burst.announced && live?.state?.value?.room == burst.chat) live?.silence(burst.chat, "${burst.from}.${burst.device}")
+                if (burst.announced && live?.inRoom(burst.chat) == true) live?.silence(burst.chat, "${burst.from}.${burst.device}")
                 // Muted while this phone is still in the room (kept for a push muted partway through): the server
                 // keeps nothing for one who is there, so this one is kept whole here too.
                 if (d.status == HeardStatus.SAVED_DISMISSED && burst.recording && !burst.ended) burst.keepWhole = true
@@ -1613,7 +1824,8 @@ internal class Talk(
         }
         // What plays or waits to play from it stops, and its talkers learn it was saved.
         for (burst in bursts.values.filter { it.chat == chat && !it.kept }) {
-            if (burst.playing) stopPlaying()
+            // Only what plays from this chat stops (another chat's push playing beside it goes on).
+            if (burst.playing) stopOne(burst.id)
             _state.update { it.copy(queued = it.queued - burst.id) }
             burst.play = false
             _state.update { it.copy(dismissedClips = it.dismissedClips + burst.id) }
@@ -1640,6 +1852,42 @@ internal class Talk(
      */
     var tellsMuted: (chat: String) -> Boolean = { true }
 
+    /**
+     * End call in [chat] (2026-11-30, hen: "first hangup just end the call with her, not mutes her for 5 minutes"): my
+     * push there ends (my hands-free with it), what of theirs plays here stops, the chat's room is left, and they are
+     * told (Content.talkHungUp), so their hands-free there ends too. Nothing is muted: their next push comes as any.
+     */
+    fun endCall(chat: String) {
+        endMine(chat)
+        // What of theirs plays here stops; their live voice is silenced until their next push (then heard again).
+        listOfNotNull(_state.value.playing).plus(_state.value.alsoPlaying).filter { it.chat == chat }.forEach { stopOne(it.clip) }
+        _state.value.talking[chat].orEmpty().forEach { t -> live?.silence(chat, "${t.user}.${t.device}") }
+        live?.hangUp(chat)
+        _state.update { it.copy(hungUp = it.hungUp + (chat to HungUp("", now()))) }
+        scope.launch {
+            try {
+                sendContent(chat, Content(talkHungUp = TalkHungUpContent()), PushKind.NONE)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** [from] ended the call in [chat]: my push there ends, my hands-free with it; the screens show who hung up. */
+    internal fun takeHungUp(chat: String, from: String) {
+        if (from == me()?.user) return
+        endMine(chat)
+        _state.update { it.copy(hungUp = it.hungUp + (chat to HungUp(from, now()))) }
+    }
+
+    /** My push in [chat] ends (sent), and no holder keeps my hands-free there. */
+    private fun endMine(chat: String) {
+        if (connecting?.chat == chat || outgoing?.chat == chat) release()
+        val held = handsFreeBy.filterValues { it == chat }.keys
+        held.forEach { setHandsFree(chat, false, it) }
+    }
+
     /** Ends [chat]'s dismissal early (Undo): its pushes play again, and its members are told. */
     fun undismiss(chat: String) {
         if (chat !in _state.value.dismissed) return
@@ -1650,7 +1898,12 @@ internal class Talk(
             live?.unsilence(chat, "${b.from}.${b.device}")
         }
         val all = dismissals().filterValues { it > now() } - chat
-        _state.update { it.copy(dismissed = all) }
+        // Its pushes marked dismissed count as heard again: the one still going on (a hands-free run's push) shows and
+        // plays at once (2026-11-29, hen: "when I left the chat screen while he transmitted, I didn't see the pill":
+        // after Hang up then Unmute, testbot's push stayed in dismissedClips, so nothing counted it as talking).
+        val ofChat = bursts.values.filter { it.chat == chat }.map { it.id }.toSet() +
+            _state.value.talkers.filterKeys { it == chat }.values.map { it.clip }
+        _state.update { it.copy(dismissed = all, dismissedClips = if (all.isEmpty()) emptySet() else it.dismissedClips - ofChat) }
         runCatching { prefs.saveDismissals(all) }
         if (tellsMuted(chat)) announceDismissal(chat, 0)
         publish()
@@ -1714,7 +1967,9 @@ internal class Talk(
         // Readied to play off screen (the talk session or Talk ready) for the room's audio, if it was.
         var prepared: Boolean? = null
         // In the conversation's room the talker may be heard live already (their phone doesn't wait for the grant).
-        if (fresh && burst.announced && live?.audio == true && live?.state?.value?.room == burst.chat) {
+        // A second chat's room, being joined only to listen: a moment for it, so this push is heard live there.
+        if (fresh && burst.announced) live?.awaitListening(burst.chat)
+        if (fresh && burst.announced && live?.audio == true && live?.inRoom(burst.chat) == true) {
             val identity = "${burst.from}.${burst.device}"
             // Their last burst may have been silenced (its clip played instead): this one is heard again.
             live?.unsilence(burst.chat, identity)
@@ -1811,19 +2066,26 @@ internal class Talk(
 
     private fun enqueue(burst: Incoming) {
         val now = _state.value
-        if (now.playing == null) start(burst) else if (burst.id !in now.queued && now.playing.clip != burst.id) {
-            _state.update { it.copy(queued = it.queued + burst.id) }
+        when {
+            now.playing == null -> start(burst)
+            now.playing.clip == burst.id || now.alsoPlaying.any { it.clip == burst.id } || burst.id in now.queued -> Unit
+            // Another chat's push plays now: this one plays beside it, mixed (each its own playback). The same chat's
+            // waits its turn.
+            BesidePlaying.plays(burst.chat, now) -> start(burst, beside = true)
+            else -> _state.update { it.copy(queued = it.queued + burst.id) }
         }
     }
 
-    private fun start(burst: Incoming) {
+    private fun start(burst: Incoming, beside: Boolean = false) {
         val player = player ?: return
         // Heard while it plays (a played burst's end is its playback's, not its floor's).
         dimmer.heard("play:${burst.id}")
         tell(burst, heardStatus(burst))
         burst.playing = true
-        _state.update { it.copy(playing = NowPlaying(burst.chat, burst.id, burst.from, live = true, video = burst.video), queued = it.queued - burst.id) }
-        if (burst.video) videoOut?.begin(burst.id)
+        burst.beside = beside
+        val now = NowPlaying(burst.chat, burst.id, burst.from, live = true, video = burst.video)
+        _state.update { if (beside) it.copy(alsoPlaying = it.alsoPlaying + now, queued = it.queued - burst.id) else it.copy(playing = now, queued = it.queued - burst.id) }
+        if (burst.video && !beside) videoOut?.begin(burst.id)
         burst.playback = player.open(
             // With video, at its own pace: catching up would leave the pictures behind.
             live = true, catchUp = if (burst.video) CatchUpMode.OFF else prefs.catchUp,
@@ -1844,7 +2106,8 @@ internal class Talk(
         burst.quiet?.cancel()
         burst.quiet = scope.launch {
             delay(TalkBeat.LOST_MS + WATCH_EVERY)
-            if (!burst.playing || _state.value.playing?.let { it.clip == burst.id && it.live } != true) return@launch
+            val s = _state.value
+            if (!burst.playing || (s.playing?.let { it.clip == burst.id && it.live } != true && s.alsoPlaying.none { it.clip == burst.id && it.live })) return@launch
             if (burst.kept) return@launch
             if (burst.lastIndex != null) {
                 // Its end is known, so its playback should finish by itself once what came has played. One that never
@@ -1890,7 +2153,7 @@ internal class Talk(
                 break
             }
             val audio = if (burst.video) {
-                val pictures = burst.playing || burst.heardLive
+                val pictures = (burst.playing && !burst.beside) || burst.heardLive
                 burst.splitter.split(packets, { frame -> if (pictures) videoOut?.frame(burst.id, frame) }) { face -> if (pictures) videoOut?.face(burst.id, face) }
             } else {
                 packets
@@ -1995,20 +2258,44 @@ internal class Talk(
         return ClipContents(audio, frames, message.at)
     }
 
-    /** Stops what is playing (and what waits to play). */
+    /** Stops what is playing (and what waits to play), every chat's. */
     fun stopPlaying() {
         _state.value.playing?.takeIf { it.video }?.let { videoOut?.end(it.clip) }
         historyPlayback?.stop()
         historyPlayback = null
-        val stopped = _state.value.playing?.clip
-        stopped?.let { bursts[it]?.playback?.stop() }
-        _state.update { it.copy(playing = null, queued = emptyList()) }
-        stopped?.let { dimmer.quiet("play:$it") }
+        val stopped = listOfNotNull(_state.value.playing?.clip) + _state.value.alsoPlaying.map { it.clip }
+        stopped.forEach { id -> bursts[id]?.let { it.playback?.stop(); it.playing = false; it.beside = false } }
+        _state.update { it.copy(playing = null, alsoPlaying = emptyList(), queued = emptyList()) }
+        stopped.forEach { dimmer.quiet("play:$it") }
+    }
+
+    /** Stops [id] only (a chat muted while another's push plays beside it), as if it had played to its end. */
+    private fun stopOne(id: String) {
+        val s = _state.value
+        if (s.playing?.clip != id && s.alsoPlaying.none { it.clip == id }) return
+        bursts[id]?.playback?.stop()
+        if (s.playing?.clip == id && s.playing.video) videoOut?.end(id)
+        bursts[id]?.let {
+            it.playing = false
+            it.playback = null
+            it.beside = false
+        }
+        dimmer.quiet("play:$id")
+        _state.update { st ->
+            if (st.playing?.clip == id) st.copy(playing = st.alsoPlaying.firstOrNull(), alsoPlaying = st.alsoPlaying.drop(1))
+            else st.copy(alsoPlaying = st.alsoPlaying.filter { it.clip != id })
+        }
     }
 
     private fun progress(id: String, played: Long, behind: Long) {
         if (_state.value.playing?.let { it.clip == id && it.video } == true) videoOut?.position(id, played)
-        _state.update { s -> if (s.playing?.clip == id) s.copy(playing = s.playing.copy(playedMs = played, behindMs = behind)) else s }
+        _state.update { s ->
+            when {
+                s.playing?.clip == id -> s.copy(playing = s.playing.copy(playedMs = played, behindMs = behind))
+                s.alsoPlaying.any { it.clip == id } -> s.copy(alsoPlaying = s.alsoPlaying.map { if (it.clip == id) it.copy(playedMs = played, behindMs = behind) else it })
+                else -> s
+            }
+        }
     }
 
     private fun done(id: String) {
@@ -2017,26 +2304,37 @@ internal class Talk(
         bursts[id]?.let {
             it.playing = false
             it.playback = null
+            it.beside = false
             store.message(id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(read = true, clip = c.copy(heard = true))) } }
             publish()
         }
         if (_state.value.playing?.clip == id) {
             if (historyPlayback != null) historyPlayback = null
-            _state.update { it.copy(playing = null) }
+            // One playing beside it takes its place (its pictures don't start half way: sound only, as it was).
+            _state.update { it.copy(playing = it.alsoPlaying.firstOrNull(), alsoPlaying = it.alsoPlaying.drop(1)) }
+        } else if (_state.value.alsoPlaying.any { it.clip == id }) {
+            _state.update { s -> s.copy(alsoPlaying = s.alsoPlaying.filter { it.clip != id }) }
         }
-        val next = _state.value.queued.firstOrNull()?.let { bursts[it] }
+        // What waits: each chat's next, as soon as nothing of that chat plays.
+        val waiting = _state.value.queued.mapNotNull { bursts[it] }
+        val next = waiting.firstOrNull { b -> _state.value.playing == null || BesidePlaying.plays(b.chat, _state.value) }
         if (next != null) {
-            start(next)
-        } else {
+            enqueueNext(next)
+        } else if (_state.value.playing == null) {
             host?.idle()
         }
+    }
+
+    private fun enqueueNext(burst: Incoming) {
+        _state.update { it.copy(queued = it.queued - burst.id) }
+        if (_state.value.playing == null) start(burst) else start(burst, beside = true)
     }
 
     /** Something plays, is being recorded, or is about to: a woken phone stays connected for it. */
     val busy: Boolean
         get() {
             val s = _state.value
-            return s.playing != null || s.queued.isNotEmpty() || outgoing != null || connecting != null || s.talkers.isNotEmpty() ||
+            return s.playing != null || s.alsoPlaying.isNotEmpty() || s.queued.isNotEmpty() || outgoing != null || connecting != null || s.talkers.isNotEmpty() ||
                 bursts.values.any { it.play && !it.kept && now() - it.createdAt < KEEP_BURST }
         }
 
