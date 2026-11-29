@@ -509,8 +509,10 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
                     Box(Modifier.matchParentSize().border(TRAY_FRAME, colour))
                 }
             }
+            // A picture's thread names only that picture's own words, never the message's (2026-11-29, hen: "if the thread
+            // is on an image, not the whole message, don't show the message text"); with none, only the time.
             Text(
-                picture?.text?.takeIf { it.isNotBlank() } ?: replySnippet(root, ""), style = LibraryType.Message, color = ink,
+                if (item.isNotEmpty()) picture?.text.orEmpty().trim() else replySnippet(root, ""), style = LibraryType.Message, color = ink,
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             Text(sent, maxLines = 1, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f))

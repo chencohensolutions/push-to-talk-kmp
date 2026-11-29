@@ -702,7 +702,8 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   message's thread, are only the slim line with a 32 dp picture as a hint, flush in the bubble's corner inside its 1.5 dp frame, the
   frame's line under it too (hen: "wrapped with the bubble border, also from the bottom of the tiny image"), then the replies (hen: "show the image only
   on the last sub thread, previous thread pieces should only show the text with an hint", `picture-last.png`). Pictures
-  keep their place before they load, so nothing grows while scrolling. A part's tray says over its first reply how many
+  keep their place before they load, so nothing grows while scrolling. A picture's thread names only the picture's own words, never the message's (with none, only the time; hen: "if the
+  thread is on an image ... don't show the message text"). A part's tray says over its first reply how many
   more the thread has elsewhere, "↑ 9 more replies in the thread" (a tap goes up to the part before; hen: "above the
   first message show information about the previous thread segments with number of total more messages"). No frame is
   left open (hen: "its teared in several places"): a tray under a picture is a closed box, a part's tray under its
