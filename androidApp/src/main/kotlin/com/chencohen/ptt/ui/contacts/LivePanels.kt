@@ -143,6 +143,9 @@ data class LiveNow(
     val bothLive: Boolean = false,
     /** My push is urgent (the red bell; 2026-11-25, hen): "You · Urgent" in red. */
     val myUrgent: Boolean = false,
+    /** Their push, mine, goes on hands-free (2026-11-29, hen): the handset; both on voice, the pills join. */
+    val theirHandsFree: Boolean = false,
+    val myHandsFree: Boolean = false,
 )
 
 /** Test builds only (TestBubble): the other side shown live in the open chat without a real push. */
@@ -756,9 +759,12 @@ private fun VoicePillRow(side: VoiceSide, ring: Color) {
 private fun HandsFreeMark() {
     androidx.compose.material3.Icon(
         com.chencohen.ptt.ui.style.LibraryIcons.Call, stringResource(R.string.talk_hands_free_mark),
-        tint = LibraryColors.Accent, modifier = Modifier.padding(end = 4.dp).size(13.dp),
+        tint = HANDS_FREE_TEAL, modifier = Modifier.padding(end = 4.dp).size(13.dp),
     )
 }
+
+/** The handset's teal: the rings' bright teal, which reads on the dark pill (the palette's Accent is too dark there). */
+private val HANDS_FREE_TEAL = Color(0xFF2BB3A3)
 
 /** How many faces a joined pill shows; the rest are "+N". */
 private const val JOINED_FACES = 4
@@ -766,8 +772,8 @@ private const val JOINED_FACES = 4
 /**
  * Two or more people live hands-free on voice, mine among them, in one pill (2026-11-29, hen: "two clocks are redundant
  * when both are hands-free, use one clock with the longest time"; "one pill with both avatars"; "avatars must not
- * overlap"): each face side by side in its own glowing ring, theirs first, then "Sharon and you" and one clock, the
- * longest, from the earliest of [sides], after the handset.
+ * overlap"): each face side by side in its own glowing ring, theirs first, then the handset and one clock, the
+ * longest, from the earliest of [sides]; no names (hen: "remove the text from the pill").
  */
 @Composable
 internal fun JoinedPillRow(sides: List<VoiceSide>, ring: (VoiceSide) -> Color) {
@@ -784,16 +790,10 @@ internal fun JoinedPillRow(sides: List<VoiceSide>, ring: (VoiceSide) -> Color) {
         if (sides.size > JOINED_FACES) {
             Text("+${sides.size - JOINED_FACES}", color = LibraryColors.Muted, style = LibraryType.Small, modifier = Modifier.padding(start = 6.dp))
         }
-        Column(Modifier.padding(start = 6.dp)) {
-            val wrap = android.text.BidiFormatter.getInstance()
-            val others = sides.filter { !it.mine }.joinToString(", ") { wrap.unicodeWrap(it.name) }
-            val me = sides.firstOrNull { it.mine }?.name
-            val names = if (me == null) others else stringResource(R.string.talk_and_you, others, me)
-            Text(names, color = LibraryColors.OnBackground, style = LibraryType.Small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, textDirection = layoutTextDirection()), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                HandsFreeMark()
-                Text(elapsedSince(since), color = LibraryColors.Muted, style = LibraryType.Tiny.copy(textDirection = layoutTextDirection()))
-            }
+        // No names (2026-11-29, hen: "remove the text from the pill"): the faces say who; the handset and one clock.
+        Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            HandsFreeMark()
+            Text(elapsedSince(since), color = LibraryColors.OnBackground, style = LibraryType.Small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, textDirection = layoutTextDirection()))
         }
     }
 }

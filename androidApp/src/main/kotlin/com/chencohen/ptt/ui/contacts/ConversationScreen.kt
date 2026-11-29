@@ -612,6 +612,8 @@ private fun ConversationScreenIn(
                     mySince = if (myKind == LiveKind.None) 0L else myVoice?.since ?: mySinceNow,
                     bothLive = bothShown,
                     myUrgent = myUrgent,
+                    theirHandsFree = theirKind == LiveKind.Voice && theirVoiceNow?.handsFree == true,
+                    myHandsFree = myKind == LiveKind.Voice && myVoice?.handsFree == true,
                 )
                 LaunchedEffect(now) { liveRow(now) }
                 androidx.compose.runtime.DisposableEffect(user) { onDispose { liveRow(LiveNow()) } }
