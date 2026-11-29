@@ -103,6 +103,8 @@ object TalkBubble {
     /** Folded into its edge, this much of the bar still shows: a handle at the top or bottom, a tab at the sides. */
     private const val PEEK_DP = 20
     private const val PEEK_SIDE_DP = 24
+    /** Over a system bar taller than the peek (three buttons), the handle that shows just above it. */
+    private const val PEEK_ABOVE_DP = 8
     /** Folded, the handle or tab takes touches this much further in than it shows. */
     private const val PEEK_TOUCH_DP = 20
     /**
@@ -1622,7 +1624,7 @@ object TalkBubble {
             DockEdge.RIGHT -> holder.paddingRight
         }
         val peek = dp(context, if (dock.edge.upright) PEEK_SIDE_DP else PEEK_DP)
-        return (across + pad - edgeInset - peek).toFloat().coerceAtLeast(0f)
+        return FloatDock.foldReach(across.toFloat(), pad.toFloat(), edgeInset.toFloat(), peek.toFloat(), dp(context, PEEK_ABOVE_DP).toFloat())
     }
 
     /**
@@ -1714,7 +1716,8 @@ object TalkBubble {
         val fromY = row.translationY
         val fromShown = barShown
         val fromAlpha = row.alpha
-        val toShown = 1f - to
+        // Its content folds with it, as it is (2026-11-29: an emptied half bar was left showing).
+        val toShown = 1f
         foldMove = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 250
             interpolator = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
@@ -2306,36 +2309,8 @@ object TalkBubble {
         if (talking) endTalk(context, send = true)
         chat?.let { QuickReplyWindow.dismissed(it) }
         val ease = android.view.animation.AccelerateInterpolator()
-        val (ax, ay) = awayDir()
-        // All the way past the screen's edge from where it is, whatever the window's size: the window reaches the edge
-        // (FLAG_LAYOUT_NO_LIMITS), and the bar is drawn past it (not clipped by the window) until it is removed.
-        val off = foldReach() + dp(context, if (dock.edge.upright) PEEK_SIDE_DP else PEEK_DP) + edgeInset + dp(context, 16) +
-            (if (dock.edge.upright) row.width else row.height)
-        // Its own animator, so nothing that moves the bar (a fold, the bar's shape) can stop it half way out: it always
-        // ends, and the window goes.
-        goingAway = true
-        foldMove?.cancel()
-        row.animate().cancel()
-        val fromX = row.translationX
-        val fromY = row.translationY
-        val fromAlpha = row.alpha
-        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 200
-            interpolator = ease
-            addUpdateListener {
-                val f = it.animatedValue as Float
-                row.translationX = fromX + (ax * off - fromX) * f
-                row.translationY = fromY + (ay * off - fromY) * f
-                row.alpha = fromAlpha * (1f - f)
-            }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    goingAway = false
-                    if (pill === row) remove()
-                }
-            })
-            start()
-        }
+        // All the way past the screen's edge, in one move that nothing stops half way (slideOff).
+        slideOff(row, 200, fade = true)
         if (outside == null) topCard?.let { card ->
             val up = restTop + (topMotion.rects.values.maxOfOrNull { it.bottom } ?: 0f) + dp(context, 12) + (topParams?.y ?: 0)
             card.animate().translationY(-up).alpha(0f).setDuration(200).setInterpolator(ease).start()
@@ -2714,7 +2689,10 @@ object TalkBubble {
         listOfNotNull(myPill, theirPill).forEach { it.face.letterColors(letterFill, letterInk); it.face.ring.dashInk = dash }
         listOfNotNull(myCell, theirCell).forEach { it.raised = raised; it.dashInk = dash }
         groupCells.values.forEach { g ->
-            val ring = PillRings.ringOf(settings, chat, false, g.member.user, others, light)
+            // Another chat's pill (OTHER_CHAT): that chat's own colours.
+            val other = g.member.key.removePrefix(OTHER_CHAT).takeIf { g.member.key.startsWith(OTHER_CHAT) }
+            val ring = if (other != null) PillRings.ringOf(settings, other, false, other.takeIf { Group.idOf(it) == null } ?: g.member.user, emptyList(), light)
+            else PillRings.ringOf(settings, chat, false, g.member.user, others, light)
             g.cell.pill.ringColor = ring
             g.cell.edgeColor(ring)
             g.cell.pill.face.letterColors(letterFill, letterInk)
@@ -2731,6 +2709,21 @@ object TalkBubble {
     private fun theirTalker(context: Context): com.chencohen.ptt.talk.Talker? {
         val chat = rowChat() ?: return null
         return messagingState(context).value.talk.otherTalker(chat, com.chencohen.ptt.myUser(context), com.chencohen.ptt.myDevice(context), System.currentTimeMillis())
+    }
+
+    /**
+     * The other chats talking to me now, beside the row's own (2026-11-29, hen: the row shows every live chat's pills):
+     * each one's newest talker, as a member of the row ([OTHER_CHAT] and the chat as its key), on voice.
+     */
+    private fun otherChatsLive(context: Context): List<GroupMember> {
+        val own = rowChat()
+        val talk = messagingState(context).value.talk
+        val me = com.chencohen.ptt.myUser(context)
+        val device = com.chencohen.ptt.myDevice(context)
+        val now = System.currentTimeMillis()
+        return talk.liveChats(me, device, now).keys.filter { it != own }.mapNotNull { c ->
+            talk.otherTalker(c, me, device, now)?.let { t -> GroupMember(OTHER_CHAT + c, t.user, false, t.since, t.handsFree) }
+        }
     }
 
     /** Their side is on video (the window's own burst, or the floating chat's). */
@@ -2769,7 +2762,7 @@ object TalkBubble {
         val theirWasPill = theirCell?.let { it.on && !it.video } == true
         // A group's row shows every member live as their own cell (groupCells), not the window's one burst.
         val group = groupRow()
-        val members = if (group && !topPutAway) groupMembers(context) else emptyList()
+        val members = if (group && !topPutAway) groupMembers(context) else if (!topPutAway) otherChatsLive(context) else emptyList()
         val theirOn = !group && (burstLive || (out != null && out.theirs != LiveKind.None)) && !topPutAway
         val theirsVideo = theirOn && theirVideoWanted() && (theirPictureReady(context) || !theirWasPill)
         // Mine stays a box from the lock to Stop, through the moment between a hands-free floor and its renewal.
@@ -2826,7 +2819,10 @@ object TalkBubble {
         // Their words as they are now, before the pills are measured: a pill comes in at its real width.
         theirPill?.tick(0f)
         myPill?.tick(0f)
-        syncGroup(context, if (group) members else emptyList())
+        // A group's members; else the other chats talking to me now, each its own pill beside this chat's (2026-11-29,
+        // hen: the row shows every live chat), a little fainter than the chosen chat's.
+        syncGroup(context, members)
+        if (!group) groupCells.values.forEach { it.cell.fade = OTHER_CHAT_FADE }
         // Each ring in its person's bubble colour, the pills in the theme's own (the chat's look; 2026-11-29, hen).
         paintPills(context)
         myCell?.edgeColor(if (urgentNow) URGENT else myPill?.ringColor ?: PillRings.MINE_DEFAULT)
@@ -2886,7 +2882,7 @@ object TalkBubble {
         val screen = context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds.width().toFloat()
         val window = windowAt()
         val gap = dp(context, 6).toFloat()
-        if (groupRow() || groupCells.values.any { it.cell.on }) return placeGroup(context, mine, screen, window, gap)
+        if (groupRow()) return placeGroup(context, mine, screen, window, gap)
         theirs.slides = false
         mine.slides = false
         // Their picture's shape: said with their key, else the first picture's; mine is the camera's, upright.
@@ -2931,6 +2927,11 @@ object TalkBubble {
             if (cell.video) LiveItem(cell.key, h * shape(cell), h, true)
             else if (joinedSize != null && cell === theirs) LiveItem(cell.key, joinedSize.first.toFloat(), joinedSize.second.toFloat(), false)
             else pills.getValue(cell).let { (w, ph) -> LiveItem(cell.key, w.toFloat(), ph.toFloat(), false, mark = cell.pill.marked) }
+        } + groupCells.values.filter { it.cell.on }.map { g ->
+            // The other chats talking to me now (not a group's row): a voice pill each, after this chat's, in the same row
+            // and the same move; they come and go with it.
+            g.cell.slides = false
+            g.cell.pillSize(screen.toInt()).let { (w, ph) -> LiveItem(g.cell.key, w.toFloat(), ph.toFloat(), false, mark = g.cell.pill.marked) }
         }
         // The screen's own left edge and width, as the window sees them.
         val placed = LiveLayout.place(items, screen, gap, topRtl, left = -window[0].toFloat())
@@ -3282,6 +3283,8 @@ object TalkBubble {
             useGroupVideo(window.context)
             // Who is live in the group changed (Talk's talking): the row follows.
             if (groupRow() && groupMembers(window.context).map { it.key to it.video } != groupCells.filterValues { it.cell.on && it.goneAt == 0L }.map { (k, g) -> k to g.cell.video }) refreshTop(window.context)
+            // The other chats talking to me changed (one started or stopped): the row follows.
+            else if (!groupRow() && otherChatsLive(window.context).map { it.key } != groupCells.filterValues { it.cell.on && it.goneAt == 0L }.keys.toList()) refreshTop(window.context)
             // Their picture's shape came while their pill waited for it: now the pill grows into the box.
             if (theirVideoWanted() && theirCell?.let { it.on && !it.video } == true && theirPictureReady(window.context)) refreshTop(window.context)
             pickPreview()
@@ -4254,13 +4257,42 @@ object TalkBubble {
         // The floating chat's row stays while that chat is live.
         if (outside == null) hideTop()
         // Off the screen's very edge, past the system bar.
+        slideOff(row, SLIDE_MS, fade = false)
+    }
+
+    /**
+     * The bar goes all the way past its edge from where it is, its content as it is, in one move, and the window goes
+     * (every way out: Close, a call or push ending with nothing left, sent away). On its own animator, so nothing that
+     * moves the bar meanwhile (a fold, its shape) can stop it half way (2026-11-29, hen: "the bar went half way out").
+     */
+    private fun slideOff(row: FrameLayout, ms: Long, fade: Boolean) {
+        val context = row.context
         val (ax, ay) = awayDir()
-        val off = foldReach() + dp(row.context, if (dock.edge.upright) PEEK_SIDE_DP else PEEK_DP) + edgeInset + dp(row.context, 16)
+        val off = foldReach() + dp(context, if (dock.edge.upright) PEEK_SIDE_DP else PEEK_DP) + edgeInset + dp(context, 16) +
+            (if (dock.edge.upright) row.width else row.height)
+        goingAway = true
         foldMove?.cancel()
-        row.animate().translationX(ax * off).translationY(ay * off).setDuration(SLIDE_MS)
-            .setInterpolator(android.view.animation.AccelerateInterpolator())
-            .withEndAction { if (pill === row) remove() }
-            .start()
+        row.animate().cancel()
+        val fromX = row.translationX
+        val fromY = row.translationY
+        val fromAlpha = row.alpha
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = ms
+            interpolator = android.view.animation.AccelerateInterpolator()
+            addUpdateListener {
+                val f = it.animatedValue as Float
+                row.translationX = fromX + (ax * off - fromX) * f
+                row.translationY = fromY + (ay * off - fromY) * f
+                if (fade) row.alpha = fromAlpha * (1f - f)
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    goingAway = false
+                    if (pill === row) remove()
+                }
+            })
+            start()
+        }
     }
 
     private fun remove() {
@@ -4751,6 +4783,9 @@ object TalkBubble {
     private const val BAR_DP = 76
     /** Mute's fill: the bar's neutral round button (Chat's). */
     private const val MUTE_FILL = 0x33FFFFFF
+    /** Another chat's pill in the row (two or more talking to me): its key's prefix, and how faint beside the chosen chat's. */
+    private const val OTHER_CHAT = "chat:"
+    private const val OTHER_CHAT_FADE = 0.85f
     /** The light capsule behind the chosen face on the dark bar, and how dim the other faces are. */
     private const val CAPSULE = 0xFF3A3940.toInt()
     private const val FACE_DIM = 0.7f

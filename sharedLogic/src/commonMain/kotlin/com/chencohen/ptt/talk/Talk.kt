@@ -974,6 +974,8 @@ internal class Talk(
                 }
             }
         }
+        // A room only listened in for this chat goes a while after its last push (LiveTalk.stopListening).
+        if (_state.value.talking[chat].orEmpty().none { it.clip != burstId }) live?.stopListening(chat)
         bursts[burstId]?.let { burst ->
             finishRecording(burst)
             burst.ended = true
@@ -1216,7 +1218,7 @@ internal class Talk(
                 burst.announced = true
                 burst.device = s.talkerDevice
                 // In its room already: its voice is kept from its first word (a mute partway through saves it whole).
-                if (live?.state?.value?.room == chat) startRecording(burst)
+                if (live?.inRoom(chat) == true) startRecording(burst)
                 if (s.urgent) burst.urgent = true
                 scope.launch { consider(burst) }
             }
@@ -1583,7 +1585,7 @@ internal class Talk(
             }
             is HearDecision.Save -> {
                 if (d.status == HeardStatus.SAVED_DISMISSED) _state.update { it.copy(dismissedClips = it.dismissedClips + burst.id) }
-                if (burst.announced && live?.state?.value?.room == burst.chat) live?.silence(burst.chat, "${burst.from}.${burst.device}")
+                if (burst.announced && live?.inRoom(burst.chat) == true) live?.silence(burst.chat, "${burst.from}.${burst.device}")
                 // Muted while this phone is still in the room (kept for a push muted partway through): the server
                 // keeps nothing for one who is there, so this one is kept whole here too.
                 if (d.status == HeardStatus.SAVED_DISMISSED && burst.recording && !burst.ended) burst.keepWhole = true
@@ -1766,7 +1768,9 @@ internal class Talk(
         // Readied to play off screen (the talk session or Talk ready) for the room's audio, if it was.
         var prepared: Boolean? = null
         // In the conversation's room the talker may be heard live already (their phone doesn't wait for the grant).
-        if (fresh && burst.announced && live?.audio == true && live?.state?.value?.room == burst.chat) {
+        // A second chat's room, being joined only to listen: a moment for it, so this push is heard live there.
+        if (fresh && burst.announced) live?.awaitListening(burst.chat)
+        if (fresh && burst.announced && live?.audio == true && live?.inRoom(burst.chat) == true) {
             val identity = "${burst.from}.${burst.device}"
             // Their last burst may have been silenced (its clip played instead): this one is heard again.
             live?.unsilence(burst.chat, identity)

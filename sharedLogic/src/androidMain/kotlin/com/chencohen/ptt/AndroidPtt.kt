@@ -165,7 +165,9 @@ private fun hub(context: Context): Messaging {
         runCatching { com.chencohen.ptt.talk.AndroidHear(context, { settings.unmuteForTalk }) { h -> hearHub.setHear(h) }.start() }
         // The live path (phase 5b): LiveKit over the server's /rtc, with the same mTLS client as the rest.
         val mtls = AndroidMtlsHttpClientFactory(context)
-        it.live.transport = com.chencohen.ptt.talk.LiveKitTalkTransport(context) { mtls.okHttpClient(settings.identityAlias, emptyList()) }
+        it.live.transport = com.chencohen.ptt.talk.LiveKitTalkTransport(context, okHttp = { mtls.okHttpClient(settings.identityAlias, emptyList()) })
+        // A second chat talking to me at once is heard through its own room, only listening (LiveTalk.listen).
+        it.live.listenTransport = { com.chencohen.ptt.talk.LiveKitTalkTransport(context, { mtls.okHttpClient(settings.identityAlias, emptyList()) }, listenOnly = true) }
         // The server buffer's pushes (2026-11-25): read and opened here, played as their bursts.
         it.talk.bufferReader = com.chencohen.ptt.talk.AndroidBufferReader(it.blobs, it.live)
         it.live.onShape = { identity, shape -> com.chencohen.ptt.talk.LiveTalkVideo.shapes.update { m -> m + (identity to shape) } }

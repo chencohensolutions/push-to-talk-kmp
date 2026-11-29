@@ -72,6 +72,18 @@ object FloatDock {
         }
     }
 
+    /**
+     * How far a folded bar goes into its edge, in pixels: all of its depth [across] and the window's room beyond it on
+     * that side ([pad], down to the screen's edge), but what still shows from the screen's edge (2026-11-29, hen: "when
+     * the call ended, the bar went half way out"): the slim [peek] (20 dp; 24 dp on the sides), counted from the
+     * screen's own edge. The system bar's height [inset] used to be added to it, so over a gesture bar half the bar's
+     * body showed; only a system bar taller than the peek (three buttons) keeps the handle just above it.
+     */
+    fun foldReach(across: Float, pad: Float, inset: Float, peek: Float, above: Float): Float {
+        val shows = if (inset > peek) inset + above else peek
+        return (across + pad - shows).coerceAtLeast(0f)
+    }
+
     /** What a swipe of the bar toward its edge does when the finger lets go ([drop]). */
     enum class Drop { AWAY, FOLD, BACK }
 

@@ -288,9 +288,7 @@ Pushes from different chats play together, mixed, each in its own playback (`Tal
 `playing`; `BesidePlaying`): a chat's next push still waits its turn (`queued`), another chat's plays at once. Muting
 one stops only its own (`stopOne`); urgent, Do Not Disturb, dismissals and the keeping settings apply to each as
 before, and the dimmer counts each. Only `playing` shows pictures (the one decoder): one beside it is heard, its
-pictures not; when `playing` ends, the one beside it takes its place, sound only. The live room is one at a time
-(LiveTalk has one transport): the other chat's push comes by the server's buffer or its clip, as for any chat whose
-room this phone isn't in, and plays from there. Two LiveKit rooms at once were not tried.
+pictures not; when `playing` ends, the one beside it takes its place, sound only. **A second room, only listening** (2026-11-29, hen: the second "isn't seconds late"): while this phone is in one chat's room, another chat's push is heard through that chat's own room, joined only to listen: no microphone, no camera, no key of mine sent there, nothing of the app-wide talk state touched (`LiveTalk.listen`, `listenTransport`; `LiveKitTalkTransport(listenOnly = true)`, a second LiveKit `Room`). Its push waits up to 3 s for that join (`awaitListening`), so the first words are heard live rather than from the buffer; the room is left 10 s after the chat's last push ended (`stopListening`, `LISTEN_LINGER`), at once on a mute or Hang up, and never joined for a muted chat. Hearing, silencing, recording and keys go to whichever room the chat is in (`inRoom`). Opening that chat (or a press of mine in it) makes it the room this phone is in, and the listening one goes. Not yet seen on a phone: whether two LiveKit rooms play together as hoped.
 
 **My hands-free said by each screen** (2026-11-29: testbot locked hands-free on the Talk tab and no hands-free beat went
 out): `Talk.setHandsFree` is told by each holder under its own name (each chat screen shown, the floating window), so

@@ -148,10 +148,21 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     latest to start, until a face is tapped; a tap sticks while two or more are live, and while I talk to one it stays
     (`TalkTarget`, tested). A tap on the chosen face opens its chat. The capsule slides to the tapped face, faces come
     and go and the bar's length changes in one 300 ms move, and the window refits. Upright on a side, the faces stack
-    above Push. The row at the top shows the chosen chat's pills (one chat's row at a time, as before).
+    above Push. The row at the top shows every live chat: the chosen chat's pills as
+    always (joined when both of us are hands-free), and each other chat talking to me as its own voice pill after them,
+    in its own bubble colour, at 85% (`otherChatsLive`), coming and going in the row's one move.
   - **Hang up only with someone else** (2026-11-29, hen: "no need for a hang-up button if I'm the only one sending
     audio, I already have the Stop button"): only while someone else is live to me in the bar's chat; alone, held or
     hands-free, just Stop. The Mute toggle still shows while the chat is muted.
+  - **Folded, only the handle** (2026-11-29, hen: "when the call ended, the bar went half way out"): a fold leaves
+    20 dp of the bar (24 dp on the sides) showing, counted from the screen's own edge (`FloatDock.foldReach`); the
+    system bar's height had been added to it, so over a gesture bar half the bar's body showed. Only over a system bar
+    taller than that (three buttons) the handle shows 8 dp above it. Its content folds with it as it is (it had faded,
+    leaving an empty half bar). Every way out (Close, swiped or flung away, nothing left live) slides it all the way
+    off in one move that nothing stops half way (`slideOff`), and the window goes.
+  - **A hands-free call ending keeps the bar** (2026-11-29, hen: "if there was a hands-free call and it ended, keep the
+    bar on"): my Stop, their stop or Hang up morph the bar back to its idle state (the chat's face and Push, and the
+    Mute toggle while someone is muted) in one move, ready to push again; it folds when quiet as always.
   - **Swiped away, it goes** (2026-11-29, hen: "when swiping down the floating bar it gets stuck half out of the
     screen, it shouldn't, it should go away"): let go after a swipe toward its edge, a fling (its speed over the
     swipe's last 100 ms, not only the last two touches, which a finger slowing as it lifts kept under the fling's) or a

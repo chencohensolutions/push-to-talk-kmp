@@ -33,4 +33,21 @@ class BarDropTest {
         // The last two alone would have said slow.
         assertEquals(0.2f, (302f - 300f) / 10f, 0.001f)
     }
+
+    @Test
+    fun aFoldedBarShowsOnlyItsSlimPeekFromTheScreensEdge() {
+        // 2026-11-29, hen: "when the call ended, the bar went half way out". At the bottom: the bar 76 dp, the window's
+        // room below it down to the screen's edge (the system bar's 16 dp and 24 more), a gesture bar of 16 dp.
+        val d = density
+        val across = 76 * d
+        val inset = 16 * d
+        val pad = inset + 24 * d
+        val reach = FloatDock.foldReach(across, pad, inset, peek = 20 * d, above = 8 * d)
+        // What still shows: the bar's top part above the screen's edge.
+        val shows = across + pad - reach
+        assertEquals(20 * d, shows, 0.01f)
+        // Three buttons (48 dp): the handle just above them.
+        val tall = 48 * d
+        assertEquals(tall + 8 * d, across + (tall + 24 * d) - FloatDock.foldReach(across, tall + 24 * d, tall, 20 * d, 8 * d), 0.01f)
+    }
 }
