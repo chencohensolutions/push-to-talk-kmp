@@ -5,6 +5,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -426,5 +428,66 @@ internal fun ThreadPage(
                 replies.forEach { m -> androidx.compose.runtime.key(m.id) { reply(m, Modifier.padding(horizontal = 12.dp)) } }
             }
         }
+    }
+}
+
+/**
+ * Where a message its thread moved down was sent (2026-11-29, hen picked Fable's A, mockups/replies/v3/fable-order.png):
+ * one line in the place of its bubble, emptied: an outline in its colour on its side, its picture's thumbnail or first
+ * words, "↓ N replies · day" of the newest, and its own time. A tap goes down to it.
+ */
+@Composable
+internal fun MovedMarker(message: TextMessage, count: Int, lastAt: Long, preview: suspend (String, String) -> ByteArray?, go: () -> Unit) {
+    val mine = message.outgoing
+    val colour = if (mine) LibraryColors.Mine else LibraryColors.Theirs
+    val time = remember(message.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(message.at)) }
+    val label = stringResource(R.string.chat_moved_marker, pluralStringResource(R.plurals.chat_replies, count, count), dayLabel(dayOf(lastAt)))
+    val thumb = replyThumb(message, "", preview)
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+        Row(
+            Modifier.widthIn(max = bubbleMaxWidth())
+                .clip(RoundedCornerShape(16.dp))
+                .border(1.5.dp, colour, RoundedCornerShape(16.dp))
+                .clickable(role = Role.Button, onClickLabel = label, onClick = go)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)))
+            if (message.media == null || thumb == null) Text(replySnippet(message, ""), maxLines = 1, overflow = TextOverflow.Ellipsis, style = LibraryType.Small, color = LibraryColors.OnBackground, modifier = Modifier.weight(1f, fill = false))
+            Text(label, maxLines = 1, style = LibraryType.Tiny, color = LibraryColors.Muted)
+            Text(time, maxLines = 1, style = LibraryType.Tiny, color = LibraryColors.Muted)
+        }
+    }
+}
+
+/** Over a message its thread moved down: "Sent yesterday 18:00 ↑"; a tap goes up to where it was sent. */
+@Composable
+internal fun MovedTab(message: TextMessage, go: () -> Unit) {
+    val time = remember(message.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(message.at)) }
+    val label = stringResource(R.string.chat_moved_tab, dayLabel(dayOf(message.at)), time)
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = if (message.outgoing) Alignment.CenterEnd else Alignment.CenterStart) {
+        Text(
+            label, style = LibraryType.Tiny, color = LibraryColors.Muted,
+            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = go).padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+/**
+ * Brings the item with [key] on screen and to it: a page at a time toward it ([newer]: toward the chat's end) until it
+ * shows, then to it. (A lazy list knows only the items on screen, so it can't say where one far away is.)
+ */
+internal suspend fun androidx.compose.foundation.lazy.LazyListState.scrollToKey(key: Any, newer: Boolean) {
+    repeat(200) {
+        val found = layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+        if (found != null) {
+            animateScrollToItem(found.index)
+            return
+        }
+        val page = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset).toFloat() * 0.8f
+        // The chat's end is item 0 (newest first).
+        val moved = scrollBy(if (newer) -page else page)
+        if (moved == 0f) return
     }
 }

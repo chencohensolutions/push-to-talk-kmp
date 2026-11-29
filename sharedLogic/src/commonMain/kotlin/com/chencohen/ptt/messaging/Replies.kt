@@ -35,6 +35,37 @@ class Replies(messages: List<TextMessage>) {
     /** Every reply to message [id], its items' too. */
     fun count(id: String): Int = threads[id]?.values?.sumOf { it.size } ?: 0
 
+    /** When message [id]'s thread last grew: its newest reply's time; null without replies. */
+    fun lastAt(id: String): Long? = threads[id]?.values?.maxOfOrNull { list -> list.maxOf { it.at } }
+
+    /**
+     * Where [message] stands in the chat's real-time order (2026-11-29, hen: "if i write a comment on a message it
+     * becomes the newest message"; picked Fable's A, the whole thread moves): at its newest reply, else when it was sent.
+     */
+    fun orderAt(message: TextMessage): Long = maxOf(message.at, lastAt(message.id) ?: message.at)
+
+    /**
+     * The chat's own flow (no replies) in real-time order, each by [orderAt]; ties keep the order of [messages].
+     */
+    fun flow(messages: List<TextMessage>): List<TextMessage> = messages.filter { it.id !in inThread }.sortedBy { orderAt(it) }
+
+    /** [flow] with each message's replies right after it, oldest first: the order a reader meets them in. */
+    fun timeline(messages: List<TextMessage>): List<TextMessage> = flow(messages).flatMap { m ->
+        listOf(m) + threads[m.id]?.values?.flatten()?.sortedBy { it.at }.orEmpty()
+    }
+
+    /**
+     * The messages whose thread moved them down, so their first place keeps a marker: another message of the flow
+     * came between when they were sent and their newest reply. (One that is still last only grows.)
+     */
+    fun moved(messages: List<TextMessage>): Set<String> {
+        val flow = messages.filter { it.id !in inThread }
+        return flow.filter { root ->
+            val last = lastAt(root.id) ?: return@filter false
+            last > root.at && flow.any { it.id != root.id && it.at > root.at && it.at < last }
+        }.mapTo(HashSet()) { it.id }
+    }
+
     /** The message whose sub-thread holds reply [id]; null when it is in the chat's own flow. */
     fun rootOf(reply: TextMessage): String? = reply.replyTo?.id?.takeIf { reply.id in inThread }
 

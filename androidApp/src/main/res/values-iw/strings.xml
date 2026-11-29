@@ -790,6 +790,8 @@
     <string name="chat_yesterday">אתמול</string>
     <string name="chat_selected">%1$d נבחרו</string>
     <string name="chat_edit">עריכה</string>
+    <string name="chat_moved_marker">↓ %1$s · %2$s</string>
+    <string name="chat_moved_tab">נשלחה %1$s %2$s ↑</string>
     <string name="chat_thread">תשובות</string>
     <string name="chat_reply">תשובה</string>
     <string name="chat_reply_to">תשובה ל%1$s</string>

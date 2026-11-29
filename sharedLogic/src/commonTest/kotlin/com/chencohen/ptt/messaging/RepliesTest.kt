@@ -35,4 +35,23 @@ class RepliesTest {
         assertEquals(5, Replies.shown(many, open = true).size)
         assertTrue(Replies(listOf(text("x", 1, ReplyRef("x")))).inThread.isEmpty(), "a message can't answer itself")
     }
+
+    @Test
+    fun aThreadStandsAtItsNewestReply() {
+        val messages = listOf(
+            text("old", 1),
+            text("a", 2),
+            text("b", 3),
+            text("r1", 4, ReplyRef("old")),
+            text("last", 5),
+            text("r2", 6, ReplyRef("last")),
+        )
+        val replies = Replies(messages)
+        assertEquals(listOf("a", "b", "old", "last"), replies.flow(messages).map { it.id })
+        assertEquals(listOf("a", "b", "old", "r1", "last", "r2"), replies.timeline(messages).map { it.id })
+        // "old" moved past a and b; "last" was still last, so it only grew.
+        assertEquals(setOf("old"), replies.moved(messages))
+        assertEquals(4L, replies.orderAt(messages[0]))
+        assertEquals(2L, replies.orderAt(messages[1]))
+    }
 }

@@ -772,10 +772,13 @@ private fun ConversationScreenIn(
         // (rows coming and going made the chat jump): each gap is part of its message's own item, with no room at all
         // without faces, and a face that moves on glides from its gap to the next while one closes and the other opens.
         val hiddenReaders = if (group != null) presences.filterValues { !ReadMarks.showsReader(it) }.keys else if (ReadMarks.showsReader(header.presence)) emptySet() else setOf(user)
-        // Replies have their gaps in their thread's sheet, not in the chat.
-        val threadIds = remember(messages) { com.chencohen.ptt.messaging.Replies(messages).inThread }
-        val places = remember(readerMessages, hiddenReaders, group?.members, keeps, threadIds) {
-            ReadMarks.places(readerMessages, group?.members, hiddenReaders) { (it.clip == null || it.deleted || keeps(it)) && it.id !in threadIds }
+        // Replies have no gaps of their own: a thread is one item of the chat, in real-time order (by its newest reply),
+        // so a face for a reply read sits under its thread, and everything above a face is read (2026-11-29, hen: "remove
+        // the avatar from inside the thread"; Fable's A).
+        val threading = remember(messages) { com.chencohen.ptt.messaging.Replies(messages) }
+        val threadIds = threading.inThread
+        val places = remember(readerMessages, hiddenReaders, group?.members, keeps, threading) {
+            ReadMarks.places(threading.timeline(readerMessages), group?.members, hiddenReaders) { (it.clip == null || it.deleted || keeps(it)) && it.id !in threadIds }
         }
         val placesNow = androidx.compose.runtime.rememberUpdatedState(places)
         val homes = remember(user) { MarkHomes() }
@@ -1039,7 +1042,15 @@ private fun ConversationScreenIn(
         val pairs = remember(messages, talk.own?.clip, talk.playing?.clip) { ReadMarks.overlappingVideos(messages.filter(keeps), System.currentTimeMillis()) }
         val pairedEarlier = remember(pairs) { pairs.values.toSet() }
         val byId = remember(messages) { messages.associateBy { it.id } }
-        val replies = remember(messages) { com.chencohen.ptt.messaging.Replies(messages) }
+        val replies = threading
+        // The chat in real-time order (2026-11-29, hen picked Fable's A: "if i write a comment on a message it becomes
+        // the newest message and in the original position there is indication that the message sent at that time"):
+        // each message where its newest reply came, and a marker at the first place of each that moved.
+        val movedIds = remember(replies, messages) { replies.moved(messages) }
+        val ordered = remember(replies, messages, movedIds) {
+            (replies.flow(messages).map { Triple(replies.orderAt(it), it, false) } +
+                messages.filter { it.id in movedIds }.map { Triple(it.at, it, true) }).sortedBy { it.first }
+        }
         // Where each message's row is in the list, as last laid out: the new-reply pill glides to its message.
         val keyIndex = remember(user) { HashMap<Any, Int>() }
         // A reply that came since the chat opened, to a message up in the chat: the pill over the bottom says so.
@@ -1200,35 +1211,30 @@ private fun ConversationScreenIn(
                     // Under a picture: a middle half of the message, in its own colour (theirs: the member's in a group).
                     val colour = if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs
                     val thread = replies.of(root.id, item)
-                    // Their faces under my replies in the tray, as in the chat and the thread's page (2026-11-29, hen:
-                    // "also show the read indicator avatars there if needed"): ringed after the last of my replies they
-                    // read, a dashed circle under the last their phone has.
-                    val ids = remember(thread) { thread.map { it.id }.toSet() }
-                    // Only where they haven't caught up (2026-11-29, hen: "don't show the avatar on every thread, show
-                    // only if it hasn't received or read it yet"): once someone has read my last reply here, no face of
-                    // theirs in this tray.
-                    val lastMine = thread.lastOrNull { it.outgoing }?.id
-                    val trayPlaces = remember(readerMessages, ids, hiddenReaders, group?.members, lastMine) {
-                        val all = ReadMarks.places(readerMessages.filter { it.id in ids }, group?.members, hiddenReaders)
-                        val caughtUp = all.filter { it.read && it.host == lastMine }.map { it.who }.toSet()
-                        all.filter { it.who !in caughtUp }
-                    }
-                    val trayPlacesNow = androidx.compose.runtime.rememberUpdatedState(trayPlaces)
-                    val trayHomes = remember(root.id, item) { MarkHomes() }
-                    val trayMarks by remember(trayHomes) { androidx.compose.runtime.derivedStateOf { trayHomes.shown(trayPlacesNow.value) } }
                     ReplyCard(
                         thread, root.outgoing, onPicture,
                         if (onPicture) (if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs) else ink, colour,
                         { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, item) },
-                        faces = { m -> if (m.outgoing) MarkGap(m.id, trayMarks[m.id].orEmpty(), trayHomes, marksAcross, nameOfMark) },
                     )
                     }
                 }
-                messages.asReversed().forEach { message ->
-                    if (message.id in replies.inThread) return@forEach
-                    val day = dayOf(message.at)
+                ordered.asReversed().forEach { (orderAt, message, marker) ->
+                    val day = dayOf(orderAt)
                     newerDay?.let { if (it != day) divider(it) }
                     newerDay = day
+                    if (marker) {
+                        // Where a moved message was sent: one line; a tap goes down to it.
+                        item(key = "was@" + message.id, contentType = "was") {
+                            Box(Modifier.animateItem(ease, move, ease)) {
+                                MemberHue(if (message.outgoing) null else message.author) {
+                                    MovedMarker(message, replies.count(message.id), replies.lastAt(message.id) ?: message.at, actions.mediaPreview) {
+                                        scope.launch { list.scrollToKey(message.id, newer = true) }
+                                    }
+                                }
+                            }
+                        }
+                        return@forEach
+                    }
                     val earlier = pairs[message.id]?.let { byId[it] }
                     if (earlier != null) {
                         item(key = "pair@" + earlier.id, contentType = "pair") {
@@ -1281,6 +1287,8 @@ private fun ConversationScreenIn(
                         val fresh = remember { message.outgoing && !slot && System.currentTimeMillis() - message.at < 2_000 }
                         // (Above the other items while it has faces: one gliding in passes over the bubbles between.)
                         Column(Modifier.animateItem(if (message.outgoing) null else ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f)) {
+                          // Moved down by its thread: when it was sent; a tap goes up to its marker.
+                          if (message.id in movedIds) MovedTab(message) { scope.launch { list.scrollToKey("was@" + message.id, newer = false) } }
                           SwipeToReply(canReply(message) && message.media == null && !slot, { actions.replyTo?.invoke(message.id, "") }) {
                           Box((if (grows) Modifier.growIn(true, FLIGHT_MS) else Modifier).then(if (fresh) Modifier.fadeIn() else Modifier)) {
                             val edit = edits.of(message.id)
