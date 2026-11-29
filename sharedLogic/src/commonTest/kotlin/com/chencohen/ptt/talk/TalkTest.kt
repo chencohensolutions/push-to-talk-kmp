@@ -8,6 +8,7 @@ import com.chencohen.ptt.messaging.FakeServer
 import com.chencohen.ptt.messaging.MessageStatus
 import com.chencohen.ptt.messaging.Messaging
 import com.chencohen.ptt.messaging.MessagingController
+import com.chencohen.ptt.talk.live.TalkTarget
 import com.chencohen.ptt.messaging.MessagingStore
 import com.chencohen.ptt.relay.TalkEvent
 import com.chencohen.ptt.settings.EnrolledDevice
@@ -307,20 +308,21 @@ class TalkTest {
         val mineThere = "ef".repeat(16)
         hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, mine.ifEmpty { mineThere }, "hen", 1, peer = "testbot", startedAt = hen.clock)))
         runCurrent()
-        val theirs = hen.state.talk.otherTalker("testbot", "hen", 1, hen.clock)
+        fun view() = com.chencohen.ptt.talk.live.LiveView.of(hen.state.talk, com.chencohen.ptt.talk.live.LiveInputs(com.chencohen.ptt.talk.live.LiveMe("hen", 1), hen.clock))
+        val theirs = view().chat("testbot").newest
         assertEquals("testbot", theirs?.user)
         assertTrue(theirs!!.handsFree)
-        assertEquals("testbot" to theirs, hen.state.talk.otherTalking("hen", 1, hen.clock))
-        // A plain hold of theirs is found the same.
-        assertNotNull(hen.state.talk.otherTalker("testbot", "hen", 1, hen.clock))
+        assertEquals(theirs.heard("testbot"), view().heard)
         // My other phone pushing in the same chat: its own talker, not taken for this phone's push.
         val other = "cd".repeat(16)
         hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, other, "hen", 2, peer = "testbot", startedAt = hen.clock + 10)))
         runCurrent()
-        val newest = hen.state.talk.otherTalker("testbot", "hen", 1, hen.clock)
+        val newest = view().chat("testbot").newest
         assertEquals("hen" to 2, newest?.let { it.user to it.device })
+        // The chat still shows them as theirs, not my other phone (P10).
+        assertEquals("testbot", view().chat("testbot").them?.user)
         // This phone's own never.
-        assertTrue(hen.state.talk.talking["testbot"].orEmpty().filter { it.user == "hen" && it.device == 1 }.none { it == newest })
+        assertTrue(view().chat("testbot").talkers.none { it.user == "hen" && it.device == 1 })
         hen.work.launch { hen.talk.release() }
         advanceTimeBy(1_000)
         hen.stop()
@@ -661,7 +663,7 @@ class TalkTest {
         assertTrue(hen.talk.state.value.muted("testbot", hen.clock))
         // Her floor starts: from that first moment she isn't someone talking to me.
         hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, burstX, "testbot", 1, peer = "testbot", startedAt = hen.clock)))
-        val plain = hen.talk.state.value.talkers.getValue("testbot")
+        val plain = hen.talk.state.value.newestIn("testbot")!!
         assertFalse(plain.urgent)
         assertFalse(hen.talk.state.value.showsTalking("testbot", plain, hen.clock))
         runCurrent()
@@ -669,7 +671,7 @@ class TalkTest {
         // An urgent one comes through.
         val urgentId = "cd".repeat(16)
         hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, urgentId, "testbot", 1, peer = "testbot", startedAt = hen.clock, urgent = true)))
-        val urgent = hen.talk.state.value.talkers.getValue("testbot")
+        val urgent = hen.talk.state.value.newestIn("testbot")!!
         assertTrue(urgent.urgent)
         assertTrue(hen.talk.state.value.showsTalking("testbot", urgent, hen.clock))
         // Only her pushes: nothing else of the chat is held (its messages, calls) and it ends by itself at 5 minutes.
@@ -679,7 +681,7 @@ class TalkTest {
         hen.clock += CanHearRules.DISMISS_MS + 1
         val after = "ef".repeat(16)
         hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, after, "testbot", 1, peer = "testbot", startedAt = hen.clock)))
-        assertTrue(hen.talk.state.value.showsTalking("testbot", hen.talk.state.value.talkers.getValue("testbot"), hen.clock))
+        assertTrue(hen.talk.state.value.showsTalking("testbot", hen.talk.state.value.newestIn("testbot")!!, hen.clock))
         hen.stop()
         bot.stop()
     }
@@ -692,12 +694,12 @@ class TalkTest {
         hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, burstX, "testbot", 1, peer = "testbot", startedAt = hen.clock)))
         hen.talk.dismiss("testbot")
         runCurrent()
-        val during = hen.talk.state.value.talkers.getValue("testbot")
+        val during = hen.talk.state.value.newestIn("testbot")!!
         assertFalse(hen.talk.state.value.showsTalking("testbot", during, hen.clock))
         hen.talk.undismiss("testbot")
         runCurrent()
         assertFalse(burstX in hen.talk.state.value.dismissedClips)
-        assertTrue(hen.talk.state.value.showsTalking("testbot", hen.talk.state.value.talkers.getValue("testbot"), hen.clock))
+        assertTrue(hen.talk.state.value.showsTalking("testbot", hen.talk.state.value.newestIn("testbot")!!, hen.clock))
         hen.stop()
         bot.stop()
     }
@@ -774,14 +776,14 @@ class TalkTest {
         advanceTimeBy(2_000)
         assertEquals(TalkPhase.TALKING, hen.state.talk.own?.phase)
         val id = hen.state.talk.own!!.clip
-        assertEquals("hen", dana.state.talk.talkers["hen"]?.user, "dana sees who talks")
+        assertEquals("hen", dana.state.talk.newestIn("hen")?.user, "dana sees who talks")
         hen.mic.say(0, 25)
         advanceUntilIdle()
         hen.work.launch { hen.talk.release() }
         advanceUntilIdle()
 
         assertNull(hen.state.talk.own)
-        assertTrue(dana.state.talk.talkers.isEmpty())
+        assertTrue(dana.state.talk.talking.isEmpty())
         assertEquals(listOf(true), dana.speaker.live)
         dana.speaker.played.single().forEachIndexed { i, p -> assertContentEquals(packets(0, 25)[i], p) }
         assertEquals(25, dana.speaker.played.single().size)
@@ -962,11 +964,11 @@ class TalkTest {
         val (server, hen, dana) = paired()
         dana.work.launch { dana.talk.press("hen") }
         advanceTimeBy(1_000)
-        assertTrue(hen.state.talk.talkers.containsKey("dana"))
+        assertTrue(hen.state.talk.talking.containsKey("dana"))
         // The ENDED frame is lost: hen's phone lets it go by itself.
         server.dropTalkStates = true
         advanceTimeBy(Talk.STALE_TALKER_MS + 1)
-        assertFalse(hen.state.talk.talkers.containsKey("dana"), "no stale floor blocks talk or calls")
+        assertFalse(hen.state.talk.talking.containsKey("dana"), "no stale floor blocks talk or calls")
         hen.stop()
         dana.stop()
     }
@@ -989,7 +991,7 @@ class TalkTest {
         advanceTimeBy(6_000)
         runCurrent()
         assertTrue(hen.state.talk.playing?.live != true, "no longer playing live")
-        assertFalse(hen.state.talk.talkers.containsKey("dana"))
+        assertFalse(hen.state.talk.talking.containsKey("dana"))
         hen.stop()
         dana.stop()
     }
@@ -1015,7 +1017,7 @@ class TalkTest {
         advanceTimeBy(3_000)
         runCurrent()
         assertTrue(hen.state.talk.playing?.live != true, "no longer playing live")
-        assertFalse(hen.state.talk.talkers.containsKey("dana"), "nor shown as talking")
+        assertFalse(hen.state.talk.talking.containsKey("dana"), "nor shown as talking")
         hen.stop()
         dana.stop()
     }
@@ -1040,18 +1042,18 @@ class TalkTest {
         assertEquals(TalkPhase.TALKING, sharon.state.talk.own?.phase, "and so has sharon, at the same time")
         // Hen sees both, in the order they started; the newest is the chat's talker.
         assertEquals(listOf("dana", "sharon"), hen.state.talk.talking[chat]?.map { it.user })
-        assertEquals("sharon", hen.state.talk.talkers[chat]?.user)
+        assertEquals("sharon", hen.state.talk.newestIn(chat)?.user)
         // Each sees the other.
         assertEquals(listOf("sharon"), dana.state.talk.talking[chat]?.map { it.user })
         // Sharon lets go: dana alone is left, and is the chat's talker again.
         sharon.work.launch { sharon.talk.release() }
         advanceTimeBy(1_000)
         assertEquals(listOf("dana"), hen.state.talk.talking[chat]?.map { it.user })
-        assertEquals("dana", hen.state.talk.talkers[chat]?.user)
+        assertEquals("dana", hen.state.talk.newestIn(chat)?.user)
         dana.work.launch { dana.talk.release() }
         advanceTimeBy(1_000)
         assertNull(hen.state.talk.talking[chat])
-        assertNull(hen.state.talk.talkers[chat])
+        assertNull(hen.state.talk.newestIn(chat))
         listOf(hen, dana, sharon).forEach { it.stop() }
     }
 
@@ -1075,7 +1077,7 @@ class TalkTest {
         server.dropTalkStates = true
         advanceTimeBy(Talk.STALE_TALKER_MS / 2)
         assertEquals(listOf("sharon"), hen.state.talk.talking[chat]?.map { it.user })
-        assertEquals("sharon", hen.state.talk.talkers[chat]?.user)
+        assertEquals("sharon", hen.state.talk.newestIn(chat)?.user)
         advanceTimeBy(Talk.STALE_TALKER_MS)
         assertNull(hen.state.talk.talking[chat])
         listOf(hen, dana, sharon).forEach { it.stop() }
@@ -1577,7 +1579,7 @@ class TalkTest {
         // They let go; the ENDED frame never arrives.
         seconds(hen, 4, beating = false)
         assertFalse(hen.live(), "cleared by the watchdog")
-        assertTrue(hen.state.talk.talkers["testbot"] == null)
+        assertTrue(hen.state.talk.newestIn("testbot") == null)
         // A beat of the same burst again (it was only the network): live again.
         seconds(hen, 1, beating = true)
         assertTrue(hen.live(), "back on the live row")
@@ -1656,16 +1658,16 @@ class TalkTest {
         theyStart(hen)
         hen.talk.onBeat("testbot.1", burstX)
         runCurrent()
-        assertFalse(hen.state.talk.talkers["testbot"]!!.handsFree, "holding Push: not hands-free")
+        assertFalse(hen.state.talk.newestIn("testbot")!!.handsFree, "holding Push: not hands-free")
         hen.talk.onBeat("testbot.1", burstX, handsFree = true)
         runCurrent()
-        assertTrue(hen.state.talk.talkers["testbot"]!!.handsFree)
+        assertTrue(hen.state.talk.newestIn("testbot")!!.handsFree)
         assertTrue(hen.state.talk.talking["testbot"]!!.single().handsFree)
         // The renewal (a new burst a moment later) is hands-free from its start, before its own first beat.
         val renewal = "cd".repeat(16)
         hen.clock += 1_000
         theyStart(hen, renewal)
-        assertTrue(hen.state.talk.talkers["testbot"]!!.let { it.clip == renewal && it.handsFree })
+        assertTrue(hen.state.talk.newestIn("testbot")!!.let { it.clip == renewal && it.handsFree })
         hen.stop()
         bot.stop()
     }
@@ -1675,31 +1677,31 @@ class TalkTest {
         // 2026-11-29, hen: the joined pill's clock is the call's time, from when the last of us went hands-free.
         val (_, hen, bot) = paired("testbot")
         theyStart(hen)
-        assertEquals(0L, hen.state.talk.talkers["testbot"]!!.handsFreeSince, "holding Push: no hands-free start")
+        assertEquals(0L, hen.state.talk.newestIn("testbot")!!.handsFreeSince, "holding Push: no hands-free start")
         hen.clock += 2_000
         val went = hen.clock
         hen.talk.onBeat("testbot.1", burstX, handsFree = true)
         runCurrent()
-        assertEquals(went, hen.state.talk.talkers["testbot"]!!.handsFreeSince)
+        assertEquals(went, hen.state.talk.newestIn("testbot")!!.handsFreeSince)
         // Its next beats don't move it, nor does the renewal (a new burst a moment later).
         hen.clock += 1_000
         hen.talk.onBeat("testbot.1", burstX, handsFree = true)
         val renewal = "cd".repeat(16)
         hen.clock += 1_000
         theyStart(hen, renewal)
-        assertEquals(went, hen.state.talk.talkers["testbot"]!!.let { assertEquals(renewal, it.clip); it.handsFreeSince })
+        assertEquals(went, hen.state.talk.newestIn("testbot")!!.let { assertEquals(renewal, it.clip); it.handsFreeSince })
         hen.clock += 1_000
         hen.talk.onBeat("testbot.1", renewal, handsFree = true)
         runCurrent()
-        assertEquals(went, hen.state.talk.talkers["testbot"]!!.handsFreeSince)
+        assertEquals(went, hen.state.talk.newestIn("testbot")!!.handsFreeSince)
         // Hands-free again long after: a new start.
         val later = "ef".repeat(16)
         hen.clock += 60_000
         theyStart(hen, later)
-        assertEquals(0L, hen.state.talk.talkers["testbot"]!!.handsFreeSince)
+        assertEquals(0L, hen.state.talk.newestIn("testbot")!!.handsFreeSince)
         hen.talk.onBeat("testbot.1", later, handsFree = true)
         runCurrent()
-        assertEquals(hen.clock, hen.state.talk.talkers["testbot"]!!.handsFreeSince)
+        assertEquals(hen.clock, hen.state.talk.newestIn("testbot")!!.handsFreeSince)
         hen.stop()
         bot.stop()
     }
@@ -1747,7 +1749,7 @@ class TalkTest {
         advanceTimeBy(10_000)
         runCurrent()
         assertNull(bot.state.talk.playing, "not shown live while its key is missing")
-        assertTrue(bot.state.talk.talkers.isEmpty())
+        assertTrue(bot.state.talk.talking.isEmpty())
         // Held in the encrypted store (not memory): an app restart doesn't lose it.
         assertNotNull(bot.messaging.store.lateKey(id))
         // The key's message comes late: a missed push, whole, to play.

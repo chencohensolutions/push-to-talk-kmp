@@ -274,34 +274,24 @@ internal fun Modifier.holdOrLock(
     }
 }
 
-/** What the Talk button says under it, from the floor and this phone's own talking. */
+/** What the Talk button says under it (TalkLine, the shared rule), in words. */
 @Composable
 internal fun talkLine(chat: String, talk: TalkUiState, nameOf: (String) -> String, me: String): String {
-    val own = talk.own?.takeIf { it.chat == chat }
-    val talker = talk.talkers[chat]
-    return when {
-        own != null -> when (own.phase) {
-            // Waiting for the chat's room: shown without words (2026-11-27, hen), where the push itself shows.
-            TalkPhase.REQUESTING -> if (own.connecting) "" else stringResource(R.string.talk_requesting)
-            TalkPhase.TALKING -> stringResource(R.string.talk_live)
-            TalkPhase.BUSY -> com.chencohen.ptt.genderedString(R.string.talk_busy, own.busyWith, nameOf(own.busyWith.orEmpty()))
-            // The room couldn't be reached, or was lost: no words either, one short buzz (TalkApp).
-            TalkPhase.REFUSED -> when (own.refusal) {
-                OwnTalk.MIC -> stringResource(R.string.talk_no_mic)
-                OwnTalk.ROOM -> ""
-                else -> stringResource(R.string.talk_refused)
-            }
-            TalkPhase.OFFLINE -> stringResource(R.string.talk_offline)
-            TalkPhase.VOICE -> stringResource(R.string.voice_recording)
-        }
-        talker != null && talker.user == me -> stringResource(R.string.talk_other_phone)
-        talker != null -> com.chencohen.ptt.genderedString(R.string.talk_someone, talker.user, nameOf(talker.user))
-        // Nothing to say while nobody talks (2026-11-22, hen: no "Hold the button" text).
-        else -> ""
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val inputs = com.chencohen.ptt.talk.live.LiveInputs(com.chencohen.ptt.talk.live.LiveMe(me, com.chencohen.ptt.myDevice(context)), System.currentTimeMillis())
+    return when (val line = com.chencohen.ptt.talk.live.TalkLine.of(chat, talk, inputs)) {
+        com.chencohen.ptt.talk.live.TalkLine.None -> ""
+        com.chencohen.ptt.talk.live.TalkLine.Requesting -> stringResource(R.string.talk_requesting)
+        com.chencohen.ptt.talk.live.TalkLine.Live -> stringResource(R.string.talk_live)
+        is com.chencohen.ptt.talk.live.TalkLine.Busy -> com.chencohen.ptt.genderedString(R.string.talk_busy, line.user, nameOf(line.user))
+        com.chencohen.ptt.talk.live.TalkLine.NoMic -> stringResource(R.string.talk_no_mic)
+        com.chencohen.ptt.talk.live.TalkLine.Refused -> stringResource(R.string.talk_refused)
+        com.chencohen.ptt.talk.live.TalkLine.Offline -> stringResource(R.string.talk_offline)
+        com.chencohen.ptt.talk.live.TalkLine.VoiceMessage -> stringResource(R.string.voice_recording)
+        com.chencohen.ptt.talk.live.TalkLine.OtherPhone -> stringResource(R.string.talk_other_phone)
+        is com.chencohen.ptt.talk.live.TalkLine.Someone -> com.chencohen.ptt.genderedString(R.string.talk_someone, line.user, nameOf(line.user))
     }
 }
-
-
 
 /** A clip inside a chat bubble: Play or Pause, a bar while it plays, its length, and "Talk" for a burst. */
 @Composable

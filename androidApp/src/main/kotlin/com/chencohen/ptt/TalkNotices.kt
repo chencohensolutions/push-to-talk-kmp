@@ -1,6 +1,5 @@
 package com.chencohen.ptt
 
-import com.chencohen.ptt.talk.otherTalking
 import android.Manifest
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -78,7 +77,7 @@ object TalkPlaying {
             val playing = talk.playing?.takeIf { it.live } ?: heardInRoom(app, talk)
             // What decided it, so a row that didn't come over shows why (2026-11-29, hen: "I still don't see the other
             // peer's pill when he transmits and I exit the app").
-            android.util.Log.i(TAG, "app left: playing=${talk.playing?.let { "${it.chat}/${it.from} live=${it.live}" }} heard=${playing?.let { "${it.chat}/${it.from}" }} talkers=${talk.talkers.keys} quiet=$quiet inFront=${chatInFront(app)} allowed=${TalkBubble.allowed(app)}")
+            android.util.Log.i(TAG, "app left: playing=${talk.playing?.let { "${it.chat}/${it.from} live=${it.live}" }} heard=${playing?.let { "${it.chat}/${it.from}" }} talking=${talk.talking.keys} quiet=$quiet inFront=${chatInFront(app)} allowed=${TalkBubble.allowed(app)}")
             playing ?: return@launch
             // Not "is their chat in front": the app has just left the screen, but the chat it showed still counts as in
             // front for a moment (the messaging hub hears of the stop later), so the chat that was open, the one most
@@ -136,10 +135,11 @@ object TalkPlaying {
     private suspend fun update(app: TalkApp, talk: TalkUiState) {
         // Played from its clip, or heard live through the talk room (2026-11-25, hen: "i didn't see the testbot push":
         // a burst heard in the room never "plays", so nothing showed): either shows the same.
-        val playing = talk.playing ?: heardInRoom(app, talk)
+        val view = com.chencohen.ptt.talk.live.LiveView.of(talk, liveInputs(app))
+        val playing = talk.playing ?: view.heard
         // A volume key dismisses someone's push while it plays off screen (2026-11-29, hen).
         // Not again for a chat already muted (an urgent push of it coming through can't be muted twice).
-        if (playing != null && playing.from != myUser(app) && !onScreen(app) && !talk.muted(playing.chat, System.currentTimeMillis())) TalkDismiss.arm(app, playing.chat) else TalkDismiss.disarm()
+        if (playing != null && playing.from != myUser(app) && !onScreen(app) && !view.chat(playing.chat).muted) TalkDismiss.arm(app, playing.chat) else TalkDismiss.disarm()
         if (playing != null) {
             if (shown == null) TalkWidgets.show(app, playing.chat, com.chencohen.ptt.talk.TalkWidgetView.Incoming(playing.from))
             shown = playing.chat to playing.from
@@ -182,18 +182,13 @@ object TalkPlaying {
         return info.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
-    /** Someone else holds a floor now (its voice heard through the room, not played from a clip). */
-    private fun heardInRoom(app: TalkApp, talk: TalkUiState): com.chencohen.ptt.talk.NowPlaying? {
-        val me = myUser(app)
-        // Theirs whatever this phone does in the same chat (both live: pressing here mustn't make theirs "end").
-        // A push of a dismissed chat isn't heard here: nothing shows it (2026-11-29, hen).
-        // Nor any of a muted chat's but an urgent one, from its very start; and theirs while mine is the newest (both
-        // hands-free): TalkUiState.otherTalking.
-        val (chat, t) = talk.otherTalking(me, myDevice(app), System.currentTimeMillis()) ?: return null
-        val video = com.chencohen.ptt.talk.LiveTalkVideo.arriving.value.containsKey("${t.user}.${t.device}") ||
-            messagingState(app).value.conversations[chat]?.firstOrNull { it.id == t.clip }?.clip?.video == true
-        return com.chencohen.ptt.talk.NowPlaying(chat, t.clip, t.user, live = true, video = video)
-    }
+    /**
+     * Someone else holds a floor now (its voice heard through the room, not played from a clip): the live view's
+     * (LiveView.heard: theirs whatever this phone does in the same chat, none of a muted chat's but an urgent one, and
+     * video when its pictures arrive in the room or its message says so).
+     */
+    private fun heardInRoom(app: TalkApp, talk: TalkUiState): com.chencohen.ptt.talk.NowPlaying? =
+        com.chencohen.ptt.talk.live.LiveView.of(talk, liveInputs(app)).heard
 
     private suspend fun post(app: TalkApp, chat: String, from: String, playedMs: Long, live: Boolean, video: Boolean = false) {
         if (app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return

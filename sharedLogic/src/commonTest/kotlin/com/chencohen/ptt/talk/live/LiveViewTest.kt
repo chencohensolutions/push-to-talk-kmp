@@ -1,0 +1,236 @@
+package com.chencohen.ptt.talk.live
+
+import com.chencohen.ptt.talk.Hear
+import com.chencohen.ptt.talk.HeardStatus
+import com.chencohen.ptt.talk.HungUp
+import com.chencohen.ptt.talk.NowPlaying
+import com.chencohen.ptt.talk.OwnTalk
+import com.chencohen.ptt.talk.TalkPhase
+import com.chencohen.ptt.talk.TalkUiState
+import com.chencohen.ptt.talk.Talker
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * The live view (refactor step 1): given Talk's state, what every screen shows as live. Each of the bugs that came
+ * from a screen's own copy of a rule is a case here.
+ */
+class LiveViewTest {
+    private val me = LiveMe("hen", 1)
+    private fun inputs(now: Long, arriving: Set<String> = emptySet(), video: Set<String> = emptySet(), hears: Map<String, Hear> = emptyMap()) =
+        LiveInputs(me, now, arriving, clipIsVideo = { _, clip -> clip in video }, hears = { hears })
+    private fun view(talk: TalkUiState, now: Long = 0L, arriving: Set<String> = emptySet(), video: Set<String> = emptySet()) =
+        LiveView.of(talk, inputs(now, arriving, video))
+
+    private fun bot(clip: String, since: Long, handsFree: Boolean = false, urgent: Boolean = false) =
+        Talker("testbot", 1, clip, since, handsFree = handsFree, handsFreeSince = if (handsFree) since else 0L, urgent = urgent)
+
+    @Test
+    fun bothHandsFreeWithMyRenewalNewest() {
+        // 2026-11-29, hen: "when both are hands-free in the chat and I exit the app to the home screen, I see only me in
+        // the floating pill": my renewal was the chat's newest talker, and theirs went unseen.
+        val theirs = bot("b1", 1_000, handsFree = true)
+        val mine = Talker("hen", 1, "m2", 56_000, handsFree = true, handsFreeSince = 2_000)
+        val talk = TalkUiState(
+            talking = mapOf("testbot" to listOf(theirs, mine)),
+            own = OwnTalk("testbot", "m2", TalkPhase.TALKING, 56_000),
+            myHandsFreeSince = mapOf("testbot" to 2_000L),
+            callSince = mapOf("testbot" to 1_000L),
+        )
+        val v = view(talk, now = 56_500)
+        val chat = v.chat("testbot")
+        assertEquals(listOf("b1"), chat.talkers.map { it.clip }, "theirs, never mine")
+        assertEquals("testbot", chat.them?.user)
+        assertEquals(56_000L, chat.mine?.startedAt)
+        assertTrue(chat.meHandsFree && chat.joined, "one pill")
+        assertEquals(1_000L, chat.callSince)
+        assertEquals(BarButtons.Shown(BarButtons.Main.STOP_MINE, BarButtons.Side.NONE), chat.bar)
+        assertEquals(NowPlaying("testbot", "b1", "testbot", live = true), v.heard, "the notification and the floating window follow theirs")
+        assertEquals(mapOf("testbot" to 1_000L), v.live)
+        // My push on video: no joined pill.
+        val onVideo = LiveView.of(talk, LiveInputs(me, 56_500, pushVideo = { true })).chat("testbot")
+        assertFalse(onVideo.joined)
+        // Stopped mine; she is still on the call: the bar's one button ends it.
+        val stopped = talk.copy(own = null, myHandsFreeSince = emptyMap(), talking = mapOf("testbot" to listOf(theirs)))
+        assertEquals(BarButtons.Shown(BarButtons.Main.END_CALL, BarButtons.Side.NONE), view(stopped, now = 57_000).chat("testbot").bar)
+    }
+
+    @Test
+    fun unmuteDuringTheirPush() {
+        // 2026-11-29, hen: after Hang up then Unmute, testbot's push stayed marked dismissed, so leaving the app showed
+        // no pill for him.
+        val theirs = bot("b1", 1_000, handsFree = true)
+        val muted = TalkUiState(talking = mapOf("testbot" to listOf(theirs)), dismissed = mapOf("testbot" to 300_000L), dismissedClips = setOf("b1"))
+        val during = view(muted, now = 2_000).chat("testbot")
+        assertTrue(during.muted)
+        assertTrue(during.talkers.isEmpty(), "muted: nobody talking to me")
+        assertEquals("b1", during.onScreen?.clip, "the open chat still shows them, silent")
+        assertEquals(BarButtons.Side.MUTED, during.bar.side)
+        assertNull(view(muted, now = 2_000).heard)
+        // Unmuted (Talk.undismiss clears both): theirs shows at once, and the bar offers End call.
+        val unmuted = muted.copy(dismissed = emptyMap(), dismissedClips = emptySet())
+        val after = view(unmuted, now = 3_000).chat("testbot")
+        assertFalse(after.muted)
+        assertEquals(listOf("b1"), after.talkers.map { it.clip })
+        assertEquals(BarButtons.Shown(BarButtons.Main.END_CALL, BarButtons.Side.NONE), after.bar)
+        // Its clip left behind as dismissed (the old bug) would still hide it: the rule reads both.
+        assertTrue(view(muted.copy(dismissed = emptyMap()), now = 3_000).chat("testbot").talkers.isEmpty())
+        // The mute's five minutes end by themselves.
+        assertFalse(view(muted.copy(dismissedClips = emptySet()), now = 300_001).chat("testbot").muted)
+    }
+
+    @Test
+    fun aMutedChatsNewPush() {
+        // 2026-11-29, hen: "I've silenced Sharon": each new push of hers showed as playing for a moment.
+        val talk = TalkUiState(talking = mapOf("testbot" to listOf(bot("b2", 10_000))), dismissed = mapOf("testbot" to 300_000L))
+        val v = view(talk, now = 10_000)
+        assertTrue(v.chat("testbot").talkers.isEmpty())
+        assertTrue(v.live.isEmpty() && v.order.isEmpty())
+        assertNull(v.heard)
+        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Side.MUTED), v.chat("testbot").bar)
+        // An urgent one comes through.
+        val urgent = talk.copy(talking = mapOf("testbot" to listOf(bot("b3", 11_000, urgent = true))))
+        assertEquals("b3", view(urgent, now = 11_000).heard?.clip)
+    }
+
+    @Test
+    fun twoChatsAndARenewal() {
+        // 2026-11-29, S25 log: "Push talks to testbot2", then "testbot", then "testbot2" every 1 to 4 s: each hands-free
+        // renewal counted as a new start.
+        val target = TalkTarget()
+        fun at(now: Long, vararg pushes: Pair<String, Long>): LiveView {
+            val talk = TalkUiState(talking = pushes.associate { (chat, since) -> chat to listOf(Talker(chat, 1, "$chat@$since", since, handsFree = true, handsFreeSince = since)) })
+            val base = view(talk, now)
+            return base.with(target.runs(base.live, null, 0L, now))
+        }
+        val both = at(3_000, "testbot" to 0L, "testbot2" to 3_000L)
+        assertEquals(listOf("testbot", "testbot2"), both.order)
+        assertEquals("testbot2", both.target, "the latest to start")
+        // Both go on (asked every moment); testbot renews: a moment's gap, then a new push at 55 200. Nothing moves.
+        assertEquals("testbot2", at(54_800, "testbot" to 0L, "testbot2" to 3_000L).target)
+        assertEquals("testbot2", at(55_000, "testbot2" to 3_000L).target)
+        val renewed = at(55_200, "testbot" to 55_200L, "testbot2" to 3_000L)
+        assertEquals(listOf("testbot", "testbot2"), renewed.order)
+        assertEquals("testbot2", renewed.target)
+        // Without the bar's memory the renewal would look like a new start.
+        assertEquals("testbot", view(TalkUiState(talking = mapOf("testbot" to listOf(bot("x", 55_200)), "testbot2" to listOf(Talker("testbot2", 1, "y", 3_000))))).target)
+        // A tap sticks while both are live; the chat I talk to in the bar wins.
+        target.tap("testbot")
+        assertEquals("testbot", at(56_000, "testbot" to 55_200L, "testbot2" to 3_000L).target)
+        val base = view(TalkUiState(talking = mapOf("testbot2" to listOf(Talker("testbot2", 1, "y", 3_000)))), now = 57_000)
+        val pinned = base.with(target.runs(base.liveWith("dana", 56_900), "dana", 56_900, 57_000))
+        assertEquals("dana", pinned.target)
+        assertEquals(listOf("testbot2", "dana"), pinned.order)
+    }
+
+    @Test
+    fun myOtherPhoneTalkingInTheChat() {
+        // P10: one to one, the chat's row read the newest talker, so my other phone pushing after them took their place.
+        val theirs = bot("b1", 100)
+        val otherPhone = Talker("hen", 2, "o1", 200)
+        val thisPhone = Talker("hen", 1, "m1", 300)
+        val talk = TalkUiState(talking = mapOf("testbot" to listOf(theirs, otherPhone, thisPhone)))
+        val chat = view(talk, now = 400).chat("testbot")
+        assertEquals(listOf("b1", "o1"), chat.talkers.map { it.clip }, "my other phone is someone too; this phone never")
+        assertEquals("o1", chat.newest?.clip)
+        assertEquals("testbot", chat.them?.user, "the chat shows them")
+        assertEquals("testbot", chat.onScreen?.user)
+        // Only my other phone: it is who the chat shows.
+        val alone = view(TalkUiState(talking = mapOf("testbot" to listOf(otherPhone))), now = 400).chat("testbot")
+        assertEquals("hen" to 2, alone.them?.let { it.user to it.device })
+    }
+
+    @Test
+    fun hungUp() {
+        // 2026-11-30, End call: she hung up; my hands-free here ended (Talk.takeHungUp); the call time waits out its grace.
+        val talk = TalkUiState(hungUp = mapOf("testbot" to HungUp("testbot", 10_000)), callSince = mapOf("testbot" to 1_000L))
+        val chat = view(talk, now = 10_500).chat("testbot")
+        assertEquals(HungUp("testbot", 10_000), chat.hungUp)
+        assertFalse(chat.joined || chat.meHandsFree)
+        assertTrue(chat.talkers.isEmpty())
+        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Side.NONE), chat.bar, "nobody live: Push")
+        // A plain hold of hers within the grace still counts as the call (the chat's one call time).
+        val holds = talk.copy(talking = mapOf("testbot" to listOf(bot("b9", 10_600))))
+        assertEquals(BarButtons.Main.END_CALL, view(holds, now = 10_700).chat("testbot").bar.main)
+        // After it: Push and the Mute toggle.
+        val later = holds.copy(callSince = emptyMap())
+        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Side.MUTE), view(later, now = 20_000).chat("testbot").bar)
+        // Remembered, but nothing live: not among the view's chats.
+        assertFalse("testbot" in view(talk.copy(callSince = emptyMap()), now = 20_000).chats)
+    }
+
+    @Test
+    fun theirVideoIsThePicturesArrivingOrTheMessage() {
+        // D4: "pictures arriving in the room, or the push's message says video", once.
+        val talk = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 0))))
+        assertFalse(view(talk).chat("testbot").newest!!.video)
+        assertTrue(view(talk, arriving = setOf("testbot.1")).chat("testbot").newest!!.video)
+        assertTrue(view(talk, video = setOf("b1")).chat("testbot").newest!!.video)
+        assertTrue(view(talk, arriving = setOf("testbot.1")).heard!!.video)
+        // Their video and my hands-free: no joined pill.
+        val both = talk.copy(talking = mapOf("testbot" to listOf(bot("b1", 0, handsFree = true))), myHandsFreeSince = mapOf("testbot" to 0L), own = OwnTalk("testbot", "m", TalkPhase.TALKING, 0))
+        assertTrue(view(both).chat("testbot").joined)
+        assertFalse(view(both, video = setOf("b1")).chat("testbot").joined)
+    }
+
+    @Test
+    fun whoCantHearMe() {
+        // D12: what they told of my push, else what their phone says; a mute of theirs counts.
+        val own = OwnTalk("g", "m1", TalkPhase.TALKING, 0)
+        val talk = TalkUiState(
+            own = own,
+            heard = mapOf("m1" to mapOf("dana" to HeardStatus.SAVED_DND, "noa" to HeardStatus.HEARD_URGENT_DND)),
+            dismissedBy = mapOf("g" to mapOf("avi" to 60_000L)),
+        )
+        val hears = mapOf("dana" to Hear.OK, "noa" to Hear.DND, "avi" to Hear.OK, "eli" to Hear.SILENT, "gil" to Hear.OFFLINE)
+        val chat = ChatLive.of("g", talk, inputs(1_000, hears = hears))
+        assertEquals(setOf("dana", "avi", "eli"), chat.cantHear.toSet(), "noa told she heard it; offline gets it later")
+        assertEquals(mapOf("avi" to 60_000L), chat.mutedBy)
+        // Avi's mute over: he can again.
+        assertEquals(setOf("dana", "eli"), ChatLive.of("g", talk, inputs(60_001, hears = hears)).cantHear.toSet())
+    }
+
+    @Test
+    fun theBarsOneButtonStopsMySendingThenEndsTheCall() {
+        // 2026-11-30, hen: one button in place of Stop and Hang up; the Mute toggle when they only hold Push.
+        fun d(me: Boolean, live: Boolean, free: Boolean, muted: Boolean = false, call: Boolean = me || free) = BarButtons.decide(me, live, free, muted, call)
+        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Side.NONE), d(me = false, live = false, free = false))
+        assertEquals(BarButtons.Main.STOP_MINE, d(me = true, live = false, free = false).main)
+        assertEquals(BarButtons.Main.STOP_MINE, d(me = true, live = true, free = true).main)
+        assertEquals(BarButtons.Shown(BarButtons.Main.END_CALL, BarButtons.Side.NONE), d(me = false, live = true, free = true))
+        // Still live after the call, while its call time runs: end the call too.
+        assertEquals(BarButtons.Main.END_CALL, d(me = false, live = true, free = false, call = true).main)
+        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Side.MUTE), d(me = false, live = true, free = false))
+        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Side.MUTED), d(me = false, live = false, free = false, muted = true))
+        // What the floating window holds itself over a renewal's gap counts with the view's.
+        val gap = view(TalkUiState(callSince = mapOf("dana" to 0L)), now = 1_000).chat("dana")
+        assertEquals(BarButtons.Main.PUSH, gap.bar.main)
+        assertEquals(BarButtons.Main.END_CALL, gap.barWith(alsoLive = true, alsoHandsFree = false).main)
+    }
+
+    @Test
+    fun theChosenChatNeverShowsTwiceInTheRow() {
+        // 2026-11-29, S25 log: "chat:testbot2 voice, chat:testbot voice, theirs voice" for two chats.
+        assertEquals(listOf("testbot2"), OtherChatPills.of(listOf("testbot", "testbot2"), rowChat = "testbot", theirShown = "testbot"))
+        // Mid-switch: the row is testbot2's now, testbot's pill still "theirs" going up.
+        assertEquals(emptyList<String>(), OtherChatPills.of(listOf("testbot", "testbot2"), rowChat = "testbot2", theirShown = "testbot"))
+        // A steady order, whoever renewed last.
+        assertEquals(listOf("a", "b"), OtherChatPills.of(listOf("b", "a", "c"), rowChat = "c", theirShown = null))
+    }
+
+    @Test
+    fun theTalkButtonsLine() {
+        fun line(talk: TalkUiState) = TalkLine.of("testbot", talk, inputs(0))
+        assertEquals(TalkLine.None, line(TalkUiState()))
+        assertEquals(TalkLine.None, line(TalkUiState(own = OwnTalk("testbot", "", TalkPhase.REQUESTING, 0))), "connecting: no words")
+        assertEquals(TalkLine.Live, line(TalkUiState(own = OwnTalk("testbot", "m", TalkPhase.TALKING, 0))))
+        assertEquals(TalkLine.Busy("dana"), line(TalkUiState(own = OwnTalk("testbot", "m", TalkPhase.BUSY, 0, busyWith = "dana"))))
+        assertEquals(TalkLine.NoMic, line(TalkUiState(own = OwnTalk("testbot", "m", TalkPhase.REFUSED, 0, refusal = OwnTalk.MIC))))
+        val both = TalkUiState(talking = mapOf("testbot" to listOf(bot("b", 0), Talker("hen", 2, "o", 10))))
+        assertEquals(TalkLine.Someone("testbot"), line(both), "them, not my other phone (P10)")
+        assertEquals(TalkLine.OtherPhone, line(TalkUiState(talking = mapOf("testbot" to listOf(Talker("hen", 2, "o", 10))))))
+    }
+}

@@ -22,7 +22,8 @@ talk). It is `ui/talk/QuickTalkHome.kt`; the list and its order are `talk/QuickT
   way. My push in the chosen row: my pill "You · 0:03" at its end; my hands-free video's box at its end (one time
   for the whole run, kept over a renewal's gap); who can't hear me under the name. The floating window doesn't show
   for the chosen chat while the tab is in front. "Make it a call" and the chat's other chips stay at the bottom.
-- **Whoever starts talking** is chosen (Push answers them), unless my push runs.
+- **Whoever starts talking** is chosen (Push answers them), unless my push runs; not a muted chat's plain push, nor
+  my other phone's (the live view, refactor step 1).
 - **Opening the chat from here** (touching the chosen row, or its writing bubble): the chat comes up from the row, in
   the chat's one move over the tab ([chats.md](chats.md), "Opening and leaving a chat is one move"; 2026-11-29, hen:
   "the transition exit and enter the chat should feel seamless"): the tab stays drawn under the chat as it fades in,

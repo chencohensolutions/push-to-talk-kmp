@@ -151,7 +151,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     latest to START, until a face is tapped (a run of hands-free renewals is one start, kept through their moment's gap:
     2026-11-29, the S25's capsule had switched by itself every few seconds, each renewal taken for a new start;
     `TalkTarget`, tested), and the faces keep their places in that order; a tap sticks while two or more are live, and while I talk to one it stays
-    (`TalkTarget`, tested). A tap on the chosen face opens its chat. The capsule slides to the tapped face, faces come
+    (`TalkTarget` remembers, `LiveView.order` and `target` decide; `LiveViewTest`). A tap on the chosen face opens its chat. The capsule slides to the tapped face, faces come
     and go and the bar's length changes in one 300 ms move together with anything else changing (Hang up into Mute):
     one animator (`morphPill`), the window sized once for the move to the longer of before and after and fitted to the
     bar when it ends (it had been refitted on every frame, and the faces ran on a second animator that kept starting
@@ -159,7 +159,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     above Push. The row at the top shows every live chat: the chosen chat's pills as
     always (joined when both of us are hands-free), and each other chat talking to me as its own voice pill after them,
     in its own bubble colour, at 85% (`otherChatsLive`), coming and going in the row's one move. The chosen chat is
-    never one of them (`OtherChatPills`), and they keep a steady order.
+    never one of them (`OtherChatPills`, shared), and they keep a steady order.
   - **Hang up only with someone else** (2026-11-29, hen: "no need for a hang-up button if I'm the only one sending
     audio, I already have the Stop button"): only while someone else is live to me in the bar's chat; alone, held or
     hands-free, just Stop. The Mute toggle still shows while the chat is muted.
@@ -169,7 +169,9 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     call), the same button turns, in one move (colour and icon), into their bubble colour with a white handset: a tap
     ends the call (talk.md, "End call": nobody muted). Nobody else live: back to Push. No red, no words, no timer on
     it; the separate Hang up and the pink "■ Stop" are gone. Beside it only the Mute toggle, while they only hold Push
-    or while the chat is muted (`BarButtons`, tested). Its tap goes through `Talk.endCall` alone, the same call as
+    or while the chat is muted (`ChatLive.bar`, `BarButtons`, shared and tested). A call is "on" while the chat's call
+    time runs (`TalkUiState.callSince`: someone hands-free, and its 5 s grace), the same call time every timer shows
+    (refactor step 1; the bar had its own memory of the call, kept until they went quiet). Its tap goes through `Talk.endCall` alone, the same call as
     Full screen's Hang up, which lets my push go itself; the bar only puts its own press away (2026-11-30, refactor
     step 0: the bar's own let-go through the service had raced it). The Mute toggle is only Mute now: the side
     button's old Hang up, with its muting, went with the one button.
@@ -198,8 +200,10 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     home screen, I see only me in the floating pill"; "also when she sends voice without hands-free"): leaving the chat
     or the app while anyone talks to me there (held or hands-free, whether I talk too), their pill comes over to the
     floating window, joined with mine when both are hands-free, for as long as they talk. Who that is comes from
-    everyone talking in the chat (`TalkUiState.otherTalker`), not the chat's newest talker, which was mine once my
-    push had been renewed after theirs. My other phone pushing is someone talking to me too, its own pill.
+    everyone talking in the chat (the live view's `ChatLive.them`), not the chat's newest talker, which was mine once my
+    push had been renewed after theirs. My other phone pushing is someone talking to me too, its own pill; but the
+    one-to-one row shows them rather than it while both talk (P10). Who can't hear me (Push's side target, the bell)
+    is the chat's own rule (`ChatLive.cantHear`: what they told of my push, else what their phone says as shown).
   - **The bar's window is the bar** (2026-11-29): its ends keep 8 dp for the shadow at rest and 24 dp only while the
     side target's label shows (`fitBar`, `hintsOn`), so taps just beside the bar reach the app beneath (InputDispatcher
     had said "partially obscured by Talk pill"). The bottom dock's padding down to the screen's edge stays: the bar

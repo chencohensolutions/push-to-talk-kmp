@@ -277,8 +277,9 @@ internal fun LivePanel(
     }
     val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
     val theirRing = rings(false, last[0]?.user?.takeIf { it.isNotEmpty() } ?: theirUser)
-    // Both of us hands-free on voice (2026-11-29, hen): one pill, both faces, one clock.
-    val joinNow = !theirs && !mine && theirVoice?.handsFree == true && myVoice?.handsFree == true
+    // Both of us hands-free on voice (2026-11-29, hen): one pill, both faces, one clock (Joined, the floating window's
+    // rule too), from the sides as shown here (each held a moment over a renewal's gap).
+    val joinNow = com.chencohen.ptt.talk.live.Joined.of(theirs = !theirs && theirVoice?.handsFree == true, mine = !mine && myVoice?.handsFree == true)
     LiveStage(
         sides,
         boxHeight = LocalLiveBoxHeight.current ?: (screen * LIVE_VIDEO_SHARE),

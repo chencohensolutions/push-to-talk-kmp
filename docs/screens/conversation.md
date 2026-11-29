@@ -258,6 +258,10 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   sends no viewing signal, so they never ring.
 - **The live panel** (2026-11-24, hen: "when two sides push to video show videos at top side by side; when I push
   show the video on the top, never on bottom"; then "the video should be the same size" as the floating window).
+  Who is live here and on what comes from the chat's live view (`ChatLive`, refactor step 1): their push is video
+  when its pictures arrive through the room or its message says so (it was the message alone here, so a voice push
+  turned video by their slide up kept a voice pill until the pictures counted elsewhere); one to one, them rather
+  than my other phone while both talk (P10); a muted chat's talker still shows here, silent (`onScreen`).
   Push-to-video shows only under the header, never at the bottom: a box 23.6% of the screen high and as wide as the
   picture's own shape (no crop, no bars), rounded 18 dp, centred. Both at once: two such boxes of the same height side
   by side, centred as a pair, theirs at the language's start side and mine at the other (the right and the left in
@@ -325,7 +329,7 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   (`TalkBeat`, its own AAD, so an older app ignores it and still sees the plain beat); a renewal within 5 s starts
   hands-free. **Both hands-free on voice: one pill** (2026-11-29, hen: "two clocks are redundant", "one pill with both
   avatars", "with nice animation that joins the pills", "avatars must not overlap"): the two pills glide together into
-  one in one 300 ms move (`LiveStage`'s `joined`): their frames meet in the joined pill's place, the outlines become one
+  one in one 300 ms move (`LiveStage`'s `joined`; whether they join is `Joined`, shared with the floating window): their frames meet in the joined pill's place, the outlines become one
   going from their colour at theirs to mine at mine, the old insides fade as the joined one comes in. Inside: both
   faces side by side, each on its filled disc glowing with its own voice, theirs at the start side, and under them,
   centred, one clock, the call's time (2026-11-29, hen: "add timer centered below the avatars, time starting from the

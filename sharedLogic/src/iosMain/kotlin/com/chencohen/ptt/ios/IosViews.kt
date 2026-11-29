@@ -1,6 +1,9 @@
 package com.chencohen.ptt.ios
 
 import com.chencohen.ptt.talk.TalkPhase
+import com.chencohen.ptt.talk.live.ChatLive
+import com.chencohen.ptt.talk.live.LiveInputs
+import com.chencohen.ptt.talk.live.LiveMe
 import com.chencohen.ptt.messaging.Contact
 import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.messaging.MessagingState
@@ -80,12 +83,9 @@ object IosViews {
      */
     fun push(state: MessagingState, chat: String): Int {
         val own = state.talk.own?.takeIf { it.chat == chat } ?: return PUSH_IDLE
-        return when (own.phase) {
-            TalkPhase.REQUESTING -> PUSH_CONNECTING
-            TalkPhase.TALKING -> PUSH_LIVE
-            TalkPhase.REFUSED -> PUSH_REFUSED
-            else -> PUSH_IDLE
-        }
+        // Pressed and not let go: the live view's (refactor step 1), connecting until the floor is mine.
+        live(state, chat, "").mine?.let { return if (it.phase == TalkPhase.TALKING) PUSH_LIVE else PUSH_CONNECTING }
+        return if (own.phase == TalkPhase.REFUSED) PUSH_REFUSED else PUSH_IDLE
     }
 
     const val PUSH_IDLE = 0
@@ -93,9 +93,17 @@ object IosViews {
     const val PUSH_LIVE = 2
     const val PUSH_REFUSED = 3
 
-    /** Who is talking in [chat] now (users, in the order they started), without this phone's user [me]. */
+    /**
+     * Who is talking to me in [chat] now (users, in the order they started), without this phone's user [me]: the live
+     * view's (refactor step 1: a muted chat's pushes don't count, but an urgent one, as on Android).
+     */
     fun talking(state: MessagingState, chat: String, me: String): List<String> =
-        state.talk.talking[chat].orEmpty().map { it.user }.filter { it != me }.distinct()
+        live(state, chat, me).talkers.map { it.user }.filter { it != me }.distinct()
+
+    /** [chat]'s live side (ChatLive), for this phone's user [me] (its device isn't needed: its own push is Talk's). */
+    @OptIn(kotlin.time.ExperimentalTime::class)
+    private fun live(state: MessagingState, chat: String, me: String): ChatLive =
+        ChatLive.of(chat, state.talk, LiveInputs(LiveMe(me, -1), kotlin.time.Clock.System.now().toEpochMilliseconds()))
 
     /** This phone is in [chat]'s live room (the header's ring), or joining it. */
     fun inRoom(state: MessagingState, chat: String): Boolean = state.live.room == chat && !state.live.joining

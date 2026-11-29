@@ -159,8 +159,8 @@ floating chat; it turns the room into the call, no ringing.
 ## Several talking at once in a group (2026-11-25, hen)
 
 The server gives every talker a floor of their own, groups too, so several members may push at once. Talk keeps all
-of them (`TalkUiState.talking`, by chat, in the order they started; `talkers` stays the newest one, and when that one
-ends the newest still talking takes its place). The chat's overlay (`GroupLivePanel`), the floating window's row and
+of them (`TalkUiState.talking`, by chat, in the order they started), and every screen reads them through the live
+view (`ChatLive.talkers`, refactor step 1). The chat's overlay (`GroupLivePanel`), the floating window's row and
 the floating chat's row (TalkBubble, `placeGroup`) show them all:
 
 - **Videos** in one row under the header (or at the top of the screen), equal widths, 6 dp apart, each picture cropped
@@ -377,7 +377,8 @@ Mock: project files `mockups/dismiss-push/dismiss-push.png`.
 - **Nothing of a muted chat shows as talking** (2026-11-29, hen: "I've silenced Sharon"): each new push of hers had
   shown as playing for the moment before it was known to be saved (its floor's start comes before the decision), so
   the volume keys were armed again for her, the notification and window shown, on every push. Now none of a muted
-  chat's pushes counts as someone talking from its start (`TalkUiState.showsTalking`, `muted`), except an urgent one
+  chat's pushes counts as someone talking from its start (`TalkUiState.showsTalking`, `ChatLive.talkers`: the
+notification, the floating window, the widget, the Talk tab and iOS alike), except an urgent one
   (its floor says so: `Talker.urgent`), and the volume keys aren't armed for a chat already muted. Her pushes were
   saved, not heard, all along (its talker silenced in the room and kept so until a push is heard again); the mute is
   only her pushes (messages and calls come as always), and it ends by itself at the 5 minutes.

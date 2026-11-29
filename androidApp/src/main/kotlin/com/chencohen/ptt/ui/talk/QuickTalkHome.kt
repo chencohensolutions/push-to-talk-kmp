@@ -73,7 +73,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chencohen.ptt.R
 import com.chencohen.ptt.messaging.TextMessage
-import com.chencohen.ptt.talk.TalkPhase
 import com.chencohen.ptt.talk.TalkUiState
 import com.chencohen.ptt.ui.contacts.Avatar
 import com.chencohen.ptt.ui.contacts.joiningBorder
@@ -146,12 +145,20 @@ internal fun QuickTalkHome(
     WarmMicrophone(warmMicrophone)
     var asked by rememberSaveable { mutableStateOf(startChat) }
     // My push runs (held, asking, waiting, or between hands-free renewals): the chosen row stays.
-    val busy = talk.own?.let { it.phase == TalkPhase.REQUESTING || it.phase == TalkPhase.TALKING } == true
-    var heardTalkers by remember { mutableStateOf(talk.talkers.keys) }
+    // Who talks to me in each chat, and my push (the live view: refactor step 1).
+    val context = LocalContext.current
+    val arriving by com.chencohen.ptt.talk.LiveTalkVideo.arriving.collectAsState()
+    val view = remember(talk, arriving.keys, me) {
+        com.chencohen.ptt.talk.live.LiveView.of(talk, com.chencohen.ptt.talk.live.LiveInputs(com.chencohen.ptt.talk.live.LiveMe(me, com.chencohen.ptt.myDevice(context)), System.currentTimeMillis(), arriving.keys))
+    }
+    val busy = view.chats.values.any { it.mine != null }
+    // A chat someone starts talking to me in comes up (not a muted one's, nor my other phone's).
+    val talkingTo = view.live.keys.filter { c -> view.chat(c).talkers.any { it.user != me } }.toSet()
+    var heardTalkers by remember { mutableStateOf(talkingTo) }
     var started by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(talk.talkers.keys) {
-        started = talk.talkers.filter { (c, t) -> c !in heardTalkers && t.user != me }.keys.firstOrNull()
-        heardTalkers = talk.talkers.keys
+    LaunchedEffect(talkingTo) {
+        started = talkingTo.firstOrNull { it !in heardTalkers }
+        heardTalkers = talkingTo
     }
     val chats = items.map { it.chat }
     val chosen = when {
@@ -165,7 +172,6 @@ internal fun QuickTalkHome(
         pageShown(chosen)
     }
     Here(chosen, setHere)
-    val context = LocalContext.current
     val live by remember { com.chencohen.ptt.liveState(context) }.collectAsState()
     fun ringOf(c: String): Int = when {
         viewing(c) -> 2
@@ -176,7 +182,7 @@ internal fun QuickTalkHome(
     // What the rows show, read where they are drawn: they are drawn inside the chat's screen, which may hold on to an
     // older copy of the lambda that draws them.
     val ui = androidx.compose.runtime.rememberUpdatedState(
-        RowsUi(items, chosen, busy, talk, items.associate { it.chat to ringOf(it.chat) }, items.associate { it.chat to pushVideoFor(it.chat) }),
+        RowsUi(items, chosen, busy, talk, view, items.associate { it.chat to ringOf(it.chat) }, items.associate { it.chat to pushVideoFor(it.chat) }),
     )
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalLiveInRows provides true) {
@@ -190,7 +196,7 @@ internal fun QuickTalkHome(
                             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp)) {
                                 items(u.items, key = { it.chat }) { item ->
                                     TalkRow(
-                                        item, item.chat == u.chosen, u.busy, u.talk, me, nameOf, u.rings[item.chat] ?: 0,
+                                        item, item.chat == u.chosen, u.busy, u.talk, u.view.chat(item.chat), me, nameOf, u.rings[item.chat] ?: 0,
                                         myVideo = u.myVideo[item.chat] == true,
                                         choose = { if (!ui.value.busy) asked = item.chat },
                                         open = {
@@ -215,6 +221,7 @@ private class RowsUi(
     val chosen: String,
     val busy: Boolean,
     val talk: TalkUiState,
+    val view: com.chencohen.ptt.talk.live.LiveView,
     val rings: Map<String, Int>,
     val myVideo: Map<String, Boolean>,
 )
@@ -243,6 +250,7 @@ private fun TalkRow(
     chosen: Boolean,
     busy: Boolean,
     talk: TalkUiState,
+    live: com.chencohen.ptt.talk.live.ChatLive,
     me: String,
     nameOf: (String) -> String,
     ring: Int,
@@ -250,11 +258,11 @@ private fun TalkRow(
     choose: () -> Unit,
     open: () -> Unit,
 ) {
-    val talker = talk.talkers[item.chat]?.takeIf { it.user != me }
-    val own = talk.own?.takeIf { it.chat == item.chat && (it.phase == TalkPhase.TALKING || it.phase == TalkPhase.REQUESTING) }
+    val talker = live.talkers.lastOrNull { it.user != me }
+    val own = live.mine
     // Their video: through the talk room while its pictures come, or the clip playing here.
     val arriving by com.chencohen.ptt.talk.LiveTalkVideo.arriving.collectAsState()
-    val roomVideo = talker?.let { arriving["${it.user}.${it.device}"] }
+    val roomVideo = talker?.let { arriving[it.identity] }
     val clipVideo = talk.playing?.takeIf { it.chat == item.chat && it.video && it.from != me } != null
     val theirVideoNow = roomVideo != null || clipVideo
     // Mine: kept a moment over a hands-free renewal's gap, so the box doesn't leave and come back.

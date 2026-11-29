@@ -39,7 +39,7 @@ class ChatSliceTest {
             viewing = mapOf("noa" to 99L),
             conversations = state.conversations + ("noa" to listOf(text("n", "noa", 1), text("m", "noa", 2))),
             unread = mapOf("noa" to 1),
-            talk = TalkUiState(talkers = mapOf("noa" to Talker("noa", 1, "clip", 5)), queued = listOf("x")),
+            talk = TalkUiState(talking = mapOf("noa" to listOf(Talker("noa", 1, "clip", 5))), queued = listOf("x")),
             talkSettings = state.talkSettings.copy(keepVoice = setOf("noa"), notifyOnly = setOf("noa")),
         )
         assertSame(first, slicer.of(elsewhere))
@@ -67,7 +67,7 @@ class ChatSliceTest {
                 drafts = mapOf("dana" to Draft("he", 5)),
                 replying = mapOf("dana" to ReplyRef("a")),
                 talk = TalkUiState(
-                    talkers = mapOf("dana" to Talker("dana", 1, "clip", 5), "noa" to Talker("noa", 1, "other", 5)),
+                    talking = mapOf("dana" to listOf(Talker("dana", 1, "clip", 5)), "noa" to listOf(Talker("noa", 1, "other", 5))),
                     own = OwnTalk("dana", "mine", TalkPhase.TALKING, 7),
                     heard = mapOf("mine" to mapOf("dana" to 1), "old" to mapOf("dana" to 2)),
                     suggestCall = "noa",
@@ -80,7 +80,7 @@ class ChatSliceTest {
         assertEquals(mapOf("dana" to 50L), next.typing)
         assertEquals(setOf("dana"), next.drafts.keys)
         assertEquals(ReplyRef("a"), next.replying)
-        assertEquals(setOf("dana"), next.talk.talkers.keys)
+        assertEquals(setOf("dana"), next.talk.talking.keys)
         assertEquals(setOf("mine"), next.talk.heard.keys)
         assertNull(next.talk.suggestCall)
         assertTrue(next.keepVideo && !next.keepVoice && next.autoCall)

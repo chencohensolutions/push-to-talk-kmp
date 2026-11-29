@@ -58,7 +58,7 @@ class AppUpdateTest {
         assertFalse(AppUpdate.quiet(quiet.copy(talk = t.copy(own = com.chencohen.ptt.talk.OwnTalk("dana", "c1", com.chencohen.ptt.talk.TalkPhase.TALKING, 0)))))
         assertFalse(AppUpdate.quiet(quiet.copy(talk = t.copy(playing = com.chencohen.ptt.talk.NowPlaying("dana", "c1", "dana", live = true)))))
         assertFalse(AppUpdate.quiet(quiet.copy(talk = t.copy(queued = listOf("c2")))))
-        assertFalse(AppUpdate.quiet(quiet.copy(talk = t.copy(talkers = mapOf("dana" to com.chencohen.ptt.talk.Talker("dana", 1, "c1", 0))))))
+        assertFalse(AppUpdate.quiet(quiet.copy(talk = t.copy(talking = mapOf("dana" to listOf(com.chencohen.ptt.talk.Talker("dana", 1, "c1", 0)))))))
         assertFalse(AppUpdate.quiet(quiet.copy(live = com.chencohen.ptt.talk.LiveState(room = "dana"))))
         assertFalse(AppUpdate.quiet(quiet.copy(live = com.chencohen.ptt.talk.LiveState(joining = true))))
     }

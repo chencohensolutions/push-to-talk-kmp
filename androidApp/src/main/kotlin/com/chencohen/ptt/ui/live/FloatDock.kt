@@ -50,52 +50,6 @@ data class VideoPlace(val lean: Lean = Lean.CENTRE, val height: Height = Height.
 /** The screen as the floating window sees it: its size, and the room the status and navigation bars take. */
 data class FloatScreen(val w: Float, val h: Float, val topInset: Float, val bottomInset: Float, val margin: Float)
 
-/**
- * The other chats' pills in the floating window's row (2026-11-29, hen: the row shows every live chat): every chat
- * live to me but the row's own ([rowChat]) and the one whose pill is the row's "theirs" now or still going up
- * ([theirShown]), in a steady order (by name, not by whose push renewed last). The chosen chat never shows twice.
- */
-object OtherChatPills {
-    fun of(live: Collection<String>, rowChat: String?, theirShown: String?): List<String> =
-        live.filter { it != rowChat && it != theirShown }.distinct().sorted()
-}
-
-/**
- * Which buttons the floating bar shows (2026-11-30, hen: one button in place of Stop and Hang up; "the red button is
- * alarming"): Push; while I send hands-free, a calm grey "stop my sending" (a crossed microphone); after I stop, while
- * the other side is still on the call (hands-free, or still live after a hands-free call), the same button in their
- * colour with a white handset, ending the call. Beside it the Mute toggle while they only hold Push, or while the chat
- * is muted. Per chat, a call is "on" from someone going hands-free until nobody else is live any more.
- */
-class BarButtons {
-    enum class Main { PUSH, STOP_MINE, END_CALL }
-    enum class Side { NONE, MUTE, MUTED }
-    data class Shown(val main: Main, val side: Side)
-
-    private var callChat: String? = null
-    private var call = false
-
-    fun decide(chat: String?, meHandsFree: Boolean, othersLive: Boolean, othersHandsFree: Boolean, muted: Boolean): Shown {
-        if (chat != callChat) {
-            callChat = chat
-            call = false
-        }
-        if (meHandsFree || othersHandsFree) call = true
-        if (!othersLive && !meHandsFree) call = false
-        val main = when {
-            meHandsFree -> Main.STOP_MINE
-            othersLive && call -> Main.END_CALL
-            else -> Main.PUSH
-        }
-        val side = when {
-            muted -> Side.MUTED
-            othersLive && main == Main.PUSH -> Side.MUTE
-            else -> Side.NONE
-        }
-        return Shown(main, side)
-    }
-}
-
 object FloatDock {
     const val ALONG_MIN = 0.12f
     const val ALONG_MAX = 0.88f

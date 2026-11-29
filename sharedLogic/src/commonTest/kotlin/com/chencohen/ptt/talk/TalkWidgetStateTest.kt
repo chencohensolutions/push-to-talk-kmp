@@ -25,12 +25,17 @@ class TalkWidgetStateTest {
 
     @Test
     fun incomingFromTheFloorOrWhatPlays() {
-        val floor = empty.copy(talkers = mapOf("g:family" to Talker("avi", 1, "c1", 0)))
+        val floor = empty.copy(talking = mapOf("g:family" to listOf(Talker("avi", 1, "c1", 0))))
         assertEquals(TalkWidgetView.Incoming("avi"), TalkWidgetView.of("g:family", floor, "hen", 0))
-        val mine = empty.copy(talkers = mapOf("dana" to Talker("hen", 2, "c1", 0)))
+        val mine = empty.copy(talking = mapOf("dana" to listOf(Talker("hen", 2, "c1", 0))))
         assertEquals(TalkWidgetView.Idle, TalkWidgetView.of("dana", mine, "hen", 0))
         val playing = empty.copy(playing = NowPlaying("dana", "c1", "dana", live = true))
         assertEquals(TalkWidgetView.Incoming("dana"), TalkWidgetView.of("dana", playing, "hen", 0))
+        // A muted chat's plain push isn't incoming, as nowhere else (refactor step 1); an urgent one is.
+        val muted = floor.copy(dismissed = mapOf("g:family" to 10_000L))
+        assertEquals(TalkWidgetView.Idle, TalkWidgetView.of("g:family", muted, "hen", 0))
+        val urgent = muted.copy(talking = mapOf("g:family" to listOf(Talker("avi", 1, "c1", 0, urgent = true))))
+        assertEquals(TalkWidgetView.Incoming("avi"), TalkWidgetView.of("g:family", urgent, "hen", 0))
     }
 
     @Test

@@ -370,7 +370,7 @@ class MainActivity : ComponentActivity() {
                 wokeForTalk = false
                 break
             }
-            val busy = viewModel.messaging.state.value.talk.let { it.playing != null || it.queued.isNotEmpty() || it.talkers.isNotEmpty() }
+            val busy = viewModel.messaging.state.value.talk.let { it.playing != null || it.queued.isNotEmpty() || it.talking.isNotEmpty() }
             val now = System.currentTimeMillis()
             if (busy) quietSince = 0L else if (quietSince == 0L) quietSince = now
             // Over (2026-11-23, hen: "close and turn off the screen immediately"): back behind the lock screen at once,

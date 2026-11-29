@@ -1105,14 +1105,15 @@ fun HomeApp(
                 // shows, else the clip's.
                 val arriving by com.chencohen.ptt.talk.LiveTalkVideo.arriving.collectAsStateWithLifecycle()
                 val me = state.device?.user
-                val roomPicture = messagingState.talk.talkers.values.firstOrNull { it.user != me }
-                    ?.let { t -> arriving["${t.user}.${t.device}"] } ?: arriving.values.firstOrNull { me == null || !it.identity.startsWith("$me.") }
+                // Whoever talks to me now, by the live view (refactor step 1).
+                val talkingToMe = com.chencohen.ptt.liveView(context, messagingState).chats.values.flatMap { it.talkers }.filter { it.user != me }
+                val roomPicture = talkingToMe.firstNotNullOfOrNull { t -> arriving[t.identity] } ?: arriving.values.firstOrNull { me == null || !it.identity.startsWith("$me.") }
                 // Kept while their burst goes on: a moment without pictures (the room moving to a sharper layer) takes
                 // their picture out of "arriving", and the screen went black for a second (2026-11-25, hen: "the
                 // screen blinks"); the same view stays and the pictures go on in it.
                 val heldPicture = remember { arrayOfNulls<com.chencohen.ptt.talk.LiveTalkVideo.Live>(1) }
                 if (roomPicture != null) heldPicture[0] = roomPicture
-                else if (messagingState.talk.talkers.values.none { it.user != me }) heldPicture[0] = null
+                else if (talkingToMe.isEmpty()) heldPicture[0] = null
                 val shownPicture = roomPicture?.let { r -> heldPicture[0]?.takeIf { it.track === r.track } ?: r } ?: heldPicture[0]
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
                     when {
@@ -1144,6 +1145,8 @@ fun HomeApp(
                 var camera by remember(live) { mutableStateOf(com.chencohen.ptt.ui.calls.LiveFull.startCamera) }
                 var adopting by remember(live) { mutableStateOf(com.chencohen.ptt.ui.calls.LiveFull.startMic) }
                 val ownTalk by androidx.compose.runtime.rememberUpdatedState(messagingState.talk.own)
+                // My push here, held or hands-free (the live view's: refactor step 1).
+                val mineHere by androidx.compose.runtime.rememberUpdatedState(com.chencohen.ptt.talk.live.ChatLive.of(live, messagingState.talk, com.chencohen.ptt.liveInputs(context, messagingState)).mine)
                 val since = remember(live) { System.currentTimeMillis() }
                 // My press not let go here as full screen goes: handed to the floating window as it is, or let go already
                 // by the shared code (Talk.endCall, a hang-up that came; 2026-11-30, refactor step 0: a second let-go
@@ -1192,9 +1195,7 @@ fun HomeApp(
                 LaunchedEffect(live, open, camera) {
                     if (!open) return@LaunchedEffect
                     handed[0] = false
-                    fun going() = ownTalk?.takeIf {
-                        it.chat == live && (it.phase == com.chencohen.ptt.talk.TalkPhase.TALKING || it.phase == com.chencohen.ptt.talk.TalkPhase.REQUESTING)
-                    }
+                    fun going() = mineHere
                     // My press as it opened goes on as it is (its camera never let go); renewed when its 55 s are up.
                     val kept = going().takeIf { adopting }
                     adopting = false

@@ -347,7 +347,7 @@ what was shown (the server sends HIGH only to phones that registered notificatio
   Inside, the packets, each with a 2-byte length. A clip as a file (`ClipRecords`) is the server's records: a 4-byte
   big-endian length and a `ClipSegment` without its burst id. The phone keeps its clips that way (`ClipFiles`,
   `files/clips` outside backups; ciphertext only, the keys are in the encrypted store).
-- **Listening.** `STARTED` (live, from the server) shows who talks (`TalkUiState.talkers`); a phone that will play
+- **Listening.** `STARTED` (live, from the server) shows who talks (`TalkUiState.talking`, read through the live view); a phone that will play
   answers `TalkAck` (or the server wakes it by FCM after 0.5 s). Segments forwarded on `/ws` and the key from the
   clip-start message meet in an `Incoming`, are opened in order and played (`TalkPlayer`). A gap (a slow phone
   missing forwarded segments), an ENDED without the last segment, or a phone that saw no STARTED reads the clip with
@@ -906,8 +906,24 @@ Seven steps, each shipping alone, towards one shared live view per chat that eve
 `talk-refactor-report.md`, at a8e5f69). **Step 0, small repairs, done:** the chat's slice passes the whole talk state
 (cut only where it is by chat: `ChatSlicer`, tested), Full screen tells Talk its hands-free ("full"), what the
 floating window and the services change in Messaging, Talk and LiveTalk runs on Messaging's thread
-(`chatInFront` published from it), and End call goes through `Talk.endCall` alone. Next: step 1, the live view,
-read-only.
+(`chatInFront` published from it), and End call goes through `Talk.endCall` alone.
+
+**Step 1, the live view, read-only, done** (`talk/live/`, `LiveViewTest`): `LiveView.of(talk, LiveInputs)` is a pure
+function of Talk's state and what beside it says so (this phone, the clock, the room's arriving pictures, each push's
+message, each chat's Voice | Video, its people's "can hear"; `MessagingState.liveInputs`, Android's `liveView`). Per
+chat a `ChatLive`: `talkers` (everyone else talking to me, by start, never this phone's own push, with
+`showsTalking`'s mute and urgent rules; the rest `silenced`), `them` (them rather than my other phone, P10), `mine`
+(my push, held or hands-free), `myHandsFreeSince`, `callSince`, `joined` (`Joined`), `mutedUntil`, `mutedBy`,
+`cantHear` (`CanHearRules.cantHear`), `hungUp`, and the floating bar's `bar` (`BarButtons`, now shared and pure: a
+call is on while the chat's call time runs). `LiveView.live`/`order`/`target` (with the bar's `TalkTarget` memory
+as `LiveRuns`) and `heard` (the notification's "heard in the room"). A talker's video is decided once
+(`LiveInputs.video`: pictures arriving, or the message says so). The notification, the widget, the floating window,
+the chat, the Talk tab (`TalkLine` for the button's words), full screen's renewal loop, the woken screen and iOS read
+it; `TalkUiState.talkers`, `otherTalker`, `otherTalking`, `liveChats` are gone. Left for later steps: my push's run,
+hands-free and renewals (the chat's, the bar's and full screen's UI-held flags and loops, step 2), the bar's own
+burst hold and the floating chat's `LiveNow` (step 3), rooms (step 4), `front` and `floating` (not stubbed), the
+clocks (`elapsedSince`, `elapsed`, step 7) and the Swift side's own `liveSince`. Next: step 2, my push in shared
+code.
 
 ## Next
 

@@ -39,8 +39,6 @@ import com.chencohen.ptt.ui.live.LiveSlot
 import com.chencohen.ptt.ui.live.LiveMotion
 import com.chencohen.ptt.ui.live.LiveRect
 import com.chencohen.ptt.ui.live.PillRings
-import com.chencohen.ptt.talk.otherTalker
-import com.chencohen.ptt.talk.liveChats
 import androidx.compose.ui.graphics.toArgb
 import com.chencohen.ptt.ui.live.Dock
 import com.chencohen.ptt.ui.live.DockEdge
@@ -179,7 +177,7 @@ object TalkBubble {
     private data class Shown(val title: String, val live: Boolean, val video: Boolean, val who: String?)
     private val shownFor = HashMap<String, Shown>()
     /** Which of the chats live to me Push talks to (the latest to start, unless I tapped one). */
-    private val target = com.chencohen.ptt.talk.TalkTarget()
+    private val target = com.chencohen.ptt.talk.live.TalkTarget()
     /** The chats shown as faces on the bar, in the order they started (two or more), else none. */
     private var faceChats: List<String> = emptyList()
     private val faceViews = LinkedHashMap<String, ImageView>()
@@ -191,20 +189,20 @@ object TalkBubble {
     private var facesCount = 0
     private var capsuleGoal = 0f
 
-    /** Every chat live to me now, with when it started (TalkUiState.liveChats), and mine when I talk in the bar's. */
-    private fun liveNow(context: Context): Map<String, Long> {
-        val talk = messagingState(context).value.talk
-        val live = talk.liveChats(com.chencohen.ptt.myUser(context), com.chencohen.ptt.myDevice(context), System.currentTimeMillis()).toMutableMap()
-        chat?.let { c -> if ((talking || locked) && c !in live) live[c] = talkStarted.takeIf { it > 0 } ?: System.currentTimeMillis() }
-        return live
+    /**
+     * The live view now (refactor step 1: who talks to me, in each chat, is the shared code's), with what the bar
+     * remembers beside it (TalkTarget: each live chat's start, the face tapped) and the chat I talk to here, live from
+     * my press on (before Talk knows of it).
+     */
+    private fun view(context: Context): com.chencohen.ptt.talk.live.LiveView {
+        val base = com.chencohen.ptt.liveView(context)
+        val pinned = chat?.takeIf { talking || locked }
+        val since = talkStarted.takeIf { it > 0 } ?: System.currentTimeMillis()
+        return base.with(target.runs(base.liveWith(pinned, since), pinned, since, System.currentTimeMillis()))
     }
 
     /** The chosen chat, when two or more are live to me; null otherwise (the bar is the one chat's). */
-    private fun chosenChat(context: Context): String? {
-        val live = liveNow(context)
-        if (live.size < 2) return null
-        return target.target(live, pinned = chat?.takeIf { talking || locked }, now = System.currentTimeMillis())
-    }
+    private fun chosenChat(context: Context): String? = view(context).takeIf { it.order.size >= 2 }?.target
 
     /**
      * The bar's faces as the chats live to me are now: one per chat when two or more are (the chosen one in the
@@ -213,11 +211,10 @@ object TalkBubble {
      */
     private fun updateFaces(context: Context) {
         val row = pill ?: return
-        val live = liveNow(context)
-        val now = System.currentTimeMillis()
+        val view = view(context)
         // In the order they started, each run of renewals one start (TalkTarget): the faces don't swap places.
-        val faces = if (live.size >= 2) target.order(live, now) else emptyList()
-        val chosen = if (faces.isNotEmpty()) target.target(live, pinned = chat?.takeIf { talking || locked }, now = now) else null
+        val faces = if (view.order.size >= 2) view.order else emptyList()
+        val chosen = if (faces.isNotEmpty()) view.target else null
         // The bar talks to the chosen chat.
         if (chosen != null && chosen != chat) {
             val s = shownFor[chosen]
@@ -352,9 +349,8 @@ object TalkBubble {
     /** The row is on the card's top level now (docked at the top, voice pills only). */
     private var cardOn = false
     private var divider: View? = null
-    /** What the bar shows now (BarButtons), decided in [updateHang]. */
-    private val barButtons = com.chencohen.ptt.ui.live.BarButtons()
-    private var barMain = com.chencohen.ptt.ui.live.BarButtons.Main.PUSH
+    /** What the bar shows now (ChatLive.bar), decided in [updateHang]. */
+    private var barMain = com.chencohen.ptt.talk.live.BarButtons.Main.PUSH
     private var lockHint: ImageView? = null
     /** The lock's room on the screen's inside of the bar: in the window only while the targets show ([showLockHint]). */
     private var hintsRoom: View? = null
@@ -788,7 +784,7 @@ object TalkBubble {
             addView(endIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             contentDescription = context.getString(R.string.talk_stop_sending)
             setOnClickListener {
-                if (barMain == com.chencohen.ptt.ui.live.BarButtons.Main.END_CALL && !locked) endCall(context)
+                if (barMain == com.chencohen.ptt.talk.live.BarButtons.Main.END_CALL && !locked) endCall(context)
                 else {
                     // Stop my sending: my hands-free run ends; a call they are still on goes on (the button turns
                     // into ending it).
@@ -1424,28 +1420,10 @@ object TalkBubble {
     }
 
     /**
-     * Someone in this chat can't hear a push now: their phone says Do Not Disturb, silent or in a call, or this push
-     * was saved there (TalkUiState.heard). Offline or unknown doesn't count: nothing urgent would get through.
+     * Someone in this chat can't hear a push now (ChatLive.cantHear, as the chat's own side target and chips): this push
+     * was saved there, or, told nothing, their phone says Do Not Disturb, silent, a call, or a mute of my pushes.
      */
-    private fun someoneCantHear(context: Context): Boolean {
-        val chat = chat ?: return false
-        val state = messagingState(context).value
-        val users = Group.idOf(chat)?.let { id ->
-            val me = com.chencohen.ptt.myUser(context)
-            state.groups.firstOrNull { it.id == id }?.readers?.map { it.user }?.filter { it != me }
-        } ?: listOf(chat)
-        val cant = setOf(com.chencohen.ptt.talk.Hear.DND, com.chencohen.ptt.talk.Hear.SILENT, com.chencohen.ptt.talk.Hear.IN_CALL)
-        if (users.any { u -> state.presence[u]?.let { com.chencohen.ptt.talk.Hear.of(it.online, it.hear) } in cant }) return true
-        // They dismissed my pushes here for a while (2026-11-29, hen): urgent is how to reach them.
-        if (state.talk.dismissedBy[chat].orEmpty().keys.any { it in users }) return true
-        val saved = setOf(
-            com.chencohen.ptt.talk.HeardStatus.SAVED_DND, com.chencohen.ptt.talk.HeardStatus.SAVED_SILENT,
-            com.chencohen.ptt.talk.HeardStatus.SAVED_IN_CALL, com.chencohen.ptt.talk.HeardStatus.SAVED_URGENT_NOT_ALLOWED,
-            com.chencohen.ptt.talk.HeardStatus.SAVED_DISMISSED,
-        )
-        val mine = state.talk.own?.takeIf { it.chat == chat }?.clip?.let { state.talk.heard[it] }.orEmpty()
-        return mine.values.any { it in saved }
-    }
+    private fun someoneCantHear(context: Context): Boolean = chat?.let { view(context).chat(it).cantHear.isNotEmpty() } == true
 
     /**
      * While Push is held: the side target follows who can hear, the microphone and the bell changing places in one
@@ -2388,19 +2366,20 @@ object TalkBubble {
      * floating chat says so), not already muted here: (live, hands-free).
      */
     private fun othersLive(context: Context, chat: String): Pair<Boolean, Boolean> {
-        val talk = messagingState(context).value.talk
-        if ((talk.dismissed[chat] ?: 0L) > System.currentTimeMillis()) return false to false
-        val own = talk.own?.clip
-        val talkers = talk.talking[chat].orEmpty().filter { it.clip != own }
-        val out = outside?.takeIf { outsideChat == chat }
-        val live = talkers.isNotEmpty() || talk.playing?.let { it.chat == chat && it.live } == true ||
-            (out != null && out.theirs != LiveKind.None) || (this.chat == chat && burstLive)
-        val free = talkers.any { it.handsFree } || out?.theirHandsFree == true
-        return live to free
+        val live = view(context).chat(chat)
+        if (live.muted) return false to false
+        val (held, heldFree) = heldLive(chat)
+        return (live.othersLive || held) to (live.othersHandsFree || heldFree)
     }
 
-    /** My push goes on hands-free in the bar's chat (locked here, or in the floating chat). */
-    private fun meHandsFree(chat: String): Boolean = (locked && this.chat == chat) || (outsideChat == chat && outside?.myHandsFree == true)
+    /**
+     * What the bar still holds itself of someone else live in [chat] beside the shared view (step 3 moves it in): their
+     * burst kept a moment over a renewal's gap ([burstLive]), the floating chat's row ([outside]): (live, hands-free).
+     */
+    private fun heldLive(chat: String): Pair<Boolean, Boolean> {
+        val out = outside?.takeIf { outsideChat == chat }
+        return ((out != null && out.theirs != LiveKind.None) || (this.chat == chat && burstLive)) to (out?.theirHandsFree == true)
+    }
 
     /**
      * The bar's Hang up / Mute (2026-11-29, hen): there while anyone else is live to me in its chat (not while only I
@@ -2411,14 +2390,15 @@ object TalkBubble {
      */
     private fun updateHang(context: Context) {
         val chat = chat
-        val (others, theirFree) = chat?.let { othersLive(context, it) } ?: (false to false)
-        val mine = chat != null && meHandsFree(chat)
-        val muted = chat != null && messagingState(context).value.talk.muted(chat, System.currentTimeMillis())
         // One button in Push's place (2026-11-30, hen): stop my sending, or end the call; beside it only the Mute toggle
-        // (BarButtons, tested).
-        val shownNow = barButtons.decide(chat, mine, others, theirFree, muted)
-        val shown = shownNow.side != com.chencohen.ptt.ui.live.BarButtons.Side.NONE
-        val mutedNow = if (shown) shownNow.side == com.chencohen.ptt.ui.live.BarButtons.Side.MUTED else hangMuted
+        // (the chat's live view decides: ChatLive.bar, tested).
+        val shownNow = chat?.let { c ->
+            val live = view(context).chat(c)
+            val (held, heldFree) = heldLive(c).takeIf { !live.muted } ?: (false to false)
+            live.barWith(held, heldFree)
+        } ?: com.chencohen.ptt.talk.live.BarButtons.Shown(com.chencohen.ptt.talk.live.BarButtons.Main.PUSH, com.chencohen.ptt.talk.live.BarButtons.Side.NONE)
+        val shown = shownNow.side != com.chencohen.ptt.talk.live.BarButtons.Side.NONE
+        val mutedNow = if (shown) shownNow.side == com.chencohen.ptt.talk.live.BarButtons.Side.MUTED else hangMuted
         if (shown == hangShown && !hangIsUp && mutedNow == hangMuted && shownNow.main == barMain) return
         barMain = shownNow.main
         hangShown = shown
@@ -2493,8 +2473,8 @@ object TalkBubble {
     /** The pill to what it should be now (Push or Stop, with or without Chat), in one eased move. */
     private fun morphPill() {
         // The one button: while I send hands-free (stop my sending), or after, while they are still on the call (end it).
-        val toStop = if (stopShown || barMain != com.chencohen.ptt.ui.live.BarButtons.Main.PUSH) 1f else 0f
-        val toEnd = if (!stopShown && barMain == com.chencohen.ptt.ui.live.BarButtons.Main.END_CALL) 1f else if (toStop == 0f) pillEnd else 0f
+        val toStop = if (stopShown || barMain != com.chencohen.ptt.talk.live.BarButtons.Main.PUSH) 1f else 0f
+        val toEnd = if (!stopShown && barMain == com.chencohen.ptt.talk.live.BarButtons.Main.END_CALL) 1f else if (toStop == 0f) pillEnd else 0f
         // A call rings: Answer (the push button) and Decline, no Chat.
         val toChat = if (ringing == null) 1f else 0f
         val toDecline = 1f - toChat
@@ -2772,15 +2752,8 @@ object TalkBubble {
     /** Everyone live in the row's group chat now but me (Talk's talking; the test builds' pretended members too). */
     private fun groupMembers(context: Context): List<GroupMember> {
         val chat = rowChat()?.takeIf { Group.idOf(it) != null } ?: return emptyList()
-        val state = messagingState(context).value
-        val arriving = com.chencohen.ptt.talk.LiveTalkVideo.arriving.value
-        val own = state.talk.own?.clip
-        // A muted member's pushes don't show (an urgent one does: TalkUiState.showsTalking).
-        val now = System.currentTimeMillis()
-        val real = state.talk.talking[chat].orEmpty().filter { it.clip != own && state.talk.showsTalking(chat, it, now) }.map { t ->
-            val id = "${t.user}.${t.device}"
-            GroupMember(id, t.user, arriving[id] != null || state.conversations[chat]?.firstOrNull { it.id == t.clip }?.clip?.video == true, t.since, t.handsFree, t.handsFreeSince)
-        }
+        // A muted member's pushes don't show (an urgent one does: ChatLive.talkers).
+        val real = view(context).chat(chat).talkers.map { t -> GroupMember(t.identity, t.user, t.video, t.since, t.handsFree, t.handsFreeSince) }
         val pretend = if (pretendChat == chat) LivePretend.members.value.map { GroupMember("${it.user}.1", it.user, it.video, it.since, handsFree = true) } else emptyList()
         return real + pretend
     }
@@ -2857,13 +2830,10 @@ object TalkBubble {
     }
 
     /**
-     * Theirs in the row's chat now: the newest other talker there (TalkUiState.otherTalker), not the chat's newest of
-     * all, which is mine while my push is the newer (2026-11-29, hen: both hands-free, only mine came over).
+     * Theirs in the row's chat now (ChatLive.them): never mine, though my push is the newer (2026-11-29, hen: both
+     * hands-free, only mine came over), and them rather than my other phone.
      */
-    private fun theirTalker(context: Context): com.chencohen.ptt.talk.Talker? {
-        val chat = rowChat() ?: return null
-        return messagingState(context).value.talk.otherTalker(chat, com.chencohen.ptt.myUser(context), com.chencohen.ptt.myDevice(context), System.currentTimeMillis())
-    }
+    private fun theirTalker(context: Context): com.chencohen.ptt.talk.live.LiveTalker? = rowChat()?.let { view(context).chat(it).them }
 
     /**
      * The other chats talking to me now, beside the row's own (2026-11-29, hen: the row shows every live chat's pills):
@@ -2874,12 +2844,9 @@ object TalkBubble {
         // Never the chat the row's own pills are of, nor the one whose pill is still there from just before a switch
         // (2026-11-29, S25 log: the chosen chat showed twice, as "theirs" and as its own pill).
         val shownAsTheirs = theirShownChat
-        val talk = messagingState(context).value.talk
-        val me = com.chencohen.ptt.myUser(context)
-        val device = com.chencohen.ptt.myDevice(context)
-        val now = System.currentTimeMillis()
-        return com.chencohen.ptt.ui.live.OtherChatPills.of(talk.liveChats(me, device, now).keys, own, shownAsTheirs).mapNotNull { c ->
-            talk.otherTalker(c, me, device, now)?.let { t -> GroupMember(OTHER_CHAT + c, t.user, false, t.since, t.handsFree, t.handsFreeSince) }
+        val view = view(context)
+        return com.chencohen.ptt.talk.live.OtherChatPills.of(view.live.keys, own, shownAsTheirs).mapNotNull { c ->
+            view.chat(c).newest?.let { t -> GroupMember(OTHER_CHAT + c, t.user, false, t.since, t.handsFree, t.handsFreeSince) }
         }
     }
 
@@ -2977,7 +2944,7 @@ object TalkBubble {
         myPill?.timerSince = call.takeIf { it > 0 } ?: rowChat()?.let { messagingState(context).value.talk.myHandsFreeSince[it] } ?: out?.myHandsFreeSince ?: 0L
         myPill?.timerFallback = mySince()
         // Both hands-free on voice: one pill (theirs grows into it, mine glides in and fades), in the row's one move.
-        joinTop(!group && theirOn && !theirsVideo && myFree && theirFree)
+        joinTop(!group && com.chencohen.ptt.talk.live.Joined.of(theirs = theirOn && !theirsVideo && theirFree, mine = myFree))
         if (joinedNow) theirCell?.both?.show(context, rowFrom(), rowTitle())
         // My push urgent: "You · Urgent" in red (2026-11-25, hen).
         val urgentNow = urgent || outside?.myUrgent == true
