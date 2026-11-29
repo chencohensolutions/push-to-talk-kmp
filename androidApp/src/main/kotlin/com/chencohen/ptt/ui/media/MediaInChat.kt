@@ -336,13 +336,15 @@ internal fun MediaMessage(
             // Drawn as the message's own middle strip, the same width and look as its halves, so it doesn't tear from
             // them (2026-11-29, hen: "the bubble get tares").
             // Square only where a part of the bubble with words follows it (the bottom half, or the next picture's strip),
-            // its side lines running straight on into that part; where none does (the next picture right under it, or my
-            // caption still being written under the chat) it is the bubble's end there, rounded as a bubble's bottom is
+            // its side lines running straight on into that part; where none does (my caption still being written under the
+            // chat) it is the bubble's end there, rounded as a bubble's bottom is
             // (2026-11-29, hen: "it is still torn. also, don't show border radius in the white board").
             itemThread?.let { thread ->
                 val next = media.items.getOrNull(index + 1)
-                val end = if (next == null) mine && media.quiet
-                else writing != next.id && next.text.isBlank() && changeFrom(item, next) == null
+                // Before the message's next picture it stays open too, so the two pictures' threads read as one message
+                // (2026-11-29, hen: "there should be connected this two images because its two threads of the same
+                // message, remove the bottom border there").
+                val end = next == null && mine && media.quiet
                 Box(Modifier.align(side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).then(if (end) Modifier.half(top = false) else Modifier.middle())) { thread(item.id, end) }
             }
             }

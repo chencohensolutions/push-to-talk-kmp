@@ -710,8 +710,8 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   replies are a window in the bubble's strip, its colour round their sides and bottom as wide as a bubble's 1.5 dp outline and none against the picture (hen:
   "border width should be as bubble border width"), so
   the strip runs on into the bubble's bottom half (hen: "Still teard, also remove the border below the image when image
-  is edge to edge"), square where a pink part with words follows it and rounded like the bubble's end where
-  nothing does (hen: "square only if there is text in red below it"; the halves are filled to the full width, so the
+  is edge to edge"), square and open below where a pink part with words or the message's next picture follows it (hen: "connected this
+  two images because its two threads of the same message"), and rounded like the bubble's end where nothing does (hen: "square only if there is text in red below it"; the halves are filled to the full width, so the
   outline runs straight into them), and a message whose threads go on has one "↓ N more replies" link for all of
   them. Other pieces stand where the chat's bubbles do.
 - **Where it shows** (`ReplyCard`; 2026-11-29, hen picked "chip tray" A, `mockups/replies/v3/chip-lines.png`). All
