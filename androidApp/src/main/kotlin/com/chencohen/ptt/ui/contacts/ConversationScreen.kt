@@ -1125,6 +1125,17 @@ private fun ConversationScreenIn(
                 }
             }
           androidx.compose.runtime.CompositionLocalProvider(LocalVideoAutoplay provides autoplay) {
+            // A group sender's name only on the first of their messages in a row, until someone else's comes
+            // (2026-11-27, hen).
+            val nameShown = rememberOffMain(messages, group == null) {
+                if (group == null) emptySet() else buildSet {
+                    var prev: TextMessage? = null
+                    for (m in messages) {
+                        if (!m.outgoing && (prev == null || prev.outgoing || prev.author != m.author)) add(m.id)
+                        prev = m
+                    }
+                }
+            }
             // The Talk tab: its stage where the messages are, clear of the strip.
             // Live video there fills the stage, and the pills and video are drawn in it, not over the top.
             if (stage != null) Box(Modifier.fillMaxSize().padding(bottom = floatingRoom)) { stage(videoPanel || myPanel) { liveOverlay() } } else
@@ -1191,17 +1202,6 @@ private fun ConversationScreenIn(
                 fun divider(day: Long) = item(key = "day@$day", contentType = "day") {
                     Box(Modifier.animateItem(ease, move, ease).fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
                         Text(dayLabel(day), color = LibraryColors.Muted, style = LibraryType.Tiny)
-                    }
-                }
-                // A group sender's name only on the first of their messages in a row, until someone else's comes
-                // (2026-11-27, hen).
-                val nameShown = rememberOffMain(messages, group == null) {
-                    if (group == null) emptySet() else buildSet {
-                        var prev: TextMessage? = null
-                        for (m in messages) {
-                            if (!m.outgoing && (prev == null || prev.outgoing || prev.author != m.author)) add(m.id)
-                            prev = m
-                        }
                     }
                 }
                 // A thread's last replies in what it answers; a tap opens its sheet.
