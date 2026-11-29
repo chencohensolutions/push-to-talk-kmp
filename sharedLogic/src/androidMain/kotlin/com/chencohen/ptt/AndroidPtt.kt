@@ -350,6 +350,12 @@ suspend fun dismissTalk(context: Context, chat: String) {
     withContext(messagingWork) { messaging.talk.dismiss(chat) }
 }
 
+/** Hang up in the floating bar (2026-11-29, hen): [chat]'s live room is left now. */
+suspend fun hangUpTalk(context: Context, chat: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.live.hangUp(chat) }
+}
+
 /** Undo on the dismissed notification: [chat]'s pushes play again. */
 suspend fun undismissTalk(context: Context, chat: String) {
     val messaging = hub(context)
@@ -565,6 +571,9 @@ suspend fun talkWidgetChoices(context: Context): List<Pair<String, String>> {
 fun storedContacts(context: Context): List<com.chencohen.ptt.messaging.Contact> = hub(context).store.contacts()
 
 fun myUser(context: Context): String = settings(context).device?.user.orEmpty()
+
+/** This phone's device number (0 before enrollment). */
+fun myDevice(context: Context): Int = settings(context).device?.deviceNumber ?: 0
 
 /** The conversation open on the app's screen while it is in front (QuickReply leaves that one alone). */
 fun chatInFront(context: Context): String? = hub(context).chatInFront

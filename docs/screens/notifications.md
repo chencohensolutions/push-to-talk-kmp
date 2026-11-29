@@ -47,7 +47,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   app isn't on screen, someone talking shows two small floating pieces; the app beneath stays usable, and a touch
   outside closes nothing (only Close, or a swipe up on the top box).
   - **At the bottom**, about 24 dp above the navigation bar, one pill: Chat (34 dp) · Push-to-talk (46 dp) · Close
-    (34 dp). Hold Push for voice push-to-talk and let go to send (a tap starts it, the next tap sends); it glows while
+    (34 dp). Hold Push for voice push-to-talk and let go to send (a quick tap is nothing since 2026-11-29: talk.md); it glows while
     held. A camera-and-lock target shows above it while held: sliding up to it (56 dp) sends the voice so far and
     switches to hands-free video (2026-11-24, hen: "sliding the button up open hands free video"; the camera opens as
     the finger starts to slide), and the button becomes a coral "■ Stop", no time (2026-11-29, hen: the pills at the top have it) (renewed at 55 s, as the server ends a
@@ -59,6 +59,13 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     button is put by its left edge, `shapePill`). The timer's digits are all one width and Stop is as wide as its
     widest time, so the seconds don't nudge it. The room for the lock above the button is always there, unseen, so
     the window never changes size and the pill never moves when the lock shows; only the pill itself takes touches.
+    **Push into Stop, one move** (2026-11-29, hen: "fix animations", from his recording: the held button's check
+    snapped to the microphone, the targets vanished in one frame, and the button went dark for a moment as Stop
+    cross-faded over it in the move's first third). The button keeps its check and its held glow at the lock; Stop
+    comes in over it across the whole 300 ms while its shape grows out of the button's circle, the button whole under
+    it until Stop is all there, so the red never thins on the way (and back the same way at Stop, the microphone
+    showing through as Stop goes); the lock, the side target and its label fade out, and Chat's face back in, in
+    the same 300 ms and curve (`shapePill`, `showLockHint`, `showMode`).
   - **Voice** (2026-11-24, hen, "B, a slim pill at the top"): a slim pill at the top centre, entering like the video
     box (from the top edge, resting just below the status bar): their face in a teal ring that glows with their voice
     (brightness, glow and thickness follow the level, 60 ms up and 200 ms down; no wave), "Sharon is talking" and the
@@ -94,6 +101,63 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     My box keeps my face until my camera's picture really comes through the room, as theirs keeps their face until
     their first picture; mine stays a box from the lock to Stop, through a hands-free renewal. The both-live chip
     shows only while both items show.
+    **The window around them, and one clock for it** (2026-11-29, hen: "read the video from my phone, fix the
+    animations"). Since 2026-11-27 the window is cut down to the items at rest (Android drops a touch that reaches
+    another app through an overlay's frame), growing for a move and shrinking after it. Android slid the window
+    itself each time its place changed (its own "move animation") while the items in it were already shifted for the
+    new frame: in the recording a pill drifted in from the side, jumped 41 px as it settled and again as it left,
+    and was cut along a straight line under the status bar, or lower, by the window's edge still on its way. That
+    animation is off for this window (`setCanPlayMoveAnimation(false)`, as in the floating chat), and with it off
+    Android puts a resized window in its new place together with the first picture drawn for it, so a change of the
+    frame is never seen. The window's frame reaches up to the screen's very top edge during a move, wherever the
+    videos rest (`cropTop`, `topAbove`), so what comes in or goes out through the top is cut by the screen's edge
+    only, over the status bar. Where the window sits is read once, at its first layout (`topOrigin`; asked each time,
+    its place lagged behind what had just been asked of it). When the videos' resting place changes with a move
+    (beside the bar, at the bottom), the window glides there on the items' own curve, length and frames
+    (`LiveGlide`, begun with the move: one move; it had its own 250 ms and curve); with nothing in the row yet it is
+    there first, so what comes in drops straight into its place. "⤢ Full screen" fades in and out over the same
+    300 ms as it rides under the items (it had popped in under the pill before the pill grew), and the window no
+    longer keeps the chip's old place once it is gone. A box's tag keeps under the frame's top edge while a pill
+    grows into the box or the box shrinks back (the frame's edge had cut it off first).
+    **Hands-free is part of the move** (2026-11-29, hen picked "B": no handset; briefly the handset came back, then
+    hen: "keep the fill color circle, without handsfree icon"): locked hands-free, the face's ring fills into a disc of
+    its colour under the face exactly as far as the row's move has it (`LiveRect.mark`, moved by `LiveMotion` like
+    the frame), the pill keeping its width. A pill sent away keeps what it had: at Stop it goes up as it looked, filled
+    and all. The pills are the chat's exactly (docs/screens/conversation.md, "Live in the chat"):
+    the same sizes in dp, the page's raised colour in the theme, each ring and outline in its person's chat bubble
+    colour (`PillRings`, worked out when the chat, the person, the settings or the theme change), and the joined
+    pill's clock under the faces.
+  - **Hang up and Mute** (2026-11-29, hen: "add a hang-up button in the floating bar", "it should be also when the
+    other end send voice without hands free", "or mute, use a mute button"): a round 48 dp button right after Push
+    (under it, upright), while I'm hands-free or anyone else is live to me in the bar's chat; not while only I hold
+    Push (letting go ends that). While a hands-free call is on (mine or theirs) it is **Hang up**, red with the handset
+    turned down: my hands-free stops as Stop does, everyone live to me there is muted with the dismiss flow (talk.md,
+    "Dismiss a push": 5 minutes, urgent still comes through, told unless I chose not to), the chat's live room is left
+    (`LiveTalk.hangUp`); the floating window goes only when nobody was muted (only my hands-free ended), else the bar
+    stays with the toggle below shown muted. While they only hold Push it is **Mute**, the bar's neutral round button
+    with the plain speaker: the same muting, the room left only when nothing of mine goes on in it. **Mute is a
+    toggle** (2026-11-29, hen: "in the floating bar the mute button should be togglable"): while the chat is muted here
+    (by Mute, Hang up, the notification's Dismiss or a volume key) it stays in the bar for the whole 5 minutes, whoever
+    talks or not, filled white with the speaker crossed out ("Unmute" to TalkBack); a tap unmutes at once, as the
+    countdown's Undo (`TalkDismiss.undo`: the notification goes, and they are told when "Tell people when I mute them"
+    applies). It comes and goes with the bar's own 300 ms move (`morphPill`), the bar's window fitted to the new
+    length, and Hang up, Mute and muted cross-fade into each other in the same move.
+  - **Swiped away, it goes** (2026-11-29, hen: "when swiping down the floating bar it gets stuck half out of the
+    screen, it shouldn't, it should go away"): let go after a swipe toward its edge, a fling (its speed over the
+    swipe's last 100 ms, not only the last two touches, which a finger slowing as it lifts kept under the fling's) or a
+    push most of the way out (two thirds of its depth) sends it all the way past the screen's edge in one 200 ms move,
+    on its own animator that nothing else can stop half way, and the window goes; a slower push past a third folds it
+    into its edge as before (`FloatDock.drop`, `swipeSpeed`).
+  - **Who talks to me comes over** (2026-11-29, hen: "when both are hands-free in the chat and I exit the app to the
+    home screen, I see only me in the floating pill"; "also when she sends voice without hands-free"): leaving the chat
+    or the app while anyone talks to me there (held or hands-free, whether I talk too), their pill comes over to the
+    floating window, joined with mine when both are hands-free, for as long as they talk. Who that is comes from
+    everyone talking in the chat (`TalkUiState.otherTalker`), not the chat's newest talker, which was mine once my
+    push had been renewed after theirs. My other phone pushing is someone talking to me too, its own pill.
+  - **The bar's window is the bar** (2026-11-29): its ends keep 8 dp for the shadow at rest and 24 dp only while the
+    side target's label shows (`fitBar`, `hintsOn`), so taps just beside the bar reach the app beneath (InputDispatcher
+    had said "partially obscured by Talk pill"). The bottom dock's padding down to the screen's edge stays: the bar
+    comes in, folds and leaves through the very bottom edge, which a shorter window would cut.
     `adb shell setprop log.tag.TalkBubble VERBOSE` logs each frame of a move.
 - **Where it rests, folding, and the videos' own place** (2026-11-27, hen: "drag the floating bar ... along the
   edges", "auto hide in a smart way", "make the videos stay at the top in original position, not attached to the bar

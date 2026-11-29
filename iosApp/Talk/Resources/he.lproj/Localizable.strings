@@ -580,6 +580,8 @@
 "talk_session_name" = "דיבור · %1$@";
 "talk_someone" = "%1$@ מדבר/ת";
 "talk_stay_connected" = "חיבור קבוע";
+"talk_tell_muted" = "להודיע כשאני משתיק";
+"talk_tell_muted_body" = "השתקה, ניתוק ודחייה משתיקים כאן את הדיבור שלהם ל־5 דקות. כשזה פעיל רואים את זה שם; כשלא, לא מקבלים הודעה.";
 "talk_stay_connected_body" = "החיבור נשאר פתוח, כך שהדיבור מושמע מיד והכפתורים עובדים גם כשהמסך כבוי";
 "talk_stay_connected_note" = "צורך מעט יותר סוללה. כשכבוי, השרת מעיר את הטלפון כשמישהו מדבר.";
 "talk_you" = "אני";
@@ -890,6 +892,9 @@
 "talk_minimize" = "חזרה לתצוגה הקטנה";
 "talk_call_no_room" = "אי אפשר להפוך לשיחה כרגע";
 "talk_stop" = "עצירה";
+"talk_hang_up" = "ניתוק";
+"talk_mute" = "השתק";
+"talk_unmute" = "בטל השתקה";
 "talk_lock_hint" = "להחליק למעלה לשידור וידאו רציף";
 "talk_trace_my_video" = "שלחת וידאו חי";
 "talk_trace_my_voice" = "דיברת";
@@ -900,6 +905,11 @@
 "talk_trace_voice_m" = "%1$@ דיבר";
 "talk_trace_voice_f" = "%1$@ דיברה";
 "contact_keep_title" = "בצ׳אט";
+"contact_tell_muted_title" = "השתקה";
+"contact_tell_muted_follow_on" = "כרגע: מקבלים הודעה";
+"contact_tell_muted_follow_off" = "כרגע: בלי הודעה";
+"contact_tell_muted_on" = "להודיע כשאני משתיק";
+"contact_tell_muted_off" = "השתקה בלי להודיע";
 "contact_keep_voice" = "לשמור קול בצ׳אט";
 "contact_keep_voice_body" = "לחיצה לדיבור נשארת כהודעה קולית שאפשר להשמיע שוב. כבוי: מושמעת בשידור חי ונשארת רק שורה.";
 "contact_keep_video" = "לשמור סרטונים בצ׳אט";

@@ -105,6 +105,10 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   else's push is heard, music and videos in other apps go quieter (transient audio focus, "may duck"; `TalkDuck`) and
   come back 2 s after the last one ends. Off: no audio focus is taken for talk, other apps play at full volume. Some
   music apps pause instead of dimming.
+- **In the background › Tell people when I mute them** (on by default; 2026-11-29, hen): Mute and Hang up in the
+  floating bar, the notification's Dismiss and the volume key tell the muted talkers (talk.md, "Dismiss a push"); off,
+  they are muted here all the same and told nothing. A contact's or group's page can choose its own (As in Settings,
+  Tell them, Mute without telling them).
 - **In the background › Stay connected** (a switch, off by default): a foreground service keeps the connection, so
   talk plays at once and buttons work with the screen off; a note says it uses a little more battery and that, off,
   the server wakes the phone when someone talks. After a restart it resumes when the app is opened (Android starts

@@ -90,6 +90,17 @@ Nothing is drawn below 11 sp. Text fields keep their own sizes.
   all are the same single move, every size worked out before it starts.
 - **No size guessed and corrected.** A box grows straight to its final size (its picture's shape known before it
   grows), so it never moves a second time.
+- **What comes with a move is in the move** (2026-11-29, hen: "fix animations", from a screen recording). A mark that
+  appears as its frame widens (the hands-free handset in a voice pill) is as far in as the frame has widened, frame
+  by frame, carried by the same clock (`LiveRect.mark`), never switched on and then uncovered; an item sent away
+  leaves as it looked. A chip under the row, the bar's slide targets, Push growing into Stop: the same 300 ms and
+  curve as what they come with, never a shorter fade beside it. A cross-fade between two of the same colour keeps the
+  one underneath whole until the one above is all there, so the colour never thins on the way.
+- **An overlay window never moves by Android's hand.** A floating window whose frame follows what it shows turns
+  Android's own window move animation off (`setCanPlayMoveAnimation(false)`): otherwise the window slides to its new
+  place while what is drawn in it is already there, and everything in it jumps and slides back. When the window
+  itself has to travel (the floating row to where the videos rest), it does so on the items' curve and clock
+  (`LiveGlide`), begun with their move.
 
 ## Saying what is sent
 

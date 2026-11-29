@@ -151,6 +151,16 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_VIDEOS_AT_ONCE)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_VIDEOS_AT_ONCE, json.encodeToString(value.sorted()))
 
+    /** Settings › Talk › Tell people when I mute them (TalkSettings.tellMuted): on unless turned off. */
+    var tellMuted: Boolean
+        get() = store.getString(KEY_TELL_MUTED) != "false"
+        set(value) = store.putString(KEY_TELL_MUTED, value.toString())
+
+    /** Each chat's own Tell them when I mute them, where it isn't Settings' (TalkSettings.tellMutedFor). */
+    var tellMutedFor: Map<String, Boolean>
+        get() = store.getString(KEY_TELL_MUTED_FOR)?.let { runCatching { json.decodeFromString<Map<String, Boolean>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_TELL_MUTED_FOR, json.encodeToString(value))
+
     /** Each chat's Original videos at once, where it isn't Settings' (TalkSettings.originalVideosFor). */
     var originalVideosFor: Map<String, Boolean>
         get() = store.getString(KEY_ORIGINAL_VIDEOS_FOR)?.let { runCatching { json.decodeFromString<Map<String, Boolean>>(it) }.getOrNull() }.orEmpty()
@@ -437,6 +447,8 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_NOTIFY_ONLY = "talk_notify_only"
         private const val KEY_VIDEOS_AT_ONCE = "talk_videos_at_once"
         private const val KEY_ORIGINAL_VIDEOS_FOR = "media_original_videos_for"
+        private const val KEY_TELL_MUTED = "talk_tell_muted"
+        private const val KEY_TELL_MUTED_FOR = "talk_tell_muted_for"
         private const val KEY_KEEP_VOICE = "talk_keep_voice"
         private const val KEY_KEEP_VIDEO = "talk_keep_video"
         private const val KEY_BOTH_LIVE_CALL = "talk_both_live_call"

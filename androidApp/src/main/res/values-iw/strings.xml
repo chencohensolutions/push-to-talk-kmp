@@ -619,6 +619,8 @@
     <string name="talk_session_name">דיבור · %1$s</string>
     <string name="talk_someone">%1$s מדבר/ת</string>
     <string name="talk_stay_connected">חיבור קבוע</string>
+    <string name="talk_tell_muted">להודיע כשאני משתיק</string>
+    <string name="talk_tell_muted_body">השתקה, ניתוק ודחייה משתיקים כאן את הדיבור שלהם ל־5 דקות. כשזה פעיל רואים את זה שם; כשלא, לא מקבלים הודעה.</string>
     <string name="talk_stay_connected_body">החיבור נשאר פתוח, כך שהדיבור מושמע מיד והכפתורים עובדים גם כשהמסך כבוי</string>
     <string name="talk_stay_connected_note">צורך מעט יותר סוללה. כשכבוי, השרת מעיר את הטלפון כשמישהו מדבר.</string>
     <string name="talk_you">אני</string>
@@ -953,6 +955,9 @@
     <string name="talk_minimize">חזרה לתצוגה הקטנה</string>
     <string name="talk_call_no_room">אי אפשר להפוך לשיחה כרגע</string>
     <string name="talk_stop">עצירה</string>
+    <string name="talk_hang_up">ניתוק</string>
+    <string name="talk_mute">השתק</string>
+    <string name="talk_unmute">בטל השתקה</string>
     <string name="talk_lock_hint">להחליק למעלה לשידור וידאו רציף</string>
     <string name="talk_trace_my_video">שלחת וידאו חי</string>
     <string name="talk_trace_my_voice">דיברת</string>
@@ -963,6 +968,11 @@
     <string name="talk_trace_voice_m">%1$s דיבר</string>
     <string name="talk_trace_voice_f">%1$s דיברה</string>
     <string name="contact_keep_title">בצ׳אט</string>
+    <string name="contact_tell_muted_title">השתקה</string>
+    <string name="contact_tell_muted_follow_on">כרגע: מקבלים הודעה</string>
+    <string name="contact_tell_muted_follow_off">כרגע: בלי הודעה</string>
+    <string name="contact_tell_muted_on">להודיע כשאני משתיק</string>
+    <string name="contact_tell_muted_off">השתקה בלי להודיע</string>
     <string name="contact_keep_voice">לשמור קול בצ׳אט</string>
     <string name="contact_keep_voice_body">לחיצה לדיבור נשארת כהודעה קולית שאפשר להשמיע שוב. כבוי: מושמעת בשידור חי ונשארת רק שורה.</string>
     <string name="contact_keep_video">לשמור סרטונים בצ׳אט</string>

@@ -616,6 +616,8 @@
     <string name="talk_session_name">Talk · %1$s</string>
     <string name="talk_someone">%1$s is talking</string>
     <string name="talk_stay_connected">Stay connected</string>
+    <string name="talk_tell_muted">Tell people when I mute them</string>
+    <string name="talk_tell_muted_body">Mute, Hang up and Dismiss silence their pushes here for 5 minutes. On, they see it; off, they aren’t told.</string>
     <string name="talk_stay_connected_body">Keeps the connection open, so talk plays at once and buttons work with the screen off</string>
     <string name="talk_stay_connected_note">Uses a little more battery. Off, Talk is woken by the server when someone talks.</string>
     <string name="talk_you">You</string>
@@ -942,6 +944,9 @@
     <string name="talk_minimize">Back to the small view</string>
     <string name="talk_call_no_room">Can\u2019t make this a call right now</string>
     <string name="talk_stop">Stop</string>
+    <string name="talk_hang_up">Hang up</string>
+    <string name="talk_mute">Mute</string>
+    <string name="talk_unmute">Unmute</string>
     <string name="talk_lock_hint">Slide up for hands-free video</string>
     <string name="talk_trace_my_video">You sent live video</string>
     <string name="talk_trace_my_voice">You talked</string>
@@ -952,6 +957,11 @@
     <string name="talk_trace_voice_m">%1$s talked</string>
     <string name="talk_trace_voice_f">%1$s talked</string>
     <string name="contact_keep_title">In the chat</string>
+    <string name="contact_tell_muted_title">When I mute them</string>
+    <string name="contact_tell_muted_follow_on">Now: they are told</string>
+    <string name="contact_tell_muted_follow_off">Now: they aren’t told</string>
+    <string name="contact_tell_muted_on">Tell them when I mute them</string>
+    <string name="contact_tell_muted_off">Mute without telling them</string>
     <string name="contact_keep_voice">Keep voice in chat</string>
     <string name="contact_keep_voice_body">Push-to-talk stays as a voice message you can play again. Off: it plays live and leaves only a line.</string>
     <string name="contact_keep_video">Keep videos in chat</string>

@@ -1,5 +1,6 @@
 package com.chencohen.ptt
 
+import com.chencohen.ptt.talk.otherTalking
 import android.Manifest
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -70,8 +71,12 @@ object TalkPlaying {
      */
     fun leftApp(app: TalkApp) {
         app.scope.launch {
-            val playing = messagingState(app).value.talk.playing ?: return@launch
-            if (!playing.live || quiet || chatInFront(app) == playing.chat || !TalkBubble.allowed(app)) return@launch
+            // Heard through the room too, as leaving the chat counts it (2026-11-29, hen: "when testbot transmitting and
+            // I opened the chat and exit, I suppose to see that he is still transmitting, it doesn't": with my own
+            // hands-free push on, their burst is heard in the room, never "plays", so only mine came over).
+            val talk = messagingState(app).value.talk
+            val playing = talk.playing?.takeIf { it.live } ?: heardInRoom(app, talk) ?: return@launch
+            if (quiet || chatInFront(app) == playing.chat || !TalkBubble.allowed(app)) return@launch
             TalkBubble.takingOverRow()
             TalkBubble.show(app, playing.chat, TalkBubble.titleOf(app, playing.chat, playing.from), live = true, video = playing.video, who = playing.from)
         }
@@ -126,7 +131,8 @@ object TalkPlaying {
         // a burst heard in the room never "plays", so nothing showed): either shows the same.
         val playing = talk.playing ?: heardInRoom(app, talk)
         // A volume key dismisses someone's push while it plays off screen (2026-11-29, hen).
-        if (playing != null && playing.from != myUser(app) && !onScreen(app)) TalkDismiss.arm(app, playing.chat) else TalkDismiss.disarm()
+        // Not again for a chat already muted (an urgent push of it coming through can't be muted twice).
+        if (playing != null && playing.from != myUser(app) && !onScreen(app) && !talk.muted(playing.chat, System.currentTimeMillis())) TalkDismiss.arm(app, playing.chat) else TalkDismiss.disarm()
         if (playing != null) {
             if (shown == null) TalkWidgets.show(app, playing.chat, com.chencohen.ptt.talk.TalkWidgetView.Incoming(playing.from))
             shown = playing.chat to playing.from
@@ -169,7 +175,9 @@ object TalkPlaying {
         val me = myUser(app)
         // Theirs whatever this phone does in the same chat (both live: pressing here mustn't make theirs "end").
         // A push of a dismissed chat isn't heard here: nothing shows it (2026-11-29, hen).
-        val (chat, t) = talk.talkers.entries.firstOrNull { (_, t) -> t.user != me && t.clip != talk.own?.clip && t.clip !in talk.dismissedClips }?.toPair() ?: return null
+        // Nor any of a muted chat's but an urgent one, from its very start; and theirs while mine is the newest (both
+        // hands-free): TalkUiState.otherTalking.
+        val (chat, t) = talk.otherTalking(me, myDevice(app), System.currentTimeMillis()) ?: return null
         val video = com.chencohen.ptt.talk.LiveTalkVideo.arriving.value.containsKey("${t.user}.${t.device}") ||
             messagingState(app).value.conversations[chat]?.firstOrNull { it.id == t.clip }?.clip?.video == true
         return com.chencohen.ptt.talk.NowPlaying(chat, t.clip, t.user, live = true, video = video)

@@ -99,6 +99,13 @@ data class Talker(
     val user: String, val device: Int, val clip: String, val since: Long,
     /** Their push goes on hands-free (their hands-free beats come; TalkBeat): their pill shows it, and joins mine. */
     val handsFree: Boolean = false,
+    /**
+     * When they went hands-free (this phone's clock; 0 while not), kept across their 55 s renewals: the joined pill's
+     * clock counts from the later of theirs and mine (2026-11-29, hen: "this is the call time").
+     */
+    val handsFreeSince: Long = 0L,
+    /** Their push is urgent (its floor said so): it comes through a mute (dismiss) of their chat. */
+    val urgent: Boolean = false,
 )
 
 /** A clip playing now. */
@@ -125,6 +132,11 @@ data class TalkUiState(
      */
     val talking: Map<String, List<Talker>> = emptyMap(),
     val own: OwnTalk? = null,
+    /**
+     * Chats where my push goes on hands-free now, by chat: since when (this phone's clock), kept while the chat's
+     * screen and the floating window hand it to each other and across its renewals (Talk.setHandsFree).
+     */
+    val myHandsFreeSince: Map<String, Long> = emptyMap(),
     val playing: NowPlaying? = null,
     /** Clips waiting to play after [playing], oldest first. */
     val queued: List<String> = emptyList(),
@@ -147,7 +159,48 @@ data class TalkUiState(
     val dismissedBy: Map<String, Map<String, Long>> = emptyMap(),
     /** Pushes not played here because their chat was dismissed: not shown as someone talking (no notification, no window). */
     val dismissedClips: Set<String> = emptySet(),
-)
+) {
+    /** [chat] is muted here now ([dismissed], until its 5 minutes are up). */
+    fun muted(chat: String, now: Long): Boolean = (dismissed[chat] ?: 0L) > now
+
+    /**
+     * [talker] in [chat] shows here as someone talking to me (the notification, the floating window, the volume keys'
+     * dismiss): not a push saved for a mute, and none at all of a muted chat's but an urgent one, which comes through
+     * (2026-11-29, hen: "I've silenced Sharon": every new push of hers showed as playing for a moment and armed the
+     * volume keys again, before it was known to be saved).
+     */
+    fun showsTalking(chat: String, talker: Talker, now: Long): Boolean =
+        talker.clip !in dismissedClips && (!muted(chat, now) || talker.urgent)
+}
+
+/**
+ * Someone else talking to me in [chat] now: the newest of [TalkUiState.talking] that isn't this phone's own push (this
+ * phone is [me].[myDevice]; my other phone pushing is someone talking to me too, its own talker: 2026-11-29, hen) and
+ * shows ([TalkUiState.showsTalking]). Not [TalkUiState.talkers], which
+ * holds only the newest of all: with both of us hands-free and my push renewed after theirs, that was mine, and theirs
+ * went unseen (2026-11-29, hen: "when both are hands-free in the chat and I exit the app to the home screen, I see only
+ * me in the floating pill").
+ */
+fun TalkUiState.otherTalker(chat: String, me: String?, myDevice: Int, now: Long): Talker? =
+    talking[chat].orEmpty().filter { it.clip != own?.clip && !(it.user == me && it.device == myDevice) && showsTalking(chat, it, now) }.maxByOrNull { it.since }
+
+/** The first chat where someone else talks to me now, and who ([otherTalker]). */
+fun TalkUiState.otherTalking(me: String?, myDevice: Int, now: Long): Pair<String, Talker>? =
+    talking.keys.firstNotNullOfOrNull { c -> otherTalker(c, me, myDevice, now)?.let { c to it } }
+
+/** A quick tap on Push, which does nothing (2026-11-29, hen: "tap shouldn't do anything"). */
+object PushTap {
+    /** A press let go sooner than this is a tap. */
+    const val TAP_MS = 250L
+
+    /**
+     * A press of Push [pressedAt] let go at [releasedAt] (ms) is a tap: the screens let it go unsent (release(send =
+     * false): nothing kept, its bubble gone). Not when it went hands-free ([handsFree]: slid to a target or the lock).
+     * Holding is push-to-talk.
+     */
+    fun isTap(pressedAt: Long, releasedAt: Long, handsFree: Boolean): Boolean =
+        !handsFree && pressedAt > 0 && releasedAt - pressedAt < TAP_MS
+}
 
 /** [user] (or anyone, null) has dismissed this user's pushes in [chat] at [now]. */
 fun TalkUiState.dismissedIn(chat: String, now: Long, user: String? = null): Boolean =
@@ -698,6 +751,11 @@ internal class Talk(
             out.phase == TalkPhase.BUSY || out.phase == TalkPhase.REFUSED -> Unit
             out.cancelled || duration < MIN_CLIP_MS && !out.granted || !out.granted && !out.voiceOnly -> {
                 if (out.granted) endFloor(out.id)
+                // Cancelled (a tap, or let go unsent): its bubble, made at the grant, goes too.
+                if (out.cancelled) store.message(out.id)?.let {
+                    store.removeMessage(it)
+                    publish()
+                }
             }
             out.granted -> {
                 // Heard live by everyone to the end: no clip went up; the floor ends here instead of at its last
@@ -872,6 +930,7 @@ internal class Talk(
             }
         }
         bursts[burstId]?.let { burst ->
+            finishRecording(burst)
             burst.ended = true
             // Ended without its last segment here: the server's copy has the rest.
             // Heard live through the room: there may be no clip at all (the sender uploads it only when
@@ -908,11 +967,16 @@ internal class Talk(
         if (!known) return
         alive(burstId)
         if (handsFree) {
-            handsFreeSeen[identity] = now()
+            val at = now()
+            // A new run of hands-free unless their last hands-free beat was a moment ago (a renewal).
+            val last = handsFreeSeen[identity]
+            if (last == null || at - last >= HANDS_FREE_CARRY_MS || identity !in handsFreeFrom) handsFreeFrom[identity] = at
+            handsFreeSeen[identity] = at
+            val since = handsFreeFrom.getValue(identity)
             _state.update { st ->
                 val hit = st.talking.entries.firstOrNull { (_, list) -> list.any { it.clip == burstId && !it.handsFree } } ?: return@update st
                 val t = hit.value.first { it.clip == burstId }
-                st.withTalker(hit.key, t.copy(handsFree = true)).let { s2 ->
+                st.withTalker(hit.key, t.copy(handsFree = true, handsFreeSince = since)).let { s2 ->
                     // withTalker makes it the chat's newest talker; another still newer stays so.
                     val newest = st.talkers[hit.key]
                     if (newest != null && newest.clip != burstId) s2.copy(talkers = s2.talkers + (hit.key to newest)) else s2
@@ -927,6 +991,9 @@ internal class Talk(
      */
     private val handsFreeSeen = mutableMapOf<String, Long>()
 
+    /** When each talker's run of hands-free began ([Talker.handsFreeSince]), kept across their renewals. */
+    private val handsFreeFrom = mutableMapOf<String, Long>()
+
     /**
      * The chats whose push of mine goes on hands-free now (locked until Stop), by who holds it ("chat": the chat's
      * screen, "floating": the floating window), so one handing it to the other doesn't clear it. Set from the main
@@ -936,8 +1003,25 @@ internal class Talk(
 
     /** My push in [chat] goes on hands-free ([on]) or not any more, as [by] holds it: its beats say so (TalkBeat). */
     fun setHandsFree(chat: String, on: Boolean, by: String = "chat") {
+        val before = chat in handsFreeBy.values
         handsFreeBy = if (on) handsFreeBy + (by to chat) else handsFreeBy.filterNot { (k, v) -> k == by && v == chat }
+        val after = chat in handsFreeBy.values
+        if (before == after) return
+        // Since when it goes on hands-free (TalkUiState.myHandsFreeSince): handed from the chat to the floating window
+        // or back (one letting go a moment before the other takes it), it keeps its start.
+        val at = now()
+        if (after) {
+            val kept = myHandsFreeOff[chat]?.takeIf { (off, _) -> at - off < HANDS_FREE_CARRY_MS }?.second
+            myHandsFreeOff.remove(chat)
+            _state.update { it.copy(myHandsFreeSince = it.myHandsFreeSince + (chat to (kept ?: at))) }
+        } else {
+            _state.value.myHandsFreeSince[chat]?.let { myHandsFreeOff[chat] = at to it }
+            _state.update { it.copy(myHandsFreeSince = it.myHandsFreeSince - chat) }
+        }
     }
+
+    /** My hands-free that just ended, by chat: when it ended, and since when it had gone on. */
+    private val myHandsFreeOff = mutableMapOf<String, Pair<Long, Long>>()
 
     /** [identity] stopped transmitting in the room (microphone muted or unpublished, or gone): their live ends now. */
     fun onStopped(identity: String) {
@@ -1056,10 +1140,14 @@ internal class Talk(
                 lost(it, TalkPhase.REFUSED, refusal = s.refusal)
             }
             TalkEvent.STARTED -> {
-                val seen = handsFreeSeen["${s.talkerUser}.${s.talkerDevice}"]
+                val identity = "${s.talkerUser}.${s.talkerDevice}"
+                val seen = handsFreeSeen[identity]
+                val carried = seen != null && now() - seen < HANDS_FREE_CARRY_MS
                 val talker = Talker(
                     s.talkerUser, s.talkerDevice, s.burstId, s.startedAt.takeIf { t -> t > 0 } ?: now(),
-                    handsFree = seen != null && now() - seen < HANDS_FREE_CARRY_MS,
+                    handsFree = carried,
+                    handsFreeSince = if (carried) handsFreeFrom[identity] ?: now() else 0L,
+                    urgent = s.urgent,
                 )
                 _state.update { it.withTalker(chat, talker) }
                 signs.started(s.burstId)
@@ -1078,6 +1166,8 @@ internal class Talk(
                 val burst = incoming(s.burstId, chat, s.talkerUser)
                 burst.announced = true
                 burst.device = s.talkerDevice
+                // In its room already: its voice is kept from its first word (a mute partway through saves it whole).
+                if (live?.state?.value?.room == chat) startRecording(burst)
                 if (s.urgent) burst.urgent = true
                 scope.launch { consider(burst) }
             }
@@ -1121,6 +1211,13 @@ internal class Talk(
         var device = 0
         /** Heard live through the room: the clip is only kept. */
         var heardLive = false
+        /** Its voice is being kept as it comes through the room (LiveTalk.recordVoice), from its start. */
+        var recording = false
+        /**
+         * Muted partway through while heard in the room (2026-11-29, hen: "so I could hear the start of the message"):
+         * the room is kept, silent, for it until it ends, and what was kept of its voice becomes its saved push, whole.
+         */
+        var keepWhole = false
         /** Push-to-video: its packets are tagged, the pictures go to videoOut. */
         var video = false
         /** An urgent push (STARTED, or its clip start). */
@@ -1165,6 +1262,72 @@ internal class Talk(
     }
 
     private val rebuilds = mutableMapOf<String, Rebuild>()
+
+    /** [burst]'s voice is kept from now as it comes through the room (and the moment before: its first word). */
+    private fun startRecording(burst: Incoming) {
+        if (burst.recording || burst.ended) return
+        burst.recording = true
+        live?.recordVoice(burst.chat, "${burst.from}.${burst.device}")
+    }
+
+    /**
+     * [burst] ended: what was kept of its voice is its saved push when it was muted partway through ([keepWhole]),
+     * else dropped (a push heard live is kept, when the chat keeps pushes, as it always was). Then a mute waiting on it
+     * leaves the room.
+     */
+    private fun finishRecording(burst: Incoming) {
+        if (!burst.recording) return
+        burst.recording = false
+        val packets = live?.takeVoice("${burst.from}.${burst.device}").orEmpty()
+        if (!burst.keepWhole) return
+        burst.keepWhole = false
+        saveRecorded(burst, packets)
+        holdOffWhenKept(burst.chat)
+    }
+
+    /** [chat] is muted: its room is left, once no push being kept whole for the mute is still going in it. */
+    private fun holdOffWhenKept(chat: String) {
+        if (bursts.values.any { it.chat == chat && it.keepWhole && !it.ended }) return
+        if (dismissedNow(chat)) live?.holdOff(chat)
+    }
+
+    /**
+     * A push muted partway through, kept from its start ([packets], its voice as it came through the room): its clip,
+     * whole, as its saved push in the chat, unplayed, a silent missed push ("Saved: dismissed"). Its key not here
+     * yet: held as a late key's is, and it becomes the clip when the key comes.
+     */
+    private fun saveRecorded(burst: Incoming, packets: List<ByteArray>) {
+        if (packets.isEmpty()) return
+        val voice = packets.map { if (burst.video) TalkVideo.audio(it) else it }
+        val key = burst.key ?: run {
+            store.putLateKey(burst.id, com.chencohen.ptt.messaging.LateHeld(burst.chat, burst.from, burst.video, now(), voice.map { Base64.encode(it) }, voice.map { true }))
+            return
+        }
+        burst.play = false
+        burst.heardLive = false
+        burst.decidedPlay = true
+        burst.deciding = false
+        burst.fetch?.cancel()
+        burst.segments.clear()
+        burst.next = 0
+        burst.lastIndex = null
+        burst.frames = 0
+        burst.kept = false
+        // As its own clip's segments would have come (not as live: nothing of it is on the row again).
+        var index = 0
+        var pending = mutableListOf<ByteArray>()
+        fun flush(last: Boolean) {
+            onSegment(ClipSegment(burst.id, index, last, ClipCrypto.seal(key, burst.id, index, last, pending)), live = false)
+            index++
+            pending = mutableListOf()
+        }
+        voice.forEach { p ->
+            pending += p
+            if (pending.size >= TalkAudioFormat.FRAMES_PER_SEGMENT || pending.sumOf { it.size } > SEGMENT_BYTES) flush(last = false)
+        }
+        flush(last = true)
+        host?.talkNotify(burst.chat, burst.from, burst.id, burst.video, HeardStatus.SAVED_DISMISSED)
+    }
 
     /** [burst]'s key just came: a buffered push held for it (the store) becomes its clip now, a missed push to play. */
     private fun keyCame(burst: Incoming) {
@@ -1370,6 +1533,9 @@ internal class Talk(
             is HearDecision.Save -> {
                 if (d.status == HeardStatus.SAVED_DISMISSED) _state.update { it.copy(dismissedClips = it.dismissedClips + burst.id) }
                 if (burst.announced && live?.state?.value?.room == burst.chat) live?.silence(burst.chat, "${burst.from}.${burst.device}")
+                // Muted while this phone is still in the room (kept for a push muted partway through): the server
+                // keeps nothing for one who is there, so this one is kept whole here too.
+                if (d.status == HeardStatus.SAVED_DISMISSED && burst.recording && !burst.ended) burst.keepWhole = true
                 host?.talkNotify(burst.chat, burst.from, burst.id, burst.video, d.status)
                 tell(burst, d.status)
                 drain(burst)
@@ -1392,11 +1558,18 @@ internal class Talk(
 
     /** Tells [burst]'s talker what became of it here (HeardStatus), once each. */
     private fun tell(burst: Incoming, status: Int) {
-        if (burst.told == status) return
-        burst.told = status
+        // Muted without telling them: a push saved for it says nothing, and an urgent one heard through it only that
+        // it was heard.
+        val said = if (tellsMuted(burst.chat)) status else when (status) {
+            HeardStatus.SAVED_DISMISSED -> return
+            HeardStatus.HEARD_URGENT_DISMISSED -> HeardStatus.HEARING
+            else -> status
+        }
+        if (burst.told == said) return
+        burst.told = said
         scope.launch {
             try {
-                sendContent(burst.chat, Content(talkHeard = TalkHeardContent(burst.id, status)), PushKind.NONE)
+                sendContent(burst.chat, Content(talkHeard = TalkHeardContent(burst.id, said)), PushKind.NONE)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -1446,21 +1619,40 @@ internal class Talk(
             _state.update { it.copy(dismissedClips = it.dismissedClips + burst.id) }
             if (burst.heardLive || burst.announced) live?.silence(chat, "${burst.from}.${burst.device}")
             if (!burst.ended || burst.heardLive) tell(burst, HeardStatus.SAVED_DISMISSED)
+            // Heard in the room and still going: kept whole from its start, the room kept silent for it until it ends.
+            if (burst.recording && !burst.ended) {
+                burst.keepWhole = true
+                burst.heardLive = false
+            }
             dimmer.quiet("live:${burst.id}")
             dimmer.quiet("play:${burst.id}")
         }
-        live?.holdOff(chat)
-        announceDismissal(chat, (forMs / 1000).toInt())
+        holdOffWhenKept(chat)
+        // Told, unless I chose not to tell them (2026-11-29, hen: "the user should know he is being mute"; Settings ›
+        // Talk, or the chat's own page: tellsMuted).
+        if (tellsMuted(chat)) announceDismissal(chat, (forMs / 1000).toInt())
         publish()
     }
+
+    /**
+     * Whether [chat]'s talkers are told when I mute them (dismiss: talkDismissed, and the dismissed heard statuses):
+     * TalkSettings.tellsMuted, on unless turned off.
+     */
+    var tellsMuted: (chat: String) -> Boolean = { true }
 
     /** Ends [chat]'s dismissal early (Undo): its pushes play again, and its members are told. */
     fun undismiss(chat: String) {
         if (chat !in _state.value.dismissed) return
+        // A push being kept whole for the mute is heard again for the rest of it.
+        bursts.values.filter { it.chat == chat && it.keepWhole && !it.ended }.forEach { b ->
+            b.keepWhole = false
+            b.heardLive = true
+            live?.unsilence(chat, "${b.from}.${b.device}")
+        }
         val all = dismissals().filterValues { it > now() } - chat
         _state.update { it.copy(dismissed = all) }
         runCatching { prefs.saveDismissals(all) }
-        announceDismissal(chat, 0)
+        if (tellsMuted(chat)) announceDismissal(chat, 0)
         publish()
     }
 
@@ -1548,6 +1740,8 @@ internal class Talk(
             burst.deciding = false
             if (live?.hearsLive(burst.chat, identity) == true) {
                 burst.heardLive = true
+                // Kept as it comes, from its start, in case it is muted partway through (dropped at its end if not).
+                startRecording(burst)
                 live?.heard(waited)
                 tell(burst, heardStatus(burst))
                 // Others' music dims while it's heard (2026-11-25, hen).
