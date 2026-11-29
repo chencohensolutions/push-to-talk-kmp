@@ -255,8 +255,9 @@ hen picked "A. Card from the top" (project files `mockups/floating-chat/split-op
   the screen's height, shorter when the bottom part and the keyboard leave less. It comes down from the top edge as the
   bottom part comes up from the bottom one, in the same move; it goes up and away as that goes down. Pulled up (its
   header, or the grab bar at its bottom edge) past a third of its height it goes, as ×.
-- **The bottom part**: the chat's own writing bubble and buttons (Push with its slides, +), floating over the app with
-  no strip behind them, and **×** at the right end of the row (a space as wide at the left keeps Push in the middle),
+- **The bottom part**: the chat's own writing bubble and buttons (Push with its slides, +), in a card of their own
+  like the top one (the page's colour, rounded, a shadow, the same border in their colour; with nothing behind them the
+  app under them showed through and read as one muddled bar), and **×** at the right end of the row (a space as wide at the left keeps Push in the middle),
   hidden like + while Push is held or hands-free. It rides on the keyboard as the floating chat did. Its window is as
   tall as they measure at their own height (the first build measured them in the window's first, shorter guess, and the
   buttons were squeezed out under the writing bubble: hen, "fix the bottom bar").

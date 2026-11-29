@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -909,6 +911,11 @@ object QuickReplyWindow {
     @Composable
     private fun Bottom(context: Context) {
         val parts = split.value ?: return
+        val current = chat.value ?: return
+        val state by messagingState(context).collectAsStateWithLifecycle()
+        // Their colour, as the card's border at the top.
+        val (_, theirHue) = state.talkSettings.colorsOf(current)
+        val ring = com.chencohen.ptt.ui.style.chatHue(theirHue, LibraryColors.Background.luminance() > 0.5f, state.talkSettings.brightOf(current)) ?: LibraryColors.Theirs
         val focus = androidx.compose.ui.platform.LocalFocusManager.current
         val keys = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
         androidx.compose.runtime.SideEffect {
@@ -953,7 +960,19 @@ object QuickReplyWindow {
                         layout(placed.width, h) { placed.place(0, h - placed.height) }
                     }
 
-            ) { content?.invoke() }
+            ) {
+                // A card of its own, as the one at the top (2026-11-29: with nothing behind them, the app under the
+                // buttons showed through and read as one muddled bar): the page's colour, rounded, a shadow, and the
+                // same border in their colour. Room round it for the shadow.
+                val shape = RoundedCornerShape(24.dp)
+                Box(
+                    Modifier.fillMaxWidth().padding(start = CARD_GAP_DP.dp, end = CARD_GAP_DP.dp, top = CARD_GAP_DP.dp, bottom = CARD_GAP_DP.dp)
+                        .shadow(12.dp, shape)
+                        .background(LibraryColors.Background, shape)
+                        .border(CARD_RING_DP.dp, ring, shape)
+                        .clip(shape),
+                ) { content?.invoke() }
+            }
         }
     }
 
