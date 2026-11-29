@@ -289,9 +289,9 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     Box(modifier) {
         Column(
             // The message's colour shows only as a border around it (2026-11-29, hen: "the red border should be as border
-            // width"): under a picture, 2 dp in from the strip's sides; in a bubble's foot, out over the bubble's own
-            // padding to 2 dp from its sides and bottom.
-            (if (onPicture) Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp) else Modifier.padding(top = 6.dp).bleed(FOOT_SIDE - TRAY_FRAME, FOOT_BOTTOM - TRAY_FRAME))
+            // width"): under a picture, a bubble's outline (1.5 dp) in from the strip's sides; in a bubble's foot, out over the bubble's own
+            // padding to 1.5 dp from its sides and bottom.
+            (if (onPicture) Modifier.fillMaxWidth().padding(start = TRAY_FRAME, end = TRAY_FRAME) else Modifier.padding(top = 6.dp).bleed(FOOT_SIDE - TRAY_FRAME, FOOT_BOTTOM - TRAY_FRAME))
                 .clip(tray)
                 .background(LibraryColors.Background)
                 .clickable(role = Role.Button, onClickLabel = label, onClick = open)
@@ -304,7 +304,7 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
 }
 
 /** The frame of a replies tray: what shows of the message's colour around it. */
-private val TRAY_FRAME = 2.dp
+private val TRAY_FRAME = 1.5.dp
 /** The padding of a bubble (and a picture's bottom half) around its foot: the sides, the bottom. */
 private val FOOT_SIDE = 14.dp
 private val FOOT_BOTTOM = 7.dp
