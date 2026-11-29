@@ -1691,7 +1691,8 @@ private fun ConversationScreenIn(
                 androidx.compose.foundation.layout.WindowInsets.imeAnimationTarget.getBottom(density),
                 imeNow,
             )
-            val rowShown = if (imeFull > 0) 1f - (imeNow.toFloat() / imeFull).coerceIn(0f, 1f) else 1f
+            // Split, the buttons are on the writing bubble's line and stay with it over the keyboard.
+            val rowShown = if (split == null && imeFull > 0) 1f - (imeNow.toFloat() / imeFull).coerceIn(0f, 1f) else 1f
             // Opened from the Talk tab's row: the bottom starts where the tab's own bottom is (the same writing bubble and
             // buttons, above the tabs there) and comes down to its place in the chat's one move (2026-11-29, hen).
             Column(
@@ -1766,12 +1767,13 @@ private fun ConversationScreenIn(
                 }
                 // A new reply: writing at once.
                 LaunchedEffect(actions.replying) { if (actions.replying != null && canWrite && !sheetQuiet) draft.editing = true }
+                DraftLine(oneLine = split != null) {
                 if (canWrite) {
                     // Its place comes straight from the keyboard's animated insets (the column's imePadding): no size or
                     // position animation of its own, so it rises and sinks with the keyboard, frame by frame.
                     // Over the buttons' strip (drawn at zIndex 1 in the page's colour), so the strip doesn't cover the lower
                     // part of its shadow (2026-11-29, hen: "the shadow around the text box is clipped").
-                    Box(Modifier.zIndex(1.5f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Box(Modifier.zIndex(1.5f).fillMaxWidth().padding(start = 12.dp, end = if (split != null) 0.dp else 12.dp, top = 6.dp, bottom = 6.dp)) {
                         androidx.compose.animation.AnimatedContent(
                             recordingVoice,
                             // Not clipped to its own size (AnimatedContent's default), which cut the writing bubble's shadow
@@ -1795,11 +1797,12 @@ private fun ConversationScreenIn(
                 val stripLine = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant
                 val stripLineShown = fadeWith { underStrip }
                 // Split (the floating chat): the buttons float over the app in use, with no strip behind them.
-                val strip = if (split != null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().drawBehind {
+                val strip = if (split != null) Modifier else Modifier.fillMaxWidth().drawBehind {
                     drawRect(page)
                     drawRect(stripLine.copy(alpha = stripLine.alpha * stripLineShown.value), size = androidx.compose.ui.geometry.Size(size.width, 1f))
                 }
-                Box(Modifier.zIndex(1f).onSizeChanged { stripHeight = it.height }) {
+                // Split, over the bubble beside it: Push's side target comes out over it while held.
+                Box(Modifier.zIndex(if (split != null) 2f else 1f).onSizeChanged { stripHeight = it.height }) {
                 when {
                     group != null && group.note != null -> Box(strip) { Note(group.note) }
                     group == null && contact == null -> Box(strip) { Note(stringResource(R.string.contact_gone)) }
@@ -1825,7 +1828,9 @@ private fun ConversationScreenIn(
                             ChatButtons(
                                 false, talkingHere, recordingVoice, actions, video = false, handsFree = handsFree,
                                 pushTo = pushTo,
-                                close = split?.close,
+                                // The floating chat has no × (2026-11-29, hen: "remove the x button"): a tap outside
+                                // it, a swipe or Back sends it away.
+                                oneLine = split != null,
                                 urgent = talk.own?.let { it.chat == user && it.urgent } == true,
                                 cantHear = someoneCantHear,
                                 // At the lock: the voice so far is sent, and a video burst follows, hands-free until Stop.
@@ -1899,6 +1904,7 @@ private fun ConversationScreenIn(
                             )
                         }
                     }
+                }
                 }
                 }
             }
@@ -3367,6 +3373,32 @@ internal class SplitFocus(private val now: () -> androidx.compose.ui.focus.Focus
 internal class SplitKeyboard(private val now: () -> androidx.compose.ui.platform.SoftwareKeyboardController?) {
     fun show() { now()?.show() }
     fun hide() { now()?.hide() }
+}
+
+/**
+ * The writing bubble and the buttons under it, or [oneLine] side by side (the floating chat, 2026-11-29, hen: "it all
+ * need be in one line"): the buttons as narrow as they are at the end, the bubble filling the rest with a grey outline,
+ * both centred on the line. [content] gives the bubble first (none when it can't be written in), then the buttons.
+ */
+@Composable
+private fun DraftLine(oneLine: Boolean, content: @Composable () -> Unit) {
+    if (!oneLine) return androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) { content() }
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalDraftFills provides true,
+        LocalDraftBorder provides LibraryColors.Muted,
+    ) {
+        androidx.compose.ui.layout.Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
+            val loose = constraints.copy(minWidth = 0, minHeight = 0)
+            val buttons = measurables.last().measure(loose)
+            val draft = measurables.dropLast(1).firstOrNull()?.measure(loose.copy(maxWidth = (constraints.maxWidth - buttons.width).coerceAtLeast(0)))
+            val height = maxOf(buttons.height, draft?.height ?: 0)
+            val ltr = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr
+            layout(constraints.maxWidth, height) {
+                if (draft != null) draft.place(if (ltr) 0 else constraints.maxWidth - draft.width, (height - draft.height) / 2)
+                buttons.place(if (ltr) constraints.maxWidth - buttons.width else 0, (height - buttons.height) / 2)
+            }
+        }
+    }
 }
 
 /**

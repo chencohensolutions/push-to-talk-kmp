@@ -282,6 +282,10 @@ object QuickReplyWindow {
             // The first touch makes it the window in use: until then the app under it keeps the keys and its keyboard.
             // As the finger lifts, not under it: the window changes then, and a touch in progress isn't disturbed.
             override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+                if (event.actionMasked == android.view.MotionEvent.ACTION_OUTSIDE) {
+                    outside(context, bottom = true)
+                    return true
+                }
                 val handled = super.dispatchTouchEvent(event)
                 if (event.actionMasked == android.view.MotionEvent.ACTION_UP || event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) post { takeKeys(context) }
                 return handled
@@ -311,7 +315,7 @@ object QuickReplyWindow {
             // keeps its keyboard, and the window sits above it. A touch on the window gives it the keys ([takeKeys]).
             // With "alt focusable" it still counts as a window that uses the keyboard: it stays under the keyboard and
             // is told its height (without it, a window that takes no keys is put over the keyboard, covering it).
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or NO_KEYS,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or NO_KEYS or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.BOTTOM
@@ -364,7 +368,15 @@ object QuickReplyWindow {
             setViewTreeViewModelStoreOwner(o)
             setContent { TalkTheme { Window(context, inCard = true) } }
         }
-        val frame = FrameLayout(context)
+        val frame = object : FrameLayout(context) {
+            override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+                if (event.actionMasked == android.view.MotionEvent.ACTION_OUTSIDE) {
+                    outside(context, bottom = false)
+                    return true
+                }
+                return super.dispatchTouchEvent(event)
+            }
+        }
         frame.setViewTreeLifecycleOwner(o)
         frame.setViewTreeSavedStateRegistryOwner(o)
         frame.setViewTreeViewModelStoreOwner(o)
@@ -378,7 +390,7 @@ object QuickReplyWindow {
             WindowManager.LayoutParams.MATCH_PARENT,
             if (whole) screenHeight else cardHeight.intValue + shadowRoom(context),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP
@@ -454,6 +466,28 @@ object QuickReplyWindow {
         bottomRest.intValue = height
         baseHeight = height
         growBy(context, lastExtra, TalkBubble.topRoom.intValue, force = true)
+    }
+
+    /** When each window was last told of a touch outside it (bottom, card). */
+    private val outsideAt = LongArray(2)
+
+    /**
+     * A touch outside the [bottom] window or the card (2026-11-29, hen: "tapping outside the floating window should
+     * dismiss"). A touch on one of the two is outside the other, so only a touch outside both (each told within a moment
+     * of the other; the bottom's alone when there is no card) sends the floating chat away. Not while a keyboard is up:
+     * Android doesn't say where another app's touch was, and a tap on the keyboard is outside both windows too.
+     */
+    private fun outside(context: Context, bottom: Boolean) {
+        val now = android.os.SystemClock.uptimeMillis()
+        outsideAt[if (bottom) 0 else 1] = now
+        if (phase != Phase.Floating || morphing.value) return
+        val both = card == null || view == null || kotlin.math.abs(outsideAt[0] - outsideAt[1]) < OUTSIDE_TOGETHER_MS
+        if (!both) return
+        val keyboard = (view ?: card)?.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true
+        if (keyboard) return
+        outsideAt.fill(0)
+        Log.i(TAG, "a touch outside: sent away")
+        dismiss(context)
     }
 
     /** The window takes the keys (a touch on it): its field can be written in, and Back closes it. */
@@ -561,6 +595,7 @@ object QuickReplyWindow {
 
     private const val SLIDE_MS = 250L
     /** The window takes no keys, yet keeps its place under the keyboard. */
+    private const val OUTSIDE_TOGETHER_MS = 150L
     private const val NO_KEYS = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
     /**
      * The floating chat's share of the screen's height (2026-11-26, hen: "a little higher"; it was 0.4): room for two
@@ -913,9 +948,10 @@ object QuickReplyWindow {
         val parts = split.value ?: return
         val current = chat.value ?: return
         val state by messagingState(context).collectAsStateWithLifecycle()
-        // Their colour, as the card's border at the top.
-        val (_, theirHue) = state.talkSettings.colorsOf(current)
-        val ring = com.chencohen.ptt.ui.style.chatHue(theirHue, LibraryColors.Background.luminance() > 0.5f, state.talkSettings.brightOf(current)) ?: LibraryColors.Theirs
+        // My colour in this chat (2026-11-29, hen: "the bottom bar border should be my color in the chat"); the card's
+        // at the top is theirs.
+        val (myHue, _) = state.talkSettings.colorsOf(current)
+        val ring = com.chencohen.ptt.ui.style.chatHue(myHue, LibraryColors.Background.luminance() > 0.5f, state.talkSettings.brightOf(current)) ?: LibraryColors.Mine
         val focus = androidx.compose.ui.platform.LocalFocusManager.current
         val keys = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
         androidx.compose.runtime.SideEffect {
@@ -1187,7 +1223,8 @@ object QuickReplyWindow {
                 actions = ConversationActions(
                     back = { dismiss(context) },
                     openContact = { openChat(context, current) },
-                    sendFace = { code, fallback -> readNow(context, current); com.chencohen.ptt.sendFace(context, current, code, fallback) },
+                    // No face of mine to send here (2026-11-29, hen: "remove my avatar button from there").
+                    sendFace = null,
                     react = { id, code -> com.chencohen.ptt.react(context, id, code) },
                 replyTo = { id, item -> com.chencohen.ptt.replyTo(context, current, id, item) },
                 replying = state.replying[current],
