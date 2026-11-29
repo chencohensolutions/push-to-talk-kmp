@@ -2,6 +2,8 @@ package com.chencohen.ptt.talk
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class CanHearTest {
     @Test
@@ -70,5 +72,17 @@ class CanHearTest {
         assertEquals(Hear.OK, steady.settle("sharon", t + 2_000))
         // Another contact isn't held by hers.
         assertEquals(Hear.OK to false, steady.offer("testbot", Hear.OK, t))
+    }
+
+    @Test
+    fun aDismissalSavesPlainPushesAndLetsUrgentOnesGoOnAsUsual() {
+        // 2026-11-29 (hen): dismissed for 5 minutes, urgent still allowed.
+        assertEquals(HearDecision.Save(HeardStatus.SAVED_DISMISSED), CanHearRules.decide(Hear.OK, urgent = false, allowed = false, canOpenDnd = false, dismissed = true))
+        assertEquals(HearDecision.Play, CanHearRules.decide(Hear.OK, urgent = true, allowed = false, canOpenDnd = false, dismissed = true))
+        // Do Not Disturb as well: urgent still needs the talker let through.
+        assertEquals(HearDecision.Save(HeardStatus.SAVED_URGENT_NOT_ALLOWED), CanHearRules.decide(Hear.DND, urgent = true, allowed = false, canOpenDnd = true, dismissed = true))
+        assertEquals(HearDecision.ThroughDnd, CanHearRules.decide(Hear.DND, urgent = true, allowed = true, canOpenDnd = true, dismissed = true))
+        assertTrue(HeardStatus.heard(HeardStatus.HEARD_URGENT_DISMISSED))
+        assertFalse(Hear.DISMISSED.hears)
     }
 }

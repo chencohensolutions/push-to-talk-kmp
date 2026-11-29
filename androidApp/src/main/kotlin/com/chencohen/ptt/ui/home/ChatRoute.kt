@@ -324,7 +324,10 @@ internal fun ChatRoute(
     val talkNames = slice.talkNames
     val warmCamera = remember(messaging) { { chat: String? -> messaging.warmCamera(chat) } }
     val hear = if (header == null) hearOf else com.chencohen.ptt.ui.talk.LocalHear.current
-    CompositionLocalProvider(com.chencohen.ptt.ui.talk.LocalHear provides hear) {
+    // Who dismissed my pushes here, until when (2026-11-29, hen): the header and the chip count it down.
+    val dismissedBy = same(slice.talk.dismissedBy[chat].orEmpty())
+    val dismissedUntil = remember(dismissedBy) { { u: String -> dismissedBy[u] } }
+    CompositionLocalProvider(com.chencohen.ptt.ui.talk.LocalHear provides hear, com.chencohen.ptt.ui.talk.LocalDismissedUntil provides dismissedUntil) {
         ConversationScreen(
             user = chat,
             embeddedHeader = steadyHeader,

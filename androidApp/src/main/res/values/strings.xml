@@ -702,6 +702,10 @@
     <string name="playing_done">Talked just now</string>
     <string name="playing_reply_hint">Hold your headset button to reply</string>
     <string name="playing_stop">Stop</string>
+    <string name="playing_dismiss">Dismiss · 5 min</string>
+    <string name="dismissed_title">%1$s dismissed for 5 min</string>
+    <string name="dismissed_body">Their pushes wait for you. Ends %1$s</string>
+    <string name="dismissed_undo">Undo</string>
     <string name="playing_mute">Mute %1$s 1 h</string>
     <string name="playing_again">Play again</string>
     <string name="playing_talk_back">Talk back</string>
@@ -972,6 +976,10 @@
     <string name="hear_dnd">Do Not Disturb</string>
     <string name="hear_silent">Silent</string>
     <string name="hear_silent_line">Silent · hears it later</string>
+    <string name="hear_dismissed">Dismissed</string>
+    <string name="hear_dismissed_line">Dismissed you · %1$s</string>
+    <string name="heard_saved_dismissed">Saved: dismissed</string>
+    <string name="heard_urgent_dismissed">URGENT ✓ Heard though dismissed</string>
     <string name="hear_in_call">In a call</string>
     <string name="hear_group_count">%1$d of %2$d can hear now</string>
     <string name="heard_saved_dnd">Saved: Do Not Disturb</string>

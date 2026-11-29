@@ -132,6 +132,14 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_URGENT_DND)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_URGENT_DND, json.encodeToString(value.sorted()))
 
+    /**
+     * The chats whose pushes this user dismissed (2026-11-29, hen), each until when (ms): kept so a phone woken from
+     * sleep by the next push still holds them.
+     */
+    var talkDismissals: Map<String, Long>
+        get() = store.getString(KEY_DISMISSALS)?.let { runCatching { json.decodeFromString<Map<String, Long>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_DISMISSALS, json.encodeToString(value))
+
     /** This user shows contacts when they can't hear (setHearVisible), as last set from this phone; on by default. */
     var hearVisible: Boolean
         get() = store.getString(KEY_HEAR_VISIBLE) != "false"
@@ -412,6 +420,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_LOWER_OTHERS_FOR_TALK = "lower_others_for_talk"
         private const val KEY_TALK_VOLUME = "talk_volume"
         private const val KEY_URGENT_DND = "urgent_through_dnd"
+        private const val KEY_DISMISSALS = "talk_dismissals"
         private const val KEY_HEAR_VISIBLE = "hear_visible"
         private const val KEY_BOOST_VOICE = "boost_voice"
         private const val KEY_SOFT_RING = "call_soft_ring"

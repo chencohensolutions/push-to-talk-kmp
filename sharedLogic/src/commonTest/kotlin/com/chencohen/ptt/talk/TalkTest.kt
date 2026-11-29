@@ -312,6 +312,56 @@ class TalkTest {
     }
 
     @Test
+    fun aDismissedChatsPushesAreSavedForFiveMinutesButUrgentOnesPlay() = runTest {
+        // 2026-11-29 (hen): "dismiss the incoming voice just like muting incoming phone calls ... i want to see that i
+        // was dismissed ... dismissing is for 5 minutes and allow to send urgent voices".
+        val (_, hen, bot) = paired("testbot")
+        bot.talk.dismiss("hen")
+        advanceUntilIdle()
+        assertEquals(bot.clock + CanHearRules.DISMISS_MS, bot.state.talk.dismissed["hen"])
+        assertEquals(bot.clock + CanHearRules.DISMISS_MS, bot.settings.talkDismissals["hen"], "kept for a phone woken from sleep")
+        // hen sees it.
+        assertEquals(hen.clock + CanHearRules.DISMISS_MS, hen.state.talk.dismissedBy["testbot"]?.get("testbot"))
+        assertEquals(Hear.DISMISSED, com.chencohen.ptt.messaging.ChatSlicer("testbot", "hen").of(hen.state).hears["testbot"])
+
+        // A plain push: saved, silently, and hen is told why.
+        val plain = push(hen)
+        assertTrue(bot.speaker.played.isEmpty(), "not out loud")
+        assertEquals(listOf(HeardStatus.SAVED_DISMISSED), bot.host.notifiedWhy)
+        assertEquals(HeardStatus.SAVED_DISMISSED, hen.state.talk.heard[plain]?.get("testbot"))
+
+        // An urgent one plays through it.
+        val urgent = push(hen, urgent = true)
+        assertEquals(10, bot.speaker.played.single().size)
+        assertEquals(HeardStatus.HEARD_URGENT_DISMISSED, hen.state.talk.heard[urgent]?.get("testbot"))
+
+        // Five minutes on, plain pushes play again.
+        bot.clock += CanHearRules.DISMISS_MS
+        hen.clock += CanHearRules.DISMISS_MS
+        push(hen)
+        assertEquals(2, bot.speaker.played.size)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun undoEndsADismissalForBothPhones() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        bot.talk.dismiss("hen")
+        advanceUntilIdle()
+        assertTrue(hen.state.talk.dismissedBy.containsKey("testbot"))
+        bot.talk.undismiss("hen")
+        advanceUntilIdle()
+        assertTrue(bot.state.talk.dismissed.isEmpty())
+        assertTrue(bot.settings.talkDismissals.isEmpty())
+        assertTrue(hen.state.talk.dismissedBy.isEmpty())
+        push(hen)
+        assertEquals(1, bot.speaker.played.size)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
     fun aPushMadeUrgentWhileHeldIsLetThroughAfterAll() = runTest {
         val (_, hen, bot) = paired("testbot")
         bot.talk.dndGate = object : DndGate {

@@ -2196,7 +2196,7 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
                     Text(stringResource(R.string.chat_thread), color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1)
                 } else {
                     // Can't hear now (2026-11-25, hen): "Do Not Disturb", "Silent · hears it later", "In a call".
-                    val hearNow = com.chencohen.ptt.ui.talk.hearLine(com.chencohen.ptt.ui.talk.LocalHear.current(user))
+                    val hearNow = com.chencohen.ptt.ui.talk.hearLine(com.chencohen.ptt.ui.talk.LocalHear.current(user), com.chencohen.ptt.ui.talk.LocalDismissedUntil.current(user))
                     androidx.compose.animation.AnimatedVisibility(hearNow != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
                         val shown = remember { arrayOf("") }
                         if (hearNow != null) shown[0] = hearNow
@@ -2229,7 +2229,7 @@ private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk:
                 // "2 of 4 can hear now" while someone can't (2026-11-25, hen), else the group's own line.
                 val hearOf = com.chencohen.ptt.ui.talk.LocalHear.current
                 val hears = group.members.map(hearOf)
-                val cant = hears.any { it == com.chencohen.ptt.talk.Hear.DND || it == com.chencohen.ptt.talk.Hear.SILENT || it == com.chencohen.ptt.talk.Hear.IN_CALL }
+                val cant = hears.any { com.chencohen.ptt.ui.talk.cantHearNow(it) }
                 val (can, all) = com.chencohen.ptt.talk.CanHearRules.canHearCount(hears)
                 Text(if (thread != null) stringResource(R.string.chat_thread) else if (cant) stringResource(R.string.hear_group_count, can, all) else group.line, color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1)
             }
