@@ -705,6 +705,10 @@
     <string name="playing_done">דיבר/ה עכשיו</string>
     <string name="playing_reply_hint">להחזיק את כפתור האוזניות כדי לענות</string>
     <string name="playing_stop">עצירה</string>
+    <string name="playing_dismiss">דחייה ל-5 דק׳</string>
+    <string name="dismissed_title">הפושים של %1$s נדחו ל-5 דקות</string>
+    <string name="dismissed_body">הפושים ממתינים לך. עד %1$s</string>
+    <string name="dismissed_undo">ביטול</string>
     <string name="playing_mute">השתקת %1$s לשעה</string>
     <string name="playing_again">להשמיע שוב</string>
     <string name="playing_talk_back">לענות בדיבור</string>
@@ -983,6 +987,10 @@
     <string name="hear_dnd">נא לא להפריע</string>
     <string name="hear_silent">מושתק</string>
     <string name="hear_silent_line">מושתק · יישמע אחר כך</string>
+    <string name="hear_dismissed">בדחייה</string>
+    <string name="hear_dismissed_line">בדחייה · %1$s</string>
+    <string name="heard_saved_dismissed">נשמר: נדחה</string>
+    <string name="heard_urgent_dismissed">דחוף ✓ נשמע למרות הדחייה</string>
     <string name="hear_in_call">בשיחה</string>
     <string name="hear_group_count">%1$d מתוך %2$d שומעים עכשיו</string>
     <string name="heard_saved_dnd">נשמר: נא לא להפריע</string>

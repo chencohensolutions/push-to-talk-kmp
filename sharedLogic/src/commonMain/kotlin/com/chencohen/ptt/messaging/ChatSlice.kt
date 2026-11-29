@@ -134,7 +134,11 @@ class ChatSlicer(private val chat: String, private val me: String) {
             drafts = mine(state.drafts),
             presence = if (groupId == null) state.presence[chat] else null,
             presences = if (groupId == null) emptyMap() else state.presence.filterKeys { it in readers },
-            hears = people.associateWith { u -> state.hearShown[u] ?: state.presence[u]?.let { Hear.of(it.online, it.hear) } ?: Hear.UNKNOWN },
+            hears = people.associateWith { u ->
+                // Dismissed my pushes here (2026-11-29, hen): shown as not hearing, whatever their phone says.
+                if (talk.dismissedBy[chat]?.containsKey(u) == true) Hear.DISMISSED
+                else state.hearShown[u] ?: state.presence[u]?.let { Hear.of(it.online, it.hear) } ?: Hear.UNKNOWN
+            },
             liveEdits = liveEdits,
             viewing = mine(state.viewing),
             liveWaiting = mine(state.liveWaiting),
@@ -150,6 +154,8 @@ class ChatSlicer(private val chat: String, private val me: String) {
                 queued = emptyList(),
                 suggestCall = talk.suggestCall?.takeIf { it == chat },
                 heard = own?.takeIf { it.chat == chat }?.let { o -> talk.heard[o.clip]?.let { mapOf(o.clip to it) } } ?: emptyMap(),
+                dismissed = talk.dismissed[chat]?.let { mapOf(chat to it) } ?: emptyMap(),
+                dismissedBy = talk.dismissedBy[chat]?.let { mapOf(chat to it) } ?: emptyMap(),
             ),
             talkNames = if (named.isEmpty()) emptyMap() else named.mapNotNull { u -> state.contacts.firstOrNull { it.user == u }?.let { u to it.name } }.toMap(),
             colors = look.colors,

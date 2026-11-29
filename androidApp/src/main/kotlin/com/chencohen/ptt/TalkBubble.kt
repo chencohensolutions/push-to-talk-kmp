@@ -1135,9 +1135,12 @@ object TalkBubble {
         } ?: listOf(chat)
         val cant = setOf(com.chencohen.ptt.talk.Hear.DND, com.chencohen.ptt.talk.Hear.SILENT, com.chencohen.ptt.talk.Hear.IN_CALL)
         if (users.any { u -> state.presence[u]?.let { com.chencohen.ptt.talk.Hear.of(it.online, it.hear) } in cant }) return true
+        // They dismissed my pushes here for a while (2026-11-29, hen): urgent is how to reach them.
+        if (state.talk.dismissedBy[chat].orEmpty().keys.any { it in users }) return true
         val saved = setOf(
             com.chencohen.ptt.talk.HeardStatus.SAVED_DND, com.chencohen.ptt.talk.HeardStatus.SAVED_SILENT,
             com.chencohen.ptt.talk.HeardStatus.SAVED_IN_CALL, com.chencohen.ptt.talk.HeardStatus.SAVED_URGENT_NOT_ALLOWED,
+            com.chencohen.ptt.talk.HeardStatus.SAVED_DISMISSED,
         )
         val mine = state.talk.own?.takeIf { it.chat == chat }?.clip?.let { state.talk.heard[it] }.orEmpty()
         return mine.values.any { it in saved }

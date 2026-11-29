@@ -16,7 +16,12 @@ enum class Hear {
     /** In a phone call. */
     IN_CALL,
     /** No device of theirs is connected: they get it later. */
-    OFFLINE;
+    OFFLINE,
+    /**
+     * They dismissed this chat's pushes for a while (2026-11-29, hen): saved for them, unless urgent. Never sent as
+     * HearState; known from their TalkDismissContent.
+     */
+    DISMISSED;
 
     /** It plays out loud there now (unknown counts: an older app plays as before). */
     val hears: Boolean get() = this == OK || this == UNKNOWN
@@ -27,7 +32,7 @@ enum class Hear {
         SILENT -> 2
         DND -> 3
         IN_CALL -> 4
-        UNKNOWN, OFFLINE -> 0
+        UNKNOWN, OFFLINE, DISMISSED -> 0
     }
 
     companion object {
@@ -75,12 +80,17 @@ object HeardStatus {
     const val SAVED_URGENT_NOT_ALLOWED = 6
     /** An urgent push, heard though the phone is on silent. */
     const val HEARD_URGENT_SILENT = 7
+    /** Saved: they dismissed this chat's pushes for a while (2026-11-29, hen: "dismiss the incoming voice"). */
+    const val SAVED_DISMISSED = 8
+    /** An urgent push, heard though they had dismissed this chat's pushes. */
+    const val HEARD_URGENT_DISMISSED = 9
 
     /** The highest known. */
-    const val LAST = HEARD_URGENT_SILENT
+    const val LAST = HEARD_URGENT_DISMISSED
 
     /** It reached their ears. */
-    fun heard(status: Int): Boolean = status == HEARING || status == HEARD_URGENT_DND || status == HEARD_URGENT_SILENT
+    fun heard(status: Int): Boolean =
+        status == HEARING || status == HEARD_URGENT_DND || status == HEARD_URGENT_SILENT || status == HEARD_URGENT_DISMISSED
 }
 
 /** How a push that came in is to be heard here. */
@@ -99,9 +109,23 @@ object CanHearRules {
      * goes through Do Not Disturb or silence when the user let urgent pushes from its talker through ([allowed]) and
      * the app may open Do Not Disturb ([canOpenDnd]); otherwise it is saved.
      */
-    fun decide(hear: Hear, urgent: Boolean, allowed: Boolean, canOpenDnd: Boolean): HearDecision = when (hear) {
+    fun decide(hear: Hear, urgent: Boolean, allowed: Boolean, canOpenDnd: Boolean): HearDecision =
+        decide(hear, urgent, allowed, canOpenDnd, dismissed = false)
+
+    /**
+     * The same, while the user has [dismissed] the push's chat (2026-11-29, hen: "dismissing is for 5 minutes and allow
+     * to send urgent voices"): a plain push is saved; an urgent one goes on as any urgent push (Do Not Disturb still
+     * needs the talker let through).
+     */
+    fun decide(hear: Hear, urgent: Boolean, allowed: Boolean, canOpenDnd: Boolean, dismissed: Boolean): HearDecision = when {
+        dismissed && !urgent -> HearDecision.Save(HeardStatus.SAVED_DISMISSED)
+        else -> decideHear(hear, urgent, allowed, canOpenDnd)
+    }
+
+    private fun decideHear(hear: Hear, urgent: Boolean, allowed: Boolean, canOpenDnd: Boolean): HearDecision = when (hear) {
         Hear.OK, Hear.UNKNOWN, Hear.OFFLINE -> HearDecision.Play
         Hear.IN_CALL -> HearDecision.Save(HeardStatus.SAVED_IN_CALL)
+        Hear.DISMISSED -> if (urgent) HearDecision.Play else HearDecision.Save(HeardStatus.SAVED_DISMISSED)
         Hear.DND, Hear.SILENT -> when {
             urgent && allowed && (hear == Hear.SILENT || canOpenDnd) -> HearDecision.ThroughDnd
             urgent -> HearDecision.Save(HeardStatus.SAVED_URGENT_NOT_ALLOWED)
@@ -109,6 +133,9 @@ object CanHearRules {
             else -> HearDecision.Save(HeardStatus.SAVED_SILENT)
         }
     }
+
+    /** How long one dismissal lasts (2026-11-29, hen: "dismissing is for 5 minutes"). */
+    const val DISMISS_MS = 5 * 60_000L
 
     /** A group's "2 of 4 can hear now": how many of [members] (not this user) can hear, and how many there are. */
     fun canHearCount(members: List<Hear>): Pair<Int, Int> = members.count { it.hears } to members.size

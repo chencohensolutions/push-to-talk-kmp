@@ -282,6 +282,31 @@ The floating window's bottom pill is a bar that stands out over any app, and is 
   screen into the conversation ([conversation.md](conversation.md), "From floating to the chat, one move").
 - Debug builds: `adb shell am broadcast -n com.chencohen.ptt/.DebugTriggers -a bubble --es chat <user>` shows the bar.
 
+## Dismiss a push (2026-11-29, hen: "dismiss the incoming voice just like muting incoming phone calls", "i want to see that i was dismissed so i will not send more audio", "dismissing is for 5 minutes and allow to send urgent voices")
+
+Mock: project files `mockups/dismiss-push/dismiss-push.png`.
+
+- **Receiver, off screen**: while someone's push plays (locked, screen off, or in another app), the playing notification
+  has **Dismiss · 5 min** (in Stop's place), and a volume key press dismisses it too, the way the volume keys silence a
+  ringing call (`TalkDismiss`: a media session with a volume of its own takes the keys while the push plays; the app on
+  screen keeps its own volume keys). The power key can't be caught by an app.
+- What plays from that chat stops; its plain pushes are saved for 5 minutes (`Talk.dismiss`, `CanHearRules.DISMISS_MS`)
+  as with Do Not Disturb: a silent "Missed push", and the talker told `SAVED_DISMISSED`. A quiet notification counts
+  down, "testbot dismissed for 5 min", with **Undo** (`Talk.undismiss`). The dismissals are kept in the settings, so a
+  phone woken from sleep by the next push still holds them.
+- **Kept, not lost**: off screen, the dismissed chat's talk room is left at once and not joined again (no warm-up, no
+  join on their next push) while the dismissal lasts (`LiveTalk.held`, `holdOff`). The server's recorder then counts
+  this phone as away and keeps each push in its talk buffer, so the saved push has what was said and plays later.
+  Silencing it in the room would have kept nothing, as the buffer is only for those not in the room.
+- **Urgent breaks through**: an urgent push plays despite a dismissal (`HEARD_URGENT_DISMISSED`); Do Not Disturb still
+  needs the contact's "Let urgent pushes through", as before.
+- **Talker**: told end to end (Content `talkDismissed`, seconds left; 0 on Undo). Their face shows a clock badge, the
+  header says "Dismissed you · 4:12" counting down, the side target is the urgent bell, and while pushing the grey
+  chip says "hen can't hear now · Dismissed you · 4:12 · saved". Bubbles say "Saved: dismissed" or "URGENT ✓ Heard
+  though dismissed". It ends by itself at the 5 minutes.
+- **Groups**: per member. A dismissal quiets that group for the one who dismissed; every member's phone shows them as
+  dismissed there; their one-to-one chats aren't touched.
+
 ## Heard every time, and loud enough (2026-11-27, hen: "audio not always working and sometimes sound very low")
 
 - A talker whose live audio was silenced for one push (it wasn't confirmed in time, so its clip played; or it was
