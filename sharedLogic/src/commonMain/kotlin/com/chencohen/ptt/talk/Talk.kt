@@ -137,6 +137,13 @@ data class TalkUiState(
      * screen and the floating window hand it to each other and across its renewals (Talk.setHandsFree).
      */
     val myHandsFreeSince: Map<String, Long> = emptyMap(),
+    /**
+     * Each chat's call time (2026-11-30, hen: "it should respect the first timer that started, that's the call time. It
+     * should be the same in the chat, on the floating window and on the call screen"): when the first hands-free in it
+     * began, mine or theirs, kept through renewals, joining and splitting while anyone there stays hands-free, and gone
+     * only when nobody is, after a renewal's grace ([CallStarts]). Every timer reads it.
+     */
+    val callSince: Map<String, Long> = emptyMap(),
     val playing: NowPlaying? = null,
     /**
      * Pushes from other chats playing at the same time as [playing], mixed (2026-11-29, hen: "two chats talking to me
@@ -280,6 +287,56 @@ object HandsFreeClock {
 
     /** [starts]: each face's (hands-free start, its push's start). */
     fun joined(starts: List<Pair<Long, Long>>): Long = starts.minOfOrNull { (h, f) -> single(h, f) } ?: 0L
+}
+
+/**
+ * One call time per chat (2026-11-30, hen: "the timer is weird. It should respect the first timer that started, that's
+ * the call time"): the moment the first hands-free in the chat began, mine or theirs. A renewal (a new push every 55 s,
+ * its own start time) or someone else going hands-free later never moves it; it ends only once nobody in the chat is
+ * hands-free, [graceMs] after (a renewal's moment between two pushes isn't an end).
+ */
+class CallStarts(private val graceMs: Long = GRACE_MS) {
+    private val since = HashMap<String, Long>()
+    private val quietSince = HashMap<String, Long>()
+
+    /** A chat has gone quiet and waits out its grace: [update] again after it. */
+    val waiting: Boolean get() = quietSince.isNotEmpty()
+
+    /** [handsFree]: each chat where someone is hands-free now, with the earliest hands-free start known there. */
+    fun update(handsFree: Map<String, Long>, now: Long): Map<String, Long> {
+        for ((chat, start) in handsFree) {
+            quietSince.remove(chat)
+            val was = since[chat]
+            since[chat] = if (was == null) start else minOf(was, start)
+        }
+        for (chat in since.keys.toList()) {
+            if (chat in handsFree) continue
+            val quiet = quietSince.getOrPut(chat) { now }
+            if (now - quiet >= graceMs) {
+                since.remove(chat)
+                quietSince.remove(chat)
+            }
+        }
+        return since.toMap()
+    }
+
+    companion object {
+        /** A chat with nobody hands-free for this long has ended its call (a renewal's gap is about a second). */
+        const val GRACE_MS = 5_000L
+
+        /** Who is hands-free in each chat now (theirs and mine), and the earliest of their hands-free starts. */
+        fun handsFreeIn(state: TalkUiState): Map<String, Long> {
+            val out = HashMap<String, Long>()
+            state.talking.forEach { (chat, list) ->
+                list.filter { it.handsFree }.forEach { t ->
+                    val start = t.handsFreeSince.takeIf { it > 0 } ?: t.since
+                    out[chat] = minOf(out[chat] ?: start, start)
+                }
+            }
+            state.myHandsFreeSince.forEach { (chat, start) -> out[chat] = minOf(out[chat] ?: start, start) }
+            return out
+        }
+    }
 }
 
 /** A quick tap on Push, which does nothing (2026-11-29, hen: "tap shouldn't do anything"). */
@@ -456,6 +513,44 @@ internal class Talk(
     var videoOut: TalkVideoOut? = null
 
     private val _state = MutableStateFlow(TalkUiState())
+
+    /** Each chat's call time, kept up as the state changes ([TalkUiState.callSince]). */
+    private val callStarts = CallStarts()
+    private var callGrace: Job? = null
+    private var callGraceAt = Long.MIN_VALUE
+
+    private fun recomputeCalls() {
+        val s = _state.value
+        val at = now()
+        val calls = callStarts.update(CallStarts.handsFreeIn(s), at)
+        if (calls != s.callSince) {
+            while (true) {
+                val prev = _state.value
+                if (_state.compareAndSet(prev, prev.copy(callSince = calls))) break
+            }
+        }
+        // One gone quiet: looked at again once its grace is over (once for each moment of the clock: a clock standing
+        // still never loops).
+        if (callStarts.waiting && callGrace?.isActive != true && at > callGraceAt) {
+            callGraceAt = at
+            callGrace = scope.launch {
+                delay(CallStarts.GRACE_MS + 100)
+                recomputeCalls()
+            }
+        }
+    }
+
+    /**
+     * Every change of the talk state ([_state]) keeps the call times up ([recomputeCalls]): this class's own `update`,
+     * found before kotlinx's, so no change is missed and nothing has to watch the state for ever.
+     */
+    private inline fun MutableStateFlow<TalkUiState>.update(function: (TalkUiState) -> TalkUiState) {
+        while (true) {
+            val prev = value
+            if (compareAndSet(prev, function(prev))) break
+        }
+        recomputeCalls()
+    }
     val state: StateFlow<TalkUiState> = _state.asStateFlow()
 
     // --- Talking --------------------------------------------------------------------------------------------------
@@ -1191,9 +1286,14 @@ internal class Talk(
     /** "Still pushing" while [out] transmits (held, hands-free video, the floating window): once a second, until it stops. */
     private fun beatWhileTransmitting(out: Outgoing) {
         scope.launch {
-            // Only through the room: off it, the clip's own segments (every 200 ms, silence too) are the sign.
+            // Only through the room: off it, the clip's own segments (every 200 ms, silence too) are the sign. Not in the
+            // room yet (the push started before the join, as from the Talk tab), it keeps trying: stopping at the first
+            // miss left a whole push without beats, so its hands-free never reached the other side until the next
+            // renewal (2026-11-29: testbot hands-free, hen saw "theirs voice" without hands-free for 52 s).
             while (outgoing === out && out.granted && !out.released && !out.finished) {
-                if (runCatching { live?.beat(out.chat, out.id, handsFree = out.chat in handsFreeBy.values) }.getOrNull() != true) break
+                // No room path at all (no transport, or the server has no live talk): nothing to keep trying for.
+                if (live?.takesVoice != true) break
+                runCatching { live?.beat(out.chat, out.id, handsFree = out.chat in handsFreeBy.values) }
                 delay(TalkBeat.EVERY_MS)
             }
         }

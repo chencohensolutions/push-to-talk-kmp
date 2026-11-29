@@ -561,13 +561,13 @@ private fun ConversationScreenIn(
             val playingHere = talk.playing?.takeIf { it.chat == user && it.live }
             val theirTalker = talk.talkers[user]?.takeIf { talk.own?.clip != it.clip }
             val theirVoice = when {
-                playingHere != null && !playingHere.video -> VoiceSide(playingHere.from, if (group != null) playingHere.from else contact?.name ?: user, false, theirTalker?.since ?: theirSince.takeIf { it > 0 } ?: System.currentTimeMillis(), handsFree = theirTalker?.handsFree == true, handsFreeSince = theirTalker?.handsFreeSince ?: 0L)
+                playingHere != null && !playingHere.video -> VoiceSide(playingHere.from, if (group != null) playingHere.from else contact?.name ?: user, false, theirTalker?.since ?: theirSince.takeIf { it > 0 } ?: System.currentTimeMillis(), handsFree = theirTalker?.handsFree == true, handsFreeSince = talk.callSince[user] ?: theirTalker?.handsFreeSince ?: 0L)
                 playingHere == null && theirTalker != null && allMessages.firstOrNull { it.id == theirTalker.clip }?.clip?.video != true ->
-                    VoiceSide(theirTalker.user, if (group != null) theirTalker.user else contact?.name ?: user, false, theirRun[0].takeIf { it > 0 } ?: theirTalker.since, handsFree = theirTalker.handsFree, handsFreeSince = theirTalker.handsFreeSince)
+                    VoiceSide(theirTalker.user, if (group != null) theirTalker.user else contact?.name ?: user, false, theirRun[0].takeIf { it > 0 } ?: theirTalker.since, handsFree = theirTalker.handsFree, handsFreeSince = talk.callSince[user] ?: theirTalker.handsFreeSince)
                 else -> null
             }
             val myVoice = talk.own?.takeIf { it.chat == user && (!pushVideo || it.connecting) && (it.phase == TalkPhase.TALKING || it.phase == TalkPhase.REQUESTING) }
-                ?.let { VoiceSide("", youLabel(it.urgent), true, runSince.takeIf { r -> r > 0 } ?: it.startedAt, handsFree = handsFree && !it.connecting, handsFreeSince = talk.myHandsFreeSince[user] ?: 0L) }
+                ?.let { VoiceSide("", youLabel(it.urgent), true, runSince.takeIf { r -> r > 0 } ?: it.startedAt, handsFree = handsFree && !it.connecting, handsFreeSince = talk.callSince[user] ?: talk.myHandsFreeSince[user] ?: 0L) }
             // My push still connects (its room isn't ready; 2026-11-27, hen): my pill in still dashes, no time.
             val myConnecting = talk.own?.let { it.chat == user && it.connecting } == true
             // My push now is urgent (the red bell): "You · Urgent" in red, in the row and the floating window's.
@@ -627,7 +627,7 @@ private fun ConversationScreenIn(
                 val me = youLabel(myUrgent)
                 val others = talk.talking[user].orEmpty().filter { it.clip != talk.own?.clip }.map { t ->
                     val id = "${t.user}.${t.device}"
-                    GroupTalker(id, t.user, t.user, allMessages.firstOrNull { it.id == t.clip }?.clip?.video == true || arriving[id] != null, t.since, handsFree = t.handsFree, handsFreeSince = t.handsFreeSince)
+                    GroupTalker(id, t.user, t.user, allMessages.firstOrNull { it.id == t.clip }?.clip?.video == true || arriving[id] != null, t.since, handsFree = t.handsFree, handsFreeSince = talk.callSince[user] ?: t.handsFreeSince)
                 } + pretendMembers.map { GroupTalker("${it.user}.1", it.user, it.user, it.video, it.since, handsFree = true) }
                 val mine = when {
                     myPanel || pretendMine == LiveKind.Video -> GroupTalker(com.chencohen.ptt.ui.live.LiveLayout.MINE, "", me, true, mySinceNow, mine = true)

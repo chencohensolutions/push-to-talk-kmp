@@ -249,6 +249,12 @@ object TalkBubble {
         morphPill()
     }
 
+    /** A row cell's chat call time (TalkUiState.callSince): another chat's ([OTHER_CHAT]) or the row's own. */
+    private fun callSinceOf(context: Context, key: String): Long? {
+        val chat = if (key.startsWith(OTHER_CHAT)) key.removePrefix(OTHER_CHAT) else rowChat() ?: return null
+        return messagingState(context).value.talk.callSince[chat]
+    }
+
     /** The chat whose pill is the row's "theirs" now, or still going up. */
     private var theirShownChat: String? = null
 
@@ -2684,6 +2690,7 @@ object TalkBubble {
     private fun joinedSince(): Long {
         val talk = app?.let { messagingState(it).value.talk }
         val chat = rowChat()
+        talk?.let { t -> chat?.let { t.callSince[it] } }?.let { return it }
         val theirs = app?.let { theirTalker(it) }?.handsFreeSince?.takeIf { it > 0 } ?: outside?.theirHandsFreeSince ?: 0L
         val mine = chat?.let { talk?.myHandsFreeSince?.get(it) }?.takeIf { it > 0 } ?: outside?.myHandsFreeSince ?: 0L
         // From the first of the two hands-free starts, when the call began (2026-11-29, hen's "A").
@@ -2855,9 +2862,12 @@ object TalkBubble {
         theirPill?.handsFree = theirFree
         myPill?.handsFree = myFree
         // Each timer from its own hands-free start (HandsFreeClock.single).
-        theirPill?.timerSince = theirTalker(context)?.handsFreeSince?.takeIf { it > 0 } ?: out?.theirHandsFreeSince ?: 0L
+        // Every timer the chat's one call time (TalkUiState.callSince; 2026-11-30, hen: "it should respect the first
+        // timer that started, that's the call time"), the same as the chat's and the call screen's.
+        val call = rowChat()?.let { messagingState(context).value.talk.callSince[it] } ?: 0L
+        theirPill?.timerSince = call.takeIf { it > 0 } ?: theirTalker(context)?.handsFreeSince?.takeIf { it > 0 } ?: out?.theirHandsFreeSince ?: 0L
         theirPill?.timerFallback = theirSince()
-        myPill?.timerSince = rowChat()?.let { messagingState(context).value.talk.myHandsFreeSince[it] } ?: out?.myHandsFreeSince ?: 0L
+        myPill?.timerSince = call.takeIf { it > 0 } ?: rowChat()?.let { messagingState(context).value.talk.myHandsFreeSince[it] } ?: out?.myHandsFreeSince ?: 0L
         myPill?.timerFallback = mySince()
         // Both hands-free on voice: one pill (theirs grows into it, mine glides in and fades), in the row's one move.
         joinTop(!group && theirOn && !theirsVideo && myFree && theirFree)
@@ -3790,7 +3800,7 @@ object TalkBubble {
             g.cell.video = m.video
             g.cell.pill.show(context, m.user, m.user)
             g.cell.pill.handsFree = m.handsFree
-            g.cell.pill.timerSince = m.handsFreeSince
+            g.cell.pill.timerSince = callSinceOf(context, g.member.key) ?: m.handsFreeSince
             g.cell.pill.timerFallback = m.since
             g.cell.pill.tick(0f)
             val name = android.text.BidiFormatter.getInstance().unicodeWrap(m.user)

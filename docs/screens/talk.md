@@ -284,10 +284,19 @@ The floating window's bottom pill is a bar that stands out over any app, and is 
 
 ## The hands-free timer (2026-11-29, hen picked "A")
 
-A voice pill shows a timer under the face while that person is hands-free: from their own hands-free start
-(`Talker.handsFreeSince`, `TalkUiState.myHandsFreeSince`, kept across the 55 s renewals). Both hands-free, the joined
-pill's one timer counts from the first of the two starts, when the call began (`HandsFreeClock`, tested). Holding Push
-has no timer.
+A voice pill shows a timer under the face while that person is hands-free. Holding Push has no timer.
+
+**One call time per chat** (2026-11-30, hen: "the timer is weird. It should respect the first timer that started,
+that's the call time. It should be the same in the chat, on the floating window and on the call screen"): each chat
+has one call start, the moment the first hands-free in it began, mine or theirs (`TalkUiState.callSince`,
+`CallStarts`, kept up on every change of the talk state). Renewals never move it (each talker's start is kept by
+"user.device", and the call start only ever takes the earlier), nor does someone joining or a pill splitting while
+anyone stays hands-free, nor leaving the chat or opening Full screen. It ends when nobody in the chat is hands-free,
+5 s after (a renewal's moment isn't an end). Every timer reads it: a single pill's, the joined pill's, the floating
+window's pills (other chats' too) and the Full-screen call screen's time. Before, each counted on its own: a single
+pill from that talker's start, the joined one from the later and then the first of two, the floating window from its
+own burst times (reset after a gap), and Full screen from when it was opened; a talker whose hands-free beat came
+late after a renewal fell back to that push's own start, so the timer jumped.
 
 ## Two chats talking to me at once (2026-11-29, hen, option 2: hear them all)
 

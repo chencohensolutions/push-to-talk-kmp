@@ -1210,7 +1210,9 @@ fun HomeApp(
                     me = state.device?.user.orEmpty(),
                     open = open,
                     camera = camera,
-                    since = since,
+                    // The chat's call time while a hands-free call is on (TalkUiState.callSince; 2026-11-30, hen: "the same in
+                    // the chat, on the floating window and on the call screen"), else from when it opened.
+                    since = messagingState.talk.callSince[live] ?: since,
                     nameOf = nameOf,
                     statsAllowed = messagingState.talkSettings.videoStats,
                     setOpen = { mic, cam ->
