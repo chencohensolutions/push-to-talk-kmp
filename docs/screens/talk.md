@@ -306,6 +306,15 @@ Mock: project files `mockups/dismiss-push/dismiss-push.png`.
   though dismissed". It ends by itself at the 5 minutes.
 - **Groups**: per member. A dismissal quiets that group for the one who dismissed; every member's phone shows them as
   dismissed there; their one-to-one chats aren't touched.
+- **Mute and Hang up in the floating bar** (2026-11-29, hen) use this same dismissal (notifications.md, "Hang up and
+  Mute"); Hang up also leaves the chat's live room.
+- **Tell people when I mute them** (2026-11-29, hen: "the user should know he is being mute"; "'tell people I mute
+  them' enabled by default"; "also in global settings"): a switch in Settings › Talk, on by default, and a chat's own
+  choice on its contact's or group's page, "When I mute them": As in Settings (the default), Tell them when I mute
+  them, Mute without telling them (`TalkSettings.tellMuted`, `tellMutedFor`, `tellsMuted`; kept on this phone in
+  `PttSettings`). Off for a chat, Mute, Hang up, the notification's Dismiss and the volume key mute it here all the
+  same (5 minutes, urgent still comes through) and send nothing: no `talkDismissed` (nor on Undo), no "Saved:
+  dismissed" for its pushes, and an urgent one heard through it is told only that it was heard.
 
 ## Heard every time, and loud enough (2026-11-27, hen: "audio not always working and sometimes sound very low")
 

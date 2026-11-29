@@ -119,12 +119,27 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     300 ms as it rides under the items (it had popped in under the pill before the pill grew), and the window no
     longer keeps the chip's old place once it is gone. A box's tag keeps under the frame's top edge while a pill
     grows into the box or the box shrinks back (the frame's edge had cut it off first).
-    **The handset is part of the move** (2026-11-29, hen: "fix animations"): locked hands-free, the pill widens for
-    its handset in one move and the handset fades and grows in beside the face exactly as far as the frame has
-    widened (`LiveRect.mark`, moved by `LiveMotion` like the frame); it had switched on at once and been uncovered
-    by the frame. A pill sent away keeps what it had: at Stop it goes up as it looked, handset and all (the handset
-    had vanished in one frame and the pill gone up wide and empty). The handset's room is always in the pill's own
-    layout, so the face never jumps.
+    **Hands-free is part of the move** (2026-11-29, hen picked "B": no handset): locked hands-free, the face's ring
+    fills into a disc of its colour under the face exactly as far as the row's move has it (`LiveRect.mark`, moved
+    by `LiveMotion` like the frame), the pill keeping its width. A pill sent away keeps what it had: at Stop it goes up
+    as it looked, filled and all. The pills are the chat's exactly (docs/screens/conversation.md, "Live in the chat"):
+    the same sizes in dp, the page's raised colour in the theme, each ring and outline in its person's chat bubble
+    colour (`PillRings`, worked out when the chat, the person, the settings or the theme change), and the joined
+    pill's clock under the faces.
+  - **Hang up and Mute** (2026-11-29, hen: "add a hang-up button in the floating bar", "it should be also when the
+    other end send voice without hands free", "or mute, use a mute button"): a round 48 dp button right after Push
+    (under it, upright), while I'm hands-free or anyone else is live to me in the bar's chat; not while only I hold
+    Push (letting go ends that). While a hands-free call is on (mine or theirs) it is **Hang up**, red with the handset
+    turned down: my hands-free stops as Stop does, everyone live to me there is muted with the dismiss flow (talk.md,
+    "Dismiss a push": 5 minutes, urgent still comes through, told unless I chose not to), the chat's live room is left
+    (`LiveTalk.hangUp`) and the floating window goes. While they only hold Push it is **Mute**, the bar's neutral
+    round button with the speaker crossed out: the same muting, the room left only when nothing of mine goes on in
+    it. It comes and goes with the bar's own 300 ms move (`morphPill`), the bar's window fitted to the new length,
+    and Hang up and Mute cross-fade into each other in the same way.
+  - **The bar's window is the bar** (2026-11-29): its ends keep 8 dp for the shadow at rest and 24 dp only while the
+    side target's label shows (`fitBar`, `hintsOn`), so taps just beside the bar reach the app beneath (InputDispatcher
+    had said "partially obscured by Talk pill"). The bottom dock's padding down to the screen's edge stays: the bar
+    comes in, folds and leaves through the very bottom edge, which a shorter window would cut.
     `adb shell setprop log.tag.TalkBubble VERBOSE` logs each frame of a move.
 - **Where it rests, folding, and the videos' own place** (2026-11-27, hen: "drag the floating bar ... along the
   edges", "auto hide in a smart way", "make the videos stay at the top in original position, not attached to the bar

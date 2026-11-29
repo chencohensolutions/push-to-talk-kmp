@@ -443,6 +443,19 @@ internal class LiveTalk(
      */
     fun holdOff(chat: String) {
         if (_state.value.room != chat || onScreen == chat || pushShowing == chat || inCall) return
+        leaveNow(chat)
+    }
+
+    /**
+     * Hang up (the floating bar, 2026-11-29, hen: "add a hang-up button in the floating bar"): [chat]'s room is left now,
+     * though its Push still shows; a press joins it again. Not during a call in it.
+     */
+    fun hangUp(chat: String) {
+        if (_state.value.room != chat || inCall) return
+        leaveNow(chat)
+    }
+
+    private fun leaveNow(chat: String) {
         if (warmChat == chat) {
             warmChat = null
             warmUntil = 0

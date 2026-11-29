@@ -455,6 +455,27 @@ internal fun VideosAtOnceCard(chat: String, talk: com.chencohen.ptt.messaging.Ta
     }
 }
 
+/**
+ * A contact's or group's Tell them when I mute them (2026-11-29, hen: "also in global settings"): as Settings › Talk
+ * (the default), always, or never. Kept on this phone.
+ */
+@Composable
+internal fun TellMutedCard(chat: String, talk: com.chencohen.ptt.messaging.TalkSettings, set: (com.chencohen.ptt.messaging.TalkSettings) -> Unit) {
+    com.chencohen.ptt.ui.style.SectionTitle(stringResource(R.string.contact_tell_muted_title))
+    com.chencohen.ptt.ui.style.SettingsCard {
+        val own = talk.tellMutedFor[chat]
+        fun choose(value: Boolean?) = set(talk.copy(tellMutedFor = if (value == null) talk.tellMutedFor - chat else talk.tellMutedFor + (chat to value)))
+        ChoiceRow(
+            stringResource(R.string.media_original_videos_follow),
+            stringResource(if (talk.tellMuted) R.string.contact_tell_muted_follow_on else R.string.contact_tell_muted_follow_off),
+            own == null,
+        ) { choose(null) }
+        ChoiceRow(stringResource(R.string.contact_tell_muted_on), null, own == true) { choose(true) }
+        ChoiceRow(stringResource(R.string.contact_tell_muted_off), null, own == false) { choose(false) }
+    }
+    com.chencohen.ptt.ui.style.PageNote(stringResource(R.string.talk_tell_muted_body), top = 6)
+}
+
 /** A contact's or group's Chat direction (2026-11-24, hen): follow the phone (the default), right to left, left to right. */
 @Composable
 internal fun ChatDirectionCard(direction: Int, set: (Int) -> Unit) {

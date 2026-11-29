@@ -57,6 +57,10 @@ On a paired contact's page, before Chat direction: **Keep voice in chat**, **Kee
 becomes a call**, all off by default (docs/screens/conversation.md, "Live in the chat"). This phone's only; never
 sent.
 
+**When I mute them** (2026-11-29, hen), under those: As in Settings (the default; it says which it is now), Tell them
+when I mute them, Mute without telling them: whether Mute, Hang up and Dismiss tell this chat's talkers (talk.md,
+"Dismiss a push"). This phone's only.
+
 **Videos › Download videos at once** (a contact's page and a group's page, after Chat colours; off by default,
 2026-11-28, hen): off, a shared video's preview is fetched when the chat is opened (and only then does it count as
 received); on, as soon as it comes. Pictures always come at once.

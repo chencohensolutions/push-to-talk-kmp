@@ -47,10 +47,10 @@ class LiveStageTest {
     private var root: androidx.compose.ui.platform.ViewRootForTest? = null
     private var window: android.view.View? = null
     private var origin = androidx.compose.ui.geometry.Offset.Zero
-    /** The room a pill keeps for its hands-free handset (0: the pills have none). */
-    private var room = 0.dp
+    /** How far each pill's hands-free disc is filled, as the stage last drew it. */
+    private val fills = HashMap<String, Float>()
 
-    /** The row in a 400 × 700 space, one pixel a dp, pills 120 × 60 (and their handset's [room]), boxes 200 high; then [steps] run on it. */
+    /** The row in a 400 × 700 space, one pixel a dp, pills 120 × 60, boxes 200 high; then [steps] run on it. */
     private fun stage(direction: LayoutDirection, steps: () -> Unit) {
         // One display frame for each 16 ms the clock is moved on, not all of them at once.
         org.robolectric.shadows.ShadowChoreographer.setPaused(true)
@@ -68,8 +68,7 @@ class LiveStageTest {
                 Box(Modifier.requiredSize(400.dp, 700.dp).onGloballyPositioned { origin = it.positionInRoot() }) {
                     LiveStage(
                         sides.value, boxHeight = 200.dp, ring = { Color.Red },
-                        markRoom = room,
-                        pill = { side, _ -> Box(note(side.key).size(120.dp + room, 60.dp)) },
+                        pill = { side, fill -> fills[side.key] = fill; Box(note(side.key).size(120.dp, 60.dp)) },
                     ) { side, w, h, _ -> Box(Modifier.requiredSize(w, h)) { Box(note(side.key).size(1.dp)) } }
                 }
             }
@@ -173,31 +172,25 @@ class LiveStageTest {
     }
 
     @Test
-    fun handsFreeThePillWidensForItsHandsetAboutItsCentreInOneMove() {
-        // 2026-11-29, hen ("fix animations"): the handset was there at once, the face jumping aside, before the frame
-        // grew. The frame is as wide as the face alone until the handset belongs, then widens for it in one move.
-        room = 30.dp
-        try {
-            for (direction in listOf(LayoutDirection.Rtl, LayoutDirection.Ltr)) stage(direction) {
-                sides.value = listOf(LiveSide(mine, false, 0.75f))
-                val pill = move().last().getValue(mine)
-                // The handset's room is in the pill, and doesn't count while it has no handset.
-                assertEquals(120, pill.w)
-                assertEquals(200f, pill.centreX, 0.5f)
-                sides.value = listOf(LiveSide(mine, false, 0.75f, mark = true))
-                val frames = move()
-                assertTrue("frames of the widening: ${frames.size}", frames.size > 8)
-                assertTrue(frames.all { kotlin.math.abs(it.getValue(mine).centreX - 200f) <= 0.5f && kotlin.math.abs(it.getValue(mine).y - 8f) <= 0.5f })
-                assertTrue(frames.zipWithNext().all { (a, b) -> b.getValue(mine).w >= a.getValue(mine).w })
-                assertEquals(150, frames.last().getValue(mine).w)
-                // Sent away, it goes up as wide as it was, handset and all.
-                sides.value = emptyList()
-                val leaving = move()
-                assertTrue(leaving.dropLast(1).all { it.getValue(mine).w == 150 && kotlin.math.abs(it.getValue(mine).centreX - 200f) <= 0.5f })
-                assertNull(leaving.last()[mine])
+    fun handsFreeTheRingFillsInOneMoveAndThePillKeepsItsSizeAndPlace() {
+        // 2026-11-29, hen picked "B": no handset; the face's ring fills into a disc, the pill as wide as before, the
+        // fill carried by the row's own move.
+        for (direction in listOf(LayoutDirection.Rtl, LayoutDirection.Ltr)) stage(direction) {
+            sides.value = listOf(LiveSide(mine, false, 0.75f))
+            val pill = move().last().getValue(mine)
+            assertEquals(120, pill.w)
+            assertEquals(200f, pill.centreX, 0.5f)
+            assertEquals(0f, fills.getValue(mine), 0f)
+            sides.value = listOf(LiveSide(mine, false, 0.75f, mark = true))
+            val seenFills = ArrayList<Float>()
+            repeat(30) {
+                val f = frame()
+                f[mine]?.let { at -> assertEquals(120, at.w); assertEquals(200f, at.centreX, 0.5f) }
+                seenFills += fills.getValue(mine)
             }
-        } finally {
-            room = 0.dp
+            assertTrue("filled on the way: $seenFills", seenFills.any { it > 0.1f && it < 0.9f })
+            assertTrue(seenFills.zipWithNext().all { (a, b) -> b >= a })
+            assertEquals(1f, seenFills.last(), 0f)
         }
     }
 }

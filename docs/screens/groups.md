@@ -29,3 +29,8 @@
 The same three switches as a contact's page (Keep voice in chat, Keep videos in chat, Both live becomes a call), for
 the group's chat; off by default. In a group the top panel shows whoever holds the floor, with their name, and both
 live counts any member hands-free and waiting.
+
+**When I mute them** (2026-11-29, hen), under those: As in Settings (the default; it says which it is now), Tell them
+when I mute them, Mute without telling them: whether Mute, Hang up and Dismiss tell this chat's talkers (talk.md,
+"Dismiss a push"). This phone's only.
+

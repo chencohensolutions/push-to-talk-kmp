@@ -272,45 +272,42 @@ class LiveLayoutTest {
     }
 
     @Test
-    fun theHandsetComesInWithItsPillsWideningInOneMove() {
-        // 2026-11-29, hen ("fix animations"): locked hands-free, my pill widens for the handset. The handset is as far
-        // in as the frame is wide, frame by frame, and the pill widens about its centre: one move, not a switch.
+    fun theHandsFreeDiscFillsInOneMoveWithoutThePillChangingSize() {
+        // 2026-11-29, hen picked "B": hands-free, the ring fills into a disc, no handset; the pill keeps its size and
+        // place, and the fill comes in the row's own move (300 ms, the row's curve), frame by frame.
         val face = LiveItem(LiveLayout.MINE, 180f, 180f, video = false)
-        val handsFree = LiveItem(LiveLayout.MINE, 245f, 180f, video = false, mark = true)
+        val handsFree = face.copy(mark = true)
         val motion = resting(face)
         assertEquals(0f, motion.rects.getValue(LiveLayout.MINE).mark, 0f)
         assertTrue(motion.target(place(handsFree), off, small = 100f))
         val all = frames(motion).map { it.getValue(LiveLayout.MINE) }
         assertTrue("frames of the move: ${all.size}", all.size > 10)
-        for (r in all) {
-            assertEquals(540f, r.centreX, 0.01f)
-            assertEquals((r.w - 180f) / 65f, r.mark, 0.001f)
-        }
-        assertTrue(all.zipWithNext().all { (a, b) -> b.mark >= a.mark && b.w >= a.w })
+        assertTrue(all.all { it.w == 180f && it.centreX == 540f })
+        assertTrue(all.zipWithNext().all { (a, b) -> b.mark >= a.mark })
+        assertTrue(all.any { it.mark > 0.2f && it.mark < 0.8f })
         assertEquals(1f, all.last().mark, 0f)
-        assertEquals(245f, all.last().w, 0f)
-        // And out again as the pill narrows, the same way.
+        // And empties again the same way.
         assertTrue(motion.target(place(face), off, small = 100f))
         val back = frames(motion, from = 5_000).map { it.getValue(LiveLayout.MINE) }
-        assertTrue(back.zipWithNext().all { (a, b) -> b.mark <= a.mark && b.w <= a.w })
+        assertTrue(back.zipWithNext().all { (a, b) -> b.mark <= a.mark })
         assertEquals(0f, back.last().mark, 0f)
     }
 
     @Test
-    fun aPillSentAwayGoesUpAsItLookedHandsetAndAll() {
-        // Stop: the pill leaves wide, with its handset, and never changes on the way (it had lost the handset at once).
-        val handsFree = LiveItem(LiveLayout.MINE, 245f, 180f, video = false, mark = true)
+    fun aPillSentAwayGoesUpAsItLookedFilledAndAll() {
+        // Stop: the pill leaves as it was, its disc filled, and never changes on the way.
+        val handsFree = LiveItem(LiveLayout.MINE, 180f, 180f, video = false, mark = true)
         val motion = resting(handsFree)
         assertTrue(motion.target(emptyMap(), off))
         val all = frames(motion).dropLast(1).map { it.getValue(LiveLayout.MINE) }
         assertTrue(all.size > 10)
-        assertTrue(all.all { it.mark == 1f && it.w == 245f && it.centreX == 540f })
+        assertTrue(all.all { it.mark == 1f && it.w == 180f && it.centreX == 540f })
         assertTrue(all.zipWithNext().all { (a, b) -> b.y <= a.y })
         assertTrue(motion.rects.isEmpty())
     }
 
     @Test
-    fun aVideoBoxHasNoHandset() {
+    fun aVideoBoxIsNeverFilled() {
         val rects = place(theirPill.copy(mark = true), myBox.copy(mark = true))
         assertEquals(1f, rects.getValue(LiveLayout.THEIRS).mark, 0f)
         assertEquals(0f, rects.getValue(LiveLayout.MINE).mark, 0f)

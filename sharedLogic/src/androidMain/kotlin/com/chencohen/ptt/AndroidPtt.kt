@@ -350,6 +350,12 @@ suspend fun dismissTalk(context: Context, chat: String) {
     withContext(messagingWork) { messaging.talk.dismiss(chat) }
 }
 
+/** Hang up in the floating bar (2026-11-29, hen): [chat]'s live room is left now. */
+suspend fun hangUpTalk(context: Context, chat: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.live.hangUp(chat) }
+}
+
 /** Undo on the dismissed notification: [chat]'s pushes play again. */
 suspend fun undismissTalk(context: Context, chat: String) {
     val messaging = hub(context)

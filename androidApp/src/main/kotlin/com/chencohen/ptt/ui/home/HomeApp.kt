@@ -794,6 +794,7 @@ fun HomeApp(
                         notifyOnly = Group.chatOf(id) in messagingState.talkSettings.notifyOnly,
                         inChat = {
                             com.chencohen.ptt.ui.talk.KeepInChatCard(Group.chatOf(id), messagingState.talkSettings, onTalkSettings)
+                            com.chencohen.ptt.ui.talk.TellMutedCard(Group.chatOf(id), messagingState.talkSettings, onTalkSettings)
                             com.chencohen.ptt.ui.talk.ChatColorsCard(Group.chatOf(id), messagingState.talkSettings, onTalkSettings)
                             com.chencohen.ptt.ui.talk.VideosAtOnceCard(Group.chatOf(id), messagingState.talkSettings, onTalkSettings)
                             com.chencohen.ptt.ui.media.ChatStorageCard(Group.chatOf(id), messaging::chatStorage, messaging::clearChatStorage, messaging::originalRequests, nameOf)
@@ -950,6 +951,7 @@ fun HomeApp(
                         urgentThroughDnd = user in messagingState.talkSettings.urgentThroughDnd,
                         inChat = {
                             com.chencohen.ptt.ui.talk.KeepInChatCard(user, messagingState.talkSettings, onTalkSettings)
+                            com.chencohen.ptt.ui.talk.TellMutedCard(user, messagingState.talkSettings, onTalkSettings)
                             com.chencohen.ptt.ui.talk.ChatColorsCard(user, messagingState.talkSettings, onTalkSettings)
                             com.chencohen.ptt.ui.talk.VideosAtOnceCard(user, messagingState.talkSettings, onTalkSettings)
                             com.chencohen.ptt.ui.media.ChatStorageCard(user, messaging::chatStorage, messaging::clearChatStorage, messaging::originalRequests, nameOf)
@@ -1143,14 +1145,33 @@ fun HomeApp(
                 var adopting by remember(live) { mutableStateOf(com.chencohen.ptt.ui.calls.LiveFull.startMic) }
                 val ownTalk by androidx.compose.runtime.rememberUpdatedState(messagingState.talk.own)
                 val since = remember(live) { System.currentTimeMillis() }
+                // My press handed to the floating window as it is: not let go here as full screen goes.
+                val handed = remember(live) { booleanArrayOf(false) }
+                // Back to the floating window (2026-11-29, hen: "when entering full screen and exiting, the floating
+                // window should appear with the call staying on"): the room and my microphone and camera as they were,
+                // live staying live and muted muted. Only Hang up ends it. False when the floating window can't show.
+                fun toFloating(): Boolean {
+                    val taken = com.chencohen.ptt.TalkBubble.backFromFull(context, live, chatName(live), mic = open, camera = open && camera)
+                    if (taken && open) handed[0] = true
+                    return taken
+                }
                 val minimize = {
-                    if (open) messaging.releaseTalk(true)
-                    open = false
                     val back = com.chencohen.ptt.ui.calls.LiveFull.fromFloating
+                    val kept = back && toFloating()
+                    if (!kept) {
+                        if (open) messaging.releaseTalk(true)
+                        open = false
+                    }
                     com.chencohen.ptt.ui.calls.LiveFull.chat.value = null
                     if (back) (context as? android.app.Activity)?.moveTaskToBack(true)
                 }
                 BackHandler { minimize() }
+                // Home (the app to the back) while full screen shows: the same, the floating window takes it over.
+                androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                    if ((context as? android.app.Activity)?.isChangingConfigurations == true) return@LifecycleEventEffect
+                    if (com.chencohen.ptt.ui.calls.LiveFull.chat.value != live) return@LifecycleEventEffect
+                    if (toFloating()) com.chencohen.ptt.ui.calls.LiveFull.chat.value = null
+                }
                 // Open: a press held for me, renewed before the server's 60 s floor ends; muted: let go (sent).
                 LaunchedEffect(live, open, camera) {
                     if (!open) return@LaunchedEffect
@@ -1179,7 +1200,8 @@ fun HomeApp(
                             messaging.pressTalkWith(live, camera)
                         }
                     } finally {
-                        messaging.releaseTalk(true)
+                        // Handed to the floating window: it goes on there, the same press.
+                        if (!handed[0]) messaging.releaseTalk(true)
                     }
                 }
                 com.chencohen.ptt.ui.calls.LiveFullScreen(

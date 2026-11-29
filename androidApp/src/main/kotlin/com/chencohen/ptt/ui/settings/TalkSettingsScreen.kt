@@ -141,6 +141,12 @@ internal fun TalkSettingsScreen(
                 change(settings.copy(lowerOthersForTalk = it))
             }
             RowDivider()
+            // Tell people when I mute them (2026-11-29, hen: "the user should know he is being mute", on by default):
+            // off, Mute, Hang up and Dismiss silence them here and tell them nothing. A chat's page can choose its own.
+            SwitchRow(stringResource(R.string.talk_tell_muted), stringResource(R.string.talk_tell_muted_body), settings.tellMuted) {
+                change(settings.copy(tellMuted = it))
+            }
+            RowDivider()
             SwitchRow(stringResource(R.string.talk_stay_connected), stringResource(R.string.talk_stay_connected_body), settings.stayConnected) {
                 change(settings.copy(stayConnected = it))
             }

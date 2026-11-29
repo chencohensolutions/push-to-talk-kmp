@@ -7,15 +7,15 @@ package com.chencohen.ptt.ui.live
 
 /**
  * What one side shows now: [key] whose it is, its size, and whether it is a video box (else a voice pill). [mark]: a
- * pill with the hands-free handset beside its face ([w] is its width with it).
+ * hands-free pill, its face's ring filled into a disc (2026-11-29, hen picked "B": no handset, the same width).
  */
 data class LiveItem(val key: String, val w: Float, val h: Float, val video: Boolean, val mark: Boolean = false)
 
 /**
  * An item's frame: [x] from the overlay's left edge and [y] below the items' resting top (negative: above it, on the
- * way in or out through the screen's top edge); [video] from 0, a voice pill, to 1, a video box; [mark] from 0, no
- * handset, to 1, the hands-free handset all there (2026-11-29, hen: "fix animations": the handset comes and goes with
- * the frame's own widening, in the same move, and a pill that leaves keeps it as it was).
+ * way in or out through the screen's top edge); [video] from 0, a voice pill, to 1, a video box; [mark] from 0, the
+ * thin ring, to 1, the hands-free disc all filled (2026-11-29, hen: it fills and empties in the row's own move, and a
+ * pill that leaves keeps it as it was).
  */
 data class LiveRect(val x: Float, val y: Float, val w: Float, val h: Float, val video: Float, val mark: Float = 0f) {
     val centreX: Float get() = x + w / 2
@@ -57,8 +57,7 @@ object LiveLayout {
 
 /**
  * One person in a group's live overlay: [key] whose ("mine", or the talker's "user.device"), on video (a box) or voice
- * (a pill [pillW] × [pillH] with the name, [faceW] wide with the face alone; [mark]: with the hands-free handset, which
- * a face-only pill has no room for).
+ * (a pill [pillW] × [pillH] with the name, [faceW] wide with the face alone; [mark]: hands-free, its ring filled).
  */
 data class LiveSlot(val key: String, val video: Boolean, val pillW: Float = 0f, val pillH: Float = 0f, val faceW: Float = pillH, val mark: Boolean = false)
 
@@ -109,7 +108,7 @@ object LiveGroupLayout {
             val faceOnly = faces || named > width
             val h = pills.maxOf { it.pillH }
             // Each pill's top so the row's middles are level.
-            row(pills.map { LiveItem(it.key, if (faceOnly) it.faceW else it.pillW, it.pillH, false, it.mark && !faceOnly) }, width, gap, rtl, left, y, out) { item -> (h - item.h) / 2 }
+            row(pills.map { LiveItem(it.key, if (faceOnly) it.faceW else it.pillW, it.pillH, false, it.mark) }, width, gap, rtl, left, y, out) { item -> (h - item.h) / 2 }
             y += h + gap
         }
         if (chip != null && slots.isNotEmpty()) out[MORE] = LiveRect(left + (width - chip.first) / 2, y, chip.first, chip.second, 0f)

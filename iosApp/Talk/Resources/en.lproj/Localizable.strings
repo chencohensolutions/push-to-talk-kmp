@@ -581,6 +581,8 @@
 "talk_session_name" = "Talk · %1$@";
 "talk_someone" = "%1$@ is talking";
 "talk_stay_connected" = "Stay connected";
+"talk_tell_muted" = "Tell people when I mute them";
+"talk_tell_muted_body" = "Mute, Hang up and Dismiss silence their pushes here for 5 minutes. On, they see it; off, they aren’t told.";
 "talk_stay_connected_body" = "Keeps the connection open, so talk plays at once and buttons work with the screen off";
 "talk_stay_connected_note" = "Uses a little more battery. Off, Talk is woken by the server when someone talks.";
 "talk_you" = "You";
@@ -891,6 +893,8 @@
 "talk_minimize" = "Back to the small view";
 "talk_call_no_room" = "Can’t make this a call right now";
 "talk_stop" = "Stop";
+"talk_hang_up" = "Hang up";
+"talk_mute" = "Mute";
 "talk_lock_hint" = "Slide up for hands-free video";
 "talk_trace_my_video" = "You sent live video";
 "talk_trace_my_voice" = "You talked";
@@ -901,6 +905,11 @@
 "talk_trace_voice_m" = "%1$@ talked";
 "talk_trace_voice_f" = "%1$@ talked";
 "contact_keep_title" = "In the chat";
+"contact_tell_muted_title" = "When I mute them";
+"contact_tell_muted_follow_on" = "Now: they are told";
+"contact_tell_muted_follow_off" = "Now: they aren’t told";
+"contact_tell_muted_on" = "Tell them when I mute them";
+"contact_tell_muted_off" = "Mute without telling them";
 "contact_keep_voice" = "Keep voice in chat";
 "contact_keep_voice_body" = "Push-to-talk stays as a voice message you can play again. Off: it plays live and leaves only a line.";
 "contact_keep_video" = "Keep videos in chat";

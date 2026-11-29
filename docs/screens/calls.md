@@ -162,7 +162,13 @@ other side sees me live as for any push) until muted again; Camera does the same
 mine in the call's own window. There is no Flip (the talk camera has none). Hang up lets go of my press and opens
 the chat (the floating window closes as its chat opens). The chevron at the top start, or Back, shrinks it: back to
 the floating layout when it came from there (the app goes to the back and the floating window shows them again),
-else back to the chat; my press ends first. Both live becomes a call after 10 s (the setting) still turns the room into a call as below.
+else back to the chat (my press ends first there). **Back to the floating window with the call still on**
+(2026-11-29, hen: "when entering full screen and exiting, the floating window should appear with the call staying
+on"): leaving full screen that came from the floating window (Back, the chevron, or Home) brings the floating window
+back for the same chat (`TalkBubble.backFromFull`), its row coming over in place (`takingOverRow`): my press, if my
+microphone was on, goes on there as it is, locked as hands-free (my video box with the camera), the room never left;
+muted, it stays muted and the bar and row show with nothing pressed. Only Hang up ends it. Before, shrinking let go
+of my press first and nothing brought the window back for it. Both live becomes a call after 10 s (the setting) still turns the room into a call as below.
 
 ## A push turned into a call (2026-11-26, hen)
 

@@ -105,14 +105,15 @@ class LiveGroupLayoutTest {
     }
 
     @Test
-    fun aHandsFreePillHasItsHandsetUnlessOnlyFacesFit() {
+    fun aHandsFreePillKeepsItsFilledRingFaceOnlyToo() {
+        // 2026-11-29, hen picked "B": hands-free is the ring filled, no handset, so a face-only pill keeps it.
         val free = LiveSlot("a.1", false, 240f, 168f, mark = true)
         assertEquals(1f, place(free).getValue("a.1").mark, 0f)
         assertEquals(240f, place(free).getValue("a.1").w, 0f)
         assertEquals(0f, place(voice("b.1")).getValue("b.1").mark, 0f)
-        // Five of them are wider than the space: faces only, and no handset in a face's width.
+        // Five of them are wider than the space: faces only, each still filled.
         val rects = place(*(1..5).map { LiveSlot("p$it.1", false, 240f, 168f, mark = true) }.toTypedArray())
-        assertTrue(rects.values.all { it.mark == 0f && it.w == 168f })
+        assertTrue(rects.values.all { it.mark == 1f && it.w == 168f })
     }
 
     @Test

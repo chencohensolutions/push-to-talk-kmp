@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mute: the speaker crossed out. The fine style (docs/screens/style.md, Icons; Off: no solid part, a gap around the bar), white. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <group>
+        <clip-path android:pathData="M0 0H24V24H0ZM-0.04 3.5L20.5 24.04L24.04 20.5L3.5 -0.04Z" />
+        <path android:pathData="M4.5 9h3l4.5-4v14l-4.5-4h-3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z" android:fillColor="#FFFFFFFF" android:fillAlpha="0.14" />
+        <path android:pathData="M4.5 9h3l4.5-4v14l-4.5-4h-3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+        <path android:pathData="M15.5 9a4 4 0 0 1 0 6" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+        <path android:pathData="M18 6.5a7.5 7.5 0 0 1 0 11" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+    </group>
+    <path android:pathData="M3.5 3.5L20.5 20.5" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+</vector>
