@@ -250,13 +250,23 @@ lifecycle on the window's root view), so it never showed; fixed.
 hen picked "A. Card from the top" (project files `mockups/floating-chat/split-options.png`).
 
 - **The card, at the top**: the header (the face and the name; a tap opens the chat) and the messages, in a card 8 dp in
-  from the sides, rounded, with a shadow, under the status bar and the live row (`TalkBubble.topRoom`). At most 36% of
+  from the sides, rounded, with a shadow and a 2 dp border in their colour (their bubbles' hue; 2026-11-29, hen: "add
+  border around the floating window, the color is the recipient color"), under the status bar and the live row (`TalkBubble.topRoom`). At most 36% of
   the screen's height, shorter when the bottom part and the keyboard leave less. It comes down from the top edge as the
   bottom part comes up from the bottom one, in the same move; it goes up and away as that goes down. Pulled up (its
   header, or the grab bar at its bottom edge) past a third of its height it goes, as ×.
-- **The bottom part**: the chat's own writing bubble and buttons (Push with its slides, +), floating over the app with
-  no strip behind them, and **×** at the right end of the row (a space as wide at the left keeps Push in the middle),
-  hidden like + while Push is held or hands-free. It rides on the keyboard as the floating chat did.
+- **The bottom part**: one line (2026-11-29, hen: "it all need be in one line"): the chat's writing bubble, filling the
+  line, with a grey outline ("the textbox border should be gray"), then Push (with its slides; its side target comes out
+  over the bubble while held). No × ("remove the x button") and no face of mine to send ("remove my avatar button from
+  there"). In a card of its own like the top one (the page's colour, rounded, a shadow, a border in **my** colour in the
+  chat: "the bottom bar border should be my color in the chat"; with nothing behind them the app under them showed
+  through and read as one muddled bar). It rides on the keyboard as the floating chat did, Push staying beside the
+  bubble. Its window is as tall as the line measures at its own height (the first build measured it in the window's
+  first, shorter guess, and the buttons were squeezed out: hen, "fix the bottom bar").
+- **A tap outside both parts sends it away** (2026-11-29, hen: "tapping outside the floating window should dismiss"),
+  as a swipe or Back do; the tap goes on to the app under it. Both windows watch for touches outside them, and only a
+  touch outside both (each told within 150 ms) counts. Not while a keyboard is up: Android doesn't say where another
+  app's touch was, and a tap on the keyboard is outside both too.
 - **Two windows**, so the app between them still takes touches (Android drops a touch that reaches another app through
   an overlay window's frame). The conversation screen is composed once, in the card, and hands the bottom part to the
   other window (`SplitBottom`, with the chat's direction and colours carried along). The card never takes the keys:
@@ -266,12 +276,12 @@ hen picked "A. Card from the top" (project files `mockups/floating-chat/split-op
   buttons, which stay where they are, the page's colour coming in behind them; then the app's chat takes over as
   before. Back from that chat to the floating chat is the same move the other way. Out of the floating bar's pill it is
   still one window growing over the screen.
-- `QuickReplyWindow` (`addCard`, `placeCard`, `Bottom`, `dragCard`), `ConversationScreen` (`split`, `SplitBottom`),
-  `ChatButtons` (`close`).
+- `QuickReplyWindow` (`addCard`, `placeCard`, `Bottom`, `dragCard`, `outside`), `ConversationScreen` (`split`,
+  `SplitBottom`, `DraftLine`), `ChatButtons` (`oneLine`), `ComposeBubble` (`LocalDraftFills`, `LocalDraftBorder`).
 
 ## Dismissed until quiet (2026-11-26, hen: "after dismissing, new text messages should appear as notifications until the chat goes quiet")
 
-Sending the floating chat away (×, a swipe down, Back) or swiping the floating bar down says "not now" for that
+Sending the floating chat away (a tap outside it, a swipe, Back) or swiping the floating bar down says "not now" for that
 conversation: its next text messages don't bring the floating chat back. They are normal message notifications (grouped
 by chat, with Reply). It lasts while the conversation goes on: until no message has come or gone in it for **5
 minutes** (a reply from the notification counts, and starts the 5 minutes again), or until the chat is opened in the
