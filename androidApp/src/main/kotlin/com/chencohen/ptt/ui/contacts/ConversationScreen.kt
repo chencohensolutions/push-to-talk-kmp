@@ -527,6 +527,8 @@ private fun ConversationScreenIn(
          * the pill only while the chat is scrolled (DayPill; 2026-11-30, hen).
          */
         val liveOnTop = remember(user) { androidx.compose.runtime.mutableStateOf(false) }
+        // The room the day chip makes above the live pills while the chat scrolls (DayRoom; 2026-11-30, hen).
+        val dayRoom = remember(user) { DayRoom() }
         // One run of mine (voice, then video after the slide up, and its hands-free renewals): one time that keeps
         // counting.
         val ownActive = talk.own?.takeIf { it.chat == user && (it.phase == TalkPhase.TALKING || it.phase == TalkPhase.REQUESTING) }
@@ -1607,7 +1609,7 @@ private fun ConversationScreenIn(
             }
             // The header's line (2026-11-26, hen): at the very top of the list, only while messages are beneath it.
             Box(Modifier.align(Alignment.TopCenter)) { HeaderHairline { list.canScrollForward } }
-            DayPill(list, rows, Modifier.align(Alignment.TopCenter).zIndex(if (liveOnTop.value) 2f else 0f).padding(top = 6.dp), liveOnTop)
+            DayPill(list, rows, Modifier.align(Alignment.TopCenter).zIndex(if (liveOnTop.value) 2f else 0f).padding(top = 6.dp), liveOnTop, dayRoom)
             // New replies to messages out of view (Fable's spec): seen once their message is in view; the oldest first.
             // Watched outside the composition (2026-11-29, hen: "the scroll is janky"): read here as a state, every row
             // coming on or leaving the screen built this whole part again, the list and each row on screen with it.
@@ -1719,7 +1721,8 @@ private fun ConversationScreenIn(
             // (2026-11-25, hen: "just below the header"; they come out from under its edge.)
             // The live pills and boxes, floating over the chat under the header.
             // (2026-11-25, hen: "just below the header"; they come out from under its edge.)
-            if (stage == null) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) { liveOverlay() }
+            // Pushed down by the day chip's room while the chat scrolls (DayRoom), read in the layer only.
+            if (stage == null) Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().graphicsLayer { translationY = dayRoom.dropPx(this) }) { liveOverlay() }
             // Floating at the bottom: this phone's draft (or a voice message's recording), then the buttons. Split, in
             // the bottom window (SplitBottom), which draws them with this chat's direction and colours.
             val bottom: @Composable () -> Unit = {
@@ -2163,12 +2166,15 @@ private fun fadeWith(shown: () -> Boolean): androidx.compose.animation.core.Anim
 private fun DayPill(
     list: androidx.compose.foundation.lazy.LazyListState, rows: ChatRows, modifier: Modifier,
     /**
-     * A live pill (or box) is at the top of the chat (2026-11-30, hen: "the pill is blending with the day pill behind
-     * it"; "only when scrolling, the day appears above the chat pill"): the chip is hidden then, and shows over the pill
-     * (same centre, above it) only while the chat is scrolled, until [DAY_OVER_PILL_MS] after it stops. Read here, so
-     * a scroll starting or stopping rebuilds only this.
+     * A live pill (or box, or a row of them) is at the top of the chat (2026-11-30, hen: "the day pill is on top of the
+     * chat pill, it shouldn't. The chat pill should move down and the day pill enter, with one move, also on exit"):
+     * the chip is hidden then. As the chat starts scrolling, the pills slide down by the chip's height and a gap and
+     * the chip comes in above them, one move ([room]'s progress drives both); [DAY_OVER_PILL_MS] after the scrolling
+     * stops, the chip leaves and the pills slide back up, the same move backwards. Read here, so a scroll starting or
+     * stopping rebuilds only this.
      */
     liveOnTop: androidx.compose.runtime.State<Boolean>,
+    room: DayRoom,
 ) {
     val live = liveOnTop.value
     val scrolling = list.isScrollInProgress
@@ -2180,18 +2186,6 @@ private fun DayPill(
             overPill = false
         }
     }
-    val shownOver by androidx.compose.animation.core.animateFloatAsState(if (!live || overPill) 1f else 0f, tween(200), label = "day over pill")
-    DayPillIn(list, rows, modifier.offset(y = if (live) DAY_OVER_PILL_DROP else 0.dp).graphicsLayer { alpha = shownOver })
-}
-
-/** How long the day chip stays over a live pill after the chat stops scrolling (2026-11-30, hen: 1 second). */
-private const val DAY_OVER_PILL_MS = 1_000L
-
-/** Over a live pill, the chip's centre on the pill's (the pill 56 dp high, 8 dp below the header; the chip about 26). */
-private val DAY_OVER_PILL_DROP = 17.dp
-
-@Composable
-private fun DayPillIn(list: androidx.compose.foundation.lazy.LazyListState, rows: ChatRows, modifier: Modifier) {
     val topDay by androidx.compose.runtime.remember(rows) {
         androidx.compose.runtime.derivedStateOf {
             // The topmost row's day: its day's divider is the first one above it (further on in the rows).
@@ -2205,6 +2199,53 @@ private fun DayPillIn(list: androidx.compose.foundation.lazy.LazyListState, rows
         }
     }
     val shownDay = topDay?.takeIf { it != dayOf(System.currentTimeMillis()) }
+    // Room is made only for a chip that shows (today's messages at the top show none). animateTo from wherever it is:
+    // scrolling again while the chip leaves turns it back from there.
+    val open = live && overPill && shownDay != null
+    LaunchedEffect(open) { room.progress.animateTo(if (open) 1f else 0f, tween(DAY_ROOM_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    DayPillIn(
+        shownDay,
+        modifier.onSizeChanged { if (it.height > 0) room.chipPx = it.height }.graphicsLayer {
+            // With nothing live, the chip as it always was.
+            if (live) {
+                val p = room.progress.value
+                alpha = p
+                translationY = -(1f - p) * DAY_ROOM_SLIDE.toPx()
+            }
+        },
+    )
+}
+
+/** How long the day chip stays over a live pill after the chat stops scrolling (2026-11-30, hen: 1 second). */
+private const val DAY_OVER_PILL_MS = 1_000L
+
+/** The chip's and the pills' one move, in and out (2026-11-30, hen). */
+private const val DAY_ROOM_MS = 300
+
+/** How far above its place the chip starts as it comes in (it fades in as it moves down with the pills). */
+private val DAY_ROOM_SLIDE = 12.dp
+
+/** Between the chip's bottom and the pills' top once they moved down (the chip sits 6 dp below the header, the pills 8). */
+private val DAY_ROOM_GAP = 4.dp
+
+/**
+ * The day chip's room above the live pills (2026-11-30, hen): one progress, 0 (no room, the chip hidden) to 1 (the
+ * pills moved down by the chip's height and a gap, the chip in above them), read by the chip and by the pills' layer.
+ */
+@androidx.compose.runtime.Stable
+private class DayRoom {
+    val progress = androidx.compose.animation.core.Animatable(0f)
+    /** The chip's last measured height (it keeps it while hidden). */
+    var chipPx by androidx.compose.runtime.mutableIntStateOf(0)
+
+    fun dropPx(density: androidx.compose.ui.unit.Density): Float {
+        val p = progress.value
+        return if (p == 0f || chipPx == 0) 0f else p * (chipPx + with(density) { DAY_ROOM_GAP.toPx() })
+    }
+}
+
+@Composable
+private fun DayPillIn(shownDay: Long?, modifier: Modifier) {
     androidx.compose.animation.AnimatedVisibility(
         shownDay != null,
         enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
