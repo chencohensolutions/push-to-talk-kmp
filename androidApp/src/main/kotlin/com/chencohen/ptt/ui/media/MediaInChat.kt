@@ -773,3 +773,27 @@ private fun FileRow(item: AttachmentContent, onClick: () -> Unit) {
         }
     }
 }
+
+/**
+ * One picture or video of [message] at the screen's width, as the chat shows it (its kept part, its shape), for the top
+ * of its thread's page (2026-11-29, hen: "the sheet need to be the whole screen with the relevant image or bubble at the
+ * top"). A tap opens it in the viewer.
+ */
+@Composable
+internal fun ThreadPicture(message: com.chencohen.ptt.messaging.TextMessage, itemId: String, preview: suspend (String, String) -> ByteArray?, open: () -> Unit, modifier: Modifier = Modifier) {
+    val item = message.media?.items?.firstOrNull { it.id == itemId } ?: return
+    val key = drawnKey(message.id, item)
+    val bitmap by produceState(drawn.get(key), key) {
+        drawn.get(key)?.let { value = it; return@produceState }
+        loadPicture(message.id, item, preview)?.let { value = it }
+    }
+    val ratio = if (item.width > 0 && item.height > 0) (item.shownWidth.toFloat() / item.shownHeight).coerceIn(0.4f, 3f) else 1f
+    val focus = item.crop?.focusInCrop
+    val align = if (focus == null) Alignment.Center else androidx.compose.ui.BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
+    Box(modifier.fillMaxWidth().aspectRatio(ratio).background(LibraryColors.Raised).clickable(onClick = open)) {
+        bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), alignment = align, contentScale = ContentScale.Crop) }
+        if (item.kind == MediaKind.VIDEO) Box(Modifier.align(Alignment.Center).size(56.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(LibraryIcons.Play, null, tint = Color.White, modifier = Modifier.size(28.dp))
+        }
+    }
+}

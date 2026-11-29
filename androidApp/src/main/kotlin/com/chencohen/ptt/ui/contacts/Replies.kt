@@ -203,8 +203,8 @@ private fun replyThumb(message: TextMessage, item: String, preview: suspend (Str
         bitmap = withContext(Dispatchers.IO) {
             runCatching {
                 val bytes = preview(message.id, one.id) ?: return@runCatching null
-                val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }
-                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+                if (com.awxkee.jxlcoder.JxlCoder.isJXL(bytes)) com.awxkee.jxlcoder.JxlCoder.decode(bytes).asImageBitmap()
+                else android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap()
             }.getOrNull()
         }
     }
@@ -313,61 +313,60 @@ private fun ReplyInMessage(m: TextMessage, rootMine: Boolean, ink: androidx.comp
 }
 
 /**
- * A thread's sheet (2026-11-29, hen: "1 · Lift", then "a sheet that looks like the chat" and "the real image should
- * appear there, right above the sheet"): over the chat's bottom, above the writing bubble, which answers this thread
- * while it is up (the Push too); the chat glides so what it answers rests right above it. The replies on the chat's own
- * page, as its bubbles, each on its own side, the newest at the bottom. Drag it down, tap the chat above or Back to close.
+ * A thread's page (2026-11-29, hen: "the sheet need to be the whole screen with the relevant image or bubble at the
+ * top", picked "B · Picture scrolls away", mockups/replies/thread-page.png): over the whole chat, under its header and
+ * above the writing bubble, which answers this thread while it is up (the Push too). A bar with Back, "Replies" and
+ * who and what it answers, and the picture's small copy once the picture has scrolled away. Then what it answers
+ * ([top]: the picture at the screen's width, or the message's bubble) as the list's first item, and the replies as the
+ * chat shows them, the newest at the bottom, a new one fading in as the others glide. Back closes it.
  */
 @Composable
-internal fun ThreadSheet(
+internal fun ThreadPage(
+    root: TextMessage,
+    item: String,
     replies: List<TextMessage>,
+    contactName: String,
+    preview: suspend (String, String) -> ByteArray?,
     close: () -> Unit,
     modifier: Modifier = Modifier,
+    top: @Composable () -> Unit,
     /** One reply as the chat shows it, given the list's item modifier (its fade and glide, as the chat's). */
     reply: @Composable (TextMessage, Modifier) -> Unit,
 ) {
-    val density = LocalDensity.current
-    val drag = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
     androidx.activity.compose.BackHandler(onBack = close)
-    val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.8f).dp
-    Column(
-        modifier.fillMaxWidth().heightIn(max = maxHeight)
-            .graphicsLayer { translationY = drag.value }
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragEnd = {
-                        if (drag.value > with(density) { 80.dp.toPx() }) close()
-                        scope.launch { drag.animateTo(0f, tween(200)) }
-                    },
-                    onDragCancel = { scope.launch { drag.animateTo(0f, tween(200)) } },
-                ) { change, dy ->
-                    if (dy > 0f || drag.value > 0f) {
-                        change.consume()
-                        scope.launch { drag.snapTo((drag.value + dy).coerceAtLeast(0f)) }
-                    }
-                }
-            },
-    ) {
-        Column(
-            // The chat's own page (2026-11-29, hen: "a sheet that looks like the chat"): its background, its bubbles
-            // and their spacing, the newest at the bottom over the writing bubble.
-            Modifier.fillMaxWidth().weight(1f, fill = false).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(LibraryColors.Background),
-        ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 4.dp).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(LibraryColors.Muted.copy(alpha = 0.5f)))
-            // A list like the chat's (2026-11-29, hen: "the sheet should feel exactly like the chat in terms of
-            // animations and presence"): from the bottom, a new reply fading in as the others glide up, the same
-            // 200 ms ease.
-            val ease = tween<Float>(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-            val move = tween<androidx.compose.ui.unit.IntOffset>(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-            androidx.compose.foundation.lazy.LazyColumn(
-                Modifier.fillMaxWidth().weight(1f, fill = false),
-                reverseLayout = true,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                items(replies.asReversed(), key = { it.id }) { m -> reply(m, Modifier.animateItem(ease, move, ease)) }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    // Opened at its end (the newest reply over the writing bubble), and kept there as replies come while it is.
+    LaunchedEffect(Unit) { list.scrollToItem(replies.size) }
+    LaunchedEffect(replies.size) {
+        val atEnd = !list.canScrollForward || list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 >= replies.size - 1
+        if (atEnd) list.animateScrollToItem(replies.size)
+    }
+    val scrolledAway by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 } }
+    Column(modifier.fillMaxWidth().background(LibraryColors.Background).clickable(interactionSource = null, indication = null) {}) {
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val back = stringResource(R.string.chat_close_selection)
+            Box(Modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = back, onClick = close), contentAlignment = Alignment.Center) {
+                Icon(LibraryIcons.Back, back, tint = LibraryColors.OnBackground, modifier = Modifier.size(22.dp))
             }
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(pluralStringResource(R.plurals.chat_replies, replies.size, replies.size), color = LibraryColors.OnBackground, style = LibraryType.RowTitle, maxLines = 1)
+                Text(replyName(root, contactName) + " · " + replySnippet(root, item), color = LibraryColors.Muted, style = LibraryType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            // The picture's small copy, once the picture has scrolled away.
+            androidx.compose.animation.AnimatedVisibility(scrolledAway, enter = androidx.compose.animation.fadeIn(tween(150)), exit = androidx.compose.animation.fadeOut(tween(150))) {
+                replyThumb(root, item, preview)?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(6.dp))) }
+            }
+        }
+        val ease = tween<Float>(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+        val move = tween<androidx.compose.ui.unit.IntOffset>(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+        androidx.compose.foundation.lazy.LazyColumn(
+            Modifier.fillMaxWidth().weight(1f),
+            state = list,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            item(key = "top") { Box(Modifier.padding(bottom = 6.dp)) { top() } }
+            items(replies, key = { it.id }) { m -> reply(m, Modifier.animateItem(ease, move, ease).padding(horizontal = 12.dp)) }
         }
     }
 }

@@ -26,8 +26,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -1042,8 +1040,6 @@ private fun ConversationScreenIn(
         val newReplies = remember(user) { androidx.compose.runtime.mutableStateListOf<TextMessage>() }
         // The thread open in its sheet over the chat (2026-11-29, hen: "3 · Sheet"), while the chat is open.
         var threadSheet by remember(user) { mutableStateOf<com.chencohen.ptt.messaging.ReplyRef?>(null) }
-        // The sheet's height: the chat makes room under its messages for it, so what it answers can rest above it.
-        var sheetHeight by remember(user) { androidx.compose.runtime.mutableIntStateOf(0) }
         // Opened by a tap on its line (not a swipe): the keyboard waits for a tap on the writing bubble.
         var sheetQuiet by remember(user) { mutableStateOf(false) }
         LaunchedEffect(replies) {
@@ -1131,7 +1127,7 @@ private fun ConversationScreenIn(
                 },
                 state = list,
                 reverseLayout = true,
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 16.dp + floatingRoom + if (threadSheet != null) with(density) { sheetHeight.toDp() } else 0.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 16.dp + floatingRoom),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) { with(CountingScope(this, keyIndex)) {
                 // Every change eases in and out (2026-11-23, hen: "everything with a transition, no sharp changes").
@@ -1357,26 +1353,13 @@ private fun ConversationScreenIn(
                 scope.launch { list.animateScrollToItem(0) }
                 unseenCount = 0
             }
-            // A thread's sheet (2026-11-29, hen: "1 · Lift"; then "the real image should appear there, right above the
-            // sheet"): it rises over the chat's bottom, and the chat glides so the message it answers (the picture
-            // itself) rests right above it; the writing bubble and the Push answer it while it is up.
+            // A thread's page (2026-11-29, hen: "the sheet need to be the whole screen with the relevant image or bubble
+            // at the top", "B · Picture scrolls away"): over the chat, under its header and above the writing bubble
+            // and the Push, which answer it while it is up.
             val closeSheet: () -> Unit = {
                 threadSheet = null
                 sheetQuiet = false
                 if (actions.replying != null) actions.replyTo?.invoke(null, "")
-            }
-            LaunchedEffect(threadSheet, sheetHeight) {
-                val t = threadSheet ?: return@LaunchedEffect
-                if (sheetHeight == 0) return@LaunchedEffect
-                val index = keyIndex[t.id] ?: return@LaunchedEffect
-                if (list.layoutInfo.visibleItemsInfo.none { it.index == index }) list.scrollToItem(index)
-                withFrameNanos { }
-                val info = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return@LaunchedEffect
-                // The list runs from the bottom: the message's lower edge, from the list's bottom, and where the
-                // sheet's top is.
-                val lower = info.offset - list.layoutInfo.viewportStartOffset
-                val target = sheetHeight + floatingHeight
-                list.animateScrollBy((lower - target).toFloat(), androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing))
             }
             // A swipe to reply opens the same sheet (no bar over the writing bubble).
             LaunchedEffect(actions.replying) {
@@ -1394,16 +1377,11 @@ private fun ConversationScreenIn(
             val sheetTarget = threadSheet?.let { t -> allMessages.firstOrNull { it.id == t.id }?.let { it to t } }
             LaunchedEffect(threadSheet != null && sheetTarget == null) { if (threadSheet != null && sheetTarget == null) closeSheet() }
             val sheetMotion = androidx.compose.animation.core.tween<Float>(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+            // It comes up from the bottom as it fades in, one move.
             androidx.compose.animation.AnimatedVisibility(
                 sheetTarget != null, Modifier.matchParentSize().padding(bottom = floatingRoom),
-                enter = androidx.compose.animation.fadeIn(sheetMotion), exit = androidx.compose.animation.fadeOut(sheetMotion),
-            ) {
-                Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = closeSheet))
-            }
-            androidx.compose.animation.AnimatedVisibility(
-                sheetTarget != null, Modifier.align(Alignment.BottomCenter).padding(bottom = floatingRoom),
-                enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it } + androidx.compose.animation.fadeIn(sheetMotion),
-                exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it } + androidx.compose.animation.fadeOut(sheetMotion),
+                enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 4 } + androidx.compose.animation.fadeIn(sheetMotion),
+                exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 4 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)),
             ) {
                 var shown by remember { mutableStateOf(sheetTarget) }
                 sheetTarget?.let { shown = it }
@@ -1419,8 +1397,17 @@ private fun ConversationScreenIn(
                     val sheetPlacesNow = androidx.compose.runtime.rememberUpdatedState(sheetPlaces)
                     val sheetHomes = remember(root.id, ref.item) { MarkHomes() }
                     val sheetMarks by remember(sheetHomes) { androidx.compose.runtime.derivedStateOf { sheetHomes.shown(sheetPlacesNow.value) } }
-                    ThreadSheet(
-                        thread, closeSheet, Modifier.onSizeChanged { sheetHeight = it.height },
+                    ThreadPage(
+                        root, ref.item, thread, contact?.name ?: user, actions.mediaPreview, closeSheet, Modifier.fillMaxSize(),
+                        top = {
+                            if (ref.item.isNotEmpty() && root.media?.items?.any { it.id == ref.item } == true) {
+                                com.chencohen.ptt.ui.media.ThreadPicture(root, ref.item, actions.mediaPreview, { actions.openMedia(root.id, ref.item) })
+                            } else Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
+                                MemberHue(if (root.outgoing) null else root.author) {
+                                    Bubble(root, actions, talk.playing, showAuthor = group != null && !root.outgoing, group = group != null, reach = reaches[root.id])
+                                }
+                            }
+                        },
                     ) { m, itemModifier ->
                         val faces = if (m.outgoing) sheetMarks[m.id].orEmpty() else emptyList()
                         Column(itemModifier.zIndex(if (faces.isEmpty()) 0f else 1f)) {
