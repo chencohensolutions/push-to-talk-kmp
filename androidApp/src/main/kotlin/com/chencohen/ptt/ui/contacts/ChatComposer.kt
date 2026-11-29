@@ -134,6 +134,9 @@ internal fun ComposeBubble(
     // Resting, a muted dashed outline; with a chat colour for my messages, dashed in that colour (2026-11-27, hen).
     val dash = LocalDraftBorder.current?.copy(alpha = 0.6f) ?: if (coral == com.chencohen.ptt.ui.style.Pink) LibraryColors.Muted.copy(alpha = 0.6f) else coral.copy(alpha = 0.85f)
     val line = LocalDraftBorder.current ?: coral
+    // The floating chat's: faint and dashed always, writing or not (2026-11-29, hen: "the text border should be more
+    // faint and dashed").
+    val dashedOnly = LocalDraftBorder.current != null
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     Box(modifier.fillMaxWidth(), contentAlignment = MySide) {
         Row(
@@ -142,15 +145,15 @@ internal fun ComposeBubble(
                 // Solid (2026-11-26, hen): a message passing behind it doesn't show through.
                 .background(LibraryColors.Background, LibraryShapes.Card)
                 .drawBehind {
-                    if (open < 1f) {
+                    if (open < 1f || dashedOnly) {
                         drawRoundRect(
-                            dash.copy(alpha = dash.alpha * (1f - open)),
+                            dash.copy(alpha = if (dashedOnly) 0.35f else dash.alpha * (1f - open)),
                             cornerRadius = CornerRadius(16.dp.toPx()),
                             style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))),
                         )
                     }
                 }
-                .border(1.5.dp, line.copy(alpha = open), LibraryShapes.Card)
+                .border(1.5.dp, line.copy(alpha = if (dashedOnly) 0f else open), LibraryShapes.Card)
                 .background(line.copy(alpha = 0.08f * open), LibraryShapes.Card)
                 // Resting, a tap anywhere on it starts writing, not only on its words (2026-11-24, hen).
                 .then(
@@ -374,7 +377,7 @@ internal fun ChatButtons(
     // its left").
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
         Row(
-            (if (oneLine) Modifier.padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 6.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)).navigationBarsPadding(),
+            (if (oneLine) Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 10.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)).navigationBarsPadding(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Held: -1 not held, else how far up the finger is.
