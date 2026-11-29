@@ -41,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -643,7 +644,9 @@ internal fun VideoClipContent(
     val autoplay = LocalVideoAutoplay.current
     val resumed = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState().value
         .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-    val playingMuted = autoplay != null && !live && resumed && autoplay.current == message.id
+    // Once the list has settled on it, not as it flies past (2026-11-29, hen: "I think the scroll issue is because of
+    // video being played"): a decoder and its surface made for every video scrolled over cost the scroll its frames.
+    val playingMuted = autoplay != null && !live && resumed && autoplay.settled == message.id
     if (autoplay != null) androidx.compose.runtime.DisposableEffect(message.id) { onDispose { autoplay.gone(message.id) } }
     Box(
         Modifier.width(if (compact) 132.dp else if (ratio < 1f) 168.dp else 240.dp).aspectRatio(ratio)
@@ -683,15 +686,35 @@ internal fun VideoClipContent(
 
 /**
  * Which video bubble plays muted (2026-11-24, hen): the one most on screen, at least 60% of it, of those the chat
- * shows; [viewport] is the chat's list on the screen.
+ * shows; [viewport] is the chat's list on the screen. [current] is that one as the list moves; [settled] is the one
+ * that plays: [current] once the list has stood still a moment, or once it stayed the most visible one for a while
+ * of slow scrolling, so a video flying past starts nothing (2026-11-29, hen: "I think the scroll issue is because of
+ * video being played"; [Runs] keeps it).
  */
 internal class VideoAutoplay {
-    var viewport by androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    private val view = androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    var viewport: androidx.compose.ui.geometry.Rect?
+        get() = view.value
+        set(value) {
+            view.value = value
+            // Those placed before the list was: counted now.
+            if (value != null && waiting.isNotEmpty()) waiting.entries.toList().also { waiting.clear() }.forEach { seen(it.key, it.value) }
+        }
+    private val waiting = HashMap<String, androidx.compose.ui.geometry.Rect>()
     private val shares = androidx.compose.runtime.mutableStateMapOf<String, Float>()
-    val current: String? by androidx.compose.runtime.derivedStateOf { shares.filterValues { it >= 0.6f }.maxByOrNull { it.value }?.key }
+    /** Those that played to their end while on screen: not again until they come back. */
+    private val done = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+    val current: String? by androidx.compose.runtime.derivedStateOf { shares.filter { it.value >= 0.6f && it.key !in done }.maxByOrNull { it.value }?.key }
+
+    /** The list is moving under a finger or a fling. */
+    var scrolling by androidx.compose.runtime.mutableStateOf(false)
+    /** Nothing plays: a page is over the chat, or the app isn't in front. */
+    var covered by androidx.compose.runtime.mutableStateOf(false)
+    var settled: String? by androidx.compose.runtime.mutableStateOf(null)
+        private set
 
     fun seen(id: String, bounds: androidx.compose.ui.geometry.Rect) {
-        val view = viewport ?: return
+        val view = viewport ?: run { waiting[id] = bounds; return }
         val h = bounds.height
         val share = if (h <= 0f) 0f else ((minOf(bounds.bottom, view.bottom) - maxOf(bounds.top, view.top)).coerceAtLeast(0f) / h)
         val was = shares[id]
@@ -699,8 +722,43 @@ internal class VideoAutoplay {
     }
 
     fun gone(id: String) {
+        waiting.remove(id)
         shares.remove(id)
+        done.remove(id)
     }
+
+    /** [id] played to its end: the next most visible one has its turn. */
+    fun ended(id: String) {
+        done[id] = true
+    }
+
+    /**
+     * Keeps [settled], for as long as the chat is shown: the one that plays stops the moment another is the most
+     * visible (or none is); the new one starts once the list stood still for 150 ms, or after 300 ms as the most
+     * visible one while the list still moves.
+     */
+    suspend fun settle() {
+        androidx.compose.runtime.snapshotFlow { if (covered) null else current }.collectLatest { now ->
+            if (now != settled) settled = null
+            if (now == null || settled == now) return@collectLatest
+            var waited = 0
+            var still = 0
+            while (waited < 300 && still < 150) {
+                kotlinx.coroutines.delay(50)
+                waited += 50
+                still = if (scrolling) 0 else still + 50
+            }
+            settled = now
+        }
+    }
+}
+
+/** Keeps [VideoAutoplay.settled] while this is shown; [list] is the chat's list (null: nothing scrolls it). */
+@Composable
+internal fun VideoAutoplay.Runs(list: androidx.compose.foundation.lazy.LazyListState?) {
+    val spots = this
+    LaunchedEffect(spots) { spots.settle() }
+    if (list != null) LaunchedEffect(spots, list) { androidx.compose.runtime.snapshotFlow { list.isScrollInProgress }.collect { spots.scrolling = it } }
 }
 
 internal val LocalVideoAutoplay = androidx.compose.runtime.staticCompositionLocalOf<VideoAutoplay?> { null }

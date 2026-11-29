@@ -46,6 +46,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.draw.drawWithCache
 import com.chencohen.ptt.ui.contacts.liveCaret
+import com.chencohen.ptt.ui.contacts.Runs
+import androidx.lifecycle.compose.currentStateAsState
 import com.chencohen.ptt.ui.contacts.myMiddleBubble
 import com.awxkee.jxlcoder.JxlCoder
 import com.chencohen.ptt.R
@@ -599,16 +601,25 @@ internal fun Picture(message: TextMessage, item: AttachmentContent, preview: sus
     val focus = item.crop?.focusInCrop
     val align = if (focus == null) Alignment.Center else androidx.compose.ui.BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
     val label = stringResource(if (item.kind == MediaKind.VIDEO) R.string.media_video else R.string.media_picture)
+    val chatClips = LocalChatClips.current
+    val playable = item.kind == MediaKind.VIDEO && item.clip != null
     Box(
         Modifier.fillMaxWidth().aspectRatio(ratio).background(LibraryColors.Raised)
             // Where it lies on screen: the viewer grows out of here and shrinks back into it.
-            .onGloballyPositioned { if (it.isAttached) spot.placed(it.boundsInWindow()) }.combinedClickable(onLongClick = select, onClick = { spot.claim(); onClick() }).semantics { contentDescription = label },
+            .onGloballyPositioned {
+                if (!it.isAttached) return@onGloballyPositioned
+                val bounds = it.boundsInWindow()
+                spot.placed(bounds)
+                // A video's share of the screen: the most visible one plays (ChatClips).
+                if (playable) chatClips?.spots?.seen(key, bounds)
+            }.combinedClickable(onLongClick = select, onClick = { spot.claim(); onClick() }).semantics { contentDescription = label },
     ) {
         bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), alignment = align, contentScale = ContentScale.Crop) }
         // A video with its clip plays in place, muted, once (2026-11-28, hen: autoplay muted on screen, no loop, an
-        // unmute button); its first frame shows until the clip's does, and again with ▶ once it ended.
+        // unmute button); its first frame shows until the clip's does, and again with ▶ once it ended. One at a time,
+        // the most visible, once the list has settled on it (2026-11-29, hen; ChatClips).
         var playing by remember(key) { mutableStateOf(false) }
-        if (item.kind == MediaKind.VIDEO && item.clip != null) ClipInChat(message.id, item, onPlaying = { playing = it })
+        if (playable && chatClips != null) ClipInChat(chatClips, key, message.id, item, onPlaying = { playing = it })
         if (item.kind == MediaKind.VIDEO && !playing) {
             // While its clip is made here (mine, in a draft or waiting to go), a ring round ▶ fills as it goes.
             val encodings = LocalEncoding.current
@@ -704,50 +715,167 @@ internal val LocalClips = androidx.compose.runtime.staticCompositionLocalOf<susp
 private val clipSound = mutableStateOf(false)
 
 /**
- * [item]'s clip playing in place, muted unless the speaker was tapped, from its first frame to its end, once. Over the
- * picture only once its first frame is drawn; [onPlaying] says while it is on.
+ * The videos playing in place in one chat (2026-11-29, hen: "I think the scroll issue is because of video being
+ * played"). Until then every video row built its own player as it came on screen and released it as it left, on the
+ * main thread, in the middle of the scroll. Now the chat has one player and one surface, made the first time a video
+ * plays and kept until the chat is left; only the most visible video plays ([spots]), and only once the list has
+ * settled on it, so scrolling past videos costs nothing: they are their still pictures.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal class ChatClips(context: android.content.Context) {
+    private val app = context.applicationContext
+    val spots = com.chencohen.ptt.ui.contacts.VideoAutoplay()
+    private var player: androidx.media3.exoplayer.ExoPlayer? = null
+    private var texture: android.view.TextureView? = null
+    private var left = false
+
+    /** The video ("message/item") in the player now. */
+    var playing: String? by mutableStateOf(null)
+        private set
+    /** Its first frame is drawn: the surface shows over the still picture. */
+    var shown by mutableStateOf(false)
+        private set
+
+    private val listener = object : androidx.media3.common.Player.Listener {
+        override fun onRenderedFirstFrame() { if (playing != null) shown = true }
+        override fun onPlaybackStateChanged(state: Int) {
+            if (state != androidx.media3.common.Player.STATE_ENDED) return
+            val key = playing ?: return
+            spots.ended(key)
+            halt(key)
+        }
+        // A clip that can't be played: its still picture stays, and the next one has its turn.
+        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            val key = playing ?: return
+            spots.ended(key)
+            halt(key)
+        }
+    }
+
+    private fun player(): androidx.media3.exoplayer.ExoPlayer = player ?: androidx.media3.exoplayer.ExoPlayer.Builder(app).build().also {
+        it.repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
+        it.addListener(listener)
+        texture?.let { view -> it.setVideoTextureView(view) }
+        player = it
+    }
+
+    /** The one surface the clips are drawn into, made once and moved to the row that plays. */
+    fun texture(context: android.content.Context): android.view.TextureView = texture ?: android.view.TextureView(context).also {
+        texture = it
+        player?.setVideoTextureView(it)
+    }
+
+    /** Plays [key] from its start, once; [source] was made off the main thread. The player does its work on its own thread. */
+    fun play(key: String, source: androidx.media3.exoplayer.source.MediaSource) {
+        if (left) return
+        val p = player()
+        shown = false
+        playing = key
+        p.volume = if (clipSound.value) 1f else 0f
+        p.setMediaSource(source)
+        p.prepare()
+        p.playWhenReady = true
+    }
+
+    /** Stops [key] (null: whatever plays): the player stays, its decoder is let go on the player's own thread. */
+    fun halt(key: String? = null) {
+        if (playing == null || (key != null && playing != key)) return
+        playing = null
+        shown = false
+        player?.let {
+            it.stop()
+            it.clearMediaItems()
+        }
+    }
+
+    fun sound(on: Boolean) {
+        player?.volume = if (on) 1f else 0f
+    }
+
+    /** The chat is left: stopped now, and let go a moment later, when stopping is done and nothing waits on it. */
+    fun leave() {
+        left = true
+        halt()
+        val p = player ?: return
+        player = null
+        p.removeListener(listener)
+        p.clearVideoSurface()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ p.release() }, 500)
+    }
+}
+
+/** The chat's videos playing in place; null: none play here (they are their still pictures). */
+internal val LocalChatClips = androidx.compose.runtime.staticCompositionLocalOf<ChatClips?> { null }
+
+/**
+ * A chat's [ChatClips] for as long as it is shown. [list] is the list that scrolls its videos (null: nothing does);
+ * [covered]: a page is over it, nothing plays; [everywhere]: its videos aren't in a list, each counts as wholly on
+ * screen (the writing bubble's).
+ */
+@Composable
+internal fun rememberChatClips(key: Any?, list: androidx.compose.foundation.lazy.LazyListState? = null, covered: Boolean = false, everywhere: Boolean = false): ChatClips {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val clips = remember(key) { ChatClips(context) }
+    androidx.compose.runtime.DisposableEffect(clips) { onDispose { clips.leave() } }
+    // Not while the app isn't in front.
+    val front = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    androidx.compose.runtime.LaunchedEffect(clips, covered, front) { clips.spots.covered = covered || !front }
+    androidx.compose.runtime.LaunchedEffect(clips, everywhere) {
+        if (everywhere) clips.spots.viewport = androidx.compose.ui.geometry.Rect(-Float.MAX_VALUE, -Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE)
+    }
+    clips.spots.Runs(list)
+    val sound by clipSound
+    androidx.compose.runtime.LaunchedEffect(clips, sound) { clips.sound(sound) }
+    return clips
+}
+
+/**
+ * [item]'s clip playing in place while it is [chat]'s settled one, muted unless the speaker was tapped, from its first
+ * frame to its end, once. Over the picture only once its first frame is drawn; [onPlaying] says while it is on. While
+ * it isn't the one playing this is nothing at all: no player, no surface, its clip not read.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(messageId: String, item: AttachmentContent, onPlaying: (Boolean) -> Unit) {
+private fun androidx.compose.foundation.layout.BoxScope.ClipInChat(chat: ChatClips, key: String, messageId: String, item: AttachmentContent, onPlaying: (Boolean) -> Unit) {
     val clips = LocalClips.current
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val bytes by produceState<ByteArray?>(null, messageId, item.id) { value = clips(messageId, item.id) }
-    val clip = bytes ?: return
-    var shown by remember(clip) { mutableStateOf(false) }
-    var ended by remember(clip) { mutableStateOf(false) }
-    val player = remember(clip) {
-        androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
-            val source = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory { androidx.media3.datasource.ByteArrayDataSource(clip) }
-                .createMediaSource(androidx.media3.common.MediaItem.fromUri("talk://clip/$messageId/${item.id}"))
-            setMediaSource(source)
-            repeatMode = androidx.media3.common.Player.REPEAT_MODE_OFF
-            volume = if (clipSound.value) 1f else 0f
-            prepare()
-            playWhenReady = true
-        }
-    }
-    androidx.compose.runtime.DisposableEffect(player) {
-        val listener = object : androidx.media3.common.Player.Listener {
-            override fun onRenderedFirstFrame() { shown = true }
-            override fun onPlaybackStateChanged(state: Int) { if (state == androidx.media3.common.Player.STATE_ENDED) ended = true }
-        }
-        player.addListener(listener)
+    androidx.compose.runtime.DisposableEffect(chat, key) {
         onDispose {
-            player.removeListener(listener)
-            player.release()
+            chat.spots.gone(key)
+            chat.halt(key)
         }
     }
-    val sound by clipSound
-    androidx.compose.runtime.LaunchedEffect(sound) { player.volume = if (sound) 1f else 0f }
-    val on = shown && !ended
+    val mine = chat.spots.settled == key
+    androidx.compose.runtime.LaunchedEffect(chat, key, mine) {
+        if (!mine) {
+            chat.halt(key)
+            return@LaunchedEffect
+        }
+        // Its clip opened and its source made away from the main thread; the player reads it on its own.
+        val source = withContext(Dispatchers.Default) {
+            val bytes = clips(messageId, item.id) ?: return@withContext null
+            androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory { androidx.media3.datasource.ByteArrayDataSource(bytes) }
+                .createMediaSource(androidx.media3.common.MediaItem.fromUri("talk://clip/$messageId/${item.id}"))
+        } ?: return@LaunchedEffect
+        chat.play(key, source)
+    }
+    val loaded = mine && chat.playing == key
+    val on = loaded && chat.shown
     androidx.compose.runtime.LaunchedEffect(on) { onPlaying(on) }
-    if (ended) return
+    if (!loaded) return
+    // The chat's one surface, moved into this row; unseen until the clip's first frame is on it.
     androidx.compose.ui.viewinterop.AndroidView(
-        factory = { android.view.TextureView(it).also { view -> player.setVideoTextureView(view) } },
-        modifier = Modifier.fillMaxSize().alpha(if (shown) 1f else 0f),
+        factory = { context ->
+            android.widget.FrameLayout(context).also { frame ->
+                val view = chat.texture(context)
+                (view.parent as? android.view.ViewGroup)?.removeView(view)
+                frame.addView(view, android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+            }
+        },
+        modifier = Modifier.fillMaxSize().alpha(if (on) 1f else 0f),
+        onRelease = { it.removeAllViews() },
     )
     if (on) {
+        val sound by clipSound
         val label = stringResource(if (sound) R.string.media_clip_mute else R.string.media_clip_unmute)
         Box(
             Modifier.align(Alignment.TopEnd).padding(8.dp).size(36.dp).clip(CircleShape).background(Color(0x99000000))

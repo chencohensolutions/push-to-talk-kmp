@@ -223,7 +223,9 @@ has no label to fold either.
 **Video bubbles play by themselves** (2026-11-24, hen; 1.4.20): no play mark. The video most on screen (at least 60%
 of it) plays in its bubble, muted and looping, one at a time (side-by-side videos count each); it stops as it leaves
 the screen and while the app isn't in front. Its frames come from the clip kept on the phone, decoded on their own
-thread into the bubble at their own times (`InlineVideo`, `VideoAutoplay`). A speaker-off mark in its corner (the end
+thread into the bubble at their own times (`InlineVideo`, `VideoAutoplay`). It starts once the list has settled on
+it: still for 150 ms, or the most visible one for 300 ms of slow scrolling; a video flying past starts nothing
+(2026-11-29, hen: "I think the scroll issue is because of video being played"; `VideoAutoplay.settled`). A speaker-off mark in its corner (the end
 side, a single tap) or a double tap on it plays it here with sound from the start (a single tap on it does nothing,
 so scrolling can't start one); a tap while it plays opens it full screen; a long press selects it, as any message
 (Save as file is in the selection's header now, for a burst or voice message); another video
@@ -618,10 +620,18 @@ the accent colour), a small cloud (the server) in its end corner, with an arrow 
 progress from server"; `MediaSharing.transfers`, previews uploaded in 64 KiB pieces). Their phone fetches a message's pictures as it comes, and says it got the message (my received face) only once their
 previews are on it; a video's preview comes when the chat is opened, unless the chat has Download videos at once (its
 page, off by default), 2026-11-28, hen. A video shows its length in a chip. A video with a clip (its 1080p HEVC preview)
-plays in place while it is in the chat's layout, muted, once from start to end (no loop), over its first frame from
+plays in place while it is on screen, muted, once from start to end (no loop), over its first frame from
 the clip's first drawn frame; a speaker button in its top end corner turns the sound on for the chat's clips (until
 the app closes); once it ended, the first frame and ▶ show again (2026-11-28, hen: "autoplay muted when on screen, no
-loop, unmute button"; `ClipInChat`). A file is a row with its name and size in the same frame. A long press
+loop, unmute button"; `ClipInChat`). One plays at a time: the one most on screen (at least 60% of it), once the list
+has settled on it (still for 150 ms, or the most visible one for 300 ms of slow scrolling); when it ends, the next most
+visible one has its turn, and one that ended plays again only after it left the screen and came back. The others, and
+every video while the list flies, are their first frames with ▶: no player, no surface, their clips not read. The chat
+has one player and one surface, made the first time a video plays, moved to the row that plays and let go a moment
+after the chat is left; a clip is opened and its source made off the main thread; nothing plays while the app isn't in
+front, or in the chat while a thread's page is over it (the page and the writing bubble have their own)
+(2026-11-29, hen: "I think the scroll issue is because of video being played"; `ChatClips`, `rememberChatClips`,
+`VideoAutoplay.settled`). A file is a row with its name and size in the same frame. A long press
 selects it, as any message; a tap opens the viewer (docs/screens/viewer.md). Until the preview is there
 (downloading, or fetched again after the cache was cleared), the picture's shape is held in the Raised colour, so
 nothing moves when it comes. In a message of several, the same long press puts a bin in each one's top end corner (2026-11-28, hen:

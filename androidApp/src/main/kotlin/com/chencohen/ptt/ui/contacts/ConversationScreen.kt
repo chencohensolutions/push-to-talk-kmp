@@ -1067,6 +1067,13 @@ private fun ConversationScreenIn(
         // The solid strip behind the buttons (2026-11-26, hen), as it is now (it folds away with the keyboard).
         var stripHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         val autoplay = remember(user) { VideoAutoplay() }
+        // It plays the one the list settled on, not each one flying past (2026-11-29, hen: "I think the scroll issue is
+        // because of video being played").
+        autoplay.Runs(list)
+        // The shared videos playing in place: one player for the chat, and one for its thread's page while that is
+        // over it (the chat's own are still then).
+        val chatClips = com.chencohen.ptt.ui.media.rememberChatClips(user, list = list, covered = threadSheet != null)
+        val sheetClips = com.chencohen.ptt.ui.media.rememberChatClips(user)
         // A video playing here with sound stops (muted autoplay takes over) when another is the most visible one, or
         // it leaves the screen (2026-11-24, hen).
         val withSound = talk.playing?.takeIf { it.video && fullVideo == null }?.clip
@@ -1079,7 +1086,12 @@ private fun ConversationScreenIn(
             }.collect { leave -> if (leave) actions.stopClip() }
         }
         Isolated {
-        Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { autoplay.viewport = it.boundsInWindow() }) {
+        Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned {
+            val bounds = it.boundsInWindow()
+            autoplay.viewport = bounds
+            chatClips.spots.viewport = bounds
+            sheetClips.spots.viewport = bounds
+        }) {
             // Replies sit in their thread's sheet (2026-11-29, hen: "1 · Lift"), not in the chat's flow.
             val canReply = { m: TextMessage -> canWrite && actions.replyTo != null && selected.isEmpty() && !m.deleted && m.call == null && m.media?.quiet != true }
             // In the sheet every reply is a bubble of the chat, on its own side.
@@ -1118,7 +1130,7 @@ private fun ConversationScreenIn(
                     }
                 }
             }
-          androidx.compose.runtime.CompositionLocalProvider(LocalVideoAutoplay provides autoplay) {
+          androidx.compose.runtime.CompositionLocalProvider(LocalVideoAutoplay provides autoplay, com.chencohen.ptt.ui.media.LocalChatClips provides chatClips) {
             // A group sender's name only on the first of their messages in a row, until someone else's comes
             // (2026-11-27, hen).
             val nameShown = rememberOffMain(messages, group == null) {
@@ -1483,6 +1495,7 @@ private fun ConversationScreenIn(
                     val sheetPlacesNow = androidx.compose.runtime.rememberUpdatedState(sheetPlaces)
                     val sheetHomes = remember(root.id, ref.item) { MarkHomes() }
                     val sheetMarks by remember(sheetHomes) { androidx.compose.runtime.derivedStateOf { sheetHomes.shown(sheetPlacesNow.value) } }
+                    androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalChatClips provides sheetClips) {
                     ThreadPage(
                         root, ref.item, thread, contact?.name ?: user, actions.mediaPreview, closeSheet, Modifier.fillMaxSize(), bottomRoom = floatingRoom,
                         top = {
@@ -1500,6 +1513,7 @@ private fun ConversationScreenIn(
                             replyRow(m, m.outgoing)
                             if (m.outgoing) MarkGap(m.id, faces, sheetHomes, marksAcross, nameOfMark)
                         }
+                    }
                     }
                 }
             }
@@ -3111,7 +3125,9 @@ private fun PinnedDraft(
     }
     // Pictures picked here: the writing bubble holds them, the caption written under them (2026-11-28, hen).
     actions.mediaDraft?.let { mediaDraft ->
-        androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalTransfers provides actions.transfers, com.chencohen.ptt.ui.media.LocalClips provides actions.mediaClip, com.chencohen.ptt.ui.media.LocalEncoding provides actions.encoding) {
+        // Its videos play in place too, with a player of its own (made only if one plays).
+        val draftClips = com.chencohen.ptt.ui.media.rememberChatClips(null, everywhere = true)
+        androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalTransfers provides actions.transfers, com.chencohen.ptt.ui.media.LocalClips provides actions.mediaClip, com.chencohen.ptt.ui.media.LocalEncoding provides actions.encoding, com.chencohen.ptt.ui.media.LocalChatClips provides draftClips) {
             com.chencohen.ptt.ui.media.MediaDraftBox(mediaDraft, actions.mediaPreview, fly = { shot, bounds -> flyMedia(shot, bounds) })
         }
         return
