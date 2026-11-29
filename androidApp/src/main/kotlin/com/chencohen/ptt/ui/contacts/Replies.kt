@@ -317,6 +317,8 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     glow: () -> Float = { 0f },
     /** Rows over replies, by the reply they go over: each run that came later, after other messages, starts with one. */
     dividers: Map<String, @Composable () -> Unit> = emptyMap(),
+    /** Each reply's own time; off in a message's own tray, where the dividers carry it (2026-11-29, hen: "show time only on deviders, non on messages in the main thread"). */
+    times: Boolean = true,
 ) {
     if (replies.isEmpty()) return
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
@@ -376,7 +378,7 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
             header?.invoke()
             replies.forEach { m ->
                 dividers[m.id]?.invoke()
-                androidx.compose.runtime.key(m.id) { Column { ReplyInMessage(m); faces(m) } }
+                androidx.compose.runtime.key(m.id) { Column { ReplyInMessage(m, times); faces(m) } }
             }
             footer?.invoke()
         }
@@ -405,9 +407,9 @@ private fun Modifier.bleed(side: androidx.compose.ui.unit.Dp, bottom: androidx.c
     },
 )
 
-/** One reply in [ReplyCard]: a small bubble in its writer's colour, its words and time on one line. */
+/** One reply in [ReplyCard]: a small bubble in its writer's colour, its words and (with [showTime]) its time on one line. */
 @Composable
-private fun ReplyInMessage(m: TextMessage) {
+private fun ReplyInMessage(m: TextMessage, showTime: Boolean = true) {
     val unread = !m.outgoing && !m.read
     val time = remember(m.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(m.at)) }
     val style = if (unread) LibraryType.Message.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else LibraryType.Message
@@ -426,7 +428,7 @@ private fun ReplyInMessage(m: TextMessage) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(replySnippet(m, ""), maxLines = 3, overflow = TextOverflow.Ellipsis, style = style, color = words, modifier = Modifier.weight(1f, fill = false))
-                Text(time, style = LibraryType.Tiny, color = words.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 2.dp))
+                if (showTime) Text(time, style = LibraryType.Tiny, color = words.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 2.dp))
             }
         }
     }
@@ -629,22 +631,24 @@ internal fun ThreadLink(label: String, go: () -> Unit, top: Boolean = false) {
 }
 
 /**
- * In a message's own tray, over each run of its replies that came later, after other messages: a thin line each side of
- * "↓", grouping it (no time: hen, "don't show time on the divider"); a tap goes to where it shows in the chat (2026-11-29, hen: the link
- * with "more" under replies that are all already shown "is misleading"; "isn't it supposed to group messages in a row?").
+ * In a message's own tray, over each run of its replies, a thin line each side of when the run came, grouping it; the
+ * replies under it show no time of their own (2026-11-29, hen: "isn't it supposed to group messages in a row?", then
+ * "show time only on deviders, non on messages in the main thread"). Over a run that came later, after other messages,
+ * it starts with "↓" and a tap goes to where that run shows in the chat ([go]); over the first run, which came with the
+ * message, it is only the time.
  */
 @Composable
-internal fun LaterDivider(at: Long, go: () -> Unit) {
-    // No time on it, only "↓" (2026-11-29, hen: "don't show time on the divider"); the time is read out for TalkBack.
+internal fun LaterDivider(at: Long, go: (() -> Unit)?) {
     val time = remember(at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(at)) }
-    val said = stringResource(R.string.chat_part_at, dayLabel(dayOf(at)), time)
+    val day = dayLabel(dayOf(at))
+    val said = if (go != null) stringResource(R.string.chat_part_at, day, time) else "$day $time"
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = said, onClick = go).padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().then(if (go != null) Modifier.clickable(role = Role.Button, onClickLabel = said, onClick = go) else Modifier).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(Modifier.weight(1f).height(1.dp).background(LibraryColors.Muted.copy(alpha = 0.35f)))
-        Text("↓", style = LibraryType.Tiny, color = LibraryColors.Muted, maxLines = 1)
+        Text(said, style = LibraryType.Tiny, color = LibraryColors.Muted, maxLines = 1)
         Box(Modifier.weight(1f).height(1.dp).background(LibraryColors.Muted.copy(alpha = 0.35f)))
     }
 }

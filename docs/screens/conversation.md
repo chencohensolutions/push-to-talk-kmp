@@ -710,7 +710,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   over its words; hen: "too much spacing between the link and the image"). The first row of a part, "↑ 2 earlier replies" ("↑ 2 תגובות קודמות"),
   counts the thread's replies before it and goes to the part before (or the message); the last row, "↓ 3 more replies ·
   today 13:31", counts all still to come and goes to the next part. The message's own tray, which shows all its replies, has no down row: a thin divider over each run of
-  replies that came later, a line with "↓" and no time (hen: "don't show time on the divider"), groups it and goes to where it shows (hen: the "more"
+  replies, a line with when it came ("today 00:32"), groups it, and its replies show no time of their own (hen: "show time only on deviders, non on messages in the main thread"); over a run that came later it reads "↓ today 01:58" and goes to where it shows (hen: the "more"
   link there "is misleading", "isn't it supposed to group messages in a row?"). The latest part has only the up row. A jump is instant, with no scroll to watch however old the part is (hen: "don't show
   full scroll animation because it can be very long if the message is years old"): a part that fits is centred, a
   taller one shows its end going up and its start going down, 72 dp from that edge; then it glows for 600 ms (held 200,

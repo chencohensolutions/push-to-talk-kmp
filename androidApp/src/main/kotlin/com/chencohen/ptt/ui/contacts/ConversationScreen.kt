@@ -1237,11 +1237,16 @@ private fun ConversationScreenIn(
                         // should be threads on image, or whole message", a picture's showing the whole message's "is confusing").
                         { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, item) },
                         end = end,
-                        // Over each run of replies that came later, a divider with when it came, grouping it, that goes
-                        // down to where it shows (2026-11-29, hen: "isn't it supposed to group messages in a row?").
-                        dividers = time.piecesOf(root.id, item).associate { part ->
-                            part.replies.first().id to @Composable { LaterDivider(part.at) { jump(part.key, true) } }
+                        // Over each run of replies a divider with when it came, grouping it; a later run's goes down to
+                        // where it shows. The replies here show no time of their own (2026-11-29, hen: "isn't it supposed
+                        // to group messages in a row?", "show time only on deviders, non on messages in the main thread").
+                        dividers = buildMap {
+                            thread.firstOrNull()?.let { first -> put(first.id, @Composable { LaterDivider(first.at, null) }) }
+                            time.piecesOf(root.id, item).forEach { part ->
+                                put(part.replies.first().id, @Composable { LaterDivider(part.at) { jump(part.key, true) } })
+                            }
                         },
+                        times = false,
                         glow = { if (litKey == root.id) glow.value else 0f },
                     )
                     }
