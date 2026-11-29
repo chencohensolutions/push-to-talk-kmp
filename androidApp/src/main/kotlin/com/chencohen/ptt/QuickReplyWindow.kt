@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -569,6 +571,8 @@ object QuickReplyWindow {
     private const val CARD_GAP_DP = 8f
     private const val CARD_MIN_DP = 140f
     private const val CARD_SHADOW_DP = 16f
+    /** The card's border, in their colour. */
+    private const val CARD_RING_DP = 2f
     private const val BOTTOM_GUESS_DP = 150f
     private var baseHeight = 0
     private var statusBar = 0
@@ -937,10 +941,18 @@ object QuickReplyWindow {
             },
         ) {
             Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { size ->
-                    // At rest only (no keyboard): with it, the button row folds away and the window keeps its room.
-                    if (imeMost <= nav) restIs(context, size.height + nav)
-                },
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    // Measured at its own height, not the window's: while the window is still shorter (its first
+                    // guess), the buttons were squeezed out under the writing bubble (2026-11-29, hen: "fix the bottom
+                    // bar"). It stands on the window's bottom edge, its top clipped until the window has grown.
+                    .layout { measurable, constraints ->
+                        val placed = measurable.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                        // At rest only (no keyboard): with it, the button row folds away and the window keeps its room.
+                        if (imeMost <= nav) main.post { restIs(context, placed.height + nav) }
+                        val h = placed.height.coerceAtMost(constraints.maxHeight)
+                        layout(placed.width, h) { placed.place(0, h - placed.height) }
+                    }
+
             ) { content?.invoke() }
         }
     }
@@ -1037,6 +1049,10 @@ object QuickReplyWindow {
             val y = cardWindowY.intValue
             return intArrayOf(side, (top - y).toInt(), width - side, (bottom - y).toInt())
         }
+        // The card's border, in their colour (2026-11-29, hen: "add border around the floating window, the color is the
+        // recipient color"): their bubbles' hue in this theme's shade.
+        val (_, theirHue) = state.talkSettings.colorsOf(current)
+        val ring = com.chencohen.ptt.ui.style.chatHue(theirHue, ground.luminance() > 0.5f, state.talkSettings.brightOf(current)) ?: LibraryColors.Theirs
         Box(Modifier.fillMaxSize()) {
         if (inCard) Box(
             Modifier.fillMaxSize().drawBehind {
@@ -1066,6 +1082,24 @@ object QuickReplyWindow {
                 }
                 .drawBehind {
                     drawRect(if (from == null) ground.copy(alpha = seeThrough.floatValue) else androidx.compose.ui.graphics.lerp(androidx.compose.ui.graphics.Color(from.color), ground, (grow.floatValue * 2f).coerceAtMost(1f)))
+                }
+                .drawWithContent {
+                    drawContent()
+                    // Over the messages, inside the card's edge; it goes as the card grows into the chat.
+                    if (inCard) {
+                        val g = grow.floatValue
+                        val w = CARD_RING_DP.dp.toPx() * (1f - g)
+                        if (w > 0.1f) {
+                            val r = (20.dp.toPx() * (1f - g) - w / 2f).coerceAtLeast(0f)
+                            drawRoundRect(
+                                ring.copy(alpha = ring.alpha * seeThrough.floatValue),
+                                topLeft = androidx.compose.ui.geometry.Offset(w / 2f, w / 2f),
+                                size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(w),
+                            )
+                        }
+                    }
                 }
                 .pointerInput(Unit) {
                     awaitPointerEventScope {

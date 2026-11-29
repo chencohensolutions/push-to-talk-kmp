@@ -250,13 +250,16 @@ lifecycle on the window's root view), so it never showed; fixed.
 hen picked "A. Card from the top" (project files `mockups/floating-chat/split-options.png`).
 
 - **The card, at the top**: the header (the face and the name; a tap opens the chat) and the messages, in a card 8 dp in
-  from the sides, rounded, with a shadow, under the status bar and the live row (`TalkBubble.topRoom`). At most 36% of
+  from the sides, rounded, with a shadow and a 2 dp border in their colour (their bubbles' hue; 2026-11-29, hen: "add
+  border around the floating window, the color is the recipient color"), under the status bar and the live row (`TalkBubble.topRoom`). At most 36% of
   the screen's height, shorter when the bottom part and the keyboard leave less. It comes down from the top edge as the
   bottom part comes up from the bottom one, in the same move; it goes up and away as that goes down. Pulled up (its
   header, or the grab bar at its bottom edge) past a third of its height it goes, as ×.
 - **The bottom part**: the chat's own writing bubble and buttons (Push with its slides, +), floating over the app with
   no strip behind them, and **×** at the right end of the row (a space as wide at the left keeps Push in the middle),
-  hidden like + while Push is held or hands-free. It rides on the keyboard as the floating chat did.
+  hidden like + while Push is held or hands-free. It rides on the keyboard as the floating chat did. Its window is as
+  tall as they measure at their own height (the first build measured them in the window's first, shorter guess, and the
+  buttons were squeezed out under the writing bubble: hen, "fix the bottom bar").
 - **Two windows**, so the app between them still takes touches (Android drops a touch that reaches another app through
   an overlay window's frame). The conversation screen is composed once, in the card, and hands the bottom part to the
   other window (`SplitBottom`, with the chat's direction and colours carried along). The card never takes the keys:
