@@ -753,7 +753,7 @@ private fun ConversationScreenIn(
                 }
             }
         }
-        val readerMessages = remember(messages, predictedNow) {
+        val readerMessages = rememberOffMain(messages, predictedNow) {
             if (predictedNow.isEmpty()) messages else messages.map { m ->
                 val who = predictedNow[m.id] ?: return@map m
                 if (group == null) {
@@ -766,7 +766,7 @@ private fun ConversationScreenIn(
         // How far each of mine got (2026-11-26, hen): its bubble is a dashed outline until the server has it, a whole
         // outline on the server, and fills green once every participant's phone has it. (From what really came, not
         // from what is taken as read while they watch.)
-        val reaches = remember(messages, group?.members) { ReadMarks.reaches(messages, group?.members) }
+        val reaches = rememberOffMain(messages, group?.members) { ReadMarks.reaches(messages, group?.members) }
         // Their faces in the gaps under my messages (2026-11-26, hen): a dashed circle under the last one their phone
         // has, a ringed face after the last one they read (not when they hide their presence). Not rows of the list
         // (rows coming and going made the chat jump): each gap is part of its message's own item, with no room at all
@@ -776,10 +776,11 @@ private fun ConversationScreenIn(
         // replies that came before the next message, and each later run of replies comes down as a piece of its own
         // where it came. Faces stay in the chat's gaps, never inside a tray (hen: "remove the avatar from inside the
         // thread"): a reply has a gap only as the last of mine in its place (under its message, or its piece).
-        val threading = remember(messages) { com.chencohen.ptt.messaging.Replies(messages) }
-        val time = remember(threading, messages) { threading.timeline(messages) }
+        val threadingAndTime = rememberOffMain(messages) { com.chencohen.ptt.messaging.Replies(messages).let { it to it.timeline(messages) } }
+        val threading = threadingAndTime.first
+        val time = threadingAndTime.second
         val threadIds = threading.inThread
-        val places = remember(readerMessages, hiddenReaders, group?.members, keeps, threading, time) {
+        val places = rememberOffMain(readerMessages, hiddenReaders, group?.members, keeps, threading, time) {
             ReadMarks.places(readerMessages, group?.members, hiddenReaders) { (it.clip == null || it.deleted || keeps(it)) && (it.id !in threadIds || it.id in time.gaps) }
         }
         val placesNow = androidx.compose.runtime.rememberUpdatedState(places)
@@ -1041,12 +1042,12 @@ private fun ConversationScreenIn(
         }
         }
         Isolated {
-        val pairs = remember(messages, talk.own?.clip, talk.playing?.clip) { ReadMarks.overlappingVideos(messages.filter(keeps), System.currentTimeMillis()) }
+        val pairs = rememberOffMain(messages, talk.own?.clip, talk.playing?.clip) { ReadMarks.overlappingVideos(messages.filter(keeps), System.currentTimeMillis()) }
         val pairedEarlier = remember(pairs) { pairs.values.toSet() }
-        val byId = remember(messages) { messages.associateBy { it.id } }
+        val byId = rememberOffMain(messages) { messages.associateBy { it.id } }
         val replies = threading
         // The chat's messages and the later pieces of threads, in time.
-        val ordered: List<Pair<Long, Any>> = remember(replies, messages, time) {
+        val ordered: List<Pair<Long, Any>> = rememberOffMain(replies, messages, time) {
             (messages.filter { it.id !in replies.inThread }.map { it.at to (it as Any) } + time.pieces.map { it.at to (it as Any) }).sortedBy { it.first }
         }
         // Where each message's row is in the list, as last laid out: the new-reply pill glides to its message.
@@ -1061,7 +1062,7 @@ private fun ConversationScreenIn(
         }
         // Push-to-talk from both sides with nothing else between, ten minutes apart at most, is one session: one quiet
         // line (2026-11-24, hen: "Push-to-talk · testbot ×5, you ×4 · 21:40–21:45"), a tap lists them.
-        val traceRuns = remember(messages, talk.own?.clip, talk.talkers[user]?.clip) { traceRunsOf(messages, keeps, talk.own?.clip, talk.talkers[user]?.clip) }
+        val traceRuns = rememberOffMain(messages, talk.own?.clip, talk.talkers[user]?.clip) { traceRunsOf(messages, keeps, talk.own?.clip, talk.talkers[user]?.clip) }
         val openSessions = remember(user) { androidx.compose.runtime.mutableStateListOf<String>() }
         // The draft and the buttons float over the chat (2026-11-23, hen: no band behind them): the list scrolls
         // under them to the bottom of the screen, with room at its end so its last message clears them.
@@ -1194,11 +1195,13 @@ private fun ConversationScreenIn(
                 }
                 // A group sender's name only on the first of their messages in a row, until someone else's comes
                 // (2026-11-27, hen).
-                val nameShown = if (group == null) emptySet() else buildSet {
-                    var prev: TextMessage? = null
-                    for (m in messages) {
-                        if (!m.outgoing && (prev == null || prev.outgoing || prev.author != m.author)) add(m.id)
-                        prev = m
+                val nameShown = rememberOffMain(messages, group == null) {
+                    if (group == null) emptySet() else buildSet {
+                        var prev: TextMessage? = null
+                        for (m in messages) {
+                            if (!m.outgoing && (prev == null || prev.outgoing || prev.author != m.author)) add(m.id)
+                            prev = m
+                        }
                     }
                 }
                 // A thread's last replies in what it answers; a tap opens its sheet.
@@ -1451,7 +1454,7 @@ private fun ConversationScreenIn(
                     // avatar as presence in the sheet", "exactly like the chat"): ringed after the last of my replies
                     // they read, a dashed circle under the last their phone has.
                     val ids = remember(thread) { thread.map { it.id }.toSet() }
-                    val sheetPlaces = remember(readerMessages, ids, hiddenReaders, group?.members) {
+                    val sheetPlaces = rememberOffMain(readerMessages, ids, hiddenReaders, group?.members) {
                         ReadMarks.places(readerMessages.filter { it.id in ids }, group?.members, hiddenReaders)
                     }
                     val sheetPlacesNow = androidx.compose.runtime.rememberUpdatedState(sheetPlaces)
@@ -3199,3 +3202,22 @@ private class CountingScope(private val scope: androidx.compose.foundation.lazy.
     }
 }
 
+/**
+ * [compute] worked out off the main thread whenever [keys] change, so the main thread only draws (2026-11-29, hen:
+ * "move every logic to the background thread, ui thread should only draw the ui"). The first value is worked out at
+ * once, so the screen never opens empty; after that the last value stays shown until the new one is ready (a frame or
+ * two), and a newer change cancels work that is out of date.
+ */
+@Composable
+internal fun <T> rememberOffMain(vararg keys: Any?, compute: () -> T): T {
+    val latest = androidx.compose.runtime.rememberUpdatedState(compute)
+    val started = remember { booleanArrayOf(false) }
+    var value by remember { mutableStateOf(compute()) }
+    LaunchedEffect(*keys) {
+        // The first run has the keys the first value was worked out with.
+        if (!started[0]) { started[0] = true; return@LaunchedEffect }
+        val work = latest.value
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { work() }
+    }
+    return value
+}
