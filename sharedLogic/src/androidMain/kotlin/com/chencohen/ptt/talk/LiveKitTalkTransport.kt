@@ -186,7 +186,27 @@ class LiveKitTalkTransport(
         room = null
         keys = null
         decrypting.clear()
+        // Their voices' taps off the tracks; what a recording kept is still taken (takeVoice).
+        taps.values.forEach { it.detach() }
     }
+
+    /**
+     * Each talker's voice as it comes through the room, decoded (2026-11-29, hen: a push muted partway through is saved
+     * "so I could hear the start of the message"): a tap on their track, keeping the moment before as it plays and,
+     * once asked ([recordVoice]), all of it as Opus packets of the clip format.
+     */
+    private val taps = java.util.concurrent.ConcurrentHashMap<String, VoiceTap>()
+
+    override fun recordVoice(identity: String) {
+        val tap = taps.getOrPut(identity) { VoiceTap() }
+        // Their track may be here already (subscribed before the ask).
+        room?.remoteParticipants?.values?.firstOrNull { it.identity?.value == identity }?.audioTrackPublications?.forEach { (_, t) ->
+            (t as? RemoteAudioTrack)?.let { tap.attach(it) }
+        }
+        tap.start()
+    }
+
+    override fun takeVoice(identity: String): List<ByteArray> = taps[identity]?.take().orEmpty()
 
     override fun setKey(identity: String, key: ByteArray, index: Int) {
         val k = encode(key)
@@ -655,6 +675,8 @@ class LiveKitTalkTransport(
                 val who = event.participant.identity?.value ?: return
                 // Boost voice: WebRTC's own gain for their voice (its mixer saturates, no soft limiter there).
                 (event.track as? RemoteAudioTrack)?.let {
+                    // Their voice tapped from the start: the moment before a recording is always there.
+                    taps.getOrPut(who) { VoiceTap() }.attach(it)
                     // Live already as they are first heard here, during this phone's own press: as media too.
                     if (!event.publication.muted) SpeakerphoneMic.yieldToTalk(appContext)
                     // Silenced for this burst (its clip plays) before their track was here: still not played over it.
@@ -670,7 +692,10 @@ class LiveKitTalkTransport(
                 }
             }
             is RoomEvent.TrackUnsubscribed -> event.participant.identity?.value?.let {
-                if (event.track.kind == Track.Kind.VIDEO) LiveTalkVideo.gone(it) else decrypting.remove(it)
+                if (event.track.kind == Track.Kind.VIDEO) LiveTalkVideo.gone(it) else {
+                    decrypting.remove(it)
+                    taps[it]?.detach()
+                }
             }
             is RoomEvent.TrackUnpublished -> event.participant.identity?.value?.let {
                 if (event.publication.kind == Track.Kind.VIDEO) LiveTalkVideo.gone(it) else {
@@ -823,6 +848,111 @@ class LiveKitTalkTransport(
                 }
                 resampleAt -= frames
             }
+        }
+    }
+
+    /**
+     * One talker's voice from the room's track: 16-bit PCM from the track's sink, mixed to mono and brought to 48 kHz,
+     * the last [VOICE_BEFORE_MS] always kept; recording ([start]), encoded to Opus as this phone's own clips are, up to
+     * [VOICE_MAX_MS] (about a renewal's length: memory stays bounded), until [take]. The sink gets their voice whatever
+     * its volume here (a silenced talker is still recorded).
+     */
+    private class VoiceTap {
+        private val lock = Any()
+        private var track: RemoteAudioTrack? = null
+        private var encoder: OpusEncoder? = null
+        private var packets = mutableListOf<ByteArray>()
+        private val frame = ShortArray(TalkAudioFormat.SAMPLES_PER_FRAME)
+        private var filled = 0
+        private var encodedFrames = 0
+        private var resampleAt = 0.0
+        private val before = ShortArray(TalkAudioFormat.SAMPLE_RATE * VOICE_BEFORE_MS / 1000)
+        private var beforeAt = 0
+        private var beforeFull = false
+        private val sink = AudioTrackSink { data, bits, rate, channels, frames, _ -> take(data, bits, rate, channels, frames) }
+
+        fun attach(t: RemoteAudioTrack) {
+            synchronized(lock) {
+                if (track === t) return
+                track?.let { old -> runCatching { old.removeSink(sink) } }
+                track = t
+            }
+            runCatching { t.addSink(sink) }
+        }
+
+        fun detach() {
+            val t = synchronized(lock) { track.also { track = null } } ?: return
+            runCatching { t.removeSink(sink) }
+        }
+
+        fun start() = synchronized(lock) {
+            if (encoder != null) return
+            encoder = try {
+                OpusEncoder()
+            } catch (e: Exception) {
+                Log.w(TAG, "no Opus encoder for a talker's voice", e)
+                return
+            }
+            packets = mutableListOf()
+            encodedFrames = 0
+            filled = 0
+            // The moment before first: the burst's first word.
+            val n = if (beforeFull) before.size else beforeAt
+            val from = if (beforeFull) beforeAt else 0
+            for (k in 0 until n) push(before[(from + k) % before.size])
+            beforeAt = 0
+            beforeFull = false
+        }
+
+        /** What was recorded, and recording stops. */
+        fun take(): List<ByteArray> = synchronized(lock) {
+            val enc = encoder ?: return emptyList()
+            encoder = null
+            if (filled > 0 && encodedFrames < MAX_FRAMES) packets += enc.encode(frame, filled)
+            packets += enc.finish()
+            enc.release()
+            filled = 0
+            packets.also { packets = mutableListOf() }
+        }
+
+        private fun push(sample: Short) {
+            frame[filled++] = sample
+            if (filled == frame.size) {
+                filled = 0
+                if (encodedFrames >= MAX_FRAMES) return
+                encodedFrames++
+                packets += encoder?.encode(frame).orEmpty()
+            }
+        }
+
+        private fun take(data: ByteBuffer, bits: Int, rate: Int, channels: Int, frames: Int) {
+            if (bits != 16 || channels < 1 || rate <= 0) return
+            synchronized(lock) {
+                val pcm = data.duplicate().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                val step = rate.toDouble() / TalkAudioFormat.SAMPLE_RATE
+                val recording = encoder != null
+                while (resampleAt < frames) {
+                    val i = resampleAt.toInt()
+                    var sum = 0
+                    for (c in 0 until channels) sum += pcm.get(i * channels + c)
+                    val sample = (sum / channels).toShort()
+                    if (recording) push(sample) else {
+                        before[beforeAt++] = sample
+                        if (beforeAt == before.size) {
+                            beforeAt = 0
+                            beforeFull = true
+                        }
+                    }
+                    resampleAt += step
+                }
+                resampleAt -= frames
+            }
+        }
+
+        companion object {
+            const val VOICE_BEFORE_MS = 1_000
+            const val VOICE_MAX_MS = 60_000
+            val MAX_FRAMES = VOICE_MAX_MS / TalkAudioFormat.FRAME_MS
         }
     }
 

@@ -935,6 +935,8 @@ private fun ConversationScreenIn(
         // while they talk starts at once, nothing waits (2026-11-27, hen: "remove this logic").
         // Stop is final (TalkRun): what a press set going may start a burst only while its run is the current one.
         val runs = remember(user) { TalkRun() }
+        /** When the finger last went down on Push: a quick tap is nothing (PushTap.isTap). */
+        val pressedAt = remember(user) { longArrayOf(0L) }
         fun say(what: String) = android.util.Log.i(CHAT_TALK, what)
         val chainScope = androidx.compose.runtime.rememberCoroutineScope()
         val lockContext = androidx.compose.ui.platform.LocalContext.current
@@ -1890,6 +1892,7 @@ private fun ConversationScreenIn(
                                 },
                                 press = {
                                     val run = runs.fingerDown()
+                                    pressedAt[0] = System.currentTimeMillis()
                                     say("finger down (run $run): starts (hands-free $handsFree, own ${ownNow?.phase})")
                                     actions.startVoice()
                                 },
@@ -1905,7 +1908,11 @@ private fun ConversationScreenIn(
                                             if (lock == PushLock.URGENT) actions.markUrgent()
                                         }
                                         else -> {
-                                            actions.finishVoice(true)
+                                            // A quick tap is nothing (2026-11-29, hen: "tap shouldn't do anything"):
+                                            // let go unsent, nothing kept (PushTap.isTap).
+                                            val tap = com.chencohen.ptt.talk.PushTap.isTap(pressedAt[0], System.currentTimeMillis(), handsFree = false)
+                                            if (tap) say("a tap on Push: nothing")
+                                            actions.finishVoice(!tap)
                                             runs.end()
                                         }
                                     }

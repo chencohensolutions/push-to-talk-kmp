@@ -149,6 +149,26 @@ private class FakeRoom : TalkTransport {
         silenced += identity
     }
 
+    /** Whose voice is being kept now (recordVoice), and what of it. */
+    val recording = mutableSetOf<String>()
+    private val recorded = mutableMapOf<String, MutableList<ByteArray>>()
+
+    override fun recordVoice(identity: String) {
+        if (identity in recording) return
+        recording += identity
+        recorded[identity] = mutableListOf()
+    }
+
+    override fun takeVoice(identity: String): List<ByteArray> {
+        recording -= identity
+        return recorded.remove(identity).orEmpty()
+    }
+
+    /** [identity]'s voice comes through the room ([packets], as the transport would encode it). */
+    fun says(identity: String, packets: List<ByteArray>) {
+        if (identity in recording) recorded.getValue(identity) += packets
+    }
+
     /** The room is lost under the phone (the network), as LiveKit says it. */
     fun lose() {
         leave()
@@ -247,6 +267,64 @@ class TalkTest {
         hen.work.launch { hen.talk.release() }
         advanceUntilIdle()
         return id
+    }
+
+    @Test
+    fun aQuickTapOnPushIsNothingAndKeepsNothing() = runTest {
+        // 2026-11-29, hen: "tap shouldn't do anything" (a tap had started a push that stayed open for seconds).
+        assertTrue(PushTap.isTap(1_000, 1_000 + PushTap.TAP_MS - 1, handsFree = false))
+        assertFalse(PushTap.isTap(1_000, 1_000 + PushTap.TAP_MS, handsFree = false), "held: push-to-talk")
+        assertFalse(PushTap.isTap(1_000, 1_100, handsFree = true), "slid to hands-free")
+        assertFalse(PushTap.isTap(0, 100, handsFree = false), "no press known")
+        // The screens let a tap go unsent: nothing kept, no bubble, nothing played there.
+        val (server, hen, bot) = paired("testbot")
+        hen.work.launch { hen.talk.press("testbot") }
+        advanceUntilIdle()
+        val id = hen.state.talk.own!!.clip
+        hen.mic.say(0, 3)
+        hen.work.launch { hen.talk.release(send = false) }
+        advanceUntilIdle()
+        assertNull(hen.state.talk.own)
+        assertTrue(hen.chat("testbot").none { it.id == id }, "no bubble")
+        assertFalse(id in server.completeClips)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun someoneTalkingToMeIsFoundBesideMyOwnNewerPushAndMyOtherPhoneIsSomeoneToo() = runTest {
+        // 2026-11-29, hen: "when both are hands-free in the chat and I exit the app to the home screen, I see only me in
+        // the floating pill": the chat's newest talker was mine, and theirs went unseen.
+        val (_, hen, bot) = paired("testbot")
+        theyStart(hen)
+        hen.talk.onBeat("testbot.1", burstX, handsFree = true)
+        runCurrent()
+        // My own push after theirs, hands-free too.
+        hen.clock += 1_000
+        hen.work.launch { hen.talk.press("testbot") }
+        advanceTimeBy(200)
+        val mine = hen.state.talk.own!!.clip
+        val mineThere = "ef".repeat(16)
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, mine.ifEmpty { mineThere }, "hen", 1, peer = "testbot", startedAt = hen.clock)))
+        runCurrent()
+        val theirs = hen.state.talk.otherTalker("testbot", "hen", 1, hen.clock)
+        assertEquals("testbot", theirs?.user)
+        assertTrue(theirs!!.handsFree)
+        assertEquals("testbot" to theirs, hen.state.talk.otherTalking("hen", 1, hen.clock))
+        // A plain hold of theirs is found the same.
+        assertNotNull(hen.state.talk.otherTalker("testbot", "hen", 1, hen.clock))
+        // My other phone pushing in the same chat: its own talker, not taken for this phone's push.
+        val other = "cd".repeat(16)
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, other, "hen", 2, peer = "testbot", startedAt = hen.clock + 10)))
+        runCurrent()
+        val newest = hen.state.talk.otherTalker("testbot", "hen", 1, hen.clock)
+        assertEquals("hen" to 2, newest?.let { it.user to it.device })
+        // This phone's own never.
+        assertTrue(hen.state.talk.talking["testbot"].orEmpty().filter { it.user == "hen" && it.device == 1 }.none { it == newest })
+        hen.work.launch { hen.talk.release() }
+        advanceTimeBy(1_000)
+        hen.stop()
+        bot.stop()
     }
 
     @Test
@@ -1104,6 +1182,73 @@ class TalkTest {
         assertFalse(id in server.completeClips, "LiveKit only: what went into the room is the push")
         assertTrue(server.clips[id].isNullOrEmpty())
         assertNotNull(hen.files.read(id), "what was said until then is kept on the talker's own phone")
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aPushMutedPartwayThroughIsSavedWholeFromItsFirstWordAndTheRoomIsLeftAfterIt() = runTest {
+        // 2026-11-29, hen: "so I could hear the start of the message".
+        val (server, hen, bot) = paired("testbot")
+        val room = room(server, bot)
+        // Off screen, in hen's room (warmed).
+        bot.messaging.live.warm("hen")
+        advanceTimeBy(100)
+        assertEquals("hen", bot.messaging.live.state.value.room)
+        room.listener!!.joined("hen.1")
+        // hen's push: its clip start (the key) and its floor; its voice is heard live.
+        val key = ByteArray(32) { 3 }
+        bot.talk.receiveClip("hen", "hen", com.chencohen.ptt.messaging.ClipContent(burstX, key, com.chencohen.ptt.messaging.ClipContent.BURST, sentAt = bot.clock), bot.clock, outgoingCopy = false)
+        bot.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, burstX, "hen", 1, peer = "hen", startedAt = bot.clock)))
+        room.heard += "hen.1"
+        advanceTimeBy(200)
+        assertEquals(1, bot.messaging.live.state.value.heardCount, "heard live")
+        assertTrue("hen.1" in room.recording, "kept from its start")
+        room.says("hen.1", packets(0, 30))
+        // Muted partway through: silenced, but the room stays for this push.
+        bot.talk.dismiss("hen")
+        runCurrent()
+        assertTrue("hen.1" in room.silenced)
+        assertEquals("hen", bot.messaging.live.state.value.room, "kept for the push going on")
+        room.says("hen.1", packets(30, 20))
+        // It ends: saved whole, and the room is left.
+        bot.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.ENDED, burstX, "hen", 1, peer = "hen")))
+        advanceTimeBy(500)
+        assertNull(bot.messaging.live.state.value.room, "left once it ended")
+        assertTrue(burstX in bot.state.talk.dismissedClips)
+        val message = bot.chat("hen").single { it.id == burstX }
+        assertEquals(true, message.clip?.kept)
+        assertEquals(false, message.clip?.heard, "not heard")
+        assertFalse(message.read, "unplayed")
+        assertEquals(50L * TalkAudioFormat.FRAME_MS, message.clip?.durationMs)
+        assertTrue(HeardStatus.SAVED_DISMISSED in bot.host.notifiedWhy, "a silent missed push")
+        assertTrue(bot.speaker.played.isEmpty(), "nothing played")
+        // Played later: from its first word.
+        bot.talk.play(burstX)
+        advanceTimeBy(2_000)
+        assertEquals(50, bot.speaker.played.single().size)
+        assertContentEquals(packets(0, 1).single(), bot.speaker.played.single().first())
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aPushHeardLiveAndNotMutedKeepsNoSecondCopy() = runTest {
+        val (server, hen, bot) = paired("testbot")
+        val room = room(server, bot)
+        bot.messaging.live.warm("hen")
+        advanceTimeBy(100)
+        room.listener!!.joined("hen.1")
+        bot.talk.receiveClip("hen", "hen", com.chencohen.ptt.messaging.ClipContent(burstX, ByteArray(32) { 3 }, com.chencohen.ptt.messaging.ClipContent.BURST, sentAt = bot.clock), bot.clock, outgoingCopy = false)
+        bot.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, burstX, "hen", 1, peer = "hen", startedAt = bot.clock)))
+        room.heard += "hen.1"
+        advanceTimeBy(200)
+        room.says("hen.1", packets(0, 30))
+        bot.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.ENDED, burstX, "hen", 1, peer = "hen")))
+        advanceTimeBy(500)
+        assertFalse("hen.1" in room.recording, "stopped at its end")
+        assertNull(bot.files.read(burstX), "what was kept of it is dropped")
+        assertEquals(true, bot.chat("hen").single { it.id == burstX }.clip?.heard)
         hen.stop()
         bot.stop()
     }

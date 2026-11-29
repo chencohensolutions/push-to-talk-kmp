@@ -72,6 +72,16 @@ interface TalkTransport {
     /** [identity]'s next burst started: its live audio is played again if it was silenced ([silence]). */
     fun unsilence(identity: String) {}
 
+    /**
+     * Keep [identity]'s incoming voice from now (and the moment before, so its first word is in it), as Opus packets of
+     * the clip format, up to about a renewal's length (2026-11-29, hen: a push muted partway through is saved "so I
+     * could hear the start of the message"). Again while it records: nothing changes.
+     */
+    fun recordVoice(identity: String) {}
+
+    /** What was kept of [identity]'s voice since [recordVoice], and it stops; empty when nothing was. */
+    fun takeVoice(identity: String): List<ByteArray> = emptyList()
+
     /** A sealed "still pushing" beat to the room's others (TalkBeat), over its data channel. */
     suspend fun sendBeat(bytes: ByteArray) {}
 
@@ -407,6 +417,14 @@ internal class LiveTalk(
     fun silence(chat: String, identity: String) {
         if (audio && _state.value.room == chat) transport?.silence(identity)
     }
+
+    /** [identity]'s voice in [chat]'s room is kept from its start (TalkTransport.recordVoice), while this phone is in it. */
+    fun recordVoice(chat: String, identity: String) {
+        if (audio && _state.value.room == chat) transport?.recordVoice(identity)
+    }
+
+    /** What was kept of [identity]'s voice, and it stops (TalkTransport.takeVoice). */
+    fun takeVoice(identity: String): List<ByteArray> = transport?.takeVoice(identity).orEmpty()
 
     /**
      * [identity]'s new burst in [chat] starts: what silenced their last one is undone, so this one is heard

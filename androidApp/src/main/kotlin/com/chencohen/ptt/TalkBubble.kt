@@ -39,6 +39,7 @@ import com.chencohen.ptt.ui.live.LiveSlot
 import com.chencohen.ptt.ui.live.LiveMotion
 import com.chencohen.ptt.ui.live.LiveRect
 import com.chencohen.ptt.ui.live.PillRings
+import com.chencohen.ptt.talk.otherTalker
 import androidx.compose.ui.graphics.toArgb
 import com.chencohen.ptt.ui.live.Dock
 import com.chencohen.ptt.ui.live.DockEdge
@@ -66,7 +67,7 @@ import kotlinx.coroutines.launch
  *   grows to show the talker's face in a teal ring that glows with their voice (brightness, glow and thickness), their
  *   name and the time. My own voice push the same, with my face and my microphone.
  * - At the bottom, about 24 dp above the navigation bar: one pill, Chat · Push-to-talk · Close. Hold the push button
- *   for voice push-to-talk and let go to send (a tap starts it and the next tap sends). Sliding up while holding, to
+ *   for voice push-to-talk and let go to send (a quick tap is nothing). Sliding up while holding, to
  *   the camera-and-lock target above the button (2026-11-24, hen: "holding the button transmitting audio, sliding the
  *   button up open hands free video"), switches to hands-free video: the camera (warmed as the finger starts to slide)
  *   sends, my box shows at the top, and the button becomes a coral "■ Stop" until tapped (renewed every 55 s,
@@ -179,6 +180,10 @@ object TalkBubble {
     private var dragLastY = 0f
     private var dragLastAt = 0L
     private var dragSpeed = 0f
+    /** The swipe's last moment of touches (time, position toward the edge): its speed as it lets go (FloatDock.swipeSpeed). */
+    private val dragSamples = ArrayList<Pair<Long, Float>>()
+    /** Sent away ([swipedAway]): nothing else moves the bar on its way out. */
+    private var goingAway = false
     private var pillMorph: android.animation.ValueAnimator? = null
     /** The slide targets are there (Push is held): the lock, and the microphone or the bell in Chat's place. */
     private var hintsOn = false
@@ -276,6 +281,8 @@ object TalkBubble {
     private var topPutAway = false
     private var talking = false
     private var talkStarted = 0L
+    /** When the finger went down on Push: a quick tap is nothing ([touch]). */
+    private var pressedAt = 0L
     private var locked = false
         set(value) {
             if (field == value) return
@@ -1048,6 +1055,7 @@ object TalkBubble {
                     urgent = false
                     sideVoice = false
                     goingLive = false
+                    pressedAt = System.currentTimeMillis()
                     startTalk(context, video = false)
                     runStarted = talkStarted
                     showLockHint(true)
@@ -1141,9 +1149,13 @@ object TalkBubble {
                     refreshTop(context)
                     Log.i(TAG, if (urgent) "urgent lock: hands-free voice until Stop" else "voice lock: hands-free voice until Stop")
                 }
-                // Held: letting go sends. A short tap (or the lock) keeps talking until the next one.
-                else if (talking && !locked && System.currentTimeMillis() - talkStarted >= HOLD_MS) endTalk(context, send = true)
-                else if (talking && e.actionMasked == MotionEvent.ACTION_UP) v.performClick()
+                // Held: letting go sends. A quick tap is nothing (2026-11-29, hen: "tap shouldn't do anything"): let go
+                // unsent, nothing kept; it used to keep talking until the next tap, shown live without being held.
+                else if (talking && !locked) {
+                    val tap = com.chencohen.ptt.talk.PushTap.isTap(pressedAt, System.currentTimeMillis(), handsFree = false)
+                    endTalk(context, send = !tap)
+                    if (tap) Log.i(TAG, "a tap on Push: nothing")
+                }
             }
         }
         return true
@@ -1520,7 +1532,7 @@ object TalkBubble {
      * (a tab at the sides) shows, its buttons fading in the same move, 250 ms. A tap or a swipe in brings it back.
      */
     private fun fold() {
-        if (folded || pill == null) return
+        if (folded || pill == null || goingAway) return
         folded = true
         foldTo(1f)
         Log.i(TAG, "folded into the ${dock.edge.name.lowercase()} edge")
@@ -2083,14 +2095,17 @@ object TalkBubble {
 
     /** Where the swipe is now ([y] toward the bar's edge, at [at]) and how fast it moves; [first]: it starts here. */
     private fun dragSample(y: Float, at: Long, first: Boolean) {
-        if (!first && at > dragLastAt) dragSpeed = (y - dragLastY) / (at - dragLastAt)
-        if (first) dragSpeed = 0f
+        if (first) dragSamples.clear()
+        dragSamples += at to y
+        while (dragSamples.size > 2 && at - dragSamples[1].first >= FloatDock.WINDOW_MS) dragSamples.removeAt(0)
+        dragSpeed = FloatDock.swipeSpeed(dragSamples)
         dragLastY = y
         dragLastAt = at
     }
 
     /** The bar follows a finger [d] pixels toward its edge, fading a little. */
     private fun dragBar(d: Float) {
+        if (goingAway) return
         val row = pill ?: return
         val far = d.coerceAtLeast(0f)
         val across = if (dock.edge.upright) row.width else row.height
@@ -2110,16 +2125,15 @@ object TalkBubble {
     private fun dropBar(context: Context, d: Float, cancelled: Boolean) {
         val row = pill ?: return
         val across = if (dock.edge.upright) row.width else row.height
-        val flung = dragSpeed > 0.8f * context.resources.displayMetrics.density && d > dp(context, 8)
-        if (!cancelled && flung) {
-            swipedAway(context)
-            return
-        }
-        row.animate().alpha(1f).setDuration(200).start()
-        if (!cancelled && d > across / 3f) {
-            folded = false
-            fold()
-            return
+        when (FloatDock.drop(d, dragSpeed, across.toFloat(), context.resources.displayMetrics.density, cancelled)) {
+            FloatDock.Drop.AWAY -> return swipedAway(context)
+            FloatDock.Drop.FOLD -> {
+                row.animate().alpha(1f).setDuration(200).start()
+                folded = false
+                fold()
+                return
+            }
+            FloatDock.Drop.BACK -> Unit
         }
         val ease = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
         row.animate().translationX(0f).translationY(0f).alpha(1f).setDuration(200).setInterpolator(ease).withEndAction { touchBar() }.start()
@@ -2136,9 +2150,35 @@ object TalkBubble {
         chat?.let { QuickReplyWindow.dismissed(it) }
         val ease = android.view.animation.AccelerateInterpolator()
         val (ax, ay) = awayDir()
-        val off = foldReach() + dp(context, if (dock.edge.upright) PEEK_SIDE_DP else PEEK_DP) + edgeInset + dp(context, 16)
-        row.animate().translationX(ax * off).translationY(ay * off).alpha(0f).setDuration(200).setInterpolator(ease)
-            .withEndAction { if (pill === row) remove() }.start()
+        // All the way past the screen's edge from where it is, whatever the window's size: the window reaches the edge
+        // (FLAG_LAYOUT_NO_LIMITS), and the bar is drawn past it (not clipped by the window) until it is removed.
+        val off = foldReach() + dp(context, if (dock.edge.upright) PEEK_SIDE_DP else PEEK_DP) + edgeInset + dp(context, 16) +
+            (if (dock.edge.upright) row.width else row.height)
+        // Its own animator, so nothing that moves the bar (a fold, the bar's shape) can stop it half way out: it always
+        // ends, and the window goes.
+        goingAway = true
+        foldMove?.cancel()
+        row.animate().cancel()
+        val fromX = row.translationX
+        val fromY = row.translationY
+        val fromAlpha = row.alpha
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 200
+            interpolator = ease
+            addUpdateListener {
+                val f = it.animatedValue as Float
+                row.translationX = fromX + (ax * off - fromX) * f
+                row.translationY = fromY + (ay * off - fromY) * f
+                row.alpha = fromAlpha * (1f - f)
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    goingAway = false
+                    if (pill === row) remove()
+                }
+            })
+            start()
+        }
         if (outside == null) topCard?.let { card ->
             val up = restTop + (topMotion.rects.values.maxOfOrNull { it.bottom } ?: 0f) + dp(context, 12) + (topParams?.y ?: 0)
             card.animate().translationY(-up).alpha(0f).setDuration(200).setInterpolator(ease).start()
@@ -2472,7 +2512,7 @@ object TalkBubble {
     private fun joinedSince(): Long {
         val talk = app?.let { messagingState(it).value.talk }
         val chat = rowChat()
-        val theirs = chat?.let { talk?.talkers?.get(it)?.handsFreeSince }?.takeIf { it > 0 } ?: outside?.theirHandsFreeSince?.takeIf { it > 0 } ?: theirSince()
+        val theirs = app?.let { theirTalker(it) }?.handsFreeSince?.takeIf { it > 0 } ?: outside?.theirHandsFreeSince?.takeIf { it > 0 } ?: theirSince()
         val mine = chat?.let { talk?.myHandsFreeSince?.get(it) }?.takeIf { it > 0 } ?: outside?.myHandsFreeSince?.takeIf { it > 0 } ?: mySince()
         return maxOf(theirs, mine)
     }
@@ -2523,6 +2563,15 @@ object TalkBubble {
             g.cell.raised = raised
             g.cell.dashInk = dash
         }
+    }
+
+    /**
+     * Theirs in the row's chat now: the newest other talker there (TalkUiState.otherTalker), not the chat's newest of
+     * all, which is mine while my push is the newer (2026-11-29, hen: both hands-free, only mine came over).
+     */
+    private fun theirTalker(context: Context): com.chencohen.ptt.talk.Talker? {
+        val chat = rowChat() ?: return null
+        return messagingState(context).value.talk.otherTalker(chat, com.chencohen.ptt.myUser(context), com.chencohen.ptt.myDevice(context), System.currentTimeMillis())
     }
 
     /** Their side is on video (the window's own burst, or the floating chat's). */
@@ -2604,7 +2653,7 @@ object TalkBubble {
         // said to the pills here: the handset itself shows as far as each pill's frame has it (LiveRect.mark), so it
         // comes with the frame's widening and a pill sent away goes up as it looked, handset and all (hen: "fix
         // animations"; at Stop it had vanished at once and the pill went up wide and empty).
-        val theirFree = theirOn && (rowChat()?.let { messagingState(context).value.talk.talkers[it]?.handsFree } == true || out?.theirHandsFree == true)
+        val theirFree = theirOn && (theirTalker(context)?.handsFree == true || out?.theirHandsFree == true)
         val myFree = myVoice && (voiceLock || out?.myHandsFree == true)
         theirPill?.handsFree = theirFree
         myPill?.handsFree = myFree
@@ -2632,7 +2681,7 @@ object TalkBubble {
 
     /** Their video's shape is known (said with their key, or from a first picture, through the room or the clip). */
     private fun theirPictureReady(context: Context): Boolean {
-        val talker = rowChat()?.let { messagingState(context).value.talk.talkers[it] }
+        val talker = theirTalker(context)
         val room = talker?.let { com.chencohen.ptt.talk.LiveTalkVideo.arriving.value["${it.user}.${it.device}"] }
         val said = talker?.let { com.chencohen.ptt.talk.LiveTalkVideo.shapes.value["${it.user}.${it.device}"] }
         return room != null || said != null || pretendShape != null || com.chencohen.ptt.talk.AndroidTalkVideoOut.shown.value != null
@@ -2687,7 +2736,7 @@ object TalkBubble {
         val rotation = shown?.rotation ?: 0
         val aspect = if (shown != null && shown.width > 0 && shown.height > 0) shown.width.toFloat() / shown.height else 3f / 4f
         val turned = rotation % 180 != 0
-        val talker = rowChat()?.let { messagingState(context).value.talk.talkers[it] }
+        val talker = theirTalker(context)
         val said = talker?.let { com.chencohen.ptt.talk.LiveTalkVideo.shapes.value["${it.user}.${it.device}"] }?.let { it / 1000f }
         val theirShape = roomLive?.aspect ?: said ?: pretendShape ?: if (turned) 1f / aspect else aspect
         val myShape = com.chencohen.ptt.talk.AndroidTalkVideoCapture.HEIGHT.toFloat() / com.chencohen.ptt.talk.AndroidTalkVideoCapture.WIDTH
@@ -3127,7 +3176,7 @@ object TalkBubble {
     /** Their video through the talk room while its frames come, else the clip's (never both). */
     private fun useRoomVideo(context: Context) {
         val box = theirBox ?: return
-        val talker = rowChat()?.let { messagingState(context).value.talk.talkers[it] }
+        val talker = theirTalker(context)
         val live = talker?.let { com.chencohen.ptt.talk.LiveTalkVideo.arriving.value["${it.user}.${it.device}"] }?.takeIf { theirVideoWanted() }
         roomLive = live
         if (live != null && roomTrack !== live.track) {
@@ -4055,6 +4104,7 @@ object TalkBubble {
     }
 
     private fun remove() {
+        goingAway = false
         val window = pillWindow
         val context = window?.context
         // The floating chat's row outlives the bottom pill.

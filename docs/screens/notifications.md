@@ -47,7 +47,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   app isn't on screen, someone talking shows two small floating pieces; the app beneath stays usable, and a touch
   outside closes nothing (only Close, or a swipe up on the top box).
   - **At the bottom**, about 24 dp above the navigation bar, one pill: Chat (34 dp) · Push-to-talk (46 dp) · Close
-    (34 dp). Hold Push for voice push-to-talk and let go to send (a tap starts it, the next tap sends); it glows while
+    (34 dp). Hold Push for voice push-to-talk and let go to send (a quick tap is nothing since 2026-11-29: talk.md); it glows while
     held. A camera-and-lock target shows above it while held: sliding up to it (56 dp) sends the voice so far and
     switches to hands-free video (2026-11-24, hen: "sliding the button up open hands free video"; the camera opens as
     the finger starts to slide), and the button becomes a coral "■ Stop", no time (2026-11-29, hen: the pills at the top have it) (renewed at 55 s, as the server ends a
@@ -142,6 +142,18 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     countdown's Undo (`TalkDismiss.undo`: the notification goes, and they are told when "Tell people when I mute them"
     applies). It comes and goes with the bar's own 300 ms move (`morphPill`), the bar's window fitted to the new
     length, and Hang up, Mute and muted cross-fade into each other in the same move.
+  - **Swiped away, it goes** (2026-11-29, hen: "when swiping down the floating bar it gets stuck half out of the
+    screen, it shouldn't, it should go away"): let go after a swipe toward its edge, a fling (its speed over the
+    swipe's last 100 ms, not only the last two touches, which a finger slowing as it lifts kept under the fling's) or a
+    push most of the way out (two thirds of its depth) sends it all the way past the screen's edge in one 200 ms move,
+    on its own animator that nothing else can stop half way, and the window goes; a slower push past a third folds it
+    into its edge as before (`FloatDock.drop`, `swipeSpeed`).
+  - **Who talks to me comes over** (2026-11-29, hen: "when both are hands-free in the chat and I exit the app to the
+    home screen, I see only me in the floating pill"; "also when she sends voice without hands-free"): leaving the chat
+    or the app while anyone talks to me there (held or hands-free, whether I talk too), their pill comes over to the
+    floating window, joined with mine when both are hands-free, for as long as they talk. Who that is comes from
+    everyone talking in the chat (`TalkUiState.otherTalker`), not the chat's newest talker, which was mine once my
+    push had been renewed after theirs. My other phone pushing is someone talking to me too, its own pill.
   - **The bar's window is the bar** (2026-11-29): its ends keep 8 dp for the shadow at rest and 24 dp only while the
     side target's label shows (`fitBar`, `hintsOn`), so taps just beside the bar reach the app beneath (InputDispatcher
     had said "partially obscured by Talk pill"). The bottom dock's padding down to the screen's edge stays: the bar

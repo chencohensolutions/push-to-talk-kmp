@@ -572,6 +572,9 @@ fun storedContacts(context: Context): List<com.chencohen.ptt.messaging.Contact> 
 
 fun myUser(context: Context): String = settings(context).device?.user.orEmpty()
 
+/** This phone's device number (0 before enrollment). */
+fun myDevice(context: Context): Int = settings(context).device?.deviceNumber ?: 0
+
 /** The conversation open on the app's screen while it is in front (QuickReply leaves that one alone). */
 fun chatInFront(context: Context): String? = hub(context).chatInFront
 

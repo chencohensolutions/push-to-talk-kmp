@@ -282,6 +282,15 @@ The floating window's bottom pill is a bar that stands out over any app, and is 
   screen into the conversation ([conversation.md](conversation.md), "From floating to the chat, one move").
 - Debug builds: `adb shell am broadcast -n com.chencohen.ptt/.DebugTriggers -a bubble --es chat <user>` shows the bar.
 
+## A tap on Push is nothing (2026-11-29, hen: "tap shouldn't do anything")
+
+A press of Push let go within 250 ms (`PushTap`), in the chat and in the floating bar, without sliding to a target or
+the lock, is let go unsent: nothing is kept, its bubble goes, and nothing is shown live after it. Holding is
+push-to-talk as before; sliding to the targets and up to the lock as before. Before, a tap on the floating bar's Push
+started a push that stayed open (shown live, not held, not hands-free) until a second tap or the service let it go a
+few seconds later, and a tap in the chat sent a scrap. Its microphone and floor are opened at the press, so a listener
+may see a flash of it.
+
 ## Dismiss a push (2026-11-29, hen: "dismiss the incoming voice just like muting incoming phone calls", "i want to see that i was dismissed so i will not send more audio", "dismissing is for 5 minutes and allow to send urgent voices")
 
 Mock: project files `mockups/dismiss-push/dismiss-push.png`.
@@ -302,9 +311,15 @@ Mock: project files `mockups/dismiss-push/dismiss-push.png`.
   whatever is on screen but the chat itself: the floating window's Push showing for the chat no longer keeps the room
   (`holdOff`), and nothing but a press of mine or the chat on screen joins it while the mute lasts (`LiveTalk.enter`'s
   `held` check, for every way in: their pushes, a warm-up, the Talk tab). A press of mine still goes out to them.
-  **Not yet**: the push that is playing at the moment of the mute is kept only from the moment the room is left (the
-  server's buffer begins when this phone is away); keeping it whole from its start needs this phone to record the
-  room's audio of a push as it is heard, which it doesn't do yet.
+- **A push muted partway through is saved whole** (2026-11-29, hen: "so I could hear the start of the message"): while
+  someone's push is heard through the room, this phone keeps its voice as it comes, from its start (the room's
+  decoded voice of that talker, with the second before it, encoded to Opus as this phone's own clips are; up to 60 s,
+  so memory stays bounded: `LiveKitTalkTransport.VoiceTap`, `LiveTalk.recordVoice` / `takeVoice`). Muted partway
+  through (Mute, Hang up, Dismiss, a volume key), the room is kept for that push only, its voice silent here, until it
+  ends; then what was kept becomes its clip, whole, in the chat (unplayed, a silent missed push, "Saved: dismissed"),
+  and the room is left as the mute wants (`Talk.keepWhole`, `saveRecorded`, `holdOffWhenKept`). Another push of theirs
+  starting while the room is still kept for it is kept the same way. Not muted, what was kept is dropped when the push
+  ends. Its pictures (a video push) aren't kept that way, only its voice. Undo meanwhile: heard again for the rest.
 - **Urgent breaks through**: an urgent push plays despite a dismissal (`HEARD_URGENT_DISMISSED`); Do Not Disturb still
   needs the contact's "Let urgent pushes through", as before.
 - **Talker**: told end to end (Content `talkDismissed`, seconds left; 0 on Undo). Their face shows a clock badge, the

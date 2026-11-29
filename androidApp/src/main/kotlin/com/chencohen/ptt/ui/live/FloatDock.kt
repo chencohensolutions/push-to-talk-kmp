@@ -72,6 +72,42 @@ object FloatDock {
         }
     }
 
+    /** What a swipe of the bar toward its edge does when the finger lets go ([drop]). */
+    enum class Drop { AWAY, FOLD, BACK }
+
+    /** A fling faster than this (dp a millisecond) toward the edge sends the bar away. */
+    const val FLING_DP_PER_MS = 0.5f
+
+    /**
+     * The bar let go [d] pixels toward its edge, moving [speed] pixels a millisecond that way over the last moment of
+     * the swipe ([density]: pixels a dp; [depth]: the bar's depth across its edge). Flung, or pushed most of the way out
+     * (two thirds of its depth): sent away, all the way off the screen (2026-11-29, hen: "when swiping down the floating
+     * bar it gets stuck half out of the screen, it shouldn't, it should go away"; the speed had been the last two touch
+     * samples', which a finger slowing as it lifts kept under the fling's, and the bar folded instead). Past a third,
+     * slowly: it folds into its edge, a handle showing. Less, or [cancelled]: back.
+     */
+    fun drop(d: Float, speed: Float, depth: Float, density: Float, cancelled: Boolean): Drop = when {
+        cancelled -> Drop.BACK
+        speed > FLING_DP_PER_MS * density && d > 8 * density -> Drop.AWAY
+        d > depth * 2f / 3f -> Drop.AWAY
+        d > depth / 3f -> Drop.FOLD
+        else -> Drop.BACK
+    }
+
+    /**
+     * A swipe's speed toward the edge as the finger lets go: over the last [WINDOW_MS] of its [samples] (time in ms,
+     * position in pixels toward the edge, oldest first), not only the last two, so a finger slowing as it lifts still
+     * counts as the fling it was.
+     */
+    fun swipeSpeed(samples: List<Pair<Long, Float>>): Float {
+        val last = samples.lastOrNull() ?: return 0f
+        val from = samples.lastOrNull { last.first - it.first >= WINDOW_MS } ?: samples.first()
+        val dt = last.first - from.first
+        return if (dt <= 0) 0f else (last.second - from.second) / dt
+    }
+
+    const val WINDOW_MS = 100L
+
     /**
      * The bar folds into its edge now: nobody has talked for [quietMs] (or the keyboard is up, or an app went full
      * screen), and nothing that must stay in view is going on: my push held or hands-free, live video, a call ringing.

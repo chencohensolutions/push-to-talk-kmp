@@ -1,5 +1,6 @@
 package com.chencohen.ptt
 
+import com.chencohen.ptt.talk.otherTalking
 import android.Manifest
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -174,9 +175,9 @@ object TalkPlaying {
         val me = myUser(app)
         // Theirs whatever this phone does in the same chat (both live: pressing here mustn't make theirs "end").
         // A push of a dismissed chat isn't heard here: nothing shows it (2026-11-29, hen).
-        // Nor any of a muted chat's but an urgent one, from its very start (TalkUiState.showsTalking).
-        val now = System.currentTimeMillis()
-        val (chat, t) = talk.talkers.entries.firstOrNull { (c, t) -> t.user != me && t.clip != talk.own?.clip && talk.showsTalking(c, t, now) }?.toPair() ?: return null
+        // Nor any of a muted chat's but an urgent one, from its very start; and theirs while mine is the newest (both
+        // hands-free): TalkUiState.otherTalking.
+        val (chat, t) = talk.otherTalking(me, myDevice(app), System.currentTimeMillis()) ?: return null
         val video = com.chencohen.ptt.talk.LiveTalkVideo.arriving.value.containsKey("${t.user}.${t.device}") ||
             messagingState(app).value.conversations[chat]?.firstOrNull { it.id == t.clip }?.clip?.video == true
         return com.chencohen.ptt.talk.NowPlaying(chat, t.clip, t.user, live = true, video = video)

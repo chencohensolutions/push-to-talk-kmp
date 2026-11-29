@@ -349,6 +349,8 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   0:07", "You talked · 0:03", not playable. Bursts back and forth from both sides with nothing else between (ten
   minutes apart at most) are one line per session: "Push-to-talk · hen ×5, you ×4 · 21:40–21:45". A tap lists each one
   under it (who, length, time); a tap again folds them. Voice messages from the microphone button always stay.
+- **A tap on Push is nothing** (2026-11-29, hen: "tap shouldn't do anything"): let go within 250 ms without sliding,
+  it is let go unsent, nothing kept (`PushTap`; talk.md, "A tap on Push is nothing").
 - **Hold for voice, slide up for hands-free video** (2026-11-24, hen: "holding the button transmitting audio, sliding
   the button up open hands free video"). Holding the Talk button is voice push-to-talk for as long as it's held (the
   voice bar shows it). While holding, a target shows above the button, a camera over a lock; the camera opens as the
