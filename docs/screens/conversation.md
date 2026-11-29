@@ -593,7 +593,7 @@ between two half bubbles a bubble's widest on the sender's side in their bubble'
 (three behind it) are read, decoded and made into GPU bitmaps on a background thread, two at a time, before they scroll
 in, and the last ones drawn are kept (an eighth of the app's memory), and the chat composes and measures its rows a screen ahead of the scroll (half a
 screen behind) between frames (`LazyLayoutCacheWindow`), so scrolling stays smooth. A long history: only the newest 200 messages are
-laid out, and 200 more each time the scroll comes within 40 rows of the oldest shown; the store keeps each chat's
+rows, and 200 more join each time the scroll comes within 80 rows of the oldest shown (`ChatRowsController.showOlder`), worked out in the background before the scroll gets there; the store keeps each chat's
 messages in order and hands out unchanged chats' lists again, so nothing sorts the whole history on a change (2026-11-28, hen:
 "load images just before scroll reveals the image"; `PrefetchPictures`). The top one says who sent them, only in a group and only on
 other members' pictures, and where and when they were taken ("Tel Aviv · Yesterday 18:40": the place named on each phone by Android's
@@ -775,7 +775,7 @@ Nothing about how the chat looks or behaves; only what work a change costs.
   switches). A thread's line and a jump to a part of a thread are made once per chat too. So a row whose message,
   marks and place didn't change is skipped when the list is built again.
 - Who has the chat in view and who waits live are each until a time: looked at again when the nearest one is up.
-- **The rows, worked out whole** (`ChatRows`, `ChatRow` in sharedLogic; the screen doesn't draw from it yet). One pure
+- **The rows, worked out whole** (`ChatRows`, `ChatRow` in sharedLogic). One pure
   step, `ChatRows.build(input, words, previous)`, makes the chat's rows, newest first: day dividers, messages (with
   their sender's name in a group only on the first of a run, how far mine got, the faces of their gap and their
   threads), pairs of videos, runs of push-to-talk, the later parts of threads, live drafts and the message a draft
@@ -785,3 +785,16 @@ Nothing about how the chat looks or behaves; only what work a change costs.
   of pushes keeps its first burst's (`trace@…`) as it gets more, a draft's row is its message's. A row equal to the one
   there was is that very one, so a receipt changes the rows it touches and no other. `ChatWords` is what only the
   phone knows (where a day starts, a day's and a time's words).
+- **The list draws the rows** (`ChatRowsController` in sharedLogic, one per open chat; the app's chat, the floating
+  chat and the Talk tab's alike). The screen tells it what the chat is now (its messages, members, who shows no face,
+  what is taken as read while they watch, the Keep switches, who talks, their live drafts) and it works the rows out
+  on a background thread, only the latest when several changes came meanwhile, and hands them out whole
+  (`StateFlow<ChatRows>`); the first rows are made at once, so a chat never opens empty. The list is
+  `items(count, key, contentType)` over those rows, and each row only draws what it is given: the screen no longer
+  sorts the chat, finds its threads, pairs, runs, names, reaches or faces, or keeps its own window. A jump, the
+  new-reply pill and the day under the header find a row by its key in the rows' index; the pictures loaded ahead
+  (`PrefetchPictures`) are the rows' own; an open push-to-talk run is remembered by its row's key (`trace@` its first
+  burst), which stays as bursts join it. What the list and its effects read as "the chat" is the chat the rows were
+  made from (`ChatRows.messages`), so a new message, its row, its scroll and Send's flight are of the same moment.
+  The thread's page still finds its own faces as before. The day under the header now also shows while a thread's
+  later part is the topmost row.

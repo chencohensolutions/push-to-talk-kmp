@@ -1,0 +1,79 @@
+package com.chencohen.ptt.messaging
+
+import com.chencohen.ptt.connection.ObservationHandle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.launch
+import kotlin.coroutines.CoroutineContext
+
+/**
+ * The open chat's rows, kept worked out as the chat changes (2026-11-29, hen: "I think it's architecture"): one per open
+ * chat. It is told what the chat is now ([show]: the chat's slice of the state, with what only its screen knows) and
+ * how much of its history is wanted ([showOlder]), works the rows out away from the main thread ([work]: the
+ * background's), only the latest when several changes came meanwhile, and hands them out whole in [state]. The screen
+ * only draws them. The first rows are worked out at once, where it is made, so a chat never opens empty.
+ */
+class ChatRowsController(
+    private val words: ChatWords,
+    first: ChatRowsInput,
+    private val scope: CoroutineScope,
+    work: CoroutineContext,
+) {
+    private val input = MutableStateFlow(first)
+    private val window = MutableStateFlow(WINDOW)
+    private val _state = MutableStateFlow(ChatRows.build(first.showing(WINDOW), words, null))
+    private var built = first
+
+    /** The chat's rows as last worked out. */
+    val state: StateFlow<ChatRows> = _state.asStateFlow()
+    val currentState: ChatRows get() = _state.value
+
+    private val job: Job = scope.launch(work) {
+        input.combine(window) { now, shown -> now to shown }.conflate().collect { (now, shown) ->
+            val was = _state.value
+            if (now === built && shown == was.window) return@collect
+            built = now
+            _state.value = ChatRows.build(now.showing(shown), words, was)
+        }
+    }
+
+    /** The chat as it is now ([ChatRowsInput.window] isn't read: [showOlder] says how much is shown). */
+    fun show(now: ChatRowsInput) {
+        input.value = now
+    }
+
+    /**
+     * Older messages join the rows, [STEP] more: asked as the scroll comes near the oldest shown, well before it gets
+     * there. Asked again before those are in, it changes nothing; with no older ones, nothing.
+     */
+    fun showOlder() {
+        val shown = _state.value
+        if (!shown.more) return
+        window.value = shown.window + STEP
+    }
+
+    /** Callback-style observation for Swift; Android collects [state] directly. */
+    fun observe(onChange: (ChatRows) -> Unit): ObservationHandle {
+        val watching = scope.launch { state.collect(onChange) }
+        return ObservationHandle { watching.cancel() }
+    }
+
+    /** The chat closed: nothing is worked out any more. */
+    fun close() {
+        job.cancel()
+    }
+
+    companion object {
+        /** How many of the newest messages a chat opens with, and how many more each [showOlder] adds. */
+        const val WINDOW = 200
+        const val STEP = 200
+
+        /** How many rows before the oldest shown the screen asks for older ones. */
+        const val AHEAD = 80
+    }
+}

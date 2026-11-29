@@ -170,15 +170,11 @@ internal fun ChatRoute(
     }
     val keepVoice = slice.keepVoice
     val keepVideo = slice.keepVideo
-    // Which bursts the chat keeps: a new one only when the chat's Keep switches changed (what is worked out from it is
-    // worked out again then).
-    val keeps = remember(keepVoice, keepVideo) {
-        { m: TextMessage -> m.clip?.let { it.kind == com.chencohen.ptt.messaging.ClipKind.VOICE || (if (it.video) keepVideo else keepVoice) } ?: true }
-    }
-    val live = remember(chat, host, keeps, liveWaiting, slice.autoCall, inCall, slice.anyCall, slice.cameraReady, slice.roomCallCamera) {
+    val live = remember(chat, host, keepVoice, keepVideo, liveWaiting, slice.autoCall, inCall, slice.anyCall, slice.cameraReady, slice.roomCallCamera) {
         com.chencohen.ptt.ui.contacts.ChatLive(
             cameraReady = slice.cameraReady,
-            keeps = keeps,
+            keepVoice = keepVoice,
+            keepVideo = keepVideo,
             liveWaiting = liveWaiting,
             autoCall = slice.autoCall,
             roomCallCamera = slice.roomCallCamera,

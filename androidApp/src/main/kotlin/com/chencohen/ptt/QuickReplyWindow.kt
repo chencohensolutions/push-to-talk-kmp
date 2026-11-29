@@ -823,7 +823,8 @@ object QuickReplyWindow {
                 bright = state.talkSettings.brightOf(current),
                 colors = state.talkSettings.colorsOf(current).also { com.chencohen.ptt.ui.style.ChatShade.take(state.talkSettings.colorsFor[com.chencohen.ptt.ui.style.ChatShade.KEY]) },
                 live = com.chencohen.ptt.ui.contacts.ChatLive(
-                    keeps = { m -> m.clip?.let { state.talkSettings.keeps(current, it) } ?: true },
+                    keepVoice = current in state.talkSettings.keepVoice,
+                    keepVideo = current in state.talkSettings.keepVideo,
                     // Who is live and waiting for this phone's floor, as in the chat itself.
                     liveWaiting = viewingIn(state.liveWaiting, current, System.currentTimeMillis(), Group.idOf(current) != null),
                     cameraReady = state.talkSettings.cameraReady,

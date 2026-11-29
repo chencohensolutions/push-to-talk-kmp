@@ -1,5 +1,8 @@
 package com.chencohen.ptt.messaging
 
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -217,5 +220,69 @@ class ChatRowsTest {
         assertEquals(groupExpected, groupRows.marks)
         for (m in group) assertEquals(groupExpected[m.id].orEmpty(), groupRows.message(m.id).marks, m.id)
         assertEquals(ReadMarks.Reach.RECEIVED, groupRows.message("a").bubble.reach)
+    }
+
+    @Test
+    fun theControllerOpensWithRowsAndWorksTheNextOutAway() = runTest {
+        val chat = (1..500).map { theirs("m$it", it.toLong()) }
+        val controller = ChatRowsController(words, input(chat), backgroundScope, StandardTestDispatcher(testScheduler))
+        // At once, where it is made: the newest 200 and their day.
+        val first = controller.currentState
+        assertEquals(ChatRowsController.WINDOW + 1, first.rows.size)
+        assertEquals("m500", first.rows.first().key)
+        assertTrue(first.more)
+        runCurrent()
+        assertSame(first, controller.currentState)
+        // A new message: nothing changes until the background has worked the rows out; then the rows there were stay.
+        val seen = ArrayList<ChatRows>()
+        val watching = controller.observe { seen += it }
+        controller.show(input(chat + theirs("m501", 501)))
+        assertSame(first, controller.currentState)
+        runCurrent()
+        val next = controller.currentState
+        assertEquals("m501", next.rows.first().key)
+        assertSame(first.row("m500"), next.row("m500"))
+        assertEquals(listOf(first, next), seen)
+        // Several changes before the background gets to them: only the last is worked out.
+        controller.show(input(chat + theirs("m501", 501) + theirs("m502", 502)))
+        controller.show(input(chat + theirs("m501", 501) + theirs("m502", 502) + theirs("m503", 503)))
+        runCurrent()
+        assertEquals("m503", controller.currentState.rows.first().key)
+        assertEquals(3, seen.size)
+        watching.cancel()
+        controller.close()
+        controller.show(input(chat))
+        runCurrent()
+        assertEquals("m503", controller.currentState.rows.first().key)
+    }
+
+    @Test
+    fun showingOlderAddsRowsAboveAndKeepsEveryKey() = runTest {
+        val chat = (1..500).map { theirs("m$it", it.toLong()) }
+        val controller = ChatRowsController(words, input(chat), backgroundScope, StandardTestDispatcher(testScheduler))
+        val first = controller.currentState
+        // Asked twice before the rows are in: one step.
+        controller.showOlder()
+        controller.showOlder()
+        runCurrent()
+        val grown = controller.currentState
+        assertEquals(ChatRowsController.WINDOW + ChatRowsController.STEP, grown.window)
+        // What was shown is where it was, the very rows; the older ones are after them (above, in the list).
+        val shown = first.rows.dropLast(1)
+        assertEquals(shown.map { it.key }, grown.keys().take(shown.size))
+        for (row in shown) assertSame(row, grown.row(row.key))
+        assertTrue(grown.more)
+        controller.showOlder()
+        runCurrent()
+        assertFalse(controller.currentState.more)
+        val all = controller.currentState
+        // Nothing older: asking changes nothing.
+        controller.showOlder()
+        runCurrent()
+        assertSame(all, controller.currentState)
+        // The window stays as the chat changes.
+        controller.show(input(chat + theirs("m501", 501)))
+        runCurrent()
+        assertEquals(502, controller.currentState.rows.size)
     }
 }

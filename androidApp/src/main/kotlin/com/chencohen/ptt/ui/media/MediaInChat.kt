@@ -162,54 +162,60 @@ private const val AHEAD = 8
 private const val BEHIND = 3
 
 /**
- * A row of the chat as the prefetcher sees it: its [key] in the list, and which pictures of [message] it shows at the
- * screen's width ([full]) or as the tiny one in a thread part's corner ([thumb]).
+ * A row of the chat as the prefetcher sees it: which pictures of [message] it shows at the screen's width ([full]) or
+ * as the tiny one in a thread part's corner ([thumb]).
  */
-internal class PictureRow(val key: Any, val message: TextMessage?, val full: List<AttachmentContent>, val thumb: AttachmentContent?)
+private class PictureRow(val message: TextMessage, val full: List<AttachmentContent>, val thumb: AttachmentContent?)
+
+/** The pictures [row] shows: a message's own, or the one a thread's later part shows (its message's); null: none. */
+private fun picturesOf(row: com.chencohen.ptt.messaging.ChatRow): PictureRow? = when (row) {
+    is com.chencohen.ptt.messaging.ChatRow.Message -> row.bubble.message.let { m ->
+        m.media?.items?.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.VIDEO }?.takeIf { it.isNotEmpty() }?.let { PictureRow(m, it, null) }
+    }
+    is com.chencohen.ptt.messaging.ChatRow.Piece -> {
+        val picture = row.root.media?.items?.let { items -> items.firstOrNull { it.id == row.item } ?: items.firstOrNull { it.kind != MediaKind.FILE } }
+            ?.takeIf { it.kind != MediaKind.FILE }
+        val wide = picture != null && row.item.isNotEmpty() && row.latest
+        if (picture == null) null else PictureRow(row.root, if (wide) listOf(picture) else emptyList(), if (wide) null else picture)
+    }
+    else -> null
+}
 
 /**
  * Loads the pictures of the rows about to scroll into view, in the direction the chat is scrolling, so each has its
- * bitmap before its row comes on screen. [list] is the chat's (upside down: item 0 is the newest), [rows] oldest
- * first, by the list's keys: messages, and the later parts of threads, whose picture is their message's (2026-11-29,
- * hen: "it's happening when revealing threads"); [thumb] loads a part's tiny picture.
+ * bitmap before its row comes on screen. [list] is the chat's (upside down: item 0 is the newest) and [rows] its rows
+ * as it draws them: messages, and the later parts of threads, whose picture is their message's (2026-11-29, hen: "it's
+ * happening when revealing threads"); [thumb] loads a part's tiny picture.
  */
 @Composable
-internal fun PrefetchPictures(list: androidx.compose.foundation.lazy.LazyListState, rows: List<PictureRow>, preview: suspend (String, String) -> ByteArray?, thumb: suspend (TextMessage, AttachmentContent) -> Unit) {
+internal fun PrefetchPictures(list: androidx.compose.foundation.lazy.LazyListState, rows: com.chencohen.ptt.messaging.ChatRows, preview: suspend (String, String) -> ByteArray?, thumb: suspend (TextMessage, AttachmentContent) -> Unit) {
     val latest = androidx.compose.runtime.rememberUpdatedState(rows)
     androidx.compose.runtime.LaunchedEffect(list) {
         var lastFirst = -1
         var older = true
-        // Where each row is, by its key; made again (off the main thread) only when the rows change.
-        var indexed: List<PictureRow>? = null
-        var places = HashMap<Any, Int>()
         androidx.compose.runtime.snapshotFlow {
             val visible = list.layoutInfo.visibleItemsInfo
-            list.firstVisibleItemIndex to visible.map { it.key }
-        }.collectLatest { (first, keys) ->
+            Triple(list.firstVisibleItemIndex, visible.map { it.key }, latest.value)
+        }.collectLatest { (first, keys, all) ->
             if (lastFirst >= 0 && first != lastFirst) older = first > lastFirst
             lastFirst = first
-            val all = latest.value
             val goingOlder = older
             // Which pictures, worked out off the main thread too (2026-11-28, hen: "move all logic to the background").
             withContext(decoding) {
-                if (indexed !== all) {
-                    places = HashMap<Any, Int>(all.size * 2).also { map -> all.forEachIndexed { i, row -> map[row.key] = i } }
-                    indexed = all
-                }
-                // The newest and the oldest row on screen that is a message or a thread's part (a day's line and the
-                // like between them are no row here).
-                val newest = keys.firstNotNullOfOrNull { places[it] } ?: all.lastIndex
-                val oldest = keys.asReversed().firstNotNullOfOrNull { places[it] } ?: newest
-                val from = (oldest - if (goingOlder) AHEAD else BEHIND).coerceAtLeast(0)
-                val to = (newest + if (goingOlder) BEHIND else AHEAD).coerceAtMost(all.lastIndex)
+                // The newest and the oldest row on screen (the rows are newest first: older is further on).
+                val places = keys.mapNotNull { all.index[it] }
+                val newest = places.minOrNull() ?: 0
+                val oldest = places.maxOrNull() ?: newest
+                val last = all.rows.lastIndex
+                val to = (oldest + if (goingOlder) AHEAD else BEHIND).coerceAtMost(last)
+                val from = (newest - if (goingOlder) BEHIND else AHEAD).coerceAtLeast(0)
                 if (from > to) return@withContext
                 // Nearest first, in the scroll's direction.
-                val order = if (goingOlder) (oldest downTo from) + (newest..to) else (newest..to) + (oldest downTo from)
+                val order = if (goingOlder) (oldest..to) + (newest downTo from) else (newest downTo from) + (oldest..to)
                 for (i in order) {
-                    val row = all.getOrNull(i) ?: continue
-                    val message = row.message ?: continue
-                    row.full.forEach { item -> loadPicture(message.id, item, preview) }
-                    row.thumb?.let { thumb(message, it) }
+                    val row = picturesOf(all.rows.getOrNull(i) ?: continue) ?: continue
+                    row.full.forEach { item -> loadPicture(row.message.id, item, preview) }
+                    row.thumb?.let { thumb(row.message, it) }
                 }
             }
         }

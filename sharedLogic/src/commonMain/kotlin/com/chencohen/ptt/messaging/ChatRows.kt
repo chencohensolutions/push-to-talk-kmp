@@ -154,7 +154,13 @@ class ChatRowsInput(
     val drafts: List<ChatDraftLine>,
     val suggestCall: Boolean,
     val now: Long,
-)
+) {
+    /** The same, showing the newest [window] messages. */
+    fun showing(window: Int): ChatRowsInput = if (window == this.window) this else ChatRowsInput(
+        messages, window, members, hiddenReaders, predicted, keepVoice, keepVideo, ownClip, ownStartedAt, talkerClip, playingClip, playingLive,
+        liveElsewhere, drafts, suggestCall, now,
+    )
+}
 
 /**
  * A chat's rows, newest first (the list is upside down: [rows]`[0]` is at its end), with what the screen needs beside
@@ -168,8 +174,15 @@ class ChatRows private constructor(
     val rows: List<ChatRow>,
     /** Where each row is in [rows], by its key. */
     val index: Map<String, Int>,
+    /** The whole chat these rows were worked out from, oldest first, and how many of its newest messages are shown. */
+    val messages: List<TextMessage>,
+    val window: Int,
     /** Older messages than the ones shown exist. */
     val more: Boolean,
+    /** The chat as the faces see it: [messages] with what is taken as read (ChatRowsInput.predicted) read. */
+    val readers: List<TextMessage>,
+    /** Their live drafts' rows (the first of [rows], after a suggested call). */
+    val drafts: List<ChatRow.LiveDraft>,
     /** How far each message of mine got, by id. */
     val reaches: Map<String, ReadMarks.Reach>,
     /** Every face and the gap it is in, and the faces of each gap by its message's id. */
@@ -355,7 +368,10 @@ class ChatRows private constructor(
             val kept = if (before == null) rows else rows.map { row -> before[row.key]?.takeIf { it == row } ?: row }
             val index = HashMap<String, Int>(kept.size * 2)
             kept.forEachIndexed { i, row -> index[row.key] = i }
-            return ChatRows(kept, index, more = start > 0, reaches = reaches, places = places, marks = marks, replies = replies, timeline = timeline, live = live)
+            return ChatRows(
+                kept, index, messages = messages, window = input.window, more = start > 0, readers = readerMessages,
+                drafts = kept.filterIsInstance<ChatRow.LiveDraft>(), reaches = reaches, places = places, marks = marks, replies = replies, timeline = timeline, live = live,
+            )
         }
 
         /**
@@ -392,4 +408,7 @@ class ChatRows private constructor(
 
     /** The row with [key]; null when it isn't shown. */
     fun row(key: String): ChatRow? = byKey[key]
+
+    /** Whether message [id] was a live draft on screen and has the draft's row (a [ChatRow.Landed]). */
+    fun landed(id: String): Boolean = id in live.landedKey
 }
