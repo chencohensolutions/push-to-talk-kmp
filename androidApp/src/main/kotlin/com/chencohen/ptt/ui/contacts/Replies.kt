@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
@@ -318,9 +319,9 @@ private fun ReplyInMessage(m: TextMessage, rootMine: Boolean, ink: androidx.comp
  * A thread's page (2026-11-29, hen: "the sheet need to be the whole screen with the relevant image or bubble at the
  * top", picked "B · Picture scrolls away", mockups/replies/thread-page.png): over the whole chat, under its header and
  * above the writing bubble, which answers this thread while it is up (the Push too). A bar with Back, "Replies" and
- * who and what it answers, and the picture's small copy once the picture has scrolled away. Then what it answers
- * ([top]: the picture at the screen's width, or the message's bubble) as the list's first item, and the replies as the
- * chat shows them, the newest at the bottom, a new one fading in as the others glide. Back closes it.
+ * who and what it answers. Then what it answers ([top]: the picture at the screen's width, or the message's bubble),
+ * fixed (hen: "like in fixed to top layout but hybrid"), and under it the replies as the chat shows them, from the
+ * bottom, the newest over the writing bubble, a new one fading in as the others glide. Back closes it.
  */
 @Composable
 internal fun ThreadPage(
@@ -341,7 +342,6 @@ internal fun ThreadPage(
     // From the bottom, as the chat (2026-11-29, hen: "in sheet the messages should align to bottom, with scroll"): the
     // newest reply over the writing bubble, what it answers above the oldest, scrolled up to.
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
-    val scrolledAway by remember { androidx.compose.runtime.derivedStateOf { list.layoutInfo.visibleItemsInfo.none { it.key == "top" } } }
     Column(modifier.fillMaxWidth().background(LibraryColors.Background).clickable(interactionSource = null, indication = null) {}) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val back = stringResource(R.string.chat_close_selection)
@@ -352,11 +352,11 @@ internal fun ThreadPage(
                 Text(pluralStringResource(R.plurals.chat_replies, replies.size, replies.size), color = LibraryColors.OnBackground, style = LibraryType.RowTitle, maxLines = 1)
                 Text(replyName(root, contactName) + " · " + replySnippet(root, item), color = LibraryColors.Muted, style = LibraryType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            // The picture's small copy, once the picture has scrolled away.
-            androidx.compose.animation.AnimatedVisibility(scrolledAway, enter = androidx.compose.animation.fadeIn(tween(150)), exit = androidx.compose.animation.fadeOut(tween(150))) {
-                replyThumb(root, item, preview)?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(6.dp))) }
-            }
         }
+        // What it answers, fixed under the bar (2026-11-29, hen: "like in fixed to top layout but hybrid"): the
+        // replies scroll under it from the bottom, as the chat. A tall picture is cut to 40% of the screen.
+        val topMax = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.4f).dp
+        Box(Modifier.fillMaxWidth().heightIn(max = topMax).clipToBounds(), contentAlignment = Alignment.TopCenter) { top() }
         val ease = tween<Float>(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)
         val move = tween<androidx.compose.ui.unit.IntOffset>(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)
         androidx.compose.foundation.lazy.LazyColumn(
@@ -366,8 +366,9 @@ internal fun ThreadPage(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp + bottomRoom),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            // Holds the list's place at its end, so a new reply comes in above it, in view.
+            item(key = "end") { Box(Modifier.height(0.dp)) }
             items(replies.asReversed(), key = { it.id }) { m -> reply(m, Modifier.animateItem(ease, move, ease).padding(horizontal = 12.dp)) }
-            item(key = "top") { Box(Modifier.padding(bottom = 6.dp)) { top() } }
         }
     }
 }

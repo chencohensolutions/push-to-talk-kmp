@@ -692,16 +692,16 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   its bubble's foot, under the time (a picture message's: its bottom half's). Unread: bold. Nothing opens in place: a
   tap opens the sheet. Replies are never in the chat's own flow (`Replies`).
 - **The thread's page** (`ThreadPage`; 2026-11-29, hen: "the sheet need to be the whole screen with the relevant image
-  or bubble at the top", picked "B · Picture scrolls away", `mockups/replies/thread-page.png`). A tap on the replies (or
-  a swipe to reply) opens it over the whole chat, under the chat's header and above the writing bubble, rising a little
-  as it fades in, one 260-ms move. Its bar: Back, "N replies", who and what it answers, and the picture's small copy once
-  the picture has scrolled away. Then the list: first what it answers (that one picture at the screen's width, as the
-  chat shows it, a tap opens the viewer; or the message's bubble), then the replies as the chat shows them, each on its
-  own side with its time, a new one fading in as the others glide; from the bottom, as the chat (hen: "the messages
-  should align to bottom, with scroll"), the page reaching under the writing bubble. Their faces in the gaps under my
-  replies as in the chat (its own `MarkHomes`; replies have no gaps in the chat). While it is up, the writing bubble
-  and the Push answer this thread (`MessagingState.replying`, set again after each reply goes); opened by a tap, the
-  keyboard waits for a tap on the writing bubble. Back closes it and ends the reply.
+  or bubble at the top", then "in sheet the messages should align to bottom, with scroll" and "like in fixed to top
+  layout but hybrid"; `mockups/replies/thread-page.png`). A tap on the replies (or a swipe to reply) opens it over the
+  whole chat, under the chat's header, rising a little as it fades in, one 260-ms move. Its bar: Back, "N replies", who
+  and what it answers. Under it what it answers, fixed (that one picture at the screen's width as the chat shows it, at
+  most 40% of the screen, a tap opens the viewer; or the message's bubble). Under that the replies as the chat shows
+  them, from the bottom (the newest over the writing bubble, scrolling up), each on its own side with its time, a new
+  one fading in as the others glide; their faces in the gaps under my replies as in the chat (its own `MarkHomes`;
+  replies have no gaps in the chat). While it is up, the writing bubble and the Push answer this thread
+  (`MessagingState.replying`, set again after each reply goes); opened by a tap, the keyboard waits for a tap on the
+  writing bubble. Back closes it and ends the reply.
 - **New replies out of view.** A calm pill over the bottom: "↑ Dana replied" / "↑ תשובה מדנה", or "↑ 3 new replies";
   a tap glides to the oldest one's message and opens its sheet. Replies go from the pill once their message is in view.
 - **Elsewhere.** A reply whose message isn't in the chat (not loaded yet, or from before an install) shows in the flow as
