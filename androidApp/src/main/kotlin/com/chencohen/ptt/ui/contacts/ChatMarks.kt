@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -100,6 +99,13 @@ internal fun DrawScope.drawMorphLine(path: Path, length: Float, color: Color, wi
     // Under half a pixel of gap: the dashes have met.
     val effect = if (gap < 0.5f) null else PathEffect.dashPathEffect(floatArrayOf(period - gap, gap), period - gap / 2f)
     drawPath(path, color, style = Stroke(width, pathEffect = effect, cap = StrokeCap.Butt))
+}
+
+/** Whether [drawMorphLine] draws this line whole: its dashes have met (the same test as its own). */
+private fun wholeLine(length: Float, drawn: Float, dash: Float): Boolean {
+    if (drawn <= 0.005f || length <= 0f) return false
+    val period = length / (length / dash).roundToInt().coerceAtLeast(1)
+    return period * (1f - drawn) < 0.5f
 }
 
 /**
@@ -179,7 +185,13 @@ internal fun Modifier.myBubble(look: BubbleLook, radius: Dp = 16.dp): Modifier {
                 // The green fades in over the whole bubble at once (2026-11-26, hen: "fade into green, not filled").
                 drawRoundRect(fillColor.copy(alpha = fillColor.alpha * f), cornerRadius = CornerRadius(r))
             }
-            drawMorphLine(line, length, androidx.compose.ui.graphics.lerp(lineColor, fillColor, f), w, look.line.value, 9.dp.toPx())
+            val drawn = look.line.value
+            val color = androidx.compose.ui.graphics.lerp(lineColor, fillColor, f)
+            // Whole (on the server, not on every phone yet): the same line as a plain rounded box's outline, which the
+            // phone draws as it does the fills, not as a path (2026-11-29, hen: "the scroll is still janky").
+            if (wholeLine(length, drawn, 9.dp.toPx())) {
+                drawRoundRect(color, topLeft = Offset(w / 2f, w / 2f), size = Size(size.width - w, size.height - w), cornerRadius = CornerRadius((r - w / 2f).coerceAtLeast(0f)), style = Stroke(w))
+            } else drawMorphLine(line, length, color, w, drawn, 9.dp.toPx())
         }
     }
 }
@@ -225,8 +237,10 @@ internal fun Modifier.myHalfBubble(look: BubbleLook, top: Boolean, progress: Flo
         val h = size.height
         val x0 = w / 2f
         val x1 = size.width - w / 2f
+        // Its fill out to its very edges, as myBubble's and myMiddleBubble's are, so a strip next to it is exactly as wide
+        // (2026-11-29, hen: "it is still torn": it was half a line narrower on each side than the strip over it).
         val round = RoundRect(
-            x0, if (top) w / 2f else -r, x1, if (top) h + r else h - w / 2f,
+            0f, if (top) 0f else -r, size.width, if (top) h + r else h,
             topLeftCornerRadius = if (top) CornerRadius(r) else CornerRadius.Zero, topRightCornerRadius = if (top) CornerRadius(r) else CornerRadius.Zero,
             bottomRightCornerRadius = if (top) CornerRadius.Zero else CornerRadius(r), bottomLeftCornerRadius = if (top) CornerRadius.Zero else CornerRadius(r),
         )
@@ -251,6 +265,8 @@ internal fun Modifier.myHalfBubble(look: BubbleLook, top: Boolean, progress: Flo
         val length = PathMeasure().apply { setPath(line, false) }.length
         val area = Path().apply { addRoundRect(round) }
         onDrawBehind {
+            // Nothing of it with nothing in it (a picture's replies' strip while they are in their sheet).
+            if (h <= 0f) return@onDrawBehind
             val f = look.fill.value
             clipRect(0f, 0f, size.width, size.height) {
                 if (f > 0f) drawPath(area, fillColor.copy(alpha = fillColor.alpha * f))
@@ -483,13 +499,19 @@ private fun MarkPicture(who: String, read: Boolean) {
     val line = if (theirs) LibraryColors.TheirLine.copy(alpha = if (read) 1f else 0.8f) else if (read) LibraryColors.MineLine else LibraryColors.Muted
     val page = LibraryColors.Background
     Box(
-        Modifier.size(MARK_FACE).drawBehind {
+        // The ring: a plain circle's outline when whole; the dashed one's path made once, not in every frame's drawing
+        // (2026-11-29, hen: "the scroll is still janky").
+        Modifier.size(MARK_FACE).drawWithCache {
             val w = 1.5.dp.toPx()
             val r = size.minDimension / 2f - w / 2f
-            // A ringed face covers the dashed circle under it.
-            if (read) drawCircle(page, radius = size.minDimension / 2f)
-            val path = Path().apply { addOval(Rect(center.x - r, center.y - r, center.x + r, center.y + r)) }
-            drawMorphLine(path, (2.0 * Math.PI * r).toFloat(), line, w, if (read) 1f else LINE_DASHED, 6.dp.toPx())
+            val path = if (read) null else Path().apply { addOval(Rect(size.width / 2f - r, size.height / 2f - r, size.width / 2f + r, size.height / 2f + r)) }
+            onDrawBehind {
+                if (path == null) {
+                    // A ringed face covers the dashed circle under it.
+                    drawCircle(page, radius = size.minDimension / 2f)
+                    drawCircle(line, radius = r, style = Stroke(w))
+                } else drawMorphLine(path, (2.0 * Math.PI * r).toFloat(), line, w, LINE_DASHED, 6.dp.toPx())
+            }
         },
         contentAlignment = Alignment.Center,
     ) {
@@ -497,7 +519,11 @@ private fun MarkPicture(who: String, read: Boolean) {
             Image(
                 face, null, contentScale = ContentScale.Fit,
                 colorFilter = if (read) null else ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.2f) }),
-                modifier = Modifier.size(MARK_FACE - 5.dp).clip(CircleShape).graphicsLayer { alpha = if (read) 1f else 0.6f },
+                // Faint by the picture's own alpha, not a see-through layer round it (2026-11-29, hen: "the scroll is
+                // still janky"): that layer was drawn apart, off screen, and laid over the chat in every frame, for
+                // each face not yet read.
+                alpha = if (read) 1f else 0.6f,
+                modifier = Modifier.size(MARK_FACE - 5.dp).clip(CircleShape),
             )
         } else {
             Box(

@@ -1,5 +1,6 @@
 package com.chencohen.ptt.talk
 
+import com.chencohen.ptt.util.logFailures
 import android.content.Context
 import android.util.Base64
 import android.util.Log
@@ -51,7 +52,7 @@ class LiveKitTalkTransport(
     private val okHttp: () -> OkHttpClient,
 ) : TalkTransport {
     private val appContext = context.applicationContext
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + logFailures)
 
     override var listener: TalkTransportListener? = null
 
@@ -167,6 +168,7 @@ class LiveKitTalkTransport(
         camera = null
         capturing = false
         liveVideo = false
+        videoWanted = false
         ready = false
         LiveTalkVideo.local.value = null
         LiveTalkVideo.watchLocal(null)
@@ -424,6 +426,8 @@ class LiveKitTalkTransport(
     /** The camera is warm: read into the muted track ([ready]), so a video burst only unmutes. */
     private var ready = false
     private var liveVideo = false
+    /** A video burst is on as the screen has it (set before the track is ready; [liveVideo] once it sends). */
+    private var videoWanted = false
     private var capturing = false
 
     /** One start or stop of the camera's reading at a time: a quick stop and start again raced, and the box went black. */
@@ -449,7 +453,13 @@ class LiveKitTalkTransport(
         if (on) {
             stopping?.cancel()
             val track = prepareVideo(room) ?: return
+            // Let go while the track was being published (a slide up and back in the chat's first moments): the camera
+            // isn't read, or its reading would stay on with no hint on the screen (2026-11-29, hen: "the scroll is
+            // still janky", no work when nothing is shown).
+            if (!ready && !liveVideo) return
             capture(track, true)
+            // Let go while the reading started: the stop that came then found nothing to stop yet.
+            if (!ready && !liveVideo) stopLater()
         } else if (!liveVideo) {
             stopLater()
         }
@@ -475,12 +485,18 @@ class LiveKitTalkTransport(
         val publication = { room.localParticipant.getTrackPublication(Track.Source.CAMERA) }
         if (on) {
             stopping?.cancel()
+            videoWanted = true
             val track = prepareVideo(room) ?: return
+            // The video ended while the track was being published: nothing goes live after its end (2026-11-29; the
+            // track stayed unmuted and read, with nothing live on the screen).
+            if (!videoWanted) return
             liveVideo = true
             capture(track, true)
+            if (!videoWanted) return
             publication()?.muted = false
             Log.i(TAG, "camera live in the room")
         } else {
+            videoWanted = false
             val track = camera ?: return
             liveVideo = false
             publication()?.muted = true

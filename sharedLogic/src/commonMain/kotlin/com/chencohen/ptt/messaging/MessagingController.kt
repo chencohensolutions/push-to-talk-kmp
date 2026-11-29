@@ -1,5 +1,6 @@
 package com.chencohen.ptt.messaging
 
+import com.chencohen.ptt.util.logFailures
 import com.chencohen.ptt.connection.ObservationHandle
 import com.chencohen.ptt.network.describe
 import kotlinx.coroutines.CoroutineDispatcher
@@ -37,7 +38,7 @@ class MessagingController internal constructor(
     /** Where the callbacks run (the UI's thread). */
     main: CoroutineDispatcher = Dispatchers.Main,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + main)
+    private val scope = CoroutineScope(SupervisorJob() + main + logFailures)
 
     val state: StateFlow<MessagingState> = messaging.state
 
@@ -117,6 +118,12 @@ class MessagingController internal constructor(
 
     /** Sends [body] to [user] end to end; offline, it waits in the outbox. [done] says Failed only for an error before it was kept. */
     fun sendText(user: String, body: String, done: (ContactResult) -> Unit) = act(done) { messaging.sendText(user, body) }
+
+    /** [chat]'s composer answers message [id] (its item [item], "" the whole), or nothing ([id] null): a reply. */
+    fun replyTo(chat: String, id: String?, item: String) = messaging.replyTo(chat, id, item)
+
+    /** Folds the sub-thread under message [id] (its item [item], "" the whole) to one line, or opens it. */
+    fun foldReplies(id: String, item: String, folded: Boolean) = messaging.foldReplies(id, item, folded)
 
     /**
      * Shares [sources] (content URIs: pictures, videos, files) in [chat] with [caption] (2026-11-28, hen): previews made

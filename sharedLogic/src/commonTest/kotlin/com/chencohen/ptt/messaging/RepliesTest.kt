@@ -1,0 +1,89 @@
+package com.chencohen.ptt.messaging
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class RepliesTest {
+    private fun text(id: String, at: Long, reply: ReplyRef? = null, media: MediaContent? = null) =
+        TextMessage(id, "dana", outgoing = false, body = id, at = at, replyTo = reply, media = media)
+
+    @Test
+    fun repliesGoUnderTheirMessageOrPicture() {
+        val pictures = MediaContent("m", 1, "", listOf(AttachmentContent(id = "p1", kind = MediaKind.IMAGE), AttachmentContent(id = "p2", kind = MediaKind.IMAGE)))
+        val messages = listOf(
+            text("m", 1, media = pictures),
+            text("a", 2, ReplyRef("m", "p2")),
+            text("b", 3, ReplyRef("m")),
+            text("c", 4, ReplyRef("m", "p2")),
+            // A picture taken out since: the whole message's.
+            text("d", 5, ReplyRef("m", "gone")),
+            // Its message isn't here (not loaded): in the flow.
+            text("e", 6, ReplyRef("old")),
+        )
+        val replies = Replies(messages)
+        assertEquals(listOf("a", "c"), replies.of("m", "p2").map { it.id })
+        assertEquals(listOf("b", "d"), replies.of("m").map { it.id })
+        assertEquals(4, replies.count("m"))
+        assertEquals(setOf("a", "b", "c", "d"), replies.inThread)
+        assertNull(replies.rootOf(messages.last()))
+        assertEquals("m", replies.rootOf(messages[1]))
+        assertEquals(listOf("a", "c"), Replies.shown(replies.of("m", "p2"), open = false).map { it.id })
+        val many = (1..5).map { text("r$it", 10L + it, ReplyRef("m")) }
+        assertEquals(listOf("r4", "r5"), Replies.shown(many, open = false).map { it.id })
+        assertEquals(5, Replies.shown(many, open = true).size)
+        assertTrue(Replies(listOf(text("x", 1, ReplyRef("x")))).inThread.isEmpty(), "a message can't answer itself")
+    }
+
+    @Test
+    fun laterRepliesComeDownAsPieces() {
+        val messages = listOf(
+            text("old", 1),
+            text("r0", 2, ReplyRef("old")),
+            text("a", 3),
+            text("r1", 4, ReplyRef("old")),
+            text("r2", 5, ReplyRef("old")),
+            text("b", 6),
+            text("r3", 7, ReplyRef("old")),
+        )
+        val t = Replies(messages).timeline(messages)
+        assertEquals(setOf("r0"), t.kept)
+        assertEquals(listOf(listOf("r1", "r2"), listOf("r3")), t.pieces.map { p -> p.replies.map { it.id } })
+        assertEquals(listOf(4L, 7L), t.pieces.map { it.at })
+        assertEquals(2, t.piecesOf("old", "").size)
+    }
+
+    @Test
+    fun twoThreadsInterleave() {
+        val messages = listOf(
+            text("x", 1),
+            text("y", 2),
+            text("z", 3),
+            text("x1", 4, ReplyRef("x")),
+            text("y1", 5, ReplyRef("y")),
+            text("y2", 6, ReplyRef("y")),
+            text("x2", 7, ReplyRef("x")),
+        )
+        val t = Replies(messages).timeline(messages)
+        assertEquals(listOf(listOf("x1"), listOf("y1", "y2"), listOf("x2")), t.pieces.map { p -> p.replies.map { it.id } })
+    }
+
+    @Test
+    fun aPicturesThreadIsItsOwn() {
+        val messages = listOf(
+            text("m", 1, media = MediaContent("m", 1, "", listOf(AttachmentContent(id = "p1", kind = MediaKind.IMAGE), AttachmentContent(id = "p2", kind = MediaKind.IMAGE)))),
+            text("w1", 2, ReplyRef("m")),
+            text("p1a", 3, ReplyRef("m", "p1")),
+            text("x", 4),
+            text("w2", 5, ReplyRef("m")),
+            text("p1b", 6, ReplyRef("m", "p1")),
+        )
+        val t = Replies(messages).timeline(messages)
+        // The whole message's thread and the picture's each get their own piece.
+        assertEquals(setOf("w1", "p1a"), t.kept)
+        assertEquals(listOf("w2"), t.piecesOf("m", "").flatMap { p -> p.replies.map { it.id } })
+        assertEquals(listOf("p1b"), t.piecesOf("m", "p1").flatMap { p -> p.replies.map { it.id } })
+        assertEquals(listOf("", "p1"), t.pieces.map { it.item })
+    }
+}

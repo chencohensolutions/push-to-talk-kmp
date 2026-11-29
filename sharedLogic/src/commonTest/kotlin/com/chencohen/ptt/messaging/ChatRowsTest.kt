@@ -1,0 +1,484 @@
+package com.chencohen.ptt.messaging
+
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+class ChatRowsTest {
+    private val day = 24 * 60 * 60_000L
+    private val words = object : ChatWords {
+        override fun dayOf(at: Long): Long = at - at % day
+        override fun dayLabel(day: Long): String = "day " + day / this@ChatRowsTest.day
+        override fun time(at: Long): String = "t$at"
+    }
+
+    private fun mine(id: String, at: Long, status: MessageStatus = MessageStatus.SENT) = TextMessage(id, "sharon", outgoing = true, body = id, at = at, status = status)
+    private fun theirs(id: String, at: Long) = TextMessage(id, "sharon", outgoing = false, body = id, at = at)
+    private fun burst(id: String, at: Long, outgoing: Boolean, video: Boolean = false, ms: Long = 2_000) =
+        TextMessage(id, "sharon", outgoing = outgoing, body = "", at = at, clip = Clip(id, "key", ClipKind.BURST, durationMs = ms, video = video))
+
+    private fun input(
+        messages: List<TextMessage>,
+        window: Int = 200,
+        members: List<String>? = null,
+        drafts: List<ChatDraftLine> = emptyList(),
+        keepVideo: Boolean = false,
+        ownClip: String? = null,
+        suggestCall: Boolean = false,
+    ) = ChatRowsInput(
+        messages = messages, window = window, members = members, hiddenReaders = emptySet(), predicted = emptyMap(), keepVoice = false, keepVideo = keepVideo,
+        ownClip = ownClip, ownStartedAt = null, talkerClip = null, playingClip = null, playingLive = false, liveElsewhere = false, drafts = drafts,
+        suggestCall = suggestCall, now = 1_000_000,
+    )
+
+    private fun build(input: ChatRowsInput, previous: ChatRows? = null) = ChatRows.build(input, words, previous)
+    private fun ChatRows.keys() = rows.map { it.key }
+    private fun ChatRows.message(id: String) = assertIs<ChatRow.Message>(row(id))
+
+    @Test
+    fun everyRowHasAKeyOfItsOwn() {
+        val chat = listOf(
+            theirs("a", 1),
+            mine("b", 2),
+            theirs("r1", 3).copy(replyTo = ReplyRef("b")),
+            theirs("c", 4),
+            mine("r2", 5).copy(replyTo = ReplyRef("b")),
+            burst("p1", 6, outgoing = false),
+            burst("p2", 7, outgoing = true),
+            theirs("d", day + 1),
+            burst("v1", day + 2, outgoing = false, video = true, ms = 5_000),
+            burst("v2", day + 3, outgoing = true, video = true, ms = 5_000),
+            theirs("e", 2 * day + 1),
+        )
+        val rows = build(input(chat, drafts = listOf(ChatDraftLine(null, "wri", null)), keepVideo = true, suggestCall = true))
+        assertEquals(rows.keys().size, rows.keys().toSet().size, "keys: ${rows.keys()}")
+        rows.rows.forEachIndexed { i, row -> assertEquals(i, rows.index[row.key]) }
+        assertEquals(
+            listOf("suggest-call", "draft//0", "e", "day@${2 * day}", "pair@v1", "d", "day@$day", "trace@p1", "more@r2", "c", "b", "a", "day@0"),
+            rows.keys(),
+        )
+        // The reply that came before the next message stays in its message; the later one is a piece, and in it too.
+        assertEquals(listOf("r1", "r2"), rows.message("b").threads.getValue("").replies.map { it.id })
+        assertEquals(listOf("more@r2"), rows.message("b").threads.getValue("").parts.map { it.key })
+        val piece = assertIs<ChatRow.Piece>(rows.row("more@r2"))
+        assertEquals("b", piece.earlier)
+        assertEquals(1, piece.before)
+        assertEquals("text+tray", rows.message("b").type)
+        assertEquals("text", rows.message("a").type)
+    }
+
+    @Test
+    fun aReceiptChangesOnlyTheRowsItTouches() {
+        val chat = listOf(mine("m1", 1, MessageStatus.READ), theirs("t2", 2), mine("m3", 3, MessageStatus.READ), theirs("t4", 4), mine("m5", 5, MessageStatus.DELIVERED), theirs("t6", 6))
+        val first = build(input(chat))
+        // Nothing changed: every row is the one there was.
+        val again = build(input(chat.toList()), first)
+        first.rows.forEachIndexed { i, row -> assertSame(row, again.rows[i]) }
+        // They read m5: its bubble's row, and the row their face leaves (m3).
+        val read = chat.map { if (it.id == "m5") it.copy(status = MessageStatus.READ, readAt = 9) else it }
+        val next = build(input(read), first)
+        assertEquals(first.keys(), next.keys())
+        for (key in first.keys()) {
+            if (key == "m3" || key == "m5") assertNotSame(first.row(key), next.row(key), key) else assertSame(first.row(key), next.row(key), key)
+        }
+        assertTrue(next.message("m3").marks.isEmpty())
+        assertEquals(listOf(true, false), next.message("m5").marks.map { it.read })
+    }
+
+    @Test
+    fun showingMoreKeepsTheRowsAndAddsOlderOnes() {
+        val chat = (1..10).map { i -> if (i % 2 == 0) mine("m$i", i * (day / 4)) else theirs("m$i", i * (day / 4)) }
+        val first = build(input(chat, window = 4))
+        assertTrue(first.more)
+        assertEquals(listOf("m10", "m9", "m8", "day@${2 * day}", "m7", "day@$day"), first.keys())
+        val grown = build(input(chat, window = 8), first)
+        for (row in first.rows) assertSame(row, grown.row(row.key), row.key)
+        assertEquals(first.keys().dropLast(1), grown.keys().take(first.rows.size - 1))
+        assertEquals(listOf("m7", "m6", "m5", "m4", "day@$day", "m3", "day@0"), grown.keys().drop(4))
+        assertFalse(build(input(chat, window = 10), grown).more)
+    }
+
+    @Test
+    fun aReplyWhoseMessageIsAboveWhatIsShownIsNeverARowOfTheFlow() {
+        val root = mine("root", 1)
+        val under = theirs("under", 2).copy(replyTo = ReplyRef("root"))
+        val later = theirs("later", 6).copy(replyTo = ReplyRef("root"))
+        val chat = listOf(root, under, theirs("a", 3), theirs("b", 4), theirs("c", 5), later)
+        fun flow(rows: ChatRows) = rows.rows.mapNotNull { (it as? ChatRow.Message)?.bubble?.message?.id ?: (it as? ChatRow.Landed)?.message?.id }
+        // The window starts at the reply that stays under its message: it has no row until its message shows.
+        val cut = build(input(chat, window = 5))
+        assertEquals(listOf("c", "b", "a"), flow(cut))
+        assertEquals(listOf("root"), assertIs<ChatRow.Piece>(cut.row("more@later")).let { listOf(it.root.id) })
+        assertNull(cut.row("root"))
+        // A smaller window still: only the later reply's piece, never the reply as a plain message.
+        assertEquals(listOf("more@later", "day@0"), build(input(chat, window = 1)).keys())
+        // Its message shown: the replies are in it, and the rows there were are the same ones.
+        val whole = build(input(chat, window = 6), cut)
+        assertEquals(listOf("under", "later"), whole.message("root").threads.getValue("").replies.map { it.id })
+        assertEquals(listOf("c", "b", "a", "root"), flow(whole))
+        for (row in cut.rows) assertSame(row, whole.row(row.key))
+    }
+
+    @Test
+    fun aNewBurstKeepsItsRunsKey() {
+        val chat = listOf(theirs("a", 1), burst("b1", 2, outgoing = false), burst("b2", 3, outgoing = true))
+        val first = build(input(chat))
+        assertEquals(listOf("trace@b1", "a", "day@0"), first.keys())
+        assertEquals(listOf("b1", "b2"), assertIs<ChatRow.Trace>(first.row("trace@b1")).run.map { it.id })
+        // Mine, being said: no row of its own, and the run's line stays as it is.
+        val live = build(input(chat + burst("b3", 4, outgoing = true, ms = 0), ownClip = "b3"), first)
+        assertSame(first.row("trace@b1"), live.row("trace@b1"))
+        assertEquals(first.keys(), live.keys())
+        // Said: one more in the same row.
+        val said = build(input(chat + burst("b3", 4, outgoing = true)), live)
+        assertEquals(first.keys(), said.keys())
+        assertEquals(3, assertIs<ChatRow.Trace>(said.row("trace@b1")).run.size)
+        // Ten minutes later, or after a message: a run of its own.
+        val apart = build(input(chat + burst("b4", 3 + 11 * 60_000L, outgoing = false)), said)
+        assertEquals(listOf("trace@b4", "trace@b1", "a", "day@0"), apart.keys())
+    }
+
+    @Test
+    fun aDraftThatBecomesItsMessageKeepsOneKey() {
+        val chat = listOf(mine("a", 1))
+        val writing = build(input(chat, drafts = listOf(ChatDraftLine(null, "hel", 3 to 3))))
+        val draft = assertIs<ChatRow.LiveDraft>(writing.rows.first())
+        assertEquals("hel", draft.text)
+        // The message comes while the draft is still said to be there: one row, the draft's, now the message.
+        val sent = chat + theirs("b", 2).copy(body = "hello")
+        val landed = build(input(sent, drafts = listOf(ChatDraftLine(null, "hel", 3 to 3))), writing)
+        assertEquals(listOf(draft.key, "a", "day@0"), landed.keys())
+        val row = assertIs<ChatRow.Landed>(landed.row(draft.key))
+        assertEquals("b", row.message.id)
+        assertEquals("hel", row.lastDraft)
+        // The draft's end comes: still that row, the very one.
+        val done = build(input(sent), landed)
+        assertSame(row, done.row(draft.key))
+        // What they write next is another row.
+        val next = build(input(sent, drafts = listOf(ChatDraftLine(null, "and", null))), done)
+        assertEquals(listOf("draft//1", draft.key, "a", "day@0"), next.keys())
+        // A message of mine, or one with no draft before it, is a plain row.
+        val plain = build(input(sent + mine("c", 3) + theirs("d", 4)), done)
+        assertIs<ChatRow.Message>(plain.row("c"))
+        assertIs<ChatRow.Message>(plain.row("d"))
+    }
+
+    @Test
+    fun aDividerStandsAboveEachDaysFirstRow() {
+        val chat = listOf(theirs("a", 10), mine("b", 20), theirs("c", day + 5), mine("d", 3 * day + 1), theirs("e", 3 * day + 2))
+        val rows = build(input(chat))
+        assertEquals(listOf("e", "d", "day@${3 * day}", "c", "day@$day", "b", "a", "day@0"), rows.keys())
+        assertEquals("day 3", assertIs<ChatRow.Day>(rows.row("day@${3 * day}")).label)
+        assertEquals("t20", rows.message("b").bubble.time)
+    }
+
+    @Test
+    fun aGroupMembersNameIsOnTheFirstOfTheirRun() {
+        val g = "#x"
+        fun from(id: String, at: Long, who: String) = TextMessage(id, g, outgoing = false, body = id, at = at, author = who)
+        val chat = listOf(from("a", 1, "dana"), from("b", 2, "dana"), from("c", 3, "noa"), TextMessage("d", g, outgoing = true, body = "d", at = 4), from("e", 5, "noa"), from("f", 6, "noa"))
+        val rows = build(input(chat, members = listOf("dana", "noa")))
+        assertEquals(listOf("a", "c", "e"), chat.map { it.id }.filter { rows.message(it).bubble.showAuthor })
+        // The same whatever part of the chat is shown: the first row shown isn't named for being first.
+        assertFalse(build(input(chat, window = 1, members = listOf("dana", "noa"))).message("f").bubble.showAuthor)
+        // One to one: no names.
+        assertTrue(build(input(listOf(theirs("a", 1)))).message("a").bubble.showAuthor.not())
+    }
+
+    @Test
+    fun theFacesAreReadMarksOwn() {
+        val one = listOf(mine("a", 1, MessageStatus.READ), theirs("b", 2), mine("c", 3, MessageStatus.DELIVERED), mine("d", 4, MessageStatus.SENT), mine("e", 5, MessageStatus.PENDING))
+        val rows = build(input(one))
+        val expected = ReadMarks.marks(one)
+        assertEquals(expected, rows.marks)
+        assertEquals(ReadMarks.reaches(one), rows.reaches)
+        for (m in one) {
+            val row = rows.message(m.id)
+            assertEquals(if (m.outgoing) expected[m.id].orEmpty() else emptyList(), row.marks, m.id)
+            assertEquals(ReadMarks.reaches(one)[m.id], row.bubble.reach, m.id)
+        }
+        assertNotNull(expected["a"])
+
+        val g = "#x"
+        val members = listOf("dana", "noa")
+        val group = listOf(
+            TextMessage("a", g, outgoing = true, body = "a", at = 1, readBy = mapOf("dana" to 10L, "noa" to 11L), deliveredTo = mapOf("dana" to 9L, "noa" to 9L)),
+            TextMessage("b", g, outgoing = true, body = "b", at = 2, readBy = mapOf("dana" to 12L), deliveredTo = mapOf("noa" to 12L)),
+            TextMessage("c", g, outgoing = true, body = "c", at = 3, status = MessageStatus.DELIVERED, deliveredTo = mapOf("dana" to 13L)),
+        )
+        val groupRows = build(input(group, members = members))
+        val groupExpected = ReadMarks.marks(group, members)
+        assertEquals(groupExpected, groupRows.marks)
+        for (m in group) assertEquals(groupExpected[m.id].orEmpty(), groupRows.message(m.id).marks, m.id)
+        assertEquals(ReadMarks.Reach.RECEIVED, groupRows.message("a").bubble.reach)
+    }
+
+    @Test
+    fun theControllerOpensWithRowsAndWorksTheNextOutAway() = runTest {
+        val chat = (1..500).map { theirs("m$it", it.toLong()) }
+        val controller = ChatRowsController(words, input(chat), backgroundScope, StandardTestDispatcher(testScheduler))
+        // At once, where it is made: the newest 200 and their day.
+        val first = controller.currentState
+        assertEquals(ChatRowsController.WINDOW + 1, first.rows.size)
+        assertEquals("m500", first.rows.first().key)
+        assertTrue(first.more)
+        runCurrent()
+        assertSame(first, controller.currentState)
+        // A new message: nothing changes until the background has worked the rows out; then the rows there were stay.
+        val seen = ArrayList<ChatRows>()
+        val watching = controller.observe { seen += it }
+        controller.show(input(chat + theirs("m501", 501)))
+        assertSame(first, controller.currentState)
+        runCurrent()
+        val next = controller.currentState
+        assertEquals("m501", next.rows.first().key)
+        assertSame(first.row("m500"), next.row("m500"))
+        assertEquals(listOf(first, next), seen)
+        // Several changes before the background gets to them: only the last is worked out.
+        controller.show(input(chat + theirs("m501", 501) + theirs("m502", 502)))
+        controller.show(input(chat + theirs("m501", 501) + theirs("m502", 502) + theirs("m503", 503)))
+        runCurrent()
+        assertEquals("m503", controller.currentState.rows.first().key)
+        assertEquals(3, seen.size)
+        watching.cancel()
+        controller.close()
+        controller.show(input(chat))
+        runCurrent()
+        assertEquals("m503", controller.currentState.rows.first().key)
+    }
+
+    @Test
+    fun showingOlderAddsRowsAboveAndKeepsEveryKey() = runTest {
+        val chat = (1..500).map { theirs("m$it", it.toLong()) }
+        val controller = ChatRowsController(words, input(chat), backgroundScope, StandardTestDispatcher(testScheduler))
+        val first = controller.currentState
+        // Asked twice before the rows are in: one step.
+        controller.showOlder()
+        controller.showOlder()
+        runCurrent()
+        val grown = controller.currentState
+        assertEquals(ChatRowsController.WINDOW + ChatRowsController.STEP, grown.window)
+        // What was shown is where it was, the very rows; the older ones are after them (above, in the list).
+        val shown = first.rows.dropLast(1)
+        assertEquals(shown.map { it.key }, grown.keys().take(shown.size))
+        for (row in shown) assertSame(row, grown.row(row.key))
+        assertTrue(grown.more)
+        controller.showOlder()
+        runCurrent()
+        assertFalse(controller.currentState.more)
+        val all = controller.currentState
+        // Nothing older: asking changes nothing.
+        controller.showOlder()
+        runCurrent()
+        assertSame(all, controller.currentState)
+        // The window stays as the chat changes.
+        controller.show(input(chat + theirs("m501", 501)))
+        runCurrent()
+        assertEquals(502, controller.currentState.rows.size)
+    }
+
+    private fun pictures(id: String, at: Long, vararg items: String) =
+        TextMessage(id, "sharon", outgoing = true, body = "", at = at, media = MediaContent(id = id, items = items.map { AttachmentContent(id = it, kind = MediaKind.IMAGE) }))
+    private fun reply(id: String, at: Long, to: String, item: String = "", outgoing: Boolean = false) =
+        TextMessage(id, "sharon", outgoing = outgoing, body = id, at = at).copy(replyTo = ReplyRef(to, item))
+
+    /**
+     * What was on screen is still there, in the same order: the list keeps its place by the first row in view's key.
+     * (The rows are of the newest messages, a set number of them: as new ones come, the oldest shown give way, far
+     * above what is in view, where older ones are asked for long before the scroll gets there.)
+     */
+    private fun assertKeepsPlace(before: ChatRows, after: ChatRows) {
+        val were = before.keys().toSet()
+        val still = after.keys().toSet()
+        assertEquals(before.keys().filter { it in still }, after.keys().filter { it in were })
+        val gone = before.keys().filter { it !in still }
+        assertTrue(gone.all { before.index.getValue(it) >= before.rows.size - 8 }, "gone: $gone")
+    }
+
+    @Test
+    fun aPictureMessageIsARowForEachPart() {
+        val chat = listOf(theirs("a", 1), pictures("pics", 2, "p1", "p2")) +
+            (1..8).map { reply("r$it", 2L + it, "pics", "p1") } +
+            reply("w1", 11, "pics") +
+            theirs("z", 20) +
+            reply("r9", 30, "pics", "p1")
+        val rows = build(input(chat))
+        assertEquals(
+            listOf("more@r9", "z", "pics", "pics/item/p2", "pics/tray/p1/1", "pics/tray/p1/0", "pics/item/p1", "pics/top", "a", "day@0"),
+            rows.keys(),
+        )
+        assertEquals(rows.keys().size, rows.keys().toSet().size)
+        rows.rows.forEachIndexed { i, row -> assertEquals(i, rows.index[row.key]) }
+        // One message: its rows share it, and only its top has room above it.
+        val parts = rows.rows.filterIsInstance<ChatRow.MediaPart>()
+        assertEquals(6, parts.size)
+        assertTrue(parts.all { it.group == "pics" })
+        assertEquals(listOf("pics/top"), parts.filter { it.spaceAbove }.map { it.key })
+        assertTrue(rows.rows.filter { it !is ChatRow.MediaPart }.all { it.spaceAbove && it.group == it.key })
+        // The replies to a picture, six to a row, oldest first; the later part's divider is in the row its first reply is in.
+        val first = assertIs<ChatRow.MediaTray>(rows.row("pics/tray/p1/0"))
+        val second = assertIs<ChatRow.MediaTray>(rows.row("pics/tray/p1/1"))
+        assertEquals((1..6).map { "r$it" }, first.replies.map { it.id })
+        assertEquals(listOf("r7", "r8", "r9"), second.replies.map { it.id })
+        assertTrue(first.opens && !first.closes && !second.opens && second.closes)
+        assertTrue(first.parts.isEmpty())
+        assertEquals(listOf("more@r9"), second.parts.map { it.key })
+        // The picture after one with replies starts where they end.
+        assertFalse(assertIs<ChatRow.MediaItem>(rows.row("pics/item/p1")).trayBefore)
+        assertTrue(assertIs<ChatRow.MediaItem>(rows.row("pics/item/p2")).trayBefore)
+        assertEquals("p2", assertIs<ChatRow.MediaItem>(rows.row("pics/item/p2")).item.id)
+        // The whole message's thread is in its bottom half, whose key is the message's.
+        val bottom = assertIs<ChatRow.MediaBottom>(rows.row("pics"))
+        assertEquals(listOf("w1"), bottom.thread?.replies?.map { it.id })
+        assertEquals("media/bottom+tray", bottom.type)
+        // A jump from the later part goes to the picture's own row; a reply's pill too.
+        val piece = assertIs<ChatRow.Piece>(rows.row("more@r9"))
+        assertEquals("pics/item/p1", piece.up)
+        assertEquals("pics/item/p1", piece.earlier)
+        assertEquals(rows.index["pics/item/p1"], rows.place("pics", "p1"))
+        assertEquals(rows.index["pics"], rows.place("pics", ""))
+        assertEquals(rows.index["a"], rows.place("a", ""))
+        assertNull(rows.place("gone", ""))
+        // Deleted, it is one plain row again.
+        val deleted = build(input(chat.map { if (it.id == "pics") it.copy(deleted = true) else it }), rows)
+        assertIs<ChatRow.Message>(deleted.row("pics"))
+        assertNull(deleted.row("pics/top"))
+    }
+
+    @Test
+    fun aReplyToAPictureChangesOnlyItsTraysLastRow() {
+        val chat = listOf(pictures("pics", 2, "p1", "p2")) + (1..7).map { reply("r$it", 2L + it, "pics", "p1") } + theirs("z", 20)
+        val first = build(input(chat))
+        // One more reply, under the picture (before the next message came): the tray's last row has it.
+        val more = chat.dropLast(1) + reply("r8", 10, "pics", "p1") + chat.last()
+        val next = build(input(more), first)
+        assertEquals(first.keys(), next.keys())
+        for (key in first.keys()) {
+            if (key == "pics/tray/p1/1") assertNotSame(first.row(key), next.row(key), key) else assertSame(first.row(key), next.row(key), key)
+        }
+        // The row fills, then another comes under it: every row there was keeps its key and its place.
+        val full = more.dropLast(1) + (9..13).map { reply("r$it", 2L + it, "pics", "p1") } + more.last()
+        val filled = build(input(full), next)
+        assertKeepsPlace(next, filled)
+        assertEquals(listOf("z", "pics", "pics/item/p2", "pics/tray/p1/2", "pics/tray/p1/1", "pics/tray/p1/0", "pics/item/p1", "pics/top", "day@0"), filled.keys())
+        assertSame(first.row("pics/tray/p1/0"), filled.row("pics/tray/p1/0"))
+        // A receipt: the rows are the message's, so all of them, and no other.
+        val read = build(input(full.map { if (it.id == "pics") it.copy(status = MessageStatus.READ, readAt = 50) else it }), filled)
+        assertEquals(filled.keys(), read.keys())
+        for (key in filled.keys()) {
+            if (key.startsWith("pics")) assertNotSame(filled.row(key), read.row(key), key) else assertSame(filled.row(key), read.row(key), key)
+        }
+    }
+
+    @Test
+    fun aLongLaterPartIsSeveralRows() {
+        val chat = listOf(mine("root", 1), theirs("a", 2)) + (1..14).map { reply("r$it", 10L + it, "root", outgoing = it == 13) } + theirs("z", 40) + reply("s1", 50, "root")
+        val rows = build(input(chat))
+        assertEquals(listOf("more@s1", "z", "more@r1/2", "more@r1/1", "more@r1", "a", "root", "day@0"), rows.keys())
+        val head = assertIs<ChatRow.Piece>(rows.row("more@r1"))
+        val middle = assertIs<ChatRow.PieceTray>(rows.row("more@r1/1"))
+        val last = assertIs<ChatRow.PieceTray>(rows.row("more@r1/2"))
+        assertEquals((1..6).map { "r$it" }, head.replies.map { it.id })
+        assertEquals((7..12).map { "r$it" }, middle.replies.map { it.id })
+        assertEquals(listOf("r13", "r14"), last.replies.map { it.id })
+        assertTrue(head.more && head.spaceAbove && !middle.spaceAbove && !last.spaceAbove)
+        assertEquals(listOf("more@r1", "more@r1", "more@r1"), listOf(head.group, middle.group, last.group))
+        // What ends the part is on its last row: the link to the thread's later replies, and my last reply's faces.
+        assertTrue(last.closes && !middle.closes)
+        assertEquals(1, last.after)
+        assertEquals("more@s1", last.later)
+        assertEquals(0, middle.after)
+        assertNull(head.mineLast)
+        assertNull(middle.mineLast)
+        assertEquals("r13", last.mineLast)
+        // A short one is one row, as it was.
+        val short = assertIs<ChatRow.Piece>(rows.row("more@s1"))
+        assertFalse(short.more)
+        assertEquals(listOf("s1"), short.replies.map { it.id })
+        assertEquals("root", short.up)
+        assertEquals("more@r1", short.earlier)
+    }
+
+    @Test
+    fun nothingOnScreenChangesPlaceAsTheChatGrows() {
+        val old = (1..300).map { i -> if (i % 3 == 0) mine("m$i", i * 1_000L) else theirs("m$i", i * 1_000L) }
+        val chat = old + pictures("pics", 400_000, "p1", "p2") + reply("r1", 400_001, "pics", "p1") + theirs("n1", 401_000) + mine("n2", 402_000, MessageStatus.DELIVERED)
+        val first = build(input(chat, window = 50))
+        assertTrue(first.more)
+        // Older history joins: above, nothing between the rows there were.
+        val grown = build(input(chat, window = 250), first)
+        assertKeepsPlace(first, grown)
+        assertEquals(first.keys().dropLast(1), grown.keys().take(first.rows.size - 1), "grown")
+        for (row in first.rows) assertSame(row, grown.row(row.key), row.key)
+        // A receipt: no key changes.
+        val read = build(input(chat.map { if (it.id == "n2") it.copy(status = MessageStatus.READ, readAt = 403_000) else it }, window = 250), grown)
+        assertEquals(grown.keys(), read.keys())
+        // A reply to an old message comes down as a part of its own, and one to a picture as another: rows are added, none moves.
+        val replied = chat + reply("x1", 403_000, "m200") + reply("x2", 404_000, "pics", "p1")
+        val pieces = build(input(replied, window = 250), read)
+        assertKeepsPlace(read, pieces)
+        assertEquals(listOf("more@x2", "more@x1"), pieces.keys().take(2))
+        assertEquals(setOf("more@x2", "more@x1"), pieces.keys().toSet() - read.keys().toSet())
+        // The same with less history shown, where the old message has no row: the window counts messages, so the
+        // newest of the rows there were give way at its far end only.
+        assertKeepsPlace(first, build(input(replied, window = 50), first))
+        // A new message at the end: one row more, before all the others.
+        val sent = build(input(replied + mine("n3", 405_000), window = 250), pieces)
+        assertKeepsPlace(pieces, sent)
+        assertEquals("n3", sent.keys().first())
+        // A push-to-talk run that gets one more burst keeps its row.
+        val talk = replied + burst("b1", 406_000, outgoing = false)
+        val one = build(input(talk, window = 250), pieces)
+        val two = build(input(talk + burst("b2", 407_000, outgoing = true), window = 250), one)
+        assertKeepsPlace(one, two)
+        assertEquals("trace@b1", two.keys().first())
+        assertEquals(one.keys().take(20), two.keys().take(20))
+    }
+
+    @Test
+    fun theOldestRowShownStaysAsNewMessagesCome() = runTest {
+        val chat = (1..500).map { theirs("m$it", it.toLong()) }
+        val controller = ChatRowsController(words, input(chat), backgroundScope, StandardTestDispatcher(testScheduler))
+        val first = controller.currentState
+        val oldest = first.keys().dropLast(1).last()
+        var all = chat
+        var before = first
+        // New messages, a reply that comes down as a part of its own, a receipt: each row there was is still there, in
+        // its order, the oldest too.
+        val steps = listOf<(List<TextMessage>) -> List<TextMessage>>(
+            { it + theirs("n1", 501) },
+            { it + mine("n2", 502) + theirs("n3", 503) },
+            { it + reply("x1", 504, "m450") },
+            { list -> list.map { m -> if (m.id == "n2") m.copy(status = MessageStatus.READ, readAt = 505) else m } },
+            { it + reply("x2", 506, "m450") },
+        )
+        for (step in steps) {
+            all = step(all)
+            controller.show(input(all))
+            runCurrent()
+            val after = controller.currentState
+            assertNotSame(before, after)
+            val still = after.keys().toSet()
+            assertTrue(before.keys().all { it in still }, "gone: ${before.keys().filter { it !in still }}")
+            assertEquals(before.keys(), after.keys().filter { it in before.keys().toSet() })
+            assertNotNull(after.row(oldest))
+            before = after
+        }
+        assertEquals(listOf("more@x1", "n3", "n2", "n1", "m500"), before.keys().take(5))
+        assertEquals(listOf("x1", "x2"), assertIs<ChatRow.Piece>(before.row("more@x1")).replies.map { it.id })
+        // Older ones asked for after that: a whole step more, above.
+        controller.showOlder()
+        runCurrent()
+        assertKeepsPlace(before, controller.currentState)
+        assertEquals(before.rows.size + ChatRowsController.STEP, controller.currentState.rows.size)
+    }
+}

@@ -11,9 +11,11 @@ https://claude.ai/artifact/CPewKaHcVw4FeLyKthu2Cm; this page only keeps what the
 - **The launcher icon is "One roof"** (hen chose it 2026-11-27): two speech bubbles, white with a voice and mint,
   under one teal roof, on Talk's coral. Its layers are PNGs per density (`drawable-*/ic_launcher_foreground`,
   `_background`, `_monochrome` for themed icons), rendered from `docs/screens/mocks/app-icon-one-roof.html` (the soft
-  shadows need a raster; a vector drawable can't blur). Re-render from that file to change it.
-- **iOS is stubbed.** `sharedLogic` keeps its iOS targets, so common code stays Swift-friendly, but `iosMain` has only
-  the actuals common code expects (`resolveIpv4`). There is no `iosApp` until phase 6.
+  shadows need a raster; a vector drawable can't blur). Re-render from that file to change it. The iOS icon is the same
+  drawing's middle at 1024 px (`tools/ios-icon.js`).
+- **iOS is being built** (2026-11-28): `iosApp` is a SwiftUI app over the same `sharedLogic`, whose `iosMain` holds
+  iOS's implementations. [ios.md](ios.md) says how it is put together, what is built (enrollment, chats, contacts,
+  groups, settings, in the foreground) and what is next (live talk, calls, media, notifications, TestFlight).
 - **Strings are in English and Hebrew** (`values/strings.xml`, `values-iw/strings.xml`), screens right to left in
   Hebrew ([screens/style.md](screens/style.md), "Hebrew and right to left").
 - **The GraphQL schema** (`sharedLogic/src/commonMain/graphql/*.graphqls`) and **the /ws frames**
@@ -122,7 +124,7 @@ the phones read it), padded to a multiple of 160 bytes (a 0x80 byte, then zeros)
 `read`, `ids`), `typing` (5: `typing`), and on the copies for the sender's own devices `destination` (15). Later
 fields are added the same way and older apps skip them; among them `about` (27: the app version) and `colors` (28:
 `ColorsContent` `mine`, `theirs`, `at`; the chat colours the sender chose for a one-to-one chat, in the sender's
-words, sent with `PushKind.NONE` when they change; see docs/screens/conversation.md, Chat colours).
+words, sent with `PushKind.NONE` when they change; see docs/screens/conversation.md, Chat colours), and `reply_to` (36: `ReplyToContent` `id`, `item`; beside a `text`, the message, or the one picture of it, that the text answers; also kept in a history item, 9; see docs/screens/conversation.md, Replies).
 
 ### Pairing
 
@@ -557,9 +559,11 @@ SHA-256) and whether a push notifies (`notify`: once per version). `AppUpdates` 
   network, battery not low) downloads and installs it in the background. It installs only when nothing is going on
   (`AppUpdate.quiet`: no call, no talk playing, queued or held, no live room) and the app isn't on screen, and tries
   again every few minutes otherwise; installing restarts the app. The session asks for no confirmation
-  (`USER_ACTION_NOT_REQUIRED`, and update ownership on Android 14+), which Android grants once Talk installed the
-  version on the phone itself (installer of record): the first update of a phone installed by hand needs one
-  confirmation, later ones none. When Android still wants the user, its screen isn't popped from the background: the
+  (`USER_ACTION_NOT_REQUIRED`, and update ownership on Android 14+). Android grants that to an app updating itself
+  that holds `UPDATE_PACKAGES_WITHOUT_USER_ACTION` (in the manifest since 2026-11-28, hen: "auto update without
+  interaction"; before it Android ignored the flag and asked every time) and targets a recent SDK, whoever installed
+  the version on the phone. What a phone still needs, once: Install unknown apps turned on for Talk (Android's own
+  switch, which no app can turn on), and Samsung's Auto Blocker off where it is on. When Android still wants the user, its screen isn't popped from the background: the
   notification "Talk 1.3.0 is available. Tap to update." opens it. Install unknown apps off: the notification too,
   once per version. Off: a notification once per version, and the update starts on its tap.
 - **Offer:** a home card on Talk and Chats with **Update**; Settings says where it stands (up to date and when it
@@ -884,9 +888,21 @@ the original is here, the cropped preview sits where its part lies. Where a box 
 picture is cut around the point of interest. (`MediaSharingTest.aDraftsPictureIsCroppedBeforeItGoes`,
 `aSentPicturesCompositionChangesQuietlyOnTheirPhone`.)
 
+Anyone in the chat may change a picture's composition, not only its sender (2026-11-29, hen: "every user in the chat
+can edit the crop image of a message"; hen's pick: the sender's phone redraws it). A phone that didn't share the
+picture sends only the numbers, a quiet edit (`EditContent.cropAsk`, `CropAskContent`: the item, its crop, when it was
+asked); the phone that shared it (it can still read the file) makes the previews as above and sends the usual
+`EditContent.item` edit, so only that phone ever changes what a picture shows. Until it does (it may be off), every
+other phone shows the new crop cut from the previews it has: `AttachmentContent.previewCrop` (kept on the phone only,
+dropped by `accept`) says what those previews show, `drawnCrop` reads it, and the chat draws the part of both
+(`askedPart`). The latest ask wins (`#cropat` beside the item's source: an older ask or redraw is ignored, and a redraw
+that answers an older ask leaves the newer crop showing). The editor works on the whole picture: the original shared
+from this phone, or fetched to it, or a preview that shows all of it; otherwise it waits for the original.
+(`MediaSharingTest.anyoneInTheChatCropsAPictureAndTheSendersPhoneDrawsIt`.)
+
 ## Next
 
-iOS, as the plan says, once phases 5b and 6 are tried on phones.
+iOS's next milestones ([ios.md](ios.md), "What is next"): live talk, calls, media, notifications, TestFlight.
 
 The Firebase project for phase 3's push is `talk-3e556` (2026-11-22): `androidApp/google-services.json` is its
 Android app `com.chencohen.ptt`. It isn't wired in yet (no google-services plugin, no Firebase dependency); phase 3

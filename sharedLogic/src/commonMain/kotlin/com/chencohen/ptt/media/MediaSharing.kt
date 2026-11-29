@@ -11,6 +11,7 @@ import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.talk.BlobApi
 import com.chencohen.ptt.talk.BlobException
 import com.chencohen.ptt.messaging.Content
+import com.chencohen.ptt.messaging.CropAskContent
 import com.chencohen.ptt.messaging.CropContent
 import com.chencohen.ptt.messaging.EditContent
 import com.chencohen.ptt.messaging.RestoreContent
@@ -491,19 +492,96 @@ internal class MediaSharing(
     fun draftOrMessage(id: String): TextMessage? = drafts[id] ?: store.message(id)
 
     /**
-     * Picture [itemId] of my message [messageId] (a draft, or sent) given the composition [crop] (null: the whole
-     * picture), 2026-11-28, hen: its previews made again from the original, sealed with the item's own key. A draft's
-     * go up with the rest; a sent one's go up now, then the chat is told with a quiet edit and the old previews go.
-     * Answers the item as it is now; null when it couldn't be done (not mine, the original can't be read, no network).
+     * Picture [itemId] of message [messageId] (a draft, or sent) given the composition [crop] (null: the whole picture),
+     * 2026-11-28, hen. Shared from this phone: its previews made again from the original, sealed with new keys of their
+     * own; a draft's go up with the rest, a sent one's go up now, then the chat is told with a quiet edit and the old
+     * previews go. Anyone else's (2026-11-29, hen: "every user in the chat can edit the crop image of a message"): see
+     * [askCrop]. Answers the item as it is now; null when it couldn't be done (the original can't be read, no network).
      */
     suspend fun recrop(messageId: String, itemId: String, crop: CropContent?): AttachmentContent? {
+        val draft = drafts[messageId]
+        if (draft == null && !redraws(messageId, itemId)) return askCrop(messageId, itemId, crop)
+        val at = now()
+        return redraw(messageId, itemId, crop, at)?.also { if (draft == null) store.putMediaSource(messageId, "$itemId$CROP_AT", at.toString()) }
+    }
+
+    /** Whether this phone shared item [itemId] of [messageId] and can still read it, so it makes its previews. */
+    private fun redraws(messageId: String, itemId: String): Boolean =
+        store.message(messageId)?.outgoing == true && store.mediaSource(messageId, itemId) != null &&
+            store.mediaSource(messageId, "$itemId$SOURCE_GONE") == null
+
+    /**
+     * Someone else's picture, or mine shared from another phone (2026-11-29, hen: "every user in the chat can edit the
+     * crop image of a message"): the chat is told the new composition (numbers only, a quiet edit), and this phone shows
+     * it at once cut from the previews it has, until the phone that shared it sends the new previews.
+     */
+    private suspend fun askCrop(messageId: String, itemId: String, crop: CropContent?): AttachmentContent? {
+        val message = store.message(messageId)?.takeIf { !it.deleted } ?: return null
+        val item = message.media?.items?.firstOrNull { it.id == itemId && it.kind == com.chencohen.ptt.messaging.MediaKind.IMAGE } ?: return null
+        val wanted = crop?.clean()
+        if (wanted == item.crop) return item
+        val ask = CropAskContent(itemId, wanted, now())
+        try {
+            send(message.user, Content(edit = EditContent(messageId, editedAt = ask.at, cropAsk = ask)), PushKind.SYNC, "")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            println("TalkMedia: crop of $messageId/$itemId not asked: $e")
+            return null
+        }
+        return showAsked(message, ask)
+    }
+
+    /**
+     * A composition [ask]ed by someone in [chat] for a picture of [message] (one of its pictures, whoever sent it). The
+     * phone that shared it makes the previews and tells the chat; any other shows it cut from what it has. An ask
+     * older than the last one taken for that picture is ignored (the latest wins).
+     */
+    internal fun takeCropAsk(chat: String, message: TextMessage, ask: CropAskContent) {
+        if (message.user != chat || message.deleted) return
+        val item = message.media?.items?.firstOrNull { it.id == ask.item && it.kind == com.chencohen.ptt.messaging.MediaKind.IMAGE } ?: return
+        val last = store.mediaSource(message.id, "${item.id}$CROP_AT")?.toLongOrNull() ?: 0L
+        if (ask.at <= last) return
+        val wanted = ask.crop?.clean()
+        if (redraws(message.id, item.id)) {
+            store.putMediaSource(message.id, "${item.id}$CROP_AT", ask.at.toString())
+            val scope = scope ?: return
+            scope.launch {
+                val made = runCatching { redraw(message.id, item.id, wanted, maxOf(now(), ask.at)) }.getOrNull()
+                if (made == null) store.message(message.id)?.let { showAsked(it, ask) }
+            }
+            return
+        }
+        showAsked(message, ask)
+    }
+
+    /** [ask] shown on this phone: the item's [AttachmentContent.crop] set, its previews still the ones it has. */
+    private fun showAsked(message: TextMessage, ask: CropAskContent): AttachmentContent? {
+        val media = message.media ?: return null
+        val item = media.items.firstOrNull { it.id == ask.item } ?: return null
+        store.putMediaSource(message.id, "${item.id}$CROP_AT", ask.at.toString())
+        val wanted = ask.crop?.clean()
+        val drawn = item.drawnCrop
+        val now = item.copy(crop = wanted, previewCrop = if (wanted == drawn) null else drawn ?: CropContent())
+        if (now == item) return item
+        val updated = message.copy(media = media.copy(items = media.items.map { if (it.id == item.id) now else it }))
+        store.putMessage(updated)
+        publish()
+        return now
+    }
+
+    /**
+     * Picture [itemId] of my message [messageId] (a draft, or sent from this phone) drawn again for [crop]; a sent one's
+     * edit carries [at] (a redraw asked by someone: no earlier than their ask, so the chat knows it answers it).
+     */
+    private suspend fun redraw(messageId: String, itemId: String, crop: CropContent?, at: Long): AttachmentContent? {
         val preparer = preparer ?: return null
         val draft = drafts[messageId]
         val message = draft ?: store.message(messageId)?.takeIf { it.outgoing } ?: return null
         val media = message.media ?: return null
         val item = media.items.firstOrNull { it.id == itemId && it.kind == com.chencohen.ptt.messaging.MediaKind.IMAGE } ?: return null
         val wanted = crop?.clean()
-        if (wanted == item.crop) return item
+        if (wanted == item.crop && item.previewCrop == null) return item
         val source = store.mediaSource(messageId, itemId) ?: return null
         val widths = screens(message.user)
         val made = try {
@@ -516,7 +594,7 @@ internal class MediaSharing(
         if (made.previews.isEmpty()) return null
         // Each new preview with its own key, told only to this chat (2026-11-28, hen: a key per file).
         val previews = made.previews.map { sealPreview(null, it) }
-        val now = item.copy(previews = previews, thumb = made.thumb.takeIf { it.isNotEmpty() } ?: item.thumb, crop = wanted)
+        val now = item.copy(previews = previews, thumb = made.thumb.takeIf { it.isNotEmpty() } ?: item.thumb, crop = wanted, previewCrop = null)
         val updated = message.copy(media = media.copy(items = media.items.map { if (it.id == itemId) now else it }))
         val old = item.previews.map { it.blob }
         if (draft != null) {
@@ -530,7 +608,7 @@ internal class MediaSharing(
         }
         try {
             putPreviews(updated)
-            send(message.user, Content(edit = EditContent(messageId, editedAt = now(), item = now)), PushKind.SYNC, "")
+            send(message.user, Content(edit = EditContent(messageId, editedAt = at, item = now)), PushKind.SYNC, "")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -549,7 +627,7 @@ internal class MediaSharing(
      * Picture [edit] of [message] (someone's, or mine from another phone) given a new composition by its sender: the
      * same item (its id, kind and key) with new previews; the old previews go. Answers whether it was taken.
      */
-    internal fun takeRecrop(message: TextMessage, edit: AttachmentContent): Boolean {
+    internal fun takeRecrop(message: TextMessage, edit: AttachmentContent, editedAt: Long = 0): Boolean {
         val media = message.media ?: return false
         val item = media.items.firstOrNull { it.id == edit.id } ?: return false
         // Only the message's own author edits it (takeEdit checks); the item's key stays the one it was sent with.
@@ -566,7 +644,14 @@ internal class MediaSharing(
         val checked = accept(MediaContent(items = listOf(edit.copy(key = item.key))), item.originDevice)?.items?.singleOrNull() ?: return false
         if (checked.previews.isEmpty()) return false
         // Only its look changes: what it is (the original's size, hash, place, words) stays as it was sent.
-        val now = item.copy(previews = checked.previews, thumb = checked.thumb.takeIf { it.isNotEmpty() } ?: item.thumb, crop = checked.crop?.clean())
+        val drawn = checked.crop?.clean()
+        // Someone asked for another composition after the one these previews answer: it stays shown, cut from them.
+        val asked = (store.mediaSource(message.id, "${item.id}$CROP_AT")?.toLongOrNull() ?: 0L) > editedAt && item.crop != drawn
+        if (!asked && editedAt > 0) store.putMediaSource(message.id, "${item.id}$CROP_AT", editedAt.toString())
+        val now = item.copy(
+            previews = checked.previews, thumb = checked.thumb.takeIf { it.isNotEmpty() } ?: item.thumb,
+            crop = if (asked) item.crop else drawn, previewCrop = if (asked) drawn ?: CropContent() else null,
+        )
         val updated = message.copy(media = media.copy(items = media.items.map { if (it.id == item.id) now else it }))
         store.putMessage(updated)
         val old = item.previews.map { it.blob }.filter { blob -> now.previews.none { it.blob == blob } }
@@ -943,7 +1028,7 @@ internal class MediaSharing(
             (item.key.size == MediaCrypto.KEY_BYTES || parts.all { it.key.size == MediaCrypto.KEY_BYTES }) &&
                 item.id.isNotEmpty() && item.previews.size <= PreviewSpec.MAX_PREVIEWS + 1 &&
                 parts.all { validBlob(it.blob) && it.size >= 0 && (it.key.isEmpty() || it.key.size == MediaCrypto.KEY_BYTES) }
-        }.map { it.copy(name = it.name.take(MAX_NAME), text = it.text.take(MAX_CAPTION), originDevice = if (it.originDevice == 0) originDevice else it.originDevice) }
+        }.map { it.copy(name = it.name.take(MAX_NAME), text = it.text.take(MAX_CAPTION), originDevice = if (it.originDevice == 0) originDevice else it.originDevice, previewCrop = null) }
         if (items.isEmpty()) return null
         return media.copy(caption = media.caption.take(MAX_CAPTION), items = items)
     }
@@ -1937,6 +2022,9 @@ internal class MediaSharing(
         /** Who told this phone what they hold of an item, and since when this phone's own shared file is gone. */
         private const val HOLDERS = "#holders"
         private const val SOURCE_GONE = "#gone"
+
+        /** When the composition of an item last changed (the asker's or sender's clock): an older ask is ignored. */
+        private const val CROP_AT = "#cropat"
 
         /** At most this many holders kept per item (a group's phones). */
         private const val MAX_HOLDERS = 64

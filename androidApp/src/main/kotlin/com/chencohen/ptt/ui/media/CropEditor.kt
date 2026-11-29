@@ -73,7 +73,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** A picture of my message the crop editor works on: [item] of message [messageId], its original at [source]. */
+/** A picture the crop editor works on (anyone's in the chat): [item] of message [messageId], its original at [source]. */
 class CropTarget(val messageId: String, val item: AttachmentContent, val source: String?)
 
 /**

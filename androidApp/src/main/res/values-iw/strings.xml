@@ -790,6 +790,46 @@
     <string name="chat_yesterday">אתמול</string>
     <string name="chat_selected">%1$d נבחרו</string>
     <string name="chat_edit">עריכה</string>
+    <string name="chat_more_replies">↓ %1$s · %2$s %3$s</string>
+    <string name="chat_more_in_thread">↑ %1$s בשרשור</string>
+    <plurals name="chat_replies_earlier">
+        <item quantity="one">↑ תגובה קודמת אחת</item>
+        <item quantity="two">↑ שתי תגובות קודמות</item>
+        <item quantity="many">↑ %d תגובות קודמות</item>
+        <item quantity="other">↑ %d תגובות קודמות</item>
+    </plurals>
+    <string name="chat_later_in_chat">↓ בהמשך הצ\'אט · %1$s %2$s</string>
+    <string name="chat_part_at">↓ %1$s %2$s</string>
+    <string name="chat_piece_sent">%1$s %2$s ↑</string>
+    <plurals name="chat_replies_more">
+        <item quantity="one">עוד תגובה אחת</item>
+        <item quantity="two">עוד שתי תגובות</item>
+        <item quantity="many">עוד %d תגובות</item>
+        <item quantity="other">עוד %d תגובות</item>
+    </plurals>
+    <string name="chat_thread">תגובות</string>
+    <string name="chat_reply">תגובה</string>
+    <string name="chat_reply_to">תגובה ל%1$s</string>
+    <string name="chat_reply_to_picture">תגובה ל%1$s · תמונה %2$d מתוך %3$d</string>
+    <string name="chat_reply_you">הודעה שלי</string>
+    <string name="chat_reply_cancel">ביטול התגובה</string>
+    <string name="chat_reply_picture">תמונה</string>
+    <string name="chat_reply_video">סרטון</string>
+    <string name="chat_reply_file">קובץ</string>
+    <string name="chat_replies_hide">הסתרה</string>
+    <string name="chat_replies_new">תגובה מ%1$s</string>
+    <plurals name="chat_replies_new_count">
+        <item quantity="one">תגובה חדשה אחת</item>
+        <item quantity="two">שתי תגובות חדשות</item>
+        <item quantity="many">%d תגובות חדשות</item>
+        <item quantity="other">%d תגובות חדשות</item>
+    </plurals>
+    <plurals name="chat_replies">
+        <item quantity="one">תגובה אחת</item>
+        <item quantity="two">שתי תגובות</item>
+        <item quantity="many">%d תגובות</item>
+        <item quantity="other">%d תגובות</item>
+    </plurals>
     <string name="chat_info">פרטים</string>
     <string name="chat_info_sent">נשלחה</string>
     <string name="chat_info_received">התקבלה</string>
@@ -994,6 +1034,7 @@
     <string name="crop_focus">נקודת עניין</string>
     <string name="crop_picture">תמונה %1$d</string>
     <string name="crop_failed">החיתוך לא השתנה: אי אפשר לקרוא כאן את המקור, או שאין רשת</string>
+    <string name="crop_wait_original">התמונה המלאה עוד בדרך. נסו שוב בעוד רגע</string>
     <string name="media_info_close">סגירת המידע</string>
     <string name="media_info_original">המקור</string>
     <string name="media_info_exif_later">נתוני ה־EXIF יוצגו כשהמקור יהיה בטלפון הזה.</string>

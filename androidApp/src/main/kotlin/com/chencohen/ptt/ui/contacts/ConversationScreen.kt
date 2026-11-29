@@ -1,6 +1,10 @@
 package com.chencohen.ptt.ui.contacts
 
 import com.chencohen.ptt.ui.media.bleed
+import com.chencohen.ptt.ui.media.MediaBottomPart
+import com.chencohen.ptt.ui.media.MediaTrayPart
+import com.chencohen.ptt.ui.media.MediaItemPart
+import com.chencohen.ptt.ui.media.MediaTopPart
 import androidx.compose.foundation.background
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clipToBounds
@@ -79,6 +83,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
+import com.chencohen.ptt.messaging.ChatRow
+import com.chencohen.ptt.messaging.ChatRows
+import com.chencohen.ptt.messaging.ChatRowsController
 import com.chencohen.ptt.messaging.Contact
 import com.chencohen.ptt.messaging.MessageStatus
 import com.chencohen.ptt.messaging.TextMessage
@@ -123,8 +130,6 @@ class ConversationActions(
     val startVoiceMessage: () -> Unit = {},
     /** The press slid onto the red bell: an urgent push (2026-11-25, hen). */
     val markUrgent: () -> Unit = {},
-    /** A video burst's bubble tapped: it plays full screen over the chat. */
-    val playVideo: (String) -> Unit = {},
     val finishVoice: (send: Boolean) -> Unit = {},
     /** The microphone wasn't allowed. */
     val micDenied: () -> Unit = {},
@@ -189,6 +194,12 @@ class ConversationActions(
     val transfers: androidx.compose.runtime.State<Map<String, Float>> = NoProgress,
     /** Each video of mine whose clip is being made now (0 to 1), by item id. */
     val encoding: androidx.compose.runtime.State<Map<String, Float>> = NoProgress,
+    /** A swipe or Reply: the writing bubble answers message id (its item, "" the whole), or nothing (null); null: not here. */
+    val replyTo: ((id: String?, item: String) -> Unit)? = null,
+    /** What the writing bubble answers now (MessagingState.replying). */
+    val replying: com.chencohen.ptt.messaging.ReplyRef? = null,
+    /** Folds the sub-thread under message id (its item, "" the whole) to one line, or opens it. */
+    val foldReplies: (id: String, item: String, folded: Boolean) -> Unit = { _, _, _ -> },
 )
 
 /** A video call shown inside the chat (2026-11-24, hen): theirs under the header, mine with the call's bar at the bottom. */
@@ -252,6 +263,11 @@ internal fun ConversationScreen(
     bright: List<Int>? = null,
     /** A group's members' colours (TalkSettings.memberHues): their bubbles, faces, names and live drafts. */
     memberHues: Map<String, Int> = emptyMap(),
+    /**
+     * What plays now, with how far it got, held and not read here: a clip's own row reads it as it draws, so each step
+     * of a clip playing builds that row and nothing else (2026-11-29, hen: "I think it's architecture"). Null: [talk]'s.
+     */
+    playing: androidx.compose.runtime.State<NowPlaying?>? = null,
 ) {
     val phone = androidx.compose.ui.platform.LocalLayoutDirection.current
     androidx.compose.runtime.CompositionLocalProvider(
@@ -259,7 +275,7 @@ internal fun ConversationScreen(
     ) {
         com.chencohen.ptt.ui.style.ChatColors(colors.first, colors.second, bright) {
           androidx.compose.runtime.CompositionLocalProvider(LocalMemberHues provides memberHues) {
-            ConversationScreenIn(user, contact, messages, header, actions, group, talk, talkLine, drafts, pushVideo, warmCamera, presences, embeddedHeader, seeThrough, draftCarets, viewing, liveEdits, live, embeddedFull, embeddedCalm, stage, pushTo, writeHint, writeOpens)
+            ConversationScreenIn(user, contact, messages, header, actions, group, talk, talkLine, drafts, pushVideo, warmCamera, presences, embeddedHeader, seeThrough, draftCarets, viewing, liveEdits, live, embeddedFull, embeddedCalm, stage, pushTo, writeHint, writeOpens, playing)
           }
         }
     }
@@ -310,20 +326,29 @@ private fun ConversationScreenIn(
     /** The Talk tab (2026-11-26): the writing bubble says "Message to testbot" and a tap on it opens the chat. */
     writeHint: String? = null,
     writeOpens: (() -> Unit)? = null,
+    /** What plays now, as it goes (ConversationScreen's [playing]); null: [talk]'s. */
+    playing: androidx.compose.runtime.State<NowPlaying?>? = null,
 ) {
     // In the floating window, as it floats: its header, no status bar room.
     val embedded = embeddedHeader != null && !embeddedFull
-    val keeps = chatLive.keeps
     // A video burst tapped in the chat plays full screen over it (2026-11-23, hen); Back or a tap closes it.
     var fullVideo by remember(user) { mutableStateOf<String?>(null) }
-    val chatActions = actions
     // A picture taken out of a sent message waits for its Undo too (set below, where the Undo is).
     val removeItemSoon = remember(user) { arrayOf<(String, String) -> Unit>({ _, _ -> }) }
-    val actions = remember(chatActions) {
-        ConversationActionsWith(chatActions, mediaRemove = { id, item -> removeItemSoon[0](id, item) }) { id ->
-            fullVideo = id
-            chatActions.playClip(id)
-        }
+    // What a bubble does that is this screen's own, made once for the chat (2026-11-29, hen: "I think it's
+    // architecture"; the chat's actions were wrapped in a copy for these, a new one whenever they changed): a video
+    // bubble's tap plays it full screen, a picture taken out waits for its Undo, and a clip reads what plays.
+    val latestActions = androidx.compose.runtime.rememberUpdatedState(actions)
+    val talkPlaying = androidx.compose.runtime.rememberUpdatedState(talk.playing)
+    val bubbleCalls = remember(user, playing) {
+        BubbleCalls(
+            playVideo = { id ->
+                fullVideo = id
+                latestActions.value.playClip(id)
+            },
+            removeItem = { id, item -> removeItemSoon[0](id, item) },
+            playing = { (playing ?: talkPlaying).value },
+        )
     }
     // Send (2026-11-24, hen): the pinned draft flies into its place at the end of the chat.
     val flight = remember(user) { SendFlight() }
@@ -344,38 +369,25 @@ private fun ConversationScreenIn(
         pendingDelete = null
     }
     fun deleteSoon(ids: List<String>, forEveryone: Boolean, item: String? = null) {
-        if (item != null) chatActions.mediaRemove(ids.first(), item) else chatActions.delete(ids, forEveryone)
+        if (item != null) actions.mediaRemove(ids.first(), item) else actions.delete(ids, forEveryone)
         pendingDelete = PendingDelete(ids, forEveryone, item)
         selected.clear()
         sheet = null
     }
     removeItemSoon[0] = { id, item -> deleteSoon(listOf(id), true, item) }
-    // Opened from the Talk tab's row (TalkTabMove): the row rises into the header, the messages come in, the bottom stays.
-    val talkMove = remember(user) { if (embeddedHeader == null) TalkTabMove.take(user) else null }
-    val rise = remember(user) { androidx.compose.animation.core.Animatable(if (talkMove != null) 0f else 1f) }
-    LaunchedEffect(user) { if (talkMove != null) rise.animateTo(1f, androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    // Opened from the Talk tab's row (TalkTabMove): the row rises into the header, the messages come in, the bottom
+    // stays. By the page's own move (ChatMove; 2026-11-29, hen: "the transition exit and enter the chat should feel
+    // seamless"), not a clock of its own: the tab stays drawn under the chat and fades with it, and Back (HomeApp)
+    // runs the same move down, whichever way Back was asked.
+    val pageMove = LocalChatMove.current
+    val talkMove = remember(user) { if (embeddedHeader == null && pageMove != null) TalkTabMove.take(user) else null }
     var headerTop by remember(user) { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    var leaving by remember(user) { mutableStateOf(false) }
-    val riseScope = androidx.compose.runtime.rememberCoroutineScope()
-    // Only in the app: the floating window has no Back dispatcher, and a BackHandler there crashes it even when off.
-    if (talkMove != null) {
-        androidx.activity.compose.BackHandler(enabled = !leaving) {
-            leaving = true
-            riseScope.launch {
-                rise.animateTo(0f, androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-                actions.back()
-            }
-        }
-    }
+    var bottomEdge by remember(user) { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val allMessages = messages
-    // A very long history (2026-11-28, hen): only the newest [CHAT_WINDOW] are laid out, and as many again each time
-    // the scroll comes near the oldest shown, so the chat's work doesn't grow with how long it is.
-    var window by remember(user) { androidx.compose.runtime.mutableIntStateOf(CHAT_WINDOW) }
-    val total = androidx.compose.runtime.rememberUpdatedState(allMessages.size)
-    @Suppress("NAME_SHADOWING")
-    val messages = remember(messages, window) {
-        if (messages.size > window) messages.subList(messages.size - window, messages.size) else messages
-    }
+    // The thread open in its sheet over the chat (2026-11-29, hen: "3 · Sheet"), while the chat is open.
+    var threadSheet by remember(user) { mutableStateOf<com.chencohen.ptt.messaging.ReplyRef?>(null) }
+    // Opened by a tap on its line (not a swipe): the keyboard waits for a tap on the writing bubble.
+    var sheetQuiet by remember(user) { mutableStateOf(false) }
     Box(
         Modifier.fillMaxSize().onGloballyPositioned { flight.origin = it.positionInWindow() }.pointerInput(Unit) {
             // Every touch counts (the camera's idle time).
@@ -402,7 +414,7 @@ private fun ConversationScreenIn(
             },
             label = "header or selection",
             modifier = Modifier.onGloballyPositioned { headerTop = it.positionInWindow().y }
-                .graphicsLayer { if (talkMove != null) translationY = (talkMove - headerTop) * (1f - rise.value) },
+                .graphicsLayer { if (talkMove != null && pageMove != null) translationY = (talkMove - headerTop) * (1f - pageMove.shown) },
         ) { selecting ->
             if (selecting) {
                 val chosen = selected.mapNotNull { id -> allMessages.firstOrNull { it.id == id } }
@@ -418,6 +430,10 @@ private fun ConversationScreenIn(
                     // A burst or voice message: Save as file (it was the long press; now that selects).
                     save = one?.takeIf { it.clip != null && !it.deleted }?.let { m -> actions.saveClip?.let { s -> { selected.clear(); s(m.id) } } },
                     delete = { sheet = ChatSheet.Delete(chosen.map { it.id }, chosen.all { it.outgoing && !it.deleted }) },
+                    // Reply (2026-11-28, hen): the long press's way to what a swipe does, for the whole message.
+                    reply = one?.takeIf { !it.deleted && it.call == null && it.media?.quiet != true && canWriteHere(group, contact) }?.let { m ->
+                        actions.replyTo?.let { r -> { selected.clear(); r(m.id, "") } }
+                    },
                 )
                 // React with one of my faces (2026-11-24, hen): under the bar, for one message.
                 val react = actions.react
@@ -429,10 +445,13 @@ private fun ConversationScreenIn(
                 }
                 }
             } else {
+                // While a thread's page is open, the chat's header is its header (2026-11-29, hen: one header, one back): its back
+                // closes the thread first, and "Replies" is under the name.
+                val threadBack: (() -> Unit)? = if (threadSheet != null) ({ threadSheet = null; sheetQuiet = false; if (actions.replying != null) actions.replyTo?.invoke(null, "") }) else null
                 when {
-                    embedded && embeddedHeader != null -> Box(Modifier.graphicsLayer { alpha = seeThrough }) { embeddedHeader() }
-                    group != null -> GroupHeader(group, actions, canTalk, chat = user, here = viewing)
-                    else -> Header(user, contact, header, actions, canTalk, here = viewing.isNotEmpty())
+                    embedded && embeddedHeader != null -> Box(Modifier.seeThrough(seeThrough)) { embeddedHeader() }
+                    group != null -> GroupHeader(group, actions, canTalk, chat = user, here = viewing, thread = threadBack)
+                    else -> Header(user, contact, header, actions, canTalk, here = viewing.isNotEmpty(), thread = threadBack)
                 }
             }
         }
@@ -440,7 +459,7 @@ private fun ConversationScreenIn(
         // (ART's limit is 10,000 instructions; it was 21,584), so it always ran interpreted.
         Isolated {
         val videoPanel = (talk.playing?.let { it.chat == user && it.video && it.live } == true) ||
-            (talk.talkers[user]?.let { t -> messages.firstOrNull { it.id == t.clip }?.clip?.video } == true) ||
+            (talk.talkers[user]?.let { t -> messages.lastOrNull { it.id == t.clip }?.clip?.video } == true) ||
             (pushVideo && talk.own?.chat == user && talk.own?.phase != TalkPhase.VOICE)
         // Talking itself shows in the live panel or the voice bar (2026-11-24, hen); the line is left for the rest
         // (busy, refused, offline, a voice message, my other phone).
@@ -610,7 +629,8 @@ private fun ConversationScreenIn(
                     theirIdentity = talk.talkers[user]?.let { "${it.user}.${it.device}" } ?: LivePretend.IDENTITY.takeIf { pretend != LiveKind.None },
                     theirUser = theirUser,
                     theirName = theirName,
-                    behindMs = theirs?.behindMs,
+                    // How far behind it plays, read here as it goes (the screen's talk state doesn't carry it).
+                    behindMs = theirs?.let { t -> bubbleCalls.playing()?.takeIf { it.clip == t.clip }?.behindMs },
                     voices = voicesNow,
                     myUrgent = myUrgent,
                 ) }
@@ -653,22 +673,12 @@ private fun ConversationScreenIn(
         val list = androidx.compose.foundation.lazy.rememberLazyListState(
             cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 0.5f),
         )
-        // Near the oldest shown (the list is upside down: its end), older messages join the window.
-        LaunchedEffect(list, user) {
-            androidx.compose.runtime.snapshotFlow {
-                val info = list.layoutInfo
-                (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - CHAT_WINDOW_EDGE
-            }.collect { near -> if (near && total.value > window) window += CHAT_WINDOW }
-        }
-        // The pictures about to scroll in are loaded first, in the background (2026-11-28, hen).
-        com.chencohen.ptt.ui.media.PrefetchPictures(list, messages, actions.mediaPreview)
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         var unseen by androidx.compose.runtime.remember(user) { androidx.compose.runtime.mutableStateOf(false) }
         // How many came in while scrolled up (the scroll-down button's badge).
         var unseenCount by remember(user) { androidx.compose.runtime.mutableIntStateOf(0) }
-        val newest = messages.lastOrNull()
-        // Their live drafts and the messages they became share one item (one key), so a draft turns into its message
-        // in place (2026-11-24, hen).
+        // Their live drafts and the messages they became share one row (one key), so a draft turns into its message
+        // in place (2026-11-24, hen): ChatRows gives the draft's row to its message.
         // A draft whose end comes before its message (2026-11-26, hen: "it's supposed to stay in place and transition
         // to a message"): it stays where it is for a moment, so the message lands in its place, the same item, instead
         // of the draft going and the message coming in anew.
@@ -686,10 +696,94 @@ private fun ConversationScreenIn(
             heldDrafts.clear()
         }
         val liveDrafts = drafts + (vanished + heldDrafts.toList()).distinctBy { it.first }.filter { (w, _) -> drafts.none { it.first == w } }
-        val live = remember(user) { LiveKeys(newest?.id) }
-        live.observe(liveDrafts, newest)
-        androidx.compose.runtime.SideEffect { live.seen(liveDrafts) }
-        val shownDrafts = live.shown(liveDrafts)
+        // How far they read: their face beside the last message of mine they read (one-to-one; not when they hide
+        // their presence).
+        // Sent while they had the chat in view (2026-11-24, hen): taken as read at once, so their face is beside the new
+        // message from the start; their receipt then moves nothing.
+        // Held for as long as they keep the chat in view (2026-11-26, hen's recording: their receipt came 4.7 s later, so
+        // after 3 s their face went back up a message and then down again), half a minute at most; never less than 3 s.
+        val predicted = remember(user) { androidx.compose.runtime.mutableStateMapOf<String, Set<String>>() }
+        val viewingNow by androidx.compose.runtime.rememberUpdatedState(viewing)
+        // From the frame the message itself comes in, so nothing shows unread first (it is in what its row is worked
+        // out from).
+        val arrived = allMessages.lastOrNull()
+        val predictedNew = arrived?.takeIf { it.outgoing && viewing.isNotEmpty() && it.id !in predicted && System.currentTimeMillis() - it.at <= 5_000 }
+        if (predictedNew != null) androidx.compose.runtime.SideEffect { predicted[predictedNew.id] = viewing }
+        val predictedNow = if (predictedNew != null) predicted.toMap() + (predictedNew.id to viewing) else predicted.toMap()
+        val messagesNow by androidx.compose.runtime.rememberUpdatedState(allMessages)
+        LaunchedEffect(predicted.isNotEmpty()) {
+            while (predicted.isNotEmpty()) {
+                delay(500)
+                val now = System.currentTimeMillis()
+                val all = messagesNow
+                predicted.keys.toList().forEach { id ->
+                    val age = now - (all.lastOrNull { it.id == id }?.at ?: 0L)
+                    if (age > 3_000 && (viewingNow.isEmpty() || age > 30_000)) predicted.remove(id)
+                }
+            }
+        }
+        // Their faces in the gaps under my messages (2026-11-26, hen): a dashed circle under the last one their phone
+        // has, a ringed face after the last one they read (not when they hide their presence). Not rows of the list
+        // (rows coming and going made the chat jump): each gap is part of its message's own item, with no room at all
+        // without faces, and a face that moves on glides from its gap to the next while one closes and the other opens.
+        val hiddenReaders = if (group != null) presences.filterValues { !ReadMarks.showsReader(it) }.keys else if (ReadMarks.showsReader(header.presence)) emptySet() else setOf(user)
+        // The chat's rows (2026-11-29, hen: "I think it's architecture"): worked out whole, away from the main thread, by
+        // the chat's ChatRowsController from what the chat is now, and only drawn here. Threads (the chat reads in real
+        // time, hen picked Fable's C: a message stays where it was sent with the replies that came before the next
+        // message, and each later run of replies comes down as a piece of its own where it came), how far each of mine
+        // got, the faces' gaps (never inside a tray, hen: "remove the avatar from inside the thread"), video pairs,
+        // push-to-talk runs and names are all in them. A very long history (2026-11-28, hen): only the newest messages
+        // are rows, and older ones join well before the scroll reaches the oldest shown.
+        val draftLines = liveDrafts.map { (who, text) -> com.chencohen.ptt.messaging.ChatDraftLine(who, text, draftCarets[who.orEmpty()]) }
+        val rowsInput = remember(
+            allMessages, group?.members, hiddenReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
+            talk.talkers[user]?.clip, talk.playing?.clip, talk.playing?.live, chatLive.liveRow != null, draftLines, talk.suggestCall == user,
+        ) {
+            com.chencohen.ptt.messaging.ChatRowsInput(
+                messages = allMessages, window = ChatRowsController.WINDOW, members = group?.members, hiddenReaders = hiddenReaders, predicted = predictedNow,
+                keepVoice = chatLive.keepVoice, keepVideo = chatLive.keepVideo, ownClip = talk.own?.clip, ownStartedAt = talk.own?.startedAt,
+                talkerClip = talk.talkers[user]?.clip, playingClip = talk.playing?.clip, playingLive = talk.playing?.live == true,
+                liveElsewhere = chatLive.liveRow != null, drafts = draftLines, suggestCall = talk.suggestCall == user, now = System.currentTimeMillis(),
+            )
+        }
+        val resources = androidx.compose.ui.platform.LocalContext.current.resources
+        val rowsController = remember(user) { ChatRowsController(PhoneWords(resources), rowsInput, scope, kotlinx.coroutines.Dispatchers.Default) }
+        androidx.compose.runtime.DisposableEffect(rowsController) { onDispose { rowsController.close() } }
+        androidx.compose.runtime.SideEffect { rowsController.show(rowsInput) }
+        val rows by rowsController.state.collectAsState()
+        val rowsNow = androidx.compose.runtime.rememberUpdatedState(rows)
+        // The chat as its rows show it (a moment after it changed): what the list and all that goes with it reads.
+        @Suppress("NAME_SHADOWING")
+        val messages = rows.messages
+        // Near the oldest shown (the list is upside down: its end), older messages join; looked at again as rows come.
+        LaunchedEffect(list, rowsController) {
+            androidx.compose.runtime.snapshotFlow {
+                val info = list.layoutInfo
+                val near = info.totalItemsCount > 0 && (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - ChatRowsController.AHEAD
+                near to rowsNow.value
+            }.collect { (near, shown) -> if (near && shown.more) rowsController.showOlder() }
+        }
+        // What is on screen stays where it is as rows come and go (2026-11-29, hen: "I think it's architecture"): the
+        // list holds its place by the key of its first row in view (the lowest: it is upside down), and rows keep their
+        // keys as older history joins above, as a reply comes down as a part of its own, as a receipt or a reply
+        // changes a row. Only where that first row itself is gone (two videos just became a pair, a part of a thread
+        // starts with another reply now) is there no key to hold on to: then the next row in view that is still there
+        // is put back where it was, in the same frame. At the chat's end its own rules stand (below).
+        val rowsWere = remember(user) { arrayOfNulls<ChatRows>(1) }
+        if (rowsWere[0] !== rows) {
+            val was = rowsWere[0]
+            rowsWere[0] = rows
+            if (was != null) androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+                val inView = list.layoutInfo.visibleItemsInfo
+                val first = inView.firstOrNull()
+                if (first != null && first.index > 1 && (first.key as? String)?.let { it in rows.index } == false) {
+                    val held = inView.firstOrNull { (it.key as? String)?.let { key -> key in rows.index } == true }
+                    if (held != null) list.requestScrollToItem(rows.index.getValue(held.key as String), -held.offset)
+                }
+            }
+        }
+        val newest = messages.lastOrNull()
+        val shownDrafts = rows.drafts
         // Their draft coming or going, or turning into its message, while the chat is at its end: the end stays in view, in
         // the same frame (2026-11-26, hen's recording at 32.4 s: as testbot started typing, the circle's item moved to the
         // end as the draft, the list kept its old anchor and jumped down two items for two seconds, the newest hidden).
@@ -702,7 +796,7 @@ private fun ConversationScreenIn(
         LaunchedEffect(newest?.id) {
             if (newest == null) return@LaunchedEffect
             // A draft that became this message is in its place already: nothing scrolls.
-            if (newest.id in live.morphed) return@LaunchedEffect
+            if (rowsNow.value.landed(newest.id)) return@LaunchedEffect
             if (newest.outgoing || list.firstVisibleItemIndex <= 1) {
                 list.glideToEnd()
                 unseen = false
@@ -712,53 +806,13 @@ private fun ConversationScreenIn(
             }
         }
         Isolated {
-        // How far they read: their face beside the last message of mine they read (one-to-one; not when they hide
-        // their presence).
-        // Sent while they had the chat in view (2026-11-24, hen): taken as read at once, so their face is beside the new
-        // message from the start; their receipt then moves nothing.
-        // Held for as long as they keep the chat in view (2026-11-26, hen's recording: their receipt came 4.7 s later, so
-        // after 3 s their face went back up a message and then down again), half a minute at most; never less than 3 s.
-        val predicted = remember(user) { androidx.compose.runtime.mutableStateMapOf<String, Set<String>>() }
-        val viewingNow by androidx.compose.runtime.rememberUpdatedState(viewing)
-        // From the frame the message itself comes in, so nothing shows unread first.
-        val predictedNew = newest?.takeIf { it.outgoing && viewing.isNotEmpty() && it.id !in predicted && System.currentTimeMillis() - it.at <= 5_000 }
-        if (predictedNew != null) androidx.compose.runtime.SideEffect { predicted[predictedNew.id] = viewing }
-        val predictedNow = if (predictedNew != null) predicted.toMap() + (predictedNew.id to viewing) else predicted.toMap()
-        val messagesNow by androidx.compose.runtime.rememberUpdatedState(messages)
-        LaunchedEffect(predicted.isNotEmpty()) {
-            while (predicted.isNotEmpty()) {
-                delay(500)
-                val now = System.currentTimeMillis()
-                val at = messagesNow.associate { it.id to it.at }
-                predicted.keys.toList().forEach { id ->
-                    val age = now - (at[id] ?: 0L)
-                    if (age > 3_000 && (viewingNow.isEmpty() || age > 30_000)) predicted.remove(id)
-                }
-            }
-        }
-        val readerMessages = remember(messages, predictedNow) {
-            if (predictedNow.isEmpty()) messages else messages.map { m ->
-                val who = predictedNow[m.id] ?: return@map m
-                if (group == null) {
-                    if (m.status != MessageStatus.READ) m.copy(status = MessageStatus.READ, readAt = m.readAt ?: m.at) else m
-                } else {
-                    m.copy(readBy = who.associateWith { m.at } + m.readBy)
-                }
-            }
-        }
         // How far each of mine got (2026-11-26, hen): its bubble is a dashed outline until the server has it, a whole
         // outline on the server, and fills green once every participant's phone has it. (From what really came, not
         // from what is taken as read while they watch.)
-        val reaches = remember(messages, group?.members) { ReadMarks.reaches(messages, group?.members) }
-        // Their faces in the gaps under my messages (2026-11-26, hen): a dashed circle under the last one their phone
-        // has, a ringed face after the last one they read (not when they hide their presence). Not rows of the list
-        // (rows coming and going made the chat jump): each gap is part of its message's own item, with no room at all
-        // without faces, and a face that moves on glides from its gap to the next while one closes and the other opens.
-        val places = remember(readerMessages, presences, header.presence, group?.members, keeps) {
-            val hidden = if (group != null) presences.filterValues { !ReadMarks.showsReader(it) }.keys else if (ReadMarks.showsReader(header.presence)) emptySet() else setOf(user)
-            ReadMarks.places(readerMessages, group?.members, hidden) { it.clip == null || it.deleted || keeps(it) }
-        }
-        val placesNow = androidx.compose.runtime.rememberUpdatedState(places)
+        val reaches = rows.reaches
+        val threading = rows.replies
+        val time = rows.timeline
+        val placesNow = androidx.compose.runtime.rememberUpdatedState(rows.places)
         val homes = remember(user) { MarkHomes() }
         val marks by remember(user) { androidx.compose.runtime.derivedStateOf { homes.shown(placesNow.value) } }
         // While gaps open and close, the bubbles follow them in the same frame (no glide of their own trailing).
@@ -1002,7 +1056,7 @@ private fun ConversationScreenIn(
         }
         // A draft that grows (a new line) stays in view, if the list was at the bottom (2026-11-23, hen).
         // Their draft counts as a new message for scrolling: appearing or growing at the bottom, the list glides to it.
-        val draftText = shownDrafts.joinToString("\n") { it.second }
+        val draftText = shownDrafts.joinToString("\n") { it.text }
         LaunchedEffect(draftText) { if (draftText.isNotEmpty() && list.firstVisibleItemIndex <= 1) list.glideToEnd() }
         // Scroll positions are read in effects and in the small composables that show them, never in this one's
         // composition: a read here rebuilt the whole chat as the scroll crossed it (2026-11-28, hen: "the scroll in chat
@@ -1017,16 +1071,32 @@ private fun ConversationScreenIn(
         }
         }
         Isolated {
-        val pairs = remember(messages, talk.own?.clip, talk.playing?.clip) { ReadMarks.overlappingVideos(messages.filter(keeps), System.currentTimeMillis()) }
-        val pairedEarlier = remember(pairs) { pairs.values.toSet() }
-        val byId = remember(messages) { messages.associateBy { it.id } }
+        val replies = threading
+        // The pictures about to scroll in are loaded first, in the background (2026-11-28, hen): the messages' own, and
+        // those a thread's later part shows, its picture across the screen or the tiny one in its corner (2026-11-29,
+        // hen: "it's happening when revealing threads"; a part's picture is its message's, often far up the chat and
+        // not drawn lately, and was only decoded once the part's row was being made).
+        com.chencohen.ptt.ui.media.PrefetchPictures(list, rows, actions.mediaPreview) { message, item -> loadReplyThumb(message, item, actions.mediaPreview, PIECE_THUMB_SIDE) }
+        // A reply that came since the chat opened, to a message up in the chat: the pill over the bottom says so.
+        val seenReplies = remember(user) { HashSet<String>(replies.inThread) }
+        val newReplies = remember(user) { androidx.compose.runtime.mutableStateListOf<TextMessage>() }
+        LaunchedEffect(replies) {
+            val fresh = messages.filter { it.id in replies.inThread && it.id !in seenReplies }
+            seenReplies += fresh.map { it.id }
+            newReplies += fresh.filter { !it.outgoing }
+        }
         // Push-to-talk from both sides with nothing else between, ten minutes apart at most, is one session: one quiet
-        // line (2026-11-24, hen: "Push-to-talk · testbot ×5, you ×4 · 21:40–21:45"), a tap lists them.
-        val traceRuns = remember(messages, talk.own?.clip, talk.talkers[user]?.clip) { traceRunsOf(messages, keeps, talk.own?.clip, talk.talkers[user]?.clip) }
+        // line (2026-11-24, hen: "Push-to-talk · testbot ×5, you ×4 · 21:40–21:45"), a tap lists them. Open ones by
+        // their row's key (the run's first burst), which stays as bursts join the run.
         val openSessions = remember(user) { androidx.compose.runtime.mutableStateListOf<String>() }
+        // A swipe to reply on a message that is several rows pulls them all (SwipeShare), by message.
+        val swipes = remember(user) { MessageSwipes(scope) }
         // The draft and the buttons float over the chat (2026-11-23, hen: no band behind them): the list scrolls
         // under them to the bottom of the screen, with room at its end so its last message clears them.
         val density = androidx.compose.ui.platform.LocalDensity.current
+        // The part of a thread a jump just landed on, and how lit it still is (see jump below).
+        var litKey by remember(user) { mutableStateOf<Any?>(null) }
+        val glow = remember(user) { androidx.compose.animation.core.Animatable(0f) }
         var floatingHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         // As measured, every frame (no animation of its own: it moves with the keyboard and the row).
         val floatingRoom = with(density) { floatingHeight.toDp() }
@@ -1046,13 +1116,135 @@ private fun ConversationScreenIn(
         }
         Isolated {
         Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { autoplay.viewport = it.boundsInWindow() }) {
+            // Replies sit in their thread's sheet (2026-11-29, hen: "1 · Lift"), not in the chat's flow.
+            val canReply = { m: TextMessage -> canWrite && actions.replyTo != null && selected.isEmpty() && !m.deleted && m.call == null && m.media?.quiet != true }
+            // In the sheet every reply is a bubble of the chat, on its own side.
+            val replyRow: @Composable (TextMessage, Boolean) -> Unit = { m, rootMine ->
+                val faces = if (m.outgoing) marks[m.id].orEmpty() else emptyList()
+                Column(Modifier.zIndex(if (faces.isEmpty()) 0f else 1f)) {
+                    SwipeToReply(canReply(m), { actions.replyTo?.invoke(m.id, "") }) {
+                        val edit = edits.of(m.id)
+                        if (edit != null && m.media == null) {
+                            EditBubble(
+                                edit,
+                                change = { v ->
+                                    edit.value = v
+                                    actions.editLive(m.id, v.text, v.selection.start, v.selection.end)
+                                },
+                                done = { save -> if (save) actions.edit(m.id, edit.value.text) else actions.editLive(m.id, null, -1, -1) },
+                                gone = { edits.gone(edit) },
+                                filled = reaches[m.id] == ReadMarks.Reach.RECEIVED,
+                            )
+                        } else MemberHue(if (m.outgoing) null else m.author) {
+                            Bubble(
+                                m, actions, bubbleCalls, showAuthor = group != null && !m.outgoing, group = group != null, reach = reaches[m.id],
+                                side = if (rootMine) Alignment.CenterEnd else Alignment.CenterStart,
+                                // My reply just sent: Send's slot in the thread's page, kept unseen while the writing
+                                // bubble flies into it, as in the chat (2026-11-29, hen: "i should see the bubble
+                                // transform into a message with animation, just like in chat").
+                                bubbleModifier = if (m.id == sentMorph) Modifier.onGloballyPositioned { flight.to = androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }.graphicsLayer { alpha = 0f }
+                                else Modifier.seeThrough(seeThrough),
+                                liveEdit = liveEdits[m.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
+                                startEdit = if (m.outgoing && m.media == null && m.clip == null && m.face == 0 && !m.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(m.id, m.body, offset, width)) } else null,
+                                selected = m.id in selected,
+                                select = { if (m.id in selected) selected.remove(m.id) else selected.add(m.id) },
+                                selecting = selected.isNotEmpty(),
+                            )
+                        }
+                    }
+                }
+            }
+            // A jump to another part of a thread: at once, then the part glows for 600 ms, held 200 and fading 400, so
+            // it says "this is the thread" (2026-11-29, hen: "make some brief highlight indication that this is the
+            // thread, don't show full scroll animation"; Fable's mockups/replies/v5/jump-highlight.png).
+            // It and the thread's line below are made once for the chat, not each time the list is built (2026-11-29,
+            // hen: "I think it's architecture"): a row given a new one each time counted as changed and was built again.
+            val jumpEdge = with(density) { JUMP_EDGE.toPx() }
+            val jump: (String, Boolean) -> Unit = remember(user, list, jumpEdge) {
+                { key, down ->
+                    scope.launch {
+                        list.goTo(down, jumpEdge) { rowsNow.value.index[key] }
+                        // What glows is the whole it is a row of: every row of the part, the trays of the message.
+                        litKey = rowsNow.value.row(key)?.group ?: key
+                        glow.snapTo(1f)
+                        delay(200)
+                        glow.animateTo(0f, androidx.compose.animation.core.tween(400, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+                    }
+                    Unit
+                }
+            }
+            // The threads as they are now, for the thread's line (which stays the same one).
+            val repliesNow = androidx.compose.runtime.rememberUpdatedState(replies)
+            val timeNow = androidx.compose.runtime.rememberUpdatedState(time)
+            // The whole message's replies in its foot (a text bubble's, a picture message's bottom half's); a tap opens
+            // their page. (The replies to one picture are rows of their own: trayRow.)
+            val threadLine: @Composable (TextMessage, Color) -> Unit = remember(user, jump) {
+                { root, ink ->
+                    val item = ""
+                    // While its sheet is up they are there, not here (2026-11-29, hen: "hiding the replies because that
+                    // information is already in the sheet").
+                    if (threadSheet?.id != root.id || threadSheet?.item != item) {
+                    // In the message's own colour (theirs: the member's in a group).
+                    val colour = if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs
+                    // Every reply, the later ones too, also in the message itself (2026-11-29, hen: "i still want to be able to see
+                    // all reactions in the original bubble"); the later ones show again where they came, as pieces.
+                    val thread = repliesNow.value.of(root.id, item)
+                    // The dividers are made once per thread, not each time the row is composed (2026-11-29, hen: "it's
+                    // happening when revealing threads").
+                    val parts = timeNow.value.piecesOf(root.id, item)
+                    val dividers = remember(thread, parts) {
+                        buildMap<String, @Composable () -> Unit> {
+                            thread.firstOrNull()?.let { first -> put(first.id) { LaterDivider(first.at, null) } }
+                            parts.forEach { part -> put(part.replies.first().id) { LaterDivider(part.at) { jump(part.key, true) } } }
+                        }
+                    }
+                    ReplyCard(
+                        thread, root.outgoing, false, ink, colour,
+                        // A tray opens its own thread: one picture's, or the whole message's (2026-11-29, hen: "there
+                        // should be threads on image, or whole message", a picture's showing the whole message's "is confusing").
+                        { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, item) },
+                        // Over each run of replies a divider with when it came, grouping it; a later run's goes down to
+                        // where it shows. The replies here show no time of their own (2026-11-29, hen: "isn't it supposed
+                        // to group messages in a row?", "show time only on deviders, non on messages in the main thread").
+                        dividers = dividers,
+                        times = false,
+                        glow = { if (litKey == root.id) glow.value else 0f },
+                    )
+                    }
+                }
+            }
+            // One row of the replies under a picture (a long tray is several rows of the list, six replies each): the
+            // same tray, cut where a row ends.
+            val trayRow: @Composable (ChatRow.MediaTray, Boolean) -> Unit = remember(user, jump) {
+                { row, end ->
+                    val root = row.bubble.message
+                    if (threadSheet?.id != root.id || threadSheet?.item != row.item) {
+                        val colour = if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs
+                        val dividers = remember(row.replies, row.parts, row.opens) {
+                            buildMap<String, @Composable () -> Unit> {
+                                if (row.opens) row.replies.firstOrNull()?.let { first -> put(first.id) { LaterDivider(first.at, null) } }
+                                row.parts.forEach { part -> put(part.first) { LaterDivider(part.at) { jump(part.key, true) } } }
+                            }
+                        }
+                        ReplyCard(
+                            row.replies, root.outgoing, true, if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs, colour,
+                            { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, row.item) },
+                            end = end,
+                            dividers = dividers,
+                            times = false,
+                            glow = { if (litKey == root.id) glow.value else 0f },
+                            opens = row.opens, closes = row.closes,
+                        )
+                    }
+                }
+            }
           androidx.compose.runtime.CompositionLocalProvider(LocalVideoAutoplay provides autoplay) {
             // The Talk tab: its stage where the messages are, clear of the strip.
             // Live video there fills the stage, and the pills and video are drawn in it, not over the top.
             if (stage != null) Box(Modifier.fillMaxSize().padding(bottom = floatingRoom)) { stage(videoPanel || myPanel) { liveOverlay() } } else
             LazyColumn(
                 Modifier.fillMaxSize()
-                    .graphicsLayer { if (talkMove != null) { alpha = rise.value; translationY = 40.dp.toPx() * (1f - rise.value) } }
+                    .graphicsLayer { if (talkMove != null && pageMove != null) translationY = 40.dp.toPx() * (1f - pageMove.shown) }
                     .pointerInput(Unit) {
                     // A tap on the chat puts the keyboard away (the draft stays).
                     detectTapGestures(onTap = {
@@ -1066,8 +1258,9 @@ private fun ConversationScreenIn(
                 },
                 state = list,
                 reverseLayout = true,
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 16.dp + floatingRoom),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                // The room between two rows is each row's own, over it (rowSpace): the rows of one message have none
+                // between them. The first row's is part of the 8 dp over the chat.
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp - ROW_SPACE, bottom = 16.dp + floatingRoom),
             ) {
                 // Every change eases in and out (2026-11-23, hen: "everything with a transition, no sharp changes").
                 val ease = androidx.compose.animation.core.tween<Float>(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)
@@ -1077,98 +1270,219 @@ private fun ConversationScreenIn(
                 // (Send's flight is not one: its slot is kept unseen, so the others make room for it in one glide.)
                 val morphing = editing != null || edits.closing.isNotEmpty() || shownDrafts.isNotEmpty() || liveEdits.isNotEmpty() || gapsChanged || gapsMoving
                 val move = if (morphing) null else androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-                // Both kept pushing at once: a video call may suit them (2026-11-23, hen).
-                if (talk.suggestCall == user) {
-                    item(key = "suggest-call", contentType = "suggest") {
-                        Box(Modifier.animateItem(ease, move, ease).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Text(
-                                stringResource(R.string.chat_suggest_call),
-                                color = LibraryColors.OnBackground, style = LibraryType.Small,
-                                modifier = Modifier.background(LibraryColors.Raised, androidx.compose.foundation.shape.CircleShape)
-                                    .clickable(role = Role.Button) { actions.call(true) }
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                            )
-                        }
-                    }
-                }
-                // (What this phone sends with its camera shows in the panel above the buttons now.)
-                // Their draft and the message it became: one item, so the draft fills into the message in place.
-                fun liveItem(key: String, line: LiveLine) = item(key = key, contentType = "live") {
-                    // A draft that comes grows in from nothing as it fades in, so the messages above slide up by its height
-                    // in the same 200 ms (2026-11-26, hen: "calm, one move"); the list stays pinned to its end.
-                    // (Only a draft grows in: the message it became, scrolled away and back, comes whole.)
-                    val who = (line as? LiveLine.Draft)?.who ?: (line as? LiveLine.Message)?.who
-                    Box(Modifier.animateItem(ease, move, ease).growIn(line is LiveLine.Draft).graphicsLayer { alpha = seeThrough }) { MemberHue(who) { LiveBubble(line, if (group == null) user else null) } }
-                }
-                val oneDraft = if (group == null) shownDrafts.firstOrNull() else null
-                if (group == null) {
-                    if (oneDraft != null) liveItem(live.key(null), LiveLine.Draft(null, oneDraft.second, draftCarets[""]))
-                } else {
-                    shownDrafts.forEach { (who, text) -> liveItem(live.key(who), LiveLine.Draft(who, text, draftCarets[who.orEmpty()])) }
-                }
-                // The messages; their face beside the last one of mine they read.
-                // Two videos at once, one each side: side by side, the later one lower by when it started.
-                // A quiet divider where the day changes (2026-11-24, hen), above each day's first message.
-                var newerDay: Long? = null
-                fun divider(day: Long) = item(key = "day@$day", contentType = "day") {
-                    Box(Modifier.animateItem(ease, move, ease).fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                        Text(dayLabel(day), color = LibraryColors.Muted, style = LibraryType.Tiny)
-                    }
-                }
-                // A group sender's name only on the first of their messages in a row, until someone else's comes
-                // (2026-11-27, hen).
-                val nameShown = if (group == null) emptySet() else buildSet {
-                    var prev: TextMessage? = null
-                    for (m in messages) {
-                        if (!m.outgoing && (prev == null || prev.outgoing || prev.author != m.author)) add(m.id)
-                        prev = m
-                    }
-                }
-                messages.asReversed().forEach { message ->
-                    val day = dayOf(message.at)
-                    newerDay?.let { if (it != day) divider(it) }
-                    newerDay = day
-                    val earlier = pairs[message.id]?.let { byId[it] }
-                    if (earlier != null) {
-                        item(key = "pair@" + earlier.id, contentType = "pair") {
-                            val mineOf = if (earlier.outgoing) earlier else message
-                            val faces = marks[mineOf.id].orEmpty()
-                            Column(Modifier.animateItem(ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f)) {
-                                Box(Modifier.graphicsLayer { alpha = seeThrough }) { VideoPair(earlier, message) { m -> MemberHue(if (m.outgoing) null else m.author) { Bubble(m, actions, talk.playing, live = talk.talkers[user]?.clip == m.id || talk.own?.clip == m.id, showAuthor = m.id in nameShown, group = group != null, reach = reaches[m.id], compact = true) } } }
-                                if (mineOf.outgoing) MarkGap(mineOf.id, faces, homes, marksAcross, nameOfMark)
+                // The chat's rows as ChatRows worked them out, newest first: each row only draws what it is given.
+                val shown = rows.rows
+                items(shown.size, key = { shown[it].key }, contentType = { shown[it].type }) { at ->
+                    val row = shown[at]
+                    when {
+                        // Both kept pushing at once: a video call may suit them (2026-11-23, hen).
+                        row is ChatRow.SuggestCall -> Isolated {
+                            Box(Modifier.animateItem(ease, move, ease).rowSpace(row).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    stringResource(R.string.chat_suggest_call),
+                                    color = LibraryColors.OnBackground, style = LibraryType.Small,
+                                    modifier = Modifier.background(LibraryColors.Raised, androidx.compose.foundation.shape.CircleShape)
+                                        .clickable(role = Role.Button) { actions.call(true) }
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                )
                             }
                         }
-                        return@forEach
-                    }
-                    if (message.id in pairedEarlier) return@forEach
-                    // A burst the chat doesn't keep: nothing while it is live (the panels show it), then a muted line.
-                    if (message.clip != null && !message.deleted && !keeps(message)) {
-                        // Still being recorded (waiting for the floor) or live: nothing yet.
-                        val liveNow = message.clip!!.durationMs < 500 || talk.talkers[user]?.clip == message.id || talk.own?.clip == message.id || (talk.playing?.clip == message.id && talk.playing?.live == true)
-                        val runOf = traceRuns.first[message.id] ?: listOf(message)
-                        val nameOf = { m: TextMessage -> if (group != null) m.author ?: m.user else contact?.name ?: user }
-                        if (!liveNow && message.id !in traceRuns.second) item(key = message.id, contentType = "trace") {
-                            Box(Modifier.animateItem(ease, move, ease).graphicsLayer { alpha = seeThrough }) {
-                                if (runOf.size == 1) {
-                                    TalkTrace(message, nameOf(message))
-                                } else {
-                                    val open = message.id in openSessions
-                                    TalkSession(runOf, nameOf, open) { if (open) openSessions -= message.id else openSessions += message.id }
+                        // (What this phone sends with its camera shows in the panel above the buttons now.)
+                        // Their draft and the message it became: one row, so the draft fills into the message in place.
+                        row is ChatRow.LiveDraft || row is ChatRow.Landed -> Isolated {
+                            val line = when (row) {
+                                is ChatRow.LiveDraft -> LiveLine.Draft(row.who, row.text, row.caret)
+                                is ChatRow.Landed -> LiveLine.Message(row.message, row.who, row.lastDraft)
+                            }
+                            // A draft that comes grows in from nothing as it fades in, so the messages above slide up by its height
+                            // in the same 200 ms (2026-11-26, hen: "calm, one move"); the list stays pinned to its end.
+                            // (Only a draft grows in: the message it became, scrolled away and back, comes whole.)
+                            val who = (line as? LiveLine.Draft)?.who ?: (line as? LiveLine.Message)?.who
+                            Box(Modifier.animateItem(ease, move, ease).rowSpace(row).growIn(line is LiveLine.Draft).seeThrough(seeThrough)) { MemberHue(who) { LiveBubble(line, if (group == null) user else null) } }
+                        }
+                        // A quiet divider where the day changes (2026-11-24, hen), above each day's first message.
+                        row is ChatRow.Day -> Isolated {
+                            Box(Modifier.animateItem(ease, move, ease).rowSpace(row).fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                Text(dayLabel(row.day), color = LibraryColors.Muted, style = LibraryType.Tiny)
+                            }
+                        }
+                        // Replies that came after other messages, where they came: a slim head names what they answer
+                        // (a tap goes up to it), then the tray; under it the faces of my last reply here.
+                        // A part that shows its picture across the screen and a slim one are two kinds of row: each is
+                        // handed only to its like (2026-11-29, hen: "it's happening when revealing threads").
+                        row is ChatRow.Piece -> Isolated {
+                            val root = row.root
+                            val faces = row.mineLast?.let { marks[it] }.orEmpty()
+                            Column(Modifier.animateItem(ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f).rowSpace(row)) {
+                                MemberHue(if (root.outgoing) null else root.author) {
+                                    ThreadPiece(
+                                        root, row.item, row.replies, latest = row.latest, more = row.more,
+                                        before = row.before,
+                                        after = row.after, nextAt = row.nextAt,
+                                        preview = actions.mediaPreview,
+                                        up = { jump(row.up, false) },
+                                        earlier = { jump(row.earlier, false) },
+                                        later = { row.later?.let { jump(it, true) } },
+                                        glow = { if (litKey == row.group) glow.value else 0f },
+                                        open = { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, row.item) },
+                                        look = { item -> actions.openMedia(root.id, item) },
+                                    )
+                                }
+                                row.mineLast?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark) }
+                            }
+                        }
+                        // More of a long part's replies: rows of its own, going on from its first.
+                        row is ChatRow.PieceTray -> Isolated {
+                            val root = row.root
+                            val faces = row.mineLast?.let { marks[it] }.orEmpty()
+                            Column(Modifier.animateItem(ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f).rowSpace(row)) {
+                                MemberHue(if (root.outgoing) null else root.author) {
+                                    ThreadPieceMore(
+                                        root, row.wide, row.replies, closes = row.closes, after = row.after, nextAt = row.nextAt,
+                                        later = { row.later?.let { jump(it, true) } },
+                                        open = { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, row.item) },
+                                        glow = { if (litKey == row.group) glow.value else 0f },
+                                    )
+                                }
+                                row.mineLast?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark) }
+                            }
+                        }
+                        // A picture message, a row for each part of it (2026-11-29, hen: "I think it's architecture"; one
+                        // of many pictures with their replies was a single row many screens tall): its top half bubble,
+                        // each picture, the replies under a picture six to a row, its bottom half bubble. They go on from
+                        // one another with no room between, and what is the whole message's is each row's: a swipe to
+                        // reply pulls them all, it is selected as one, Send's slot is all of them.
+                        row is ChatRow.MediaPart -> Isolated {
+                            val message = row.bubble.message
+                            val media = message.media
+                            val slot = message.id == sentMorph
+                            val grows = remember(slot) { slot && shownDrafts.isNotEmpty() }
+                            val bottom = row as? ChatRow.MediaBottom
+                            val faces = if (bottom != null && message.outgoing) marks[message.id].orEmpty() else emptyList()
+                            val fresh = remember { message.outgoing && !slot && System.currentTimeMillis() - message.at < 2_000 }
+                            val isSelected = message.id in selected
+                            val select: () -> Unit = { if (message.id in selected) selected.remove(message.id) else selected.add(message.id) }
+                            val replyItem: ((String) -> Unit)? = if (canReply(message) && !slot) ({ item -> actions.replyTo?.invoke(message.id, item) }) else null
+                            Column(Modifier.animateItem(if (message.outgoing) null else ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f).rowSpace(row)) {
+                                Box((if (grows) Modifier.growIn(true, FLIGHT_MS) else Modifier).then(if (fresh) Modifier.fadeIn() else Modifier)) {
+                                    MemberHue(if (message.outgoing) null else message.author) {
+                                        Box(
+                                            Modifier.fillMaxWidth().bleed(12.dp)
+                                                // Send's slot: kept unseen while the picture of the writing box flies into it; all its rows together.
+                                                .then(
+                                                    if (slot) Modifier.onGloballyPositioned { flight.part(row.key, androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))) }.graphicsLayer { alpha = 0f }
+                                                    else Modifier.seeThrough(seeThrough),
+                                                )
+                                                .background(if (isSelected) LibraryColors.Accent.copy(alpha = 0.16f) else Color.Transparent),
+                                        ) {
+                                            androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalTransfers provides actions.transfers, com.chencohen.ptt.ui.media.LocalClips provides actions.mediaClip, com.chencohen.ptt.ui.media.LocalEncoding provides actions.encoding) {
+                                                val look = com.chencohen.ptt.ui.media.mediaLook(
+                                                    message,
+                                                    reach = if (message.outgoing) (if (slot) ReadMarks.Reach.SENDING else row.bubble.reach ?: ReadMarks.Reach.RECEIVED) else null,
+                                                    progress = uploadOf(actions.uploads, message.id),
+                                                )
+                                                val pictureRow = row as? ChatRow.MediaItem
+                                                val several = (media?.items?.size ?: 0) > 1
+                                                // Where the row and the picture in it lie: a swipe that starts on the picture answers that picture.
+                                                val places = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }
+                                                val onPicture = { at: androidx.compose.ui.geometry.Offset ->
+                                                    val whole = places[0]
+                                                    val picture = places[1]
+                                                    if (pictureRow == null || whole == null || picture == null || !whole.isAttached || !picture.isAttached) false
+                                                    else {
+                                                        val top = whole.localPositionOf(picture, androidx.compose.ui.geometry.Offset.Zero).y
+                                                        at.y >= top && at.y < top + picture.size.height
+                                                    }
+                                                }
+                                                // A swipe on any row moves the whole message (2026-11-29, hen: "when swiping only half of bubble
+                                                // moves") and answers it; with several pictures, one on a picture moves that picture alone and
+                                                // answers it (hen: "when sliding on an image with message with many images, only the image should
+                                                // slide"). One picture: the whole message, which answers that picture when the swipe started on it.
+                                                SwipeToReply(
+                                                    replyItem != null && selected.isEmpty(), { replyItem?.invoke("") }, Modifier.fillMaxWidth(),
+                                                    onReplyAt = if (pictureRow != null) ({ at -> replyItem?.invoke(if (onPicture(at)) pictureRow.item.id else "") }) else null,
+                                                    startsAt = if (pictureRow != null && several) ({ at -> !onPicture(at) }) else null,
+                                                    shared = swipes.of(message.id), part = row.key,
+                                                ) {
+                                                    Column(Modifier.fillMaxWidth().onGloballyPositioned { places[0] = it }, horizontalAlignment = look.side) {
+                                                        when (row) {
+                                                            is ChatRow.MediaTop -> MediaTopPart(message, look, author = if (row.bubble.showAuthor && !message.outgoing) message.author else null)
+                                                            is ChatRow.MediaItem -> {
+                                                                // The replies under the picture before it reach this one, unless they are in their page now.
+                                                                val before = media?.items?.getOrNull(row.at - 1)?.id
+                                                                MediaItemPart(
+                                                                    message, row.at, look, actions.mediaPreview, actions.openMedia, actions.retry, select, selected.isNotEmpty(),
+                                                                    texting = isSelected && message.outgoing,
+                                                                    setText = { itemId, text -> actions.mediaText(message.id, itemId, text) },
+                                                                    removeItem = { itemId -> bubbleCalls.removeItem(message.id, itemId) },
+                                                                    trayBefore = row.trayBefore && !(threadSheet?.id == message.id && threadSheet?.item == before),
+                                                                ) { picture ->
+                                                                    SwipeToReply(several && replyItem != null && selected.isEmpty(), { replyItem?.invoke(row.item.id) }, Modifier.onGloballyPositioned { places[1] = it }) { picture() }
+                                                                }
+                                                            }
+                                                            is ChatRow.MediaTray -> {
+                                                                // The bubble's end only where nothing of it follows: under my last picture while its caption is still written.
+                                                                val end = row.closes && message.outgoing && media?.quiet == true && media.items.lastOrNull()?.id == row.item
+                                                                MediaTrayPart(look, end) { trayRow(row, end) }
+                                                            }
+                                                            is ChatRow.MediaBottom -> {
+                                                                val edit = edits.of(message.id)
+                                                                MediaBottomPart(
+                                                                    message, look, actions.retry, select, selected.isNotEmpty(),
+                                                                    liveEdit = liveEdits[message.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
+                                                                    startEdit = if (!slot && message.outgoing && media?.quiet != true && canWrite && selected.isEmpty()) { caret -> edits.start(Editing(message.id, media?.caption ?: message.body, caret, 0)) } else null,
+                                                                    edit = edit,
+                                                                    editChange = { v -> edit?.let { e -> e.value = v; actions.editLive(message.id, v.text, v.selection.start, v.selection.end) } },
+                                                                    editDone = { save -> if (save && edit != null) actions.edit(message.id, edit.value.text) else actions.editLive(message.id, null, -1, -1) },
+                                                                    editGone = { edit?.let { edits.gone(it) } },
+                                                                    foot = if (row.thread != null) ({ ink -> threadLine(message, ink) }) else null,
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        // (Over the message's top corner, where they were when it was one row.)
+                                        if (row is ChatRow.MediaTop && message.reactions.isNotEmpty()) com.chencohen.ptt.ui.face.Reactions(message.reactions, Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                                    }
+                                }
+                                if (bottom != null) {
+                                    if (message.outgoing) MarkGap(message.id, faces, homes, marksAcross, nameOfMark)
+                                    // The faces of my last reply that stayed under it.
+                                    bottom.keptReply?.let { r -> MarkGap(r, marks[r].orEmpty(), homes, marksAcross, nameOfMark) }
                                 }
                             }
                         }
-                        return@forEach
-                    }
-                    // The floating chat: a burst is at the top of the screen while it is live, and lands here once said.
-                    if (chatLive.liveRow != null && message.clip != null && !message.deleted &&
-                        (talk.talkers[user]?.clip == message.id || talk.own?.clip == message.id || (talk.playing?.clip == message.id && talk.playing?.live == true))
-                    ) return@forEach
-                    val liveKey = live.morphed[message.id]
-                    if (liveKey != null) {
-                        liveItem(liveKey, LiveLine.Message(message, if (group != null) message.author else null, live.lastText[message.id]))
-                        return@forEach
-                    }
-                    item(key = message.id, contentType = rowType(message)) {
+                        // Two videos at once, one each side: side by side, the later one lower by when it started.
+                        row is ChatRow.Paired -> Isolated {
+                            val faces = row.mine?.let { marks[it] }.orEmpty()
+                            Column(Modifier.animateItem(ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f).rowSpace(row)) {
+                                Box(Modifier.seeThrough(seeThrough)) {
+                                    VideoPair(row.earlier.message, row.later.message) { m ->
+                                        val b = if (m.id == row.earlier.message.id) row.earlier else row.later
+                                        MemberHue(if (m.outgoing) null else m.author) { Bubble(m, actions, bubbleCalls, live = b.live, showAuthor = b.showAuthor, group = group != null, reach = b.reach, compact = true) }
+                                    }
+                                }
+                                row.mine?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark) }
+                            }
+                        }
+                        // A burst the chat doesn't keep: nothing while it is live (the panels show it), then a muted
+                        // line; a run of them is one line.
+                        row is ChatRow.Trace -> Isolated {
+                            val nameOf = { m: TextMessage -> if (group != null) m.author ?: m.user else contact?.name ?: user }
+                            Box(Modifier.animateItem(ease, move, ease).rowSpace(row).seeThrough(seeThrough)) {
+                                if (row.run.size == 1) {
+                                    TalkTrace(row.run[0], nameOf(row.run[0]))
+                                } else {
+                                    val open = row.key in openSessions
+                                    TalkSession(row.run, nameOf, open) { if (open) openSessions -= row.key else openSessions += row.key }
+                                }
+                            }
+                        }
+                        // A message; their faces in the gap under the last one of mine they read.
+                        row is ChatRow.Message -> Isolated {
+                        val message = row.bubble.message
                         // Sent while their draft is at the end (2026-11-26, hen's recording at 1.8 s: the chat above jumped up
                         // by the new message's height in one frame while the draft flew): its slot grows in over the
                         // flight's time, so the messages above rise with the flight. (With no draft the list glides instead.)
@@ -1179,11 +1493,11 @@ private fun ConversationScreenIn(
                         // into its gap starts outside them): only its bubble does, when it is new.
                         val fresh = remember { message.outgoing && !slot && System.currentTimeMillis() - message.at < 2_000 }
                         // (Above the other items while it has faces: one gliding in passes over the bubbles between.)
-                        Column(Modifier.animateItem(if (message.outgoing) null else ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f)) {
+                        Column(Modifier.animateItem(if (message.outgoing) null else ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f).rowSpace(row)) {
+                          SwipeToReply(canReply(message) && !slot, { actions.replyTo?.invoke(message.id, "") }) {
                           Box((if (grows) Modifier.growIn(true, FLIGHT_MS) else Modifier).then(if (fresh) Modifier.fadeIn() else Modifier)) {
                             val edit = edits.of(message.id)
-                            // (A picture message's caption is edited in its own bottom half, in the Bubble.)
-                            if (edit != null && message.media == null) {
+                            if (edit != null) {
                                 EditBubble(
                                     edit,
                                     change = { v ->
@@ -1194,44 +1508,38 @@ private fun ConversationScreenIn(
                                         if (save) actions.edit(message.id, edit.value.text) else actions.editLive(message.id, null, -1, -1)
                                     },
                                     gone = { edits.gone(edit) },
-                                    filled = reaches[message.id] == ReadMarks.Reach.RECEIVED,
+                                    filled = row.bubble.reach == ReadMarks.Reach.RECEIVED,
                                 )
                             } else {
-                                // Live video in the bubble: mine while I send it, theirs while it plays (not under the
-                                // full-screen player).
                                 // Live video shows in the panels now (2026-11-24, hen), not in its bubble.
                                 val liveVideo = false
                                 // A playing video stays solid while the window arrives (never drawn see-through).
                                 MemberHue(if (message.outgoing) null else message.author) {
                                 Bubble(
-                                    message, actions, talk.playing, live = talk.talkers[user]?.clip == message.id || talk.own?.clip == message.id, showAuthor = message.id in nameShown, group = group != null, reach = reaches[message.id], held = slot, liveVideo = liveVideo, liveSince = talk.own?.takeIf { it.clip == message.id }?.startedAt,
+                                    message, actions, bubbleCalls, live = row.bubble.live, showAuthor = row.bubble.showAuthor, group = group != null, reach = row.bubble.reach, held = slot, liveVideo = liveVideo, liveSince = row.bubble.liveSince,
                                     // Send's slot: kept unseen while the draft flies into it; where it lies, whole (not as
                                     // clipped while it grows in).
                                     bubbleModifier = if (slot) Modifier.onGloballyPositioned { flight.to = androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }.graphicsLayer { alpha = 0f }
-                                    else Modifier.graphicsLayer { alpha = seeThrough },
+                                    else Modifier.seeThrough(seeThrough),
                                     liveEdit = liveEdits[message.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
-                                    startEdit = if (!slot && message.outgoing && message.media?.quiet != true && message.clip == null && message.call == null && !message.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(message.id, message.media?.caption ?: message.body, offset, width)) } else null,
+                                    startEdit = if (!slot && message.outgoing && message.clip == null && message.call == null && !message.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(message.id, message.body, offset, width)) } else null,
                                     doubleTap = if (message.clip?.video == true && selected.isEmpty()) { { actions.playClip(message.id) } } else null,
-                                    mediaEdit = edit?.takeIf { message.media != null }?.let { e ->
-                                        MediaEdit(
-                                            e,
-                                            change = { v -> e.value = v; actions.editLive(message.id, v.text, v.selection.start, v.selection.end) },
-                                            done = { save -> if (save) actions.edit(message.id, e.value.text) else actions.editLive(message.id, null, -1, -1) },
-                                            gone = { edits.gone(e) },
-                                        )
-                                    },
                                     selected = message.id in selected,
                                     select = { if (message.id in selected) selected.remove(message.id) else selected.add(message.id) },
                                     selecting = selected.isNotEmpty(),
+                                    foot = if (row.threads[""] != null) ({ ink -> threadLine(message, ink) }) else null,
                                 )
                                 }
                             }
                           }
+                          }
                           if (message.outgoing) MarkGap(message.id, faces, homes, marksAcross, nameOfMark)
+                          // The faces of my last reply that stayed under it.
+                          row.keptReply?.let { r -> MarkGap(r, marks[r].orEmpty(), homes, marksAcross, nameOfMark) }
+                        }
                         }
                     }
                 }
-                newerDay?.let { divider(it) }
             }
           }
             // Messages scrolled under the header (the list is not at its oldest end), and under the buttons' strip
@@ -1242,12 +1550,113 @@ private fun ConversationScreenIn(
             }
             // The header's line (2026-11-26, hen): at the very top of the list, only while messages are beneath it.
             Box(Modifier.align(Alignment.TopCenter)) { HeaderHairline { list.canScrollForward } }
-            DayPill(list, messages, byId, Modifier.align(Alignment.TopCenter).padding(top = 6.dp))
+            DayPill(list, rows, Modifier.align(Alignment.TopCenter).padding(top = 6.dp))
+            // New replies to messages out of view (Fable's spec): seen once their message is in view; the oldest first.
+            // Watched outside the composition (2026-11-29, hen: "the scroll is janky"): read here as a state, every row
+            // coming on or leaving the screen built this whole part again, the list and each row on screen with it.
+            // Nothing is worked out while no reply waits.
+            LaunchedEffect(list) {
+                androidx.compose.runtime.snapshotFlow {
+                    newReplies.size to if (newReplies.isEmpty()) emptySet<Any>() else list.layoutInfo.visibleItemsInfo.mapTo(HashSet<Any>()) { it.key }
+                }.collect { (_, visibleKeys) ->
+                    if (visibleKeys.isNotEmpty()) {
+                        // Any row of its message (a picture message is several).
+                        val shownNow = rowsNow.value
+                        val inView = visibleKeys.mapNotNullTo(HashSet()) { key -> (key as? String)?.let { shownNow.row(it)?.group } }
+                        newReplies.removeAll { r -> r.replyTo?.id?.let { it in inView } == true }
+                    }
+                }
+            }
+            val oldest = newReplies.firstOrNull()
+            androidx.compose.animation.AnimatedVisibility(
+                oldest != null, Modifier.align(Alignment.BottomCenter).padding(bottom = floatingRoom + 8.dp),
+                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
+                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)),
+            ) {
+                var shown by remember { mutableStateOf(oldest) }
+                oldest?.let { shown = it }
+                shown?.let { reply ->
+                    NewReplyPill(reply.author ?: contact?.name ?: user, newReplies.size.coerceAtLeast(1)) {
+                        val ref = reply.replyTo ?: return@NewReplyPill
+                        newReplies.removeAll { it.replyTo?.id == ref.id }
+                        // Its thread opens in its sheet, as the chat glides to what it answers.
+                        sheetQuiet = true
+                        threadSheet = ref
+                        val index = rowsNow.value.place(ref.id, ref.item)
+                        if (index != null) scope.launch { list.animateScrollToItem(index) }
+                    }
+                }
+            }
             // Scrolled up more than a screen (2026-11-24, hen): a round ⌄ above the writing bubble, on their side (the
             // right in Hebrew), with how many came in meanwhile; a tap glides to the end.
             ScrollDownButton(list, unseen, unseenCount, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = floatingRoom + 12.dp)) {
                 scope.launch { list.animateScrollToItem(0) }
                 unseenCount = 0
+            }
+            // A thread's page (2026-11-29, hen: "the sheet need to be the whole screen with the relevant image or bubble
+            // at the top", "B · Picture scrolls away"): over the chat, under its header and above the writing bubble
+            // and the Push, which answer it while it is up.
+            val closeSheet: () -> Unit = {
+                threadSheet = null
+                sheetQuiet = false
+                if (actions.replying != null) actions.replyTo?.invoke(null, "")
+            }
+            // A swipe to reply opens the same sheet (no bar over the writing bubble).
+            LaunchedEffect(actions.replying) {
+                val r = actions.replying
+                if (r != null && r != threadSheet) {
+                    sheetQuiet = false
+                    threadSheet = r
+                }
+            }
+            // While it is up the writing bubble answers it, again after each reply is sent.
+            LaunchedEffect(threadSheet, actions.replying) {
+                val t = threadSheet ?: return@LaunchedEffect
+                if (actions.replying == null) actions.replyTo?.invoke(t.id, t.item)
+            }
+            val sheetTarget = threadSheet?.let { t -> allMessages.firstOrNull { it.id == t.id }?.let { it to t } }
+            LaunchedEffect(threadSheet != null && sheetTarget == null) { if (threadSheet != null && sheetTarget == null) closeSheet() }
+            val sheetMotion = androidx.compose.animation.core.tween<Float>(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+            // It comes up from the bottom as it fades in, one move.
+            androidx.compose.animation.AnimatedVisibility(
+                sheetTarget != null, Modifier.matchParentSize(),
+                enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 4 } + androidx.compose.animation.fadeIn(sheetMotion),
+                exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 4 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)),
+            ) {
+                var shown by remember { mutableStateOf(sheetTarget) }
+                sheetTarget?.let { shown = it }
+                shown?.let { (root, ref) ->
+                    val thread = replies.of(root.id, ref.item)
+                    // Their faces in the sheet as in the chat, with the chat's gaps and glides (2026-11-29, hen: "his
+                    // avatar as presence in the sheet", "exactly like the chat"): ringed after the last of my replies
+                    // they read, a dashed circle under the last their phone has.
+                    val ids = remember(thread) { thread.map { it.id }.toSet() }
+                    val readers = rows.readers
+                    val sheetPlaces = rememberOffMain(readers, ids, hiddenReaders, group?.members) {
+                        ReadMarks.places(readers.filter { it.id in ids }, group?.members, hiddenReaders)
+                    }
+                    val sheetPlacesNow = androidx.compose.runtime.rememberUpdatedState(sheetPlaces)
+                    val sheetHomes = remember(root.id, ref.item) { MarkHomes() }
+                    val sheetMarks by remember(sheetHomes) { androidx.compose.runtime.derivedStateOf { sheetHomes.shown(sheetPlacesNow.value) } }
+                    ThreadPage(
+                        root, ref.item, thread, contact?.name ?: user, actions.mediaPreview, closeSheet, Modifier.fillMaxSize(), bottomRoom = floatingRoom,
+                        top = {
+                            if (ref.item.isNotEmpty() && root.media?.items?.any { it.id == ref.item } == true) {
+                                com.chencohen.ptt.ui.media.ThreadPicture(root, ref.item, actions.mediaPreview, { actions.openMedia(root.id, ref.item) })
+                            } else Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
+                                MemberHue(if (root.outgoing) null else root.author) {
+                                    Bubble(root, actions, bubbleCalls, showAuthor = group != null && !root.outgoing, group = group != null, reach = reaches[root.id])
+                                }
+                            }
+                        },
+                    ) { m, itemModifier ->
+                        val faces = if (m.outgoing) sheetMarks[m.id].orEmpty() else emptyList()
+                        Column(itemModifier.zIndex(if (faces.isEmpty()) 0f else 1f)) {
+                            replyRow(m, m.outgoing)
+                            if (m.outgoing) MarkGap(m.id, faces, sheetHomes, marksAcross, nameOfMark)
+                        }
+                    }
+                }
             }
             // The live pills and boxes, floating over the chat under the header.
             // (2026-11-25, hen: "just below the header"; they come out from under its edge.)
@@ -1264,7 +1673,19 @@ private fun ConversationScreenIn(
                 imeNow,
             )
             val rowShown = if (imeFull > 0) 1f - (imeNow.toFloat() / imeFull).coerceIn(0f, 1f) else 1f
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { floatingHeight = it.height }.graphicsLayer { alpha = seeThrough }) {
+            // Opened from the Talk tab's row: the bottom starts where the tab's own bottom is (the same writing bubble and
+            // buttons, above the tabs there) and comes down to its place in the chat's one move (2026-11-29, hen).
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { floatingHeight = it.height }
+                    .onGloballyPositioned {
+                        val edge = it.positionInWindow().y + it.size.height
+                        if (stage != null) TalkTabMove.bottomEdge = edge else bottomEdge = edge
+                    }
+                    .graphicsLayer {
+                        alpha = seeThrough
+                        if (talkMove != null && pageMove != null && TalkTabMove.bottomEdge > 0f && bottomEdge > 0f) translationY = (TalkTabMove.bottomEdge - bottomEdge) * (1f - pageMove.shown)
+                    },
+            ) {
                 // The call's bar and buttons (its videos are in the top panel).
                 if (chatLive.call != null) chatLive.call.bottom()
                 androidx.compose.animation.AnimatedVisibility(
@@ -1294,7 +1715,7 @@ private fun ConversationScreenIn(
                         Text(
                             stringResource(R.string.chat_undo), color = com.chencohen.ptt.ui.style.Pink, style = LibraryType.Small,
                             modifier = Modifier.padding(start = 8.dp).clickable(role = Role.Button) {
-                                pendingDelete?.let { chatActions.undoDelete(it.ids, it.item) }
+                                pendingDelete?.let { actions.undoDelete(it.ids, it.item) }
                                 pendingDelete = null
                             }.padding(horizontal = 10.dp, vertical = 8.dp),
                         )
@@ -1303,19 +1724,43 @@ private fun ConversationScreenIn(
                         Text(
                             stringResource(R.string.chat_delete_now), color = LibraryColors.OnInverse, style = LibraryType.Small,
                             modifier = Modifier.clickable(role = Role.Button) {
-                                pendingDelete?.let { chatActions.deleteNow(it.ids, it.item) }
+                                pendingDelete?.let { actions.deleteNow(it.ids, it.item) }
                                 pendingDelete = null
                             }.padding(horizontal = 10.dp, vertical = 8.dp),
                         )
                     }
                 }
+                // What the writing bubble answers (2026-11-28, hen): over it, ✕ to write a plain message again.
+                val replyTarget = actions.replying?.let { r -> allMessages.firstOrNull { it.id == r.id }?.let { it to r } }
+                androidx.compose.animation.AnimatedVisibility(
+                    canWrite && replyTarget != null && threadSheet == null,
+                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(180)),
+                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(150)),
+                ) {
+                    var shown by remember { mutableStateOf(replyTarget) }
+                    replyTarget?.let { shown = it }
+                    shown?.let { (target, ref) ->
+                        Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp)) {
+                            ReplyBar(target, ref, contact?.name ?: user, actions.mediaPreview) { actions.replyTo?.invoke(null, "") }
+                        }
+                    }
+                }
+                // A new reply: writing at once.
+                LaunchedEffect(actions.replying) { if (actions.replying != null && canWrite && !sheetQuiet) draft.editing = true }
                 if (canWrite) {
                     // Its place comes straight from the keyboard's animated insets (the column's imePadding): no size or
                     // position animation of its own, so it rises and sinks with the keyboard, frame by frame.
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    // Over the buttons' strip (drawn at zIndex 1 in the page's colour), so the strip doesn't cover the lower
+                    // part of its shadow (2026-11-29, hen: "the shadow around the text box is clipped").
+                    Box(Modifier.zIndex(1.5f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
                         androidx.compose.animation.AnimatedContent(
                             recordingVoice,
-                            transitionSpec = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)).togetherWith(androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150))) },
+                            // Not clipped to its own size (AnimatedContent's default), which cut the writing bubble's shadow
+                            // to a box round it (2026-11-29, hen: "the shadow around the text box is clipped").
+                            transitionSpec = {
+                                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)).togetherWith(androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150))))
+                                    .using(androidx.compose.animation.SizeTransform(clip = false))
+                            },
                             label = "draft or recording",
                         ) { recording ->
                             if (recording) RecordingStrip { actions.finishVoice(false) } else PinnedDraft(draft, focus, actions, writing = { edits.abort() }, hint = writeHint, opens = writeOpens, flyMedia = { shot, from -> flight.start("", from, newest?.id, shot) }) { body, from -> flight.start(body, from, newest?.id) }
@@ -1459,7 +1904,7 @@ private fun ConversationScreenIn(
         // In the quick-reply window Back closes the window (no activity to ask).
         if (androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current != null) {
             androidx.activity.compose.BackHandler {
-                chatActions.stopClip()
+                actions.stopClip()
                 fullVideo = null
             }
         }
@@ -1470,7 +1915,7 @@ private fun ConversationScreenIn(
         ) {
             Box(
                 Modifier.fillMaxSize().background(Color.Black).clickable(role = Role.Button) {
-                    chatActions.stopClip()
+                    actions.stopClip()
                     fullVideo = null
                 },
                 contentAlignment = Alignment.Center,
@@ -1479,6 +1924,12 @@ private fun ConversationScreenIn(
     }
     }
 }
+
+/** The room between two rows of the chat, over each row that doesn't go on from the one above it. */
+private val ROW_SPACE = 6.dp
+
+/** [row]'s room above it: none where it goes on from the row above (a later row of the same message). */
+private fun Modifier.rowSpace(row: ChatRow): Modifier = if (row.spaceAbove) padding(top = ROW_SPACE) else this
 
 /** No upload or download going on (the progress maps are read where they are drawn, not by the screen). */
 internal val NoProgress: androidx.compose.runtime.State<Map<String, Float>> = androidx.compose.runtime.mutableStateOf(emptyMap())
@@ -1490,56 +1941,21 @@ private fun uploadOf(uploads: androidx.compose.runtime.State<Map<String, Float>>
     return p
 }
 
-/** Push-to-talk runs (both sides, nothing else between, ten minutes apart at most): the run shown at each one's last
- * message, and the ones folded into it. A plain function: inline in the screen it made the screen too big to compile. */
-private fun traceRunsOf(messages: List<TextMessage>, keeps: (TextMessage) -> Boolean, ownClip: String?, theirClip: String?): Pair<Map<String, List<TextMessage>>, Set<String>> {
-    val shownAt = HashMap<String, List<TextMessage>>()
-    val hidden = HashSet<String>()
-    var run = mutableListOf<TextMessage>()
-    fun close() {
-        if (run.isEmpty()) return
-        shownAt[run.last().id] = run
-        run.dropLast(1).forEach { hidden += it.id }
-        run = mutableListOf()
-    }
-    for (m in messages) {
-        val c = m.clip
-        val trace = c != null && !m.deleted && !keeps(m) && c.durationMs >= 500 && ownClip != m.id && theirClip != m.id
-        if (!trace) {
-            if (c == null || keeps(m) || m.deleted) close()
-            continue
-        }
-        val prev = run.lastOrNull()
-        if (prev != null && m.at - prev.at > 10 * 60_000) close()
-        run += m
-    }
-    close()
-    return shownAt to hidden
-}
-
 /** Runs [content] as a composable of its own: a part of a big screen that compiles as its own method (ART won't compile
  * a method over its instruction limit, so a giant one always runs interpreted), with its own recomposition scope. */
 @Composable
 internal fun Isolated(content: @Composable () -> Unit) = content()
 
-/** What kind of row a message is, so the list reuses a picture's row for a picture and a text's for a text. */
-private fun rowType(message: TextMessage): String = when {
-    message.media != null -> "media"
-    message.clip != null -> "clip"
-    message.call != null -> "call"
-    else -> "text"
-}
-
-/** [actions] with the video bubble's tap playing it full screen. */
-private fun ConversationActionsWith(a: ConversationActions, mediaRemove: (String, String) -> Unit, playVideo: (String) -> Unit) = ConversationActions(
-    back = a.back, openContact = a.openContact, openSafetyNumber = a.openSafetyNumber, send = a.send, retry = a.retry, typing = a.typing, draft = a.draft, openTalk = a.openTalk,
-    playClip = a.playClip, saveClip = a.saveClip, stopClip = a.stopClip, startVoice = a.startVoice, startVoiceMessage = a.startVoiceMessage, markUrgent = a.markUrgent,
-    playVideo = playVideo, finishVoice = a.finishVoice, micDenied = a.micDenied, call = a.call, shareCall = a.shareCall, playKept = a.playKept,
-    setPushVideo = a.setPushVideo, answering = a.answering, edit = a.edit, editLive = a.editLive, delete = a.delete, undoDelete = a.undoDelete, deleteNow = a.deleteNow,
-    sendFace = a.sendFace, react = a.react, sendLiveWaiting = a.sendLiveWaiting, callInChat = a.callInChat, fullScreen = a.fullScreen, handOver = a.handOver, takeBack = a.takeBack,
-    mediaPreview = a.mediaPreview, mediaClip = a.mediaClip, mediaText = a.mediaText, mediaRemove = mediaRemove, openMedia = a.openMedia, attach = a.attach, camera = a.camera, mediaDraft = a.mediaDraft, mediaCaption = a.mediaCaption, uploads = a.uploads, transfers = a.transfers, encoding = a.encoding,
+/**
+ * What a bubble does that is the chat screen's own, one instance for the chat: a video bubble's tap ([playVideo]: full
+ * screen), a picture taken out of my message ([removeItem]: with its Undo), and what plays now with how far it got
+ * ([playing]: read only by a row that shows it, so a clip playing builds its own row and no other).
+ */
+internal class BubbleCalls(
+    val playVideo: (String) -> Unit,
+    val removeItem: (messageId: String, itemId: String) -> Unit,
+    val playing: () -> NowPlaying?,
 )
-
 
 /** Their next burst within this of their last is the same run: its time keeps counting. */
 private const val RUN_GAP_MS = 3_000L
@@ -1613,6 +2029,13 @@ private fun Modifier.growIn(grow: Boolean = true, ms: Int = 200): Modifier {
     }
 }
 
+/**
+ * A row as see-through as the chat is while it opens over another screen. With the chat whole (as it is in a scroll)
+ * the row has no layer of its own at all (2026-11-29, hen: "the scroll is still janky"): a layer per row was one more
+ * thing made as each row came on screen and one more drawn every frame, for an alpha of 1.
+ */
+private fun Modifier.seeThrough(alpha: Float): Modifier = if (alpha >= 1f) this else graphicsLayer { this.alpha = alpha }
+
 /** Fades in once, as it comes (a new bubble of mine: its item doesn't fade as a whole, see the list). */
 @Composable
 private fun Modifier.fadeIn(): Modifier {
@@ -1661,15 +2084,17 @@ private fun fadeWith(shown: () -> Boolean): androidx.compose.animation.core.Anim
 /** The day of the topmost message on screen, floating under the header when it isn't today (2026-11-24, hen). Its own
  * composable: as the scroll changes the day, only this is rebuilt. */
 @Composable
-private fun DayPill(list: androidx.compose.foundation.lazy.LazyListState, messages: List<TextMessage>, byId: Map<String, TextMessage>, modifier: Modifier) {
-    val topDay by androidx.compose.runtime.remember(messages) {
+private fun DayPill(list: androidx.compose.foundation.lazy.LazyListState, rows: ChatRows, modifier: Modifier) {
+    val topDay by androidx.compose.runtime.remember(rows) {
         androidx.compose.runtime.derivedStateOf {
+            // The topmost row's day: its day's divider is the first one above it (further on in the rows).
             val top = list.layoutInfo.visibleItemsInfo.lastOrNull()?.key as? String ?: return@derivedStateOf null
-            when {
-                top.startsWith("day@") -> top.removePrefix("day@").toLongOrNull()
-                top.startsWith("pair@") -> byId[top.removePrefix("pair@")]?.let { dayOf(it.at) }
-                else -> byId[top]?.let { dayOf(it.at) }
+            var at = rows.index[top] ?: return@derivedStateOf null
+            while (at < rows.rows.size) {
+                (rows.rows[at] as? ChatRow.Day)?.let { return@derivedStateOf it.day }
+                at++
             }
+            null
         }
     }
     val shownDay = topDay?.takeIf { it != dayOf(System.currentTimeMillis()) }
@@ -1728,7 +2153,7 @@ private fun ScrollDownButton(list: androidx.compose.foundation.lazy.LazyListStat
 private val HEADER_FACE = 32.dp
 
 @Composable
-private fun Header(user: String, contact: Contact?, header: ConversationHeader, actions: ConversationActions, canTalk: Boolean, here: Boolean = false) {
+private fun Header(user: String, contact: Contact?, header: ConversationHeader, actions: ConversationActions, canTalk: Boolean, here: Boolean = false, thread: (() -> Unit)? = null) {
     // Their face's ring (2026-11-25, hen: "ring only, no new words"): solid while they're on this chat's screen, dashed
     // while they're in its talk room (ready to hear) without it on screen, none otherwise.
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -1742,7 +2167,7 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
     // Slim (2026-11-25, hen: "shrink the header height"): 48 dp under the status bar, the touch targets still 48 dp.
     Row(Modifier.fillMaxWidth().height(HEADER_HEIGHT).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(48.dp).clickable(role = Role.Button, onClick = actions.back),
+            Modifier.size(48.dp).clickable(role = Role.Button, onClick = thread ?: actions.back),
             contentAlignment = Alignment.Center,
         ) { Icon(LibraryIcons.Back, stringResource(R.string.library_back), tint = LibraryColors.OnBackground) }
         Row(
@@ -1767,6 +2192,8 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
                 // at its end, their face with a ring (ReaderCircle). Only typing is said here.
                 if (header.typing) {
                     Text(com.chencohen.ptt.genderedString(R.string.chat_typing, user), color = LibraryColors.Accent, style = LibraryType.Caption)
+                } else if (thread != null) {
+                    Text(stringResource(R.string.chat_thread), color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1)
                 } else {
                     // Can't hear now (2026-11-25, hen): "Do Not Disturb", "Silent · hears it later", "In a call".
                     val hearNow = com.chencohen.ptt.ui.talk.hearLine(com.chencohen.ptt.ui.talk.LocalHear.current(user))
@@ -1784,12 +2211,12 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
 /** Voice call and video call, Signal's way, before Talk. */
 
 @Composable
-private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk: Boolean, chat: String = "", here: Set<String> = emptySet()) {
+private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk: Boolean, chat: String = "", here: Set<String> = emptySet(), thread: (() -> Unit)? = null) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val live by remember { com.chencohen.ptt.liveState(context) }.collectAsState()
     val inRoom = if (live.room == chat) live.present else emptySet()
     Row(Modifier.fillMaxWidth().height(HEADER_HEIGHT).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = actions.back), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = thread ?: actions.back), contentAlignment = Alignment.Center) {
             Icon(LibraryIcons.Back, stringResource(R.string.library_back), tint = LibraryColors.OnBackground)
         }
         Row(
@@ -1804,7 +2231,7 @@ private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk:
                 val hears = group.members.map(hearOf)
                 val cant = hears.any { it == com.chencohen.ptt.talk.Hear.DND || it == com.chencohen.ptt.talk.Hear.SILENT || it == com.chencohen.ptt.talk.Hear.IN_CALL }
                 val (can, all) = com.chencohen.ptt.talk.CanHearRules.canHearCount(hears)
-                Text(if (cant) stringResource(R.string.hear_group_count, can, all) else group.line, color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1)
+                Text(if (thread != null) stringResource(R.string.chat_thread) else if (cant) stringResource(R.string.hear_group_count, can, all) else group.line, color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1)
             }
             MemberFaces(group.members, here, inRoom)
         }
@@ -1858,7 +2285,7 @@ private fun lastSeen(at: Long): String {
 }
 
 @Composable
-private fun Bubble(message: TextMessage, actions: ConversationActions, playing: NowPlaying?, live: Boolean = false, showAuthor: Boolean = false, group: Boolean = false, reach: ReadMarks.Reach? = null, liveVideo: Boolean = false, liveSince: Long? = null, compact: Boolean = false, bubbleModifier: Modifier = Modifier,
+private fun Bubble(message: TextMessage, actions: ConversationActions, calls: BubbleCalls, live: Boolean = false, showAuthor: Boolean = false, group: Boolean = false, reach: ReadMarks.Reach? = null, liveVideo: Boolean = false, liveSince: Long? = null, compact: Boolean = false, bubbleModifier: Modifier = Modifier,
     /** Their text being edited live: its text as it stands (null: hidden), shown in place with a soft mark. */
     liveEdit: com.chencohen.ptt.messaging.LiveEdit? = null,
     /** Mine: a double tap edits it, the caret at the tapped character ([Int] the bubble's width now, in pixels). */
@@ -1871,26 +2298,22 @@ private fun Bubble(message: TextMessage, actions: ConversationActions, playing: 
     selecting: Boolean = false,
     /** Mine, in Send's slot while the draft flies into it: shown as still on its way, so what came meanwhile is seen once it lands. */
     held: Boolean = false,
-    /** My picture message whose caption is being edited. */
-    mediaEdit: MediaEdit? = null,
+    /** Where the bubble sits in its row; null: by who wrote it (mine at the end). */
+    side: Alignment? = null,
+    /** Its replies' line, in the bubble's darker foot under the time (given the bubble's ink). */
+    foot: (@Composable (Color) -> Unit)? = null,
 ) {
     // Shared media (2026-11-28, hen): as wide as the screen, outside a bubble.
     if (message.media != null && !message.deleted) {
-        Box(Modifier.fillMaxWidth().bleed(12.dp).then(bubbleModifier).background(if (selected) LibraryColors.Accent.copy(alpha = 0.16f) else Color.Transparent)) {
+        // (In the chat a picture message is rows of the list, drawn there part by part; this is it whole, where a
+        // thread's page shows what it answers.)
+        Box(Modifier.fillMaxWidth().bleed(12.dp).then(bubbleModifier)) {
             androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalTransfers provides actions.transfers, com.chencohen.ptt.ui.media.LocalClips provides actions.mediaClip, com.chencohen.ptt.ui.media.LocalEncoding provides actions.encoding) { com.chencohen.ptt.ui.media.MediaMessage(
-                message, actions.mediaPreview, actions.openMedia, actions.retry, select = select, selecting = selecting,
+                message, actions.mediaPreview, actions.openMedia, actions.retry,
                 reach = if (message.outgoing) (if (held) ReadMarks.Reach.SENDING else reach ?: ReadMarks.Reach.RECEIVED) else null,
                 progress = uploadOf(actions.uploads, message.id),
                 author = if (showAuthor && !message.outgoing) message.author else null,
                 liveEdit = liveEdit,
-                startEdit = startEdit?.let { start -> { caret: Int -> start(caret, 0) } },
-                edit = mediaEdit?.edit,
-                editChange = mediaEdit?.change ?: {},
-                editDone = mediaEdit?.done ?: {},
-                editGone = mediaEdit?.gone ?: {},
-                texting = selected && message.outgoing,
-                setText = { itemId, text -> actions.mediaText(message.id, itemId, text) },
-                removeItem = { itemId -> actions.mediaRemove(message.id, itemId) },
             ) }
         }
         if (message.reactions.isNotEmpty()) com.chencohen.ptt.ui.face.Reactions(message.reactions, Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
@@ -1921,7 +2344,7 @@ private fun Bubble(message: TextMessage, actions: ConversationActions, playing: 
     Box(
         Modifier.fillMaxWidth().background(highlight, RoundedCornerShape(10.dp))
             .then(if (selecting && select != null) Modifier.clickable(role = Role.Checkbox, onClick = select) else Modifier),
-        contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart,
+        contentAlignment = side ?: if (mine) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
         Column(
             bubbleModifier
@@ -1978,13 +2401,14 @@ private fun Bubble(message: TextMessage, actions: ConversationActions, playing: 
                 ) { isLive ->
                     if (isLive) {
                         // Playing with sound here: a tap opens it full screen.
-                        Box(Modifier.clickable(role = Role.Button) { actions.playVideo(message.id) }) { LiveVideoBubble(mine, liveSince ?: message.at, framed = false) }
+                        Box(Modifier.clickable(role = Role.Button) { calls.playVideo(message.id) }) { LiveVideoBubble(mine, liveSince ?: message.at, framed = false) }
                     } else {
-                        VideoClipContent(message, live, onInverse = mine, play = actions.playVideo, save = actions.saveClip, compact = compact, playHere = actions.playClip)
+                        VideoClipContent(message, live, onInverse = mine, play = calls.playVideo, save = actions.saveClip, compact = compact, playHere = actions.playClip)
                     }
                 }
             } else if (message.clip != null) {
-                ClipContent(message, playing, live, actions.playClip, actions.stopClip, onInverse = mine, save = actions.saveClip)
+                // What plays is read here, by a clip's row alone.
+                ClipContent(message, calls.playing(), live, actions.playClip, actions.stopClip, onInverse = mine, save = actions.saveClip)
             } else if (isFace) {
                 val author = if (mine) "" else message.author ?: message.user
                 com.chencohen.ptt.ui.face.FaceSticker(author, message.face - 1, message.body)
@@ -2020,6 +2444,7 @@ private fun Bubble(message: TextMessage, actions: ConversationActions, playing: 
                     style = LibraryType.Tiny,
                 )
             }
+            foot?.invoke(if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs)
             if (message.reactions.isNotEmpty() && !message.deleted) {
                 com.chencohen.ptt.ui.face.Reactions(message.reactions, Modifier.align(if (mine) Alignment.Start else Alignment.End).padding(top = 2.dp))
             }
@@ -2076,44 +2501,6 @@ internal fun DraftBubble(
             }
         }
     }
-}
-
-/**
- * Keys for their live drafts (2026-11-24, hen: a draft becomes its message in place): each draft's item key, kept by
- * the message it turns into, and a fresh one for their next draft.
- */
-internal class LiveKeys(private var lastNewest: String?) {
-    private val gen = HashMap<String, Int>()
-    /** Messages that were drafts on screen: their item's key. */
-    val morphed = HashMap<String, String>()
-    /** Each such message's last draft text (its text crossfades if the message differs). */
-    val lastText = HashMap<String, String>()
-    private var lastDrafts: List<Pair<String?, String>> = emptyList()
-    /** The draft just turned into a message, until the draft itself is gone: not shown twice. */
-    private val landed = HashMap<String, Set<String>>()
-
-    fun key(who: String?) = "draft/" + (who ?: "") + "/" + (gen[who ?: ""] ?: 0)
-
-    fun observe(drafts: List<Pair<String?, String>>, newest: TextMessage?) {
-        if (newest == null || newest.id == lastNewest) return
-        lastNewest = newest.id
-        if (newest.outgoing || newest.clip != null || newest.call != null) return
-        val from = lastDrafts.firstOrNull { (who, _) -> who == null || who == newest.author } ?: return
-        val who = from.first ?: ""
-        morphed[newest.id] = key(from.first)
-        lastText[newest.id] = from.second
-        gen[who] = (gen[who] ?: 0) + 1
-        landed[who] = setOf(from.second, newest.body)
-    }
-
-    fun seen(drafts: List<Pair<String?, String>>) {
-        lastDrafts = drafts
-        // A draft gone (or new text) ends the guard.
-        landed.keys.toList().forEach { who -> if (drafts.none { (w, t) -> (w ?: "") == who && t in landed[who].orEmpty() }) landed.remove(who) }
-    }
-
-    /** [drafts] without one that already became its message (its "done" may come a moment after the message). */
-    fun shown(drafts: List<Pair<String?, String>>) = drafts.filter { (w, t) -> t !in landed[w ?: ""].orEmpty() }
 }
 
 /** What their live item shows: their draft, or the message the draft became. */
@@ -2320,18 +2707,35 @@ internal fun daysAgo(day: Long, now: Long, zone: java.util.TimeZone = java.util.
 /** A day as the chat says it: Today, Yesterday, a weekday within the last 6 days, a date this year, else a full date. */
 @Composable
 internal fun dayLabel(day: Long): String {
+    androidx.compose.ui.platform.LocalConfiguration.current
+    return dayLabel(androidx.compose.ui.platform.LocalContext.current.resources, day)
+}
+
+internal fun dayLabel(resources: android.content.res.Resources, day: Long): String {
     val now = System.currentTimeMillis()
-    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val locale = resources.configuration.locales[0]
     val ago = daysAgo(day, now)
     val thisYear = java.util.Calendar.getInstance().apply { timeInMillis = now }.get(java.util.Calendar.YEAR) ==
         java.util.Calendar.getInstance().apply { timeInMillis = day }.get(java.util.Calendar.YEAR)
     return when {
-        ago <= 0 -> stringResource(R.string.chat_today)
-        ago == 1 -> stringResource(R.string.chat_yesterday)
+        ago <= 0 -> resources.getString(R.string.chat_today)
+        ago == 1 -> resources.getString(R.string.chat_yesterday)
         ago <= 6 -> java.text.SimpleDateFormat("EEEE", locale).format(Date(day))
         thisYear -> java.text.SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, "dMMMM"), locale).format(Date(day))
         else -> java.text.SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, "dMMMMyyyy"), locale).format(Date(day))
     }
+}
+
+/** What the chat's rows say that only the phone knows (ChatWords): its days, and how it writes a day and a time. */
+internal class PhoneWords(private val resources: android.content.res.Resources) : com.chencohen.ptt.messaging.ChatWords {
+    // A formatter is not for two threads at once: the rows are worked out on the background's.
+    private val clock = object : ThreadLocal<DateFormat>() {
+        override fun initialValue(): DateFormat = DateFormat.getTimeInstance(DateFormat.SHORT)
+    }
+
+    override fun dayOf(at: Long): Long = com.chencohen.ptt.ui.contacts.dayOf(at)
+    override fun dayLabel(day: Long): String = dayLabel(resources, day)
+    override fun time(at: Long): String = clock.get()!!.format(Date(at))
 }
 
 /**
@@ -2377,7 +2781,7 @@ private fun canWriteHere(group: GroupChat?, contact: Contact?) = if (group != nu
  * Edit (one text of mine), Info (one) and Delete on the end side. Icons follow the reading direction.
  */
 @Composable
-private fun SelectionBar(count: Int, close: () -> Unit, edit: (() -> Unit)?, info: (() -> Unit)?, delete: () -> Unit, save: (() -> Unit)? = null) {
+private fun SelectionBar(count: Int, close: () -> Unit, edit: (() -> Unit)?, info: (() -> Unit)?, delete: () -> Unit, save: (() -> Unit)? = null, reply: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         val closeLabel = stringResource(R.string.chat_close_selection)
         Box(Modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = closeLabel, onClick = close), contentAlignment = Alignment.Center) {
@@ -2389,6 +2793,7 @@ private fun SelectionBar(count: Int, close: () -> Unit, edit: (() -> Unit)?, inf
             Box(Modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = label, onClick = onClick), contentAlignment = Alignment.Center) {
                 com.chencohen.ptt.ui.style.FineIcon(icon, label, tint = tint, key = key)
             }
+        androidx.compose.animation.AnimatedVisibility(reply != null) { action(LibraryIcons.Reply, stringResource(R.string.chat_reply)) { reply?.invoke() } }
         androidx.compose.animation.AnimatedVisibility(edit != null) { action(LibraryIcons.Edit, stringResource(R.string.chat_edit)) { edit?.invoke() } }
         androidx.compose.animation.AnimatedVisibility(save != null) { action(LibraryIcons.Download, stringResource(R.string.kept_save)) { save?.invoke() } }
         androidx.compose.animation.AnimatedVisibility(info != null) { action(LibraryIcons.Info, stringResource(R.string.chat_info)) { info?.invoke() } }
@@ -2464,19 +2869,6 @@ private fun ChatSheetView(sheet: ChatSheet?, messages: List<TextMessage>, group:
  * double tap, a tap or focus on the writing bubble, Back or a tap outside end the one in progress unchanged (it turns
  * back, and its cancel goes to them).
  */
-/** How many of a chat's newest messages are laid out at first, and how many more join each time (a long history). */
-private const val CHAT_WINDOW = 200
-/** How close (in rows) to the oldest shown the scroll comes before more join. */
-private const val CHAT_WINDOW_EDGE = 40
-
-/** A picture message's caption being edited, with what its field does. */
-internal class MediaEdit(
-    val edit: Editing,
-    val change: (androidx.compose.ui.text.input.TextFieldValue) -> Unit,
-    val done: (save: Boolean) -> Unit,
-    val gone: () -> Unit,
-)
-
 internal class EditSession {
     var editing by mutableStateOf<Editing?>(null)
         private set
@@ -2654,9 +3046,20 @@ internal class SendFlight {
     /** What was newest in the chat as Send was pressed: the sent message comes after it (never matched by text). */
     private var before: String? = null
 
+    /** The slot's rows, where the sent message is several (a picture message): [to] is all of them together. */
+    private val parts = HashMap<String, androidx.compose.ui.geometry.Rect>()
+
+    fun part(key: String, at: androidx.compose.ui.geometry.Rect) {
+        parts[key] = at
+        var all = at
+        for (r in parts.values) all = androidx.compose.ui.geometry.Rect(minOf(all.left, r.left), minOf(all.top, r.top), maxOf(all.right, r.right), maxOf(all.bottom, r.bottom))
+        to = all
+    }
+
     fun start(text: String, bounds: androidx.compose.ui.geometry.Rect?, newestNow: String?, shot: androidx.compose.ui.graphics.ImageBitmap? = null) {
         picture = shot
         progress = androidx.compose.animation.core.Animatable(0f)
+        parts.clear()
         to = null
         id = null
         from = bounds
@@ -2679,6 +3082,7 @@ internal class SendFlight {
         picture = null
         body = null
         from = null
+        parts.clear()
         to = null
         id = null
     }
@@ -2889,7 +3293,9 @@ private fun PinnedDraft(
  * floor, whether both live becomes a call by itself, and a video call shown inside it.
  */
 class ChatLive(
-    val keeps: (TextMessage) -> Boolean = { true },
+    /** Push-to-talk kept in this chat as messages: voice bursts, video bursts (voice messages always stay). */
+    val keepVoice: Boolean = true,
+    val keepVideo: Boolean = true,
     val liveWaiting: Set<String> = emptySet(),
     val autoCall: Boolean = false,
     val call: InChatCall? = null,
@@ -2915,4 +3321,24 @@ internal val LocalMemberHues = androidx.compose.runtime.compositionLocalOf<Map<S
 internal fun MemberHue(who: String?, content: @Composable () -> Unit) {
     val hue = who?.let { LocalMemberHues.current[it] }
     if (hue == null) content() else com.chencohen.ptt.ui.style.TheirHue(hue, content)
+}
+
+/**
+ * [compute] worked out off the main thread whenever [keys] change, so the main thread only draws (2026-11-29, hen:
+ * "move every logic to the background thread, ui thread should only draw the ui"). The first value is worked out at
+ * once, so the screen never opens empty; after that the last value stays shown until the new one is ready (a frame or
+ * two), and a newer change cancels work that is out of date.
+ */
+@Composable
+internal fun <T> rememberOffMain(vararg keys: Any?, compute: () -> T): T {
+    val latest = androidx.compose.runtime.rememberUpdatedState(compute)
+    val started = remember { booleanArrayOf(false) }
+    var value by remember { mutableStateOf(compute()) }
+    LaunchedEffect(*keys) {
+        // The first run has the keys the first value was worked out with.
+        if (!started[0]) { started[0] = true; return@LaunchedEffect }
+        val work = latest.value
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { work() }
+    }
+    return value
 }

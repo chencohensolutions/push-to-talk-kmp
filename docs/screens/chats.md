@@ -39,6 +39,20 @@ conversations and how many texts of each aren't read). A contact opens their [co
 The pages over home (Settings, New chat, Add contact, a contact, a safety number) are a stack kept across rotations;
 Back closes the top one. Messages (`MessageBar`) sit above the tabs on home and at the bottom of a page.
 
+**Opening and leaving a chat is one move** (2026-11-29, hen: "the transition exit and enter the chat should feel
+seamless"). The chat is a layer of its own over the page it was opened from (home, mostly), and the two are on screen
+together while it comes and goes: the whole chat (header, messages and bottom as one) fades in while it comes up 28 dp,
+and the page under it draws back to 96% of its size; 300 ms, eased, one clock (`ChatMove`). Leaving is the same move
+backwards, whichever way Back is asked: the Back button, the header's arrow, or the Back swipe, which draws the move
+back with the finger (half of it at most), runs on when let go and comes back up when the swipe is taken back; the
+chat leaves the stack only when the move has ended, and the page under it is already drawn then, so nothing pops in.
+Up and down only: Hebrew doesn't mirror it. The page that joins (the chat when opening, the page under it when
+leaving) is built and drawn one frame before the clock starts, unseen, so the move never starts part of the way in
+and the chat's messages are in place from its first frame. The page under a chat is built only while the move runs.
+A chat opened from outside the app (a notification, the floating chat growing into the app) is there at once. From the
+Talk tab the chat's parts start from the tab's ([quick-talk.md](quick-talk.md)). It was a swap of one page for the
+other in one frame, after which the header and the messages moved by themselves over an empty page.
+
 The connection is checked when the app comes to the front and again with backoff while offline
 (`ConnectionController.connect`/`stop`). `MessagingController.start` (keys checked and uploaded, then /ws) and `stop`
 are called beside them from `MainActivity`'s onStart and onStop, and `start` again right after enrolling.
