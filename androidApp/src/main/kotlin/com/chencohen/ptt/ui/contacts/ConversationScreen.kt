@@ -1231,7 +1231,7 @@ private fun ConversationScreenIn(
                                 MemberHue(if (root.outgoing) null else root.author) {
                                     ThreadPiece(
                                         root, entry.replies, actions.mediaPreview,
-                                        up = { scope.launch { keyIndex[root.id]?.let { list.animateScrollToItem(it) } } },
+                                        up = { scope.launch { list.goTo { keyIndex[root.id] } } },
                                         open = {
                                             val item = entry.replies.last().replyTo?.item?.takeIf { i -> root.media?.items?.any { it.id == i } == true }.orEmpty()
                                             sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, item)
@@ -1244,7 +1244,7 @@ private fun ConversationScreenIn(
                                 val parts = time.piecesOf(root.id)
                                 val next = parts.indexOfFirst { it.key == entry.key }.let { i -> parts.getOrNull(i + 1) }
                                 if (next != null) MoreReplies(root, parts.dropWhile { it.key != next.key }.sumOf { it.replies.size }, next.at) {
-                                    scope.launch { keyIndex[next.key]?.let { list.animateScrollToItem(it) } }
+                                    scope.launch { list.goTo { keyIndex[next.key] } }
                                 }
                             }
                         }
@@ -1359,7 +1359,7 @@ private fun ConversationScreenIn(
                           // Its thread goes on further down: "↓ 2 more replies · today 09:12"; a tap goes to the next part.
                           time.piecesOf(message.id).takeIf { it.isNotEmpty() }?.let { more ->
                               MoreReplies(message, more.sumOf { it.replies.size }, more.first().at) {
-                                  scope.launch { keyIndex[more.first().key]?.let { list.animateScrollToItem(it) } }
+                                  scope.launch { list.goTo { keyIndex[more.first().key] } }
                               }
                           }
                           // The faces of my last reply that stayed under it.

@@ -476,3 +476,15 @@ internal fun MoreReplies(message: TextMessage, count: Int, lastAt: Long, go: () 
     }
 }
 
+
+/**
+ * Brings the item at [index] (looked up again as pictures above it load and change the list) to a third of the way up
+ * the screen, so it is clearly on it: the list's start is its bottom edge (newest first).
+ */
+internal suspend fun androidx.compose.foundation.lazy.LazyListState.goTo(index: () -> Int?) {
+    scrollToItem(index() ?: return)
+    kotlinx.coroutines.delay(120)
+    index()?.let { scrollToItem(it) }
+    val height = layoutInfo.viewportSize.height
+    androidx.compose.foundation.gestures.animateScrollBy(this, -height / 3f)
+}
