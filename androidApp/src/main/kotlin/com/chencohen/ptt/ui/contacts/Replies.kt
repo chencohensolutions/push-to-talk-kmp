@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -307,8 +308,12 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     flush: Boolean = false,
     /** Under a picture, the bubble's end (a thread piece's, or no part with words follows it): only then its bottom is closed, round the bubble's own corners. */
     end: Boolean = false,
-    /** Over its first reply: how many more the thread has elsewhere, a tap goes up to them. */
+    /** Its first row, over its first reply: the link up to the thread's earlier replies ([ThreadLink]). */
     header: (@Composable () -> Unit)? = null,
+    /** Its last row, under its last reply: the link down to the thread's later replies ([ThreadLink]). */
+    footer: (@Composable () -> Unit)? = null,
+    /** How lit it is just after a jump to it, 0 to 1 (read while drawing): its background tinted with the bubble's colour. */
+    glow: () -> Float = { 0f },
 ) {
     if (replies.isEmpty()) return
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
@@ -318,6 +323,7 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     // inside it the chat's background. Under a picture it is a closed box between the picture and what follows (2026-11-29,
     // hen: open sides there looked "teared").
     val footBottom = LocalFootBottom.current
+    val background = LibraryColors.Background
     // Under a picture as wide as the screen it is a window in the bubble's strip instead: the strip's colour round its
     // sides and bottom only as wide as a bubble's outline, none against the picture (2026-11-29, hen: "Still teard, also
     // remove the border below the image when image is edge to edge", "border width should be as bubble border width"),
@@ -336,7 +342,11 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
         Column(
             (if (window) Modifier.fillMaxWidth().padding(start = TRAY_FRAME, end = TRAY_FRAME, bottom = if (end) TRAY_FRAME else 0.dp) else Modifier.padding(top = if (flush) 0.dp else 6.dp).bleed(FOOT_SIDE, footBottom))
                 .clip(tray)
-                .background(LibraryColors.Background)
+                .drawBehind {
+                    drawRect(background)
+                    val g = glow()
+                    if (g > 0f) drawRect(colour.copy(alpha = 0.3f * g))
+                }
                 .then(if (window) Modifier else Modifier.drawWithCache {
                     val w = TRAY_FRAME.toPx()
                     val r = BUBBLE_RADIUS.toPx()
@@ -357,11 +367,12 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
                     }
                 })
                 .clickable(role = Role.Button, onClickLabel = label, onClick = open)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(start = 8.dp, end = 8.dp, top = if (header != null) 0.dp else 8.dp, bottom = if (footer != null) 0.dp else 8.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             header?.invoke()
             replies.forEach { m -> androidx.compose.runtime.key(m.id) { Column { ReplyInMessage(m); faces(m) } } }
+            footer?.invoke()
         }
     }
 }
@@ -475,7 +486,7 @@ internal fun ThreadPage(
  * A tap on the tray opens the thread's page.
  */
 @Composable
-internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMessage>, latest: Boolean, others: Int, preview: suspend (String, String) -> ByteArray?, up: () -> Unit, earlier: () -> Unit, open: () -> Unit, look: (itemId: String) -> Unit) {
+internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMessage>, latest: Boolean, before: Int, after: Int, nextAt: Long, preview: suspend (String, String) -> ByteArray?, up: () -> Unit, earlier: () -> Unit, later: () -> Unit, open: () -> Unit, look: (itemId: String) -> Unit, glow: () -> Float) {
     val mine = root.outgoing
     val colour = if (mine) LibraryColors.Mine else LibraryColors.Theirs
     val ink = if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs
@@ -521,22 +532,15 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
             Text(sent, maxLines = 1, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f))
         }
     }
-    // Over the first reply, the rest of the thread: "↑ 9 more replies in the thread", a tap goes up to the part before
-    // (2026-11-29, hen: "above the first message show information about the previous thread segments with number of
-    // total more messages of the whole thread").
-    val othersLabel = if (others > 0) stringResource(R.string.chat_more_in_thread, pluralStringResource(R.plurals.chat_replies_more, others, others)) else null
-    val header: (@Composable () -> Unit)? = othersLabel?.let { label ->
-        {
-            Text(
-                label, style = LibraryType.Tiny, color = LibraryColors.Muted,
-                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = earlier).padding(horizontal = 4.dp, vertical = 2.dp),
-            )
-        }
-    }
+    // The links to the rest of the thread are its first and last rows (2026-11-29, hen: "show previous thread link before
+    // the first message, less margin at the top and after the last message show link for the next thread segment, with
+    // total message counts", "remove the link below the thread"; Fable's A, mockups/replies/v5/segment-links.png).
+    val header: (@Composable () -> Unit)? = if (before > 0) ({ ThreadLink(earlierLabel(before), earlier) }) else null
+    val footer: (@Composable () -> Unit)? = if (after > 0) ({ ThreadLink(laterLabel(after, nextAt), later) }) else null
     val tray: @Composable () -> Unit = {
-        if (wide) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = true, header = header)
+        if (wide) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = true, header = header, footer = footer, glow = glow)
         else Box(Modifier.padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
-            ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, flush = true, header = header)
+            ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, flush = true, header = header, footer = footer, glow = glow)
         }
     }
     if (wide) {
@@ -555,7 +559,20 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     // in the bubble's colour all round (hen: "show the border around the image too").
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(
-            Modifier.width(bubbleMaxWidth()).clip(RoundedCornerShape(BUBBLE_RADIUS)).background(colour)
+            Modifier.width(bubbleMaxWidth())
+                // Just after a jump to it, a ring round it, 3 dp out, in its colour at half (Fable's jump-highlight.png).
+                .drawBehind {
+                    val g = glow()
+                    if (g > 0f) {
+                        val o = 3.dp.toPx()
+                        drawRoundRect(
+                            colour.copy(alpha = 0.5f * g), topLeft = androidx.compose.ui.geometry.Offset(-o, -o),
+                            size = androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(BUBBLE_RADIUS.toPx() + o),
+                        )
+                    }
+                }
+                .clip(RoundedCornerShape(BUBBLE_RADIUS)).background(colour)
                 .border(TRAY_FRAME, colour, RoundedCornerShape(BUBBLE_RADIUS)),
         ) {
             head(Modifier)
@@ -588,13 +605,49 @@ internal fun MoreReplies(message: TextMessage, count: Int, lastAt: Long, go: () 
 
 
 /**
- * Brings the item at [index] (looked up again as pictures above it load and change the list) to a third of the way up
- * the screen, so it is clearly on it: the list's start is its bottom edge (newest first).
+ * A link to the rest of a thread, the first or last row of a tray: the whole row is the target, 30 dp high, its words
+ * small, muted and centred (Fable's A, mockups/replies/v5/segment-links.png).
  */
-internal suspend fun androidx.compose.foundation.lazy.LazyListState.goTo(index: () -> Int?) {
-    scrollToItem(index() ?: return)
-    kotlinx.coroutines.delay(120)
-    index()?.let { scrollToItem(it) }
-    val height = layoutInfo.viewportSize.height
-    animateScrollBy(-height / 3f)
+@Composable
+internal fun ThreadLink(label: String, go: () -> Unit) {
+    Box(Modifier.fillMaxWidth().height(30.dp).clickable(role = Role.Button, onClick = go), contentAlignment = Alignment.Center) {
+        Text(label, style = LibraryType.Tiny, color = LibraryColors.Muted, maxLines = 1)
+    }
 }
+
+/** "↑ 2 earlier replies": every reply of the thread before a part. */
+@Composable
+internal fun earlierLabel(count: Int): String = pluralStringResource(R.plurals.chat_replies_earlier, count, count)
+
+/** "↓ 3 more replies · today 13:31": every reply of the thread still to come, and when the next part starts. */
+@Composable
+internal fun laterLabel(count: Int, at: Long): String {
+    val time = remember(at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(at)) }
+    return stringResource(R.string.chat_more_replies, pluralStringResource(R.plurals.chat_replies_more, count, count), dayLabel(dayOf(at)), time)
+}
+
+/**
+ * Jumps to the item at [index] at once, with no scroll to watch however far it is (2026-11-29, hen: "don't show full
+ * scroll animation because it can be very long if the message is years old"): one that fits is centred; a taller one
+ * shows its end when going up ([down] false) and its start when going down, 72 dp from that edge. The list's start is
+ * its bottom edge (newest first); [edge] is those 72 dp in pixels. It is looked up again once, as pictures near it load and change the list.
+ */
+internal suspend fun androidx.compose.foundation.lazy.LazyListState.goTo(down: Boolean, edge: Float, index: () -> Int?) {
+    scrollToItem(index() ?: return)
+    androidx.compose.runtime.withFrameNanos { }
+    val i = index() ?: return
+    scrollToItem(i)
+    androidx.compose.runtime.withFrameNanos { }
+    val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == i } ?: return
+    val height = layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset
+    // Where its bottom edge should sit, measured up from the list's bottom; it is at 0 now.
+    val bottom = when {
+        item.size <= height -> (height - item.size) / 2f
+        down -> height - edge - item.size
+        else -> edge
+    }
+    scrollBy(-bottom)
+}
+
+/** How far from the screen's edge a part taller than the screen lands after a jump. */
+internal val JUMP_EDGE = 72.dp

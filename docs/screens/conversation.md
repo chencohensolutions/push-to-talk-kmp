@@ -703,9 +703,17 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   frame's line under it too (hen: "wrapped with the bubble border, also from the bottom of the tiny image"), then the replies (hen: "show the image only
   on the last sub thread, previous thread pieces should only show the text with an hint", `picture-last.png`). Pictures
   keep their place before they load, so nothing grows while scrolling. A picture's thread names only the picture's own words, never the message's (with none, only the time; hen: "if the
-  thread is on an image ... don't show the message text"). A part's tray says over its first reply how many
-  more the thread has elsewhere, "↑ 9 more replies in the thread" (a tap goes up to the part before; hen: "above the
-  first message show information about the previous thread segments with number of total more messages"). No frame is
+  thread is on an image ... don't show the message text"). The links to the rest of a thread are rows of its trays, nothing under them (2026-11-29, hen: "show previous thread link
+  before the first message, less margin at the top and after the last message show link for the next thread segment,
+  with total message counts", "remove the link below the thread"; picked Fable's A, `mockups/replies/v5/segment-links.png`):
+  full width, 30 dp, small, muted and centred. The first row of a part, "↑ 2 earlier replies" ("↑ 2 תגובות קודמות"),
+  counts the thread's replies before it and goes to the part before (or the message); the last row, "↓ 3 more replies ·
+  today 13:31", counts all still to come and goes to the next part. The message's own tray has only the down row, the
+  latest part only the up row. A jump is instant, with no scroll to watch however old the part is (hen: "don't show
+  full scroll animation because it can be very long if the message is years old"): a part that fits is centred, a
+  taller one shows its end going up and its start going down, 72 dp from that edge; then it glows for 600 ms (held 200,
+  fading 400): its tray tinted with its colour at 30% and a ring 3 dp round it at 50% (hen: "brief highlight indication
+  that this is the thread"; `jump-highlight.png`). In Hebrew a reply is a תגובה (hen: "its not תשובות, its תגובות"). No frame is
   left open (hen: "its teared in several places"): under an edge-to-edge picture (in the message, and a part's) the
   replies are a window in the bubble's strip, its colour round their sides and bottom as wide as a bubble's 1.5 dp outline and none against the picture (hen:
   "border width should be as bubble border width"), so

@@ -1067,6 +1067,9 @@ private fun ConversationScreenIn(
         // The draft and the buttons float over the chat (2026-11-23, hen: no band behind them): the list scrolls
         // under them to the bottom of the screen, with room at its end so its last message clears them.
         val density = androidx.compose.ui.platform.LocalDensity.current
+        // The part of a thread a jump just landed on, and how lit it still is (see jump below).
+        var litKey by remember(user) { mutableStateOf<Any?>(null) }
+        val glow = remember(user) { androidx.compose.animation.core.Animatable(0f) }
         var floatingHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         // As measured, every frame (no animation of its own: it moves with the keyboard and the row).
         val floatingRoom = with(density) { floatingHeight.toDp() }
@@ -1204,6 +1207,19 @@ private fun ConversationScreenIn(
                         Text(dayLabel(day), color = LibraryColors.Muted, style = LibraryType.Tiny)
                     }
                 }
+                // A jump to another part of a thread: at once, then the part glows for 600 ms, held 200 and fading 400, so
+                // it says "this is the thread" (2026-11-29, hen: "make some brief highlight indication that this is the
+                // thread, don't show full scroll animation"; Fable's mockups/replies/v5/jump-highlight.png).
+                val jumpEdge = with(density) { JUMP_EDGE.toPx() }
+                fun jump(key: Any, down: Boolean) {
+                    scope.launch {
+                        list.goTo(down, jumpEdge) { keyIndex[key] }
+                        litKey = key
+                        glow.snapTo(1f)
+                        delay(200)
+                        glow.animateTo(0f, androidx.compose.animation.core.tween(400, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+                    }
+                }
                 // A thread's last replies in what it answers; a tap opens its sheet.
                 val threadLine: @Composable (TextMessage, String, Boolean, Boolean, Color) -> Unit = { root, item, onPicture, end, ink ->
                     // While its sheet is up they are there, not here (2026-11-29, hen: "hiding the replies because that
@@ -1221,6 +1237,12 @@ private fun ConversationScreenIn(
                         // should be threads on image, or whole message", a picture's showing the whole message's "is confusing").
                         { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, item) },
                         end = end,
+                        // Its last row goes down to the thread's first later part, with all the replies still to come
+                        // (Fable's A, mockups/replies/v5/segment-links.png).
+                        footer = time.piecesOf(root.id, item).takeIf { it.isNotEmpty() }?.let { parts ->
+                            { ThreadLink(laterLabel(parts.sumOf { it.replies.size }, parts.first().at)) { jump(parts.first().key, true) } }
+                        },
+                        glow = { if (litKey == root.id) glow.value else 0f },
                     )
                     }
                 }
@@ -1233,31 +1255,28 @@ private fun ConversationScreenIn(
                         // Replies that came after other messages, where they came: a slim head names what they answer
                         // (a tap goes up to it), then the tray; under it the faces of my last reply here.
                         item(key = entry.key, contentType = "piece") {
+                            // The thread's parts, this one's place among them, and the ones after it.
+                            val parts = time.piecesOf(root.id, entry.item)
+                            val place = parts.indexOfFirst { it.key == entry.key }
+                            val later = parts.drop(place + 1)
                             val mineLast = entry.replies.lastOrNull { it.outgoing }
                             val faces = mineLast?.let { marks[it.id] }.orEmpty()
                             Column(Modifier.animateItem(ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f)) {
                                 MemberHue(if (root.outgoing) null else root.author) {
                                     ThreadPiece(
-                                        root, entry.item, entry.replies, latest = time.piecesOf(root.id, entry.item).lastOrNull()?.key == entry.key,
-                                        others = replies.of(root.id, entry.item).size - entry.replies.size, preview = actions.mediaPreview,
-                                        up = { scope.launch { list.goTo { keyIndex[root.id] } } },
-                                        earlier = {
-                                            val parts = time.piecesOf(root.id, entry.item)
-                                            val before = parts.getOrNull(parts.indexOfFirst { it.key == entry.key } - 1)
-                                            scope.launch { list.goTo { keyIndex[before?.key ?: root.id] } }
-                                        },
+                                        root, entry.item, entry.replies, latest = parts.lastOrNull()?.key == entry.key,
+                                        before = replies.of(root.id, entry.item).count { it.at < entry.at },
+                                        after = later.sumOf { it.replies.size }, nextAt = later.firstOrNull()?.at ?: 0L,
+                                        preview = actions.mediaPreview,
+                                        up = { jump(root.id, false) },
+                                        earlier = { jump(parts.getOrNull(place - 1)?.key ?: root.id, false) },
+                                        later = { later.firstOrNull()?.let { jump(it.key, true) } },
+                                        glow = { if (litKey == entry.key) glow.value else 0f },
                                         open = { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, entry.item) },
                                         look = { item -> actions.openMedia(root.id, item) },
                                     )
                                 }
                                 if (mineLast != null) MarkGap(mineLast.id, faces, homes, marksAcross, nameOfMark)
-                                // The thread breaks at each message outside it; each part links to the next (2026-11-29,
-                                // hen: "with the bottom links to the next comment on the thread").
-                                val parts = time.piecesOf(root.id, entry.item)
-                                val next = parts.indexOfFirst { it.key == entry.key }.let { i -> parts.getOrNull(i + 1) }
-                                if (next != null) MoreReplies(root, parts.dropWhile { it.key != next.key }.sumOf { it.replies.size }, next.at) {
-                                    scope.launch { list.goTo { keyIndex[next.key] } }
-                                }
                             }
                         }
                         return@forEach
@@ -1368,14 +1387,6 @@ private fun ConversationScreenIn(
                           }
                           }
                           if (message.outgoing) MarkGap(message.id, faces, homes, marksAcross, nameOfMark)
-                          // Its thread goes on further down: "↓ 2 more replies · today 09:12"; a tap goes to the next part.
-                          // One link for all its threads (the whole message's and each picture's) that go on, to the
-                          // first part further down (2026-11-29, hen: three lines of them was "teared").
-                          time.pieces.filter { it.root == message.id }.takeIf { it.isNotEmpty() }?.let { more ->
-                              MoreReplies(message, more.sumOf { it.replies.size }, more.first().at) {
-                                  scope.launch { list.goTo { keyIndex[more.first().key] } }
-                              }
-                          }
                           // The faces of my last reply that stayed under it.
                           replies.threads[message.id]?.values?.flatten()?.filter { it.id in time.kept && it.outgoing }?.maxByOrNull { it.at }?.let { r ->
                               MarkGap(r.id, marks[r.id].orEmpty(), homes, marksAcross, nameOfMark)
