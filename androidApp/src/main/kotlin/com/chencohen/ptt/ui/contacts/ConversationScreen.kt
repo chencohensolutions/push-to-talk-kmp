@@ -838,7 +838,11 @@ private fun ConversationScreenIn(
             if (newest == null) return@LaunchedEffect
             // A draft that became this message is in its place already: nothing scrolls.
             if (rowsNow.value.landed(newest.id)) return@LaunchedEffect
-            if (newest.outgoing || list.firstVisibleItemIndex <= 1) {
+            // Only a text I send takes me to the end from up the list. A push of mine (held, hands-free and its renewals,
+            // a voice message) leaves the list where I am, and shows as unseen at the arrow (2026-11-30, hen: "when I
+            // scrolled up and push the record button it scrolls to the end, I don't think it should").
+            val atEnd = list.firstVisibleItemIndex <= 1
+            if (atEnd || (newest.outgoing && newest.clip == null)) {
                 list.glideToEnd()
                 unseen = false
             } else {

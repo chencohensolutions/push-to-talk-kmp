@@ -203,6 +203,10 @@ appears (scale and fade) above the writing bubble on their side (the right in He
 badge of how many came in meanwhile; a tap glides to the end and clears it; at the end it goes. It replaces the "New
 message" chip.
 
+**Scrolled up, the list stays put** (2026-11-30, hen): a new message glides the list to the end only when it is already
+at the end, or when I send a text. A push of mine (held, hands-free and its renewals, a voice message) made while
+scrolled up leaves the list where it is; the ⌄ shows that something new is below.
+
 
 **Their caret** (2026-11-24, hen): with Live typing on, the writer's caret (and selection) goes with the live text, a
 caret move alone too, at most 10 a second (TypingContent and EditContent `selStart`/`selEnd`, optional, -1 when not
