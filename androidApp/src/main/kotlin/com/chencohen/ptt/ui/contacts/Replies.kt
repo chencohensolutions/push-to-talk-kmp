@@ -271,50 +271,53 @@ internal fun NewReplyPill(who: String, count: Int, modifier: Modifier = Modifier
 }
 
 /**
- * Replies readable in the chat (2026-11-29, hen: "see the comments in feed", then "original red, original width of the
- * bubble", "peer reply is blue bubble inside the red middle bubble", "show time in bubbles";
- * mockups/replies/middle-bubble.png, and "show all the replies in the chat feed"): all of them, oldest first. A reply by the message's writer is plain text (no faces, hen: "without avatars"); one by the other side is their own
- * bubble nested in it. Mine on mine's side, theirs on theirs, each with its time. Under a picture ([onPicture]) they
- * are a middle half bubble of the message, in its own colour and width, joined to the picture; in a bubble, its foot
- * under the time. A tap opens the thread's sheet; nothing opens in place.
+ * A message's replies in the chat (2026-11-29, hen picked "chip tray" A, mockups/replies/v3/chip-lines.png): every reply
+ * as its own small bubble on its own line, its words and its time side by side, mine on the left and theirs on the
+ * right (2026-11-28, hen), in a tray of the chat's background framed by the message's colour, so the replies read
+ * apart from the message. Under a picture ([onPicture]) the tray sits in the message's middle strip (MediaMessage draws
+ * it); under a text message, in its bubble's foot. A tap opens the thread's page.
  */
 @Composable
 internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture: Boolean, ink: androidx.compose.ui.graphics.Color, colour: androidx.compose.ui.graphics.Color, open: () -> Unit, modifier: Modifier = Modifier) {
     if (replies.isEmpty()) return
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
-    val body: @Composable () -> Unit = {
+    val tray = RoundedCornerShape(if (onPicture) 0.dp else 14.dp)
+    Box(modifier) {
         Column(
-            // On a picture, inside the message's middle strip (MediaMessage draws it, as its halves).
-            (if (onPicture) Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
-            else Modifier.fillMaxWidth().padding(top = 6.dp))
-                .clickable(role = Role.Button, onClickLabel = label, onClick = open),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            (if (onPicture) Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp) else Modifier.fillMaxWidth().padding(top = 6.dp))
+                .clip(tray)
+                .background(LibraryColors.Background)
+                .clickable(role = Role.Button, onClickLabel = label, onClick = open)
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            replies.forEach { m -> androidx.compose.runtime.key(m.id) { ReplyInMessage(m, rootMine, ink) } }
+            replies.forEach { m -> androidx.compose.runtime.key(m.id) { ReplyInMessage(m) } }
         }
     }
-    Box(modifier) { body() }
 }
 
-/** One reply in [ReplyCard]: the writer's own as words on the message's colour, the other side's as their bubble. */
+/** One reply in [ReplyCard]: a small bubble in its writer's colour, its words and time on one line. */
 @Composable
-private fun ReplyInMessage(m: TextMessage, rootMine: Boolean, ink: androidx.compose.ui.graphics.Color) {
+private fun ReplyInMessage(m: TextMessage) {
     val unread = !m.outgoing && !m.read
     val time = remember(m.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(m.at)) }
     val style = if (unread) LibraryType.Message.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else LibraryType.Message
-    val nested = m.outgoing != rootMine
-    Box(Modifier.fillMaxWidth(), contentAlignment = if (m.outgoing) Alignment.CenterEnd else Alignment.CenterStart) {
+    // Mine on the left, theirs on the right, in Hebrew and English alike (2026-11-28, hen).
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val left = if (rtl) Alignment.CenterEnd else Alignment.CenterStart
+    val right = if (rtl) Alignment.CenterStart else Alignment.CenterEnd
+    Box(Modifier.fillMaxWidth(), contentAlignment = if (m.outgoing) left else right) {
         MemberHue(if (m.outgoing) null else m.author) {
             val fill = if (m.outgoing) LibraryColors.Mine else LibraryColors.Theirs
-            val words = if (nested) (if (m.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs) else ink
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(
-                    Modifier.weight(1f, fill = false)
-                        .then(if (nested) Modifier.clip(RoundedCornerShape(16.dp)).background(fill).padding(horizontal = 12.dp, vertical = 6.dp) else Modifier),
-                ) {
-                    Text(replySnippet(m, ""), maxLines = 3, overflow = TextOverflow.Ellipsis, style = style, color = words)
-                    Text(time, style = LibraryType.Tiny, color = words.copy(alpha = 0.7f), modifier = Modifier.align(Alignment.End))
-                }
+            val words = if (m.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs
+            Row(
+                Modifier.padding(start = if (m.outgoing == rtl) 0.dp else 36.dp, end = if (m.outgoing == rtl) 36.dp else 0.dp)
+                    .clip(RoundedCornerShape(17.dp)).background(fill).padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(replySnippet(m, ""), maxLines = 3, overflow = TextOverflow.Ellipsis, style = style, color = words, modifier = Modifier.weight(1f, fill = false))
+                Text(time, style = LibraryType.Tiny, color = words.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 2.dp))
             }
         }
     }

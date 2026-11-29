@@ -683,15 +683,13 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   message of several pictures, a swipe on a picture slides that picture alone and answers it (2026-11-29, hen); with one
   picture the whole message slides and answers the picture when the swipe started on it; on a reply, the same message (threads never nest). Long
   press › Reply in the selection bar answers the whole message.
-- **Where it shows** (`ReplyCard`; 2026-11-29, hen: "see the comments in feed", then "original red, original width of
-  the bubble, peer reply is blue bubble inside the red middle bubble ... show time in bubbles";
-  `mockups/replies/middle-bubble.png`). All the replies, readable in the chat, oldest first (hen: "show all the
-  replies in the chat feed"). A reply by the message's writer is plain words at
-  message size; one by the other side is their own bubble nested inside; mine on mine's side (the left in Hebrew),
-  theirs on theirs; each with its time; no faces (hen: "without avatars"). A picture's replies are a middle
-  half bubble joined under that picture, in the message's own colour and at its bubbles' width; a whole message's are
-  its bubble's foot, under the time (a picture message's: its bottom half's). Unread: bold. Nothing opens in place: a
-  tap opens the sheet. Replies are never in the chat's own flow (`Replies`).
+- **Where it shows** (`ReplyCard`; 2026-11-29, hen picked "chip tray" A, `mockups/replies/v3/chip-lines.png`). All
+  the replies, readable in the chat, oldest first (hen: "show all the replies in the chat feed"), in a tray of the
+  chat's background framed by the message's colour. Each reply is its own small bubble in its writer's colour (the
+  member's hue in a group), one per line, its words at message size and its time beside them; mine on the left,
+  theirs on the right; no faces (hen: "without avatars"). A picture's tray sits in a middle strip of the message
+  joined under that picture, at its bubbles' width; a whole message's is in its bubble's foot (a picture message's:
+  its bottom half's). Unread: bold. Nothing opens in place: a tap opens the thread page. Replies are never in the chat's own flow (`Replies`).
 - **The thread's page** (`ThreadPage`; 2026-11-29, hen: "the sheet need to be the whole screen with the relevant image
   or bubble at the top", then "in sheet the messages should align to bottom, with scroll" and "like in fixed to top
   layout but hybrid"; `mockups/replies/thread-page.png`). A tap on the replies (or a swipe to reply) opens it over the
