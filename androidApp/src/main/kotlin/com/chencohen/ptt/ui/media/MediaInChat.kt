@@ -93,6 +93,27 @@ private val drawn = object : LruCache<String, Bitmap>(maxOf(96L * 1024 * 1024, R
 /** Where each picture of the chat lies on screen now, by "<message>/<item>" (the viewer's transition). */
 internal val pictureBounds = java.util.concurrent.ConcurrentHashMap<String, androidx.compose.ui.geometry.Rect>()
 
+/**
+ * Which drawing of a picture the viewer grows out of and shrinks back into, by "message/item": the one last tapped (the
+ * message's own picture, or its thread's part showing it, 2026-11-29, hen: "when opening an image in thread segment it
+ * should transition exactly as original image is opened"). Only it writes [pictureBounds] while it is claimed.
+ */
+internal val pictureOwner = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+/** Keeps [pictureBounds] of [key] while this drawing is the one claimed (or none is); [claim] makes it the one. */
+private class PictureSpot(private val key: String) {
+    private var bounds: androidx.compose.ui.geometry.Rect? = null
+    fun placed(at: androidx.compose.ui.geometry.Rect) {
+        bounds = at
+        val owner = pictureOwner[key]
+        if (owner == null || owner === this) pictureBounds[key] = at
+    }
+    fun claim() {
+        pictureOwner[key] = this
+        bounds?.let { pictureBounds[key] = it }
+    }
+}
+
 /** The picture drawn in the chat, if it is kept (the viewer shows it at once). */
 internal fun drawnPicture(messageId: String, item: AttachmentContent): Bitmap? = drawn.get(drawnKey(messageId, item))
 
@@ -564,6 +585,7 @@ private suspend fun placeName(context: android.content.Context, lat: Double, lon
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 internal fun Picture(message: TextMessage, item: AttachmentContent, preview: suspend (String, String) -> ByteArray?, select: (() -> Unit)?, words: (() -> Unit)? = null, remove: (() -> Unit)? = null, onClick: () -> Unit) {
     val key = "${message.id}/${item.id}"
+    val spot = remember(key) { PictureSpot(key) }
     val drawnAs = drawnKey(message.id, item)
     // A new key (a new composition's preview) keeps the state, not its first value: the old picture shows until the
     // new one is decoded, then is replaced (2026-11-28, hen: "the cropped image in chat is not as the original crop").
@@ -580,7 +602,7 @@ internal fun Picture(message: TextMessage, item: AttachmentContent, preview: sus
     Box(
         Modifier.fillMaxWidth().aspectRatio(ratio).background(LibraryColors.Raised)
             // Where it lies on screen: the viewer grows out of here and shrinks back into it.
-            .onGloballyPositioned { if (it.isAttached) pictureBounds[key] = it.boundsInWindow() }.combinedClickable(onLongClick = select, onClick = onClick).semantics { contentDescription = label },
+            .onGloballyPositioned { if (it.isAttached) spot.placed(it.boundsInWindow()) }.combinedClickable(onLongClick = select, onClick = { spot.claim(); onClick() }).semantics { contentDescription = label },
     ) {
         bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), alignment = align, contentScale = ContentScale.Crop) }
         // A video with its clip plays in place, muted, once (2026-11-28, hen: autoplay muted on screen, no loop, an
@@ -818,7 +840,14 @@ internal fun ThreadPicture(message: com.chencohen.ptt.messaging.TextMessage, ite
     val ratio = if (item.width > 0 && item.height > 0) (item.shownWidth.toFloat() / item.shownHeight).coerceIn(0.4f, 3f) else 1f
     val focus = item.crop?.focusInCrop
     val align = if (focus == null) Alignment.Center else androidx.compose.ui.BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
-    Box(modifier.fillMaxWidth().aspectRatio(ratio).background(LibraryColors.Raised).clickable(onClick = open)) {
+    // The viewer grows out of this drawing when it is the one tapped, as out of the message's own (hen: "it should
+    // transition exactly as original image is opened").
+    val spot = remember(message.id, item.id) { PictureSpot("${message.id}/${item.id}") }
+    Box(
+        modifier.fillMaxWidth().aspectRatio(ratio).background(LibraryColors.Raised)
+            .onGloballyPositioned { if (it.isAttached) spot.placed(it.boundsInWindow()) }
+            .clickable { spot.claim(); open() },
+    ) {
         bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), alignment = align, contentScale = ContentScale.Crop) }
         if (item.kind == MediaKind.VIDEO) Box(Modifier.align(Alignment.Center).size(56.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
             Icon(LibraryIcons.Play, null, tint = Color.White, modifier = Modifier.size(28.dp))

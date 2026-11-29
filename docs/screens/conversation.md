@@ -702,7 +702,9 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   message's thread, are only the slim line with a 32 dp picture as a hint, flush in the bubble's corner inside its 1.5 dp frame, the
   frame's line under it too (hen: "wrapped with the bubble border, also from the bottom of the tiny image"), then the replies (hen: "show the image only
   on the last sub thread, previous thread pieces should only show the text with an hint", `picture-last.png`). Pictures
-  keep their place before they load, so nothing grows while scrolling. A picture's thread names only the picture's own words, never the message's (with none, only the time; hen: "if the
+  keep their place before they load, so nothing grows while scrolling. A tap on a part's picture opens the viewer growing
+  out of that very picture and shrinking back into it, as the message's own picture does (2026-11-29, hen: "it should
+  transition exactly as original image is opened"; `pictureOwner`, the drawing last tapped). A picture's thread names only the picture's own words, never the message's (with none, only the time; hen: "if the
   thread is on an image ... don't show the message text"). The links to the rest of a thread are rows of its trays, nothing under them (2026-11-29, hen: "show previous thread link
   before the first message, less margin at the top and after the last message show link for the next thread segment,
   with total message counts", "remove the link below the thread"; picked Fable's A, `mockups/replies/v5/segment-links.png`):
