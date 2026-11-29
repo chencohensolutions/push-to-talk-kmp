@@ -156,8 +156,8 @@ internal class LiveTalk(
     /** Another device's camera shape came with its key ("user.device", width per 1000 of height). */
     var onShape: ((String, Int) -> Unit)? = null
 
-    /** A talker's "still pushing" beat: their "user.device" and the burst (TalkBeat). */
-    var onBeat: ((identity: String, burstId: String) -> Unit)? = null
+    /** A talker's "still pushing" beat: their "user.device", the burst, and whether it says hands-free (TalkBeat). */
+    var onBeat: ((identity: String, burstId: String, handsFree: Boolean) -> Unit)? = null
 
     /** A talker stopped transmitting in the room (their microphone muted, unpublished, or they left). */
     var onStopped: ((identity: String) -> Unit)? = null
@@ -165,12 +165,18 @@ internal class LiveTalk(
     /** [chat]'s room was lost under this phone (the network, the server): a press going into it isn't any more. */
     var onLost: ((chat: String) -> Unit)? = null
 
-    /** This phone transmits [burstId] in [chat]'s room: one beat to the others (TalkBeat). False when not in that room. */
-    suspend fun beat(chat: String, burstId: String): Boolean {
+    /**
+     * This phone transmits [burstId] in [chat]'s room: one beat to the others (TalkBeat), and beside it the hands-free
+     * one when [handsFree]. False when not in that room.
+     */
+    suspend fun beat(chat: String, burstId: String, handsFree: Boolean = false): Boolean {
         val t = transport ?: return false
         val key = ownKey ?: return false
         if (_state.value.room != chat) return false
-        return runCatching { t.sendBeat(TalkBeat.seal(key, burstId, random)) }.isSuccess
+        return runCatching {
+            t.sendBeat(TalkBeat.seal(key, burstId, random))
+            if (handsFree) t.sendBeat(TalkBeat.seal(key, burstId, random, handsFree = true))
+        }.isSuccess
     }
 
     var transport: TalkTransport? = null
@@ -559,8 +565,8 @@ internal class LiveTalk(
         override fun beat(identity: String, bytes: ByteArray) {
             scope.launch {
                 val key = keys[identity]?.first ?: return@launch
-                val burst = TalkBeat.open(key, bytes) ?: return@launch
-                onBeat?.invoke(identity, burst)
+                val (burst, handsFree) = TalkBeat.openAny(key, bytes) ?: return@launch
+                onBeat?.invoke(identity, burst, handsFree)
             }
         }
 

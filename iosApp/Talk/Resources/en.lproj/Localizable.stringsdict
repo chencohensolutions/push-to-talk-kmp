@@ -34,5 +34,69 @@
 			<string>%ld members</string>
 		</dict>
 	</dict>
+	<key>chat_replies_earlier</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>↑ one earlier reply</string>
+			<key>other</key>
+			<string>↑ %ld earlier replies</string>
+		</dict>
+	</dict>
+	<key>chat_replies_more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld more reply</string>
+			<key>other</key>
+			<string>%ld more replies</string>
+		</dict>
+	</dict>
+	<key>chat_replies_new_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>1 new reply</string>
+			<key>other</key>
+			<string>%ld new replies</string>
+		</dict>
+	</dict>
+	<key>chat_replies</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>1 reply</string>
+			<key>other</key>
+			<string>%ld replies</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

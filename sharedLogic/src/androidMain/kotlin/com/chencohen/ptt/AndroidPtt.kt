@@ -453,6 +453,12 @@ fun setTalkSettings(context: Context, talk: com.chencohen.ptt.messaging.TalkSett
 
 fun messagingState(context: Context): kotlinx.coroutines.flow.StateFlow<com.chencohen.ptt.messaging.MessagingState> = hub(context).state
 
+/**
+ * My push in [chat] goes on hands-free ([on]) or not, as [by] holds it ("chat", "floating"): its beats tell the others,
+ * whose pill of mine then shows it (2026-11-29, hen).
+ */
+fun setTalkHandsFree(context: Context, chat: String, on: Boolean, by: String) = hub(context).talk.setHandsFree(chat, on, by)
+
 /** The call on this phone now (its state flow), for background work such as auto-downloading a saved call. */
 fun callState(context: Context): kotlinx.coroutines.flow.StateFlow<com.chencohen.ptt.calls.CallUi?> = hub(context).calls.state
 

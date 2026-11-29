@@ -287,7 +287,19 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   and thickness; no wave), "Sharon is talking" (gendered) and the time. My own voice push: my face in a coral ring,
   one line "You · 0:03". Both at once: two pills side by side, centred, theirs at the start side. In a group it is the
   floor holder's face and name. When one side is on video and the other on voice, the pill sits beside the video box,
-  top-aligned. Voice turning into video: the pill itself grows into the box (above), here and in the floating window.
+  top-aligned, and its time is the longer of the two (the box shows no time): one clock. Voice turning into video: the
+  pill itself grows into the box (above), here and in the floating window.
+  **Hands-free** (2026-11-29, hen: "show some indication that the other peer uses hands free", "a phone icon", no mic
+  badge, no double ring): a push locked until Stop shows a small teal handset before its time, mine and theirs. The
+  other side learns it from the push's beats: beside each "still pushing" beat, a hands-free one sealed the same way
+  (`TalkBeat`, its own AAD, so an older app ignores it and still sees the plain beat); a renewal within 5 s starts
+  hands-free. **Both hands-free on voice: one pill** (2026-11-29, hen: "two clocks are redundant", "one pill with both
+  avatars", "with nice animation that joins the pills", "avatars must not overlap"): the two pills glide together into
+  one in one 300 ms move (`LiveStage`'s `joined`): their frames meet in the joined pill's place, the outlines become one
+  going from teal at theirs to coral at mine, the old insides fade as the joined one comes in. Inside: both faces side
+  by side, each in its own ring glowing with its own voice, theirs at the start side, then "Sharon and you" and one
+  clock, the longest, after the handset. One of us stops (or turns to video): it comes apart the same way, backwards.
+  In a group, two or more hands-free voices in view join the same way: up to four faces, "+N", "Dana, Dad and you".
   **Still connecting** (2026-11-27, hen: "livekit only, show connection indication without words, only visual", in
   the pill, "not spinning, something with less movement"): a push pressed before the chat's room is ready (right
   after the chat opens, the floating window, the Talk tab) isn't live yet, and nothing is sent. My pill comes down at

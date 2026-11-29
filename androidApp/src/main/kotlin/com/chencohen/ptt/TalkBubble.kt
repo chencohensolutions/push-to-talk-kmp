@@ -235,6 +235,18 @@ object TalkBubble {
     private var talking = false
     private var talkStarted = 0L
     private var locked = false
+        set(value) {
+            if (field == value) return
+            field = value
+            // My push goes on hands-free here, or not any more: its beats tell the others (2026-11-29, hen).
+            val c = app ?: return
+            if (value) chat?.let { lockedChat = it; setTalkHandsFree(c, it, true, "floating") }
+            else lockedChat?.let { setTalkHandsFree(c, it, false, "floating") }.also { lockedChat = null }
+        }
+    /** The application, for telling Talk that my push here is hands-free ([locked]). */
+    private var app: Context? = null
+    /** The chat [locked] was taken in. */
+    private var lockedChat: String? = null
     /** Slid up to the lock: between the voice burst's end and the video one's start, the pill is already the box. */
     private var goingLive = false
     /** When this run of mine began (voice, then video): one time that keeps counting. */
@@ -1684,6 +1696,7 @@ object TalkBubble {
      * screen off or locked): then the push ends with the chat, as before.
      */
     fun takeOver(context: Context, chat: String, title: String, video: Boolean, urgent: Boolean): Boolean {
+        this.app = context.applicationContext
         val app = context.applicationContext
         if (!allowed(app)) return false
         main.post {
@@ -2021,6 +2034,7 @@ object TalkBubble {
 
     private fun startTalk(context: Context, video: Boolean) {
         val chat = chat ?: return
+        app = context.applicationContext
         // Video (hands-free): the camera too, unless a call has it (then voice only).
         val wantVideo = video && cameraAllowed(context)
         val callOn = messagingState(context).value.call != null

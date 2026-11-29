@@ -934,6 +934,9 @@
     <string name="talk_bar_both">%1$s and you are talking</string>
     <string name="talk_panel_you">You</string>
     <string name="talk_panel_hands_free">live, hands-free</string>
+    <string name="talk_hands_free_mark">Hands-free</string>
+    <!-- One pill for everyone hands-free: "Sharon and you", "Dana, Dad and you". -->
+    <string name="talk_and_you">%1$s and %2$s</string>
     <string name="talk_more_talking">+%1$d talking · %2$s</string>
     <string name="talk_both_live">You\u2019re both live</string>
     <string name="talk_make_call">Make it a call</string>

@@ -95,7 +95,11 @@ data class OwnTalk(
 }
 
 /** Someone holds the floor of a conversation now. */
-data class Talker(val user: String, val device: Int, val clip: String, val since: Long)
+data class Talker(
+    val user: String, val device: Int, val clip: String, val since: Long,
+    /** Their push goes on hands-free (their hands-free beats come; TalkBeat): their pill shows it, and joins mine. */
+    val handsFree: Boolean = false,
+)
 
 /** A clip playing now. */
 data class NowPlaying(
@@ -896,12 +900,43 @@ internal class Talk(
     private val cleared = mutableMapOf<String, Pair<String, Talker>>()
     private var watchdog: Job? = null
 
-    /** [identity]'s beat for [burstId] came through the room. */
-    fun onBeat(identity: String, burstId: String) {
+    /** [identity]'s beat for [burstId] came through the room; [handsFree]: its hands-free beat (TalkBeat). */
+    fun onBeat(identity: String, burstId: String, handsFree: Boolean = false) {
         if (!validId(burstId)) return
         val known = _state.value.talking.values.any { list -> list.any { it.clip == burstId && "${it.user}.${it.device}" == identity } } ||
             cleared[burstId]?.second?.let { "${it.user}.${it.device}" == identity } == true
-        if (known) alive(burstId)
+        if (!known) return
+        alive(burstId)
+        if (handsFree) {
+            handsFreeSeen[identity] = now()
+            _state.update { st ->
+                val hit = st.talking.entries.firstOrNull { (_, list) -> list.any { it.clip == burstId && !it.handsFree } } ?: return@update st
+                val t = hit.value.first { it.clip == burstId }
+                st.withTalker(hit.key, t.copy(handsFree = true)).let { s2 ->
+                    // withTalker makes it the chat's newest talker; another still newer stays so.
+                    val newest = st.talkers[hit.key]
+                    if (newest != null && newest.clip != burstId) s2.copy(talkers = s2.talkers + (hit.key to newest)) else s2
+                }
+            }
+        }
+    }
+
+    /**
+     * When each talker ("user.device") last said they were hands-free: a new burst of theirs soon after (a hands-free
+     * renewal) starts hands-free, so their pill doesn't come apart for the second until its first beat.
+     */
+    private val handsFreeSeen = mutableMapOf<String, Long>()
+
+    /**
+     * The chats whose push of mine goes on hands-free now (locked until Stop), by who holds it ("chat": the chat's
+     * screen, "floating": the floating window), so one handing it to the other doesn't clear it. Set from the main
+     * thread, read by the beats.
+     */
+    @kotlin.concurrent.Volatile private var handsFreeBy: Map<String, String> = emptyMap()
+
+    /** My push in [chat] goes on hands-free ([on]) or not any more, as [by] holds it: its beats say so (TalkBeat). */
+    fun setHandsFree(chat: String, on: Boolean, by: String = "chat") {
+        handsFreeBy = if (on) handsFreeBy + (by to chat) else handsFreeBy.filterNot { (k, v) -> k == by && v == chat }
     }
 
     /** [identity] stopped transmitting in the room (microphone muted or unpublished, or gone): their live ends now. */
@@ -974,7 +1009,7 @@ internal class Talk(
         scope.launch {
             // Only through the room: off it, the clip's own segments (every 200 ms, silence too) are the sign.
             while (outgoing === out && out.granted && !out.released && !out.finished) {
-                if (runCatching { live?.beat(out.chat, out.id) }.getOrNull() != true) break
+                if (runCatching { live?.beat(out.chat, out.id, handsFree = out.chat in handsFreeBy.values) }.getOrNull() != true) break
                 delay(TalkBeat.EVERY_MS)
             }
         }
@@ -1021,7 +1056,11 @@ internal class Talk(
                 lost(it, TalkPhase.REFUSED, refusal = s.refusal)
             }
             TalkEvent.STARTED -> {
-                val talker = Talker(s.talkerUser, s.talkerDevice, s.burstId, s.startedAt.takeIf { t -> t > 0 } ?: now())
+                val seen = handsFreeSeen["${s.talkerUser}.${s.talkerDevice}"]
+                val talker = Talker(
+                    s.talkerUser, s.talkerDevice, s.burstId, s.startedAt.takeIf { t -> t > 0 } ?: now(),
+                    handsFree = seen != null && now() - seen < HANDS_FREE_CARRY_MS,
+                )
                 _state.update { it.withTalker(chat, talker) }
                 signs.started(s.burstId)
                 // A floor never longer than the server's limit: if its end never came (a dropped frame), it goes anyway.
@@ -1835,6 +1874,9 @@ internal class Talk(
 
         /** A buffered push whose key is late is held this long for it. */
         const val LATE_KEY_MS = 24 * 3_600_000L
+
+        /** A burst starting this soon after its talker's last hands-free beat starts hands-free (a renewal). */
+        const val HANDS_FREE_CARRY_MS = 5_000L
 
         /** How often the watchdog looks for talkers gone quiet (TalkBeat.LOST_MS). */
         const val WATCH_EVERY = 500L
