@@ -317,9 +317,9 @@ private fun ReplyInMessage(m: TextMessage, rootMine: Boolean, ink: androidx.comp
 
 /**
  * A thread's page (2026-11-29, hen: "the sheet need to be the whole screen with the relevant image or bubble at the
- * top", picked "B · Picture scrolls away", mockups/replies/thread-page.png): over the whole chat, under its header and
- * above the writing bubble, which answers this thread while it is up (the Push too). A bar with Back, "Replies" and
- * who and what it answers. Then what it answers ([top]: the picture at the screen's width, or the message's bubble),
+ * top", picked "B · Picture scrolls away", mockups/replies/thread-page.png): over the whole chat, under its header (which
+ * is the thread's while it is up: its back closes it, "Replies" under the name) and above the writing bubble, which
+ * answers this thread while it is up (the Push too). What it answers ([top]: the picture at the screen's width, or the message's bubble),
  * fixed (hen: "like in fixed to top layout but hybrid"), and under it the replies as the chat shows them, from the
  * bottom, the newest over the writing bubble, a new one fading in as the others glide. Back closes it.
  */
@@ -343,17 +343,7 @@ internal fun ThreadPage(
     // newest reply over the writing bubble, what it answers above the oldest, scrolled up to.
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     Column(modifier.fillMaxWidth().background(LibraryColors.Background).clickable(interactionSource = null, indication = null) {}) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            val back = stringResource(R.string.chat_close_selection)
-            Box(Modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = back, onClick = close), contentAlignment = Alignment.Center) {
-                Icon(LibraryIcons.Back, back, tint = LibraryColors.OnBackground, modifier = Modifier.size(22.dp))
-            }
-            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                Text(pluralStringResource(R.plurals.chat_replies, replies.size, replies.size), color = LibraryColors.OnBackground, style = LibraryType.RowTitle, maxLines = 1)
-                Text(replyName(root, contactName) + " · " + replySnippet(root, item), color = LibraryColors.Muted, style = LibraryType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        // What it answers, fixed under the bar (2026-11-29, hen: "like in fixed to top layout but hybrid"): the
+        // What it answers, fixed at the top (2026-11-29, hen: "like in fixed to top layout but hybrid"): the
         // replies scroll under it from the bottom, as the chat. A tall picture is cut to 40% of the screen.
         val topMax = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.4f).dp
         Box(Modifier.fillMaxWidth().heightIn(max = topMax).clipToBounds(), contentAlignment = Alignment.TopCenter) { top() }

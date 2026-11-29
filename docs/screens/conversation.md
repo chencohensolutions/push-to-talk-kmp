@@ -694,8 +694,9 @@ somehow below the message", then "i want to be able to collapse the replies"; af
 - **The thread's page** (`ThreadPage`; 2026-11-29, hen: "the sheet need to be the whole screen with the relevant image
   or bubble at the top", then "in sheet the messages should align to bottom, with scroll" and "like in fixed to top
   layout but hybrid"; `mockups/replies/thread-page.png`). A tap on the replies (or a swipe to reply) opens it over the
-  whole chat, under the chat's header, rising a little as it fades in, one 260-ms move. Its bar: Back, "N replies", who
-  and what it answers. Under it what it answers, fixed (that one picture at the screen's width as the chat shows it, at
+  whole chat, under the chat's header, rising a little as it fades in, one 260-ms move. The chat's header is its header
+  (hen: one header, one back, `mockups/replies/thread-header.png` 1): "Replies" under the name, and its back (and the
+  system Back) closes the thread first. At the top what it answers, fixed (that one picture at the screen's width as the chat shows it, at
   most 40% of the screen, a tap opens the viewer; or the message's bubble). Under that the replies as the chat shows
   them, from the bottom (the newest over the writing bubble, scrolling up), each on its own side with its time, a new
   one fading in as the others glide; their faces in the gaps under my replies as in the chat (its own `MarkHomes`;

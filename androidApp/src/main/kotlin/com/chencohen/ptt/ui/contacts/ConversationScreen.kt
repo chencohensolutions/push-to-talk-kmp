@@ -374,6 +374,10 @@ private fun ConversationScreenIn(
         }
     }
     val allMessages = messages
+    // The thread open in its sheet over the chat (2026-11-29, hen: "3 · Sheet"), while the chat is open.
+    var threadSheet by remember(user) { mutableStateOf<com.chencohen.ptt.messaging.ReplyRef?>(null) }
+    // Opened by a tap on its line (not a swipe): the keyboard waits for a tap on the writing bubble.
+    var sheetQuiet by remember(user) { mutableStateOf(false) }
     // A very long history (2026-11-28, hen): only the newest [CHAT_WINDOW] are laid out, and as many again each time
     // the scroll comes near the oldest shown, so the chat's work doesn't grow with how long it is.
     var window by remember(user) { androidx.compose.runtime.mutableIntStateOf(CHAT_WINDOW) }
@@ -439,10 +443,13 @@ private fun ConversationScreenIn(
                 }
                 }
             } else {
+                // While a thread's page is open, the chat's header is its header (2026-11-29, hen: one header, one back): its back
+                // closes the thread first, and "Replies" is under the name.
+                val threadBack: (() -> Unit)? = if (threadSheet != null) ({ threadSheet = null; sheetQuiet = false; if (actions.replying != null) actions.replyTo?.invoke(null, "") }) else null
                 when {
                     embedded && embeddedHeader != null -> Box(Modifier.graphicsLayer { alpha = seeThrough }) { embeddedHeader() }
-                    group != null -> GroupHeader(group, actions, canTalk, chat = user, here = viewing)
-                    else -> Header(user, contact, header, actions, canTalk, here = viewing.isNotEmpty())
+                    group != null -> GroupHeader(group, actions, canTalk, chat = user, here = viewing, thread = threadBack)
+                    else -> Header(user, contact, header, actions, canTalk, here = viewing.isNotEmpty(), thread = threadBack)
                 }
             }
         }
@@ -1038,10 +1045,6 @@ private fun ConversationScreenIn(
         // A reply that came since the chat opened, to a message up in the chat: the pill over the bottom says so.
         val seenReplies = remember(user) { HashSet<String>(replies.inThread) }
         val newReplies = remember(user) { androidx.compose.runtime.mutableStateListOf<TextMessage>() }
-        // The thread open in its sheet over the chat (2026-11-29, hen: "3 · Sheet"), while the chat is open.
-        var threadSheet by remember(user) { mutableStateOf<com.chencohen.ptt.messaging.ReplyRef?>(null) }
-        // Opened by a tap on its line (not a swipe): the keyboard waits for a tap on the writing bubble.
-        var sheetQuiet by remember(user) { mutableStateOf(false) }
         LaunchedEffect(replies) {
             val fresh = messages.filter { it.id in replies.inThread && it.id !in seenReplies }
             seenReplies += fresh.map { it.id }
@@ -1918,7 +1921,7 @@ private fun ScrollDownButton(list: androidx.compose.foundation.lazy.LazyListStat
 private val HEADER_FACE = 32.dp
 
 @Composable
-private fun Header(user: String, contact: Contact?, header: ConversationHeader, actions: ConversationActions, canTalk: Boolean, here: Boolean = false) {
+private fun Header(user: String, contact: Contact?, header: ConversationHeader, actions: ConversationActions, canTalk: Boolean, here: Boolean = false, thread: (() -> Unit)? = null) {
     // Their face's ring (2026-11-25, hen: "ring only, no new words"): solid while they're on this chat's screen, dashed
     // while they're in its talk room (ready to hear) without it on screen, none otherwise.
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -1932,7 +1935,7 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
     // Slim (2026-11-25, hen: "shrink the header height"): 48 dp under the status bar, the touch targets still 48 dp.
     Row(Modifier.fillMaxWidth().height(HEADER_HEIGHT).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(48.dp).clickable(role = Role.Button, onClick = actions.back),
+            Modifier.size(48.dp).clickable(role = Role.Button, onClick = thread ?: actions.back),
             contentAlignment = Alignment.Center,
         ) { Icon(LibraryIcons.Back, stringResource(R.string.library_back), tint = LibraryColors.OnBackground) }
         Row(
@@ -1957,6 +1960,8 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
                 // at its end, their face with a ring (ReaderCircle). Only typing is said here.
                 if (header.typing) {
                     Text(com.chencohen.ptt.genderedString(R.string.chat_typing, user), color = LibraryColors.Accent, style = LibraryType.Caption)
+                } else if (thread != null) {
+                    Text(stringResource(R.string.chat_thread), color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1)
                 } else {
                     // Can't hear now (2026-11-25, hen): "Do Not Disturb", "Silent · hears it later", "In a call".
                     val hearNow = com.chencohen.ptt.ui.talk.hearLine(com.chencohen.ptt.ui.talk.LocalHear.current(user))
@@ -1974,12 +1979,12 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
 /** Voice call and video call, Signal's way, before Talk. */
 
 @Composable
-private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk: Boolean, chat: String = "", here: Set<String> = emptySet()) {
+private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk: Boolean, chat: String = "", here: Set<String> = emptySet(), thread: (() -> Unit)? = null) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val live by remember { com.chencohen.ptt.liveState(context) }.collectAsState()
     val inRoom = if (live.room == chat) live.present else emptySet()
     Row(Modifier.fillMaxWidth().height(HEADER_HEIGHT).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = actions.back), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = thread ?: actions.back), contentAlignment = Alignment.Center) {
             Icon(LibraryIcons.Back, stringResource(R.string.library_back), tint = LibraryColors.OnBackground)
         }
         Row(
@@ -1994,7 +1999,7 @@ private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk:
                 val hears = group.members.map(hearOf)
                 val cant = hears.any { it == com.chencohen.ptt.talk.Hear.DND || it == com.chencohen.ptt.talk.Hear.SILENT || it == com.chencohen.ptt.talk.Hear.IN_CALL }
                 val (can, all) = com.chencohen.ptt.talk.CanHearRules.canHearCount(hears)
-                Text(if (cant) stringResource(R.string.hear_group_count, can, all) else group.line, color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1)
+                Text(if (thread != null) stringResource(R.string.chat_thread) else if (cant) stringResource(R.string.hear_group_count, can, all) else group.line, color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1)
             }
             MemberFaces(group.members, here, inRoom)
         }

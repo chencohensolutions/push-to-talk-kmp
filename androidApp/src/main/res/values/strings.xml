@@ -787,6 +787,7 @@
     <string name="chat_yesterday">Yesterday</string>
     <string name="chat_selected">%1$d selected</string>
     <string name="chat_edit">Edit</string>
+    <string name="chat_thread">Replies</string>
     <string name="chat_reply">Reply</string>
     <string name="chat_reply_to">Reply to %1$s</string>
     <string name="chat_reply_to_picture">Reply to %1$s · picture %2$d of %3$d</string>
