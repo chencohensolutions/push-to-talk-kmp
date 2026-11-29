@@ -549,13 +549,16 @@ internal fun ThreadPage(
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth().background(LibraryColors.Background).clickable(interactionSource = null, indication = null) {}) {
         val page = maxHeight
         Column(
-            Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = page).padding(bottom = 16.dp + bottomRoom),
+            Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = page).padding(bottom = 12.dp + bottomRoom),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Box(Modifier.fillMaxWidth().padding(bottom = 6.dp), contentAlignment = Alignment.TopCenter) { top() }
-            // A reply that comes grows in as the others glide up, the chat's 200 ms ease.
+            // A reply that comes grows in as the others glide up, the chat's 200 ms ease. animateContentSize clips to
+            // its size, and the read face under the last reply reaches a little past its gap (5 + 22 dp and the ring in
+            // 26 dp): room for it inside the clip, taken off the page's bottom padding (2026-11-29, hen: "the avatar
+            // circle seems clipped").
             Column(
-                Modifier.fillMaxWidth().animateContentSize(tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)),
+                Modifier.fillMaxWidth().animateContentSize(tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)).padding(bottom = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 replies.forEach { m -> androidx.compose.runtime.key(m.id) { reply(m, Modifier.padding(horizontal = 12.dp)) } }
