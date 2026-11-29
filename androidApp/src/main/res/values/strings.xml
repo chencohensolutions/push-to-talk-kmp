@@ -817,10 +817,6 @@
         <item quantity="one">1 reply</item>
         <item quantity="other">%d replies</item>
     </plurals>
-    <plurals name="chat_replies_earlier">
-        <item quantity="one">1 earlier reply</item>
-        <item quantity="other">%d earlier replies</item>
-    </plurals>
     <string name="chat_info">Info</string>
     <string name="chat_info_sent">Sent</string>
     <string name="chat_info_received">Received</string>

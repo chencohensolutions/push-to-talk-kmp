@@ -828,12 +828,6 @@
         <item quantity="many">%d תגובות</item>
         <item quantity="other">%d תגובות</item>
     </plurals>
-    <plurals name="chat_replies_earlier">
-        <item quantity="one">תגובה קודמת אחת</item>
-        <item quantity="two">שתי תגובות קודמות</item>
-        <item quantity="many">%d תגובות קודמות</item>
-        <item quantity="other">%d תגובות קודמות</item>
-    </plurals>
     <string name="chat_info">פרטים</string>
     <string name="chat_info_sent">נשלחה</string>
     <string name="chat_info_received">התקבלה</string>
