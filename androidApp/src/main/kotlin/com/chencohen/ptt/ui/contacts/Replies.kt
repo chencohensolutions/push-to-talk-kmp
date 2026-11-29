@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -486,5 +487,5 @@ internal suspend fun androidx.compose.foundation.lazy.LazyListState.goTo(index: 
     kotlinx.coroutines.delay(120)
     index()?.let { scrollToItem(it) }
     val height = layoutInfo.viewportSize.height
-    androidx.compose.foundation.gestures.animateScrollBy(this, -height / 3f)
+    animateScrollBy(-height / 3f)
 }
