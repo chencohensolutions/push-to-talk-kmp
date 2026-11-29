@@ -315,9 +315,8 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     footer: (@Composable () -> Unit)? = null,
     /** How lit it is just after a jump to it, 0 to 1 (read while drawing): its background tinted with the bubble's colour. */
     glow: () -> Float = { 0f },
-    /** The reply a [divider] row goes over: the first that came later, after other messages. */
-    dividerBefore: String? = null,
-    divider: (@Composable () -> Unit)? = null,
+    /** Rows over replies, by the reply they go over: each run that came later, after other messages, starts with one. */
+    dividers: Map<String, @Composable () -> Unit> = emptyMap(),
 ) {
     if (replies.isEmpty()) return
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
@@ -376,7 +375,7 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
         ) {
             header?.invoke()
             replies.forEach { m ->
-                if (m.id == dividerBefore) divider?.invoke()
+                dividers[m.id]?.invoke()
                 androidx.compose.runtime.key(m.id) { Column { ReplyInMessage(m); faces(m) } }
             }
             footer?.invoke()
@@ -630,9 +629,9 @@ internal fun ThreadLink(label: String, go: () -> Unit, top: Boolean = false) {
 }
 
 /**
- * In a message's own tray, over the first of its replies that came later, after other messages: a thin line each side
- * of "↓ Later in the chat · today 00:32"; a tap goes there (2026-11-29, hen: the link with "more" under replies that are
- * all already shown "is misleading").
+ * In a message's own tray, over each run of its replies that came later, after other messages: a thin line each side of
+ * "↓ today 00:32", when that run came, grouping it; a tap goes to where it shows in the chat (2026-11-29, hen: the link
+ * with "more" under replies that are all already shown "is misleading"; "isn't it supposed to group messages in a row?").
  */
 @Composable
 internal fun LaterDivider(at: Long, go: () -> Unit) {
@@ -643,7 +642,7 @@ internal fun LaterDivider(at: Long, go: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(Modifier.weight(1f).height(1.dp).background(LibraryColors.Muted.copy(alpha = 0.35f)))
-        Text(stringResource(R.string.chat_later_in_chat, dayLabel(dayOf(at)), time), style = LibraryType.Tiny, color = LibraryColors.Muted, maxLines = 1)
+        Text(stringResource(R.string.chat_part_at, dayLabel(dayOf(at)), time), style = LibraryType.Tiny, color = LibraryColors.Muted, maxLines = 1)
         Box(Modifier.weight(1f).height(1.dp).background(LibraryColors.Muted.copy(alpha = 0.35f)))
     }
 }

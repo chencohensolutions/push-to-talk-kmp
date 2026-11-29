@@ -1237,10 +1237,11 @@ private fun ConversationScreenIn(
                         // should be threads on image, or whole message", a picture's showing the whole message's "is confusing").
                         { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, item) },
                         end = end,
-                        // Over the first reply that came later, a divider that goes down to where it came (2026-11-29, hen:
-                        // a "more" link under replies already all shown "is misleading").
-                        dividerBefore = time.piecesOf(root.id, item).firstOrNull()?.replies?.firstOrNull()?.id,
-                        divider = time.piecesOf(root.id, item).firstOrNull()?.let { first -> { LaterDivider(first.at) { jump(first.key, true) } } },
+                        // Over each run of replies that came later, a divider with when it came, grouping it, that goes
+                        // down to where it shows (2026-11-29, hen: "isn't it supposed to group messages in a row?").
+                        dividers = time.piecesOf(root.id, item).associate { part ->
+                            part.replies.first().id to @Composable { LaterDivider(part.at) { jump(part.key, true) } }
+                        },
                         glow = { if (litKey == root.id) glow.value else 0f },
                     )
                     }

@@ -709,9 +709,9 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   full width, small, muted and centred, the down row 30 dp high and the up row close under the head or picture (4 dp
   over its words; hen: "too much spacing between the link and the image"). The first row of a part, "↑ 2 earlier replies" ("↑ 2 תגובות קודמות"),
   counts the thread's replies before it and goes to the part before (or the message); the last row, "↓ 3 more replies ·
-  today 13:31", counts all still to come and goes to the next part. The message's own tray, which shows all its replies, has no down row: a thin divider over the first
-  reply that came later, "↓ Later in the chat · today 00:32" ("↓ בהמשך הצ'אט"), goes to where it came (hen: the "more"
-  link there "is misleading"). The latest part has only the up row. A jump is instant, with no scroll to watch however old the part is (hen: "don't show
+  today 13:31", counts all still to come and goes to the next part. The message's own tray, which shows all its replies, has no down row: a thin divider over each run of
+  replies that came later, "↓ today 00:32" (when that run came), groups it and goes to where it shows (hen: the "more"
+  link there "is misleading", "isn't it supposed to group messages in a row?"). The latest part has only the up row. A jump is instant, with no scroll to watch however old the part is (hen: "don't show
   full scroll animation because it can be very long if the message is years old"): a part that fits is centred, a
   taller one shows its end going up and its start going down, 72 dp from that edge; then it glows for 600 ms (held 200,
   fading 400): its tray tinted with its colour at 30% and a ring 3 dp round it at 50% (hen: "brief highlight indication
