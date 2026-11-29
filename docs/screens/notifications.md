@@ -50,7 +50,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     (34 dp). Hold Push for voice push-to-talk and let go to send (a tap starts it, the next tap sends); it glows while
     held. A camera-and-lock target shows above it while held: sliding up to it (56 dp) sends the voice so far and
     switches to hands-free video (2026-11-24, hen: "sliding the button up open hands free video"; the camera opens as
-    the finger starts to slide), and the button becomes a coral "■ Stop · 0:42" (renewed at 55 s, as the server ends a
+    the finger starts to slide), and the button becomes a coral "■ Stop", no time (2026-11-29, hen: the pills at the top have it) (renewed at 55 s, as the server ends a
     floor at 60 s). No Voice | Video switch and no hands-free voice any more. A ring around the pill pulses with the
     voice. A call ringing turns the pill into Answer (the push button, green) and Decline (Close, red).
     **One frame, one move** (2026-11-25, hen: "the bottom pill transition is juggling when morphing"): the pill is one

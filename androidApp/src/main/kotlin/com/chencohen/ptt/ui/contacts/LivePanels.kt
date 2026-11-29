@@ -143,6 +143,9 @@ data class LiveNow(
     val bothLive: Boolean = false,
     /** My push is urgent (the red bell; 2026-11-25, hen): "You · Urgent" in red. */
     val myUrgent: Boolean = false,
+    /** Their push, mine, goes on hands-free (2026-11-29, hen): the handset; both on voice, the pills join. */
+    val theirHandsFree: Boolean = false,
+    val myHandsFree: Boolean = false,
 )
 
 /** Test builds only (TestBubble): the other side shown live in the open chat without a real push. */
@@ -756,9 +759,12 @@ private fun VoicePillRow(side: VoiceSide, ring: Color) {
 private fun HandsFreeMark() {
     androidx.compose.material3.Icon(
         com.chencohen.ptt.ui.style.LibraryIcons.Call, stringResource(R.string.talk_hands_free_mark),
-        tint = LibraryColors.Accent, modifier = Modifier.padding(end = 4.dp).size(13.dp),
+        tint = HANDS_FREE_TEAL, modifier = Modifier.padding(end = 4.dp).size(13.dp),
     )
 }
+
+/** The handset's teal: the rings' bright teal, which reads on the dark pill (the palette's Accent is too dark there). */
+private val HANDS_FREE_TEAL = Color(0xFF2BB3A3)
 
 /** How many faces a joined pill shows; the rest are "+N". */
 private const val JOINED_FACES = 4

@@ -267,7 +267,7 @@ The floating window's bottom pill is a bar that stands out over any app, and is 
   right of the bar's middle, under a right thumb. No ✕. The same places in Hebrew and English.
 - **While Push is held**, the Chat button's own place is the slide target (nothing new pops up beside the bar): a teal
   microphone, "Hands-free": slid onto it and let go, the push goes on as hands-free **voice** until Stop (a normal
-  "■ Stop · 0:42", renewed as voice). Only while someone in the chat can't hear now (their phone says Do Not Disturb,
+  "■ Stop", renewed as voice; no time on it since 2026-11-29). Only while someone in the chat can't hear now (their phone says Do Not Disturb,
   silent or in a call, or this push was saved there) it is the red bell, "Urgent", and the lock is the urgent one, as
   before. The two change places in one cross-fade (220 ms) if that changes while Push is held; once slid onto, it stays
   what it was. The lock for hands-free video is above Push as before; sliding left never opens the camera.

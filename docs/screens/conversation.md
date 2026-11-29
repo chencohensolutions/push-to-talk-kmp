@@ -300,6 +300,8 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   by side, each in its own ring glowing with its own voice, theirs at the start side, then "Sharon and you" and one
   clock, the longest, after the handset. One of us stops (or turns to video): it comes apart the same way, backwards.
   In a group, two or more hands-free voices in view join the same way: up to four faces, "+N", "Dana, Dad and you".
+  The floating window's row does the same (TalkBubble's `JoinedPill` in their cell, `joinTop`): theirs grows into the
+  joined pill while mine glides into it and fades, and the handset shows on its pills; one to one only there.
   **Still connecting** (2026-11-27, hen: "livekit only, show connection indication without words, only visual", in
   the pill, "not spinning, something with less movement"): a push pressed before the chat's room is ready (right
   after the chat opens, the floating window, the Talk tab) isn't live yet, and nothing is sent. My pill comes down at
