@@ -2269,7 +2269,7 @@ object TalkBubble {
         myPill?.handsFree = myFree
         // Both hands-free on voice: one pill (theirs grows into it, mine glides in and fades), in the row's one move.
         joinTop(!group && theirOn && !theirsVideo && myFree && theirFree)
-        if (joinedNow) theirCell?.joined?.show(context, rowFrom(), rowTitle())
+        if (joinedNow) theirCell?.both?.show(context, rowFrom(), rowTitle())
         // My push urgent: "You · Urgent" in red (2026-11-25, hen).
         val urgentNow = urgent || outside?.myUrgent == true
         myPill?.urgent = urgentNow
@@ -2371,7 +2371,7 @@ object TalkBubble {
         }
         if (mine.on && mine.video) size(mine.box, (h * myShape).toInt(), h.toInt())
         // Joined: one item, theirs, as wide as the joined pill; mine rests where it does (glides into it).
-        val joinedSize = if (joinedNow) theirs.joined?.size(screen.toInt()) else null
+        val joinedSize = if (joinedNow) theirs.both?.size(screen.toInt()) else null
         val items = cells.filter { joinedSize == null || it !== mine }.map { cell ->
             if (cell.video) LiveItem(cell.key, h * shape(cell), h, true)
             else if (joinedSize != null && cell === theirs) LiveItem(cell.key, joinedSize.first.toFloat(), joinedSize.second.toFloat(), false)
@@ -2616,7 +2616,7 @@ object TalkBubble {
             myPill?.connecting = connecting
             myCell?.connecting(connecting)
             myPill?.tick(com.chencohen.ptt.talk.TalkAudio.micLevel, mySince())
-            theirCell?.joined?.tick(com.chencohen.ptt.talk.TalkAudio.playLevel, com.chencohen.ptt.talk.TalkAudio.micLevel, minOf(theirSince(), mySince()))
+            theirCell?.both?.tick(com.chencohen.ptt.talk.TalkAudio.playLevel, com.chencohen.ptt.talk.TalkAudio.micLevel, minOf(theirSince(), mySince()))
             groupCells.values.forEach { it.cell.pill.tick(com.chencohen.ptt.talk.TalkAudio.playLevel, it.member.since) }
             main.postDelayed(this, 60)
         }
@@ -3190,7 +3190,7 @@ object TalkBubble {
      * and inside changing with it: the pill's face and words fade as the box's picture and tag show. It never leaves
      * and comes back for that. Put by its left edge and top (LiveMotion's frame), never by start or end.
      */
-    private class LiveCell(context: Context, val key: String, color: Int, val pill: VoicePill, val box: FrameLayout, val joined: JoinedPill? = null) {
+    private class LiveCell(context: Context, val key: String, color: Int, val pill: VoicePill, val box: FrameLayout, val both: JoinedPill? = null) {
         val view = FrameLayout(context)
         /** How far this cell shows the joined pill instead of its own (theirs, both hands-free; 2026-11-29, hen). */
         var merge = 0f
@@ -3266,7 +3266,7 @@ object TalkBubble {
             view.clipToOutline = true
             view.addView(box, FrameLayout.LayoutParams((120 * density).toInt(), (160 * density).toInt(), Gravity.CENTER))
             view.addView(pill.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
-            joined?.let { view.addView(it.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER)) }
+            both?.let { view.addView(it.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER)) }
         }
 
         /** The pill's own size, whatever the cell's is now ([most]: the screen's width). */
@@ -3322,7 +3322,7 @@ object TalkBubble {
             pill.view.alpha = (1f - p) * (1f - merge)
             val pillShows = if (p < 1f) View.VISIBLE else View.GONE
             if (pill.view.visibility != pillShows) pill.view.visibility = pillShows
-            joined?.view?.let { j ->
+            both?.view?.let { j ->
                 j.alpha = merge * (1f - p)
                 val shows = if (merge > 0f && p < 1f) View.VISIBLE else View.GONE
                 if (j.visibility != shows) j.visibility = shows
