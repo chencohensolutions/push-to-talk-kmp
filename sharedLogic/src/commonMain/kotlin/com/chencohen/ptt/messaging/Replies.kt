@@ -64,7 +64,6 @@ class Replies(messages: List<TextMessage>) {
     }
 
     fun timeline(messages: List<TextMessage>): Timeline {
-        val flow = messages.filter { it.id !in inThread }.sortedBy { it.at }
         val byId = messages.associateBy { it.id }
         val kept = HashSet<String>()
         val pieces = ArrayList<Piece>()
@@ -72,8 +71,9 @@ class Replies(messages: List<TextMessage>) {
         for ((rootId, items) in threads) {
             val root = byId[rootId] ?: continue
             val all = items.values.flatten().sortedBy { it.at }
-            // The chat's messages after the root, by time: each starts a new run.
-            val after = flow.filter { it.id != rootId && it.at > root.at }.map { it.at }
+            // Everything else after the root, by time (the chat's messages and other threads' replies): each starts a new
+            // run, so the pieces of all threads read in real time against each other.
+            val after = messages.filter { it.id != rootId && rootOf(it) != rootId && it.at > root.at }.map { it.at }
             val runs = all.groupBy { r -> after.count { it <= r.at } }.toSortedMap()
             for ((run, list) in runs) {
                 list.lastOrNull { it.outgoing }?.let { gaps += it.id }

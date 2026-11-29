@@ -686,8 +686,8 @@ somehow below the message", then "i want to be able to collapse the replies"; af
 - **Real-time order** (`Replies.timeline`, `ThreadPiece`, `MoreReplies`; 2026-11-29, hen: "suggest a smart way to sort
   the threads so it will reflect the real time of messages", picked Fable's C, "message stays, replies come down",
   `mockups/replies/v3/fable-order.png`). Nothing moves. A message keeps, under it, the replies that came before the
-  chat's next message; each later run of replies (between two of the chat's messages) is a piece of its own where it
-  came: a bubble in the message's colour on its side whose slim head names what it answers (thumbnail or first words,
+  chat's next message; each later run of replies (broken by anything else that came: the chat's messages and other
+  threads' replies) is a piece of its own where it came: a bubble in the message's colour on its side whose slim head names what it answers (thumbnail or first words,
   "yesterday 18:00 ↑"; a tap goes up to it) over the replies' tray. Under the message and under each piece but the last,
   "↓ 2 more replies · today 09:12" (how many are still to come, and when the next part came) goes down to the next
   part (hen: "let thread breaks on each message outside the thread with the bottom links to the next comment"). A tap on any tray opens the thread's page with all of it.

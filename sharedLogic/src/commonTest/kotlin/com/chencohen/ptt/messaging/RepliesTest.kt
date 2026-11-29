@@ -53,4 +53,19 @@ class RepliesTest {
         assertEquals(listOf(4L, 7L), t.pieces.map { it.at })
         assertEquals(2, t.piecesOf("old").size)
     }
+
+    @Test
+    fun twoThreadsInterleave() {
+        val messages = listOf(
+            text("x", 1),
+            text("y", 2),
+            text("z", 3),
+            text("x1", 4, ReplyRef("x")),
+            text("y1", 5, ReplyRef("y")),
+            text("y2", 6, ReplyRef("y")),
+            text("x2", 7, ReplyRef("x")),
+        )
+        val t = Replies(messages).timeline(messages)
+        assertEquals(listOf(listOf("x1"), listOf("y1", "y2"), listOf("x2")), t.pieces.map { p -> p.replies.map { it.id } })
+    }
 }

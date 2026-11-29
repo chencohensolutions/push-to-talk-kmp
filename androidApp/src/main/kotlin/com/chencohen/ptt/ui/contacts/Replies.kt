@@ -447,7 +447,7 @@ internal fun ThreadPiece(root: TextMessage, replies: List<TextMessage>, preview:
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(Modifier.width(bubbleMaxWidth()).background(colour, RoundedCornerShape(BUBBLE_RADIUS)).padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
             Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = sent, onClick = up).padding(top = 6.dp),
+                Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable(role = Role.Button, onClickLabel = sent, onClick = up).padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
