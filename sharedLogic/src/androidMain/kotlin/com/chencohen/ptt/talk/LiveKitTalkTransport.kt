@@ -242,16 +242,27 @@ class LiveKitTalkTransport(
             if (mic != null && !talkingNow && MicGuard.takenFromIdle()) {
                 Log.i(TAG, "the microphone is wanted elsewhere: ours let go")
                 scope.launch { releaseMic() }
-                retryMic()
+                retryMic(taken = true)
             }
         }
     }
 
-    private fun retryMic() {
+    /** How long the next try waits after the microphone was taken from us; doubles each time it is taken again. */
+    private var micBackoff = MIC_RETRY_MS
+
+    /**
+     * Tries again to have the microphone ready while it is wanted. After it was [taken] by another app that Android
+     * doesn't report as busy (2026-11-29, S25 log: an app in front held it, and ours was published and taken back every
+     * 2 s for as long as the floating bar showed), each try waits twice as long as the last, up to a minute; a press
+     * still asks for it at once.
+     */
+    private fun retryMic(taken: Boolean = false) {
         micRetry?.cancel()
+        if (taken) micBackoff = (micBackoff * 2).coerceAtMost(MIC_RETRY_MAX_MS) else micBackoff = MIC_RETRY_MS
+        val wait = micBackoff
         micRetry = scope.launch {
             while (micWanted && mic == null) {
-                kotlinx.coroutines.delay(2_000)
+                kotlinx.coroutines.delay(wait)
                 val r = room ?: break
                 if (micWanted && !MicGuard.busy()) prepareMic(r)
             }
@@ -323,6 +334,7 @@ class LiveKitTalkTransport(
         val room = room ?: return
         micWanted = on
         if (on) {
+            micBackoff = MIC_RETRY_MS
             // The chat or the floating window's Push on screen: the microphone published muted (a press only unmutes
             // it), and the camera's track ready for a video burst; not while it's someone else's.
             if (prepareMic(room) != null) Log.i(TAG, "Push on screen: microphone published (muted)") else retryMic()
@@ -815,6 +827,8 @@ class LiveKitTalkTransport(
     }
 
     private companion object {
+        const val MIC_RETRY_MS = 2_000L
+        const val MIC_RETRY_MAX_MS = 60_000L
         const val PROBE = "TalkAudioProbe"
         const val TAG = "LiveKitTalk"
 
