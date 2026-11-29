@@ -328,7 +328,11 @@ internal fun MediaMessage(
             }
             // Replies to this one picture: the last three, fused under it edge to edge (2026-11-29, hen: "see the
             // comments in feed"; Fable's "Under"), so the next picture starts where they end.
-            itemThread?.invoke(item.id)
+            // Drawn as the message's own middle strip, the same width and look as its halves, so it doesn't tear from
+            // them (2026-11-29, hen: "the bubble get tares").
+            itemThread?.let { thread ->
+                Box(Modifier.align(side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle()) { thread(item.id) }
+            }
             }
         }
         // Mine sent before the caption: the caption box under the chat is its bottom half while I write it.

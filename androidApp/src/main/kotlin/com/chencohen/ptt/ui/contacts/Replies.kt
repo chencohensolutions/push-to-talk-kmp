@@ -280,7 +280,8 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
     val body: @Composable () -> Unit = {
         Column(
-            (if (onPicture) Modifier.padding(horizontal = 12.dp).width(bubbleMaxWidth()).background(colour).padding(horizontal = 10.dp, vertical = 8.dp)
+            // On a picture, inside the message's middle strip (MediaMessage draws it, as its halves).
+            (if (onPicture) Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
             else Modifier.fillMaxWidth().padding(top = 6.dp))
                 .clickable(role = Role.Button, onClickLabel = label, onClick = open),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -288,8 +289,7 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
             replies.forEach { m -> androidx.compose.runtime.key(m.id) { ReplyInMessage(m, rootMine, ink) } }
         }
     }
-    if (onPicture) Box(modifier.fillMaxWidth(), contentAlignment = if (rootMine) Alignment.CenterEnd else Alignment.CenterStart) { body() }
-    else Box(modifier) { body() }
+    Box(modifier) { body() }
 }
 
 /** One reply in [ReplyCard]: the writer's own as words on the message's colour, the other side's as their bubble. */
