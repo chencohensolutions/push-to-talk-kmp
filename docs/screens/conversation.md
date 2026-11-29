@@ -775,3 +775,13 @@ Nothing about how the chat looks or behaves; only what work a change costs.
   switches). A thread's line and a jump to a part of a thread are made once per chat too. So a row whose message,
   marks and place didn't change is skipped when the list is built again.
 - Who has the chat in view and who waits live are each until a time: looked at again when the nearest one is up.
+- **The rows, worked out whole** (`ChatRows`, `ChatRow` in sharedLogic; the screen doesn't draw from it yet). One pure
+  step, `ChatRows.build(input, words, previous)`, makes the chat's rows, newest first: day dividers, messages (with
+  their sender's name in a group only on the first of a run, how far mine got, the faces of their gap and their
+  threads), pairs of videos, runs of push-to-talk, the later parts of threads, live drafts and the message a draft
+  became. Replies, how far each got, the faces, pairs, runs and names are found over the whole chat, and only then the
+  rows of the newest messages shown are made: a row is the same however much history is shown, showing more only adds
+  rows above, and a reply whose message is above what is shown is never a plain message in the flow. Keys stay: a run
+  of pushes keeps its first burst's (`trace@…`) as it gets more, a draft's row is its message's. A row equal to the one
+  there was is that very one, so a receipt changes the rows it touches and no other. `ChatWords` is what only the
+  phone knows (where a day starts, a day's and a time's words).
