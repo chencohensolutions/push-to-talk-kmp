@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -284,10 +285,13 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
 ) {
     if (replies.isEmpty()) return
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
-    val tray = RoundedCornerShape(if (onPicture) 0.dp else 14.dp)
+    val tray = if (onPicture) RoundedCornerShape(0.dp) else RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 14.dp, bottomEnd = 14.dp)
     Box(modifier) {
         Column(
-            (if (onPicture) Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp) else Modifier.fillMaxWidth().padding(top = 6.dp))
+            // The message's colour shows only as a border around it (2026-11-29, hen: "the red border should be as border
+            // width"): under a picture, 2 dp in from the strip's sides; in a bubble's foot, out over the bubble's own
+            // padding to 2 dp from its sides and bottom.
+            (if (onPicture) Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp) else Modifier.padding(top = 6.dp).bleed(FOOT_SIDE - TRAY_FRAME, FOOT_BOTTOM - TRAY_FRAME))
                 .clip(tray)
                 .background(LibraryColors.Background)
                 .clickable(role = Role.Button, onClickLabel = label, onClick = open)
@@ -299,22 +303,39 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     }
 }
 
+/** The frame of a replies tray: what shows of the message's colour around it. */
+private val TRAY_FRAME = 2.dp
+/** The padding of a bubble (and a picture's bottom half) around its foot: the sides, the bottom. */
+private val FOOT_SIDE = 14.dp
+private val FOOT_BOTTOM = 7.dp
+
+/** Spreads this over [side] on each side and [bottom] under it, past the parent's padding, without moving what's around it. */
+private fun Modifier.bleed(side: androidx.compose.ui.unit.Dp, bottom: androidx.compose.ui.unit.Dp): Modifier = this.then(
+    Modifier.layout { measurable, constraints ->
+        val s = side.roundToPx()
+        val b = bottom.roundToPx()
+        val w = constraints.maxWidth + 2 * s
+        val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+        layout(constraints.maxWidth, (placeable.height - b).coerceAtLeast(0)) { placeable.place(-s, 0) }
+    },
+)
+
 /** One reply in [ReplyCard]: a small bubble in its writer's colour, its words and time on one line. */
 @Composable
 private fun ReplyInMessage(m: TextMessage) {
     val unread = !m.outgoing && !m.read
     val time = remember(m.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(m.at)) }
     val style = if (unread) LibraryType.Message.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else LibraryType.Message
-    // Mine on the left, theirs on the right, in Hebrew and English alike (2026-11-28, hen).
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val left = if (rtl) Alignment.CenterEnd else Alignment.CenterStart
-    val right = if (rtl) Alignment.CenterStart else Alignment.CenterEnd
-    Box(Modifier.fillMaxWidth(), contentAlignment = if (m.outgoing) left else right) {
+    // Mine on the left edge, theirs on the right edge, as the chat's own bubbles (2026-11-29, hen: "the chips should
+    // align to left and right as if it a chat screen"); absolute, so Hebrew and English alike.
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val most = maxWidth * 0.8f
         MemberHue(if (m.outgoing) null else m.author) {
             val fill = if (m.outgoing) LibraryColors.Mine else LibraryColors.Theirs
             val words = if (m.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs
             Row(
-                Modifier.padding(start = if (m.outgoing == rtl) 0.dp else 36.dp, end = if (m.outgoing == rtl) 36.dp else 0.dp)
+                Modifier.align(if (m.outgoing) androidx.compose.ui.AbsoluteAlignment.CenterLeft else androidx.compose.ui.AbsoluteAlignment.CenterRight)
+                    .widthIn(max = most)
                     .clip(RoundedCornerShape(17.dp)).background(fill).padding(horizontal = 12.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
