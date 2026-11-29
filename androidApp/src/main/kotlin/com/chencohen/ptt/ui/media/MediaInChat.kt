@@ -167,11 +167,10 @@ private const val BEHIND = 3
  */
 private class PictureRow(val message: TextMessage, val full: List<AttachmentContent>, val thumb: AttachmentContent?)
 
-/** The pictures [row] shows: a message's own, or the one a thread's later part shows (its message's); null: none. */
+/** The pictures [row] shows: a message's picture, or the one a thread's later part shows (its message's); null: none. */
 private fun picturesOf(row: com.chencohen.ptt.messaging.ChatRow): PictureRow? = when (row) {
-    is com.chencohen.ptt.messaging.ChatRow.Message -> row.bubble.message.let { m ->
-        m.media?.items?.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.VIDEO }?.takeIf { it.isNotEmpty() }?.let { PictureRow(m, it, null) }
-    }
+    // (A picture message is a row for each picture.)
+    is com.chencohen.ptt.messaging.ChatRow.MediaItem -> row.item.takeIf { it.kind == MediaKind.IMAGE || it.kind == MediaKind.VIDEO }?.let { PictureRow(row.bubble.message, listOf(it), null) }
     is com.chencohen.ptt.messaging.ChatRow.Piece -> {
         val picture = row.root.media?.items?.let { items -> items.firstOrNull { it.id == row.item } ?: items.firstOrNull { it.kind != MediaKind.FILE } }
             ?.takeIf { it.kind != MediaKind.FILE }
@@ -228,7 +227,8 @@ internal fun PrefetchPictures(list: androidx.compose.foundation.lazy.LazyListSta
  * bubble's colour. The top one says who sent them in a group (theirs), else when they were taken; the bottom one holds
  * the caption and the time, and on mine moves as my text bubbles do (dashed while it goes, the dashes growing as its
  * previews upload, whole on the server, filled once every phone has it). A file is a row in the same frame. The preview comes from what the phone
- * keeps, or quietly from the server.
+ * keeps, or quietly from the server. In the chat each part is a row of the list ([MediaTopPart], [MediaItemPart],
+ * [MediaTrayPart], [MediaBottomPart]); this is the message whole, of the same parts.
  */
 @Composable
 internal fun MediaMessage(
@@ -237,10 +237,6 @@ internal fun MediaMessage(
     open: (messageId: String, itemId: String) -> Unit,
     retry: (String) -> Unit,
     modifier: Modifier = Modifier,
-    /** A long press: the message is selected (then delete, as any message). */
-    select: (() -> Unit)? = null,
-    /** Selecting: a tap adds or removes it. */
-    selecting: Boolean = false,
     /** Mine: how far it got (the half bubbles' line and fill). */
     reach: com.chencohen.ptt.messaging.ReadMarks.Reach? = null,
     /** Mine, uploading its previews: how far (0 to 1). */
@@ -249,208 +245,231 @@ internal fun MediaMessage(
     author: String? = null,
     /** Theirs, sent before its caption: the caption as they write it (Live typing), with their caret. */
     liveEdit: com.chencohen.ptt.messaging.LiveEdit? = null,
-    /** Mine, sent: a double tap on its bottom half edits the caption, the caret at the character tapped (2026-11-28, hen). */
-    startEdit: ((caret: Int) -> Unit)? = null,
-    /** Mine, its caption being edited now: in place, in the bottom half, ✓ where the time was. */
-    edit: com.chencohen.ptt.ui.contacts.Editing? = null,
-    editChange: (androidx.compose.ui.text.input.TextFieldValue) -> Unit = {},
-    editDone: (save: Boolean) -> Unit = {},
-    editGone: () -> Unit = {},
-    /** Mine, selected by a long press: Aa on each picture and video, to write the words above it (2026-11-28, hen). */
-    texting: Boolean = false,
-    setText: (itemId: String, text: String) -> Unit = { _, _ -> },
-    /** Mine, selected: takes one picture, video or file out of the message for everyone. */
-    removeItem: (itemId: String) -> Unit = {},
-    /** A swipe on one picture (its id) or on the top or bottom half ("", the whole message) replies to it. */
-    replyItem: ((itemId: String) -> Unit)? = null,
-    /** The replies' chip on each picture (by id), if it has replies. */
-    itemThread: (@Composable (itemId: String, end: Boolean) -> Unit)? = null,
-    /** The whole message's replies, as the bottom half's foot (in its ink). */
-    foot: (@Composable (androidx.compose.ui.graphics.Color) -> Unit)? = null,
 ) {
     val media = message.media ?: return
-    // The item whose words above it are being written now (after Aa), and what is written so far.
-    var writing by remember(message.id) { mutableStateOf<String?>(null) }
+    val look = mediaLook(message, reach, progress)
+    // Whole, where it isn't rows of a list (a thread's page shows what it answers): the same parts the chat's rows are.
+    Column(modifier.fillMaxWidth(), horizontalAlignment = look.side) {
+        MediaTopPart(message, look, author)
+        media.items.indices.forEach { index ->
+            MediaItemPart(message, index, look, preview, open, retry, select = null, selecting = false, texting = false, setText = { _, _ -> }, removeItem = {}, trayBefore = false)
+        }
+        MediaBottomPart(message, look, retry, select = null, selecting = false, liveEdit = liveEdit, startEdit = null, edit = null, editChange = {}, editDone = {}, editGone = {}, foot = null)
+    }
+}
+
+/**
+ * How a picture message's parts are drawn, the same for each of its rows: whose it is, how far mine got ([look]: the
+ * half bubbles' line and fill; [progress]: its previews going up), and its ink.
+ */
+internal class MediaLook(
+    val mine: Boolean,
+    val failed: Boolean,
+    val quiet: Boolean,
+    val look: com.chencohen.ptt.ui.contacts.BubbleLook?,
+    val progress: Float?,
+    val ink: Color,
+    val side: Alignment.Horizontal,
+) {
+    val muted: Color get() = ink.copy(alpha = 0.7f)
+}
+
+@Composable
+internal fun mediaLook(message: TextMessage, reach: com.chencohen.ptt.messaging.ReadMarks.Reach?, progress: Float?): MediaLook {
     val mine = message.outgoing
-    val failed = mine && message.status == MessageStatus.FAILED
-    val time = remember(message.at) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)) }
     val look = if (mine) com.chencohen.ptt.ui.contacts.rememberBubbleLook(reach ?: com.chencohen.ptt.messaging.ReadMarks.Reach.RECEIVED) else null
-    val ink = when {
-        look != null -> look.ink()
-        else -> LibraryColors.OnTheirs
-    }
-    val muted = ink.copy(alpha = 0.7f)
-    val side = if (mine) Alignment.End else Alignment.Start
-    @Composable
-    fun Modifier.half(top: Boolean): Modifier = when {
-        look != null -> this.myHalfBubble(look, top, progress)
-        // Theirs sent before the caption: outlined like their live draft while they write it; solid once sent.
-        media.quiet -> this.border(1.dp, LibraryColors.Muted.copy(alpha = 0.6f), halfShape(top))
-        else -> this.background(LibraryColors.Theirs, halfShape(top))
-    }
-    @Composable
-    fun Modifier.middle(): Modifier = when {
-        look != null -> this.then(Modifier.myMiddleBubble(look, progress))
-        media.quiet -> LibraryColors.Muted.copy(alpha = 0.6f).let { c -> this.drawBehind {
-            val w = 1.dp.toPx()
-            drawLine(c, androidx.compose.ui.geometry.Offset(w / 2, 0f), androidx.compose.ui.geometry.Offset(w / 2, size.height), w)
-            drawLine(c, androidx.compose.ui.geometry.Offset(size.width - w / 2, 0f), androidx.compose.ui.geometry.Offset(size.width - w / 2, size.height), w)
-        } }
-        else -> this.background(LibraryColors.Theirs)
-    }
-    // A swipe on the halves moves the whole message (2026-11-29, hen: "when swiping only half of bubble moves") and
-    // answers it; with several pictures, one on a picture moves that picture alone and answers it (hen: "when sliding
-    // on an image with message with many images, only the image should slide"). One picture: the whole message, which
-    // answers that picture when the swipe started on it.
-    val several = media.items.size > 1
-    val itemPlaces = remember(message.id) { HashMap<String, androidx.compose.ui.layout.LayoutCoordinates>() }
-    var columnPlace by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
-    fun pictureAt(at: androidx.compose.ui.geometry.Offset) = media.items.firstOrNull { item ->
-        val column = columnPlace
-        val place = itemPlaces[item.id]
-        if (column == null || place == null || !column.isAttached || !place.isAttached) false
-        else {
-            val top = column.localPositionOf(place, androidx.compose.ui.geometry.Offset.Zero).y
-            at.y >= top && at.y < top + place.size.height
-        }
-    }
-    com.chencohen.ptt.ui.contacts.SwipeToReply(
-        replyItem != null && !selecting, { replyItem?.invoke("") }, modifier.fillMaxWidth(),
-        onReplyAt = { at -> replyItem?.invoke(pictureAt(at)?.id.orEmpty()) },
-        startsAt = if (several) ({ at -> pictureAt(at) == null }) else null,
-    ) {
-    Column(Modifier.fillMaxWidth().onGloballyPositioned { columnPlace = it }, horizontalAlignment = side) {
-        // The top half bubble: who, in a group; else when they were taken.
-        val taken = takenAndWhere(media.items)
-        Box(Modifier.align(side)) {
-        Column(Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).half(top = true).padding(horizontal = 14.dp, vertical = if (author != null || taken != null) 6.dp else 5.dp)) {
+    return MediaLook(
+        mine = mine, failed = mine && message.status == MessageStatus.FAILED, quiet = message.media?.quiet == true, look = look, progress = progress,
+        ink = look?.ink() ?: LibraryColors.OnTheirs, side = if (mine) Alignment.End else Alignment.Start,
+    )
+}
+
+@Composable
+private fun Modifier.half(l: MediaLook, top: Boolean): Modifier = when {
+    l.look != null -> this.myHalfBubble(l.look, top, l.progress)
+    // Theirs sent before the caption: outlined like their live draft while they write it; solid once sent.
+    l.quiet -> this.border(1.dp, LibraryColors.Muted.copy(alpha = 0.6f), halfShape(top))
+    else -> this.background(LibraryColors.Theirs, halfShape(top))
+}
+
+@Composable
+private fun Modifier.middle(l: MediaLook): Modifier = when {
+    l.look != null -> this.then(Modifier.myMiddleBubble(l.look, l.progress))
+    l.quiet -> LibraryColors.Muted.copy(alpha = 0.6f).let { c -> this.drawBehind {
+        val w = 1.dp.toPx()
+        drawLine(c, androidx.compose.ui.geometry.Offset(w / 2, 0f), androidx.compose.ui.geometry.Offset(w / 2, size.height), w)
+        drawLine(c, androidx.compose.ui.geometry.Offset(size.width - w / 2, 0f), androidx.compose.ui.geometry.Offset(size.width - w / 2, size.height), w)
+    } }
+    else -> this.background(LibraryColors.Theirs)
+}
+
+/** A picture message's top half bubble: who, in a group ([author]); else when its pictures were taken. */
+@Composable
+internal fun androidx.compose.foundation.layout.ColumnScope.MediaTopPart(message: TextMessage, l: MediaLook, author: String?) {
+    val media = message.media ?: return
+    val taken = takenAndWhere(media.items)
+    Box(Modifier.align(l.side)) {
+        Column(Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).half(l, top = true).padding(horizontal = 14.dp, vertical = if (author != null || taken != null) 6.dp else 5.dp)) {
             if (author != null) Text(author, color = if (com.chencohen.ptt.ui.contacts.LocalMemberHues.current.isEmpty()) LibraryColors.Accent else LibraryColors.OnTheirs, style = LibraryType.Small)
-            if (taken != null) Text(taken, color = muted, style = LibraryType.Tiny, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (taken != null) Text(taken, color = l.muted, style = LibraryType.Tiny, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
-        }
-        media.items.forEachIndexed { index, item ->
-            // Said once on top for them all; above a picture only where its place or time changed from the one before,
-            // in a strip of the bubble (2026-11-28, hen: "show less redundancy about time and location"; "no chip, make
-            // the details above the image").
-            val change = if (index > 0) changeFrom(media.items[index - 1], item) else null
-            // Words written above this picture, in a strip of the bubble (2026-11-28, hen: "add text above any image").
-            if (writing == item.id) {
-                Box(Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle()) {
-                    TextAbove(item.text, ink) { save, text ->
-                        writing = null
-                        if (save) setText(item.id, text)
-                    }
-                }
-            } else if (item.text.isNotBlank()) {
-                Box(Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle()) {
-                    // Close to its picture (2026-11-28, hen: "the text should be closer to the related image ... above the
-                    // time without spacing"): room above it, none under it when the time follows.
-                    Text(item.text, color = ink, style = LibraryType.Message, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = if (index == 0) 0.dp else 10.dp, bottom = if (change != null) 0.dp else 4.dp))
-                }
+    }
+}
+
+/**
+ * Item [index] of a picture message: the strips of the bubble over it (its words, where and when it was taken where
+ * that changed) and the picture, video or file itself. [trayBefore]: the replies under the item before it reach this
+ * one, so the 2 dp between two pictures aren't left (2026-11-29, hen: "there is thin white space between the border
+ * and the image, it should be connected"). [frame] goes round the picture alone (the chat: its own swipe, and where it
+ * lies).
+ */
+@Composable
+internal fun androidx.compose.foundation.layout.ColumnScope.MediaItemPart(
+    message: TextMessage,
+    index: Int,
+    l: MediaLook,
+    preview: suspend (messageId: String, itemId: String) -> ByteArray?,
+    open: (messageId: String, itemId: String) -> Unit,
+    retry: (String) -> Unit,
+    select: (() -> Unit)?,
+    selecting: Boolean,
+    texting: Boolean,
+    setText: (itemId: String, text: String) -> Unit,
+    removeItem: (itemId: String) -> Unit,
+    trayBefore: Boolean,
+    frame: @Composable (picture: @Composable () -> Unit) -> Unit = { it() },
+) {
+    val media = message.media ?: return
+    val item = media.items.getOrNull(index) ?: return
+    val ink = l.ink
+    // Its words above it being written now (after Aa).
+    var writing by remember(message.id, item.id) { mutableStateOf(false) }
+    // Said once on top for them all; above a picture only where its place or time changed from the one before,
+    // in a strip of the bubble (2026-11-28, hen: "show less redundancy about time and location"; "no chip, make
+    // the details above the image").
+    val change = if (index > 0) changeFrom(media.items[index - 1], item) else null
+    // Words written above this picture, in a strip of the bubble (2026-11-28, hen: "add text above any image").
+    if (writing) {
+        Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle(l)) {
+            TextAbove(item.text, ink) { save, text ->
+                writing = false
+                if (save) setText(item.id, text)
             }
-            // Its own place and time, right above it, under the words above it (2026-11-28, hen: "the date belongs to
-            // the lower image, it should be below the text").
-            if (change != null) Box(Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle()) {
-                PictureNote(change, color = muted, top = if (item.text.isNotBlank() && writing != item.id) 0.dp else 6.dp)
-            } else if (index > 0 && writing != item.id && item.text.isBlank()) Spacer(Modifier.height(2.dp))
-            Column {
-            com.chencohen.ptt.ui.contacts.SwipeToReply(
-                several && replyItem != null && !selecting, { replyItem?.invoke(item.id) },
-                Modifier.onGloballyPositioned { itemPlaces[item.id] = it },
+        }
+    } else if (item.text.isNotBlank()) {
+        Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle(l)) {
+            // Close to its picture (2026-11-28, hen: "the text should be closer to the related image ... above the
+            // time without spacing"): room above it, none under it when the time follows.
+            Text(item.text, color = ink, style = LibraryType.Message, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = if (index == 0) 0.dp else 10.dp, bottom = if (change != null) 0.dp else 4.dp))
+        }
+    }
+    // Its own place and time, right above it, under the words above it (2026-11-28, hen: "the date belongs to
+    // the lower image, it should be below the text").
+    if (change != null) Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle(l)) {
+        PictureNote(change, color = l.muted, top = if (item.text.isNotBlank() && !writing) 0.dp else 6.dp)
+    } else if (index > 0 && !writing && item.text.isBlank() && !trayBefore) Spacer(Modifier.height(2.dp))
+    frame {
+        when (item.kind) {
+            MediaKind.IMAGE, MediaKind.VIDEO -> Picture(
+                message, item, preview, select = select,
+                // Aa writes above it; the selection ends so the keyboard and taps belong to the words.
+                words = if (texting && l.mine && !media.quiet) ({ writing = true; select?.invoke(); Unit }) else null,
+                remove = if (texting && l.mine && !media.quiet && media.items.size > 1) ({ removeItem(item.id); select?.invoke(); Unit }) else null,
             ) {
-            when (item.kind) {
-                MediaKind.IMAGE, MediaKind.VIDEO -> Picture(
-                    message, item, preview, select = select,
-                    // Aa writes above it; the selection ends so the keyboard and taps belong to the words.
-                    words = if (texting && mine && !media.quiet) ({ writing = item.id; select?.invoke(); Unit }) else null,
-                    remove = if (texting && mine && !media.quiet && media.items.size > 1) ({ removeItem(item.id); select?.invoke(); Unit }) else null,
-                ) {
-                    when {
-                        selecting && select != null -> select()
-                        failed -> retry(message.id)
-                        else -> open(message.id, item.id)
-                    }
+                when {
+                    selecting && select != null -> select()
+                    l.failed -> retry(message.id)
+                    else -> open(message.id, item.id)
                 }
-                else -> FileRow(item) { if (!selecting) open(message.id, item.id) }
             }
-            }
-            // Replies to this one picture: the last three, fused under it edge to edge (2026-11-29, hen: "see the
-            // comments in feed"; Fable's "Under"), so the next picture starts where they end.
-            // Drawn as the message's own middle strip, the same width and look as its halves, so it doesn't tear from
-            // them (2026-11-29, hen: "the bubble get tares").
-            // Square only where a part of the bubble with words follows it (the bottom half, or the next picture's strip),
-            // its side lines running straight on into that part; where none does (my caption still being written under the
-            // chat) it is the bubble's end there, rounded as a bubble's bottom is
-            // (2026-11-29, hen: "it is still torn. also, don't show border radius in the white board").
-            itemThread?.let { thread ->
-                val next = media.items.getOrNull(index + 1)
-                // Before the message's next picture it stays open too, so the two pictures' threads read as one message
-                // (2026-11-29, hen: "there should be connected this two images because its two threads of the same
-                // message, remove the bottom border there").
-                val end = next == null && mine && media.quiet
-                // Its side lines run straight into the next picture: where only the 2 dp between two pictures follows
-                // (no strip of words or of place and time, which joins it already), the window, if it has replies,
-                // reaches over those 2 dp; with no window the two pictures keep them (2026-11-29, hen: "there is thin
-                // white space between the border and the image, it should be connected").
-                val overGap = next != null && writing != next.id && next.text.isBlank() && changeFrom(item, next) == null
-                val join = if (overGap) Modifier.layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints)
-                    val gap = if (placeable.height > 0) 2.dp.roundToPx() else 0
-                    layout(placeable.width, (placeable.height - gap).coerceAtLeast(0)) { placeable.place(0, 0) }
-                } else Modifier
-                Box(Modifier.align(side).then(join).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).then(if (end) Modifier.half(top = false) else Modifier.middle())) { thread(item.id, end) }
-            }
-            }
+            else -> FileRow(item) { if (!selecting) open(message.id, item.id) }
         }
-        // Mine sent before the caption: the caption box under the chat is its bottom half while I write it.
-        if (mine && media.quiet) return@Column
-        if (edit != null) {
-            CaptionEdit(edit, editChange, editDone, editGone)
-            return@Column
-        }
-        // The bottom half bubble: the caption and the time.
-        var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
-        val captionPlace = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }
-        Box(Modifier.align(side)) {
-        Column(
-            Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).half(top = false)
-                .then(if (failed) Modifier.clickable { retry(message.id) } else Modifier)
-                .onGloballyPositioned { captionPlace[0] = it }
-                .then(
-                    // A double tap anywhere on the bottom half (as on a text bubble, 2026-11-24): on the caption the
-                    // caret at that character, elsewhere at its end.
-                    if (startEdit != null && !selecting) Modifier.pointerInput(message.id) {
-                        detectTapGestures(
-                            onLongPress = select?.let { s -> { _: androidx.compose.ui.geometry.Offset -> s() } },
-                            onDoubleTap = { at ->
-                                val half = captionPlace[0]
-                                val text = captionPlace[1]
-                                val l = layout
-                                val caret = if (half != null && text != null && l != null && half.isAttached && text.isAttached) {
-                                    val p = text.localPositionOf(half, at)
-                                    if (p.x >= 0f && p.y >= 0f && p.x <= text.size.width && p.y <= text.size.height) l.getOffsetForPosition(p) else media.caption.length
-                                } else media.caption.length
-                                startEdit(caret)
-                            },
-                        )
-                    } else Modifier,
-                )
-                .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 7.dp),
-        ) {
-            val live = liveEdit?.text
-            if (live != null || media.caption.isNotBlank()) Text(
-                live ?: media.caption, color = ink, style = LibraryType.Message, onTextLayout = { layout = it },
-                modifier = Modifier.onGloballyPositioned { captionPlace[1] = it }
-                    .then(if (live != null && liveEdit.selEnd >= 0) Modifier.liveCaret(layout, liveEdit.selStart, liveEdit.selEnd) else Modifier),
+    }
+}
+
+/**
+ * Replies to one picture, fused under it edge to edge (2026-11-29, hen: "see the comments in feed"; Fable's "Under"),
+ * so the next picture starts where they end: drawn as the message's own middle strip, the same width and look as its
+ * halves, so it doesn't tear from them (hen: "the bubble get tares"). Square where a part of the bubble follows it,
+ * its side lines running straight on into that part; where none does ([end]: my caption still being written under the
+ * chat) it is the bubble's end there, rounded as a bubble's bottom is (hen: "it is still torn. also, don't show border
+ * radius in the white board"). Before the message's next picture it stays open too, so the two pictures' threads read
+ * as one message (hen: "there should be connected this two images").
+ */
+@Composable
+internal fun androidx.compose.foundation.layout.ColumnScope.MediaTrayPart(l: MediaLook, end: Boolean, tray: @Composable () -> Unit) {
+    Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).then(if (end) Modifier.half(l, top = false) else Modifier.middle(l))) { tray() }
+}
+
+/** A picture message's bottom half bubble: the caption and the time, and the whole message's replies as its [foot]. */
+@Composable
+internal fun androidx.compose.foundation.layout.ColumnScope.MediaBottomPart(
+    message: TextMessage,
+    l: MediaLook,
+    retry: (String) -> Unit,
+    select: (() -> Unit)?,
+    selecting: Boolean,
+    liveEdit: com.chencohen.ptt.messaging.LiveEdit?,
+    startEdit: ((caret: Int) -> Unit)?,
+    edit: com.chencohen.ptt.ui.contacts.Editing?,
+    editChange: (androidx.compose.ui.text.input.TextFieldValue) -> Unit,
+    editDone: (save: Boolean) -> Unit,
+    editGone: () -> Unit,
+    foot: (@Composable (androidx.compose.ui.graphics.Color) -> Unit)?,
+) {
+    val media = message.media ?: return
+    val mine = l.mine
+    val failed = l.failed
+    val ink = l.ink
+    val muted = l.muted
+    // Mine sent before the caption: the caption box under the chat is its bottom half while I write it.
+    if (mine && media.quiet) return
+    if (edit != null) {
+        CaptionEdit(edit, editChange, editDone, editGone)
+        return
+    }
+    val time = remember(message.at) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)) }
+    // The bottom half bubble: the caption and the time.
+    var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    val captionPlace = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }
+    Box(Modifier.align(l.side)) {
+    Column(
+        Modifier.padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).half(l, top = false)
+            .then(if (failed) Modifier.clickable { retry(message.id) } else Modifier)
+            .onGloballyPositioned { captionPlace[0] = it }
+            .then(
+                // A double tap anywhere on the bottom half (as on a text bubble, 2026-11-24): on the caption the
+                // caret at that character, elsewhere at its end.
+                if (startEdit != null && !selecting) Modifier.pointerInput(message.id) {
+                    detectTapGestures(
+                        onLongPress = select?.let { s -> { _: androidx.compose.ui.geometry.Offset -> s() } },
+                        onDoubleTap = { at ->
+                            val half = captionPlace[0]
+                            val text = captionPlace[1]
+                            val lines = layout
+                            val caret = if (half != null && text != null && lines != null && half.isAttached && text.isAttached) {
+                                val p = text.localPositionOf(half, at)
+                                if (p.x >= 0f && p.y >= 0f && p.x <= text.size.width && p.y <= text.size.height) lines.getOffsetForPosition(p) else media.caption.length
+                            } else media.caption.length
+                            startEdit(caret)
+                        },
+                    )
+                } else Modifier,
             )
-            if (liveEdit != null || (!mine && media.quiet)) Text(stringResource(if (liveEdit != null && !media.quiet) R.string.chat_editing else R.string.chat_draft), color = muted, style = LibraryType.Tiny, modifier = Modifier.align(Alignment.End))
-            else Text(
-                if (failed) stringResource(R.string.chat_status_failed) + " · " + time else time,
-                color = if (failed) LibraryColors.Warning else muted, style = LibraryType.Tiny, modifier = Modifier.align(Alignment.End),
-            )
-            foot?.let { f -> androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.contacts.LocalFootBottom provides 7.dp) { f(ink) } }
-        }
-        }
+            .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 7.dp),
+    ) {
+        val live = liveEdit?.text
+        if (live != null || media.caption.isNotBlank()) Text(
+            live ?: media.caption, color = ink, style = LibraryType.Message, onTextLayout = { layout = it },
+            modifier = Modifier.onGloballyPositioned { captionPlace[1] = it }
+                .then(if (live != null && liveEdit.selEnd >= 0) Modifier.liveCaret(layout, liveEdit.selStart, liveEdit.selEnd) else Modifier),
+        )
+        if (liveEdit != null || (!mine && media.quiet)) Text(stringResource(if (liveEdit != null && !media.quiet) R.string.chat_editing else R.string.chat_draft), color = muted, style = LibraryType.Tiny, modifier = Modifier.align(Alignment.End))
+        else Text(
+            if (failed) stringResource(R.string.chat_status_failed) + " · " + time else time,
+            color = if (failed) LibraryColors.Warning else muted, style = LibraryType.Tiny, modifier = Modifier.align(Alignment.End),
+        )
+        foot?.let { f -> androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.contacts.LocalFootBottom provides 7.dp) { f(ink) } }
     }
     }
 }

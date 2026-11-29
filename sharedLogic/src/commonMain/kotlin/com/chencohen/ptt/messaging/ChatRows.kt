@@ -24,6 +24,16 @@ sealed interface ChatRow {
     val key: String
     val type: String
 
+    /**
+     * What the row is a part of, shared by all the rows of one message or of one later part of a thread (a picture
+     * message and a long tray are several rows): the message's id, the part's key; a row that is whole, its own key.
+     * What is said of the whole (it is selected, it was just jumped to, it is on screen) goes by this.
+     */
+    val group: String get() = key
+
+    /** The usual room above the row; false where it goes on from the row above it (a later row of the same message). */
+    val spaceAbove: Boolean get() = true
+
     /** A quiet divider where the day changes, above the day's first row. */
     data class Day(val day: Long, val label: String) : ChatRow {
         override val key: String get() = "day@$day"
@@ -73,6 +83,55 @@ sealed interface ChatRow {
         override val type: String get() = typeOf(bubble.message, threads.isNotEmpty())
     }
 
+    /**
+     * A message of pictures, videos or files is several rows, so that one as tall as many screens is never made and
+     * measured as a whole (2026-11-29, hen: "I think it's architecture"): its top half bubble ([MediaTop]), each item
+     * ([MediaItem]) with the replies to it in rows of [ChatRows.TRAY_CHUNK] ([MediaTray]), and its bottom half bubble
+     * ([MediaBottom]), whose key is the message's own. Their [group] is the message's id; all but the top go on from
+     * the row above with no room between.
+     */
+    sealed interface MediaPart : ChatRow {
+        val bubble: Bubble
+        override val group: String get() = bubble.message.id
+    }
+
+    data class MediaTop(override val bubble: Bubble) : MediaPart {
+        override val key: String get() = topKey(bubble.message.id)
+        override val type: String get() = "media/top"
+    }
+
+    /**
+     * Item [at] of a picture message (MediaContent.items). [trayBefore]: the item before it has replies under it, whose
+     * tray reaches this one (no gap between them).
+     */
+    data class MediaItem(override val bubble: Bubble, val at: Int, val trayBefore: Boolean) : MediaPart {
+        val item: AttachmentContent get() = bubble.message.media!!.items[at]
+        override val key: String get() = itemKey(bubble.message.id, item.id)
+        override val type: String get() = if (item.kind == MediaKind.FILE) "media/file" else "media/item"
+        override val spaceAbove: Boolean get() = false
+    }
+
+    /**
+     * Some of the replies to one item of a picture message, under it: row [chunk] of its tray, oldest first. [opens]:
+     * the tray's first row; [closes]: its last. [parts]: the thread's later parts that start here (a divider each).
+     */
+    data class MediaTray(override val bubble: Bubble, val item: String, val chunk: Int, val replies: List<TextMessage>, val opens: Boolean, val closes: Boolean, val parts: List<Part>) : MediaPart {
+        override val key: String get() = trayKey(bubble.message.id, item, chunk)
+        override val type: String get() = "media/tray"
+        override val spaceAbove: Boolean get() = false
+    }
+
+    /**
+     * A picture message's bottom half bubble (its caption and time; nothing while it is mine and its caption is still
+     * being written), with the whole message's thread ([thread]) in its foot, the faces of its gap ([marks]) and my last
+     * reply that stayed under it. Its key is the message's id.
+     */
+    data class MediaBottom(override val bubble: Bubble, val marks: List<ReadMarks.Mark>, val thread: Thread?, val keptReply: String?, val keptMarks: List<ReadMarks.Mark>) : MediaPart {
+        override val key: String get() = bubble.message.id
+        override val type: String get() = if (thread != null) "media/bottom+tray" else "media/bottom"
+        override val spaceAbove: Boolean get() = false
+    }
+
     /** Two video bursts that overlap in time, side by side; [mine]: the one of them the faces' gap is under (its id), with [marks]. */
     data class Paired(val earlier: Bubble, val later: Bubble, val mine: String?, val marks: List<ReadMarks.Mark>) : ChatRow {
         override val key: String get() = "pair@" + earlier.message.id
@@ -94,6 +153,9 @@ sealed interface ChatRow {
      * the replies, this part's place in its thread ([before] it and [after] it; [latest]: the last part; [nextAt]: when
      * the next came, 0 for none), the rows a tap goes to ([earlier]: the part before, or the message; [later]: the
      * next part), whether it shows its picture across the screen ([wide]), and my last reply here with its gap's faces.
+     * A long one is several rows: this one has its head and its first [ChatRows.TRAY_CHUNK] [replies], and [more] says
+     * [PieceTray] rows follow with the rest (the faces are then under the last of them). [up]: the row of what it
+     * answers (the picture's, or the message's).
      */
     data class Piece(
         override val key: String,
@@ -109,11 +171,43 @@ sealed interface ChatRow {
         val wide: Boolean,
         val mineLast: String?,
         val marks: List<ReadMarks.Mark>,
+        val more: Boolean,
+        val up: String,
     ) : ChatRow {
         override val type: String get() = if (wide) "piece+picture" else "piece"
     }
 
+    /**
+     * More of a long [Piece]'s replies: row [chunk] (1 and on) of the part whose key is [piece], which is this row's
+     * [group]. [closes]: the last row, with the link to the thread's later replies ([after], [nextAt], [later]) and
+     * the faces.
+     */
+    data class PieceTray(
+        val piece: String,
+        val chunk: Int,
+        val root: TextMessage,
+        val item: String,
+        val replies: List<TextMessage>,
+        val closes: Boolean,
+        val after: Int,
+        val nextAt: Long,
+        val later: String?,
+        val mineLast: String?,
+        val marks: List<ReadMarks.Mark>,
+        val wide: Boolean,
+    ) : ChatRow {
+        override val key: String get() = "$piece/$chunk"
+        override val type: String get() = "piece/tray"
+        override val group: String get() = piece
+        override val spaceAbove: Boolean get() = false
+    }
+
     companion object {
+        /** The keys of a picture message's rows (its bottom half's is the message's id). */
+        fun topKey(message: String): String = "$message/top"
+        fun itemKey(message: String, item: String): String = "$message/item/$item"
+        fun trayKey(message: String, item: String, chunk: Int): String = "$message/tray/$item/$chunk"
+
         /** A message row's kind: one with replies in it is a kind of its own (its tray is a lot to make). */
         fun typeOf(message: TextMessage, tray: Boolean): String = when {
             message.media != null -> if (tray) "media+tray" else "media"
@@ -206,6 +300,8 @@ class ChatRows private constructor(
     )
 
     companion object {
+        /** How many replies one row of a tray holds, where trays are rows of their own (a picture's, a later part's). */
+        const val TRAY_CHUNK = 6
         private const val RUN_GAP_MS = 10 * 60_000L
         private const val SHORT_MS = 500L
 
@@ -311,21 +407,42 @@ class ChatRows private constructor(
                     val at0 = parts.indexOfFirst { it === entry }
                     val later = parts.drop(at0 + 1)
                     val mineLast = entry.replies.lastOrNull { it.outgoing }
+                    val pieceMarks = mineLast?.let { marks[it.id] }.orEmpty()
+                    // What it answers: the picture's own row, or the message's.
+                    val up = if (entry.item.isNotEmpty() && !root.deleted && root.media?.items?.any { it.id == entry.item } == true) ChatRow.itemKey(root.id, entry.item) else root.id
+                    val chunks = entry.replies.chunked(TRAY_CHUNK)
+                    val wide = entry.item.isNotEmpty() && parts.lastOrNull() === entry &&
+                        root.media?.items?.firstOrNull { it.id == entry.item }?.let { it.kind != MediaKind.FILE } == true
+                    // Newest first: the last of its rows comes first.
+                    for (n in chunks.lastIndex downTo 1) {
+                        val closes = n == chunks.lastIndex
+                        rows += ChatRow.PieceTray(
+                            piece = entry.key, chunk = n, root = root, item = entry.item, replies = chunks[n], closes = closes,
+                            after = if (closes) later.sumOf { it.replies.size } else 0,
+                            nextAt = if (closes) later.firstOrNull()?.at ?: 0L else 0L,
+                            later = if (closes) later.firstOrNull()?.key else null,
+                            mineLast = if (closes) mineLast?.id else null,
+                            marks = if (closes) pieceMarks else emptyList(),
+                            wide = wide,
+                        )
+                    }
+                    val whole = chunks.size == 1
                     rows += ChatRow.Piece(
                         key = entry.key,
                         root = root,
                         item = entry.item,
-                        replies = entry.replies,
+                        replies = chunks[0],
                         latest = parts.lastOrNull() === entry,
                         before = replies.of(root.id, entry.item).count { it.at < entry.at },
                         after = later.sumOf { it.replies.size },
                         nextAt = later.firstOrNull()?.at ?: 0L,
-                        earlier = parts.getOrNull(at0 - 1)?.key ?: root.id,
+                        earlier = parts.getOrNull(at0 - 1)?.key ?: up,
                         later = later.firstOrNull()?.key,
-                        wide = entry.item.isNotEmpty() && parts.lastOrNull() === entry &&
-                            root.media?.items?.firstOrNull { it.id == entry.item }?.let { it.kind != MediaKind.FILE } == true,
-                        mineLast = mineLast?.id,
-                        marks = mineLast?.let { marks[it.id] }.orEmpty(),
+                        wide = wide,
+                        mineLast = if (whole) mineLast?.id else null,
+                        marks = if (whole) pieceMarks else emptyList(),
+                        more = !whole,
+                        up = up,
                     )
                     continue
                 }
@@ -351,12 +468,34 @@ class ChatRows private constructor(
                     continue
                 }
                 val keptReply = replies.threads[message.id]?.values?.flatten()?.filter { it.id in timeline.kept && it.outgoing }?.maxByOrNull { it.at }
+                val threads = replies.threads[message.id]?.mapValues { (item, thread) ->
+                    ChatRow.Thread(item, thread, timeline.piecesOf(message.id, item).map { ChatRow.Part(it.key, it.at, it.replies.first().id) })
+                }.orEmpty()
+                val own = if (message.outgoing) marks[message.id].orEmpty() else emptyList()
+                val media = message.media?.takeIf { !message.deleted }
+                if (media != null) {
+                    // A picture message, newest first: its bottom half, each item from the last with its tray's rows
+                    // under it (so before it here), its top half.
+                    val b = bubble(message)
+                    rows += ChatRow.MediaBottom(b, own, threads[""], keptReply?.id, keptReply?.let { marks[it.id] }.orEmpty())
+                    for (i in media.items.indices.reversed()) {
+                        val thread = threads[media.items[i].id]
+                        if (thread != null) {
+                            val chunks = thread.replies.chunked(TRAY_CHUNK)
+                            for (n in chunks.indices.reversed()) {
+                                val ids = chunks[n].mapTo(HashSet()) { it.id }
+                                rows += ChatRow.MediaTray(b, thread.item, n, chunks[n], opens = n == 0, closes = n == chunks.lastIndex, parts = thread.parts.filter { it.first in ids })
+                            }
+                        }
+                        rows += ChatRow.MediaItem(b, i, trayBefore = i > 0 && threads[media.items[i - 1].id] != null)
+                    }
+                    rows += ChatRow.MediaTop(b)
+                    continue
+                }
                 rows += ChatRow.Message(
                     bubble = bubble(message),
-                    marks = if (message.outgoing) marks[message.id].orEmpty() else emptyList(),
-                    threads = replies.threads[message.id]?.mapValues { (item, thread) ->
-                        ChatRow.Thread(item, thread, timeline.piecesOf(message.id, item).map { ChatRow.Part(it.key, it.at, it.replies.first().id) })
-                    }.orEmpty(),
+                    marks = own,
+                    threads = threads,
                     keptReply = keptReply?.id,
                     keptMarks = keptReply?.let { marks[it.id] }.orEmpty(),
                 )
@@ -408,6 +547,9 @@ class ChatRows private constructor(
 
     /** The row with [key]; null when it isn't shown. */
     fun row(key: String): ChatRow? = byKey[key]
+
+    /** Where the row of message [id]'s [item] ("" the whole message) is in [rows]: the picture's own row, else the message's; null when it isn't shown. */
+    fun place(id: String, item: String): Int? = (if (item.isEmpty()) null else index[ChatRow.itemKey(id, item)]) ?: index[id]
 
     /** Whether message [id] was a live draft on screen and has the draft's row (a [ChatRow.Landed]). */
     fun landed(id: String): Boolean = id in live.landedKey

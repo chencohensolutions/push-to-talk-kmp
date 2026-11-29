@@ -682,7 +682,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   at 52 dp one haptic tick and the arrow turns teal; let go, it springs back and the thread's sheet opens with the
   keyboard. A swipe on a top or bottom half (or a text) slides the whole message and answers it; in a
   message of several pictures, a swipe on a picture slides that picture alone and answers it (2026-11-29, hen); with one
-  picture the whole message slides and answers the picture when the swipe started on it; on a reply, the same message (threads never nest). Long
+  picture the whole message slides and answers the picture when the swipe started on it (a picture message is several rows of the list: one pull moves them all, `SwipeShare`, and the arrow shows in the row under the finger); on a reply, the same message (threads never nest). Long
   press › Reply in the selection bar answers the whole message.
 - **Real-time order** (`Replies.timeline`, `ThreadPiece`, `MoreReplies`; 2026-11-29, hen: "suggest a smart way to sort
   the threads so it will reflect the real time of messages", picked Fable's C, "message stays, replies come down",
@@ -796,5 +796,16 @@ Nothing about how the chat looks or behaves; only what work a change costs.
   (`PrefetchPictures`) are the rows' own; an open push-to-talk run is remembered by its row's key (`trace@` its first
   burst), which stays as bursts join it. What the list and its effects read as "the chat" is the chat the rows were
   made from (`ChatRows.messages`), so a new message, its row, its scroll and Send's flight are of the same moment.
+- **Big rows are split** (`ChatRow.MediaTop`, `MediaItem`, `MediaTray`, `MediaBottom`, `PieceTray`). A picture
+  message is a row for its top half bubble, a row for each picture, video or file, the replies under a picture six
+  to a row (`ChatRows.TRAY_CHUNK`), and a row for its bottom half bubble (the caption, the time, the whole message's
+  replies in its foot; its key is the message's id). A thread's later part with more than six replies is its head with
+  the first six, then rows of six. So a message of many pictures and replies is never made and measured whole, and a
+  reply changes one row. The rows of one message go on from one another with no room between: the 6 dp between two
+  rows is each row's own, over it (`ChatRow.spaceAbove`), not the list's. What is the whole message's goes by its
+  rows' `group`: a swipe to reply pulls all its rows, a long press selects them all, Send's slot is all of them
+  together, a jump lights every row of the part it lands on (the ring's top on its first row, its bottom on its last),
+  and a reply's pill counts its message as seen when any of its rows is in view. A jump up from a picture's thread
+  lands on that picture's row. The message whole, of the same parts (`MediaMessage`), is what a thread's page shows.
   The thread's page still finds its own faces as before. The day under the header now also shows while a thread's
   later part is the topmost row.

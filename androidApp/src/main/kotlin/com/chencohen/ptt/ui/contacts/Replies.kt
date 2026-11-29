@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
@@ -85,6 +87,24 @@ private val SWIPE_TRIGGER = 52.dp
 private val SWIPE_MAX = 76.dp
 
 /**
+ * How far a swipe to reply has pulled what it moves, and whether it would reply if let go now. One for a message whose
+ * parts are rows of their own (a picture message), so all its rows move as one (2026-11-29, hen: "when swiping only
+ * half of bubble moves"); [from] is the row the finger is on, which alone shows the Reply arrow. It springs back in
+ * [scope], the chat's own, so a row that leaves the screen meanwhile doesn't leave the others pulled.
+ */
+internal class SwipeShare(val scope: kotlinx.coroutines.CoroutineScope?) {
+    val offset = Animatable(0f)
+    var armed by mutableStateOf(false)
+    var from by mutableStateOf<String?>(null)
+}
+
+/** The chat's shared swipes, by message. */
+internal class MessageSwipes(private val scope: kotlinx.coroutines.CoroutineScope) {
+    private val all = HashMap<String, SwipeShare>()
+    fun of(message: String): SwipeShare = all.getOrPut(message) { SwipeShare(scope) }
+}
+
+/**
  * A message or one picture that a swipe toward the end (right; left in Hebrew) answers, as in Signal: it follows the
  * finger, the Reply arrow fades in behind it, a tick once it would reply, and it springs back as it is let go.
  */
@@ -95,20 +115,30 @@ internal fun SwipeToReply(
     onReplyAt: ((androidx.compose.ui.geometry.Offset) -> Unit)? = null,
     /** Whether a swipe starting here is this one's; one that isn't is left to what is inside (a picture of its own). */
     startsAt: ((androidx.compose.ui.geometry.Offset) -> Boolean)? = null,
+    /** The pull it shares with the other rows of its message ([part]: which of them this is); null: its own. */
+    shared: SwipeShare? = null,
+    part: String? = null,
     content: @Composable () -> Unit,
 ) {
     if (!enabled) {
-        Box(modifier) { content() }
+        // Another row of its message may be pulled: it moves with it.
+        if (shared == null) Box(modifier) { content() }
+        else {
+            val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
+            // (Placed aside, not a layer of its own: it is drawn as part of the list, as a row that no swipe moves is.)
+            Box(modifier) { Box(Modifier.absoluteOffset { androidx.compose.ui.unit.IntOffset((if (mirrored) -shared.offset.value else shared.offset.value).toInt(), 0) }) { content() } }
+        }
         return
     }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val scope = rememberCoroutineScope()
-    val offset = remember { Animatable(0f) }
+    val own = rememberCoroutineScope()
+    val state = shared ?: remember { SwipeShare(null) }
+    val scope = state.scope ?: own
+    val offset = state.offset
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val trigger = with(density) { SWIPE_TRIGGER.toPx() }
     val max = with(density) { SWIPE_MAX.toPx() }
-    var armed by remember { mutableStateOf(false) }
     var start by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     // The gesture outlives recompositions: it calls what is given now.
     val replyNow by androidx.compose.runtime.rememberUpdatedState(onReply)
@@ -141,6 +171,7 @@ internal fun SwipeToReply(
                         if (kotlin.math.abs(dx) > slop) {
                             if (toward <= 0f) break
                             dragging = true
+                            state.from = part
                         } else continue
                     }
                     change.consume()
@@ -149,12 +180,12 @@ internal fun SwipeToReply(
                     val next = (offset.value + step * (1f - offset.value / max * 0.6f)).coerceIn(0f, max)
                     scope.launch { offset.snapTo(next) }
                     val now = next >= trigger
-                    if (now && !armed) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    armed = now
+                    if (now && !state.armed) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    state.armed = now
                 }
                 if (dragging) {
-                    if (ended && armed) replyAtNow?.invoke(start) ?: replyNow()
-                    armed = false
+                    if (ended && state.armed) replyAtNow?.invoke(start) ?: replyNow()
+                    state.armed = false
                     scope.launch { offset.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 500f)) }
                 }
             }
@@ -165,14 +196,15 @@ internal fun SwipeToReply(
         Box(
             Modifier.padding(start = 10.dp).requiredSize(30.dp)
                 .graphicsLayer {
-                    val shown = (offset.value / trigger).coerceIn(0f, 1f)
+                    // Only in the row the finger is on, where the pull is a whole message's.
+                    val shown = if (shared != null && state.from != part) 0f else (offset.value / trigger).coerceIn(0f, 1f)
                     alpha = shown
                     scaleX = 0.6f + 0.4f * shown
                     scaleY = scaleX
                 }
                 .background(LibraryColors.Raised, CircleShape),
             contentAlignment = Alignment.Center,
-        ) { Icon(LibraryIcons.Reply, null, tint = if (armed) LibraryColors.Accent else LibraryColors.OnBackground, modifier = Modifier.size(18.dp)) }
+        ) { Icon(LibraryIcons.Reply, null, tint = if (state.armed) LibraryColors.Accent else LibraryColors.OnBackground, modifier = Modifier.size(18.dp)) }
         }
         Box(Modifier.graphicsLayer { translationX = if (rtl) -offset.value else offset.value }) { content() }
     }
@@ -337,6 +369,15 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     dividers: Map<String, @Composable () -> Unit> = emptyMap(),
     /** Each reply's own time; off in a message's own tray, where the dividers carry it (2026-11-29, hen: "show time only on deviders, non on messages in the main thread"). */
     times: Boolean = true,
+    /**
+     * A long tray is several rows of the chat's list, [replies] the ones of this row: whether it is the tray's first
+     * ([opens]) and its last ([closes]), so the rows read as one tray, the room between two replies between two rows
+     * too.
+     */
+    opens: Boolean = true,
+    closes: Boolean = true,
+    /** The room at the replies' sides, inside the tray. */
+    side: androidx.compose.ui.unit.Dp = 8.dp,
 ) {
     if (replies.isEmpty()) return
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
@@ -389,7 +430,7 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
                     )
                 })
                 .clickable(role = Role.Button, onClickLabel = label, onClick = open)
-                .padding(start = 8.dp, end = 8.dp, top = if (header != null) 0.dp else 8.dp, bottom = if (footer != null) 0.dp else 8.dp),
+                .padding(start = side, end = side, top = if (header != null) 0.dp else if (opens) 8.dp else 5.dp, bottom = if (footer != null || !closes) 0.dp else 8.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             header?.invoke()
@@ -530,7 +571,10 @@ internal fun ThreadPage(
  * A tap on the tray opens the thread's page.
  */
 @Composable
-internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMessage>, latest: Boolean, before: Int, after: Int, nextAt: Long, preview: suspend (String, String) -> ByteArray?, up: () -> Unit, earlier: () -> Unit, later: () -> Unit, open: () -> Unit, look: (itemId: String) -> Unit, glow: () -> Float) {
+internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMessage>, latest: Boolean, before: Int, after: Int, nextAt: Long, preview: suspend (String, String) -> ByteArray?, up: () -> Unit, earlier: () -> Unit, later: () -> Unit, open: () -> Unit, look: (itemId: String) -> Unit, glow: () -> Float,
+    /** A long part: these are its first replies, and the rest follow in rows of their own ([ThreadPieceMore]), which end it. */
+    more: Boolean = false,
+) {
     val mine = root.outgoing
     val colour = if (mine) LibraryColors.Mine else LibraryColors.Theirs
     val ink = if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs
@@ -580,9 +624,12 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     // the first message, less margin at the top and after the last message show link for the next thread segment, with
     // total message counts", "remove the link below the thread"; Fable's A, mockups/replies/v5/segment-links.png).
     val header: (@Composable () -> Unit)? = if (before > 0) ({ ThreadLink(earlierLabel(before), earlier, top = true) }) else null
-    val footer: (@Composable () -> Unit)? = if (after > 0) ({ ThreadLink(laterLabel(after, nextAt), later) }) else null
+    val footer: (@Composable () -> Unit)? = if (after > 0 && !more) ({ ThreadLink(laterLabel(after, nextAt), later) }) else null
     val tray: @Composable () -> Unit = {
-        if (wide) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = true, header = header, footer = footer, glow = glow)
+        if (wide) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = !more, header = header, footer = footer, glow = glow, closes = !more)
+        // Its rest follows in rows of its own: a window in the bubble's colour here and there, its sides the bubble's
+        // line and its replies where a whole part's are, open at the bottom.
+        else if (more) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = false, header = header, glow = glow, closes = false, side = PIECE_SIDE)
         else Box(Modifier.padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
             ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, flush = true, header = header, footer = footer, glow = glow)
         }
@@ -590,19 +637,7 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     // Placed as the chat's own bubbles are, as wide as the widest (hen: "placed as a bubble, there is too spacing on the
     // left"; 2026-11-29, "the bubble width should be as max width of a message bubble"). Just after a jump to it, a ring
     // round it, 3 dp out, in its colour at half (Fable's jump-highlight.png).
-    val ring = Modifier.drawBehind {
-        val g = glow()
-        if (g > 0f) {
-            val o = 3.dp.toPx()
-            // A light bubble (theirs, white on the light page) glows in its ink: white on white didn't show.
-            val ringColour = if (colour.luminance() > 0.8f) ink.copy(alpha = 0.35f * g) else colour.copy(alpha = 0.5f * g)
-            drawRoundRect(
-                ringColour, topLeft = androidx.compose.ui.geometry.Offset(-o, -o),
-                size = androidx.compose.ui.geometry.Size(size.width + 2 * o, size.height + 2 * o),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(BUBBLE_RADIUS.toPx() + o),
-            )
-        }
-    }
+    val ring = Modifier.pieceRing(colour, ink, first = true, last = !more, glow)
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         if (wide) {
             // As the message itself: its strips as wide as the widest bubble on its side, the picture across the whole
@@ -616,7 +651,29 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
                 com.chencohen.ptt.ui.media.ThreadPicture(root, picture!!.id, preview, open = { look(picture.id) }, modifier = Modifier.bleed(LIST_SIDE, 0.dp))
                 // Filled in its shape, not cut to it (2026-11-29, hen: "the scroll is still janky"): the window in it is
                 // cut to its own corners, inside this one's.
-                Box(Modifier.width(bubbleMaxWidth()).background(colour, RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS))) { tray() }
+                Box(Modifier.width(bubbleMaxWidth()).background(colour, if (more) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS))) { tray() }
+            }
+            return@Box
+        }
+        if (more) {
+            // Its top only: the bubble's corners and its line round them (over the tiny picture in its corner too), as
+            // a whole part's, its sides running on into the rows under it.
+            val top = RoundedCornerShape(topStart = BUBBLE_RADIUS, topEnd = BUBBLE_RADIUS)
+            Column(
+                Modifier.width(bubbleMaxWidth()).then(ring).clip(top).background(colour)
+                    .drawWithContent {
+                        drawContent()
+                        val w = TRAY_FRAME.toPx()
+                        val r = BUBBLE_RADIUS.toPx()
+                        drawRoundRect(
+                            colour, topLeft = androidx.compose.ui.geometry.Offset(w / 2f, w / 2f),
+                            size = androidx.compose.ui.geometry.Size(size.width - w, size.height + 2 * r),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius((r - w / 2f).coerceAtLeast(0f)), style = androidx.compose.ui.graphics.drawscope.Stroke(width = w),
+                        )
+                    },
+            ) {
+                head(Modifier)
+                tray()
             }
             return@Box
         }
@@ -631,6 +688,56 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
         }
     }
 }
+
+/**
+ * More of a long part's replies (2026-11-29, hen: "I think it's architecture"; a part with many replies was one tall
+ * row): a row of the list under [ThreadPiece]'s, going on from it with no room between, the same bubble's colour at its
+ * sides. [closes]: the part's last row, which ends its bubble and has the link to the thread's later replies.
+ */
+@Composable
+internal fun ThreadPieceMore(root: TextMessage, wide: Boolean, replies: List<TextMessage>, closes: Boolean, after: Int, nextAt: Long, later: () -> Unit, open: () -> Unit, glow: () -> Float) {
+    val mine = root.outgoing
+    val colour = if (mine) LibraryColors.Mine else LibraryColors.Theirs
+    val ink = if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs
+    val footer: (@Composable () -> Unit)? = if (after > 0 && closes) ({ ThreadLink(laterLabel(after, nextAt), later) }) else null
+    val shape = if (closes) RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS) else androidx.compose.ui.graphics.RectangleShape
+    val ring = Modifier.pieceRing(colour, ink, first = false, last = closes, glow)
+    Box(Modifier.fillMaxWidth().then(if (wide) ring else Modifier), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+        Box(Modifier.width(bubbleMaxWidth()).then(if (wide) Modifier else ring).background(colour, shape)) {
+            ReplyCard(
+                replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = closes, footer = footer, glow = glow,
+                opens = false, closes = closes, side = if (wide) 8.dp else PIECE_SIDE,
+            )
+        }
+    }
+}
+
+/**
+ * A part's ring just after a jump to it, 3 dp out, in its colour at half (Fable's jump-highlight.png), round all the
+ * rows of the part: its [first] row has the ring's top, its [last] the bottom, and each its own stretch of the sides.
+ */
+private fun Modifier.pieceRing(colour: androidx.compose.ui.graphics.Color, ink: androidx.compose.ui.graphics.Color, first: Boolean, last: Boolean, glow: () -> Float): Modifier = drawBehind {
+    val g = glow()
+    if (g > 0f) {
+        val o = 3.dp.toPx()
+        val r = BUBBLE_RADIUS.toPx() + o
+        // A light bubble (theirs, white on the light page) glows in its ink: white on white didn't show.
+        val ringColour = if (colour.luminance() > 0.8f) ink.copy(alpha = 0.35f * g) else colour.copy(alpha = 0.5f * g)
+        // The whole ring's shape, running past this row where the part goes on, and cut to this row's own stretch.
+        val top = if (first) -o else -2 * r
+        val bottom = if (last) size.height + o else size.height + 2 * r
+        clipRect(left = -o, top = if (first) -o else 0f, right = size.width + o, bottom = if (last) size.height + o else size.height) {
+            drawRoundRect(
+                ringColour, topLeft = androidx.compose.ui.geometry.Offset(-o, top),
+                size = androidx.compose.ui.geometry.Size(size.width + 2 * o, bottom - top),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r),
+            )
+        }
+    }
+}
+
+/** The room at the replies' sides in a long part's rows: a whole part's 8 dp from the bubble's edge, less its line. */
+private val PIECE_SIDE = 6.5.dp
 
 /** The tiny picture in an earlier part's corner, as high as its slim line. */
 private val HINT_SIDE = 32.dp
