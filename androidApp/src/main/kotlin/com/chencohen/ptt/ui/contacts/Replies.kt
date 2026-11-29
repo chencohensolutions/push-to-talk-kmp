@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -207,11 +208,11 @@ private fun kindWord(kind: Int): String = stringResource(
 
 /** A small preview of one picture or video of a message (the first one, for the whole), or null while it can't be had. */
 @Composable
-private fun replyThumb(message: TextMessage, item: String, preview: suspend (String, String) -> ByteArray?): ImageBitmap? {
+private fun replyThumb(message: TextMessage, item: String, preview: suspend (String, String) -> ByteArray?, side: Int = THUMB_SIDE): ImageBitmap? {
     val media = message.media ?: return null
     val one = media.items.firstOrNull { it.id == item } ?: media.items.firstOrNull { it.kind != MediaKind.FILE } ?: return null
     if (one.kind == MediaKind.FILE) return null
-    val key = message.id + "/" + one.id
+    val key = message.id + "/" + one.id + "@" + side
     var bitmap by remember(key) { mutableStateOf(thumbs.get(key)) }
     LaunchedEffect(key) {
         if (bitmap != null) return@LaunchedEffect
@@ -222,7 +223,7 @@ private fun replyThumb(message: TextMessage, item: String, preview: suspend (Str
                 else android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 })
                     ?: return@runCatching null
                 // Kept small, so scrolling back to it finds it at once instead of decoding the preview again.
-                val scale = THUMB_SIDE.toFloat() / minOf(full.width, full.height)
+                val scale = side.toFloat() / minOf(full.width, full.height)
                 val small = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(full, (full.width * scale).toInt().coerceAtLeast(1), (full.height * scale).toInt().coerceAtLeast(1), true) else full
                 small.asImageBitmap().also { thumbs.put(key, it) }
             }.getOrNull()
@@ -231,9 +232,14 @@ private fun replyThumb(message: TextMessage, item: String, preview: suspend (Str
     return bitmap
 }
 
-/** Decoded reply thumbnails by message and item, small (about [THUMB_SIDE] px on the short side). */
-private val thumbs = android.util.LruCache<String, ImageBitmap>(96)
+/** Decoded reply pictures by message, item and size, scaled down to what they show at; at most 48 MB of them. */
+private val thumbs = object : android.util.LruCache<String, ImageBitmap>(48 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
+}
 private const val THUMB_SIDE = 240
+
+/** A picture thread's picture, as wide as the chat: its short side at about this many pixels. */
+private const val WIDE_SIDE = 1000
 
 /**
  * Over the writing bubble while a reply is being written: the picture (when one) and who and what it answers, ✕ to
@@ -461,45 +467,41 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     // The picture this thread answers, not the message's first (2026-11-29, hen: "when i reply on an image i see
     // different image"); a whole message's thread shows its first picture.
     val picture = root.media?.items?.let { items -> items.firstOrNull { it.id == item } ?: items.firstOrNull { it.kind != MediaKind.FILE } }
-    val thumb = replyThumb(root, item, preview)
-    // Placed as the chat's own bubbles are (hen: "placed as a bubble, there is too spacing on the left").
+    val wide = picture != null && picture.kind != MediaKind.FILE
+    val thumb = if (wide) replyThumb(root, item, preview, WIDE_SIDE) else null
+    // Placed as the chat's own bubbles are (hen: "placed as a bubble, there is too spacing on the left"); a picture's
+    // thread as wide as the chat (2026-11-29, hen: "on image thread, show the image full screen width", picked A,
+    // mockups/replies/v4/picture-wide.png).
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-        // One even line in the bubble's colour all round, drawn over the picture tile too, so the tile and the tray share
+        // One even line in the bubble's colour all round, drawn over the picture too, so the picture and the tray share
         // the frame (2026-11-29, hen: "actually show the border around the image too").
         Column(
-            Modifier.width(bubbleMaxWidth()).clip(RoundedCornerShape(BUBBLE_RADIUS)).background(colour)
+            (if (wide) Modifier.fillMaxWidth() else Modifier.width(bubbleMaxWidth())).clip(RoundedCornerShape(BUBBLE_RADIUS)).background(colour)
                 .border(TRAY_FRAME, colour, RoundedCornerShape(BUBBLE_RADIUS)),
         ) {
-            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
-                // The picture as a square tile in the bubble's corner, flush with its edges, cut around its point of
-                // interest; a tap opens the picture viewer (2026-11-29, hen picked "corner tile",
-                // mockups/replies/v3/picture-piece.png).
-                // Its place is kept from the start, so the piece doesn't grow when the picture comes (2026-11-29, hen:
-                // "scrolling is janky ... it compute while revealing the image").
-                if (picture != null && picture.kind != MediaKind.FILE) {
-                    val focus = picture.crop?.focusInCrop
-                    val align = if (focus == null) Alignment.Center else androidx.compose.ui.BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
-                    Box(Modifier.size(PIECE_TILE).background(ink.copy(alpha = 0.08f)).clickable(role = Role.Image) { look(picture.id) }) {
-                        if (thumb != null) Image(thumb, stringResource(R.string.media_picture), contentScale = ContentScale.Crop, alignment = align, modifier = Modifier.matchParentSize())
-                    }
+            // The picture across the top, 3:2, cut around its point of interest; a tap opens the viewer. Its place is
+            // kept from the start, so the piece doesn't grow when the picture comes (hen: "scrolling is janky ... it
+            // compute while revealing the image").
+            if (wide) {
+                val focus = picture!!.crop?.focusInCrop
+                val align = if (focus == null) Alignment.Center else androidx.compose.ui.BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
+                Box(Modifier.fillMaxWidth().aspectRatio(3f / 2f).background(ink.copy(alpha = 0.08f)).clickable(role = Role.Image) { look(picture.id) }) {
+                    if (thumb != null) Image(thumb, stringResource(R.string.media_picture), contentScale = ContentScale.Crop, alignment = align, modifier = Modifier.matchParentSize())
                 }
-                // Its words at message size with the time beside them, on one line (2026-11-29, hen: "the header should
-                // look exactly like a message bubble, but with time and text as one line if possible"). Without a tile
-                // it is one slim line, a pill's height (hen: "the blue header should be slimmer, just like a pill");
-                // with one, the words sit at the tile's foot. A tap goes up to the message.
-                val tiled = picture != null && picture.kind != MediaKind.FILE
-                Row(
-                    Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClickLabel = sent, onClick = up)
-                        .padding(start = FOOT_SIDE, end = FOOT_SIDE, top = if (tiled) 6.dp else 4.dp, bottom = if (tiled) 6.dp else 1.dp),
-                    verticalAlignment = if (tiled) Alignment.Bottom else Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        picture?.text?.takeIf { it.isNotBlank() } ?: replySnippet(root, ""), style = LibraryType.Message, color = ink,
-                        maxLines = if (tiled) 3 else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                    )
-                    Text(sent, maxLines = 1, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = if (tiled) 2.dp else 0.dp))
-                }
+            }
+            // Its words at message size with the time beside them, one slim line, a pill's height (2026-11-29, hen:
+            // "time and text as one line", "slimmer, just like a pill"). A tap goes up to the message.
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = sent, onClick = up)
+                    .padding(start = FOOT_SIDE, end = FOOT_SIDE, top = 4.dp, bottom = 1.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    picture?.text?.takeIf { it.isNotBlank() } ?: replySnippet(root, ""), style = LibraryType.Message, color = ink,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                Text(sent, maxLines = 1, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f))
             }
             Box(Modifier.padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
                 ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, flush = true)
@@ -508,8 +510,6 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     }
 }
 
-/** A picture's tile in a piece's corner. */
-private val PIECE_TILE = 72.dp
 
 /**
  * Under a message whose thread goes on further down (Fable's C): "↓ 2 more replies · today 09:12", on its side; a tap
