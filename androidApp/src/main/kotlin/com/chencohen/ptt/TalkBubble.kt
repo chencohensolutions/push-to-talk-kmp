@@ -732,7 +732,13 @@ object TalkBubble {
             holder.setOnTouchListener { _, e -> edgeTouch(context, e) }
             // Only the pill takes touches (folded: the part of it that shows): the room kept for the lock beside it is
             // the app's beneath.
-            row.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (pill === row) touchBar() }
+            row.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (pill === row) { touchArea = null; touchBar() } }
+            // And before every frame: the bar moves by its translation too (arriving, folding, settling after a drag),
+            // and not every move ended by asking for its touch area again. A stale area left the bar showing where it
+            // took no touches; a tap there went on to the app under it, which Android blocks under an overlay, with
+            // its "isn't adapted to the latest Android version" toast (2026-11-29, hen: "i can't interact with the
+            // bottom bar"). [touchBar] tells Android only when the area changed.
+            holder.viewTreeObserver.addOnPreDrawListener { if (pill === row) touchBar(); true }
             // The keyboard coming up, or an app going full screen, folds the bar (when nothing is going on in it).
             holder.setOnApplyWindowInsetsListener { _, insets ->
                 val ime = insets.isVisible(WindowInsets.Type.ime())
@@ -1299,6 +1305,10 @@ object TalkBubble {
      * Only the bar takes touches, where it is now (folded: the part that shows, never the system bar it went into);
      * the rest of the window is the app's beneath.
      */
+    /** The touch area last given to Android, and the window it was given for. */
+    private var touchArea: android.graphics.Rect? = null
+    private var touchAreaOf: View? = null
+
     private fun touchBar() {
         val row = pill ?: return
         val holder = pillWindow ?: return
@@ -1336,6 +1346,9 @@ object TalkBubble {
             }
         }
         if (!r.intersect(inside) || sheetOpen) r.setEmpty()
+        if (touchArea == r && touchAreaOf === holder) return
+        touchArea = android.graphics.Rect(r)
+        touchAreaOf = holder
         holder.rootSurfaceControl?.setTouchableRegion(android.graphics.Region(r))
         holder.systemGestureExclusionRects = if (dock.edge.upright && !r.isEmpty) listOf(android.graphics.Rect(r)) else emptyList()
     }
@@ -1490,6 +1503,7 @@ object TalkBubble {
     private fun applySheet() {
         val holder = pillWindow ?: return
         val params = pillParams ?: return
+        touchArea = null
         val alpha = if (sheetOpen) 0f else 1f
         if (params.alpha != alpha) {
             params.alpha = alpha
