@@ -695,11 +695,13 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   page only (hen: "there should be threads on image, or whole message"; a picture's tap showing the whole message's
   replies "is confusing"); a
   piece's head is one slim line, a pill's height: the words at message size, cut short with an ellipsis, and the time
-  beside them (hen: "the blue header should be slimmer, just like a pill"). A picture's thread is as wide as the chat:
-  the picture across its top at 3:2, cut around its point of interest (a tap opens the viewer), then the slim line, then
-  the replies' outlined tray straight under it, one 1.5 dp line in the bubble's colour round all of it (2026-11-29, hen:
-  "on image thread, show the image full screen width", picked A, `mockups/replies/v4/picture-wide.png`; "show the border
-  around the image too"); its place is kept before the picture loads, so nothing grows while scrolling. Other pieces stand where the chat's bubbles do.
+  beside them (hen: "the blue header should be slimmer, just like a pill"). A picture thread's latest part shows the picture: the slim line (the words
+  and the original time) on top, the picture across the whole screen past the chat's margins at 3:2, cut around its
+  point of interest (a tap opens the viewer), then the replies (2026-11-29, hen picked C of
+  `mockups/replies/v4/picture-wide.png`, "the היי and original time above the image"). Its earlier parts, and a whole
+  message's thread, are only the slim line with a 22 dp picture as a hint, then the replies (hen: "show the image only
+  on the last sub thread, previous thread pieces should only show the text with an hint", `picture-last.png`). Pictures
+  keep their place before they load, so nothing grows while scrolling. Other pieces stand where the chat's bubbles do.
 - **Where it shows** (`ReplyCard`; 2026-11-29, hen picked "chip tray" A, `mockups/replies/v3/chip-lines.png`). All
   the replies, readable in the chat, oldest first (hen: "show all the replies in the chat feed"), in a tray of the
   chat's background framed by the message's colour. Each reply is its own small bubble in its writer's colour (the

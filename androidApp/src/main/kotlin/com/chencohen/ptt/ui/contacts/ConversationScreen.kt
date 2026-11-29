@@ -1237,7 +1237,7 @@ private fun ConversationScreenIn(
                             Column(Modifier.animateItem(ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f)) {
                                 MemberHue(if (root.outgoing) null else root.author) {
                                     ThreadPiece(
-                                        root, entry.item, entry.replies, actions.mediaPreview,
+                                        root, entry.item, entry.replies, latest = time.piecesOf(root.id, entry.item).lastOrNull()?.key == entry.key, preview = actions.mediaPreview,
                                         up = { scope.launch { list.goTo { keyIndex[root.id] } } },
                                         open = { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, entry.item) },
                                         look = { item -> actions.openMedia(root.id, item) },

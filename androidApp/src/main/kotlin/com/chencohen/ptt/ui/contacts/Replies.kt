@@ -458,58 +458,81 @@ internal fun ThreadPage(
  * A tap on the tray opens the thread's page.
  */
 @Composable
-internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMessage>, preview: suspend (String, String) -> ByteArray?, up: () -> Unit, open: () -> Unit, look: (itemId: String) -> Unit) {
+internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMessage>, latest: Boolean, preview: suspend (String, String) -> ByteArray?, up: () -> Unit, open: () -> Unit, look: (itemId: String) -> Unit) {
     val mine = root.outgoing
     val colour = if (mine) LibraryColors.Mine else LibraryColors.Theirs
     val ink = if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs
     val time = remember(root.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(root.at)) }
     val sent = stringResource(R.string.chat_piece_sent, dayLabel(dayOf(root.at)), time)
     // The picture this thread answers, not the message's first (2026-11-29, hen: "when i reply on an image i see
-    // different image"); a whole message's thread shows its first picture.
+    // different image"); a whole message's thread hints at its first picture.
     val picture = root.media?.items?.let { items -> items.firstOrNull { it.id == item } ?: items.firstOrNull { it.kind != MediaKind.FILE } }
-    val wide = picture != null && picture.kind != MediaKind.FILE
-    val thumb = if (wide) replyThumb(root, item, preview, WIDE_SIDE) else null
-    // Placed as the chat's own bubbles are (hen: "placed as a bubble, there is too spacing on the left"); a picture's
-    // thread as wide as the chat (2026-11-29, hen: "on image thread, show the image full screen width", picked A,
-    // mockups/replies/v4/picture-wide.png).
-    Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-        // One even line in the bubble's colour all round, drawn over the picture too, so the picture and the tray share
-        // the frame (2026-11-29, hen: "actually show the border around the image too").
-        Column(
-            (if (wide) Modifier.fillMaxWidth() else Modifier.width(bubbleMaxWidth())).clip(RoundedCornerShape(BUBBLE_RADIUS)).background(colour)
-                .border(TRAY_FRAME, colour, RoundedCornerShape(BUBBLE_RADIUS)),
+        ?.takeIf { it.kind != MediaKind.FILE }
+    // Only a picture thread's latest part shows the picture, across the whole screen; its earlier parts and a whole
+    // message's thread are one slim line with a tiny picture as a hint (2026-11-29, hen picked C of
+    // mockups/replies/v4/picture-wide.png, "the היי and original time above the image", "show the image only on the last
+    // sub thread, previous thread pieces should only show the text with an hint"; mockups/replies/v4/picture-last.png).
+    val wide = picture != null && item.isNotEmpty() && latest
+    val thumb = if (picture == null) null else replyThumb(root, picture.id, preview, if (wide) WIDE_SIDE else THUMB_SIDE)
+    val focus = picture?.crop?.focusInCrop
+    val align = if (focus == null) Alignment.Center else androidx.compose.ui.BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
+    // Its words at message size with the time beside them, one slim line, a pill's height (hen: "time and text as one
+    // line", "slimmer, just like a pill"). A tap goes up to the message.
+    val head: @Composable (Modifier) -> Unit = { modifier ->
+        Row(
+            modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = sent, onClick = up)
+                .padding(start = FOOT_SIDE, end = FOOT_SIDE, top = 4.dp, bottom = 1.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // The picture across the top, 3:2, cut around its point of interest; a tap opens the viewer. Its place is
-            // kept from the start, so the piece doesn't grow when the picture comes (hen: "scrolling is janky ... it
-            // compute while revealing the image").
-            if (wide) {
-                val focus = picture!!.crop?.focusInCrop
-                val align = if (focus == null) Alignment.Center else androidx.compose.ui.BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
-                Box(Modifier.fillMaxWidth().aspectRatio(3f / 2f).background(ink.copy(alpha = 0.08f)).clickable(role = Role.Image) { look(picture.id) }) {
-                    if (thumb != null) Image(thumb, stringResource(R.string.media_picture), contentScale = ContentScale.Crop, alignment = align, modifier = Modifier.matchParentSize())
+            if (picture != null && !wide) {
+                // Its place kept from the start, so nothing grows when the picture comes (hen: "scrolling is janky").
+                Box(Modifier.size(HINT_SIDE).clip(RoundedCornerShape(6.dp)).background(ink.copy(alpha = 0.08f))) {
+                    if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, alignment = align, modifier = Modifier.matchParentSize())
                 }
             }
-            // Its words at message size with the time beside them, one slim line, a pill's height (2026-11-29, hen:
-            // "time and text as one line", "slimmer, just like a pill"). A tap goes up to the message.
-            Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = sent, onClick = up)
-                    .padding(start = FOOT_SIDE, end = FOOT_SIDE, top = 4.dp, bottom = 1.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    picture?.text?.takeIf { it.isNotBlank() } ?: replySnippet(root, ""), style = LibraryType.Message, color = ink,
-                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                )
-                Text(sent, maxLines = 1, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f))
+            Text(
+                picture?.text?.takeIf { it.isNotBlank() } ?: replySnippet(root, ""), style = LibraryType.Message, color = ink,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            Text(sent, maxLines = 1, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f))
+        }
+    }
+    val tray: @Composable () -> Unit = {
+        Box(Modifier.padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
+            ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, flush = true)
+        }
+    }
+    if (wide) {
+        Column(Modifier.fillMaxWidth()) {
+            head(Modifier.clip(RoundedCornerShape(topStart = BUBBLE_RADIUS, topEnd = BUBBLE_RADIUS)).background(colour).padding(top = 2.dp))
+            // Across the whole screen, past the chat's side margins, 3:2, cut around its point of interest; a tap opens
+            // the viewer. Its place is kept before it loads.
+            Box(Modifier.bleed(LIST_SIDE, 0.dp).aspectRatio(3f / 2f).background(ink.copy(alpha = 0.08f)).clickable(role = Role.Image) { look(picture!!.id) }) {
+                if (thumb != null) Image(thumb, stringResource(R.string.media_picture), contentScale = ContentScale.Crop, alignment = align, modifier = Modifier.matchParentSize())
             }
-            Box(Modifier.padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
-                ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, flush = true)
-            }
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = BUBBLE_RADIUS, bottomEnd = BUBBLE_RADIUS)).background(colour)) { tray() }
+        }
+        return
+    }
+    // Placed as the chat's own bubbles are (hen: "placed as a bubble, there is too spacing on the left"), one even line
+    // in the bubble's colour all round (hen: "show the border around the image too").
+    Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+        Column(
+            Modifier.width(bubbleMaxWidth()).clip(RoundedCornerShape(BUBBLE_RADIUS)).background(colour)
+                .border(TRAY_FRAME, colour, RoundedCornerShape(BUBBLE_RADIUS)),
+        ) {
+            head(Modifier)
+            tray()
         }
     }
 }
 
+/** The tiny picture before an earlier part's words. */
+private val HINT_SIDE = 22.dp
+
+/** The chat list's side margin, which a picture thread's picture runs past to the screen's edges. */
+private val LIST_SIDE = 12.dp
 
 /**
  * Under a message whose thread goes on further down (Fable's C): "↓ 2 more replies · today 09:12", on its side; a tap
