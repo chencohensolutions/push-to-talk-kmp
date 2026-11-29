@@ -78,7 +78,7 @@ class Replies(messages: List<TextMessage>) {
                 // Everything else after the root, by time (the chat's messages and other messages' threads; not this
                 // message's other threads, which show with it): each starts a new run, so all pieces read in real time.
                 val after = messages.filter { it.id != rootId && rootOf(it) != rootId && it.at > root.at }.map { it.at }
-                val runs = all.groupBy { r -> after.count { it <= r.at } }.toSortedMap()
+                val runs = all.groupBy { r -> after.count { it <= r.at } }.entries.sortedBy { it.key }.associate { it.key to it.value }
                 for ((run, list) in runs) {
                     list.lastOrNull { it.outgoing }?.let { gaps += it.id }
                     if (run == 0) kept += list.map { it.id } else pieces += Piece(rootId, item, list)

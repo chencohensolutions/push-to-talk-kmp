@@ -635,9 +635,9 @@ private fun Modifier.underPicture(bitmap: Bitmap?): Modifier = if (bitmap != nul
  * [AttachmentContent.previewCrop] (the part of both, in the preview's pixels); null when the preview is the crop's own.
  */
 internal fun askedPart(item: AttachmentContent, width: Int, height: Int): Pair<androidx.compose.ui.unit.IntOffset, androidx.compose.ui.unit.IntSize>? {
-    item.previewCrop ?: return null
+    val made = item.previewCrop ?: return null
     val whole = com.chencohen.ptt.messaging.CropContent.WHOLE.toFloat()
-    val from = item.previewCrop.clean() ?: com.chencohen.ptt.messaging.CropContent()
+    val from = made.clean() ?: com.chencohen.ptt.messaging.CropContent()
     val to = item.crop ?: com.chencohen.ptt.messaging.CropContent()
     val left = maxOf(to.left, from.left).toFloat()
     val top = maxOf(to.top, from.top).toFloat()
