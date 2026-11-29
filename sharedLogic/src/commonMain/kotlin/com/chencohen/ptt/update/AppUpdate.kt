@@ -55,7 +55,7 @@ object AppUpdate {
      */
     fun quiet(state: com.chencohen.ptt.messaging.MessagingState): Boolean =
         state.call == null && state.talk.own == null && state.talk.playing == null && state.talk.queued.isEmpty() &&
-            state.talk.talkers.isEmpty() && state.live.room == null && !state.live.joining
+            state.talk.talking.isEmpty() && state.live.room == null && !state.live.joining
 
     private fun parts(version: String): List<Int>? {
         val core = version.substringBefore('-').substringBefore('+')

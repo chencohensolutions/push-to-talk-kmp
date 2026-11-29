@@ -10,6 +10,7 @@ import com.chencohen.ptt.messaging.ApolloMessagingApi
 import com.chencohen.ptt.messaging.Messaging
 import com.chencohen.ptt.messaging.MessagingController
 import com.chencohen.ptt.messaging.MessagingStore
+import com.chencohen.ptt.talk.live.liveInputs
 import com.chencohen.ptt.messaging.PairingController
 import com.chencohen.ptt.relay.KtorFrameConnector
 import com.chencohen.ptt.store.SqlCipherStore
@@ -189,7 +190,7 @@ private fun hub(context: Context): Messaging {
         CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Default + logFailures).launch {
             val said = HashSet<String>()
             kotlinx.coroutines.flow.combine(messaging.state, com.chencohen.ptt.talk.LiveTalkVideo.arriving, com.chencohen.ptt.talk.AndroidTalkVideoOut.shown) { st, room, shown ->
-                Triple(st.talk.talkers.values.toList(), room, shown)
+                Triple(st.talk.talking.values.flatten(), room, shown)
             }.collect { (talkers, room, shown) ->
                 talkers.forEach { t ->
                     room["${t.user}.${t.device}"]?.let { live ->
@@ -598,6 +599,17 @@ suspend fun talkWidgetChoices(context: Context): List<Pair<String, String>> {
 /** This phone's user name (empty before enrolling). */
 /** Talk's contacts as kept on this phone (not the screens' state, which is empty until it loads). */
 fun storedContacts(context: Context): List<com.chencohen.ptt.messaging.Contact> = hub(context).store.contacts()
+
+/**
+ * The live view now (refactor step 1: what every screen shows as live, worked out once in shared code), from [state],
+ * this phone and the pictures arriving through the room (LiveTalkVideo).
+ */
+fun liveView(context: Context, state: com.chencohen.ptt.messaging.MessagingState = messagingState(context).value, now: Long = System.currentTimeMillis()): com.chencohen.ptt.talk.live.LiveView =
+    com.chencohen.ptt.talk.live.LiveView.of(state.talk, liveInputs(context, state, now))
+
+/** The live view's inputs now ([liveView]). */
+fun liveInputs(context: Context, state: com.chencohen.ptt.messaging.MessagingState = messagingState(context).value, now: Long = System.currentTimeMillis()): com.chencohen.ptt.talk.live.LiveInputs =
+    state.liveInputs(com.chencohen.ptt.talk.live.LiveMe(myUser(context), myDevice(context)), now, com.chencohen.ptt.talk.LiveTalkVideo.arriving.value.keys)
 
 fun myUser(context: Context): String = settings(context).device?.user.orEmpty()
 

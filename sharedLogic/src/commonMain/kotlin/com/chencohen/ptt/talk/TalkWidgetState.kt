@@ -18,20 +18,19 @@ sealed interface TalkWidgetView {
     data class Busy(val user: String) : TalkWidgetView
 
     companion object {
-        /** For [chat] from Talk's state; [startedAt] of this phone's own talking, to count seconds from. */
+        /**
+         * For [chat] from Talk's state, its live side read from the live view (ChatLive: refactor step 1, so a muted
+         * chat's push shows here as it does everywhere else: not at all); [me] this phone's user, whose other phones
+         * talking aren't "incoming".
+         */
         fun of(chat: String, talk: TalkUiState, me: String, now: Long): TalkWidgetView {
             val own = talk.own?.takeIf { it.chat == chat }
-            if (own != null) {
-                return when (own.phase) {
-                    TalkPhase.BUSY -> Busy(own.busyWith.orEmpty())
-                    TalkPhase.REQUESTING, TalkPhase.TALKING -> Talking(((now - own.startedAt) / 1000).coerceAtLeast(0))
-                    else -> Idle
-                }
-            }
-            val talker = talk.talkers[chat]?.takeIf { it.user != me }
-            if (talker != null) return Incoming(talker.user)
-            val playing = talk.playing?.takeIf { it.chat == chat && it.from != me }
-            if (playing != null) return Incoming(playing.from)
+            if (own?.phase == TalkPhase.BUSY) return Busy(own.busyWith.orEmpty())
+            val live = com.chencohen.ptt.talk.live.ChatLive.of(chat, talk, com.chencohen.ptt.talk.live.LiveInputs(com.chencohen.ptt.talk.live.LiveMe(me, -1), now))
+            live.mine?.let { return Talking(((now - it.startedAt) / 1000).coerceAtLeast(0)) }
+            if (own != null) return Idle
+            live.talkers.lastOrNull { it.user != me }?.let { return Incoming(it.user) }
+            live.playing?.takeIf { it.from != me }?.let { return Incoming(it.from) }
             return Idle
         }
     }

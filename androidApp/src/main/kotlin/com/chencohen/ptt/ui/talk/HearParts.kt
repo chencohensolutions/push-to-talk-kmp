@@ -63,10 +63,8 @@ internal val LocalHear = compositionLocalOf<(String) -> Hear> { { Hear.UNKNOWN }
  */
 internal val LocalDismissedUntil = compositionLocalOf<(String) -> Long?> { { null } }
 
-/** They won't hear a push now: Do Not Disturb, silent, a call, or they dismissed this chat's pushes. */
-internal fun Hear.cant(): Boolean = this == Hear.DND || this == Hear.SILENT || this == Hear.IN_CALL || this == Hear.DISMISSED
-
-internal fun cantHearNow(hear: Hear): Boolean = hear.cant()
+/** They won't hear a push now (Hear.cant). */
+internal fun cantHearNow(hear: Hear): Boolean = hear.cant
 
 /** "4:59": what is left until [until], ticking each second while shown. */
 @Composable
@@ -99,7 +97,7 @@ internal fun HearFace(user: String, size: Dp, content: @Composable () -> Unit) {
  */
 @Composable
 internal fun HearBadge(hear: Hear, size: Dp, modifier: Modifier = Modifier) {
-    val shown = hear.cant()
+    val shown = hear.cant
     // The last one shown, kept while it goes.
     val last = remember { arrayOf(hear) }
     if (shown) last[0] = hear
@@ -194,13 +192,12 @@ internal fun HeardLabels(clip: Clip, group: Boolean, nameOf: (String) -> String,
 /** One listener of my push now: who, their name, whether their presence says they can hear, and what they told of it. */
 internal data class PushListener(val user: String, val name: String, val hear: Hear, val status: Int)
 
-/** Whether a listener can't hear my push now: they said it was saved, or their presence says they can't. */
-internal fun PushListener.cantHear(): Boolean = status in SAVED_STATUSES || (status == 0 && hear.cant())
+/** Whether a listener can't hear my push now (CanHearRules.cantHear, the live view's rule). */
+internal fun PushListener.cantHear(): Boolean = com.chencohen.ptt.talk.CanHearRules.cantHear(hear, status)
 
 /** They said it reaches their ears. */
 internal fun PushListener.hearing(): Boolean = HeardStatus.heard(status)
 
-private val SAVED_STATUSES = setOf(HeardStatus.SAVED_DND, HeardStatus.SAVED_SILENT, HeardStatus.SAVED_IN_CALL, HeardStatus.SAVED_URGENT_NOT_ALLOWED, HeardStatus.SAVED_DISMISSED)
 
 /**
  * Under my pill while I push (2026-11-26, hen: "show only when not hearing"): a grey chip for each one who can't hear

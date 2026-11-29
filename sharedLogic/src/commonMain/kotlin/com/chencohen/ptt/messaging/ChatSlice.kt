@@ -3,6 +3,7 @@ package com.chencohen.ptt.messaging
 import com.chencohen.ptt.calls.CallPhase
 import com.chencohen.ptt.calls.CallUi
 import com.chencohen.ptt.talk.Hear
+import com.chencohen.ptt.talk.live.hearOf
 import com.chencohen.ptt.talk.NowPlaying
 import com.chencohen.ptt.talk.TalkUiState
 
@@ -127,8 +128,7 @@ class ChatSlicer(private val chat: String, private val me: String) {
         val people = if (groupId != null) readers else listOf(chat)
         val talk = state.talk
         val own = talk.own
-        val talker = talk.talkers[chat]
-        val named = listOfNotNull(talker?.user, own?.takeIf { it.chat == chat }?.busyWith)
+        val named = talk.talking[chat].orEmpty().map { it.user } + listOfNotNull(own?.takeIf { it.chat == chat }?.busyWith)
         val liveEdits = if (state.liveEdits.isEmpty()) emptyMap() else {
             val ids = messages.mapTo(HashSet()) { it.id }
             state.liveEdits.filterKeys { it in ids }
@@ -142,11 +142,8 @@ class ChatSlicer(private val chat: String, private val me: String) {
             drafts = mine(state.drafts),
             presence = if (groupId == null) state.presence[chat] else null,
             presences = if (groupId == null) emptyMap() else state.presence.filterKeys { it in readers },
-            hears = people.associateWith { u ->
-                // Dismissed my pushes here (2026-11-29, hen): shown as not hearing, whatever their phone says.
-                if (talk.dismissedBy[chat]?.containsKey(u) == true) Hear.DISMISSED
-                else state.hearShown[u] ?: state.presence[u]?.let { Hear.of(it.online, it.hear) } ?: Hear.UNKNOWN
-            },
+            // Dismissed my pushes here (2026-11-29, hen): shown as not hearing, whatever their phone says.
+            hears = people.associateWith { u -> state.hearOf(chat, u) },
             liveEdits = liveEdits,
             viewing = mine(state.viewing),
             liveWaiting = mine(state.liveWaiting),
@@ -157,7 +154,6 @@ class ChatSlicer(private val chat: String, private val me: String) {
             // The whole talk state, narrowed only where it is by chat or changes on its own (2026-11-30, refactor step 0):
             // a field added to TalkUiState comes through as it is, so the chat can't be handed a copy without it again.
             talk = talk.copy(
-                talkers = only(talk.talkers),
                 talking = only(talk.talking),
                 myHandsFreeSince = only(talk.myHandsFreeSince),
                 callSince = only(talk.callSince),

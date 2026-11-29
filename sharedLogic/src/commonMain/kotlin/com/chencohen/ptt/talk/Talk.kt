@@ -125,11 +125,10 @@ data class NowPlaying(
 
 /** What the talk screens render. */
 data class TalkUiState(
-    /** Who holds the floor in each conversation now, by chat: the one who started last of [talking]. */
-    val talkers: Map<String, Talker> = emptyMap(),
     /**
      * Everyone talking in each conversation now, by chat, in the order they started (2026-11-25, hen: the server gives
-     * every talker a floor of their own, in groups too, so several members may push at once and all are shown).
+     * every talker a floor of their own, in groups too, so several members may push at once and all are shown). The
+     * screens read it through the live view (talk.live.LiveView); its newest-only twin went (refactor step 1).
      */
     val talking: Map<String, List<Talker>> = emptyMap(),
     val own: OwnTalk? = null,
@@ -193,93 +192,12 @@ data class TalkUiState(
 }
 
 /**
- * Someone else talking to me in [chat] now: the newest of [TalkUiState.talking] that isn't this phone's own push (this
- * phone is [me].[myDevice]; my other phone pushing is someone talking to me too, its own talker: 2026-11-29, hen) and
- * shows ([TalkUiState.showsTalking]). Not [TalkUiState.talkers], which
- * holds only the newest of all: with both of us hands-free and my push renewed after theirs, that was mine, and theirs
- * went unseen (2026-11-29, hen: "when both are hands-free in the chat and I exit the app to the home screen, I see only
- * me in the floating pill").
- */
-fun TalkUiState.otherTalker(chat: String, me: String?, myDevice: Int, now: Long): Talker? =
-    talking[chat].orEmpty().filter { it.clip != own?.clip && !(it.user == me && it.device == myDevice) && showsTalking(chat, it, now) }.maxByOrNull { it.since }
-
-/** The first chat where someone else talks to me now, and who ([otherTalker]). */
-fun TalkUiState.otherTalking(me: String?, myDevice: Int, now: Long): Pair<String, Talker>? =
-    talking.keys.firstNotNullOfOrNull { c -> otherTalker(c, me, myDevice, now)?.let { c to it } }
-
-/**
  * Two (or more) chats talking to me at once (2026-11-29, hen, option 2: hear them all at the same time): a push plays
  * beside what plays now when nothing of its own chat plays (each chat one at a time, its next waiting its turn).
  */
 object BesidePlaying {
     fun plays(chat: String, state: TalkUiState): Boolean =
         state.playing != null && state.playing.chat != chat && state.alsoPlaying.none { it.chat == chat }
-}
-
-/** Every chat where someone else talks to me now ([otherTalker]), with when they started, oldest first. */
-fun TalkUiState.liveChats(me: String?, myDevice: Int, now: Long): Map<String, Long> =
-    talking.keys.mapNotNull { c -> otherTalker(c, me, myDevice, now)?.let { c to it.since } }.sortedBy { it.second }.toMap()
-
-/**
- * The chat Push talks to while two or more talk to me at once (2026-11-29, hen, option 2: the floating bar shows a face
- * for each, the chosen one in a light capsule): the one I tapped, while it is live and another is too; else the one
- * that started talking last. Held while I talk to it ([target]'s pinned: Push held or hands-free there), so a push
- * never moves to another chat under the finger. The UI only renders it.
- */
-class TalkTarget {
-    private var tapped: String? = null
-
-    /**
-     * When each live chat started talking, as this first saw it, kept through its renewals (2026-11-29, S25 log: the
-     * chosen chat flapped every 1 to 4 s, each hands-free renewal counted as a new start), and when it was last live
-     * (a renewal's gap of a moment isn't its end).
-     */
-    private val started = HashMap<String, Long>()
-    private val lastLive = HashMap<String, Long>()
-
-    /** I tapped [chat]'s face: it is the chosen one while it is live with another. */
-    fun tap(chat: String) {
-        tapped = chat
-    }
-
-    /**
-     * The live chats in the order they started (each one's start as first seen, kept through renewals): [live] is chat
-     * to when its current push started; [now] the clock.
-     */
-    fun order(live: Map<String, Long>, now: Long): List<String> {
-        update(live, now)
-        return live.keys.sortedBy { started[it] ?: Long.MAX_VALUE }
-    }
-
-    private fun update(live: Map<String, Long>, now: Long) {
-        // Gone for more than a renewal's gap: its run is over, a push after it is a new start.
-        started.keys.filter { it !in live && now - (lastLive[it] ?: 0L) > RUN_GAP_MS }.forEach {
-            started.remove(it)
-            lastLive.remove(it)
-        }
-        for ((chat, since) in live) {
-            if (chat !in started) started[chat] = since
-            lastLive[chat] = now
-        }
-    }
-
-    /**
-     * The chosen chat among [live] (chat to when its current push started), [pinned] the chat I talk to now (null:
-     * none), [now] the clock: the one that most recently STARTED talking (a run of renewals is one start), until a face
-     * is tapped. Null when nothing is live.
-     */
-    fun target(live: Map<String, Long>, pinned: String? = null, now: Long = 0L): String? {
-        update(live, now)
-        // A tap sticks only while two or more are live, and only while its chat is.
-        if (tapped != null && (tapped !in live || live.size < 2)) tapped = null
-        if (pinned != null && pinned in live) return pinned
-        return tapped ?: live.keys.maxByOrNull { started[it] ?: live.getValue(it) }
-    }
-
-    companion object {
-        /** A chat quiet for longer than this has stopped; within it, a renewal (55 s pushes, about a second apart). */
-        const val RUN_GAP_MS = 5_000L
-    }
 }
 
 /**
@@ -369,24 +287,20 @@ fun TalkUiState.dismissedIn(chat: String, now: Long, user: String? = null): Bool
 /** This user dismissed [chat]'s pushes at [now]: until when, else null. */
 fun TalkUiState.dismissing(chat: String, now: Long): Long? = dismissed[chat]?.takeIf { it > now }
 
-/** [talker] started in [chat]: one more of its talkers (the same burst again replaces itself), and the newest. */
+/** [talker] started in [chat]: one more of its talkers (the same burst again replaces itself). */
 internal fun TalkUiState.withTalker(chat: String, talker: Talker): TalkUiState {
     val all = talking[chat].orEmpty().filter { it.clip != talker.clip } + talker
-    return copy(talkers = talkers + (chat to talker), talking = talking + (chat to all))
+    return copy(talking = talking + (chat to all))
 }
 
-/**
- * Burst [clip]'s floor ended (or went stale): gone from its chat's talkers. Where it was the chat's [TalkUiState.talkers]
- * one, the newest still talking takes its place, so a group with others still live doesn't look quiet.
- */
+/** Burst [clip]'s floor ended (or went stale): gone from its chat's talkers. */
 internal fun TalkUiState.withoutTalker(clip: String): TalkUiState {
-    if (talking.values.none { list -> list.any { it.clip == clip } } && talkers.values.none { it.clip == clip }) return this
-    val left = talking.mapValues { (_, list) -> list.filter { it.clip != clip } }.filterValues { it.isNotEmpty() }
-    val newest = talkers.mapNotNull { (chat, t) ->
-        if (t.clip != clip) chat to t else left[chat]?.lastOrNull()?.let { chat to it }
-    }.toMap()
-    return copy(talkers = newest, talking = left)
+    if (talking.values.none { list -> list.any { it.clip == clip } }) return this
+    return copy(talking = talking.mapValues { (_, list) -> list.filter { it.clip != clip } }.filterValues { it.isNotEmpty() })
 }
+
+/** The newest of [chat]'s talkers now: the latest to start, the later to come of two that started together. */
+internal fun TalkUiState.newestIn(chat: String): Talker? = talking[chat]?.sortedBy { it.since }?.lastOrNull()
 
 /** The platform's part in playing talk when the app isn't on screen (Android: Telecom, notifications). */
 interface TalkHost {
@@ -1112,7 +1026,7 @@ internal class Talk(
      * undimmed, its message's length and heard set, and the server's copy fetched for what didn't come.
      */
     private fun endTheirs(chat: String, burstId: String) {
-        val talker = _state.value.talking[chat]?.firstOrNull { it.clip == burstId } ?: _state.value.talkers[chat]?.takeIf { it.clip == burstId }
+        val talker = _state.value.talking[chat]?.firstOrNull { it.clip == burstId }
         _state.update { state -> state.withoutTalker(burstId) }
         dimmer.quiet("live:$burstId")
         // Heard live (LiveKit): heard, and, with no clip stream counted, as long as the floor was held.
@@ -1176,11 +1090,7 @@ internal class Talk(
             _state.update { st ->
                 val hit = st.talking.entries.firstOrNull { (_, list) -> list.any { it.clip == burstId && !it.handsFree } } ?: return@update st
                 val t = hit.value.first { it.clip == burstId }
-                st.withTalker(hit.key, t.copy(handsFree = true, handsFreeSince = since)).let { s2 ->
-                    // withTalker makes it the chat's newest talker; another still newer stays so.
-                    val newest = st.talkers[hit.key]
-                    if (newest != null && newest.clip != burstId) s2.copy(talkers = s2.talkers + (hit.key to newest)) else s2
-                }
+                st.withTalker(hit.key, t.copy(handsFree = true, handsFreeSince = since))
             }
         }
     }
@@ -1576,7 +1486,7 @@ internal class Talk(
         val reader = bufferReader ?: return
         val chat = if (b.group.isNotEmpty()) Group.chatOf(b.group) else b.peer
         val talker = b.talker.substringBeforeLast('.')
-        val id = b.burstId.ifEmpty { _state.value.talkers[chat]?.clip.orEmpty() }
+        val id = b.burstId.ifEmpty { _state.value.newestIn(chat)?.clip.orEmpty() }
         if (!validId(id)) return
         val burst = incoming(id, chat, talker)
         if (burst.heardLive) return
@@ -1902,7 +1812,7 @@ internal class Talk(
         // plays at once (2026-11-29, hen: "when I left the chat screen while he transmitted, I didn't see the pill":
         // after Hang up then Unmute, testbot's push stayed in dismissedClips, so nothing counted it as talking).
         val ofChat = bursts.values.filter { it.chat == chat }.map { it.id }.toSet() +
-            _state.value.talkers.filterKeys { it == chat }.values.map { it.clip }
+            listOfNotNull(_state.value.newestIn(chat)?.clip)
         _state.update { it.copy(dismissed = all, dismissedClips = if (all.isEmpty()) emptySet() else it.dismissedClips - ofChat) }
         runCatching { prefs.saveDismissals(all) }
         if (tellsMuted(chat)) announceDismissal(chat, 0)
@@ -2334,7 +2244,7 @@ internal class Talk(
     val busy: Boolean
         get() {
             val s = _state.value
-            return s.playing != null || s.alsoPlaying.isNotEmpty() || s.queued.isNotEmpty() || outgoing != null || connecting != null || s.talkers.isNotEmpty() ||
+            return s.playing != null || s.alsoPlaying.isNotEmpty() || s.queued.isNotEmpty() || outgoing != null || connecting != null || s.talking.isNotEmpty() ||
                 bursts.values.any { it.play && !it.kept && now() - it.createdAt < KEEP_BURST }
         }
 
