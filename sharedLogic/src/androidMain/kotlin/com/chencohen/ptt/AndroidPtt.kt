@@ -352,16 +352,20 @@ suspend fun dismissTalk(context: Context, chat: String) {
     withContext(messagingWork) { messaging.talk.dismiss(chat) }
 }
 
-/** Hang up in the floating bar (2026-11-29, hen): [chat]'s live room is left now. */
+/** Mute in the floating bar with nothing of mine going on (2026-11-29, hen): [chat]'s live room is left now. */
 suspend fun hangUpTalk(context: Context, chat: String) {
     val messaging = hub(context)
     withContext(messagingWork) { messaging.live.hangUp(chat) }
 }
 
-/** End call in [chat] (the floating bar's one button; Talk.endCall): nobody is muted. */
-suspend fun endCall(context: Context, chat: String) {
+/**
+ * End call in [chat] from outside the screens (the floating bar's one button): Talk.endCall, the one way a call ends,
+ * in its own order (my push let go, theirs stopped, the room left, they told); nobody is muted. The screens go through
+ * MessagingController.endCall, the same.
+ */
+fun endCall(context: Context, chat: String) {
     val messaging = hub(context)
-    withContext(messagingWork) { messaging.talk.endCall(chat) }
+    background.launch { messaging.talk.endCall(chat) }
 }
 
 /** Undo on the dismissed notification: [chat]'s pushes play again. */
@@ -370,16 +374,24 @@ suspend fun undismissTalk(context: Context, chat: String) {
     withContext(messagingWork) { messaging.talk.undismiss(chat) }
 }
 
+// What the views outside the screens say (the floating window, the services) goes to Messaging's thread, in the order
+// said, as the screens' controller does (2026-11-30, refactor step 0: these ran on the main thread beside it).
+
 /** The reply bubble for [chat] is open (null: closed): the other user's phone is told ("here"). */
 fun setHere(context: Context, chat: String?) {
     val messaging = hub(context)
-    messaging.setHere(chat, com.chencohen.ptt.messaging.Messaging.HERE_BUBBLE)
-    // The floating window's Push shows for [chat]: the microphone is ready for it (and only then, 2026-11-25, hen).
-    messaging.live.pushShowing(chat)
+    background.launch {
+        messaging.setHere(chat, com.chencohen.ptt.messaging.Messaging.HERE_BUBBLE)
+        // The floating window's Push shows for [chat]: the microphone is ready for it (and only then, 2026-11-25, hen).
+        messaging.live.pushShowing(chat)
+    }
 }
 
 /** The camera kept warm for push-to-video to [chat] from outside the screens (the reply bubble); null: let go. */
-fun warmTalkCamera(context: Context, chat: String?) = hub(context).warmCamera(chat)
+fun warmTalkCamera(context: Context, chat: String?) {
+    val messaging = hub(context)
+    background.launch { messaging.warmCamera(chat) }
+}
 
 /**
  * "Make it a call" from outside the app's screens (the floating window, the quick-reply window): the talk room with
@@ -463,15 +475,21 @@ fun markUrgent(context: Context) {
 }
 
 /** Changes Talk's settings from outside the screens (the reply bubble's Video). */
-fun setTalkSettings(context: Context, talk: com.chencohen.ptt.messaging.TalkSettings) = hub(context).setTalkSettings(talk)
+fun setTalkSettings(context: Context, talk: com.chencohen.ptt.messaging.TalkSettings) {
+    val messaging = hub(context)
+    background.launch { messaging.setTalkSettings(talk) }
+}
 
 fun messagingState(context: Context): kotlinx.coroutines.flow.StateFlow<com.chencohen.ptt.messaging.MessagingState> = hub(context).state
 
 /**
- * My push in [chat] goes on hands-free ([on]) or not, as [by] holds it ("chat", "floating"): its beats tell the others,
- * whose pill of mine then shows it (2026-11-29, hen).
+ * My push in [chat] goes on hands-free ([on]) or not, as [by] holds it (a chat screen's own name, "floating", "full"):
+ * its beats tell the others, whose pill of mine then shows it (2026-11-29, hen).
  */
-fun setTalkHandsFree(context: Context, chat: String, on: Boolean, by: String) = hub(context).talk.setHandsFree(chat, on, by)
+fun setTalkHandsFree(context: Context, chat: String, on: Boolean, by: String) {
+    val messaging = hub(context)
+    background.launch { messaging.talk.setHandsFree(chat, on, by) }
+}
 
 /** The call on this phone now (its state flow), for background work such as auto-downloading a saved call. */
 fun callState(context: Context): kotlinx.coroutines.flow.StateFlow<com.chencohen.ptt.calls.CallUi?> = hub(context).calls.state
@@ -488,7 +506,10 @@ suspend fun readCallBlob(context: Context, id: String, onBytes: suspend (ByteArr
 fun callMessage(context: Context, id: String): com.chencohen.ptt.messaging.TextMessage? = hub(context).store.message(id)
 
 /** Records that a kept call was downloaded from the server, so its Download button is gone. */
-fun markCallDownloaded(context: Context, id: String) = hub(context).markCallDownloaded(id)
+fun markCallDownloaded(context: Context, id: String) {
+    val messaging = hub(context)
+    background.launch { messaging.markCallDownloaded(id) }
+}
 
 /** A talk notification's Play: the burst from the chat's history. */
 suspend fun playClip(context: Context, id: String) {

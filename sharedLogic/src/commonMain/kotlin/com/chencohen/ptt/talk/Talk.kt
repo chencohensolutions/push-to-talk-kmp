@@ -1196,10 +1196,10 @@ internal class Talk(
 
     /**
      * The chats whose push of mine goes on hands-free now (locked until Stop), by who holds it ("chat": the chat's
-     * screen, "floating": the floating window), so one handing it to the other doesn't clear it. Set from the main
-     * thread, read by the beats.
+     * screen, "floating": the floating window, "full": full screen), so one handing it to the other doesn't clear it.
+     * Set and read on Messaging's thread, as the rest of Talk (2026-11-30, refactor step 0: it was set from the main thread).
      */
-    @kotlin.concurrent.Volatile private var handsFreeBy: Map<String, String> = emptyMap()
+    private var handsFreeBy: Map<String, String> = emptyMap()
 
     /**
      * My push in [chat] goes on hands-free ([on]) or not any more, as [by] holds it: its beats say so (TalkBeat). Each

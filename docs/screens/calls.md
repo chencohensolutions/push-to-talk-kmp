@@ -159,8 +159,10 @@ microphone and camera as they were (2026-11-27, hen: "when transmitting my camer
 screen my camera or microphone should stay on"; `LiveFull.open`'s `mic` and `camera`). Otherwise I start muted, the
 microphone button with its line through it, as in a call. Unmute holds a press for me (renewed every 55 s, so the
 other side sees me live as for any push) until muted again; Camera does the same with my video (it unmutes too),
-mine in the call's own window. There is no Flip (the talk camera has none). Hang up lets go of my press and opens
-the chat (the floating window closes as its chat opens). The chevron at the top start, or Back, shrinks it: back to
+mine in the call's own window. There is no Flip (the talk camera has none). Hang up ends the call (talk.md, "End call":
+`Talk.endCall` lets my press go, nobody muted) and opens the chat (the floating window closes as its chat opens).
+While my microphone is on here it is hands-free, said to Talk as "full" (talk.md, "My hands-free said by each
+screen"), so the other side sees my hands-free pill. The chevron at the top start, or Back, shrinks it: back to
 the floating layout when it came from there (the app goes to the back and the floating window shows them again),
 else back to the chat (my press ends first there). **Back to the floating window with the call still on**
 (2026-11-29, hen: "when entering full screen and exiting, the floating window should appear with the call staying

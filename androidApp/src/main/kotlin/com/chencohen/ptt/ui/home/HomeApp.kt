@@ -1145,7 +1145,9 @@ fun HomeApp(
                 var adopting by remember(live) { mutableStateOf(com.chencohen.ptt.ui.calls.LiveFull.startMic) }
                 val ownTalk by androidx.compose.runtime.rememberUpdatedState(messagingState.talk.own)
                 val since = remember(live) { System.currentTimeMillis() }
-                // My press handed to the floating window as it is: not let go here as full screen goes.
+                // My press not let go here as full screen goes: handed to the floating window as it is, or let go already
+                // by the shared code (Talk.endCall, a hang-up that came; 2026-11-30, refactor step 0: a second let-go
+                // here could take a press that came after).
                 val handed = remember(live) { booleanArrayOf(false) }
                 // Back to the floating window (2026-11-29, hen: "when entering full screen and exiting, the floating
                 // window should appear with the call staying on"): the room and my microphone and camera as they were,
@@ -1172,9 +1174,14 @@ fun HomeApp(
                 LaunchedEffect(hungUpHere) {
                     if (hungUpHere == null || hungUpHere == hungUpSeen[0]) return@LaunchedEffect
                     hungUpSeen[0] = hungUpHere
+                    if (open) handed[0] = true
                     open = false
                     camera = false
                 }
+                // Open is hands-free: its beats say so, under full screen's own name, as the chat's and the floating
+                // window's do (2026-11-30, refactor step 0: the other side saw no hands-free from here).
+                LaunchedEffect(live, open) { com.chencohen.ptt.setTalkHandsFree(context, live, open, "full") }
+                androidx.compose.runtime.DisposableEffect(live) { onDispose { com.chencohen.ptt.setTalkHandsFree(context, live, false, "full") } }
                 // Home (the app to the back) while full screen shows: the same, the floating window takes it over.
                 androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
                     if ((context as? android.app.Activity)?.isChangingConfigurations == true) return@LifecycleEventEffect
@@ -1184,6 +1191,7 @@ fun HomeApp(
                 // Open: a press held for me, renewed before the server's 60 s floor ends; muted: let go (sent).
                 LaunchedEffect(live, open, camera) {
                     if (!open) return@LaunchedEffect
+                    handed[0] = false
                     fun going() = ownTalk?.takeIf {
                         it.chat == live && (it.phase == com.chencohen.ptt.talk.TalkPhase.TALKING || it.phase == com.chencohen.ptt.talk.TalkPhase.REQUESTING)
                     }
@@ -1236,11 +1244,11 @@ fun HomeApp(
                         }
                     },
                     minimize = minimize,
-                    // Hang up: my press let go, and the chat (the floating window closes as its chat opens).
                     // Hang up: the call ends (2026-11-30, hen: "end call, no mute"): mine ends, the room is left, they
                     // are told so their hands-free ends; nobody is muted.
                     end = {
                         messaging.endCall(live)
+                        if (open) handed[0] = true
                         open = false
                         com.chencohen.ptt.ui.calls.LiveFull.chat.value = null
                         if (stack.lastOrNull() != "chat/$live") push("chat/$live")

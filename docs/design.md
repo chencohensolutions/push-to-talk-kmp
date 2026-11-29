@@ -900,6 +900,15 @@ that answers an older ask leaves the newer crop showing). The editor works on th
 from this phone, or fetched to it, or a preview that shows all of it; otherwise it waits for the original.
 (`MediaSharingTest.anyoneInTheChatCropsAPictureAndTheSendersPhoneDrawsIt`.)
 
+## The live talk code's refactor (2026-11-30, hen: "clever layers sound good")
+
+Seven steps, each shipping alone, towards one shared live view per chat that every screen draws (the study:
+`talk-refactor-report.md`, at a8e5f69). **Step 0, small repairs, done:** the chat's slice passes the whole talk state
+(cut only where it is by chat: `ChatSlicer`, tested), Full screen tells Talk its hands-free ("full"), what the
+floating window and the services change in Messaging, Talk and LiveTalk runs on Messaging's thread
+(`chatInFront` published from it), and End call goes through `Talk.endCall` alone. Next: step 1, the live view,
+read-only.
+
 ## Next
 
 iOS's next milestones ([ios.md](ios.md), "What is next"): live talk, calls, media, notifications, TestFlight.

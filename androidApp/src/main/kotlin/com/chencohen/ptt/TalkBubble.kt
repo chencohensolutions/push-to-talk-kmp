@@ -818,7 +818,7 @@ object TalkBubble {
             addView(hangIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(speakerIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(muteIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-            setOnClickListener { hangUp(context) }
+            setOnClickListener { mute(context) }
         }
         // The slide target, in the Chat button's own place while Push is held (2026-11-26, hen: no new target popping
         // up beside the bar): a teal microphone, "Hands-free" (voice until Stop), or, only while someone in the chat
@@ -2428,23 +2428,25 @@ object TalkBubble {
     }
 
     /**
-     * End the call (the one button in their colour, 2026-11-30): in one fixed order, what Hang up did: my sending ends
-     * if it still goes, everyone live to me in the chat is muted with the dismiss flow (5 minutes, their pushes saved
-     * from the first word, urgent still comes through), and the chat's live room is left. The bar stays, idle.
+     * End the call (the one button in their colour, 2026-11-30): Talk.endCall, the one shared call, does it all in its
+     * own order (2026-11-30, hen: "just end the call with her, not mutes her"): my push let go, what of theirs plays here
+     * stopped, the room left, they told so their hands-free ends; nobody muted. The bar only puts its own press away
+     * first, without letting go itself (refactor step 0: a second let-go by the service raced it). The bar stays, idle.
      */
     private fun endCall(context: Context) {
         val chat = chat ?: return
-        val app = context.applicationContext as? TalkApp ?: return
         Log.i(TAG, "end the call")
-        if (locked || talking) {
-            locked = false
-            endTalk(context, send = true)
-        }
-        // Ends it only (2026-11-30, hen: "just end the call with her, not mutes her"): the room left, what of theirs
-        // plays here stopped, they told so their hands-free ends; nobody muted (Talk.endCall).
-        app.scope.launch { com.chencohen.ptt.endCall(app, chat) }
+        dropMine(context)
+        com.chencohen.ptt.endCall(context, chat)
         refreshTop(context)
         updateHang(context)
+    }
+
+    /** My press here and its hands-free put away, the shared code letting it go (Talk.endCall, a hang-up that came). */
+    private fun dropMine(context: Context) {
+        if (!locked && !talking) return
+        locked = false
+        endTalk(context, send = true, release = false)
     }
 
     /** The last call end seen for the bar's chat (TalkUiState.hungUp): a new one drops my hands-free here. */
@@ -2458,20 +2460,18 @@ object TalkBubble {
         val first = hungUpSeen == null && h != null && System.currentTimeMillis() - h.at > 5_000
         hungUpSeen = h
         if (h == null || first) return
-        if (locked || talking) {
-            Log.i(TAG, "the call ended (${h.by.ifEmpty { "me" }}): my hands-free here ends")
-            locked = false
-            endTalk(context, send = true)
-        }
+        if (locked || talking) Log.i(TAG, "the call ended (${h.by.ifEmpty { "me" }}): my hands-free here ends")
+        // Talk let my push go already (Talk.endCall, takeHungUp).
+        dropMine(context)
     }
 
     /**
-     * Hang up: my hands-free stops (as Stop), everyone else live to me in the chat is muted with the dismiss flow
-     * (TalkDismiss: 5 minutes, told unless I chose not to tell, urgent still comes through), the chat's live room is
-     * left so nothing more of it is heard, and the floating window goes if nothing else is live. Mute: only the muting,
-     * and the room left too when nothing else of mine goes on in it.
+     * Mute, the button beside Push (2026-11-29, hen): everyone else live to me in the chat is muted with the dismiss
+     * flow (TalkDismiss: 5 minutes, told unless I chose not to tell, urgent still comes through), and the chat's room is
+     * left too when nothing of mine goes on in it. Muted, a tap unmutes. Ending a call is End call's ([endCall]); the
+     * side button's own Hang up went with the one button (2026-11-30, refactor step 0).
      */
-    private fun hangUp(context: Context) {
+    private fun mute(context: Context) {
         val chat = chat ?: return
         val app = context.applicationContext as? TalkApp ?: return
         // Muted: a tap unmutes at once, as the countdown's Undo (TalkDismiss.undo: the notification goes, and they are
@@ -2481,23 +2481,13 @@ object TalkBubble {
             TalkDismiss.undo(app, chat)
             return
         }
-        val hang = hangIsUp
-        val (others, _) = othersLive(context, chat)
-        Log.i(TAG, if (hang) "hang up" else "mute")
-        if (hang && (locked || talking)) {
-            locked = false
-            endTalk(context, send = true)
-        }
-        if (others) TalkDismiss.dismiss(app, chat, if (hang) "hang up" else "mute")
-        if (hang || !(talking || locked)) app.scope.launch { com.chencohen.ptt.hangUpTalk(app, chat) }
+        Log.i(TAG, "mute")
+        if (othersLive(context, chat).first) TalkDismiss.dismiss(app, chat, "mute")
+        if (!talking && !locked) app.scope.launch { com.chencohen.ptt.hangUpTalk(app, chat) }
+        // The bar stays, its toggle shown muted (updateHang, as the mute takes) so it can be undone there.
         refreshTop(context)
-        // Someone muted: the bar stays, its toggle shown muted (updateHang, as the mute takes) so it can be undone there.
-        // Nobody else was live (only my hands-free): nothing is left, the floating window goes.
-        if (!others && hang && !talking && !locked && ringing == null) {
-            hangShown = false
-            morphPill()
-            dismissNow()
-        }
+        talkStarted = 0L
+        runStarted = 0L
     }
 
     /** The pill to what it should be now (Push or Stop, with or without Chat), in one eased move. */
@@ -2722,7 +2712,8 @@ object TalkBubble {
         runCatching { context.startService(Intent(context, TalkReadyService::class.java).setAction(TalkReadyService.ACTION_HAND_BACK)) }
     }
 
-    private fun endTalk(context: Context, send: Boolean, keepLock: Boolean = false) {
+    /** My sending here ends; [release] false: the service only puts its talk back away, as the shared code lets it go. */
+    private fun endTalk(context: Context, send: Boolean, keepLock: Boolean = false, release: Boolean = true) {
         if (!talking) return
         // Stop: sending ends at once, and my box goes up showing my camera live: the room's track keeps reading it for
         // its linger, after the box is gone (2026-11-25, hen). With no room track, its last picture instead.
@@ -2740,7 +2731,12 @@ object TalkBubble {
             showLocked(false)
         }
         runCatching {
-            context.startService(Intent(context, TalkReadyService::class.java).setAction(if (send) TalkReadyService.ACTION_SEND else TalkReadyService.ACTION_CANCEL_TALK))
+            val action = when {
+                !release -> TalkReadyService.ACTION_HAND_BACK
+                send -> TalkReadyService.ACTION_SEND
+                else -> TalkReadyService.ACTION_CANCEL_TALK
+            }
+            context.startService(Intent(context, TalkReadyService::class.java).setAction(action))
         }
         // At the lock the button keeps its held look, under Stop as it grows over it; it is put right at Stop.
         if (!keepLock) (button?.background as? GradientDrawable)?.apply { setColor(PINK); setStroke(0, Color.TRANSPARENT) }
