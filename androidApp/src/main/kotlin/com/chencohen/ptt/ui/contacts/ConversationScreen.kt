@@ -1595,7 +1595,12 @@ private fun ConversationScreenIn(
                     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
                         androidx.compose.animation.AnimatedContent(
                             recordingVoice,
-                            transitionSpec = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)).togetherWith(androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150))) },
+                            // Not clipped to its own size (AnimatedContent's default), which cut the writing bubble's shadow
+                            // to a box round it (2026-11-29, hen: "the shadow around the text box is clipped").
+                            transitionSpec = {
+                                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)).togetherWith(androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150))))
+                                    .using(androidx.compose.animation.SizeTransform(clip = false))
+                            },
                             label = "draft or recording",
                         ) { recording ->
                             if (recording) RecordingStrip { actions.finishVoice(false) } else PinnedDraft(draft, focus, actions, writing = { edits.abort() }, hint = writeHint, opens = writeOpens, flyMedia = { shot, from -> flight.start("", from, newest?.id, shot) }) { body, from -> flight.start(body, from, newest?.id) }
