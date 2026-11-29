@@ -256,7 +256,8 @@ hen picked "A. Card from the top" (project files `mockups/floating-chat/split-op
   bottom part comes up from the bottom one, in the same move; it goes up and away as that goes down. Pulled up (its
   header, or the grab bar at its bottom edge) past a third of its height it goes, as ×.
 - **The bottom part**: one line (2026-11-29, hen: "it all need be in one line"): the chat's writing bubble, filling the
-  line, with a grey outline ("the textbox border should be gray"), then Push (with its slides; its side target comes out
+  line, with a faint grey dashed outline, writing or not ("the textbox border should be gray", "more faint and
+  dashed"), then Push with room round it inside the card's border ("the red border should wrap around the red button") (with its slides; its side target comes out
   over the bubble while held). No × ("remove the x button") and no face of mine to send ("remove my avatar button from
   there"). In a card of its own like the top one (the page's colour, rounded, a shadow, a border in **my** colour in the
   chat: "the bottom bar border should be my color in the chat"; with nothing behind them the app under them showed
