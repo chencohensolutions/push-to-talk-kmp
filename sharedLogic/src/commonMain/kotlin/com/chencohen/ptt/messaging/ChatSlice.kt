@@ -3,6 +3,7 @@ package com.chencohen.ptt.messaging
 import com.chencohen.ptt.calls.CallPhase
 import com.chencohen.ptt.calls.CallUi
 import com.chencohen.ptt.talk.Hear
+import com.chencohen.ptt.talk.NowPlaying
 import com.chencohen.ptt.talk.TalkUiState
 
 /**
@@ -42,9 +43,10 @@ data class ChatSlice(
     /** What the writing bubble answers here now. */
     val replying: ReplyRef?,
     /**
-     * The talk state as this chat needs it: its own talkers, this phone's own push (wherever it is), what plays
-     * (which clip, never how far: [com.chencohen.ptt.talk.NowPlaying.playedMs] and behindMs are 0 here; a row that
-     * shows them reads the state's own), a call suggested here, and what the listeners said of this phone's push here.
+     * The talk state as this chat needs it: the whole [TalkUiState], with what is by chat cut to this chat (its talkers,
+     * hands-free, call time, hang-up, mute), what plays (which clip, never how far: [NowPlaying.playedMs] and behindMs
+     * are 0 here; a row that shows them reads the state's own), no queue, a call suggested here, and what the listeners
+     * said of this phone's push here. Anything else comes through whole.
      */
     val talk: TalkUiState,
     /** The names of the users [talk] names (who talks here, who this phone's push is busy with), where a contact has one. */
@@ -93,6 +95,12 @@ class ChatSlicer(private val chat: String, private val me: String) {
         groupId != null -> all.filterKeys { it.startsWith(prefix) }
         else -> all[chat]?.let { mapOf(chat to it) } ?: emptyMap()
     }
+
+    /** [all]'s entry for this chat itself (talk's maps are by chat, a group's too). */
+    private fun <V> only(all: Map<String, V>): Map<String, V> = all[chat]?.let { mapOf(chat to it) } ?: emptyMap()
+
+    /** Which clip plays, never how far ([ChatSlice.talk]). */
+    private fun stillPlaying(p: NowPlaying): NowPlaying = if (p.playedMs == 0L && p.behindMs == 0L) p else p.copy(playedMs = 0, behindMs = 0)
 
     fun of(state: MessagingState): ChatSlice {
         val group = groupId?.let { id -> state.groups.firstOrNull { it.id == id } }
@@ -146,16 +154,21 @@ class ChatSlicer(private val chat: String, private val me: String) {
             call = state.call?.takeIf { it.chat == chat },
             anyCall = state.call?.let { it.phase != CallPhase.ENDED } == true,
             replying = state.replying[chat],
-            talk = TalkUiState(
-                talkers = talker?.let { mapOf(chat to it) } ?: emptyMap(),
-                talking = talk.talking[chat]?.let { mapOf(chat to it) } ?: emptyMap(),
-                own = own,
-                playing = talk.playing?.let { if (it.playedMs == 0L && it.behindMs == 0L) it else it.copy(playedMs = 0, behindMs = 0) },
+            // The whole talk state, narrowed only where it is by chat or changes on its own (2026-11-30, refactor step 0):
+            // a field added to TalkUiState comes through as it is, so the chat can't be handed a copy without it again.
+            talk = talk.copy(
+                talkers = only(talk.talkers),
+                talking = only(talk.talking),
+                myHandsFreeSince = only(talk.myHandsFreeSince),
+                callSince = only(talk.callSince),
+                hungUp = only(talk.hungUp),
+                playing = talk.playing?.let(::stillPlaying),
+                alsoPlaying = talk.alsoPlaying.map(::stillPlaying),
                 queued = emptyList(),
                 suggestCall = talk.suggestCall?.takeIf { it == chat },
                 heard = own?.takeIf { it.chat == chat }?.let { o -> talk.heard[o.clip]?.let { mapOf(o.clip to it) } } ?: emptyMap(),
-                dismissed = talk.dismissed[chat]?.let { mapOf(chat to it) } ?: emptyMap(),
-                dismissedBy = talk.dismissedBy[chat]?.let { mapOf(chat to it) } ?: emptyMap(),
+                dismissed = only(talk.dismissed),
+                dismissedBy = only(talk.dismissedBy),
             ),
             talkNames = if (named.isEmpty()) emptyMap() else named.mapNotNull { u -> state.contacts.firstOrNull { it.user == u }?.let { u to it.name } }.toMap(),
             colors = look.colors,

@@ -461,6 +461,10 @@ internal class Messaging(
 
     /** The app is on screen ([start] to [stop]): a background wake-up then leaves the socket alone. */
     private var foreground = false
+        set(value) {
+            field = value
+            publishFront()
+        }
 
     /** The conversation on screen, whose texts are read as they come in; null when none is. */
     var openChat: String? = null
@@ -468,6 +472,7 @@ internal class Messaging(
             val was = field
             field = value
             updateViewing()
+            publishFront()
             if (was != value) {
                 was?.let { sendWarm(it, false) }
                 value?.let { sendWarm(it, true) }
@@ -682,9 +687,22 @@ internal class Messaging(
         _state.update { it.copy(viewing = if (open) it.viewing + (key to until) else it.viewing - key) }
     }
 
-    /** The conversation open on the app's screen while the app is in front; null otherwise (QuickReply). */
-    // The Talk tab's chosen chat counts too (2026-11-26: its row shows them live, so the floating window doesn't).
-    val chatInFront: String? get() = (openChat ?: hereFrom[HERE_SCREEN])?.takeIf { foreground }
+    /** The chat on the app's screen: the one open, else the Talk tab's chosen chat (whether or not the app is in front). */
+    private fun chatShown(): String? = openChat ?: hereFrom[HERE_SCREEN]
+
+    /**
+     * The conversation open on the app's screen while the app is in front; null otherwise (QuickReply). The Talk tab's
+     * chosen chat counts too (2026-11-26: its row shows them live, so the floating window doesn't). Worked out on
+     * Messaging's thread as what it comes from changes, and read from any (2026-11-30, refactor step 0: it was read
+     * from the main thread while the work thread changed it).
+     */
+    @kotlin.concurrent.Volatile
+    var chatInFront: String? = null
+        private set
+
+    private fun publishFront() {
+        chatInFront = chatShown()?.takeIf { foreground }
+    }
     private val _state = MutableStateFlow(MessagingState())
 
     init {
@@ -1089,7 +1107,7 @@ internal class Messaging(
         updateViewing()
         // Back in front on a chat: its room again, and the others warmed again.
         // The Talk tab's chosen chat counts as on screen too (its room joined again as media if it was call audio).
-        (openChat ?: hereFrom[HERE_SCREEN])?.let { chat ->
+        chatShown()?.let { chat ->
             if (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO) live.show(chat)
             if (warmSent != chat) sendWarm(chat, true)
         }
@@ -2544,6 +2562,7 @@ internal class Messaging(
 
     /** This user is typing to [user] (or stopped): sent with no wake-up, and only when connected. */
     private var hereChat: String? = null
+    /** What each of the Talk screen and the bubble shows ([setHere]); on Messaging's thread only, as all of [setHere]. */
     private val hereFrom = mutableMapOf<String, String>()
     private var hereJob: kotlinx.coroutines.Job? = null
 
@@ -2555,6 +2574,7 @@ internal class Messaging(
     fun setHere(chat: String?, from: String = HERE_SCREEN) {
         // A Talk screen and the bubble each say what they show; the screen wins while both do.
         if (chat == null) hereFrom.remove(from) else hereFrom[from] = chat
+        publishFront()
         // The Talk tab's chosen chat (2026-11-27): its room is the one on screen, as a chat's is (joined, as media when
         // the app is in front, the microphone ready), unless a chat itself is open.
         if (from == HERE_SCREEN && openChat == null && (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO)) live.show(chat)

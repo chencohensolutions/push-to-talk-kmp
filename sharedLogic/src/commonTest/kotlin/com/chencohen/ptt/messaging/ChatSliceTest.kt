@@ -1,6 +1,7 @@
 package com.chencohen.ptt.messaging
 
 import com.chencohen.ptt.talk.Hear
+import com.chencohen.ptt.talk.HungUp
 import com.chencohen.ptt.talk.NowPlaying
 import com.chencohen.ptt.talk.OwnTalk
 import com.chencohen.ptt.talk.TalkPhase
@@ -84,6 +85,35 @@ class ChatSliceTest {
         assertNull(next.talk.suggestCall)
         assertTrue(next.keepVideo && !next.keepVoice && next.autoCall)
         assertEquals(mapOf("dana" to "dana"), next.talkNames)
+    }
+
+    @Test
+    fun theTalkStateComesThroughWholeButForOtherChats() {
+        // 2026-11-30, refactor step 0: the slice once rebuilt the talk state and left out hands-free, the call time,
+        // the hang-up, what else plays and the muted clips; the chat's timers read nothing.
+        val slicer = ChatSlicer("dana", "me")
+        val also = NowPlaying("noa", "n1", "noa", live = true, playedMs = 300)
+        val talk = TalkUiState(
+            myHandsFreeSince = mapOf("dana" to 10L, "noa" to 11L),
+            callSince = mapOf("dana" to 5L, "noa" to 6L),
+            hungUp = mapOf("dana" to HungUp("", 20), "noa" to HungUp("noa", 21)),
+            alsoPlaying = listOf(also),
+            dismissed = mapOf("dana" to 99L, "noa" to 98L),
+            dismissedClips = setOf("c1"),
+        )
+        val slice = slicer.of(state.copy(talk = talk)).talk
+        assertEquals(mapOf("dana" to 10L), slice.myHandsFreeSince)
+        assertEquals(mapOf("dana" to 5L), slice.callSince)
+        assertEquals(mapOf("dana" to HungUp("", 20)), slice.hungUp)
+        assertEquals(listOf(also.copy(playedMs = 0)), slice.alsoPlaying, "which clip, not how far")
+        assertEquals(mapOf("dana" to 99L), slice.dismissed)
+        assertEquals(setOf("c1"), slice.dismissedClips)
+        // Every field the slice doesn't cut is the state's own.
+        assertEquals(
+            talk.copy(myHandsFreeSince = slice.myHandsFreeSince, callSince = slice.callSince, hungUp = slice.hungUp, alsoPlaying = slice.alsoPlaying, dismissed = slice.dismissed),
+            slice,
+            "nothing else changed",
+        )
     }
 
     @Test

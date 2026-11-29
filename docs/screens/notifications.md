@@ -169,7 +169,10 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     call), the same button turns, in one move (colour and icon), into their bubble colour with a white handset: a tap
     ends the call (talk.md, "End call": nobody muted). Nobody else live: back to Push. No red, no words, no timer on
     it; the separate Hang up and the pink "■ Stop" are gone. Beside it only the Mute toggle, while they only hold Push
-    or while the chat is muted (`BarButtons`, tested).
+    or while the chat is muted (`BarButtons`, tested). Its tap goes through `Talk.endCall` alone, the same call as
+    Full screen's Hang up, which lets my push go itself; the bar only puts its own press away (2026-11-30, refactor
+    step 0: the bar's own let-go through the service had raced it). The Mute toggle is only Mute now: the side
+    button's old Hang up, with its muting, went with the one button.
   - **Docked at the top, one card** (2026-11-30, hen picked "B: card with two levels"): the bar and the voice pills
     are one card: the live pills on its top level (drawn by the row's own window, over the card), a thin divider, the
     bar's buttons below. Idle, only the buttons. The card grows and shrinks in the bar's one 300 ms move, as wide as

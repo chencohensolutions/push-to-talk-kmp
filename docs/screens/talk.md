@@ -307,8 +307,12 @@ before, and the dimmer counts each. Only `playing` shows pictures (the one decod
 pictures not; when `playing` ends, the one beside it takes its place, sound only. **A second room, only listening** (2026-11-29, hen: the second "isn't seconds late"): while this phone is in one chat's room, another chat's push is heard through that chat's own room, joined only to listen: no microphone, no camera, no key of mine sent there, nothing of the app-wide talk state touched (`LiveTalk.listen`, `listenTransport`; `LiveKitTalkTransport(listenOnly = true)`, a second LiveKit `Room`). Its push waits up to 3 s for that join (`awaitListening`), so the first words are heard live rather than from the buffer; the room is left 10 s after the chat's last push ended (`stopListening`, `LISTEN_LINGER`), at once on a mute or Hang up, and never joined for a muted chat. Hearing, silencing, recording and keys go to whichever room the chat is in (`inRoom`). Opening that chat (or a press of mine in it) makes it the room this phone is in, and the listening one goes. Not yet seen on a phone: whether two LiveKit rooms play together as hoped.
 
 **My hands-free said by each screen** (2026-11-29: testbot locked hands-free on the Talk tab and no hands-free beat went
-out): `Talk.setHandsFree` is told by each holder under its own name (each chat screen shown, the floating window), so
-one screen of the same chat that isn't hands-free never clears what another said (they had all been "chat").
+out): `Talk.setHandsFree` is told by each holder under its own name (each chat screen shown, the floating window, and
+Full screen while its microphone is on: "full", 2026-11-30, refactor step 0; before, its beats never said hands-free),
+so one screen of the same chat that isn't hands-free never clears what another said (they had all been "chat"). It is
+told on Messaging's thread, as the rest of Talk. The app's chat reads my hands-free start, the call time and who hung
+up from its slice (`ChatSlice.talk` is the whole talk state, cut to the chat only where it is by chat; it had left
+those out, so the app's chat counted my hands-free from the press and missed a hang-up).
 
 ## End call (2026-11-30, hen: "first hangup just end the call with her, not mutes her for 5 minutes")
 
@@ -317,7 +321,9 @@ ends (my hands-free with it), what of theirs plays here stops, the chat's live r
 end (Content `talkHungUp`, field 38; older apps skip it): their own push and hands-free there end too, in the chat,
 the floating bar and Full screen, and the chat says "hen hung up" (`Talk.endCall`, `takeHungUp`,
 `TalkUiState.hungUp`). Nobody is muted, no `talkDismissed` goes: their next push comes as any (tested). The Mute
-toggle is the separate way to mute, for its 5 minutes.
+toggle is the separate way to mute, for its 5 minutes. Every End call goes through `Talk.endCall` alone (the bar
+through `endCall` in AndroidPtt, the screens through `MessagingController.endCall`): it lets my push go itself, so
+neither the bar's service nor Full screen lets it go a second time.
 
 ## A tap on Push is nothing (2026-11-29, hen: "tap shouldn't do anything")
 
@@ -365,8 +371,9 @@ Mock: project files `mockups/dismiss-push/dismiss-push.png`.
   though dismissed". It ends by itself at the 5 minutes.
 - **Groups**: per member. A dismissal quiets that group for the one who dismissed; every member's phone shows them as
   dismissed there; their one-to-one chats aren't touched.
-- **Mute and Hang up in the floating bar** (2026-11-29, hen) use this same dismissal (notifications.md, "Hang up and
-  Mute"); Hang up also leaves the chat's live room. The bar's Mute is a toggle: muted, a tap ends it as Undo does.
+- **Mute in the floating bar** (2026-11-29, hen) uses this same dismissal (notifications.md, "Hang up and Mute"); its
+  Hang up became End call, which mutes nobody (2026-11-30). The bar's Mute is a toggle: muted, a tap ends it as Undo
+  does.
 - **Nothing of a muted chat shows as talking** (2026-11-29, hen: "I've silenced Sharon"): each new push of hers had
   shown as playing for the moment before it was known to be saved (its floor's start comes before the decision), so
   the volume keys were armed again for her, the notification and window shown, on every push. Now none of a muted
