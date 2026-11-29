@@ -457,7 +457,7 @@ internal fun ThreadPiece(root: TextMessage, replies: List<TextMessage>, preview:
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.padding(vertical = 2.dp).size(44.dp).clip(RoundedCornerShape(8.dp)))
-                Text(replySnippet(root, item), maxLines = 1, overflow = TextOverflow.Ellipsis, style = LibraryType.Small, color = ink, modifier = Modifier.weight(1f))
+                Text(root.media?.items?.firstOrNull { it.id == item }?.text?.takeIf { it.isNotBlank() } ?: replySnippet(root, ""), maxLines = 1, overflow = TextOverflow.Ellipsis, style = LibraryType.Small, color = ink, modifier = Modifier.weight(1f))
                 Text(sent, maxLines = 1, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f))
             }
             ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open)
