@@ -884,7 +884,6 @@
 "talk_panel_you" = "You";
 "talk_panel_hands_free" = "live, hands-free";
 "talk_hands_free_mark" = "Hands-free";
-"talk_and_you" = "%1$@ and %2$@";
 "talk_more_talking" = "+%1$ld talking · %2$@";
 "talk_both_live" = "You’re both live";
 "talk_make_call" = "Make it a call";

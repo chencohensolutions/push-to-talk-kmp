@@ -3733,16 +3733,15 @@ object TalkBubble {
 
     /**
      * Both of us hands-free on voice, in one pill (2026-11-29, hen: "one pill with both avatars", one clock, the
-     * longest; the faces side by side, never overlapping): their face, mine, then "testbot and you" and the handset
-     * with the time. Drawn in their cell, which grows to it while mine glides into it and fades (one move).
+     * longest; the faces side by side, never overlapping): their face, mine, then the handset and the time; no names
+     * (hen: "remove the text from the pill"). Drawn in their cell, which grows to it while mine glides into it and fades (one move).
      */
     private class JoinedPill(context: Context, rtl: Boolean) {
         private fun dp(v: Int) = dp(view.context, v)
         val view = LinearLayout(context)
         val theirs = FaceRing(context, mine = false)
         val mine = FaceRing(context, mine = true)
-        private val names = TextView(context).apply { setTextColor(Color.WHITE); textSize = 14f; maxLines = 1; setTypeface(typeface, android.graphics.Typeface.BOLD); textDirection = View.TEXT_DIRECTION_LOCALE; textAlignment = View.TEXT_ALIGNMENT_VIEW_START }
-        private val time = TextView(context).apply { setTextColor(0xFFC9D1CF.toInt()); textSize = 12f; textDirection = View.TEXT_DIRECTION_LOCALE; textAlignment = View.TEXT_ALIGNMENT_VIEW_START }
+        private val time = TextView(context).apply { setTextColor(Color.WHITE); textSize = 14f; setTypeface(typeface, android.graphics.Typeface.BOLD); fontFeatureSettings = "tnum"; textDirection = View.TEXT_DIRECTION_LOCALE; textAlignment = View.TEXT_ALIGNMENT_VIEW_START }
 
         init {
             view.orientation = LinearLayout.HORIZONTAL
@@ -3753,21 +3752,17 @@ object TalkBubble {
             view.addView(theirs.view, LinearLayout.LayoutParams(dp(60), dp(60)))
             // The rings 6 dp apart: the boxes are wider than the rings.
             view.addView(mine.view, LinearLayout.LayoutParams(dp(60), dp(60)).apply { marginStart = -dp(8) })
-            val words = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPaddingRelative(dp(2), 0, 0, 0) }
-            words.addView(names)
-            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            // No names (hen: "remove the text from the pill"): the faces, the handset and the one clock.
+            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPaddingRelative(dp(6), 0, 0, 0) }
             row.addView(handsFreeMark(context).apply { visibility = View.VISIBLE }, LinearLayout.LayoutParams(dp(13), dp(13)).apply { marginEnd = dp(4) })
             row.addView(time)
-            words.addView(row)
-            view.addView(words)
+            view.addView(row)
         }
 
         /** [user] titled [title] and me. */
         fun show(context: Context, user: String, title: String) {
             theirs.show(context, user, title)
             mine.show(context, "", context.getString(R.string.talk_panel_you))
-            val words = context.getString(R.string.talk_and_you, android.text.BidiFormatter.getInstance().unicodeWrap(title), context.getString(R.string.talk_panel_you))
-            if (names.text.toString() != words) names.text = words
         }
 
         /** The rings glow with each voice; the one clock counts from the earlier [since]. */
@@ -3783,7 +3778,6 @@ object TalkBubble {
 
         /** Its own size ([most]: the screen's width). */
         fun size(most: Int): Pair<Int, Int> {
-            names.forceLayout()
             time.forceLayout()
             view.forceLayout()
             view.measure(View.MeasureSpec.makeMeasureSpec(most, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))

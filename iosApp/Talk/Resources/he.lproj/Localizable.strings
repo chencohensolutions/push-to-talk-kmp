@@ -883,7 +883,6 @@
 "talk_panel_you" = "את/ה";
 "talk_panel_hands_free" = "בשידור, בלי ידיים";
 "talk_hands_free_mark" = "ללא ידיים";
-"talk_and_you" = "%1$@ ו%2$@";
 "talk_more_talking" = "+%1$ld מדברים · %2$@";
 "talk_both_live" = "שניכם בשידור";
 "talk_make_call" = "להפוך לשיחה";
