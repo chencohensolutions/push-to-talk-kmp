@@ -763,6 +763,25 @@ private fun ConversationScreenIn(
                 near to rowsNow.value
             }.collect { (near, shown) -> if (near && shown.more) rowsController.showOlder() }
         }
+        // What is on screen stays where it is as rows come and go (2026-11-29, hen: "I think it's architecture"): the
+        // list holds its place by the key of its first row in view (the lowest: it is upside down), and rows keep their
+        // keys as older history joins above, as a reply comes down as a part of its own, as a receipt or a reply
+        // changes a row. Only where that first row itself is gone (two videos just became a pair, a part of a thread
+        // starts with another reply now) is there no key to hold on to: then the next row in view that is still there
+        // is put back where it was, in the same frame. At the chat's end its own rules stand (below).
+        val rowsWere = remember(user) { arrayOfNulls<ChatRows>(1) }
+        if (rowsWere[0] !== rows) {
+            val was = rowsWere[0]
+            rowsWere[0] = rows
+            if (was != null) androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+                val inView = list.layoutInfo.visibleItemsInfo
+                val first = inView.firstOrNull()
+                if (first != null && first.index > 1 && (first.key as? String)?.let { it in rows.index } == false) {
+                    val held = inView.firstOrNull { (it.key as? String)?.let { key -> key in rows.index } == true }
+                    if (held != null) list.requestScrollToItem(rows.index.getValue(held.key as String), -held.offset)
+                }
+            }
+        }
         val newest = messages.lastOrNull()
         val shownDrafts = rows.drafts
         // Their draft coming or going, or turning into its message, while the chat is at its end: the end stays in view, in
@@ -1274,7 +1293,6 @@ private fun ConversationScreenIn(
                             val line = when (row) {
                                 is ChatRow.LiveDraft -> LiveLine.Draft(row.who, row.text, row.caret)
                                 is ChatRow.Landed -> LiveLine.Message(row.message, row.who, row.lastDraft)
-                                else -> return@Isolated
                             }
                             // A draft that comes grows in from nothing as it fades in, so the messages above slide up by its height
                             // in the same 200 ms (2026-11-26, hen: "calm, one move"); the list stays pinned to its end.

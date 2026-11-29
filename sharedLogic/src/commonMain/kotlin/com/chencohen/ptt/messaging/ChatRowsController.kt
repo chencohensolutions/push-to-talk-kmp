@@ -16,7 +16,9 @@ import kotlin.coroutines.CoroutineContext
  * chat. It is told what the chat is now ([show]: the chat's slice of the state, with what only its screen knows) and
  * how much of its history is wanted ([showOlder]), works the rows out away from the main thread ([work]: the
  * background's), only the latest when several changes came meanwhile, and hands them out whole in [state]. The screen
- * only draws them. The first rows are worked out at once, where it is made, so a chat never opens empty.
+ * only draws them. Rows only join: older ones above as they are asked for, new ones at the end; the ones there were
+ * keep their keys and their order, so the list, which holds its place by the key of the first row in view, never moves
+ * what is on screen. The first rows are worked out at once, where it is made, so a chat never opens empty.
  */
 class ChatRowsController(
     private val words: ChatWords,
@@ -37,8 +39,11 @@ class ChatRowsController(
         input.combine(window) { now, shown -> now to shown }.conflate().collect { (now, shown) ->
             val was = _state.value
             if (now === built && shown == was.window) return@collect
+            // New messages came: the oldest one shown stays shown, so no row leaves at the far end as the chat grows.
+            val came = if (was.more) (now.messages.size - built.messages.size).coerceAtLeast(0) else 0
             built = now
-            _state.value = ChatRows.build(now.showing(shown), words, was)
+            _state.value = ChatRows.build(now.showing(shown + came), words, was)
+            if (came > 0) window.value = shown + came
         }
     }
 

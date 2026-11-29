@@ -443,4 +443,42 @@ class ChatRowsTest {
         assertEquals("trace@b1", two.keys().first())
         assertEquals(one.keys().take(20), two.keys().take(20))
     }
+
+    @Test
+    fun theOldestRowShownStaysAsNewMessagesCome() = runTest {
+        val chat = (1..500).map { theirs("m$it", it.toLong()) }
+        val controller = ChatRowsController(words, input(chat), backgroundScope, StandardTestDispatcher(testScheduler))
+        val first = controller.currentState
+        val oldest = first.keys().dropLast(1).last()
+        var all = chat
+        var before = first
+        // New messages, a reply that comes down as a part of its own, a receipt: each row there was is still there, in
+        // its order, the oldest too.
+        val steps = listOf<(List<TextMessage>) -> List<TextMessage>>(
+            { it + theirs("n1", 501) },
+            { it + mine("n2", 502) + theirs("n3", 503) },
+            { it + reply("x1", 504, "m450") },
+            { list -> list.map { m -> if (m.id == "n2") m.copy(status = MessageStatus.READ, readAt = 505) else m } },
+            { it + reply("x2", 506, "m450") },
+        )
+        for (step in steps) {
+            all = step(all)
+            controller.show(input(all))
+            runCurrent()
+            val after = controller.currentState
+            assertNotSame(before, after)
+            val still = after.keys().toSet()
+            assertTrue(before.keys().all { it in still }, "gone: ${before.keys().filter { it !in still }}")
+            assertEquals(before.keys(), after.keys().filter { it in before.keys().toSet() })
+            assertNotNull(after.row(oldest))
+            before = after
+        }
+        assertEquals(listOf("more@x1", "n3", "n2", "n1", "m500"), before.keys().take(5))
+        assertEquals(listOf("x1", "x2"), assertIs<ChatRow.Piece>(before.row("more@x1")).replies.map { it.id })
+        // Older ones asked for after that: a whole step more, above.
+        controller.showOlder()
+        runCurrent()
+        assertKeepsPlace(before, controller.currentState)
+        assertEquals(before.rows.size + ChatRowsController.STEP, controller.currentState.rows.size)
+    }
 }

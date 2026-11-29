@@ -807,5 +807,13 @@ Nothing about how the chat looks or behaves; only what work a change costs.
   together, a jump lights every row of the part it lands on (the ring's top on its first row, its bottom on its last),
   and a reply's pill counts its message as seen when any of its rows is in view. A jump up from a picture's thread
   lands on that picture's row. The message whole, of the same parts (`MediaMessage`), is what a thread's page shows.
+- **What is on screen stays where it is.** The list holds its place by the key of its first row in view (the lowest:
+  it is upside down), and a row's key is its own for as long as it is in the chat. Older history joins above the rows
+  there were; a reply to a message far up comes down as a row of its own under what is in view, or changes the one row
+  of the tray it joins; a receipt changes what rows show and no key. As new messages come the controller shows as many
+  more, so the oldest row shown stays and no row leaves at the far end. Only where the first row in view is itself gone
+  (two videos just became a pair, a thread's part now starts with another reply) the next row in view that is still
+  there is put back where it was, in the same frame. At the chat's end its own rules stand: a new message or their
+  draft scrolls into view there, and my own always does.
   The thread's page still finds its own faces as before. The day under the header now also shows while a thread's
   later part is the topmost row.
