@@ -692,7 +692,8 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   "↓ 2 more replies · today 09:12" (how many are still to come, and when the next part came) goes down to the next
   part (hen: "let thread breaks on each message outside the thread with the bottom links to the next comment"). A tap on any tray or piece opens the thread's page with the whole thread, every picture's replies
   together under the whole message (hen: "tapping on any sub threads should open the sheet with all the threads"); a
-  piece's head reads like the message's bubble (whole words, the time beside them) with the picture its replies
+  piece's head reads like the message's bubble (its words at message size, the time beside them); on a text message it is
+  one slim line, a pill's height, cut short with an ellipsis (hen: "the blue header should be slimmer, just like a pill"); with the picture its replies
   answer as a 72 dp square tile in its corner, flush with its edges, cut around its point of interest; a tap on the
   tile opens the viewer (hen picked "corner tile", `mockups/replies/v3/picture-piece.png`), and the piece stands where the chat's bubbles do.
 - **Where it shows** (`ReplyCard`; 2026-11-29, hen picked "chip tray" A, `mockups/replies/v3/chip-lines.png`). All

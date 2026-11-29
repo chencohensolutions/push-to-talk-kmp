@@ -465,17 +465,22 @@ internal fun ThreadPiece(root: TextMessage, replies: List<TextMessage>, preview:
                         modifier = Modifier.size(PIECE_TILE).clickable(role = Role.Image) { look(picture.id) },
                     )
                 }
-                // Its words as the message's bubble has them, whole and at message size, the time beside them on the
-                // same line when they fit (2026-11-29, hen: "the header should look exactly like a message bubble, but
-                // with time and text as one line if possible"); a tap goes up to it.
+                // Its words at message size with the time beside them, on one line (2026-11-29, hen: "the header should
+                // look exactly like a message bubble, but with time and text as one line if possible"). Without a tile
+                // it is one slim line, a pill's height (hen: "the blue header should be slimmer, just like a pill");
+                // with one, the words sit at the tile's foot. A tap goes up to the message.
+                val tiled = thumb != null && picture != null
                 Row(
-                    Modifier.weight(1f).fillMaxHeight().heightIn(min = 40.dp).clickable(role = Role.Button, onClickLabel = sent, onClick = up)
-                        .padding(start = FOOT_SIDE, end = FOOT_SIDE, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.Bottom,
+                    Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClickLabel = sent, onClick = up)
+                        .padding(start = FOOT_SIDE, end = FOOT_SIDE, top = if (tiled) 6.dp else 4.dp, bottom = if (tiled) 6.dp else 1.dp),
+                    verticalAlignment = if (tiled) Alignment.Bottom else Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(picture?.text?.takeIf { it.isNotBlank() } ?: replySnippet(root, ""), style = LibraryType.Message, color = ink, modifier = Modifier.weight(1f))
-                    Text(sent, maxLines = 1, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 2.dp))
+                    Text(
+                        picture?.text?.takeIf { it.isNotBlank() } ?: replySnippet(root, ""), style = LibraryType.Message, color = ink,
+                        maxLines = if (tiled) 3 else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                    Text(sent, maxLines = 1, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = if (tiled) 2.dp else 0.dp))
                 }
             }
             Box(Modifier.padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
