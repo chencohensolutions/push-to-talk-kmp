@@ -149,6 +149,26 @@ private class FakeRoom : TalkTransport {
         silenced += identity
     }
 
+    /** Whose voice is being kept now (recordVoice), and what of it. */
+    val recording = mutableSetOf<String>()
+    private val recorded = mutableMapOf<String, MutableList<ByteArray>>()
+
+    override fun recordVoice(identity: String) {
+        if (identity in recording) return
+        recording += identity
+        recorded[identity] = mutableListOf()
+    }
+
+    override fun takeVoice(identity: String): List<ByteArray> {
+        recording -= identity
+        return recorded.remove(identity).orEmpty()
+    }
+
+    /** [identity]'s voice comes through the room ([packets], as the transport would encode it). */
+    fun says(identity: String, packets: List<ByteArray>) {
+        if (identity in recording) recorded.getValue(identity) += packets
+    }
+
     /** The room is lost under the phone (the network), as LiveKit says it. */
     fun lose() {
         leave()
@@ -250,6 +270,64 @@ class TalkTest {
     }
 
     @Test
+    fun aQuickTapOnPushIsNothingAndKeepsNothing() = runTest {
+        // 2026-11-29, hen: "tap shouldn't do anything" (a tap had started a push that stayed open for seconds).
+        assertTrue(PushTap.isTap(1_000, 1_000 + PushTap.TAP_MS - 1, handsFree = false))
+        assertFalse(PushTap.isTap(1_000, 1_000 + PushTap.TAP_MS, handsFree = false), "held: push-to-talk")
+        assertFalse(PushTap.isTap(1_000, 1_100, handsFree = true), "slid to hands-free")
+        assertFalse(PushTap.isTap(0, 100, handsFree = false), "no press known")
+        // The screens let a tap go unsent: nothing kept, no bubble, nothing played there.
+        val (server, hen, bot) = paired("testbot")
+        hen.work.launch { hen.talk.press("testbot") }
+        advanceUntilIdle()
+        val id = hen.state.talk.own!!.clip
+        hen.mic.say(0, 3)
+        hen.work.launch { hen.talk.release(send = false) }
+        advanceUntilIdle()
+        assertNull(hen.state.talk.own)
+        assertTrue(hen.chat("testbot").none { it.id == id }, "no bubble")
+        assertFalse(id in server.completeClips)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun someoneTalkingToMeIsFoundBesideMyOwnNewerPushAndMyOtherPhoneIsSomeoneToo() = runTest {
+        // 2026-11-29, hen: "when both are hands-free in the chat and I exit the app to the home screen, I see only me in
+        // the floating pill": the chat's newest talker was mine, and theirs went unseen.
+        val (_, hen, bot) = paired("testbot")
+        theyStart(hen)
+        hen.talk.onBeat("testbot.1", burstX, handsFree = true)
+        runCurrent()
+        // My own push after theirs, hands-free too.
+        hen.clock += 1_000
+        hen.work.launch { hen.talk.press("testbot") }
+        advanceTimeBy(200)
+        val mine = hen.state.talk.own!!.clip
+        val mineThere = "ef".repeat(16)
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, mine.ifEmpty { mineThere }, "hen", 1, peer = "testbot", startedAt = hen.clock)))
+        runCurrent()
+        val theirs = hen.state.talk.otherTalker("testbot", "hen", 1, hen.clock)
+        assertEquals("testbot", theirs?.user)
+        assertTrue(theirs!!.handsFree)
+        assertEquals("testbot" to theirs, hen.state.talk.otherTalking("hen", 1, hen.clock))
+        // A plain hold of theirs is found the same.
+        assertNotNull(hen.state.talk.otherTalker("testbot", "hen", 1, hen.clock))
+        // My other phone pushing in the same chat: its own talker, not taken for this phone's push.
+        val other = "cd".repeat(16)
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, other, "hen", 2, peer = "testbot", startedAt = hen.clock + 10)))
+        runCurrent()
+        val newest = hen.state.talk.otherTalker("testbot", "hen", 1, hen.clock)
+        assertEquals("hen" to 2, newest?.let { it.user to it.device })
+        // This phone's own never.
+        assertTrue(hen.state.talk.talking["testbot"].orEmpty().filter { it.user == "hen" && it.device == 1 }.none { it == newest })
+        hen.work.launch { hen.talk.release() }
+        advanceTimeBy(1_000)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
     fun aPushHeardOutLoudTellsTheTalkerItIsHeard() = runTest {
         val (_, hen, bot) = paired("testbot")
         val id = push(hen)
@@ -305,6 +383,132 @@ class TalkTest {
         assertEquals(1, gate.closed)
 
         // A plain push in Do Not Disturb is still saved.
+        push(hen)
+        assertEquals(1, bot.speaker.played.size)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aDismissedChatsPushesAreSavedForFiveMinutesButUrgentOnesPlay() = runTest {
+        // 2026-11-29 (hen): "dismiss the incoming voice just like muting incoming phone calls ... i want to see that i
+        // was dismissed ... dismissing is for 5 minutes and allow to send urgent voices".
+        val (_, hen, bot) = paired("testbot")
+        bot.talk.dismiss("hen")
+        advanceUntilIdle()
+        assertEquals(bot.clock + CanHearRules.DISMISS_MS, bot.state.talk.dismissed["hen"])
+        assertEquals(bot.clock + CanHearRules.DISMISS_MS, bot.settings.talkDismissals["hen"], "kept for a phone woken from sleep")
+        // hen sees it.
+        assertEquals(hen.clock + CanHearRules.DISMISS_MS, hen.state.talk.dismissedBy["testbot"]?.get("testbot"))
+        assertEquals(Hear.DISMISSED, com.chencohen.ptt.messaging.ChatSlicer("testbot", "hen").of(hen.state).hears["testbot"])
+
+        // A plain push: saved, silently, and hen is told why.
+        val plain = push(hen)
+        assertTrue(bot.speaker.played.isEmpty(), "not out loud")
+        assertEquals(listOf(HeardStatus.SAVED_DISMISSED), bot.host.notifiedWhy)
+        assertEquals(HeardStatus.SAVED_DISMISSED, hen.state.talk.heard[plain]?.get("testbot"))
+
+        // An urgent one plays through it.
+        val urgent = push(hen, urgent = true)
+        assertEquals(10, bot.speaker.played.single().size)
+        assertEquals(HeardStatus.HEARD_URGENT_DISMISSED, hen.state.talk.heard[urgent]?.get("testbot"))
+
+        // Five minutes on, plain pushes play again.
+        bot.clock += CanHearRules.DISMISS_MS
+        hen.clock += CanHearRules.DISMISS_MS
+        push(hen)
+        assertEquals(2, bot.speaker.played.size)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun mutedWithoutTellingThemTheyLearnNothingButAreStillSilencedHere() = runTest {
+        // 2026-11-29, hen: "the user should know he is being mute", with a setting not to tell, on by default.
+        val (_, hen, bot) = paired("testbot")
+        assertTrue(bot.state.talkSettings.tellsMuted("hen"), "told by default")
+        bot.messaging.setTalkSettings(bot.state.talkSettings.copy(tellMuted = false))
+        assertFalse(bot.settings.tellMuted, "kept")
+        bot.talk.dismiss("hen")
+        advanceUntilIdle()
+        // Silenced here for five minutes all the same.
+        assertEquals(bot.clock + CanHearRules.DISMISS_MS, bot.state.talk.dismissed["hen"])
+        // hen isn't told: no dismissal, and a plain push saved for it says nothing.
+        assertTrue(hen.state.talk.dismissedBy.isEmpty())
+        val plain = push(hen)
+        assertTrue(bot.speaker.played.isEmpty(), "not out loud")
+        assertNull(hen.state.talk.heard[plain]?.get("testbot"))
+        // An urgent one still plays, heard as any.
+        val urgent = push(hen, urgent = true)
+        assertEquals(1, bot.speaker.played.size)
+        assertEquals(HeardStatus.HEARING, hen.state.talk.heard[urgent]?.get("testbot"))
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aChatsOwnChoiceToTellBeatsSettings() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        // Settings say don't tell; hen's own page says tell.
+        bot.messaging.setTalkSettings(bot.state.talkSettings.copy(tellMuted = false, tellMutedFor = mapOf("hen" to true)))
+        assertTrue(bot.state.talkSettings.tellsMuted("hen"))
+        assertFalse(bot.state.talkSettings.tellsMuted("dana"))
+        assertEquals(mapOf("hen" to true), bot.settings.tellMutedFor)
+        bot.talk.dismiss("hen")
+        advanceUntilIdle()
+        assertEquals(hen.clock + CanHearRules.DISMISS_MS, hen.state.talk.dismissedBy["testbot"]?.get("testbot"))
+        // And the other way round: Settings tell, the chat's own says not to.
+        val quiet = bot.state.talkSettings.copy(tellMuted = true, tellMutedFor = mapOf("hen" to false))
+        assertFalse(quiet.tellsMuted("hen"))
+        assertTrue(quiet.tellsMuted("dana"))
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aMutedChatsNewPushesNeverShowAsTalkingButUrgentOnesDoAndTheMuteEnds() = runTest {
+        // 2026-11-29, hen: "I've silenced Sharon": each new push of hers showed as playing for a moment (the volume keys
+        // armed again, the window shown) before it was known to be saved.
+        val (_, hen, bot) = paired("testbot")
+        hen.talk.dismiss("testbot")
+        advanceUntilIdle()
+        assertTrue(hen.talk.state.value.muted("testbot", hen.clock))
+        // Her floor starts: from that first moment she isn't someone talking to me.
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, burstX, "testbot", 1, peer = "testbot", startedAt = hen.clock)))
+        val plain = hen.talk.state.value.talkers.getValue("testbot")
+        assertFalse(plain.urgent)
+        assertFalse(hen.talk.state.value.showsTalking("testbot", plain, hen.clock))
+        runCurrent()
+        assertFalse(hen.talk.state.value.showsTalking("testbot", plain, hen.clock))
+        // An urgent one comes through.
+        val urgentId = "cd".repeat(16)
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, urgentId, "testbot", 1, peer = "testbot", startedAt = hen.clock, urgent = true)))
+        val urgent = hen.talk.state.value.talkers.getValue("testbot")
+        assertTrue(urgent.urgent)
+        assertTrue(hen.talk.state.value.showsTalking("testbot", urgent, hen.clock))
+        // Only her pushes: nothing else of the chat is held (its messages, calls) and it ends by itself at 5 minutes.
+        assertFalse(hen.talk.state.value.muted("dana", hen.clock))
+        assertFalse(hen.talk.state.value.muted("testbot", hen.clock + CanHearRules.DISMISS_MS + 1))
+        // Five minutes on, her plain pushes show (and play) again.
+        hen.clock += CanHearRules.DISMISS_MS + 1
+        val after = "ef".repeat(16)
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, after, "testbot", 1, peer = "testbot", startedAt = hen.clock)))
+        assertTrue(hen.talk.state.value.showsTalking("testbot", hen.talk.state.value.talkers.getValue("testbot"), hen.clock))
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun undoEndsADismissalForBothPhones() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        bot.talk.dismiss("hen")
+        advanceUntilIdle()
+        assertTrue(hen.state.talk.dismissedBy.containsKey("testbot"))
+        bot.talk.undismiss("hen")
+        advanceUntilIdle()
+        assertTrue(bot.state.talk.dismissed.isEmpty())
+        assertTrue(bot.settings.talkDismissals.isEmpty())
+        assertTrue(hen.state.talk.dismissedBy.isEmpty())
         push(hen)
         assertEquals(1, bot.speaker.played.size)
         hen.stop()
@@ -983,6 +1187,73 @@ class TalkTest {
     }
 
     @Test
+    fun aPushMutedPartwayThroughIsSavedWholeFromItsFirstWordAndTheRoomIsLeftAfterIt() = runTest {
+        // 2026-11-29, hen: "so I could hear the start of the message".
+        val (server, hen, bot) = paired("testbot")
+        val room = room(server, bot)
+        // Off screen, in hen's room (warmed).
+        bot.messaging.live.warm("hen")
+        advanceTimeBy(100)
+        assertEquals("hen", bot.messaging.live.state.value.room)
+        room.listener!!.joined("hen.1")
+        // hen's push: its clip start (the key) and its floor; its voice is heard live.
+        val key = ByteArray(32) { 3 }
+        bot.talk.receiveClip("hen", "hen", com.chencohen.ptt.messaging.ClipContent(burstX, key, com.chencohen.ptt.messaging.ClipContent.BURST, sentAt = bot.clock), bot.clock, outgoingCopy = false)
+        bot.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, burstX, "hen", 1, peer = "hen", startedAt = bot.clock)))
+        room.heard += "hen.1"
+        advanceTimeBy(200)
+        assertEquals(1, bot.messaging.live.state.value.heardCount, "heard live")
+        assertTrue("hen.1" in room.recording, "kept from its start")
+        room.says("hen.1", packets(0, 30))
+        // Muted partway through: silenced, but the room stays for this push.
+        bot.talk.dismiss("hen")
+        runCurrent()
+        assertTrue("hen.1" in room.silenced)
+        assertEquals("hen", bot.messaging.live.state.value.room, "kept for the push going on")
+        room.says("hen.1", packets(30, 20))
+        // It ends: saved whole, and the room is left.
+        bot.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.ENDED, burstX, "hen", 1, peer = "hen")))
+        advanceTimeBy(500)
+        assertNull(bot.messaging.live.state.value.room, "left once it ended")
+        assertTrue(burstX in bot.state.talk.dismissedClips)
+        val message = bot.chat("hen").single { it.id == burstX }
+        assertEquals(true, message.clip?.kept)
+        assertEquals(false, message.clip?.heard, "not heard")
+        assertFalse(message.read, "unplayed")
+        assertEquals(50L * TalkAudioFormat.FRAME_MS, message.clip?.durationMs)
+        assertTrue(HeardStatus.SAVED_DISMISSED in bot.host.notifiedWhy, "a silent missed push")
+        assertTrue(bot.speaker.played.isEmpty(), "nothing played")
+        // Played later: from its first word.
+        bot.talk.play(burstX)
+        advanceTimeBy(2_000)
+        assertEquals(50, bot.speaker.played.single().size)
+        assertContentEquals(packets(0, 1).single(), bot.speaker.played.single().first())
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aPushHeardLiveAndNotMutedKeepsNoSecondCopy() = runTest {
+        val (server, hen, bot) = paired("testbot")
+        val room = room(server, bot)
+        bot.messaging.live.warm("hen")
+        advanceTimeBy(100)
+        room.listener!!.joined("hen.1")
+        bot.talk.receiveClip("hen", "hen", com.chencohen.ptt.messaging.ClipContent(burstX, ByteArray(32) { 3 }, com.chencohen.ptt.messaging.ClipContent.BURST, sentAt = bot.clock), bot.clock, outgoingCopy = false)
+        bot.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, burstX, "hen", 1, peer = "hen", startedAt = bot.clock)))
+        room.heard += "hen.1"
+        advanceTimeBy(200)
+        room.says("hen.1", packets(0, 30))
+        bot.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.ENDED, burstX, "hen", 1, peer = "hen")))
+        advanceTimeBy(500)
+        assertFalse("hen.1" in room.recording, "stopped at its end")
+        assertNull(bot.files.read(burstX), "what was kept of it is dropped")
+        assertEquals(true, bot.chat("hen").single { it.id == burstX }.clip?.heard)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
     fun aTalkerWhoseVoiceComesLateInTheRoomIsHeardLiveNotSilenced() = runTest {
         // Silenced for good 400 ms after the start, with no clip to play instead (room only): not heard at all.
         val (server, hen, bot) = paired("testbot")
@@ -1161,6 +1432,98 @@ class TalkTest {
         assertNull(TalkBeat.open(ByteArray(32) { 9 }, sealed))
         sealed[sealed.size - 1] = (sealed[sealed.size - 1].toInt() xor 1).toByte()
         assertNull(TalkBeat.open(key, sealed))
+    }
+
+    @Test
+    fun aHandsFreeBeatOpensOnlyAsHandsFreeSoOlderAppsIgnoreIt() {
+        val key = ByteArray(32) { it.toByte() }
+        val plain = TalkBeat.seal(key, burstX, Random(3))
+        val handsFree = TalkBeat.seal(key, burstX, Random(4), handsFree = true)
+        assertEquals(burstX to false, TalkBeat.openAny(key, plain))
+        assertEquals(burstX to true, TalkBeat.openAny(key, handsFree))
+        // An older app opens only the plain beat: the hands-free one, sent beside it, is nothing to it.
+        assertNull(TalkBeat.open(key, handsFree))
+        assertNull(TalkBeat.openAny(ByteArray(32) { 9 }, handsFree))
+    }
+
+    @Test
+    fun theirHandsFreeBeatsMarkThemHandsFreeAndARenewalStartsHandsFree() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        theyStart(hen)
+        hen.talk.onBeat("testbot.1", burstX)
+        runCurrent()
+        assertFalse(hen.state.talk.talkers["testbot"]!!.handsFree, "holding Push: not hands-free")
+        hen.talk.onBeat("testbot.1", burstX, handsFree = true)
+        runCurrent()
+        assertTrue(hen.state.talk.talkers["testbot"]!!.handsFree)
+        assertTrue(hen.state.talk.talking["testbot"]!!.single().handsFree)
+        // The renewal (a new burst a moment later) is hands-free from its start, before its own first beat.
+        val renewal = "cd".repeat(16)
+        hen.clock += 1_000
+        theyStart(hen, renewal)
+        assertTrue(hen.state.talk.talkers["testbot"]!!.let { it.clip == renewal && it.handsFree })
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun theirHandsFreeStartIsKeptAcrossTheirRenewals() = runTest {
+        // 2026-11-29, hen: the joined pill's clock is the call's time, from when the last of us went hands-free.
+        val (_, hen, bot) = paired("testbot")
+        theyStart(hen)
+        assertEquals(0L, hen.state.talk.talkers["testbot"]!!.handsFreeSince, "holding Push: no hands-free start")
+        hen.clock += 2_000
+        val went = hen.clock
+        hen.talk.onBeat("testbot.1", burstX, handsFree = true)
+        runCurrent()
+        assertEquals(went, hen.state.talk.talkers["testbot"]!!.handsFreeSince)
+        // Its next beats don't move it, nor does the renewal (a new burst a moment later).
+        hen.clock += 1_000
+        hen.talk.onBeat("testbot.1", burstX, handsFree = true)
+        val renewal = "cd".repeat(16)
+        hen.clock += 1_000
+        theyStart(hen, renewal)
+        assertEquals(went, hen.state.talk.talkers["testbot"]!!.let { assertEquals(renewal, it.clip); it.handsFreeSince })
+        hen.clock += 1_000
+        hen.talk.onBeat("testbot.1", renewal, handsFree = true)
+        runCurrent()
+        assertEquals(went, hen.state.talk.talkers["testbot"]!!.handsFreeSince)
+        // Hands-free again long after: a new start.
+        val later = "ef".repeat(16)
+        hen.clock += 60_000
+        theyStart(hen, later)
+        assertEquals(0L, hen.state.talk.talkers["testbot"]!!.handsFreeSince)
+        hen.talk.onBeat("testbot.1", later, handsFree = true)
+        runCurrent()
+        assertEquals(hen.clock, hen.state.talk.talkers["testbot"]!!.handsFreeSince)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun myHandsFreeStartIsKeptWhileTheChatAndTheFloatingWindowHandItOver() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        val went = hen.clock
+        hen.talk.setHandsFree("testbot", true, "chat")
+        assertEquals(went, hen.talk.state.value.myHandsFreeSince["testbot"])
+        // The chat lets it go and the floating window takes it a moment later: the same start.
+        hen.clock += 3_000
+        hen.talk.setHandsFree("testbot", false, "chat")
+        assertNull(hen.talk.state.value.myHandsFreeSince["testbot"])
+        hen.clock += 300
+        hen.talk.setHandsFree("testbot", true, "floating")
+        assertEquals(went, hen.talk.state.value.myHandsFreeSince["testbot"])
+        // Both holding it, one letting go: still on, still the same start.
+        hen.talk.setHandsFree("testbot", true, "chat")
+        hen.talk.setHandsFree("testbot", false, "floating")
+        assertEquals(went, hen.talk.state.value.myHandsFreeSince["testbot"])
+        // Stopped, and hands-free again a while later: a new start.
+        hen.talk.setHandsFree("testbot", false, "chat")
+        hen.clock += 30_000
+        hen.talk.setHandsFree("testbot", true, "chat")
+        assertEquals(hen.clock, hen.talk.state.value.myHandsFreeSince["testbot"])
+        hen.stop()
+        bot.stop()
     }
 
     @Test

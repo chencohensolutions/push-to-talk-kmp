@@ -31,6 +31,10 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- The reply bubble over other apps (Settings › Talk, off by default). -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- An urgent push gets past Do Not Disturb: without this the app isn't listed in Android's Do Not Disturb
+         access at all, so the access asked for can't be given (2026-11-29, hen: "i don't see talk app in android do
+         not disturb permission settings"). -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <!-- Show in Android Contacts (Settings, off by default): Talk's contacts with Message and calls (AndroidContacts). -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.WRITE_CONTACTS" />

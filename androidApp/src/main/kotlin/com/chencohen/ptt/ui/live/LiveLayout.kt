@@ -5,14 +5,19 @@ package com.chencohen.ptt.ui.live
 // video box rests, and how all of them get there together. Plain numbers, left to right from the overlay's left edge
 // whatever the language: nothing here is mirrored, the language only picks the order. docs/screens/style.md, "Motion".
 
-/** What one side shows now: [key] whose it is, its size, and whether it is a video box (else a voice pill). */
-data class LiveItem(val key: String, val w: Float, val h: Float, val video: Boolean)
+/**
+ * What one side shows now: [key] whose it is, its size, and whether it is a video box (else a voice pill). [mark]: a
+ * hands-free pill, its face's ring filled into a disc (2026-11-29, hen picked "B": no handset, the same width).
+ */
+data class LiveItem(val key: String, val w: Float, val h: Float, val video: Boolean, val mark: Boolean = false)
 
 /**
  * An item's frame: [x] from the overlay's left edge and [y] below the items' resting top (negative: above it, on the
- * way in or out through the screen's top edge); [video] from 0, a voice pill, to 1, a video box.
+ * way in or out through the screen's top edge); [video] from 0, a voice pill, to 1, a video box; [mark] from 0, the
+ * thin ring, to 1, the hands-free disc all filled (2026-11-29, hen: it fills and empties in the row's own move, and a
+ * pill that leaves keeps it as it was).
  */
-data class LiveRect(val x: Float, val y: Float, val w: Float, val h: Float, val video: Float) {
+data class LiveRect(val x: Float, val y: Float, val w: Float, val h: Float, val video: Float, val mark: Float = 0f) {
     val centreX: Float get() = x + w / 2
     val bottom: Float get() = y + h
 }
@@ -43,7 +48,7 @@ object LiveLayout {
         var x = left + (width - all) / 2
         val out = LinkedHashMap<String, LiveRect>()
         for (item in leftToRight) {
-            out[item.key] = LiveRect(x, 0f, item.w, item.h, if (item.video) 1f else 0f)
+            out[item.key] = LiveRect(x, 0f, item.w, item.h, if (item.video) 1f else 0f, if (item.mark && !item.video) 1f else 0f)
             x += item.w + gap
         }
         return out
@@ -52,9 +57,9 @@ object LiveLayout {
 
 /**
  * One person in a group's live overlay: [key] whose ("mine", or the talker's "user.device"), on video (a box) or voice
- * (a pill [pillW] × [pillH] with the name, [faceW] wide with the face alone).
+ * (a pill [pillW] × [pillH] with the name, [faceW] wide with the face alone; [mark]: hands-free, its ring filled).
  */
-data class LiveSlot(val key: String, val video: Boolean, val pillW: Float = 0f, val pillH: Float = 0f, val faceW: Float = pillH)
+data class LiveSlot(val key: String, val video: Boolean, val pillW: Float = 0f, val pillH: Float = 0f, val faceW: Float = pillH, val mark: Boolean = false)
 
 /**
  * A group's live overlay (2026-11-25, hen: several people talking at once in a group): the videos in one row, equal
@@ -103,7 +108,7 @@ object LiveGroupLayout {
             val faceOnly = faces || named > width
             val h = pills.maxOf { it.pillH }
             // Each pill's top so the row's middles are level.
-            row(pills.map { LiveItem(it.key, if (faceOnly) it.faceW else it.pillW, it.pillH, false) }, width, gap, rtl, left, y, out) { item -> (h - item.h) / 2 }
+            row(pills.map { LiveItem(it.key, if (faceOnly) it.faceW else it.pillW, it.pillH, false, it.mark) }, width, gap, rtl, left, y, out) { item -> (h - item.h) / 2 }
             y += h + gap
         }
         if (chip != null && slots.isNotEmpty()) out[MORE] = LiveRect(left + (width - chip.first) / 2, y, chip.first, chip.second, 0f)
@@ -188,9 +193,10 @@ class LiveCast(private val most: Int = 4) {
 
 /**
  * Moves the live items to where [LiveLayout.place] wants them, all in ONE move of [ms] with an ease: sizes, places,
- * a pill growing into a box, items coming and going. A new item drops in from above the screen's top edge straight
- * into its own place while the others glide to theirs; one leaving goes back up while the others close in. Each change
- * starts from wherever everything is at that moment, so nothing ever moves in steps.
+ * a pill growing into a box, the hands-free handset coming or going as its pill widens or narrows, items coming and
+ * going. A new item drops in from above the screen's top edge straight into its own place while the others glide to
+ * theirs; one leaving goes back up, as it looked, while the others close in. Each change starts from wherever
+ * everything is at that moment, so nothing ever moves in steps.
  */
 class LiveMotion(private val ms: Long = 300L) {
     private class Move(var from: LiveRect, var to: LiveRect, var now: LiveRect, var leaving: Boolean)
@@ -231,7 +237,7 @@ class LiveMotion(private val ms: Long = 300L) {
         var restart = moves.any { (key, m) -> key !in targets && !m.leaving }
         for ((key, t) in targets) {
             val m = moves[key]
-            if (m == null || m.leaving || m.to.video != t.video || far(m.to, t, small)) restart = true
+            if (m == null || m.leaving || m.to.video != t.video || m.to.mark != t.mark || far(m.to, t, small)) restart = true
         }
         if (!restart) {
             var changed = false
@@ -248,7 +254,7 @@ class LiveMotion(private val ms: Long = 300L) {
         for ((key, m) in moves) {
             m.from = m.now
             if (key !in targets && !m.leaving) {
-                // Out through the edge from where it is, as it is.
+                // Out through the edge from where it is, as it is (its handset too, if it has one).
                 m.leaving = true
                 m.to = off(m.now)
             }
@@ -302,7 +308,7 @@ class LiveMotion(private val ms: Long = 300L) {
 
     private fun lerp(a: LiveRect, b: LiveRect, f: Float) = LiveRect(
         a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, a.w + (b.w - a.w) * f, a.h + (b.h - a.h) * f,
-        a.video + (b.video - a.video) * f,
+        a.video + (b.video - a.video) * f, a.mark + (b.mark - a.mark) * f,
     )
 
     companion object {
@@ -322,6 +328,79 @@ class LiveMotion(private val ms: Long = 300L) {
             }
             return bezier((lo + hi) / 2, 0f, 1f)
         }
+    }
+}
+
+/**
+ * A place that glides to where it should be on [LiveMotion]'s own curve and in its length (2026-11-29, hen: "fix
+ * animations"; before, the floating row's window moved in 250 ms on another curve beside the items' 300 ms): the
+ * floating row's window, which may move while the items move in it. Begun in the same frame as a [LiveMotion] move and
+ * given the same frames, the two are one move: what shows goes from where it was to where it rests on one curve.
+ */
+class LiveGlide(private val ms: Long = 300L) {
+    /** Where it is now. */
+    var x = 0f
+        private set
+    var y = 0f
+        private set
+
+    /** Where it is going (where it is, at rest). */
+    var toX = 0f
+        private set
+    var toY = 0f
+        private set
+    private var fromX = 0f
+    private var fromY = 0f
+    private var began = IDLE
+
+    /** A glide is under way: [frame] wants calling each frame. */
+    val running: Boolean get() = began != IDLE
+
+    /** Glides to [x], [y] from where it is now (true: a glide began, or the one under way has a new goal). */
+    fun to(x: Float, y: Float): Boolean {
+        if (x == toX && y == toY) return false
+        fromX = this.x
+        fromY = this.y
+        toX = x
+        toY = y
+        began = WAITING
+        return true
+    }
+
+    /** At [x], [y] at once (nothing shows that could be seen moving, or a finger put it there). */
+    fun jump(x: Float, y: Float) {
+        this.x = x
+        this.y = y
+        stop()
+    }
+
+    /** Stays where it is now (a finger took it). */
+    fun stop() {
+        toX = x
+        toY = y
+        began = IDLE
+    }
+
+    /** A frame at [now] (ms, the same clock as [LiveMotion.frame]'s); [scale]: the system's animation speed. */
+    fun frame(now: Long, scale: Float = 1f) {
+        if (began == IDLE) return
+        if (began == WAITING) began = now
+        val length = ms * scale
+        val t = if (length <= 0f) 1f else ((now - began) / length).coerceIn(0f, 1f)
+        if (t >= 1f) {
+            x = toX
+            y = toY
+            began = IDLE
+            return
+        }
+        val e = LiveMotion.ease(t)
+        x = fromX + (toX - fromX) * e
+        y = fromY + (toY - fromY) * e
+    }
+
+    private companion object {
+        const val IDLE = -1L
+        const val WAITING = -2L
     }
 }
 

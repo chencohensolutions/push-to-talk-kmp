@@ -132,25 +132,29 @@ internal fun ComposeBubble(
     // Never narrower than its resting words (2026-11-24: "Write a message…" was cut to "Write a" in English).
     val width = maxOf(draftWidth(text, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp), draftWidth(hint, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp))
     // Resting, a muted dashed outline; with a chat colour for my messages, dashed in that colour (2026-11-27, hen).
-    val dash = if (coral == com.chencohen.ptt.ui.style.Pink) LibraryColors.Muted.copy(alpha = 0.6f) else coral.copy(alpha = 0.85f)
+    val dash = LocalDraftBorder.current?.copy(alpha = 0.6f) ?: if (coral == com.chencohen.ptt.ui.style.Pink) LibraryColors.Muted.copy(alpha = 0.6f) else coral.copy(alpha = 0.85f)
+    val line = LocalDraftBorder.current ?: coral
+    // The floating chat's: faint and dashed always, writing or not (2026-11-29, hen: "the text border should be more
+    // faint and dashed").
+    val dashedOnly = LocalDraftBorder.current != null
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     Box(modifier.fillMaxWidth(), contentAlignment = MySide) {
         Row(
-            bubbleModifier.width(width)
+            bubbleModifier.then(if (LocalDraftFills.current) Modifier.fillMaxWidth() else Modifier.width(width))
                 .shadow(6.dp + 2.dp * open, LibraryShapes.Card)
                 // Solid (2026-11-26, hen): a message passing behind it doesn't show through.
                 .background(LibraryColors.Background, LibraryShapes.Card)
                 .drawBehind {
-                    if (open < 1f) {
+                    if (open < 1f || dashedOnly) {
                         drawRoundRect(
-                            dash.copy(alpha = dash.alpha * (1f - open)),
+                            dash.copy(alpha = if (dashedOnly) 0.35f else dash.alpha * (1f - open)),
                             cornerRadius = CornerRadius(16.dp.toPx()),
                             style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))),
                         )
                     }
                 }
-                .border(1.5.dp, coral.copy(alpha = open), LibraryShapes.Card)
-                .background(coral.copy(alpha = 0.08f * open), LibraryShapes.Card)
+                .border(1.5.dp, line.copy(alpha = if (dashedOnly) 0f else open), LibraryShapes.Card)
+                .background(line.copy(alpha = 0.08f * open), LibraryShapes.Card)
                 // Resting, a tap anywhere on it starts writing, not only on its words (2026-11-24, hen).
                 .then(
                     if (!editing || opens) Modifier.clickable(
@@ -214,6 +218,12 @@ internal fun ComposeBubble(
         }
     }
 }
+
+/** The writing bubble's outline instead of the chat's colour for mine (the floating chat's grey, 2026-11-29, hen). */
+internal val LocalDraftBorder = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.ui.graphics.Color?> { null }
+
+/** The writing bubble fills its row (the floating chat's one line, beside Push), not 38.2% to 85% of it. */
+internal val LocalDraftFills = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 /** The writing bubble's least and most width, of the row (2026-11-24, hen). */
 internal const val DRAFT_MIN = 0.382f
@@ -344,6 +354,16 @@ internal fun ChatButtons(
      * only if the user didn't hear").
      */
     cantHear: Boolean = false,
+    /**
+     * The floating chat (2026-11-29, hen: "the textbox should be floating from the bottom with dismiss button"): ×
+     * at the right end of the row, sending it away; a space as wide at the left end keeps Push in the middle.
+     */
+    close: (() -> Unit)? = null,
+    /**
+     * Beside the writing bubble, on its line (the floating chat, 2026-11-29, hen: "it all need be in one line"): only
+     * Push and ×, as narrow as they are; the side target still comes out left of Push, over the bubble, while held.
+     */
+    oneLine: Boolean = false,
 ) {
     val microphone = rememberMicrophone(actions.micDenied)
     // Smaller (2026-11-26, hen: "make the banner smaller, the red button smaller"): Push 64 dp (it was 84), Voice
@@ -357,7 +377,7 @@ internal fun ChatButtons(
     // its left").
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp).navigationBarsPadding(),
+            (if (oneLine) Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 10.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)).navigationBarsPadding(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Held: -1 not held, else how far up the finger is.
@@ -367,6 +387,7 @@ internal fun ChatButtons(
             // Hands-free (voice or video, until Stop; 2026-11-26, hen): Voice message is hidden the same way, and comes
             // back when the push stops.
             val aside by androidx.compose.animation.core.animateFloatAsState(if (lifting >= 0f || handsFree) 1f else 0f, tween(180), label = "voice message aside")
+            if (close != null && actions.attach == null && !oneLine) Spacer(Modifier.size(small))
             // +: share pictures, videos or files here (2026-11-28, hen): Gallery (Samsung's, else Android's photo
             // picker) or File. Out of the way while Push is held or hands-free, as Voice message.
             actions.attach?.let { attach ->
@@ -400,7 +421,7 @@ internal fun ChatButtons(
                     }
                 }
             }
-            Row(Modifier.weight(1f).padding(end = 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            if (!oneLine) Row(Modifier.weight(1f).padding(end = 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 val sideLine = pushTo?.takeIf { !handsFree && lifting < 0f }?.let { stringResource(R.string.talk_push_to, android.text.BidiFormatter.getInstance().unicodeWrap(it)) }
                 if (sideLine != null) {
                     Text(
@@ -588,10 +609,16 @@ internal fun ChatButtons(
                 }
             }
             // The same width as the left side's, so the big button sits in the middle of the screen.
-            Spacer(Modifier.weight(1f).padding(start = 8.dp))
+            if (oneLine) Spacer(Modifier.width(4.dp)) else Spacer(Modifier.weight(1f).padding(start = 8.dp))
             // As wide as + on the left, so Push stays in the middle of the screen (2026-11-28, hen: "the voice button is
             // not centered due to the plus button, make the push to talk centered when possible").
-            if (actions.attach != null) Spacer(Modifier.width(small))
+            if (close != null) {
+                // Out of the way while Push is held or hands-free, as + is.
+                Box(Modifier.graphicsLayer { alpha = 1f - aside }) {
+                    if (aside < 0.99f) RoundButton(LibraryIcons.Close, stringResource(R.string.quick_reply_close), small) { close() }
+                    else Spacer(Modifier.size(small))
+                }
+            } else if (actions.attach != null) Spacer(Modifier.width(small))
         }
     }
 }

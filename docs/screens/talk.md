@@ -267,7 +267,7 @@ The floating window's bottom pill is a bar that stands out over any app, and is 
   right of the bar's middle, under a right thumb. No ✕. The same places in Hebrew and English.
 - **While Push is held**, the Chat button's own place is the slide target (nothing new pops up beside the bar): a teal
   microphone, "Hands-free": slid onto it and let go, the push goes on as hands-free **voice** until Stop (a normal
-  "■ Stop · 0:42", renewed as voice). Only while someone in the chat can't hear now (their phone says Do Not Disturb,
+  "■ Stop", renewed as voice; no time on it since 2026-11-29). Only while someone in the chat can't hear now (their phone says Do Not Disturb,
   silent or in a call, or this push was saved there) it is the red bell, "Urgent", and the lock is the urgent one, as
   before. The two change places in one cross-fade (220 ms) if that changes while Push is held; once slid onto, it stays
   what it was. The lock for hands-free video is above Push as before; sliding left never opens the camera.
@@ -281,6 +281,69 @@ The floating window's bottom pill is a bar that stands out over any app, and is 
 - **Chat grows into the chat**: a tap on Chat grows the bar itself, from its place, shape and colour, over the whole
   screen into the conversation ([conversation.md](conversation.md), "From floating to the chat, one move").
 - Debug builds: `adb shell am broadcast -n com.chencohen.ptt/.DebugTriggers -a bubble --es chat <user>` shows the bar.
+
+## A tap on Push is nothing (2026-11-29, hen: "tap shouldn't do anything")
+
+A press of Push let go within 250 ms (`PushTap`), in the chat and in the floating bar, without sliding to a target or
+the lock, is let go unsent: nothing is kept, its bubble goes, and nothing is shown live after it. Holding is
+push-to-talk as before; sliding to the targets and up to the lock as before. Before, a tap on the floating bar's Push
+started a push that stayed open (shown live, not held, not hands-free) until a second tap or the service let it go a
+few seconds later, and a tap in the chat sent a scrap. Its microphone and floor are opened at the press, so a listener
+may see a flash of it.
+
+## Dismiss a push (2026-11-29, hen: "dismiss the incoming voice just like muting incoming phone calls", "i want to see that i was dismissed so i will not send more audio", "dismissing is for 5 minutes and allow to send urgent voices")
+
+Mock: project files `mockups/dismiss-push/dismiss-push.png`.
+
+- **Receiver, off screen**: while someone's push plays (locked, screen off, or in another app), the playing notification
+  has **Dismiss · 5 min** (in Stop's place), and a volume key press dismisses it too, the way the volume keys silence a
+  ringing call (`TalkDismiss`: a media session with a volume of its own takes the keys while the push plays; the app on
+  screen keeps its own volume keys). The power key can't be caught by an app.
+- What plays from that chat stops; its plain pushes are saved for 5 minutes (`Talk.dismiss`, `CanHearRules.DISMISS_MS`)
+  as with Do Not Disturb: a silent "Missed push", and the talker told `SAVED_DISMISSED`. A quiet notification counts
+  down, "testbot dismissed for 5 min", with **Undo** (`Talk.undismiss`). The dismissals are kept in the settings, so a
+  phone woken from sleep by the next push still holds them.
+- **Kept, not lost**: off screen, the dismissed chat's talk room is left at once and not joined again (no warm-up, no
+  join on their next push) while the dismissal lasts (`LiveTalk.held`, `holdOff`). The server's recorder then counts
+  this phone as away and keeps each push in its talk buffer, so the saved push has what was said and plays later.
+  Silencing it in the room would have kept nothing, as the buffer is only for those not in the room. Since
+  2026-11-29 (hen muted Sharon from the floating bar and the room stayed, then was joined again and again) this holds
+  whatever is on screen but the chat itself: the floating window's Push showing for the chat no longer keeps the room
+  (`holdOff`), and nothing but a press of mine or the chat on screen joins it while the mute lasts (`LiveTalk.enter`'s
+  `held` check, for every way in: their pushes, a warm-up, the Talk tab). A press of mine still goes out to them.
+- **A push muted partway through is saved whole** (2026-11-29, hen: "so I could hear the start of the message"): while
+  someone's push is heard through the room, this phone keeps its voice as it comes, from its start (the room's
+  decoded voice of that talker, with the second before it, encoded to Opus as this phone's own clips are; up to 60 s,
+  so memory stays bounded: `LiveKitTalkTransport.VoiceTap`, `LiveTalk.recordVoice` / `takeVoice`). Muted partway
+  through (Mute, Hang up, Dismiss, a volume key), the room is kept for that push only, its voice silent here, until it
+  ends; then what was kept becomes its clip, whole, in the chat (unplayed, a silent missed push, "Saved: dismissed"),
+  and the room is left as the mute wants (`Talk.keepWhole`, `saveRecorded`, `holdOffWhenKept`). Another push of theirs
+  starting while the room is still kept for it is kept the same way. Not muted, what was kept is dropped when the push
+  ends. Its pictures (a video push) aren't kept that way, only its voice. Undo meanwhile: heard again for the rest.
+- **Urgent breaks through**: an urgent push plays despite a dismissal (`HEARD_URGENT_DISMISSED`); Do Not Disturb still
+  needs the contact's "Let urgent pushes through", as before.
+- **Talker**: told end to end (Content `talkDismissed`, seconds left; 0 on Undo). Their face shows a clock badge, the
+  header says "Dismissed you · 4:12" counting down, the side target is the urgent bell, and while pushing the grey
+  chip says "hen can't hear now · Dismissed you · 4:12 · saved". Bubbles say "Saved: dismissed" or "URGENT ✓ Heard
+  though dismissed". It ends by itself at the 5 minutes.
+- **Groups**: per member. A dismissal quiets that group for the one who dismissed; every member's phone shows them as
+  dismissed there; their one-to-one chats aren't touched.
+- **Mute and Hang up in the floating bar** (2026-11-29, hen) use this same dismissal (notifications.md, "Hang up and
+  Mute"); Hang up also leaves the chat's live room. The bar's Mute is a toggle: muted, a tap ends it as Undo does.
+- **Nothing of a muted chat shows as talking** (2026-11-29, hen: "I've silenced Sharon"): each new push of hers had
+  shown as playing for the moment before it was known to be saved (its floor's start comes before the decision), so
+  the volume keys were armed again for her, the notification and window shown, on every push. Now none of a muted
+  chat's pushes counts as someone talking from its start (`TalkUiState.showsTalking`, `muted`), except an urgent one
+  (its floor says so: `Talker.urgent`), and the volume keys aren't armed for a chat already muted. Her pushes were
+  saved, not heard, all along (its talker silenced in the room and kept so until a push is heard again); the mute is
+  only her pushes (messages and calls come as always), and it ends by itself at the 5 minutes.
+- **Tell people when I mute them** (2026-11-29, hen: "the user should know he is being mute"; "'tell people I mute
+  them' enabled by default"; "also in global settings"): a switch in Settings › Talk, on by default, and a chat's own
+  choice on its contact's or group's page, "When I mute them": As in Settings (the default), Tell them when I mute
+  them, Mute without telling them (`TalkSettings.tellMuted`, `tellMutedFor`, `tellsMuted`; kept on this phone in
+  `PttSettings`). Off for a chat, Mute, Hang up, the notification's Dismiss and the volume key mute it here all the
+  same (5 minutes, urgent still comes through) and send nothing: no `talkDismissed` (nor on Undo), no "Saved:
+  dismissed" for its pushes, and an urgent one heard through it is told only that it was heard.
 
 ## Heard every time, and loud enough (2026-11-27, hen: "audio not always working and sometimes sound very low")
 

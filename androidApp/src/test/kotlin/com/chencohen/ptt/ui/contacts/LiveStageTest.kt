@@ -47,6 +47,8 @@ class LiveStageTest {
     private var root: androidx.compose.ui.platform.ViewRootForTest? = null
     private var window: android.view.View? = null
     private var origin = androidx.compose.ui.geometry.Offset.Zero
+    /** How far each pill's hands-free disc is filled, as the stage last drew it. */
+    private val fills = HashMap<String, Float>()
 
     /** The row in a 400 × 700 space, one pixel a dp, pills 120 × 60, boxes 200 high; then [steps] run on it. */
     private fun stage(direction: LayoutDirection, steps: () -> Unit) {
@@ -66,7 +68,7 @@ class LiveStageTest {
                 Box(Modifier.requiredSize(400.dp, 700.dp).onGloballyPositioned { origin = it.positionInRoot() }) {
                     LiveStage(
                         sides.value, boxHeight = 200.dp, ring = { Color.Red },
-                        pill = { side -> Box(note(side.key).size(120.dp, 60.dp)) },
+                        pill = { side, fill -> fills[side.key] = fill; Box(note(side.key).size(120.dp, 60.dp)) },
                     ) { side, w, h, _ -> Box(Modifier.requiredSize(w, h)) { Box(note(side.key).size(1.dp)) } }
                 }
             }
@@ -166,6 +168,29 @@ class LiveStageTest {
             val leaving = move()
             assertTrue(leaving.dropLast(1).all { kotlin.math.abs(it.getValue(mine).centreX - 200f) <= 0.5f })
             assertNull(leaving.last()[mine])
+        }
+    }
+
+    @Test
+    fun handsFreeTheRingFillsInOneMoveAndThePillKeepsItsSizeAndPlace() {
+        // 2026-11-29, hen picked "B": no handset; the face's ring fills into a disc, the pill as wide as before, the
+        // fill carried by the row's own move.
+        for (direction in listOf(LayoutDirection.Rtl, LayoutDirection.Ltr)) stage(direction) {
+            sides.value = listOf(LiveSide(mine, false, 0.75f))
+            val pill = move().last().getValue(mine)
+            assertEquals(120, pill.w)
+            assertEquals(200f, pill.centreX, 0.5f)
+            assertEquals(0f, fills.getValue(mine), 0f)
+            sides.value = listOf(LiveSide(mine, false, 0.75f, mark = true))
+            val seenFills = ArrayList<Float>()
+            repeat(30) {
+                val f = frame()
+                f[mine]?.let { at -> assertEquals(120, at.w); assertEquals(200f, at.centreX, 0.5f) }
+                seenFills += fills.getValue(mine)
+            }
+            assertTrue("filled on the way: $seenFills", seenFills.any { it > 0.1f && it < 0.9f })
+            assertTrue(seenFills.zipWithNext().all { (a, b) -> b >= a })
+            assertEquals(1f, seenFills.last(), 0f)
         }
     }
 }

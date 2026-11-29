@@ -287,7 +287,49 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   and thickness; no wave), "Sharon is talking" (gendered) and the time. My own voice push: my face in a coral ring,
   one line "You · 0:03". Both at once: two pills side by side, centred, theirs at the start side. In a group it is the
   floor holder's face and name. When one side is on video and the other on voice, the pill sits beside the video box,
-  top-aligned. Voice turning into video: the pill itself grows into the box (above), here and in the floating window.
+  top-aligned, and its time is the longer of the two (the box shows no time): one clock. Voice turning into video: the
+  pill itself grows into the box (above), here and in the floating window.
+  **Face only** (2026-11-29, hen: "remove the text and time from pills"): since then a voice pill shows only the face in
+  its glowing ring, no name, "is talking" or time, here and in the floating window. The words above describe it as it
+  was. **The ring is the person's bubble colour** (2026-11-29, hen: "the circle around the avatar in the pill should
+  be the same colour as in chat", "only the circle color"): mine my bubbles' colour in this chat, theirs their
+  bubbles' (the chat's own, synced or chosen, else Settings'), a group member's their own hue, each in the theme's
+  shade (`bubbleRings`; the floating window's `PillRings`, the same colours as ARGB). Their bubbles by default are the
+  page's raised colour, so their ring is their outline's teal then. Mine is red while my push is urgent. Only the ring:
+  the face and its letter circle are as they were. The pill's frame (its 1 dp outline) takes the same colour.
+  **Hands-free fills the ring** (2026-11-29, hen picked "B": "on hands-free in the talk pill, the avatar circle should
+  be filled with the user colour", "the face have transparent background, it should be on top the color"): a push
+  locked until Stop shows its face on a disc of its ring's colour (the whole circle filled, the face drawn on it),
+  mine and theirs; held, the thin ring. There is no handset any more and the pill keeps its width: the disc fills and
+  empties in the row's own 300 ms move (`LiveRect.mark`, `HANDS_FREE_FILL`). Before (2026-11-29, earlier): a push
+  locked until Stop showed a small teal handset before its time, mine and theirs. The
+  other side learns it from the push's beats: beside each "still pushing" beat, a hands-free one sealed the same way
+  (`TalkBeat`, its own AAD, so an older app ignores it and still sees the plain beat); a renewal within 5 s starts
+  hands-free. **Both hands-free on voice: one pill** (2026-11-29, hen: "two clocks are redundant", "one pill with both
+  avatars", "with nice animation that joins the pills", "avatars must not overlap"): the two pills glide together into
+  one in one 300 ms move (`LiveStage`'s `joined`): their frames meet in the joined pill's place, the outlines become one
+  going from their colour at theirs to mine at mine, the old insides fade as the joined one comes in. Inside: both
+  faces side by side, each on its filled disc glowing with its own voice, theirs at the start side, and under them,
+  centred, one clock, the call's time (2026-11-29, hen: "add timer centered below the avatars, time starting from the
+  last hands free, this is the call time"): m:ss from when the pill joined, the later of the hands-free starts
+  (`Talker.handsFreeSince`, kept across their 55 s renewals; `TalkUiState.myHandsFreeSince`, kept while the chat and
+  the floating window hand mine over; in a group the last member to go hands-free). The pill grows taller for it and
+  the clock fades in, in the same join move; the single pills have no time. One of us stops (or turns to video): it
+  comes apart the same way, backwards, and the clock goes; joined again, it counts from that newer moment.
+  In a group, two or more hands-free voices in view join the same way: up to four faces, "+N".
+  The floating window's row does the same (TalkBubble's `JoinedPill` in their cell, `joinTop`): theirs grows into the
+  joined pill while mine glides into it and fades; one to one only there. Its pills are the chat's exactly, in the
+  same dp: 2 dp round a 52 dp face box (a 56 dp pill), the ring 18 dp out, 2 to 4.5 dp thick with a 7 dp glow, a
+  face as large as its circle lets it (2026-11-29, hen: "the face should be bigger"; it was 32 dp, the letter circle
+  30): 34 dp held, filling the thin ring's inside, and 36 dp hands-free, the disc less 1 dp, so the colour shows only
+  through the picture's clear parts (scaled with the fill, in the same move), a 1 dp outline, 32 dp corners, a 6 dp shadow, the page's raised colour in the
+  theme, the joined faces' boxes 10 dp into each other (2026-11-29, hen: "the pills on floating and in chat should look
+  the same"; the floating ones had a 60 dp face box, a 19.5 dp ring, a 36 dp photo, 8 dp of shadow and a fixed dark
+  95% fill). Hang up is in the floating bar only: the chat's row has no room for it beside the joined pill.
+  **What comes with a hands-free change is in the move** (2026-11-29, hen: "fix animations"): the disc fills as far as
+  the row's move has it (`LiveRect.mark`), and a pill that leaves goes up as it looked, filled and all. The same in the
+  floating window ([notifications.md](notifications.md)). The chips under the row ("⤢ Full
+  screen", "You're both live") come and go in the row's own 300 ms and curve too (they had 200 ms in and 150 out).
   **Still connecting** (2026-11-27, hen: "livekit only, show connection indication without words, only visual", in
   the pill, "not spinning, something with less movement"): a push pressed before the chat's room is ready (right
   after the chat opens, the floating window, the Talk tab) isn't live yet, and nothing is sent. My pill comes down at
@@ -307,6 +349,8 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   0:07", "You talked · 0:03", not playable. Bursts back and forth from both sides with nothing else between (ten
   minutes apart at most) are one line per session: "Push-to-talk · hen ×5, you ×4 · 21:40–21:45". A tap lists each one
   under it (who, length, time); a tap again folds them. Voice messages from the microphone button always stay.
+- **A tap on Push is nothing** (2026-11-29, hen: "tap shouldn't do anything"): let go within 250 ms without sliding,
+  it is let go unsent, nothing kept (`PushTap`; talk.md, "A tap on Push is nothing").
 - **Hold for voice, slide up for hands-free video** (2026-11-24, hen: "holding the button transmitting audio, sliding
   the button up open hands free video"). Holding the Talk button is voice push-to-talk for as long as it's held (the
   voice bar shows it). While holding, a target shows above the button, a camera over a lock; the camera opens as the

@@ -12,6 +12,13 @@ import kotlin.random.Random
 object TalkBeat {
     private const val AAD = "talk beat v1"
 
+    /**
+     * The same beat, saying the talker is hands-free (2026-11-29, hen: "show some indication that the other peer uses
+     * hands free"; both hands-free, their pills join into one). Sent beside the plain beat, never in its place, so an
+     * older app, which opens only the plain one, still sees the talker alive.
+     */
+    private const val HANDS_FREE_AAD = "talk beat v1 hands-free"
+
     /** The data channel's topic for beats. */
     const val TOPIC = "beat"
 
@@ -21,15 +28,21 @@ object TalkBeat {
     /** No sign of a talker this long (and it had shown signs): their live state ends. */
     const val LOST_MS = 3_000L
 
-    fun seal(key: ByteArray, burstId: String, random: Random = Random.Default): ByteArray {
+    fun seal(key: ByteArray, burstId: String, random: Random = Random.Default, handsFree: Boolean = false): ByteArray {
         val nonce = random.nextBytes(12)
-        return nonce + Aes256Gcm.seal(key, nonce, AAD.encodeToByteArray(), burstId.encodeToByteArray())
+        return nonce + Aes256Gcm.seal(key, nonce, (if (handsFree) HANDS_FREE_AAD else AAD).encodeToByteArray(), burstId.encodeToByteArray())
     }
 
-    /** The burst id in [bytes], or null when it doesn't open with [key]. */
-    fun open(key: ByteArray, bytes: ByteArray): String? {
+    /** The burst id in [bytes] (a plain beat), or null when it doesn't open with [key]. */
+    fun open(key: ByteArray, bytes: ByteArray): String? = opened(key, bytes, AAD)
+
+    /** The burst id in [bytes] and whether it is a hands-free beat, or null when it doesn't open with [key]. */
+    fun openAny(key: ByteArray, bytes: ByteArray): Pair<String, Boolean>? =
+        opened(key, bytes, AAD)?.let { it to false } ?: opened(key, bytes, HANDS_FREE_AAD)?.let { it to true }
+
+    private fun opened(key: ByteArray, bytes: ByteArray, aad: String): String? {
         if (bytes.size < 12 + 16) return null
-        val plain = Aes256Gcm.open(key, bytes.copyOfRange(0, 12), AAD.encodeToByteArray(), bytes.copyOfRange(12, bytes.size)) ?: return null
+        val plain = Aes256Gcm.open(key, bytes.copyOfRange(0, 12), aad.encodeToByteArray(), bytes.copyOfRange(12, bytes.size)) ?: return null
         return plain.decodeToString().takeIf { it.isNotEmpty() && it.length <= 64 }
     }
 }

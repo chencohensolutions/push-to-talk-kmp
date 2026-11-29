@@ -206,6 +206,14 @@ data class TalkSettings(
      */
     val originalVideosFor: Map<String, Boolean> = emptyMap(),
     /**
+     * Tell people when I mute them (2026-11-29, hen: "the user should know he is being mute"; "'tell people I mute
+     * them' enabled by default"): Mute, Hang up and Dismiss send talkDismissed to the chat's talkers. Off, they are
+     * muted here all the same and told nothing.
+     */
+    val tellMuted: Boolean = true,
+    /** A chat's own choice for it (its page: As in Settings, On, Off); a chat not in it follows [tellMuted]. */
+    val tellMutedFor: Map<String, Boolean> = emptyMap(),
+    /**
      * Voice or Video per contact or group (2026-11-23, hen: "remember that setting for that contact"): what the Talk
      * screen's and the reply bubble's Voice | Video chose last for it; [pushVideo] for one never chosen.
      */
@@ -372,6 +380,9 @@ data class TalkSettings(
 
     /** Whether a video in [chat] asks for its original as it opens: the chat's own choice, else Settings'. */
     fun originalVideosIn(chat: String?): Boolean = chat?.let { originalVideosFor[it] } ?: originalVideosAtOnce
+
+    /** Whether [chat]'s talkers are told when I mute them: the chat's own choice, else Settings'. */
+    fun tellsMuted(chat: String): Boolean = tellMutedFor[chat] ?: tellMuted
 }
 
 /** A draft written live by someone ([MessagingState.drafts]): its text and when it last changed. */
@@ -748,6 +759,7 @@ internal class Messaging(
         },
         onTalkKey = { identity, key -> live.takeKey(identity, key) },
         onTalkHeard = { author, heard -> talk.takeHeard(author, heard) },
+        onTalkDismissed = { group, author, dismiss -> talk.takeDismissed(group.chat, author, dismiss) },
         onCall = { group, author, call, at -> calls.receive(group.chat, author, call, at, ownCopy = author == device()?.user) },
         onRead = { group, author, ids ->
             var changed = false
@@ -818,6 +830,10 @@ internal class Messaging(
 
             override fun notifyOnly(chat: String): Boolean = chat in settings.notifyOnlyChats
             override fun urgentThroughDnd(chat: String): Boolean = chat in settings.urgentThroughDndChats
+            override fun dismissals(): Map<String, Long> = settings.talkDismissals
+            override fun saveDismissals(all: Map<String, Long>) {
+                settings.talkDismissals = all
+            }
 
             override val unmute: Boolean get() = settings.unmuteForTalk
             override val talkVolume: Double get() = settings.talkVolume
@@ -1034,8 +1050,10 @@ internal class Messaging(
 
     init {
         if (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO) talk.live = live
+        live.held = { chat -> talk.isDismissed(chat) }
         // Live for exactly as long as they transmit (2026-11-25, hen): their beats, and their microphone going quiet.
-        live.onBeat = { identity, burst -> talk.onBeat(identity, burst) }
+        live.onBeat = { identity, burst, handsFree -> talk.onBeat(identity, burst, handsFree) }
+        talk.tellsMuted = { chat -> _state.value.talkSettings.tellsMuted(chat) }
         live.onStopped = { identity -> talk.onStopped(identity) }
         live.onLost = { chat -> talk.onRoomLost(chat) }
         talk.sendVideo = { chat -> talkSettings().pushVideoFor(chat) }
@@ -1367,6 +1385,8 @@ internal class Messaging(
         streamVideos = settings.streamVideos,
         originalVideosAtOnce = settings.originalVideosAtOnce,
         originalVideosFor = settings.originalVideosFor,
+        tellMuted = settings.tellMuted,
+        tellMutedFor = settings.tellMutedFor,
     )
 
     fun setTalkSettings(talk: TalkSettings) {
@@ -1424,6 +1444,8 @@ internal class Messaging(
         settings.streamVideos = talk.streamVideos
         settings.originalVideosAtOnce = talk.originalVideosAtOnce
         settings.originalVideosFor = talk.originalVideosFor
+        settings.tellMuted = talk.tellMuted
+        if (talk.tellMutedFor != before.tellMutedFor) settings.tellMutedFor = talk.tellMutedFor
         val talk = talk.copy(liveTypingKnown = known, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1))
         _state.update { it.copy(talkSettings = talk) }
         if (talk.mediaCacheGb < before.mediaCacheGb || (talk.clearCacheWhenLow && !before.clearCacheWhenLow)) scope.launch { runCatching { media.trimCache() } }
@@ -3079,6 +3101,7 @@ internal class Messaging(
         content.history?.let { takeHistory(contact, it, envelope.senderDevice) }
         content.talkKey?.let { live.takeKey("${contact.user}.${envelope.senderDevice}", it) }
         content.talkHeard?.let { talk.takeHeard(contact.user, it) }
+        content.talkDismissed?.let { talk.takeDismissed(contact.user, contact.user, it) }
         content.call?.let { calls.receive(contact.user, contact.user, it, envelope.serverTimestamp, ownCopy = false) }
         content.clip?.let { clip ->
             val fresh = store.message(clip.id) == null

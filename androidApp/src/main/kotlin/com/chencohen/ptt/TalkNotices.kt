@@ -1,5 +1,6 @@
 package com.chencohen.ptt
 
+import com.chencohen.ptt.talk.otherTalking
 import android.Manifest
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -19,7 +20,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The "Talk playing" notification (docs/screens/notifications.md, "Talk"; 2026-11-22, hen): while a woken burst
- * plays, the sender and how long, with Talk back, Stop and Mute 1 h; after it, for a minute, Play again and Talk back,
+ * plays, the sender and how long, with Talk back, Dismiss · 5 min (TalkDismiss) and Mute 1 h; after it, for a minute, Play again and Talk back,
  * and for 30 s a hardware talk button replies to the sender (TalkReply). On its own channel, high importance without
  * a sound of its own: the burst is the sound.
  */
@@ -70,8 +71,12 @@ object TalkPlaying {
      */
     fun leftApp(app: TalkApp) {
         app.scope.launch {
-            val playing = messagingState(app).value.talk.playing ?: return@launch
-            if (!playing.live || quiet || chatInFront(app) == playing.chat || !TalkBubble.allowed(app)) return@launch
+            // Heard through the room too, as leaving the chat counts it (2026-11-29, hen: "when testbot transmitting and
+            // I opened the chat and exit, I suppose to see that he is still transmitting, it doesn't": with my own
+            // hands-free push on, their burst is heard in the room, never "plays", so only mine came over).
+            val talk = messagingState(app).value.talk
+            val playing = talk.playing?.takeIf { it.live } ?: heardInRoom(app, talk) ?: return@launch
+            if (quiet || chatInFront(app) == playing.chat || !TalkBubble.allowed(app)) return@launch
             TalkBubble.takingOverRow()
             TalkBubble.show(app, playing.chat, TalkBubble.titleOf(app, playing.chat, playing.from), live = true, video = playing.video, who = playing.from)
         }
@@ -125,6 +130,9 @@ object TalkPlaying {
         // Played from its clip, or heard live through the talk room (2026-11-25, hen: "i didn't see the testbot push":
         // a burst heard in the room never "plays", so nothing showed): either shows the same.
         val playing = talk.playing ?: heardInRoom(app, talk)
+        // A volume key dismisses someone's push while it plays off screen (2026-11-29, hen).
+        // Not again for a chat already muted (an urgent push of it coming through can't be muted twice).
+        if (playing != null && playing.from != myUser(app) && !onScreen(app) && !talk.muted(playing.chat, System.currentTimeMillis())) TalkDismiss.arm(app, playing.chat) else TalkDismiss.disarm()
         if (playing != null) {
             if (shown == null) TalkWidgets.show(app, playing.chat, com.chencohen.ptt.talk.TalkWidgetView.Incoming(playing.from))
             shown = playing.chat to playing.from
@@ -155,11 +163,21 @@ object TalkPlaying {
         }
     }
 
+    /** The app is on screen: its own volume keys are left alone there. */
+    private fun onScreen(app: TalkApp): Boolean {
+        val info = android.app.ActivityManager.RunningAppProcessInfo()
+        android.app.ActivityManager.getMyMemoryState(info)
+        return info.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+    }
+
     /** Someone else holds a floor now (its voice heard through the room, not played from a clip). */
     private fun heardInRoom(app: TalkApp, talk: TalkUiState): com.chencohen.ptt.talk.NowPlaying? {
         val me = myUser(app)
         // Theirs whatever this phone does in the same chat (both live: pressing here mustn't make theirs "end").
-        val (chat, t) = talk.talkers.entries.firstOrNull { (_, t) -> t.user != me && t.clip != talk.own?.clip }?.toPair() ?: return null
+        // A push of a dismissed chat isn't heard here: nothing shows it (2026-11-29, hen).
+        // Nor any of a muted chat's but an urgent one, from its very start; and theirs while mine is the newest (both
+        // hands-free): TalkUiState.otherTalking.
+        val (chat, t) = talk.otherTalking(me, myDevice(app), System.currentTimeMillis()) ?: return null
         val video = com.chencohen.ptt.talk.LiveTalkVideo.arriving.value.containsKey("${t.user}.${t.device}") ||
             messagingState(app).value.conversations[chat]?.firstOrNull { it.id == t.clip }?.clip?.video == true
         return com.chencohen.ptt.talk.NowPlaying(chat, t.clip, t.user, live = true, video = video)
@@ -209,7 +227,8 @@ object TalkPlaying {
             .addAction(talkBackAction(app, chat))
         if (live) {
             builder.setOngoing(true)
-                .addAction(0, app.getString(R.string.playing_stop), receiver(app, TalkActionReceiver.ACTION_STOP, chat))
+                // Dismiss · 5 min (2026-11-29, hen): like silencing a ringing call; its talker sees it.
+                .addAction(0, app.getString(R.string.playing_dismiss), receiver(app, TalkActionReceiver.ACTION_DISMISS, chat))
                 .addAction(0, app.getString(R.string.playing_mute, who), receiver(app, TalkActionReceiver.ACTION_MUTE, chat))
         } else {
             lastClip?.let { builder.addAction(0, app.getString(R.string.playing_again), receiver(app, TalkActionReceiver.ACTION_PLAY_AGAIN, chat, it)) }
@@ -382,6 +401,8 @@ class TalkActionReceiver : BroadcastReceiver() {
             try {
                 when (intent.action) {
                     ACTION_STOP -> stopTalkPlayback(app)
+                    ACTION_DISMISS -> TalkDismiss.dismiss(app, chat, "notification")
+                    ACTION_UNDISMISS -> TalkDismiss.undo(app, chat)
                     ACTION_MUTE -> {
                         TalkPlaying.mute(app, chat)
                         stopTalkPlayback(app)
@@ -404,6 +425,8 @@ class TalkActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_STOP = "com.chencohen.ptt.TALK_STOP"
         const val ACTION_MUTE = "com.chencohen.ptt.TALK_MUTE"
+        const val ACTION_DISMISS = "com.chencohen.ptt.TALK_DISMISS"
+        const val ACTION_UNDISMISS = "com.chencohen.ptt.TALK_UNDISMISS"
         const val ACTION_PLAY_AGAIN = "com.chencohen.ptt.TALK_PLAY_AGAIN"
     }
 }

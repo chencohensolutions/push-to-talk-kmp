@@ -341,7 +341,27 @@ suspend fun stopTalkPlayback(context: Context) {
     withContext(messagingWork) { messaging.talk.stopPlaying() }
 }
 
-/** Messaging's state, for the background talk notifications. */
+/**
+ * Dismiss from the playing notification or a volume key while a push plays (2026-11-29, hen: "dismiss the incoming
+ * voice just like muting incoming phone calls"): [chat]'s pushes are saved for 5 minutes, its talkers told.
+ */
+suspend fun dismissTalk(context: Context, chat: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.talk.dismiss(chat) }
+}
+
+/** Hang up in the floating bar (2026-11-29, hen): [chat]'s live room is left now. */
+suspend fun hangUpTalk(context: Context, chat: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.live.hangUp(chat) }
+}
+
+/** Undo on the dismissed notification: [chat]'s pushes play again. */
+suspend fun undismissTalk(context: Context, chat: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.talk.undismiss(chat) }
+}
+
 /** The reply bubble for [chat] is open (null: closed): the other user's phone is told ("here"). */
 fun setHere(context: Context, chat: String?) {
     val messaging = hub(context)
@@ -438,6 +458,12 @@ fun markUrgent(context: Context) {
 fun setTalkSettings(context: Context, talk: com.chencohen.ptt.messaging.TalkSettings) = hub(context).setTalkSettings(talk)
 
 fun messagingState(context: Context): kotlinx.coroutines.flow.StateFlow<com.chencohen.ptt.messaging.MessagingState> = hub(context).state
+
+/**
+ * My push in [chat] goes on hands-free ([on]) or not, as [by] holds it ("chat", "floating"): its beats tell the others,
+ * whose pill of mine then shows it (2026-11-29, hen).
+ */
+fun setTalkHandsFree(context: Context, chat: String, on: Boolean, by: String) = hub(context).talk.setHandsFree(chat, on, by)
 
 /** The call on this phone now (its state flow), for background work such as auto-downloading a saved call. */
 fun callState(context: Context): kotlinx.coroutines.flow.StateFlow<com.chencohen.ptt.calls.CallUi?> = hub(context).calls.state
@@ -545,6 +571,9 @@ suspend fun talkWidgetChoices(context: Context): List<Pair<String, String>> {
 fun storedContacts(context: Context): List<com.chencohen.ptt.messaging.Contact> = hub(context).store.contacts()
 
 fun myUser(context: Context): String = settings(context).device?.user.orEmpty()
+
+/** This phone's device number (0 before enrollment). */
+fun myDevice(context: Context): Int = settings(context).device?.deviceNumber ?: 0
 
 /** The conversation open on the app's screen while it is in front (QuickReply leaves that one alone). */
 fun chatInFront(context: Context): String? = hub(context).chatInFront

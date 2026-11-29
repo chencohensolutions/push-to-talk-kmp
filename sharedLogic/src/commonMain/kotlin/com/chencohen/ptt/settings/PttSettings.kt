@@ -132,6 +132,14 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_URGENT_DND)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_URGENT_DND, json.encodeToString(value.sorted()))
 
+    /**
+     * The chats whose pushes this user dismissed (2026-11-29, hen), each until when (ms): kept so a phone woken from
+     * sleep by the next push still holds them.
+     */
+    var talkDismissals: Map<String, Long>
+        get() = store.getString(KEY_DISMISSALS)?.let { runCatching { json.decodeFromString<Map<String, Long>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_DISMISSALS, json.encodeToString(value))
+
     /** This user shows contacts when they can't hear (setHearVisible), as last set from this phone; on by default. */
     var hearVisible: Boolean
         get() = store.getString(KEY_HEAR_VISIBLE) != "false"
@@ -142,6 +150,16 @@ internal class PttSettings(private val store: KeyValueStore) {
     var videosAtOnceChats: Set<String>
         get() = store.getString(KEY_VIDEOS_AT_ONCE)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_VIDEOS_AT_ONCE, json.encodeToString(value.sorted()))
+
+    /** Settings › Talk › Tell people when I mute them (TalkSettings.tellMuted): on unless turned off. */
+    var tellMuted: Boolean
+        get() = store.getString(KEY_TELL_MUTED) != "false"
+        set(value) = store.putString(KEY_TELL_MUTED, value.toString())
+
+    /** Each chat's own Tell them when I mute them, where it isn't Settings' (TalkSettings.tellMutedFor). */
+    var tellMutedFor: Map<String, Boolean>
+        get() = store.getString(KEY_TELL_MUTED_FOR)?.let { runCatching { json.decodeFromString<Map<String, Boolean>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_TELL_MUTED_FOR, json.encodeToString(value))
 
     /** Each chat's Original videos at once, where it isn't Settings' (TalkSettings.originalVideosFor). */
     var originalVideosFor: Map<String, Boolean>
@@ -412,6 +430,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_LOWER_OTHERS_FOR_TALK = "lower_others_for_talk"
         private const val KEY_TALK_VOLUME = "talk_volume"
         private const val KEY_URGENT_DND = "urgent_through_dnd"
+        private const val KEY_DISMISSALS = "talk_dismissals"
         private const val KEY_HEAR_VISIBLE = "hear_visible"
         private const val KEY_BOOST_VOICE = "boost_voice"
         private const val KEY_SOFT_RING = "call_soft_ring"
@@ -428,6 +447,8 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_NOTIFY_ONLY = "talk_notify_only"
         private const val KEY_VIDEOS_AT_ONCE = "talk_videos_at_once"
         private const val KEY_ORIGINAL_VIDEOS_FOR = "media_original_videos_for"
+        private const val KEY_TELL_MUTED = "talk_tell_muted"
+        private const val KEY_TELL_MUTED_FOR = "talk_tell_muted_for"
         private const val KEY_KEEP_VOICE = "talk_keep_voice"
         private const val KEY_KEEP_VIDEO = "talk_keep_video"
         private const val KEY_BOTH_LIVE_CALL = "talk_both_live_call"

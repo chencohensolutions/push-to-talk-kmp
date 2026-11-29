@@ -520,6 +520,12 @@ class MessagingController internal constructor(
 
     fun stopPlaying() = onWork { messaging.talk.stopPlaying() }
 
+    /** Dismisses [chat]'s pushes for 5 minutes (2026-11-29, hen): what plays stops; urgent ones still play. */
+    fun dismissTalk(chat: String) = onWork { messaging.talk.dismiss(chat) }
+
+    /** Ends [chat]'s dismissal early (Undo). */
+    fun undismissTalk(chat: String) = onWork { messaging.talk.undismiss(chat) }
+
     /** The Talk settings and each chat's When I'm away, as kept on this phone. */
     val talkSettings: TalkSettings get() = messaging.talkSettings()
 

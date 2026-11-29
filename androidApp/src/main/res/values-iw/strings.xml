@@ -619,6 +619,8 @@
     <string name="talk_session_name">דיבור · %1$s</string>
     <string name="talk_someone">%1$s מדבר/ת</string>
     <string name="talk_stay_connected">חיבור קבוע</string>
+    <string name="talk_tell_muted">להודיע כשאני משתיק</string>
+    <string name="talk_tell_muted_body">השתקה, ניתוק ודחייה משתיקים כאן את הדיבור שלהם ל־5 דקות. כשזה פעיל רואים את זה שם; כשלא, לא מקבלים הודעה.</string>
     <string name="talk_stay_connected_body">החיבור נשאר פתוח, כך שהדיבור מושמע מיד והכפתורים עובדים גם כשהמסך כבוי</string>
     <string name="talk_stay_connected_note">צורך מעט יותר סוללה. כשכבוי, השרת מעיר את הטלפון כשמישהו מדבר.</string>
     <string name="talk_you">אני</string>
@@ -705,6 +707,10 @@
     <string name="playing_done">דיבר/ה עכשיו</string>
     <string name="playing_reply_hint">להחזיק את כפתור האוזניות כדי לענות</string>
     <string name="playing_stop">עצירה</string>
+    <string name="playing_dismiss">דחייה ל-5 דק׳</string>
+    <string name="dismissed_title">הפושים של %1$s נדחו ל-5 דקות</string>
+    <string name="dismissed_body">הפושים ממתינים לך. עד %1$s</string>
+    <string name="dismissed_undo">ביטול</string>
     <string name="playing_mute">השתקת %1$s לשעה</string>
     <string name="playing_again">להשמיע שוב</string>
     <string name="playing_talk_back">לענות בדיבור</string>
@@ -941,6 +947,7 @@
     <string name="talk_bar_both">%1$s ואת/ה מדברים</string>
     <string name="talk_panel_you">את/ה</string>
     <string name="talk_panel_hands_free">בשידור, בלי ידיים</string>
+    <string name="talk_hands_free_mark">ללא ידיים</string>
     <string name="talk_more_talking">+%1$d מדברים · %2$s</string>
     <string name="talk_both_live">שניכם בשידור</string>
     <string name="talk_make_call">להפוך לשיחה</string>
@@ -948,6 +955,9 @@
     <string name="talk_minimize">חזרה לתצוגה הקטנה</string>
     <string name="talk_call_no_room">אי אפשר להפוך לשיחה כרגע</string>
     <string name="talk_stop">עצירה</string>
+    <string name="talk_hang_up">ניתוק</string>
+    <string name="talk_mute">השתק</string>
+    <string name="talk_unmute">בטל השתקה</string>
     <string name="talk_lock_hint">להחליק למעלה לשידור וידאו רציף</string>
     <string name="talk_trace_my_video">שלחת וידאו חי</string>
     <string name="talk_trace_my_voice">דיברת</string>
@@ -958,6 +968,11 @@
     <string name="talk_trace_voice_m">%1$s דיבר</string>
     <string name="talk_trace_voice_f">%1$s דיברה</string>
     <string name="contact_keep_title">בצ׳אט</string>
+    <string name="contact_tell_muted_title">השתקה</string>
+    <string name="contact_tell_muted_follow_on">כרגע: מקבלים הודעה</string>
+    <string name="contact_tell_muted_follow_off">כרגע: בלי הודעה</string>
+    <string name="contact_tell_muted_on">להודיע כשאני משתיק</string>
+    <string name="contact_tell_muted_off">השתקה בלי להודיע</string>
     <string name="contact_keep_voice">לשמור קול בצ׳אט</string>
     <string name="contact_keep_voice_body">לחיצה לדיבור נשארת כהודעה קולית שאפשר להשמיע שוב. כבוי: מושמעת בשידור חי ונשארת רק שורה.</string>
     <string name="contact_keep_video">לשמור סרטונים בצ׳אט</string>
@@ -983,6 +998,10 @@
     <string name="hear_dnd">נא לא להפריע</string>
     <string name="hear_silent">מושתק</string>
     <string name="hear_silent_line">מושתק · יישמע אחר כך</string>
+    <string name="hear_dismissed">בדחייה</string>
+    <string name="hear_dismissed_line">בדחייה · %1$s</string>
+    <string name="heard_saved_dismissed">נשמר: נדחה</string>
+    <string name="heard_urgent_dismissed">דחוף ✓ נשמע למרות הדחייה</string>
     <string name="hear_in_call">בשיחה</string>
     <string name="hear_group_count">%1$d מתוך %2$d שומעים עכשיו</string>
     <string name="heard_saved_dnd">נשמר: נא לא להפריע</string>
