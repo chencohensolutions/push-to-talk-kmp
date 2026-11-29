@@ -688,8 +688,9 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   `mockups/replies/v3/fable-order.png`). Nothing moves. A message keeps, under it, the replies that came before the
   chat's next message; each later run of replies (between two of the chat's messages) is a piece of its own where it
   came: a bubble in the message's colour on its side whose slim head names what it answers (thumbnail or first words,
-  "yesterday 18:00 ↑"; a tap goes up to it) over the replies' tray. Under the message, "↓ 2 more replies · today 09:12"
-  goes down to the last piece. A tap on any tray opens the thread's page with all of it.
+  "yesterday 18:00 ↑"; a tap goes up to it) over the replies' tray. Under the message and under each piece but the last,
+  "↓ 2 more replies · today 09:12" (how many are still to come, and when the next part came) goes down to the next
+  part (hen: "let thread breaks on each message outside the thread with the bottom links to the next comment"). A tap on any tray opens the thread's page with all of it.
 - **Where it shows** (`ReplyCard`; 2026-11-29, hen picked "chip tray" A, `mockups/replies/v3/chip-lines.png`). All
   the replies, readable in the chat, oldest first (hen: "show all the replies in the chat feed"), in a tray of the
   chat's background framed by the message's colour. Each reply is its own small bubble in its writer's colour (the

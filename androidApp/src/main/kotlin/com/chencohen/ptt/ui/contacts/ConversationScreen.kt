@@ -1239,6 +1239,13 @@ private fun ConversationScreenIn(
                                     )
                                 }
                                 if (mineLast != null) MarkGap(mineLast.id, faces, homes, marksAcross, nameOfMark)
+                                // The thread breaks at each message outside it; each part links to the next (2026-11-29,
+                                // hen: "with the bottom links to the next comment on the thread").
+                                val parts = time.piecesOf(root.id)
+                                val next = parts.indexOfFirst { it.key == entry.key }.let { i -> parts.getOrNull(i + 1) }
+                                if (next != null) MoreReplies(root, parts.dropWhile { it.key != next.key }.sumOf { it.replies.size }, next.at) {
+                                    scope.launch { keyIndex[next.key]?.let { list.animateScrollToItem(it) } }
+                                }
                             }
                         }
                         return@forEach
@@ -1349,10 +1356,10 @@ private fun ConversationScreenIn(
                           }
                           }
                           if (message.outgoing) MarkGap(message.id, faces, homes, marksAcross, nameOfMark)
-                          // Its thread goes on further down: "↓ 2 more replies · today 09:12"; a tap goes to the last piece.
+                          // Its thread goes on further down: "↓ 2 more replies · today 09:12"; a tap goes to the next part.
                           time.piecesOf(message.id).takeIf { it.isNotEmpty() }?.let { more ->
-                              MoreReplies(message, more.sumOf { it.replies.size }, more.last().replies.last().at) {
-                                  scope.launch { keyIndex[more.last().key]?.let { list.animateScrollToItem(it) } }
+                              MoreReplies(message, more.sumOf { it.replies.size }, more.first().at) {
+                                  scope.launch { keyIndex[more.first().key]?.let { list.animateScrollToItem(it) } }
                               }
                           }
                           // The faces of my last reply that stayed under it.
