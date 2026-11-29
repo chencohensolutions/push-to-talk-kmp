@@ -630,19 +630,21 @@ internal fun ThreadLink(label: String, go: () -> Unit, top: Boolean = false) {
 
 /**
  * In a message's own tray, over each run of its replies that came later, after other messages: a thin line each side of
- * "↓ today 00:32", when that run came, grouping it; a tap goes to where it shows in the chat (2026-11-29, hen: the link
+ * "↓", grouping it (no time: hen, "don't show time on the divider"); a tap goes to where it shows in the chat (2026-11-29, hen: the link
  * with "more" under replies that are all already shown "is misleading"; "isn't it supposed to group messages in a row?").
  */
 @Composable
 internal fun LaterDivider(at: Long, go: () -> Unit) {
+    // No time on it, only "↓" (2026-11-29, hen: "don't show time on the divider"); the time is read out for TalkBack.
     val time = remember(at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(at)) }
+    val said = stringResource(R.string.chat_part_at, dayLabel(dayOf(at)), time)
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = go).padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = said, onClick = go).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(Modifier.weight(1f).height(1.dp).background(LibraryColors.Muted.copy(alpha = 0.35f)))
-        Text(stringResource(R.string.chat_part_at, dayLabel(dayOf(at)), time), style = LibraryType.Tiny, color = LibraryColors.Muted, maxLines = 1)
+        Text("↓", style = LibraryType.Tiny, color = LibraryColors.Muted, maxLines = 1)
         Box(Modifier.weight(1f).height(1.dp).background(LibraryColors.Muted.copy(alpha = 0.35f)))
     }
 }
