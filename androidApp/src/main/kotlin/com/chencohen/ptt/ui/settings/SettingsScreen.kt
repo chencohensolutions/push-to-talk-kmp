@@ -241,6 +241,7 @@ private fun DeleteAccountRow() {
     var asking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var deleting by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var failed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val unknown = stringResource(R.string.settings_delete_account_unknown)
     InfoRow(
         title = stringResource(R.string.settings_delete_account),
         body = when {
@@ -266,7 +267,7 @@ private fun DeleteAccountRow() {
                             com.chencohen.ptt.AccountDeletion.delete(context.applicationContext)
                         } catch (e: Exception) {
                             android.util.Log.w("AccountDeletion", "deleting the account", e)
-                            failed = e.message ?: context.getString(R.string.settings_delete_account_unknown)
+                            failed = e.message ?: unknown
                             deleting = false
                         }
                     }
