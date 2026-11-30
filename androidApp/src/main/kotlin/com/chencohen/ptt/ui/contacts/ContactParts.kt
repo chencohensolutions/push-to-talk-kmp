@@ -126,18 +126,22 @@ internal fun pairingErrorText(error: PairingError): String = stringResource(
 )
 
 /**
- * The preview line of a message in Chats (MessagePreview.row, shared): a call's line, what kind of clip it is, else its
- * body (a deleted message's and media's too, both apps).
+ * The preview line of a message in Chats and the Talk tab (MessagePreview.of, shared, both apps): a call's line, what
+ * kind of clip it is, "Message deleted", media without words by its caption or its kind, else its body.
  */
 @Composable
 internal fun previewOf(message: com.chencohen.ptt.messaging.TextMessage): String {
-    val preview = com.chencohen.ptt.messaging.MessagePreview.row(message)
+    val preview = com.chencohen.ptt.messaging.MessagePreview.of(message)
     val length = preview.lengthMs.takeIf { it > 0 }?.let { com.chencohen.ptt.ui.talk.clipLength(it) }
     return when (preview.kind) {
         com.chencohen.ptt.messaging.PreviewKind.CALL -> com.chencohen.ptt.ui.calls.callLine(message)
         com.chencohen.ptt.messaging.PreviewKind.BURST -> if (length != null) stringResource(R.string.chats_burst_length, length) else stringResource(R.string.chats_burst)
         com.chencohen.ptt.messaging.PreviewKind.VOICE -> if (length != null) stringResource(R.string.chats_voice_length, length) else stringResource(R.string.chats_voice)
-        else -> message.body
+        com.chencohen.ptt.messaging.PreviewKind.DELETED -> stringResource(R.string.chat_deleted)
+        com.chencohen.ptt.messaging.PreviewKind.PICTURE -> stringResource(R.string.media_picture)
+        com.chencohen.ptt.messaging.PreviewKind.VIDEO -> stringResource(R.string.media_video)
+        com.chencohen.ptt.messaging.PreviewKind.FILE -> stringResource(R.string.media_file)
+        com.chencohen.ptt.messaging.PreviewKind.TEXT, com.chencohen.ptt.messaging.PreviewKind.CAPTION -> preview.text
     }
 }
 

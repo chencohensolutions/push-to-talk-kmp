@@ -1161,8 +1161,9 @@ The face letter is one rule (`messaging/FaceLetter`, `FaceLetterTest`): the Chat
 character upper-cased, none for a blank name), now in every circle of both apps; before, the floating bar and iOS took
 the trimmed name's first code point or character (an emoji whole), the live panels, the read marks, the composer's
 faces and the floating row and pills `take(1).uppercase()`. The four differences kept in the first sweep are Android's
-way on iOS too: the unread badge says "99+" (`ChatList.badge`), a row's preview shows a deleted message's and media's
-body (`MessagePreview.row`, as Android's Chats list and Talk tab), a device seen over a day ago says the date, and an
+way on iOS too: the unread badge says "99+" (`ChatList.badge`), a row's preview is `MessagePreview.of` (2026-11-30, hen:
+a deleted message says "Message deleted" and media without words its caption or "Picture", "Video", "File", as iOS did,
+on Android too; the sweep's body-only `MessagePreview.row` left them blank and is gone), a device seen over a day ago says the date, and an
 error that isn't the invite's is said under the code (`InviteFields.of`; `InviteField.OTHER` is gone).
 Where an opened link goes is `AppLinks.route` (`LinkRoute`, `PairingController.route`; `AppLinksTest`), Android's
 rules for both: an invite of this phone's server pairs with its inviter, any other invite enrolls with it (iOS

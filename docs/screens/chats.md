@@ -26,8 +26,9 @@ conversations and how many texts of each aren't read). A contact opens their [co
   - When the keys couldn't be uploaded (`KeysState.Failed`), a muted line says why; it is tried again at the next
     connection.
 - **Chats** tab: the contacts (`ContactRow`): the letter in a Raised circle, the name, and one line: Blocked;
-  "Safety number changed" in orange; "Waiting for them to confirm"; else the last text ("You: …" for one sent);
-  else Paired. The count of unread texts in an ink pill, and a shield (amber) only for a contact whose safety number is not verified; a tap on it opens the safety number (2026-11-26, hen: "show only when not verified"). A contact who can't hear now has a badge on their face (see talk.md, "Who can hear you"). The latest text first,
+  "Safety number changed" in orange; "Waiting for them to confirm"; else the last message ("You: …" for one sent): its words, a call's
+  line, "Talk · 0:04" or "Voice message · 0:12", "Message deleted", and for a picture, video or file without words its
+  caption, else "Picture", "Video" or "File" (`MessagePreview.of`, both apps; the Talk tab's line too); else Paired. The count of unread texts in an ink pill, and a shield (amber) only for a contact whose safety number is not verified; a tap on it opens the safety number (2026-11-26, hen: "show only when not verified"). A contact who can't hear now has a badge on their face (see talk.md, "Who can hear you"). The latest text first,
   then the newest contacts. A tap opens the [conversation](conversation.md). With no contacts: a chat icon over "No chats yet. Add a contact by scanning their
   QR code."
 - **Calls** tab: every call, newest first, with call-back buttons ([calls.md](calls.md)); before the first, a call

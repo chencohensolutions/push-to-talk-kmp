@@ -80,8 +80,12 @@ class ChatListTest {
         assertEquals(PreviewKind.BURST, burst.kind)
         assertEquals(4_000, burst.lengthMs)
         assertEquals(PreviewKind.VOICE, MessagePreview.of(m.copy(body = "", clip = Clip("c", "k", ClipKind.VOICE))).kind)
-        assertEquals(PreviewKind.TEXT, MessagePreview.row(m.copy(deleted = true, body = "")).kind, "a row shows a deleted message's body")
-        assertEquals(PreviewKind.BURST, MessagePreview.row(m.copy(body = "", clip = Clip("c", "k", ClipKind.BURST, durationMs = 4_000))).kind)
+        // A row says a deleted message is deleted, its words or not (2026-11-30: no blank line, no old words).
+        assertEquals(PreviewKind.DELETED, MessagePreview.of(m.copy(deleted = true)).kind)
+        assertEquals("", MessagePreview.of(m.copy(deleted = true)).text)
+        // A picture without words says "Picture", one with a caption the caption, a file "File".
+        assertEquals(PreviewKind.PICTURE, MessagePreview.of(m.copy(body = "", media = MediaContent(items = listOf(AttachmentContent(kind = MediaKind.IMAGE))))).kind)
+        assertEquals(PreviewKind.FILE, MessagePreview.of(m.copy(body = "", media = MediaContent(items = listOf(AttachmentContent(kind = MediaKind.FILE))))).kind)
         val video = MediaContent(items = listOf(AttachmentContent(kind = MediaKind.VIDEO)))
         assertEquals(PreviewKind.VIDEO, MessagePreview.of(m.copy(body = "", media = video)).kind)
         val captioned = MessagePreview.of(m.copy(body = "", media = video.copy(caption = "the sea")))
