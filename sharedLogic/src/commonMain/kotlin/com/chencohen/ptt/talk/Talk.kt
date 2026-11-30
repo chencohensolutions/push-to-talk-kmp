@@ -43,6 +43,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.io.encoding.Base64
 import kotlin.random.Random
+import com.chencohen.ptt.talk.live.LiveRun
+import com.chencohen.ptt.talk.live.MyRun
+import com.chencohen.ptt.talk.live.PushEngine
+import com.chencohen.ptt.talk.live.PushEvent
+import com.chencohen.ptt.talk.live.PushRuns
 
 /** Where this phone's own talking stands. */
 enum class TalkPhase {
@@ -80,6 +85,8 @@ data class OwnTalk(
     val refusal: Int = 0,
     /** An urgent push (2026-11-25, hen: the red bell). */
     val urgent: Boolean = false,
+    /** It sends my camera too (the camera opened for it). */
+    val video: Boolean = false,
 ) {
     /**
      * Pressed before the chat's room could take it: the room is being joined, and nothing is recorded or sent yet
@@ -133,10 +140,15 @@ data class TalkUiState(
     val talking: Map<String, List<Talker>> = emptyMap(),
     val own: OwnTalk? = null,
     /**
-     * Chats where my push goes on hands-free now, by chat: since when (this phone's clock), kept while the chat's
-     * screen and the floating window hand it to each other and across its renewals (Talk.setHandsFree).
+     * Chats where my push goes on hands-free now (paused for a push elsewhere too), by chat: since when (this phone's
+     * clock), kept across its renewals and a pause (PushRuns, refactor step 2).
      */
     val myHandsFreeSince: Map<String, Long> = emptyMap(),
+    /**
+     * My push's runs, by chat (refactor step 2, PushRuns): the one with the microphone and the hands-free ones paused
+     * for it. Every screen reads my push from here (ChatLive.mine), none keeps it.
+     */
+    val runs: Map<String, com.chencohen.ptt.talk.live.MyRun> = emptyMap(),
     /**
      * Each chat's call time (2026-11-30, hen: "it should respect the first timer that started, that's the call time. It
      * should be the same in the chat, on the floating window and on the call screen"): when the first hands-free in it
@@ -245,8 +257,8 @@ class CallStarts(private val graceMs: Long = GRACE_MS) {
     }
 
     companion object {
-        /** A chat with nobody hands-free for this long has ended its call (a renewal's gap is about a second). */
-        const val GRACE_MS = 5_000L
+        /** A chat with nobody hands-free for this long has ended its call: the one run gap (a renewal's is about a second). */
+        const val GRACE_MS = LiveRun.GAP_MS
 
         /** Who is hands-free in each chat now (theirs and mine), and the earliest of their hands-free starts. */
         fun handsFreeIn(state: TalkUiState): Map<String, Long> {
@@ -265,20 +277,6 @@ class CallStarts(private val graceMs: Long = GRACE_MS) {
 
 /** A call ended in a chat: by [by] ("" this user), [at] this phone's clock. */
 data class HungUp(val by: String, val at: Long)
-
-/** A quick tap on Push, which does nothing (2026-11-29, hen: "tap shouldn't do anything"). */
-object PushTap {
-    /** A press let go sooner than this is a tap. */
-    const val TAP_MS = 250L
-
-    /**
-     * A press of Push [pressedAt] let go at [releasedAt] (ms) is a tap: the screens let it go unsent (release(send =
-     * false): nothing kept, its bubble gone). Not when it went hands-free ([handsFree]: slid to a target or the lock).
-     * Holding is push-to-talk.
-     */
-    fun isTap(pressedAt: Long, releasedAt: Long, handsFree: Boolean): Boolean =
-        !handsFree && pressedAt > 0 && releasedAt - pressedAt < TAP_MS
-}
 
 /** [user] (or anyone, null) has dismissed this user's pushes in [chat] at [now]. */
 fun TalkUiState.dismissedIn(chat: String, now: Long, user: String? = null): Boolean =
@@ -320,6 +318,13 @@ interface TalkHost {
 
     /** Nothing plays now; a talk session may end (20 s after, the plan says, so a reply can follow). */
     fun idle()
+
+    /**
+     * My push needs the microphone (and [camera]) while the app isn't on screen ([on]), or no more (refactor step 2,
+     * decision 10): asked at the lock while still on screen, and when a press comes from outside the app (the floating
+     * bar, a widget). Android: Talk is ready's foreground service types.
+     */
+    fun keepMic(on: Boolean, camera: Boolean) {}
 }
 
 /** What Talk needs to know of the user's choices (PttSettings). */
@@ -473,8 +478,53 @@ internal class Talk(
             if (compareAndSet(prev, function(prev))) break
         }
         recomputeCalls()
+        // My push's run follows what became of its press (PushRuns).
+        runs.sync()
     }
     val state: StateFlow<TalkUiState> = _state.asStateFlow()
+
+    /** A call carries the media now (a call, or the talk room turned into one): no push may touch it. */
+    var inCall: () -> Boolean = { false }
+
+    /** The app is on screen (Messaging.foreground). */
+    var foreground: () -> Boolean = { true }
+
+    /**
+     * My push's runs (refactor step 2): every screen and service sends a PushEvent here; held, hands-free, renewals,
+     * the tap and video per press are decided there, on this thread.
+     */
+    val runs: PushRuns = PushRuns(scope, object : PushEngine {
+        override val own: OwnTalk? get() = _state.value.own
+        override val pressing: Boolean get() = outgoing != null || connecting != null
+        override fun press(chat: String, video: Boolean?, urgent: Boolean) = this@Talk.press(chat, video, urgent)
+        override fun release(send: Boolean) = this@Talk.release(send)
+        override fun markUrgent() {
+            this@Talk.markUrgent()
+        }
+        override fun endCall(chat: String) = this@Talk.endCall(chat)
+        override fun inCall(): Boolean = this@Talk.inCall()
+        override fun inBackground(): Boolean = !foreground()
+        override fun keepMic(on: Boolean, camera: Boolean) {
+            runCatching { host?.keepMic(on, camera) }
+        }
+        override fun publish(runs: Map<String, MyRun>, handsFree: Map<String, Long>) {
+            _state.update { if (it.runs == runs && it.myHandsFreeSince == handsFree) it else it.copy(runs = runs, myHandsFreeSince = handsFree) }
+        }
+    }, now)
+
+    /** A push event from a screen or a service (PushRuns). */
+    fun send(event: PushEvent) = runs.send(event)
+
+    /** The Talk button came up (PushUp), or, with no push of mine going on, the composer's voice message ended. */
+    fun letGo(send: Boolean) {
+        if (runs.activeChat != null) runs.send(PushEvent.PushUp(send)) else release(send)
+    }
+
+    /** A call starts (Calls, or the talk room turned into one): my push and its runs end, nothing renews into it. */
+    fun callStarted() {
+        runs.callStarted()
+        release(send = true)
+    }
 
     // --- Talking --------------------------------------------------------------------------------------------------
 
@@ -1002,12 +1052,12 @@ internal class Talk(
             out.packets.close()
             scope.launch { live?.talking(out.chat, false) }
         }
-        _state.update { it.copy(own = OwnTalk(out.chat, out.id, phase, out.startedAt, busyWith, refusal, urgent = out.urgent)) }
+        _state.update { it.copy(own = OwnTalk(out.chat, out.id, phase, out.startedAt, busyWith, refusal, urgent = out.urgent, video = out.video)) }
         clearOwnLater()
     }
 
     private fun showOwn(out: Outgoing) {
-        _state.update { it.copy(own = OwnTalk(out.chat, out.id, out.phase, out.startedAt, urgent = out.urgent)) }
+        _state.update { it.copy(own = OwnTalk(out.chat, out.id, out.phase, out.startedAt, urgent = out.urgent, video = out.video)) }
     }
 
     private fun clearOwnLater() {
@@ -1084,7 +1134,7 @@ internal class Talk(
             val at = now()
             // A new run of hands-free unless their last hands-free beat was a moment ago (a renewal).
             val last = handsFreeSeen[identity]
-            if (last == null || at - last >= HANDS_FREE_CARRY_MS || identity !in handsFreeFrom) handsFreeFrom[identity] = at
+            if (last == null || at - last >= LiveRun.GAP_MS || identity !in handsFreeFrom) handsFreeFrom[identity] = at
             handsFreeSeen[identity] = at
             val since = handsFreeFrom.getValue(identity)
             _state.update { st ->
@@ -1103,39 +1153,6 @@ internal class Talk(
 
     /** When each talker's run of hands-free began ([Talker.handsFreeSince]), kept across their renewals. */
     private val handsFreeFrom = mutableMapOf<String, Long>()
-
-    /**
-     * The chats whose push of mine goes on hands-free now (locked until Stop), by who holds it ("chat": the chat's
-     * screen, "floating": the floating window, "full": full screen), so one handing it to the other doesn't clear it.
-     * Set and read on Messaging's thread, as the rest of Talk (2026-11-30, refactor step 0: it was set from the main thread).
-     */
-    private var handsFreeBy: Map<String, String> = emptyMap()
-
-    /**
-     * My push in [chat] goes on hands-free ([on]) or not any more, as [by] holds it: its beats say so (TalkBeat). Each
-     * holder its own [by] (the floating window, each chat screen shown): one that isn't hands-free never clears what
-     * another said.
-     */
-    fun setHandsFree(chat: String, on: Boolean, by: String = "chat") {
-        val before = chat in handsFreeBy.values
-        handsFreeBy = if (on) handsFreeBy + (by to chat) else handsFreeBy.filterNot { (k, v) -> k == by && v == chat }
-        val after = chat in handsFreeBy.values
-        if (before == after) return
-        // Since when it goes on hands-free (TalkUiState.myHandsFreeSince): handed from the chat to the floating window
-        // or back (one letting go a moment before the other takes it), it keeps its start.
-        val at = now()
-        if (after) {
-            val kept = myHandsFreeOff[chat]?.takeIf { (off, _) -> at - off < HANDS_FREE_CARRY_MS }?.second
-            myHandsFreeOff.remove(chat)
-            _state.update { it.copy(myHandsFreeSince = it.myHandsFreeSince + (chat to (kept ?: at))) }
-        } else {
-            _state.value.myHandsFreeSince[chat]?.let { myHandsFreeOff[chat] = at to it }
-            _state.update { it.copy(myHandsFreeSince = it.myHandsFreeSince - chat) }
-        }
-    }
-
-    /** My hands-free that just ended, by chat: when it ended, and since when it had gone on. */
-    private val myHandsFreeOff = mutableMapOf<String, Pair<Long, Long>>()
 
     /** [identity] stopped transmitting in the room (microphone muted or unpublished, or gone): their live ends now. */
     fun onStopped(identity: String) {
@@ -1212,7 +1229,7 @@ internal class Talk(
             while (outgoing === out && out.granted && !out.released && !out.finished) {
                 // No room path at all (no transport, or the server has no live talk): nothing to keep trying for.
                 if (live?.takesVoice != true) break
-                runCatching { live?.beat(out.chat, out.id, handsFree = out.chat in handsFreeBy.values) }
+                runCatching { live?.beat(out.chat, out.id, handsFree = runs.handsFreeIn(out.chat)) }
                 delay(TalkBeat.EVERY_MS)
             }
         }
@@ -1261,7 +1278,7 @@ internal class Talk(
             TalkEvent.STARTED -> {
                 val identity = "${s.talkerUser}.${s.talkerDevice}"
                 val seen = handsFreeSeen[identity]
-                val carried = seen != null && now() - seen < HANDS_FREE_CARRY_MS
+                val carried = seen != null && now() - seen < LiveRun.GAP_MS
                 val talker = Talker(
                     s.talkerUser, s.talkerDevice, s.burstId, s.startedAt.takeIf { t -> t > 0 } ?: now(),
                     handsFree = carried,
@@ -1791,11 +1808,10 @@ internal class Talk(
         _state.update { it.copy(hungUp = it.hungUp + (chat to HungUp(from, now()))) }
     }
 
-    /** My push in [chat] ends (sent), and no holder keeps my hands-free there. */
+    /** My push in [chat] ends (sent), and its run with it (hands-free there ends: PushRuns). */
     private fun endMine(chat: String) {
+        runs.endedIn(chat)
         if (connecting?.chat == chat || outgoing?.chat == chat) release()
-        val held = handsFreeBy.filterValues { it == chat }.keys
-        held.forEach { setHandsFree(chat, false, it) }
     }
 
     /** Ends [chat]'s dismissal early (Undo): its pushes play again, and its members are told. */
@@ -2244,7 +2260,7 @@ internal class Talk(
     val busy: Boolean
         get() {
             val s = _state.value
-            return s.playing != null || s.alsoPlaying.isNotEmpty() || s.queued.isNotEmpty() || outgoing != null || connecting != null || s.talking.isNotEmpty() ||
+            return s.playing != null || s.alsoPlaying.isNotEmpty() || s.queued.isNotEmpty() || outgoing != null || connecting != null || s.talking.isNotEmpty() || runs.busy ||
                 bursts.values.any { it.play && !it.kept && now() - it.createdAt < KEEP_BURST }
         }
 
@@ -2276,9 +2292,6 @@ internal class Talk(
 
         /** A buffered push whose key is late is held this long for it. */
         const val LATE_KEY_MS = 24 * 3_600_000L
-
-        /** A burst starting this soon after its talker's last hands-free beat starts hands-free (a renewal). */
-        const val HANDS_FREE_CARRY_MS = 5_000L
 
         /** How often the watchdog looks for talkers gone quiet (TalkBeat.LOST_MS). */
         const val WATCH_EVERY = 500L

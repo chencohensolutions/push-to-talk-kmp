@@ -923,8 +923,20 @@ the chat, the Talk tab (`TalkLine` for the button's words), full screen's renewa
 it; `TalkUiState.talkers`, `otherTalker`, `otherTalking`, `liveChats` are gone. Left for later steps: my push's run,
 hands-free and renewals (the chat's, the bar's and full screen's UI-held flags and loops, step 2), the bar's own
 burst hold and the floating chat's `LiveNow` (step 3), rooms (step 4), `front` and `floating` (not stubbed), the
-clocks (`elapsedSince`, `elapsed`, step 7) and the Swift side's own `liveSince`. Next: step 2, my push in shared
-code.
+clocks (`elapsedSince`, `elapsed`, step 7) and the Swift side's own `liveSince`.
+
+**Step 2, my push in shared code, done** (`talk/live/PushRun.kt`, `PushRunTest`; docs/screens/talk.md, "My push's
+run, in shared code"). `PushRuns`, on Messaging's thread, owns my push's run: events in (`PushDown(chat, video?)`,
+`PushUp`, `Lock(kind)`, `MarkUrgent`, `Stop`, `EndCall`), `TalkUiState.runs` out, read as `ChatLive.mine` (`MyPush`:
+state, mode, urgent, `since`, `handsFreeSince`; `ChatLive.paused`). It decides tap or hold with its own timer (D11),
+hands-free (D3: `setHandsFree` and its holder names are gone), the 55 s renewals (D5: the chat's `LaunchedEffect` and
+`TalkRun`, the floating bar's `renew`, full screen's loop are gone), video per press (D13), and asks
+`TalkHost.keepMic` at the lock and at a press from outside the app (decision 10; Talk is ready lost its seconds cap and
+`adopt`). One run-stitching gap, `LiveRun.GAP_MS` (D6). The pause/resume stack (hen, 2026-11-30): a push in chat B
+pauses a hands-free run in chat A (A's members see me leave) and A resumes when B's run ends; chains; a call ends
+every run and is never touched. Left for later: A's room kept listen-only while paused (step 4), the floating bar's
+own drawing flags (`talking`, `locked`; step 3 and 5), the auto-call timer and auto-accept (step 6). Next: step 3,
+front and the floating window's content in shared code.
 
 ## Next
 

@@ -307,11 +307,38 @@ one stops only its own (`stopOne`); urgent, Do Not Disturb, dismissals and the k
 before, and the dimmer counts each. Only `playing` shows pictures (the one decoder): one beside it is heard, its
 pictures not; when `playing` ends, the one beside it takes its place, sound only. **A second room, only listening** (2026-11-29, hen: the second "isn't seconds late"): while this phone is in one chat's room, another chat's push is heard through that chat's own room, joined only to listen: no microphone, no camera, no key of mine sent there, nothing of the app-wide talk state touched (`LiveTalk.listen`, `listenTransport`; `LiveKitTalkTransport(listenOnly = true)`, a second LiveKit `Room`). Its push waits up to 3 s for that join (`awaitListening`), so the first words are heard live rather than from the buffer; the room is left 10 s after the chat's last push ended (`stopListening`, `LISTEN_LINGER`), at once on a mute or Hang up, and never joined for a muted chat. Hearing, silencing, recording and keys go to whichever room the chat is in (`inRoom`). Opening that chat (or a press of mine in it) makes it the room this phone is in, and the listening one goes. Not yet seen on a phone: whether two LiveKit rooms play together as hoped.
 
-**My hands-free said by each screen** (2026-11-29: testbot locked hands-free on the Talk tab and no hands-free beat went
-out): `Talk.setHandsFree` is told by each holder under its own name (each chat screen shown, the floating window, and
-Full screen while its microphone is on: "full", 2026-11-30, refactor step 0; before, its beats never said hands-free),
-so one screen of the same chat that isn't hands-free never clears what another said (they had all been "chat"). It is
-told on Messaging's thread, as the rest of Talk. The app's chat reads my hands-free start, the call time and who hung
+**My push's run, in shared code** (2026-11-30, refactor step 2; `talk/live/PushRun.kt`, `PushRunTest`). Every screen
+and service sends events and draws what comes back: `PushDown(chat, video?)`, `PushUp`, `Lock(VOICE | URGENT | VIDEO)`,
+`MarkUrgent`, `Stop(chat)`, `EndCall(chat)` go to `PushRuns` on Messaging's thread (`Talk.send`,
+`MessagingController.pressTalk`/`lockTalk`/`stopTalk`/`handsFreeTalk`, Android's `talkBack`, `lockPush`, `stopPush`,
+`endPush`); the state carries the runs (`TalkUiState.runs`, `MyRun`) and every screen reads my push as
+`ChatLive.mine` (`MyPush`: state Connecting, Live, Renewing or Paused, mode Held or hands-free voice or video, urgent,
+`since` the run's start, `handsFreeSince`). The store decides:
+- **The tap** (decision 3a): the floor opens at the finger going down; a `PushUp` within 250 ms (`PushRuns.TAP_MS`, its
+  own timer) lets it go unsent, nothing kept. iOS gets it too (its Push calls `pressTalk`/`releaseTalk`).
+- **Hands-free** is the run's mode, set by `Lock`, ended by `Stop` (final: nothing of the run starts after it, even
+  in a renewal's gap), End call, a hang-up that came, a refusal or a call starting. No screen keeps a flag or a
+  holder name; the beats say hands-free from the run (`handsFreeIn`).
+- **Renewals**: 55 s after each burst began (`RENEW_AT_MS`) it is let go and, once its floor is let go of and 0.8 s
+  more for the camera (`RENEW_PAUSE_MS`), taken again; `since` and `handsFreeSince` are kept, and the run shows
+  live through the moment between (Renewing). The slide up's switch to video (and full screen's camera on or off)
+  is the same step. The chat's, the floating bar's and full screen's own loops are gone, and `TalkRun`.
+- **Video per press**: the press says it (`PushDown(chat, video)`, `Lock(VIDEO)`); the chat no longer writes its
+  Voice | Video setting and back for the lock (D13).
+- **The background microphone** (decision 10): at the lock, still on screen, and at a press from outside the app,
+  the store asks `TalkHost.keepMic(on, camera)`; Android's Talk is ready takes the microphone (and camera) types
+  then, and lets them go when no run is left. The service no longer times a talk back (no 60 s cap: the server ends
+  a floor at 60 s and the store follows) and adopts nothing.
+- **One chat gets my microphone** (2026-11-30, hen): hands-free in chat A, then a push (held or hands-free) in chat
+  B: A's run pauses (its burst ends, so A's members see me leave: my pill leaves their row, with no server change),
+  B gets my mic. When my run in B ends (Stop, End call, or letting go of a plain hold), A comes back by itself (a new
+  burst, the same run and start, and they see me return). The newest push wins and it chains (A, B, C: a stack,
+  `pausedChats`). A's call time goes on while anyone there is hands-free (my hands-free start is kept while paused,
+  so Stop sending shows in A and ends the paused run). My face in A's pill is not live while paused (live is
+  sending). A's room isn't kept listen-only yet (step 4's RoomPlan; the hook is in `PushRuns.pause`). A call (or the
+  talk room turned into one) ends every run (`Talk.callStarted`) and no push touches its room after.
+
+The one run-stitching gap is `LiveRun.GAP_MS` (5 s: their renewals, the bar's target, the call time's grace). The app's chat reads my hands-free start, the call time and who hung
 up from its slice (`ChatSlice.talk` is the whole talk state, cut to the chat only where it is by chat; it had left
 those out, so the app's chat counted my hands-free from the press and missed a hang-up).
 

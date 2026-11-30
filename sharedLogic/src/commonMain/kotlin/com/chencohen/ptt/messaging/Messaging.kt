@@ -542,7 +542,8 @@ internal class Messaging(
      */
     suspend fun startRoomCall(chat: String, video: Boolean, tell: Boolean = true): Boolean {
         if (!LIVE_TALK_AUDIO || _state.value.roomCall?.chat == chat) return _state.value.roomCall?.chat == chat
-        talk.release(send = true)
+        // My push and its runs end here: nothing renews into the call (PushRuns).
+        talk.callStarted()
         if (!live.call(chat, true, video)) return false
         _state.update { it.copy(roomCall = RoomCall(chat, now(), video, microphone = true, camera = video)) }
         if (tell) sendRoomCall(chat, true)
@@ -1050,7 +1051,7 @@ internal class Messaging(
         serverKeepsCalls = { settings.serverKeepsCalls },
         logEvent = { call, peer, group, event -> api.logCallEvent(call, peer, group, event) },
         onCall = {
-            talk.release(send = true)
+            talk.callStarted()
             live.leaveNow()
         },
         now = now, random = random,
@@ -1076,6 +1077,13 @@ internal class Messaging(
         live.onStopped = { identity -> talk.onStopped(identity) }
         live.onLost = { chat -> talk.onRoomLost(chat) }
         talk.sendVideo = { chat -> talkSettings().pushVideoFor(chat) }
+        // A call carries the media (a call placed or on, or the talk room turned into one): no push touches it.
+        talk.inCall = {
+            _state.value.roomCall != null || calls.state.value?.phase.let {
+                it == com.chencohen.ptt.calls.CallPhase.CALLING || it == com.chencohen.ptt.calls.CallPhase.CONNECTING || it == com.chencohen.ptt.calls.CallPhase.ACTIVE
+            }
+        }
+        talk.foreground = { foreground }
         talk.clipUpload = { _ -> talkSettings().clipUpload }
         talk.keepsPush = { chat, video -> talkSettings().let { if (video) chat in it.keepVideo else chat in it.keepVoice } }
         scope.launchCollect(calls.state) { c ->

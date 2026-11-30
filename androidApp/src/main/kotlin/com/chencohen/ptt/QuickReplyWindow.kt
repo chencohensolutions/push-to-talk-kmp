@@ -1249,6 +1249,14 @@ object QuickReplyWindow {
                     // A voice message needs the chat (its recording, its send).
                     startVoiceMessage = { openChat(context, current) },
                     finishVoice = { send -> endTalk(context, send) },
+                    // Hands-free and Stop: my push's store (PushRuns) renews and ends it.
+                    lockPush = { kind -> com.chencohen.ptt.lockPush(context, kind) },
+                    markUrgent = { com.chencohen.ptt.markUrgent(context) },
+                    stopPush = {
+                        talking.value = false
+                        com.chencohen.ptt.stopPush(context, current)
+                        runCatching { context.startService(Intent(context, TalkReadyService::class.java).setAction(TalkReadyService.ACTION_HAND_BACK)) }
+                    },
                     micDenied = { openChat(context, current) },
                     call = { video -> call(context, current, video) },
                     // "Make it a call": the talk room becomes the call, no ringing, and the chat opens with it;
@@ -1261,8 +1269,6 @@ object QuickReplyWindow {
                     },
                     shareCall = { openChat(context, current) },
                     playKept = { openChat(context, current) },
-                    // The same memory as the reply bubble's Voice | Video.
-                    setPushVideo = { on -> setTalkSettings(context, state.talkSettings.withVideoFor(current, on)) },
                     // Writing back reads them (2026-11-24, hen); only showing the window doesn't.
                     answering = { readNow(context, current) },
                     edit = { id, body -> editText(context, id, body) },

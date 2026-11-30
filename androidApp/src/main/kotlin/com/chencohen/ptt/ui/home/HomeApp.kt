@@ -266,7 +266,8 @@ fun HomeApp(
     fun pressOrUnlock(chat: String) {
         val activity = context as? android.app.Activity
         val keyguard = context.getSystemService(android.app.KeyguardManager::class.java)
-        if (activity != null && keyguard.isKeyguardLocked) keyguard.requestDismissKeyguard(activity, null) else messaging.pressTalk(chat)
+        // The chat's push is voice (video only by the slide up's lock): the press's own, not the chat's setting (D13).
+        if (activity != null && keyguard.isKeyguardLocked) keyguard.requestDismissKeyguard(activity, null) else messaging.pressTalkWith(chat, false)
     }
     // Shared to Talk from another app's Share menu (2026-11-28, hen): Send to picks the chat.
     var sharing by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
@@ -1140,87 +1141,37 @@ fun HomeApp(
             // The live talk full screen (2026-11-27, hen): the same room, I start muted; the chevron or Back goes back to
             // the floating layout (the app to the back) or the chat it came from.
             com.chencohen.ptt.ui.calls.LiveFull.chat.value?.let { live ->
-                // Muted, unless I was already sending (then it stays on, the same press: 2026-11-27, hen).
-                var open by remember(live) { mutableStateOf(com.chencohen.ptt.ui.calls.LiveFull.startMic) }
-                var camera by remember(live) { mutableStateOf(com.chencohen.ptt.ui.calls.LiveFull.startCamera) }
-                var adopting by remember(live) { mutableStateOf(com.chencohen.ptt.ui.calls.LiveFull.startMic) }
-                val ownTalk by androidx.compose.runtime.rememberUpdatedState(messagingState.talk.own)
-                // My push here, held or hands-free (the live view's: refactor step 1).
-                val mineHere by androidx.compose.runtime.rememberUpdatedState(com.chencohen.ptt.talk.live.ChatLive.of(live, messagingState.talk, com.chencohen.ptt.liveInputs(context, messagingState)).mine)
-                val since = remember(live) { System.currentTimeMillis() }
-                // My press not let go here as full screen goes: handed to the floating window as it is, or let go already
-                // by the shared code (Talk.endCall, a hang-up that came; 2026-11-30, refactor step 0: a second let-go
-                // here could take a press that came after).
-                val handed = remember(live) { booleanArrayOf(false) }
-                // Back to the floating window (2026-11-29, hen: "when entering full screen and exiting, the floating
-                // window should appear with the call staying on"): the room and my microphone and camera as they were,
-                // live staying live and muted muted. Only Hang up ends it. False when the floating window can't show.
-                fun toFloating(): Boolean {
-                    val taken = com.chencohen.ptt.TalkBubble.backFromFull(context, live, chatName(live), mic = open, camera = open && camera)
-                    if (taken && open) handed[0] = true
-                    return taken
+                // Open (my microphone on) is my hands-free run here, the shared store's (PushRuns, refactor step 2: it
+                // renews it, and full screen holds no flag, no loop and no timer); paused for a push elsewhere, muted.
+                val run = messagingState.talk.runs[live]
+                val open = run?.handsFree == true && run.state != com.chencohen.ptt.talk.live.PushState.PAUSED
+                val camera = open && run?.mode == com.chencohen.ptt.talk.live.PushMode.HANDS_FREE_VIDEO
+                // Live as it opened (the chat's or the floating window's push): the same run goes on, hands-free here.
+                LaunchedEffect(live) {
+                    val r = messaging.currentState.talk.runs[live]
+                    if (com.chencohen.ptt.ui.calls.LiveFull.startMic && r != null && !r.handsFree) {
+                        messaging.lockTalk(if (com.chencohen.ptt.ui.calls.LiveFull.startCamera) com.chencohen.ptt.talk.live.LockKind.VIDEO else com.chencohen.ptt.talk.live.LockKind.VOICE)
+                    }
                 }
+                val since = remember(live) { System.currentTimeMillis() }
+                // Back to the floating window (2026-11-29, hen: "when entering full screen and exiting, the floating
+                // window should appear with the call staying on"): the run as it is, live staying live and muted muted.
+                // Only Hang up ends it. False when the floating window can't show.
+                fun toFloating(): Boolean = com.chencohen.ptt.TalkBubble.backFromFull(context, live, chatName(live), mic = open, camera = camera)
                 val minimize = {
                     val back = com.chencohen.ptt.ui.calls.LiveFull.fromFloating
                     val kept = back && toFloating()
-                    if (!kept) {
-                        if (open) messaging.releaseTalk(true)
-                        open = false
-                    }
+                    // Back to the chat (or no floating window): my sending here ends, as before.
+                    if (!kept && open) messaging.stopTalk(live)
                     com.chencohen.ptt.ui.calls.LiveFull.chat.value = null
                     if (back) (context as? android.app.Activity)?.moveTaskToBack(true)
                 }
                 BackHandler { minimize() }
-                // The call ended by them (or by me elsewhere): my microphone here goes off, as after Hang up.
-                val hungUpHere = messagingState.talk.hungUp[live]
-                val hungUpSeen = remember(live) { arrayOf(hungUpHere) }
-                LaunchedEffect(hungUpHere) {
-                    if (hungUpHere == null || hungUpHere == hungUpSeen[0]) return@LaunchedEffect
-                    hungUpSeen[0] = hungUpHere
-                    if (open) handed[0] = true
-                    open = false
-                    camera = false
-                }
-                // Open is hands-free: its beats say so, under full screen's own name, as the chat's and the floating
-                // window's do (2026-11-30, refactor step 0: the other side saw no hands-free from here).
-                LaunchedEffect(live, open) { com.chencohen.ptt.setTalkHandsFree(context, live, open, "full") }
-                androidx.compose.runtime.DisposableEffect(live) { onDispose { com.chencohen.ptt.setTalkHandsFree(context, live, false, "full") } }
-                // Home (the app to the back) while full screen shows: the same, the floating window takes it over.
+                // Home (the app to the back) while full screen shows: the same, the floating window draws the run.
                 androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
                     if ((context as? android.app.Activity)?.isChangingConfigurations == true) return@LifecycleEventEffect
                     if (com.chencohen.ptt.ui.calls.LiveFull.chat.value != live) return@LifecycleEventEffect
                     if (toFloating()) com.chencohen.ptt.ui.calls.LiveFull.chat.value = null
-                }
-                // Open: a press held for me, renewed before the server's 60 s floor ends; muted: let go (sent).
-                LaunchedEffect(live, open, camera) {
-                    if (!open) return@LaunchedEffect
-                    handed[0] = false
-                    fun going() = mineHere
-                    // My press as it opened goes on as it is (its camera never let go); renewed when its 55 s are up.
-                    val kept = going().takeIf { adopting }
-                    adopting = false
-                    if (kept == null) {
-                        // A press while the last is still letting go would be ignored: it waits for that first.
-                        var waited = 0
-                        while (ownTalk?.chat == live && waited < 2_000) {
-                            kotlinx.coroutines.delay(50)
-                            waited += 50
-                        }
-                        messaging.pressTalkWith(live, camera)
-                    }
-                    try {
-                        var wait = kept?.let { (it.startedAt + 55_000 - System.currentTimeMillis()).coerceIn(1_000L, 55_000L) } ?: 55_000L
-                        while (true) {
-                            kotlinx.coroutines.delay(wait)
-                            wait = 55_000L
-                            messaging.releaseTalk(true)
-                            kotlinx.coroutines.delay(300)
-                            messaging.pressTalkWith(live, camera)
-                        }
-                    } finally {
-                        // Handed to the floating window: it goes on there, the same press.
-                        if (!handed[0]) messaging.releaseTalk(true)
-                    }
                 }
                 com.chencohen.ptt.ui.calls.LiveFullScreen(
                     chat = live,
@@ -1233,24 +1184,23 @@ fun HomeApp(
                     since = messagingState.talk.callSince[live] ?: since,
                     nameOf = nameOf,
                     statsAllowed = messagingState.talkSettings.videoStats,
+                    // Microphone on: hands-free here (or the camera switched on or off: the same run, voice into video
+                    // and back); off: my sending stops.
                     setOpen = { mic, cam ->
                         if (mic) {
                             callPermissions(cam) { allowed ->
-                                camera = cam && allowed
-                                open = true
+                                val video = cam && allowed
+                                if (messaging.currentState.talk.runs[live]?.handsFree == true) {
+                                    messaging.lockTalk(if (video) com.chencohen.ptt.talk.live.LockKind.VIDEO else com.chencohen.ptt.talk.live.LockKind.VOICE)
+                                } else messaging.handsFreeTalk(live, video)
                             }
-                        } else {
-                            open = false
-                            camera = false
-                        }
+                        } else messaging.stopTalk(live)
                     },
                     minimize = minimize,
                     // Hang up: the call ends (2026-11-30, hen: "end call, no mute"): mine ends, the room is left, they
                     // are told so their hands-free ends; nobody is muted.
                     end = {
                         messaging.endCall(live)
-                        if (open) handed[0] = true
-                        open = false
                         com.chencohen.ptt.ui.calls.LiveFull.chat.value = null
                         if (stack.lastOrNull() != "chat/$live") push("chat/$live")
                     },
@@ -1377,7 +1327,6 @@ internal fun HomeScreen(state: HomeState, tab: HomeTab, selectTab: (HomeTab) -> 
                 warmMicrophone = actions.warmMicrophone,
                 setHere = actions.setHere,
                 viewing = { c -> viewingIn(chats.viewing, c, nowMs, Group.idOf(c) != null).isNotEmpty() },
-                pushVideoFor = chats.talkSettings::pushVideoFor,
                 chat = actions.talkChat,
             )
             }

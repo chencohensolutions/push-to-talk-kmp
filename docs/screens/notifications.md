@@ -50,8 +50,10 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     (34 dp). Hold Push for voice push-to-talk and let go to send (a quick tap is nothing since 2026-11-29: talk.md); it glows while
     held. A camera-and-lock target shows above it while held: sliding up to it (56 dp) sends the voice so far and
     switches to hands-free video (2026-11-24, hen: "sliding the button up open hands free video"; the camera opens as
-    the finger starts to slide), and the button becomes a coral "■ Stop", no time (2026-11-29, hen: the pills at the top have it) (renewed at 55 s, as the server ends a
-    floor at 60 s). No Voice | Video switch and no hands-free voice any more. A ring around the pill pulses with the
+    the finger starts to slide), and the button becomes a coral "■ Stop", no time (2026-11-29, hen: the pills at the top have it) (renewed at 55 s by my push's
+    shared store, PushRuns, as the server ends a floor at 60 s; the bar's own renewal and tap timers went in refactor
+    step 2, and the bar's presses, locks and Stop are events to it: a press through Talk is ready first, for the
+    microphone's rights). No Voice | Video switch and no hands-free voice any more. A ring around the pill pulses with the
     voice. A call ringing turns the pill into Answer (the push button, green) and Decline (Close, red).
     **One frame, one move** (2026-11-25, hen: "the bottom pill transition is juggling when morphing"): the pill is one
     frame that grows and shrinks about its centre in 300 ms with an ease, Chat at its left end and Close at its right
@@ -227,12 +229,12 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   - **Hands-free goes on** (2026-11-27, hen: "when I'm transmitting hands-free from the chat screen and exit to the
     home screen it should keep transmitting with the floating layout"): leaving the app, or the chat, while my push
     there is hands-free (voice, video or urgent), the floating window takes that same press over as it is, locked as
-    if slid to hands-free in it (Stop, the renewal when its 55 s are up), through Talk's foreground service so the
-    microphone and camera go on in the background (`TalkBubble.takeOver`, `TalkReadyService.EXTRA_ADOPT`). Nothing
-    is pressed anew and the camera never closes (2026-11-27, hen: "the video should stay as a floating window ...
-    without remounting the camera view"): a screen letting go of the camera closes it only 1.5 s later, and not while
-    my video burst goes on (`Messaging.COOL_AFTER_MS`). Between two presses (a renewal's moment) the chat's is let go
-    and the floating window presses anew 0.9 s later. When the floating
+    if slid to hands-free in it (Stop; refactor step 2: the run is the shared store's, PushRuns, which renews it at
+    55 s; the bar only draws it, `TalkBubble.takeOver`, and follows the store, `followRun`). The microphone and camera
+    go on in the background because the store asked for them at the lock, still on screen (`TalkHost.keepMic`, Talk
+    is ready's types). Nothing is pressed anew and the camera never closes (2026-11-27, hen: "the video should stay
+    as a floating window ... without remounting the camera view"): a screen letting go of the camera closes it only
+    1.5 s later, and not while my video burst goes on (`Messaging.COOL_AFTER_MS`). When the floating
     window can't show (setting off, no permission, the screen off or locked) leaving the app changes nothing (it goes
     on as before) and leaving the chat ends it.
     My box or pill is in the floating row from the moment the chat lets go, so it stays through the gap, and the new

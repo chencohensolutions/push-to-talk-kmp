@@ -82,9 +82,10 @@ object IosViews {
      * hen: transmit only while the UI shows live, and whenever it shows live really be sending).
      */
     fun push(state: MessagingState, chat: String): Int {
+        // Pressed and not let go: the live view's (my push's run, refactor step 2), connecting until the floor is mine,
+        // live between two bursts of a run.
+        live(state, chat, "").mine?.let { return if (it.phase == TalkPhase.TALKING || (it.phase == null && it.live)) PUSH_LIVE else PUSH_CONNECTING }
         val own = state.talk.own?.takeIf { it.chat == chat } ?: return PUSH_IDLE
-        // Pressed and not let go: the live view's (refactor step 1), connecting until the floor is mine.
-        live(state, chat, "").mine?.let { return if (it.phase == TalkPhase.TALKING) PUSH_LIVE else PUSH_CONNECTING }
         return if (own.phase == TalkPhase.REFUSED) PUSH_REFUSED else PUSH_IDLE
     }
 
