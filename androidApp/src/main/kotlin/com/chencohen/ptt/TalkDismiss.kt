@@ -13,14 +13,16 @@ import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.chencohen.ptt.talk.MuteLength
 import kotlinx.coroutines.launch
 
 /**
  * Dismissing an incoming push (docs/screens/talk.md, "Dismiss a push"; 2026-11-29, hen: "it should be able to dismiss
  * the incoming voice just like muting incoming phone calls ... dismissing is for 5 minutes"). Off screen, while
  * someone's push plays: Dismiss · 5 min on the playing notification, or a volume key (as the volume keys silence a
- * ringing call: hen, "if volume buttons dismissing phone calls it should dismiss the incoming voices"). The chat's
- * plain pushes are then saved for 5 minutes, its talkers see it, and a quiet notification counts down with Undo.
+ * ringing call: hen, "if volume buttons dismissing phone calls it should dismiss the incoming voices"), or Mute <name>
+ * 1 h beside it (the same mute for an hour: [MuteLength]). The chat's plain pushes are then saved until it ends, its
+ * talkers see it, and a quiet notification counts down with Undo.
  */
 object TalkDismiss {
     private const val TAG = "TalkDismiss"
@@ -30,14 +32,17 @@ object TalkDismiss {
     private var session: MediaSession? = null
     private var armedFor: String? = null
 
-    /** Dismisses [chat]'s pushes now, and shows the countdown with Undo. */
-    fun dismiss(app: TalkApp, chat: String, how: String) {
-        Log.i(TAG, "dismissed $chat ($how)")
+    /**
+     * Mutes [chat]'s pushes now for [length] (one mute with a duration, refactor step 7: Dismiss · 5 min, a volume key
+     * and the bar's Mute the short one, the notification's Mute 1 h the hour), and shows the countdown with Undo.
+     */
+    fun dismiss(app: TalkApp, chat: String, how: String, length: MuteLength = MuteLength.SHORT) {
+        Log.i(TAG, "dismissed $chat ($how, ${length.ms / 60_000} min)")
         disarm()
         app.scope.launch {
-            dismissTalk(app, chat)
+            dismissTalk(app, chat, length)
             TalkPlaying.cancel(app)
-            show(app, chat)
+            show(app, chat, length)
         }
     }
 
@@ -47,10 +52,10 @@ object TalkDismiss {
         app.scope.launch { undismissTalk(app, chat) }
     }
 
-    private suspend fun show(app: TalkApp, chat: String) {
+    private suspend fun show(app: TalkApp, chat: String, length: MuteLength) {
         if (app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val name = runCatching { chatName(app, chat) }.getOrDefault(chat)
-        val until = System.currentTimeMillis() + com.chencohen.ptt.talk.CanHearRules.DISMISS_MS
+        val until = System.currentTimeMillis() + length.ms
         val time = android.text.format.DateFormat.getTimeFormat(app).format(java.util.Date(until))
         val undo = PendingIntent.getBroadcast(
             app, ("undismiss$chat").hashCode(),
@@ -59,7 +64,7 @@ object TalkDismiss {
         )
         val n = NotificationCompat.Builder(app, TalkPlaying.RECORD_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(app.getString(R.string.dismissed_title, name))
+            .setContentTitle(app.getString(if (length == MuteLength.HOUR) R.string.muted_hour_title else R.string.dismissed_title, name))
             .setContentText(app.getString(R.string.dismissed_body, time))
             .setWhen(until)
             .setUsesChronometer(true)
@@ -67,7 +72,7 @@ object TalkDismiss {
             .setShowWhen(true)
             .setSilent(true)
             .setOnlyAlertOnce(true)
-            .setTimeoutAfter(com.chencohen.ptt.talk.CanHearRules.DISMISS_MS)
+            .setTimeoutAfter(length.ms)
             .addAction(0, app.getString(R.string.dismissed_undo), undo)
             .build()
         try {

@@ -439,8 +439,7 @@ internal object FloatingPills {
             if (view.visibility == View.VISIBLE) face.ring.level(level)
             if (timer.visibility == View.VISIBLE) {
                 val since = com.chencohen.ptt.talk.HandsFreeClock.single(timerSince, timerFallback.takeIf { it > 0 } ?: System.currentTimeMillis())
-                val s = ((System.currentTimeMillis() - since) / 1000).coerceAtLeast(0)
-                val t = "%d:%02d".format(s / 60, s % 60)
+                val t = com.chencohen.ptt.util.Elapsed.since(since, System.currentTimeMillis())
                 if (timer.text.toString() != t) timer.text = t
             }
         }
@@ -576,8 +575,7 @@ internal object FloatingPills {
                 theirs.ring.level(theirLevel)
                 mine.ring.level(myLevel)
             }
-            val s = ((System.currentTimeMillis() - since) / 1000).coerceAtLeast(0)
-            val t = "%d:%02d".format(s / 60, s % 60)
+            val t = com.chencohen.ptt.util.Elapsed.since(since, System.currentTimeMillis())
             if (time.text.toString() != t) time.text = t
         }
 

@@ -617,7 +617,7 @@
     <string name="talk_someone">%1$s is talking</string>
     <string name="talk_stay_connected">Stay connected</string>
     <string name="talk_tell_muted">Tell people when I mute them</string>
-    <string name="talk_tell_muted_body">Mute, Hang up and Dismiss silence their pushes here for 5 minutes. On, they see it; off, they aren’t told.</string>
+    <string name="talk_tell_muted_body">Mute and Dismiss silence their pushes here for 5 minutes, the notification’s Mute 1 h for an hour. On, they see it; off, they aren’t told.</string>
     <string name="talk_stay_connected_body">Keeps the connection open, so talk plays at once and buttons work with the screen off</string>
     <string name="talk_stay_connected_note">Uses a little more battery. Off, Talk is woken by the server when someone talks.</string>
     <string name="talk_you">You</string>
@@ -708,6 +708,7 @@
     <string name="dismissed_title">%1$s dismissed for 5 min</string>
     <string name="dismissed_body">Their pushes wait for you. Ends %1$s</string>
     <string name="dismissed_undo">Undo</string>
+    <string name="muted_hour_title">%1$s muted for 1 h</string>
     <string name="playing_mute">Mute %1$s 1 h</string>
     <string name="playing_again">Play again</string>
     <string name="playing_talk_back">Talk back</string>

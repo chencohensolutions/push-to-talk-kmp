@@ -419,6 +419,41 @@ class TalkTest {
     }
 
     @Test
+    fun theNotificationsMuteForAnHourIsTheOneMuteForAnHour() = runTest {
+        // Refactor step 7 (D10, hen's decision 4: merge): Mute 1 h was an Android preference of its own; now it is
+        // Talk.dismiss for MuteLength.HOUR, so the bar's toggle, the talker's word, the saved pushes and Undo are the same.
+        val (_, hen, bot) = paired("testbot")
+        bot.talk.dismiss("hen", MuteLength.HOUR.ms)
+        advanceUntilIdle()
+        assertEquals(bot.clock + MuteLength.HOUR.ms, bot.state.talk.dismissed["hen"])
+        assertEquals(bot.clock + MuteLength.HOUR.ms, bot.settings.talkDismissals["hen"], "kept for a phone woken from sleep")
+        fun live(at: Long) = com.chencohen.ptt.talk.live.LiveView.of(bot.state.talk, com.chencohen.ptt.talk.live.LiveInputs(com.chencohen.ptt.talk.live.LiveMe("testbot", 1), at)).chat("hen")
+        assertEquals(bot.clock + MuteLength.HOUR.ms, live(bot.clock).mutedUntil)
+        assertEquals(com.chencohen.ptt.talk.live.BarButtons.Side.MUTED, live(bot.clock + 59 * 60_000L).bar.side, "the bar's toggle for the whole hour")
+        assertNull(live(bot.clock + MuteLength.HOUR.ms + 1).mutedUntil)
+        // hen is told the whole hour (it was cut at ten minutes there).
+        assertEquals(hen.clock + MuteLength.HOUR.ms, hen.state.talk.dismissedBy["testbot"]?.get("testbot"))
+        // A plain push in the hour: saved, as for the five minutes.
+        val plain = push(hen)
+        assertTrue(bot.speaker.played.isEmpty(), "not out loud")
+        assertEquals(HeardStatus.SAVED_DISMISSED, hen.state.talk.heard[plain]?.get("testbot"))
+        // Undo ends it at once, there too.
+        bot.talk.undismiss("hen")
+        advanceUntilIdle()
+        assertFalse(bot.state.talk.muted("hen", bot.clock))
+        assertTrue(hen.state.talk.dismissedBy.isEmpty())
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aTalkersWordOfAMuteIsKeptToAnHour() {
+        assertEquals(3600, MuteLength.heard(10 * 3600))
+        assertEquals(300, MuteLength.heard(300))
+        assertEquals(0, MuteLength.heard(-5))
+    }
+
+    @Test
     fun aMutedChatsNewPushesNeverShowAsTalkingButUrgentOnesDoAndTheMuteEnds() = runTest {
         // 2026-11-29, hen: "I've silenced Sharon": each new push of hers showed as playing for a moment (the volume keys
         // armed again, the window shown) before it was known to be saved.

@@ -717,19 +717,12 @@ private fun Pill(text: String, on: Boolean = false, onClick: () -> Unit) {
 
 @Composable
 private fun statusLine(call: CallUi, nameOf: (String) -> String): String {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(call.phase) {
-        while (call.phase == CallPhase.ACTIVE) {
-            now = System.currentTimeMillis()
-            delay(1_000)
-        }
-    }
     return when (call.phase) {
         CallPhase.CALLING -> stringResource(R.string.call_calling)
         CallPhase.RINGING -> stringResource(if (call.video) R.string.call_ringing_video else R.string.call_ringing_voice)
         CallPhase.CONNECTING -> stringResource(R.string.call_connecting)
         CallPhase.ACTIVE -> {
-            val length = clipLength((now - call.connectedAt).coerceAtLeast(0))
+            val length = com.chencohen.ptt.ui.talk.ticking(call.connectedAt)
             if (call.others.size > 1) "${call.others.joinToString { nameOf(it) }} · $length" else length
         }
         CallPhase.ENDED -> stringResource(
@@ -1063,13 +1056,6 @@ internal fun RoomCallScreen(
 ) {
     val arriving by com.chencohen.ptt.talk.LiveTalkVideo.arriving.collectAsStateWithLifecycle()
     val theirs = arriving.values.firstOrNull { it.identity.substringBeforeLast('.') != me }
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(call.since) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(1_000)
-        }
-    }
     Box(Modifier.fillMaxSize().background(Color(0xFF0F1413)).pointerInput(Unit) { detectTapGestures { } }) {
         if (theirs != null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1083,7 +1069,7 @@ internal fun RoomCallScreen(
                 Spacer(Modifier.height(12.dp))
             }
             Text(title, color = LibraryColors.PhotoText, style = LibraryType.PageTitle, textAlign = TextAlign.Center)
-            Text(clipLength((now - call.since).coerceAtLeast(0)), color = LibraryColors.PhotoTextMuted, style = LibraryType.Body, textAlign = TextAlign.Center)
+            Text(com.chencohen.ptt.ui.talk.ticking(call.since), color = LibraryColors.PhotoTextMuted, style = LibraryType.Body, textAlign = TextAlign.Center)
         }
         if (call.camera) {
             val shape = com.chencohen.ptt.talk.AndroidTalkVideoCapture.HEIGHT.toFloat() / com.chencohen.ptt.talk.AndroidTalkVideoCapture.WIDTH

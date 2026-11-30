@@ -89,6 +89,20 @@ object IosViews {
         return if (own.phase == TalkPhase.REFUSED) PUSH_REFUSED else PUSH_IDLE
     }
 
+    /**
+     * Since when this phone's push in [chat] went live (my push's run, kept through its renewals), or null while it
+     * isn't live: the own pill's time counts from there, as Android's (refactor step 7; Swift kept its own `liveSince`
+     * from when it first saw the pill live).
+     */
+    fun pushSince(state: MessagingState, chat: String): Long? =
+        live(state, chat, "").mine?.takeIf { it.live && it.since > 0 }?.since
+
+    /** "0:04" since [since] at [now] (ms): the one clock helper's (Elapsed), the same second as Android's. */
+    fun clockSince(since: Long, now: Long): String = com.chencohen.ptt.util.Elapsed.since(since, now)
+
+    /** "1:05": a length (a clip, an ended call), to the nearest second (Elapsed.length). */
+    fun length(ms: Long): String = com.chencohen.ptt.util.Elapsed.length(ms)
+
     const val PUSH_IDLE = 0
     const val PUSH_CONNECTING = 1
     const val PUSH_LIVE = 2

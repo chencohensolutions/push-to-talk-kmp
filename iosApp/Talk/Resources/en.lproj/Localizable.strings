@@ -582,7 +582,7 @@
 "talk_someone" = "%1$@ is talking";
 "talk_stay_connected" = "Stay connected";
 "talk_tell_muted" = "Tell people when I mute them";
-"talk_tell_muted_body" = "Mute, Hang up and Dismiss silence their pushes here for 5 minutes. On, they see it; off, they aren’t told.";
+"talk_tell_muted_body" = "Mute and Dismiss silence their pushes here for 5 minutes, the notification’s Mute 1 h for an hour. On, they see it; off, they aren’t told.";
 "talk_stay_connected_body" = "Keeps the connection open, so talk plays at once and buttons work with the screen off";
 "talk_stay_connected_note" = "Uses a little more battery. Off, Talk is woken by the server when someone talks.";
 "talk_you" = "You";
@@ -673,6 +673,7 @@
 "dismissed_title" = "%1$@ dismissed for 5 min";
 "dismissed_body" = "Their pushes wait for you. Ends %1$@";
 "dismissed_undo" = "Undo";
+"muted_hour_title" = "%1$@ muted for 1 h";
 "playing_mute" = "Mute %1$@ 1 h";
 "playing_again" = "Play again";
 "playing_talk_back" = "Talk back";

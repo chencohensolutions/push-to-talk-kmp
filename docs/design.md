@@ -1033,6 +1033,33 @@ Mute. The dead in-chat call code is gone (D18, decision 9: `BothLiveChip`, `Room
 (`ConversationScreen`'s `LaunchedEffect`) and the auto-accept of a video call while both live (`HomeApp`) still sit in
 the UI; `CallSession.ringing` (keeping the process for a ringing call) is still Telecom's own. Next: step 7.
 
+**Step 7, clean up, done** (`talk/Mute.kt`, `util/Elapsed.kt`, `talk/live/BothLive.kt`; `ElapsedTest`, `BothLiveTest`,
+cases in `TalkTest`; docs/screens/talk.md, "One mute with a duration"). One mute with a duration (D10, hen's decision
+4: merge): the playing notification's Mute <name> 1 h was an Android preference of its own (`TalkPlaying.mute`, read
+in `prepareToPlay` and the wake-up); it is now `Talk.dismiss` for `MuteLength.HOUR`, so it is the one state every
+mute is (`TalkUiState.dismissed`, `ChatLive.mutedUntil`): the bar's Mute toggle shows it for the hour, a countdown
+"<name> muted for 1 h" has Undo, the talker is told (their word taken for up to an hour, `MuteLength.heard`; it was cut
+at ten minutes), its pushes are saved, its room left, and urgent pushes come through (they didn't under the old hour).
+The visible options are as before (Dismiss · 5 min, Mute 1 h, a volume key, the bar's Mute). Decision 5 (a muted
+chat open on screen: its talker dimmed with a mute mark) isn't recorded as decided, so the chat and the Talk tab still
+show nothing of my mute; iOS has no mute yet. One clock helper (D14): `Elapsed` (a running clock in whole seconds
+gone, a countdown rounded up, a length to the nearest second, and when a ticking clock's second turns) is what the
+chat's pills, the Talk tab, the call screens (`ticking`, `timeLeft`), the floating bar and row, the notifications, the
+widget, the car and iOS show; the chat and the Talk tab rounded a running clock to the nearest second while the bar
+cut it, so the two read a second apart for half of each second. iOS's own pill time (`liveSince`, from when Swift first
+saw the pill live) now reads my push's run's start (`IosViews.pushSince`, `clockSince`, `length`). Left-for-later
+items done: the floating bar's "a new call end, not an old one at its first look" is `HungUp.follows`; both live
+(`BothLive.of`) and its 10 s (`BothLive.AUTO_CALL_MS`) are shared, and home takes a ringing video call from a chat where
+I'm hands-free (`BothLive.takesAtOnce`, read from the live view: before, only while that chat's screen had told home
+so through `onBothLive`, now gone). Left, and why: the bar's own drawing flags (`talking`, `locked` are the finger's
+gesture on the bar before the shared run hears of it; `burstLive` holds the bar over a renewal's gap; `outside` is the
+floating chat's row, not the bar's): deriving them changes how a press feels and needs the touch path redone, so not a
+clean-up; the 10 s auto-call wait still runs in the chat's `LaunchedEffect` (it is a "while this chat is on screen"
+timer, moving it means a Front-driven timer in Messaging); decision 9's second half (removing "Send through the
+server when they're away") isn't recorded as decided, so it stays; decision 6 (one target while someone is live), the
+other "on screen" checks and `CallSession.ringing` as steps 3 and 6 left them. Debug builds mute by adb as the notification does (`DebugTriggers` `-a mute --es chat <user> [--es length hour]`, `-a unmute`). Next: step 8, the whole-app sweep into
+shared code.
+
 ## Next
 
 iOS's next milestones ([ios.md](ios.md), "What is next"): live talk, calls, media, notifications, TestFlight.

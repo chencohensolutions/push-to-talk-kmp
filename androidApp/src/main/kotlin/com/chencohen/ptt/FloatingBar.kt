@@ -1251,10 +1251,9 @@ internal object FloatingBar {
     internal fun followHangUp(context: Context) {
         val chat = chat ?: return
         val h = messagingState(context).value.talk.hungUp[chat]
-        if (h == hungUpSeen) return
-        val first = hungUpSeen == null && h != null && System.currentTimeMillis() - h.at > 5_000
+        val follows = com.chencohen.ptt.talk.HungUp.follows(hungUpSeen, h, System.currentTimeMillis())
         hungUpSeen = h
-        if (h == null || first) return
+        if (!follows || h == null) return
         if (locked || talking) Log.i(TAG, "the call ended (${h.by.ifEmpty { "me" }}): my hands-free here ends")
         // Talk let my push go already (Talk.endCall, takeHungUp).
         dropMine(context)

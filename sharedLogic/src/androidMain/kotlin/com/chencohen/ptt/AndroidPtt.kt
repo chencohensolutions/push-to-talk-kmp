@@ -383,12 +383,13 @@ suspend fun stopTalkPlayback(context: Context) {
 }
 
 /**
- * Dismiss from the playing notification or a volume key while a push plays (2026-11-29, hen: "dismiss the incoming
- * voice just like muting incoming phone calls"): [chat]'s pushes are saved for 5 minutes, its talkers told.
+ * Mute from outside the screens (2026-11-29, hen: "dismiss the incoming voice just like muting incoming phone calls"):
+ * the playing notification's Dismiss · 5 min and Mute 1 h, a volume key while a push plays, the floating bar's Mute.
+ * [chat]'s pushes are saved for [length] (one mute with a duration, refactor step 7), its talkers told.
  */
-suspend fun dismissTalk(context: Context, chat: String) {
+suspend fun dismissTalk(context: Context, chat: String, length: com.chencohen.ptt.talk.MuteLength) {
     val messaging = hub(context)
-    withContext(messagingWork) { messaging.talk.dismiss(chat) }
+    withContext(messagingWork) { messaging.talk.dismiss(chat, length.ms) }
 }
 
 /** Mute in the floating bar with nothing of mine going on (2026-11-29, hen): [chat]'s live room is left now. */

@@ -412,6 +412,13 @@ Mock: project files `mockups/dismiss-push/dismiss-push.png`.
 - **Mute in the floating bar** (2026-11-29, hen) uses this same dismissal (notifications.md, "Hang up and Mute"); its
   Hang up became End call, which mutes nobody (2026-11-30). The bar's Mute is a toggle: muted, a tap ends it as Undo
   does.
+- **One mute with a duration** (refactor step 7, hen's decision 4: merge): the playing notification's **Mute <name>
+  1 h** is this same dismissal for an hour (`Talk.dismiss(chat, MuteLength.HOUR.ms)`; `MuteLength`, `TalkTest`), so
+  everything above holds for it too, for the hour: saved pushes, the talker told ("Dismissed you · 59:12"; a talker's
+  word is taken for up to an hour, `MuteLength.heard`, it was cut at ten minutes), the room left, urgent through, the
+  bar's toggle, and a countdown "<name> muted for 1 h" with Undo. Every kind is one state, `TalkUiState.dismissed`,
+  read as `ChatLive.mutedUntil`. The chat on screen and the Talk tab still show nothing of my mute (the report's
+  question 5, a muted chat's talker dimmed with a mute mark, is open); iOS has no mute yet.
 - **Nothing of a muted chat shows as talking** (2026-11-29, hen: "I've silenced Sharon"): each new push of hers had
   shown as playing for the moment before it was known to be saved (its floor's start comes before the decision), so
   the volume keys were armed again for her, the notification and window shown, on every push. Now none of a muted

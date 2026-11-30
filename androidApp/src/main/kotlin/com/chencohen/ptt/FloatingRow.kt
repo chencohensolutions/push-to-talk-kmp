@@ -947,8 +947,7 @@ internal object FloatingRow {
             if (since > 0L) {
                 // On the bar's own dark card (BAR) in either theme: white, as the bar's own words.
                 clock.setTextColor(Color.WHITE)
-                val s = ((System.currentTimeMillis() - since) / 1000).coerceAtLeast(0)
-                val t = "%d:%02d".format(s / 60, s % 60)
+                val t = com.chencohen.ptt.util.Elapsed.since(since, System.currentTimeMillis())
                 if (clock.text.toString() != t) clock.text = t
             }
         }

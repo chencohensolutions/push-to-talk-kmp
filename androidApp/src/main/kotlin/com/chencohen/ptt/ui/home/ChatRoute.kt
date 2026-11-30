@@ -44,8 +44,6 @@ internal class ChatHostCalls(
     val playKept: (TextMessage) -> Unit,
     val onTalkSettings: (TalkSettings) -> Unit,
     val pressOrUnlock: (String) -> Unit,
-    /** Both live in a chat, or not any more. */
-    val bothLive: (chat: String, on: Boolean) -> Unit,
 )
 
 /**
@@ -147,7 +145,6 @@ internal fun ChatRoute(
             liveWaiting = liveWaiting,
             autoCall = slice.autoCall,
             roomCallCamera = slice.roomCallCamera,
-            onBothLive = { on -> host.now.bothLive(chat, on) },
             anyCall = slice.anyCall,
         )
     }

@@ -974,7 +974,8 @@ The iPhone's conversation has push-to-talk, voice only, in the foreground:
   chat opens. Refused: the message bar says Talk needs the microphone.
 - **Voice pills** come down from under the header in one move and go back up the same way: theirs with their face
   in a teal ring and "Dana is talking" (in their form in Hebrew), mine with a coral ring and "You · 0:03", counted
-  from when my voice really started going out; while it connects, grey dashes and "You" without a time. Theirs
+  from when my voice really started going out (my push's run's start, kept through renewals: `IosViews.pushSince`,
+  and the one clock helper, `Elapsed`, as on Android; refactor step 7); while it connects, grey dashes and "You" without a time. Theirs
   first, mine after, centred. Not yet on iOS: the glow with the voice, the hands-free and video targets, the voice
   message button, the live panel's videos.
 

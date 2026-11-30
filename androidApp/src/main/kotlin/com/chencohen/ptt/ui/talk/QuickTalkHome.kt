@@ -349,7 +349,7 @@ private fun TalkRow(
                 androidx.compose.animation.Crossfade(layout == com.chencohen.ptt.talk.live.RowLive.JOINED, animationSpec = tween(300), label = "line or clock") { joined ->
                     if (joined) {
                         Text(
-                            elapsed(shownLive.clockSince.takeIf { it > 0 } ?: System.currentTimeMillis()),
+                            ticking(shownLive.clockSince.takeIf { it > 0 } ?: System.currentTimeMillis()),
                             color = LibraryColors.OnBackground, maxLines = 1,
                             style = LibraryType.Small.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
                         )
@@ -440,22 +440,11 @@ private fun VideoTile(who: String, since: Long, mine: Boolean, content: @Composa
         ) {
             Text(who, color = Color.White, style = LibraryType.Tiny, maxLines = 1)
             Box(Modifier.padding(horizontal = 5.dp).size(6.dp).background(if (mine) com.chencohen.ptt.ui.style.Pink else LibraryColors.Accent, CircleShape))
-            Text(elapsed(since), color = Color.White, style = LibraryType.Tiny)
+            Text(ticking(since), color = Color.White, style = LibraryType.Tiny)
         }
     }
 }
 
-@Composable
-private fun elapsed(since: Long): String {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(since) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(1_000)
-        }
-    }
-    return clipLength((now - since).coerceAtLeast(0))
-}
 
 /** A row's face box (the face 56 dp in its ring), and how much wider the joined pill is (C): my face beside theirs. */
 private val ROW_FACE_BOX = 64.dp

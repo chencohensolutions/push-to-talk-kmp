@@ -49,10 +49,6 @@ class AndroidTalkHost(private val app: TalkApp) : TalkHost {
             Log.i(TAG, "burst plays as media: the app is on screen")
             return true
         }
-        if (TalkPlaying.muted(app, chat)) {
-            Log.i(TAG, "muted for now: a notification instead")
-            return false
-        }
         if (TalkReady.play(app)) {
             Log.i(TAG, "woken burst plays as media through Talk ready")
             TalkPlaying.watch(app)
@@ -374,7 +370,7 @@ class TalkReadyService : Service() {
         fun act(action: String) = PendingIntent.getService(this, action.hashCode(), Intent(this, TalkReadyService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(this, TalkPlaying.CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.talking_to, name, "%d:%02d".format(seconds / 60, seconds % 60)))
+            .setContentTitle(getString(R.string.talking_to, name, com.chencohen.ptt.util.Elapsed.clock(seconds)))
             .setContentText(getString(R.string.talking_auto_send))
             .addAction(0, getString(R.string.talking_send), act(ACTION_SEND))
             .addAction(0, getString(R.string.talking_cancel), act(ACTION_CANCEL))

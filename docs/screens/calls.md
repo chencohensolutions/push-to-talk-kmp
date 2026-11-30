@@ -198,6 +198,8 @@ no ringing, and both phones go straight to a full call screen (`RoomCallScreen`,
 in a small rounded window at the top end while it's on; the chat's name and the time on top; Mute, Camera and Hang
 up at the bottom, as on any call. Back does nothing during it. Hang up ends it on both phones and they're back in the
 chat, where it is logged like any call. A video call taken at once because both were live also opens on the usual
-call screen. The room call is the store's (refactor step 6): `TalkUiState.roomCall`, read as the chat's `ChatLive.call`
+call screen: one ringing from a chat where I'm hands-free (`BothLive.takesAtOnce`, refactor step 7; before, only
+while that chat's screen had said so). Both live (`BothLive.of`) and its 10 s (`BothLive.AUTO_CALL_MS`) are shared;
+the chat on screen still counts the 10 s. The room call is the store's (refactor step 6): `TalkUiState.roomCall`, read as the chat's `ChatLive.call`
 (it was Messaging's own `MessagingState.roomCall`). The call inside the chat and its chip ("You're both live · Make it a call") are gone (refactor step 6,
 hen's decision 9: they had no callers left); only Both live becomes a call (the setting) still starts one.

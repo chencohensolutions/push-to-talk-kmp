@@ -30,8 +30,11 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   play loud; hiding the channel keeps the service working.
 - **Talk playing** (high importance, no sound of its own: the burst is the sound): while a woken burst plays, the
   sender (and the group), "Talking… 0:04", "Hold your headset button to reply", with **Talk back**, **Stop** (what plays
-  and what waits) and **Mute <name> 1 h** (their bursts show the missed-push notification instead of playing, for an
-  hour). A tap opens that conversation's Talk screen. When it ends it goes at once (2026-11-25, hen: "show
+  and what waits) and **Mute <name> 1 h**: the same mute as Dismiss · 5 min, for an hour (refactor step 7, one mute
+  with a duration, `MuteLength`; talk.md, "Dismiss a push"): their plain pushes are saved as silent missed pushes,
+  they are told, the countdown "<name> muted for 1 h" has Undo, the floating bar's Mute toggle shows muted for the
+  hour, and urgent pushes still come through. Before, it was an Android preference of its own the rest of the app
+  didn't know. A tap opens that conversation's Talk screen. When it ends it goes at once (2026-11-25, hen: "show
   notification only if i missed the stream"): a push that was heard, played or live in the room, leaves nothing in
   the shade.
 - **Missed push** (the Talk channel, high importance, its sound): only for a push the user didn't hear: Notify only,
@@ -144,7 +147,8 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     stays with the toggle below shown muted. While they only hold Push it is **Mute**, the bar's neutral round button
     with the plain speaker: the same muting, the room left only when nothing of mine goes on in it. **Mute is a
     toggle** (2026-11-29, hen: "in the floating bar the mute button should be togglable"): while the chat is muted here
-    (by Mute, Hang up, the notification's Dismiss or a volume key) it stays in the bar for the whole 5 minutes, whoever
+    (by Mute, the notification's Dismiss or Mute 1 h, or a volume key) it stays in the bar for as long as it lasts (5
+    minutes, or the hour), whoever
     talks or not, filled white with the speaker crossed out ("Unmute" to TalkBack); a tap unmutes at once, as the
     countdown's Undo (`TalkDismiss.undo`: the notification goes, and they are told when "Tell people when I mute them"
     applies). It comes and goes with the bar's own 300 ms move (`morphPill`), the bar's window fitted to the new
