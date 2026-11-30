@@ -104,9 +104,10 @@ struct ConversationScreen: View {
         if !typing.isEmpty {
             if isGroup {
                 let names = typing.map { IosViews.shared.nameOf(state: state, user: $0) }.joined(separator: ", ")
-                return (L(typing.count > 1 ? "group_typing_many" : "group_typing", names), true)
+                if typing.count > 1 { return (L("group_typing_many", names), true) }
+                return (LG("group_typing", user: typing[0], state: state, names), true)
             }
-            return (L("chat_typing"), true)
+            return (LG("chat_typing", user: chat, state: state), true)
         }
         if let group { return (L("group_members_count", group.readers.count), false) }
         let presence = IosViews.shared.presence(state: state, user: chat)

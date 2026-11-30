@@ -4,15 +4,11 @@ import SwiftUI
 import UIKit
 
 /// [key] in [user]'s form (Android's Gendered): "_m" or "_f" when they said how they want to be referred to and the
-/// language has that form, else the neutral one.
+/// language has that form (Gender.variantKey), else the neutral one, worded without a slash form.
 func LG(_ key: String, user: String, state: MessagingState, _ arguments: CVarArg...) -> String {
     let gender = IosViews.shared.contact(state: state, user: user)?.theirGender ?? Gender.shared.NOT_SET
-    var chosen = key
-    if let suffix = Gender.shared.suffix(gender: gender) {
-        // A missing variant comes back as its own key: the neutral one is kept then.
-        let variant = key + suffix
-        if NSLocalizedString(variant, comment: "") != variant { chosen = variant }
-    }
+    // A missing variant comes back as its own key: the neutral one is kept then.
+    let chosen = Gender.shared.variantKey(key: key, gender: gender) { KotlinBoolean(bool: NSLocalizedString($0, comment: "") != $0) }
     let format = NSLocalizedString(chosen, comment: "")
     return String(format: format, locale: Locale.current, arguments: arguments)
 }
