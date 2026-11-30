@@ -36,7 +36,10 @@ A group's chat uses this screen with a group header and authors on the bubbles: 
 
 **Live drafts** (2026-11-23, hen): when the contact uses Live typing (Settings › Privacy), what they are writing shows
 at the bottom as an outlined "Writing…" bubble (in a group, "Dana is writing…"), updated as they write, deletions
-too; the message replaces it, and it fades 20 s after their last change.
+too; the message replaces it, and it fades 20 s after their last change. Both "typing…" (8 s after their last
+signal) and the draft (20 s) end in the shared state itself, and at once when they go offline; neither is ever kept
+on the phone (2026-11-30, hen: Sharon showed as typing while asleep: the chat's own clock stopped when "typing…" ended,
+before the draft's 20 s, so her last draft stayed).
 A growing draft stays in view when the list is at the bottom; when the message comes, the draft turns into it in place
 (250 ms: the outline fills, "Writing…" folds away, the time fades in), in the chat and the quick-reply window alike.
 2026-11-24 (hen): the draft and its message are one list item (one key, `LiveKeys`), so nothing is removed and added:

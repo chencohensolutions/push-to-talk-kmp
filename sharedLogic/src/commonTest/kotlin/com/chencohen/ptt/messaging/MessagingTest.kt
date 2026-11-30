@@ -837,6 +837,46 @@ class MessagingTest {
     }
 
     @Test
+    fun typingAndALiveDraftGoWhenTheirSignalsStop() = runTest {
+        // 2026-11-30, hen: Sharon showed as typing while she was asleep.
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        dana.messaging.setTalkSettings(dana.messaging.talkSettings().copy(liveTypingFor = mapOf("hen" to true)))
+        dana.messaging.draft("hen", "Good ni")
+        advanceTimeBy(500)
+        assertEquals("Good ni", hen.state.drafts["dana"]?.text)
+        assertTrue("dana" in hen.state.typing)
+        // Her phone goes (the app killed, asleep): no end ever comes. "typing…" goes first, then the draft.
+        dana.stop()
+        advanceTimeBy(Messaging.TYPING_FOR + 500)
+        assertFalse("dana" in hen.state.typing, "typing… ends without a word")
+        advanceTimeBy(Draft.FRESH_MS)
+        assertFalse("dana" in hen.state.drafts, "the draft goes on its own, not only when the screen looks")
+        hen.stop()
+    }
+
+    @Test
+    fun goingOfflineClearsTheirTypingAtOnce() = runTest {
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        dana.messaging.setTalkSettings(dana.messaging.talkSettings().copy(liveTypingFor = mapOf("hen" to true)))
+        dana.messaging.draft("hen", "Hel")
+        advanceTimeBy(500)
+        assertTrue("dana" in hen.state.drafts)
+        dana.stop()
+        server.close(dana.address, 1000)
+        hen.messaging.refreshPresence()
+        assertFalse(hen.state.presence["dana"]!!.online)
+        assertFalse("dana" in hen.state.drafts, "offline: her draft goes at once")
+        assertFalse("dana" in hen.state.typing)
+        hen.stop()
+    }
+
+    @Test
     fun typingPresenceAndThePushRegistration() = runTest {
         val server = FakeServer()
         val hen = Phone(server, "hen", 1, this, 1)
@@ -844,7 +884,7 @@ class MessagingTest {
         pairedByQr(server, hen, dana)
 
         dana.messaging.sendTyping("hen", true)
-        advanceUntilIdle()
+        advanceTimeBy(500)
         assertTrue("dana" in hen.state.typing)
         assertEquals(PushKind.NONE, server.pushKinds.last())
         dana.messaging.sendText("hen", "done typing")
