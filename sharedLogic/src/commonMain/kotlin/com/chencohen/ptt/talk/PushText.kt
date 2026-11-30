@@ -137,7 +137,7 @@ internal class PushTexts(
 }
 
 /** Talk's 48 kHz voice as speech models take it: 16 kHz floats in -1..1, low-passed first so nothing folds back. */
-object Downsample {
+object SpeechDownsample {
     private const val TAPS = 33
     private const val FACTOR = 3
 

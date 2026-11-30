@@ -6,7 +6,7 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.system.Os
 import android.util.Log
-import com.chencohen.ptt.talk.Downsample
+import com.chencohen.ptt.talk.SpeechDownsample
 import com.chencohen.ptt.talk.OpusDecoder
 import com.chencohen.ptt.talk.SpeechToText
 import com.chencohen.ptt.talk.Spoken
@@ -140,7 +140,7 @@ class PushSpeech(private val context: Context) : SpeechToText {
                 f.copyInto(pcm, at)
                 at += f.size
             }
-            Downsample.from48k(pcm)
+            SpeechDownsample.from48k(pcm)
         } finally {
             decoder.release()
         }

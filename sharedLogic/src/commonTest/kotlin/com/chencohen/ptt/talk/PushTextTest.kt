@@ -52,10 +52,10 @@ class PushTextTest {
         // A 1 kHz tone keeps its level; a 20 kHz one (above 8 kHz) is gone.
         fun tone(hz: Double) = ShortArray(48_000) { (kotlin.math.sin(2 * kotlin.math.PI * hz * it / 48_000) * 16_000).toInt().toShort() }
         fun peak(f: FloatArray) = f.drop(100).dropLast(100).maxOf { kotlin.math.abs(it) }
-        val low = Downsample.from48k(tone(1_000.0))
+        val low = SpeechDownsample.from48k(tone(1_000.0))
         assertEquals(16_000, low.size)
         assertTrue(peak(low) in 0.45f..0.52f, "1 kHz: ${peak(low)}")
-        assertTrue(peak(Downsample.from48k(tone(20_000.0))) < 0.02f)
+        assertTrue(peak(SpeechDownsample.from48k(tone(20_000.0))) < 0.02f)
     }
 
     @Test
