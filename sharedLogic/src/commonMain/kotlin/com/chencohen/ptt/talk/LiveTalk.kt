@@ -160,6 +160,12 @@ data class LiveState(
     val present: Set<String> = emptySet(),
     /** My microphone is published in [room] (muted), so a press goes live at once (TalkTransport.micReady). */
     val micReady: Boolean = false,
+    /**
+     * My microphone is live in [room] and its audio is going out (TalkTransport.talkingLive after a press's unmute;
+     * 2026-12-01, hen: "show my avatar with grey dashes circle until the microphone is on and livekit sending audio",
+     * prewarm on or off). My face's ring stays grey dashes until then (ChatLive.heardMe).
+     */
+    val sending: Boolean = false,
 ) {
     /**
      * The one answer to "a press here goes live at once" (2026-11-30, hen: "every chat should be a room"): the chat
@@ -522,7 +528,7 @@ internal class LiveTalk(
 
     private fun leaveMain() {
         runCatching { transport?.leave() }
-        _state.update { it.copy(room = null, present = emptySet(), micReady = false) }
+        _state.update { it.copy(room = null, present = emptySet(), micReady = false, sending = false) }
     }
 
     /** My microphone in [t]'s room on or off ([TalkTransport.prepareAudio]), and whether it is ready now told. */
@@ -551,7 +557,7 @@ internal class LiveTalk(
         old.listener = listenEvents(l)
         listening[chat] = l
         transport = spare.removeFirstOrNull() ?: make()
-        _state.update { it.copy(room = null, present = emptySet(), micReady = false) }
+        _state.update { it.copy(room = null, present = emptySet(), micReady = false, sending = false) }
     }
 
     /** A room only listened in becomes Main (my paused run's chat again, the chat opened): no new join, no gap. */
@@ -902,7 +908,9 @@ internal class LiveTalk(
             }
             if (on && video) runCatching { t.setVideo(true) } else if (!on) runCatching { t.setVideo(false) }
         }
-        return on && sendingLive(chat)
+        val live = on && sendingLive(chat)
+        _state.update { if (it.sending == live) it else it.copy(sending = live) }
+        return live
     }
 
     /**
@@ -1075,7 +1083,7 @@ internal class LiveTalk(
         myPress = null
         lingerOff = true
         transport?.leave()
-        _state.update { it.copy(room = null, present = emptySet(), micReady = false) }
+        _state.update { it.copy(room = null, present = emptySet(), micReady = false, sending = false) }
     }
 
     private val events = object : TalkTransportListener {
@@ -1124,7 +1132,7 @@ internal class LiveTalk(
         override fun left() {
             scope.launch {
                 val room = _state.value.room
-                _state.update { it.copy(room = null, present = emptySet(), micReady = false) }
+                _state.update { it.copy(room = null, present = emptySet(), micReady = false, sending = false) }
                 if (room != null) onLost?.invoke(room)
             }
         }
