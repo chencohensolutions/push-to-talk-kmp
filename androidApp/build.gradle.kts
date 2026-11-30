@@ -1,4 +1,5 @@
 import groovy.json.JsonSlurper
+import java.security.MessageDigest
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -12,8 +13,66 @@ kotlin {
         jvmTarget = JvmTarget.JVM_11
     }
 }
+/** A file's sha256, read in pieces. */
+fun sha256Of(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+        val buffer = ByteArray(1 shl 20)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            digest.update(buffer, 0, n)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
+/**
+ * [name] in libs/ (not in git), downloaded from [url] and checked against its sha256, at every build (as Audio Logs,
+ * transcriptor-kmp, does it: a file that isn't the pinned one is downloaded again).
+ */
+fun pinned(name: String, url: String, sha256: String): File = file("libs/$name").also { out ->
+    if (out.exists() && sha256Of(out) != sha256) out.delete()
+    if (!out.exists()) {
+        out.parentFile.mkdirs()
+        val temp = File(out.path + ".part")
+        uri(url).toURL().openStream().use { input -> temp.outputStream().use { input.copyTo(it) } }
+        val sha = sha256Of(temp)
+        check(sha == sha256) { "$name: unexpected sha256 $sha" }
+        temp.renameTo(out)
+    }
+}
+
+// Missed pushes as text (2026-11-30, hen): sherpa-onnx (Apache-2.0) runs ivrit.ai's Zipformer, on the CPU or on
+// Qualcomm's NPU. hen's build of its release 2.0.1 with the QNN backend, the one Audio Logs uses (transcriptor-kmp,
+// docs/npu-plan.md there).
+val sherpaOnnx = pinned(
+    "sherpa-onnx-2.0.1-qnn.aar",
+    "https://huggingface.co/hencohen83/sherpa-onnx-qnn-android/resolve/47599a37012cc5457796e059e79909ce547b8095/sherpa-onnx-2.0.1-qnn.aar",
+    "8b44fa790a8640cfd4f76ebfcac1dd86fdbaa3bb8922b420ef328bfcb4d347f5",
+)
+
+// Qualcomm's runtime for the NPU model, as sherpa-onnx publishes it for QAIRT 2.40 (the version the model is compiled
+// with): the CPU side and the Snapdragon 8 Elite's NPU side (Hexagon V79).
+val qnnLibs = pinned(
+    "qnn-libs-2.40.0.251030.tar.bz2",
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models-qnn/qnn-libs-2.40.0.251030.tar.bz2",
+    "1078c0833b1e948518ff433e081eda511475c7fd9a82c7798a862f59b95a7ce5",
+)
+val qnnJniLibs = layout.buildDirectory.dir("generated/qnn-jni").get().asFile
+val unpackQnnLibs = tasks.register<Sync>("unpackQnnLibs") {
+    from(tarTree(resources.bzip2(qnnLibs))) {
+        include("*/libQnnHtp.so", "*/libQnnSystem.so", "*/libQnnHtpV79Stub.so", "*/libQnnHtpV79Skel.so")
+        eachFile { path = "arm64-v8a/$name" }
+        includeEmptyDirs = false
+    }
+    into(qnnJniLibs)
+}
+tasks.named("preBuild") { dependsOn(unpackQnnLibs) }
+
 dependencies {
     implementation(project(":sharedLogic"))
+    implementation(files(sherpaOnnx))
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -80,8 +139,14 @@ android {
         }
         jniLibs {
             excludes += "**/libsignal_jni_testing.so"
+            // The NPU's libraries are loaded by the NPU itself from a folder (ADSP_LIBRARY_PATH): they must be files
+            // on the phone, not left inside the APK (PushSpeech).
+            useLegacyPackaging = true
+            // The Skel is a Hexagon library, not ARM: nothing to strip.
+            keepDebugSymbols += "**/libQnnHtpV*Skel.so"
         }
     }
+    sourceSets.named("main") { jniLibs.srcDir(qnnJniLibs) }
     // The release key, from a keystore.properties outside git (storeFile, storePassword, keyAlias, keyPassword):
     // -PreleaseKeystore=<file>, else keystore.properties here, else ~/.talk-release/keystore.properties; or the
     // TALK_KEYSTORE, TALK_KEYSTORE_PASSWORD, TALK_KEY_ALIAS and TALK_KEY_PASSWORD environment variables. Without

@@ -271,6 +271,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_LOWER_OTHERS_FOR_TALK) != "false"
         set(value) = store.putString(KEY_LOWER_OTHERS_FOR_TALK, value.toString())
 
+    /** Settings › Talk › Write out my missed pushes: on unless turned off (2026-11-30, hen; PushTexts). */
+    var writeOutPushes: Boolean
+        get() = store.getString(KEY_WRITE_OUT_PUSHES) != "false"
+        set(value) = store.putString(KEY_WRITE_OUT_PUSHES, value.toString())
+
     /** Settings › Calls › Ringtone: Talk's soft chime unless the phone's ringtone was chosen. */
     var softRing: Boolean
         get() = store.getString(KEY_SOFT_RING) != "false"
@@ -428,6 +433,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_BUBBLE_VIDEO = "talk_bubble_video"
         private const val KEY_UNMUTE_FOR_TALK = "unmute_for_talk"
         private const val KEY_LOWER_OTHERS_FOR_TALK = "lower_others_for_talk"
+        private const val KEY_WRITE_OUT_PUSHES = "write_out_pushes"
         private const val KEY_TALK_VOLUME = "talk_volume"
         private const val KEY_URGENT_DND = "urgent_through_dnd"
         private const val KEY_DISMISSALS = "talk_dismissals"

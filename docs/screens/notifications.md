@@ -39,6 +39,8 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   not on screen). "Missed push from Sharon" ("Missed video push from Sharon", "… in Family" in a group), "Tap to open
   the chat"; a tap opens the chat, with **Play**, **Reply**, a typed reply and Mark as read. One per chat (the newest
   replaces it), and it goes when the chat is read, here or on another phone of the user.
+  When the talker's phone wrote the push out (2026-11-30, hen), its words are the text instead of "Tap to open the
+  chat"; words that come after the notification change it without a sound (design.md, "Pushes as text").
 - **Talk back** (2026-11-22, hen: the Talk screen, not a voice message): opens that conversation's Talk screen, the
   big hold-to-talk button with the microphone already open; over the lock screen Android asks to unlock first.
 - **Floating window** (2026-11-24, hen picked "A, a small pill at the bottom"; voice "c, but remove the wave, make

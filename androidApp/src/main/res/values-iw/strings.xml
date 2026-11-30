@@ -736,6 +736,8 @@
     <string name="talk_boost">הגברת הקול</string>
     <string name="talk_boost_body">הדיבור הנכנס נשמע חזק עד פי שניים בתוך האפליקציה, בלי עיוות. עוצמת המערכת לא משתנה.</string>
     <string name="talk_lower_others">הנמכת הקול באפליקציות אחרות כשמדברים אליי</string>
+    <string name="talk_write_out">לכתוב את הדיבורים שלי שלא נשמעו</string>
+    <string name="talk_write_out_body">כשמישהו לא שומע דיבור שלי, הוא מקבל גם את המילים כטקסט, עם כפתור ניגון כדי לשמוע. הכתיבה נעשית בטלפון הזה (עברית) ונשלחת מוצפנת כמו הודעה. מודל הדיבור (כ-160 MB) יורד פעם אחת, ב-Wi-Fi.</string>
     <string name="talk_lower_others_body">מוזיקה וסרטונים באפליקציות אחרות נשמעים חלש יותר בזמן שמישהו מדבר אליכם, וחוזרים לעוצמה הרגילה שתי שניות אחרי שהוא מסיים.</string>
     <string name="quick_reply_open">פתיחת השיחה</string>
     <string name="quick_reply_close">סגירה</string>

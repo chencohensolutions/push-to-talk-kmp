@@ -407,6 +407,9 @@ internal class Talk(
     var player: TalkPlayer? = null
     var host: TalkHost? = null
 
+    /** My pushes written out and sent as text; theirs kept to show on the pushes I missed (2026-11-30, hen). */
+    internal val texts = PushTexts(scope, store, { id -> clipContents(id)?.audio }, sendContent, publish)
+
     /** The media volume, for the Talk volume (TalkLoudness); null: left alone. */
     var volume: TalkVolume? = null
     private val loudness = TalkLoudness({ volume }, { prefs.unmute }, { prefs.talkVolume }, { prefs.saveTalkVolume(it) })
@@ -939,6 +942,7 @@ internal class Talk(
                 val kept = store.message(out.id)
                 if (kept != null) store.putMessage(kept.copy(clip = kept.clip?.copy(durationMs = duration, kept = true)))
                 publish()
+                texts.ended(out.id, out.chat, duration)
             }
             else -> {
                 // A voice message (recorded so, or a burst that couldn't go live): kept, then sent from the outbox.
@@ -952,6 +956,7 @@ internal class Talk(
                 )
                 publish()
                 scope.launch { deliverVoice(out.id) }
+                texts.ended(out.id, out.chat, duration)
             }
         }
         if (_state.value.own?.clip == out.id && out.phase != TalkPhase.BUSY && out.phase != TalkPhase.REFUSED) {

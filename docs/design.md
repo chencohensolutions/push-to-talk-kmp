@@ -900,6 +900,36 @@ that answers an older ask leaves the newer crop showing). The editor works on th
 from this phone, or fetched to it, or a preview that shows all of it; otherwise it waits for the original.
 (`MediaSharingTest.anyoneInTheChatCropsAPictureAndTheSendersPhoneDrawsIt`.)
 
+## Pushes as text (2026-11-30, hen: "ignored voices i send turn into a text message with ability to hear what i sent")
+
+A push someone missed shows on their phone as its words, with a small Play line over them that plays the voice (mock A,
+`mockups/push-to-text/push-to-text.png` in the project files; [conversation.md](screens/conversation.md)).
+
+- **Written out by the talker's phone**, never the server's and never the listener's: when my push ends (a burst that
+  went live, or a voice message), `Talk.finish` hands its id to `PushTexts.ended`, which opens my own copy of the clip
+  (`clipContents`: the Opus packets, never the live microphone), has `SpeechToText` write it out, keeps the words on my
+  message (`Clip.text`, `Clip.textStarts`) and sends them to the chat in an encrypted message (`Content.pushText`,
+  `PushTextContent`: the clip's id, the text, each word's start in ms). The server sees ciphertext only, as always.
+  Every push of 1 s or more is written out and sent, since the talker doesn't always know who missed it (a listener
+  away, or muted without telling); the listener's phone shows the words only where the push shows as a bubble (a
+  missed or kept one). A push heard live stays the quiet line it was.
+- **The listener** keeps the words by clip id (`MessagingStore.putPushText`, space `push_texts`), from that talker
+  only; a clip's message made before or after them gets them (`putMessage`). A missed push's notification shows the
+  words (`TalkNotifications.words`, which re-posts it silently if it is still up).
+- **The model** (Android, `speech/PushSpeech.kt` in androidApp): hen's Audio Logs app's (`transcriptor-kmp`, "did it
+  best with zipformer npu"): ivrit.ai's Zipformer2 66M streaming Hebrew model (CC-BY-4.0, Yakov Kolani) on sherpa-onnx
+  (hen's 2.0.1 build with QNN, pinned in androidApp/build.gradle.kts with Qualcomm's QNN 2.40 libraries). On the
+  Snapdragon 8 Elite (`Build.SOC_MODEL` SM8750, the S25) the NPU build runs (155 MB); elsewhere, or once the NPU build
+  failed to load there, the int8 build on the CPU (72 MB). Downloaded once on Wi-Fi from its publisher at a pinned
+  commit, sha256-checked, into noBackupFiles/speech; kept loaded 2 minutes after a push. The whole push is fed at once
+  (48 kHz decoded with Android's Opus, low-passed and taken to 16 kHz by `Downsample`), endpoints off; words and their
+  starts come from the model's pieces (`SpokenWords`). Hebrew only for now, and no punctuation (the model has none).
+  The NPU's libraries must be files on the phone (useLegacyPackaging).
+- **Settings › Talk › Write out my missed pushes**: on by default (`PttSettings.writeOutPushes`).
+- iOS: no `SpeechToText` yet (sherpa-onnx's CPU build would fit); it shows the words it is sent.
+- Not yet: Edit text on my bubble, Copy text, writing out again in another language, the listener writing out a push
+  from an older app, the words in the Chats list's preview.
+
 ## The live talk code's refactor (2026-11-30, hen: "clever layers sound good")
 
 Seven steps, each shipping alone, towards one shared live view per chat that every screen draws (the study:

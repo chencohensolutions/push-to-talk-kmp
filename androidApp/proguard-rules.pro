@@ -14,3 +14,7 @@
 # reflection, so R8 must keep it.
 -keep class com.google.android.gms.tflite.** { *; }
 -keep class org.tensorflow.lite.** { *; }
+
+# sherpa-onnx's native code reads its config classes' fields by name (JNI GetFieldID), and its AAR ships no rules
+# (missed pushes as text, PushSpeech).
+-keep class com.k2fsa.sherpa.onnx.** { *; }

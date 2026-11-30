@@ -236,6 +236,22 @@ fun setTalkHost(context: Context, host: com.chencohen.ptt.talk.TalkHost) {
     hub(context).talk.host = host
 }
 
+/**
+ * Speech to text for my pushes (2026-11-30, hen: the app's sherpa-onnx Zipformer), and [onText]: a missed push's words
+ * came, for its notification (chat, talker, clip, words).
+ */
+fun setPushSpeech(context: Context, speech: com.chencohen.ptt.talk.SpeechToText, onText: (chat: String, from: String, clip: String, text: String) -> Unit) {
+    val talk = hub(context).talk
+    talk.texts.speech = speech
+    talk.texts.onText = onText
+}
+
+/** The words of push [clip] as its talker sent them, if they came (for its notification). */
+fun pushTextOf(context: Context, clip: String): String? {
+    val store = hub(context).store
+    return store.message(clip)?.clip?.text ?: store.pushText(clip)?.text
+}
+
 /** Who keeps the process, quietly, while another phone has a chat with this one open (the silent warm-up). */
 fun setWarmHost(context: Context, host: com.chencohen.ptt.messaging.WarmHost) {
     hub(context).host = host

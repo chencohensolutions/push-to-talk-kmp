@@ -733,6 +733,8 @@
     <string name="talk_boost">Boost voice</string>
     <string name="talk_boost_body">Make incoming talk up to twice as loud inside the app, without clipping. The system volume isn\'t changed.</string>
     <string name="talk_lower_others">Lower other audio while someone talks</string>
+    <string name="talk_write_out">Write out my missed pushes</string>
+    <string name="talk_write_out_body">When someone doesn\'t hear a push of mine, they get its words as text too, with Play to hear it. Written out on this phone (Hebrew), sent encrypted like a message. The speech model (about 160 MB) downloads once, on Wi-Fi.</string>
     <string name="talk_lower_others_body">Music and videos in other apps get quieter while you hear someone, and come back 2 seconds after they stop.</string>
     <string name="quick_reply_open">Open the chat</string>
     <string name="quick_reply_close">Close</string>
