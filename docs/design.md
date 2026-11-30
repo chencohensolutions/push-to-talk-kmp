@@ -808,7 +808,9 @@ copies those items into `files/media-copies` and sends from there, and is asked 
 temporary (2026-11-30, hen: "stored temporarily until the file gets uploaded to the server, then deleted"): its
 original goes up at once on any network (`MediaPreparer.temporaryCopy`; other originals wait for Wi-Fi), and once the
 server has it the copy is deleted and the item's source forgotten, so it is read from the server (which keeps shared
-media forever) by everyone, this phone too. Deleting the message first deletes the copy too. An item from
+media forever) by everyone, this phone too. It goes up with `&only=true`: the server has the only copy and never
+deletes it to make room, only its maker does, from Settings › Storage › On the server (`ServerFilesScreen`,
+`MediaSharing.serverFiles` over the server's `myFiles`; docs/screens/settings.md). Deleting the message first deletes the copy too. An item from
 another app's own provider, which no permission covers, is copied without asking. The viewer offers Allow all photos
 too; a shared file found unreadable counts as gone until it can be read again (`sourceBack`). Google Play's policy
 prefers the picker for messengers, so the Play build may lose the permission: everything still works, with copies.

@@ -668,7 +668,14 @@ fun HomeApp(
                     settings = messagingState.talkSettings,
                     used = messaging::cacheBytes,
                     back = ::pop,
+                    openServer = { push("serverfiles") },
                     change = { new -> onTalkSettings(new) },
+                )
+                name == "serverfiles" -> com.chencohen.ptt.ui.settings.ServerFilesScreen(
+                    load = messaging::serverFiles,
+                    delete = { item -> messaging.deleteFromServer(item) },
+                    chatName = chatName,
+                    back = ::pop,
                 )
                 name == "savingcalls" -> com.chencohen.ptt.ui.settings.SavingCallsScreen(
                     settings = messagingState.talkSettings,
