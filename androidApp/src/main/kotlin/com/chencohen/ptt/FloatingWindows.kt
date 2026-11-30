@@ -116,7 +116,7 @@ import com.chencohen.ptt.talk.live.ScreenRect
 import com.chencohen.ptt.talk.live.VideoPlace
 import com.chencohen.ptt.ui.contacts.LiveKind
 import com.chencohen.ptt.ui.contacts.LiveNow
-import com.chencohen.ptt.ui.live.LiveLayout
+import com.chencohen.ptt.talk.live.LiveLayout
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -1066,7 +1066,7 @@ internal object FloatingWindows {
      */
     internal fun handBackNow(chat: String) {
         if (FloatingBar.chat != chat || pillWindow == null) return
-        com.chencohen.ptt.ui.live.LiveHandoff.fromFloating(topOnScreen(), System.currentTimeMillis())
+        com.chencohen.ptt.talk.live.LiveHandoff.fromFloating(topOnScreen(), System.currentTimeMillis())
         val context = pillWindow?.context
         val mine = talking && context != null
         if (mine) letGoOfPress(context!!)

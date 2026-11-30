@@ -94,15 +94,15 @@ import com.chencohen.ptt.talk.live.ScreenRect
 import com.chencohen.ptt.ui.contacts.LiveKind
 import com.chencohen.ptt.ui.contacts.LiveNow
 import com.chencohen.ptt.ui.contacts.LivePretend
-import com.chencohen.ptt.ui.live.LiveCast
-import com.chencohen.ptt.ui.live.LiveGlide
-import com.chencohen.ptt.ui.live.LiveGroupLayout
-import com.chencohen.ptt.ui.live.LiveItem
-import com.chencohen.ptt.ui.live.LiveLayout
-import com.chencohen.ptt.ui.live.LiveMotion
-import com.chencohen.ptt.ui.live.LivePerson
-import com.chencohen.ptt.ui.live.LiveRect
-import com.chencohen.ptt.ui.live.LiveSlot
+import com.chencohen.ptt.talk.live.LiveCast
+import com.chencohen.ptt.talk.live.LiveGlide
+import com.chencohen.ptt.talk.live.LiveGroupLayout
+import com.chencohen.ptt.talk.live.LiveItem
+import com.chencohen.ptt.talk.live.LiveLayout
+import com.chencohen.ptt.talk.live.LiveMotion
+import com.chencohen.ptt.talk.live.LivePerson
+import com.chencohen.ptt.talk.live.LiveRect
+import com.chencohen.ptt.talk.live.LiveSlot
 import com.chencohen.ptt.ui.live.PillRings
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -385,7 +385,7 @@ internal object FloatingRow {
      * docked to any edge it should exit and enter from that edge"): the bottom when they rest there, a side when
      * dropped against it partway down, else the top (null: the row's own way, up through the top).
      */
-    internal fun awayEdge(context: Context, window: IntArray): ((com.chencohen.ptt.ui.live.LiveRect) -> com.chencohen.ptt.ui.live.LiveRect)? {
+    internal fun awayEdge(context: Context, window: IntArray): ((com.chencohen.ptt.talk.live.LiveRect) -> com.chencohen.ptt.talk.live.LiveRect)? {
         val params = topParams ?: return null
         val screen = floatScreen(context)
         val left = (window[0] + params.x).toFloat()
@@ -435,7 +435,7 @@ internal object FloatingRow {
     internal fun fromChat(window: IntArray): ((String, LiveRect) -> LiveRect?)? {
         if (!inPlace()) return null
         val params = topParams ?: return null
-        val rows = com.chencohen.ptt.ui.live.LiveHandoff.chat.takeIf { it.isNotEmpty() } ?: return null
+        val rows = com.chencohen.ptt.talk.live.LiveHandoff.chat.takeIf { it.isNotEmpty() } ?: return null
         val left = (window[0] + params.x).toFloat()
         val top = (window[1] + params.y + restTop).toFloat()
         return { key, t -> rows[key]?.let { s -> LiveRect(s.left - left, s.top - top, s.w, s.h, t.video, t.mark) } }

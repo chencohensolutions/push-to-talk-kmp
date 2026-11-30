@@ -40,7 +40,7 @@ import com.chencohen.ptt.FloatingLook.handsFreeMark
 import com.chencohen.ptt.FloatingLook.main
 import com.chencohen.ptt.FloatingLook.view
 import com.chencohen.ptt.FloatingRow.size
-import com.chencohen.ptt.ui.live.LiveRect
+import com.chencohen.ptt.talk.live.LiveRect
 import com.chencohen.ptt.ui.live.PillRings
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch

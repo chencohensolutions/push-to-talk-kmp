@@ -126,14 +126,13 @@ private fun DeviceRow(device: OwnDevice, now: Long, removing: Boolean, remove: (
 /** "Active now" for this phone and one seen in the last two minutes; else how long ago, or not known yet. */
 @Composable
 private fun lastSeen(device: OwnDevice, now: Long): String {
-    val at = device.lastSeenAt
-    return when {
-        device.current -> stringResource(R.string.devices_active_now)
-        at == null -> stringResource(R.string.devices_seen_unknown)
-        now - at < 2 * DateUtils.MINUTE_IN_MILLIS -> stringResource(R.string.devices_active_now)
-        now - at < DateUtils.DAY_IN_MILLIS ->
+    val at = device.lastSeenAt ?: 0L
+    return when (com.chencohen.ptt.messaging.OwnDevices.seen(device, now)) {
+        com.chencohen.ptt.messaging.DeviceSeen.ACTIVE_NOW -> stringResource(R.string.devices_active_now)
+        com.chencohen.ptt.messaging.DeviceSeen.UNKNOWN -> stringResource(R.string.devices_seen_unknown)
+        com.chencohen.ptt.messaging.DeviceSeen.TODAY ->
             stringResource(R.string.devices_seen, DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS).toString())
-        else -> stringResource(
+        com.chencohen.ptt.messaging.DeviceSeen.EARLIER -> stringResource(
             R.string.devices_seen,
             DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(at)),
         )
@@ -141,11 +140,11 @@ private fun lastSeen(device: OwnDevice, now: Long): String {
 }
 
 @Composable
-private fun keyWords(protection: String): String? = when (protection) {
-    "STRONGBOX" -> stringResource(R.string.devices_key_strongbox)
-    "TEE", "SECURE_ENCLAVE" -> stringResource(R.string.devices_key_tee)
-    "SOFTWARE" -> stringResource(R.string.devices_key_software)
-    else -> null
+private fun keyWords(protection: String): String? = when (com.chencohen.ptt.messaging.OwnDevices.keyWord(protection)) {
+    com.chencohen.ptt.messaging.DeviceKeyWord.STRONGBOX -> stringResource(R.string.devices_key_strongbox)
+    com.chencohen.ptt.messaging.DeviceKeyWord.TEE -> stringResource(R.string.devices_key_tee)
+    com.chencohen.ptt.messaging.DeviceKeyWord.SOFTWARE -> stringResource(R.string.devices_key_software)
+    null -> null
 }
 
 @Preview

@@ -135,7 +135,7 @@ struct HomeScreen: View {
 
 /// One chat in the list: the circle, the name, the last message's line, its time and how many are unread.
 struct ChatRowView: View {
-    let row: ChatRow
+    let row: ChatListRow
 
     var body: some View {
         HStack(spacing: 12) {
@@ -185,22 +185,7 @@ struct ChatRowView: View {
     }
 
     private var line: (text: String, warning: Bool) {
-        if let group = row.group {
-            if group.gone { return (L("group_gone_short"), false) }
-            if let last = row.last {
-                let preview = Lines.preview(last)
-                return (last.outgoing ? L("chats_you", preview) : "\(last.author ?? ""): \(preview)", false)
-            }
-            return (L("group_members_count", group.readers.count), false)
-        }
-        guard let contact = row.contact else { return ("", false) }
-        if contact.blocked { return (L("chats_blocked"), false) }
-        if contact.changedKey != nil { return (L("chats_key_changed"), true) }
-        if !contact.paired { return (L("chats_waiting"), false) }
-        if let last = row.last {
-            let preview = Lines.preview(last)
-            return (last.outgoing ? L("chats_you", preview) : preview, false)
-        }
-        return (L("chats_paired"), false)
+        guard let line = ChatList.shared.lineOf(row: row) else { return ("", false) }
+        return (Lines.row(line), line.warning)
     }
 }
