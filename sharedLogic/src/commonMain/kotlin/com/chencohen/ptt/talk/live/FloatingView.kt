@@ -79,7 +79,7 @@ data class FloatingView(val bar: BarView?, val row: List<RowItem>, val barStays:
  * their next push), and the chat the bar stays for after its push ended.
  *
  * The rules (FloatingViewTest):
- * - A chat on the app's screen, and every chat while a chat screen or full screen is in front, shows nothing here: its
+ * - A chat on the app's screen, and every chat while a chat screen, the Talk tab or full screen is in front, shows nothing here: its
  *   own row and buttons are there (the other chats as small pills in it: OtherChatPills).
  * - Every other chat live to me, and the chat of my push, shows: in the row, and on the bar (the target; faces when
  *   two or more). The floating chat's chat shows in the row only.

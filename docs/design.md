@@ -959,7 +959,9 @@ their 300/400 ms sleeps are gone (P3); "came over in place" is the window's own 
 front within 1.5 s. `TalkPlaying` only draws the notification, the widget and the volume keys from the live view.
 Two things hen asked for came with it: nothing floats over an open chat's screen (the bar had sat over its Talk
 button), the chat's live row showing the other chats' small pills instead (`OtherChatPills.inChat`, LiveViewTest;
-conversation.md, "The other chats' pills"), and the floating bar says "Dana hung up". The beat carries the run's
+conversation.md, "The other chats' pills"), and the floating bar says "Dana hung up". Since (hen's "A" for the Talk
+tab): the Talk tab counts as a chat screen too (`Front.chatScreen`), so nothing floats over it, and its bottom draws
+the chosen chat's live row (the chat's own, with the other chats' pills; quick-talk.md). The beat carries the run's
 hands-free age (`TalkBeat.sealSince`; talk.md, "Across a pause"), so a talker's call time is kept across a pause on
 the other phones. Left for later: the Talk tab's chosen chat and the hardware buttons' reply chat still decide on
 their own (decision 6, one target while someone is live: not yet), `LiveTalk.onScreen`/`pushShowing` (step 4's
