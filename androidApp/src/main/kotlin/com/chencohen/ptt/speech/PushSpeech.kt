@@ -219,8 +219,8 @@ class PushSpeech(private val context: Context) : SpeechToText {
         const val KEY_NPU_FAILED = "npu_failed"
 
         // The same checkpoint for LiteRT on the CPU (int8 weights for the encoder), converted with litert-torch and
-        // published by hen (2026-11-30): hencohen83/zipformer2-66m-streaming-he-litert.
-        const val CPU_URL = "https://huggingface.co/hencohen83/zipformer2-66m-streaming-he-litert/resolve/PENDING"
+        // published by hen (2026-11-30): hencohen83/zipformer2-66m-streaming-he-litert, at its first commit.
+        const val CPU_URL = "https://huggingface.co/hencohen83/zipformer2-66m-streaming-he-litert/resolve/89f000d28d67a0a08197b0f2eab408828fd0a143"
         val CPU = Model(
             "ivrit-zipformer2-66m-streaming-litert",
             listOf(
