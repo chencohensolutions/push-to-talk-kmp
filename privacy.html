@@ -14,12 +14,23 @@
 <p>Signing in is required, and only by email: the server operator adds your email address, and the server emails you a one-time link that enrolls your phone. There are no passwords; your phone gets its own certificate and keys instead. Without an invitation from the operator, the app cannot be used.</p>
 
 <h2>What the server keeps</h2>
+<h3>Stored end-to-end encrypted (the server cannot read it)</h3>
 <ul>
-<li><b>Your account:</b> your email address (your sign-in identity on the server, used to email you your enrollment link) and the display name you choose.</li>
-<li><b>Your devices:</b> each phone’s certificate, public keys and device number, the time it enrolled, and its push token.</li>
-<li><b>Contacts and groups:</b> who you paired with or blocked, and the members of your groups, so the server can route messages.</li>
-<li><b>Encrypted content in transit:</b> messages wait (encrypted) until each of your devices has received them, then they are deleted. Shared pictures and videos are kept encrypted on the server so they can be opened later, until the sender deletes them or the server runs out of its storage limit. Saved calls are kept encrypted for 7 days by default.</li>
-<li><b>Presence:</b> whether you are online and when you were last seen; you can hide this in Settings.</li>
+<li><b>Messages waiting for delivery:</b> texts, reactions, read receipts, typing signals, group changes and push-to-text transcripts. Each waits until every device it is for has received it, and is then deleted.</li>
+<li><b>Pushes you missed:</b> a push sent while you were not in the live room is kept, encrypted, until all its listeners have it (or a few hours pass), then deleted.</li>
+<li><b>Voice clips and voice messages.</b></li>
+<li><b>Shared pictures, videos and files:</b> their previews and originals. They stay so they can be opened later, until the sender deletes them or the server reaches its storage limit (oldest-opened first).</li>
+<li><b>Saved calls:</b> only while someone in the call chooses to save it, and every phone in the call shows that it is being saved. Each person’s stream is kept still encrypted; only the people who were in the call can download and decrypt it.</li>
+<li><b>Profile pictures, names you give contacts, group names and pictures, chat colours:</b> travel only inside encrypted messages.</li>
+</ul>
+<p>The server also records, for each encrypted item, who may fetch it, its size and when it was stored, so it can deliver it and delete it.</p>
+<h3>Stored readable (needed to run the service)</h3>
+<ul>
+<li><b>Your account:</b> your email address (your sign-in identity, used to email you your enrollment link) and your display name.</li>
+<li><b>Your devices:</b> each phone’s certificate, device number, enrollment time and push token, and its <i>public</i> encryption keys (the private keys never leave the phone).</li>
+<li><b>Who can reach whom:</b> your contacts (pairings), blocks, and the members of your groups, so the server can route encrypted messages. It does not know what is said.</li>
+<li><b>Invitations:</b> stored only as hashes, for 7 days.</li>
+<li><b>Presence:</b> whether you are online and when you were last seen, kept in memory; you can hide it in Settings.</li>
 <li><b>Technical logs</b> on the operator’s computer (connection times and errors), used only to keep the server working.</li>
 </ul>
 
