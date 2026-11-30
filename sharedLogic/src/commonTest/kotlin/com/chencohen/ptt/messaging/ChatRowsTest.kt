@@ -478,6 +478,43 @@ class ChatRowsTest {
     }
 
     @Test
+    fun aDraftPartAfterAnEarlierDayHasTodaysLineOverIt() {
+        // The chat's newest is from yesterday (the input's now is 1 000 000, on day 0): today's line over the draft
+        // part, the very row its reply's part has under it when it lands.
+        val now = 1_000_000L + day
+        fun at(i: ChatRowsInput) = i.at(now)
+        val chat = listOf(mine("a", 1), theirs("b", 2))
+        val drafts = listOf(ChatDraftLine(null, "su", null, ReplyRef("a")))
+        val writing = build(at(input(chat, drafts = drafts)))
+        assertEquals(listOf("part@draft//0", "day@$day", "b", "a", "day@0"), writing.keys())
+        assertEquals("day 1", assertIs<ChatRow.Day>(writing.row("day@$day")).label)
+        val landed = build(at(input(chat + reply("r", day + 5, "a").copy(body = "su"), drafts = drafts)), writing)
+        assertEquals(listOf("part@draft//0", "day@$day", "b", "a", "day@0"), landed.keys())
+        assertSame(writing.row("day@$day"), landed.row("day@$day"))
+        // The same day: no line.
+        assertEquals(listOf("part@draft//0", "b", "a", "day@0"), build(input(chat, drafts = drafts)).keys())
+    }
+
+    @Test
+    fun aReplyThatWasTheirDraftHereDoesntLookUnread() {
+        val chat = listOf(mine("a", 1))
+        val drafts = listOf(ChatDraftLine(null, "sure", null, ReplyRef("a")))
+        val writing = build(input(chat, drafts = drafts))
+        val r = reply("r", 2, "a").copy(body = "sure")
+        val landed = build(input(chat + r, drafts = drafts), writing)
+        assertFalse(r.read)
+        assertFalse(landed.looksUnread(r), "watched as it was written: not bold")
+        // One that wasn't a draft here does, until it is read; mine never does.
+        val other = reply("o", 3, "a")
+        val done = build(input(chat + r), landed)
+        val more = build(input(chat + r + other), done)
+        assertTrue(more.looksUnread(other))
+        assertFalse(more.looksUnread(other.copy(read = true)))
+        assertFalse(more.looksUnread(reply("m", 4, "a", outgoing = true)))
+        assertFalse(more.looksUnread(r))
+    }
+
+    @Test
     fun aLaterPartThatADraftStartsIsTheThreadsLatest() {
         // An earlier part with a picture's thread: while a draft starts the next part, that one is the latest (it has
         // the picture), as it will be when the reply comes.

@@ -598,7 +598,11 @@ class ChatRows private constructor(
                 )
             }
             val inThread = threadDrafts.filter { it.row in placed }.mapTo(HashSet()) { it.draft.key }
-            rows.addAll(draftsAt, draftRows.map { it.second }.filter { it.key !in inThread } + starting)
+            // A part a draft starts is today's: when the chat's newest is from an earlier day, today's line is over it
+            // already, the very row (its key) its reply's part will have under it when it lands.
+            val today = words.dayOf(input.now)
+            val dayLine = if (starting.isNotEmpty() && flow.lastOrNull()?.let { words.dayOf(it.first) } != today) listOf(ChatRow.Day(today, words.dayLabel(today))) else emptyList()
+            rows.addAll(draftsAt, draftRows.map { it.second }.filter { it.key !in inThread } + starting + dayLine)
             val live = Live(
                 lastNewest, generation, landedKey, landedText, input.drafts,
                 guard.filter { (who, texts) -> input.drafts.any { (it.who ?: "") == who && it.text in texts } },
@@ -710,6 +714,12 @@ class ChatRows private constructor(
      * it in place), else its own id.
      */
     fun chipKey(id: String): String = live.landedChip[id] ?: id
+
+    /**
+     * Whether reply [m]'s chip looks unread (bold): theirs and not read, unless it was their draft here, watched as it was
+     * written, so it doesn't turn bold as the draft becomes it (2026-11-30, hen). Only its look: it is read as before.
+     */
+    fun looksUnread(m: TextMessage): Boolean = !m.outgoing && !m.read && m.id !in live.landedChip
 
     /** A later part's row key ([ChatRow.Piece.key]): the row of the draft that started it, else its own. */
     fun partKey(piece: Replies.Piece): String = live.landedPart[piece.replies.first().id] ?: piece.key
