@@ -593,6 +593,8 @@ internal class Talk(
         var cancelled = false
         /** The button came up (or Stop): nothing of it may go live in the room after this. */
         var released = false
+        /** Its start was sent to the server (the floor asked for): its answer is waited for even after a release. */
+        var asked = false
         /**
          * [roomMode]: whether this press went live in the chat's room (LiveTalk.talking's answer). The floor is asked
          * for only once it did; one that didn't ends there, with nothing sent or kept (2026-11-27, hen: LiveKit only).
@@ -737,6 +739,7 @@ internal class Talk(
                         lost(out, TalkPhase.REFUSED, refusal = OwnTalk.ROOM)
                         return@launch
                     }
+                    out.asked = true
                     if (!sendFrame(TalkStartFrame(talkStart(chat, out.id, out.urgent)))) {
                         toVoice(out)
                         return@launch
@@ -816,6 +819,11 @@ internal class Talk(
         }
         val out = outgoing ?: return
         out.released = true
+        // Let go before its floor was asked for (the room still readying its tracks): nothing will answer, so it ends
+        // here and its own push goes from the state at once. Before, it stayed "requesting" until the room's
+        // microphone and camera were ready, and a stopped hands-free run showed live (2026-12-01, hen: the camera was
+        // on while I wasn't live).
+        if (!out.asked && !out.decided) out.decided = true
         if (!send) out.cancelled = true
         if (out.video) {
             videoCapture?.faces(null)

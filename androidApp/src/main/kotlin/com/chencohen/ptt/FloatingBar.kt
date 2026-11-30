@@ -645,9 +645,12 @@ internal object FloatingBar {
 
     /** The bar's window went ([FloatingWindows.remove]): its views, its moves and what it drew of my press go too. */
     internal fun forget(context: Context) {
-        setHere(context, null)
+        // The camera first (2026-12-01, hen: the camera was on while nothing was pushed): nothing of the bar may keep
+        // it warm, and its preview goes off, before the chat is let go of.
+        warming = false
         if (previewOn) preview(context, false)
         previewOn = false
+        setHere(context, null)
         ringing = null
         chatButton = null
         chatFaceOf = null

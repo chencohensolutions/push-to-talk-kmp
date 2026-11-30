@@ -582,10 +582,7 @@ internal class Messaging(
     /** In a room call: this phone's microphone and camera on or off. */
     suspend fun setRoomCallMedia(microphone: Boolean, camera: Boolean) {
         val c = talk.state.value.roomCall ?: return
-        live.transport?.let { t ->
-            runCatching { t.setTalking(microphone) }
-            runCatching { t.setVideo(camera) }
-        }
+        live.callMedia(microphone, camera)
         talk.setRoomCall(c.copy(microphone = microphone, camera = camera))
     }
 

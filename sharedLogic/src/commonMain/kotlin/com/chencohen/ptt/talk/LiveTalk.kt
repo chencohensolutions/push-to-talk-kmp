@@ -913,6 +913,18 @@ internal class LiveTalk(
     private var talkingSeq = 0
     private val talkingLock = kotlinx.coroutines.sync.Mutex()
 
+    /**
+     * A room call's microphone and camera on or off, through the same lock as a push's ([talking]), so the two never
+     * interleave and leave the camera's track open with nothing live (2026-12-01).
+     */
+    suspend fun callMedia(microphone: Boolean, camera: Boolean) {
+        val t = transport ?: return
+        talkingLock.withLock {
+            runCatching { t.setTalking(microphone) }
+            runCatching { t.setVideo(camera) }
+        }
+    }
+
     /** The camera is warm for [chat] (null: not): its room's camera track reads it, muted, ready for a video burst. */
     fun readyVideo(chat: String?) {
         val t = transport ?: return

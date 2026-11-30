@@ -1,5 +1,7 @@
 package com.chencohen.ptt.talk
 
+import com.chencohen.ptt.talk.live.VideoGate
+import com.chencohen.ptt.talk.live.VideoLeak
 import com.chencohen.ptt.util.logFailures
 import android.content.Context
 import android.util.Base64
@@ -465,9 +467,11 @@ class LiveKitTalkTransport(
             // The chat or the floating window's Push on screen: the microphone published muted (a press only unmutes
             // it), and the camera's track ready for a video burst; not while it's someone else's.
             if (prepareMic(room) != null) Log.i(TAG, "Push on screen: microphone published (muted)") else retryMic()
-            scope.launch { runCatching { prepareVideo(room) } }
+            // The camera's track is not published here (2026-12-01, hen: the camera was on while nothing was pushed):
+            // only the slide up ([readyVideo]) or live video ([setVideo]) does.
         } else {
             micRetry?.cancel()
+            closeVideo()
             // Off screen: the microphone goes (nothing of it stays open).
             releaseMic()
         }
@@ -521,9 +525,10 @@ class LiveKitTalkTransport(
     }
 
     /**
-     * The push-to-video camera's track: published muted as soon as the room is joined, with no frames (the camera isn't
-     * read until a burst), so a burst only starts reading and unmutes (a few hundred ms) instead of negotiating a new
-     * track (about two seconds; measured 2026-11-24).
+     * The push-to-video camera's track: published muted from the start of the slide up ([readyVideo]) or when video goes
+     * live ([setVideo]), never before (2026-12-01, hen: the camera was on while nothing was pushed; before, the track
+     * was published at the room's join). It is closed again by [closeVideo] as nothing wants it. Reading starts at the
+     * slide up, so a burst only unmutes.
      */
     private val preparing = kotlinx.coroutines.sync.Mutex()
 
@@ -577,6 +582,34 @@ class LiveKitTalkTransport(
     private var videoWanted = false
     private var capturing = false
 
+    /** When [VideoGate] last allowed the camera (elapsed ms): the watchdog's clock ([probeAudio]). */
+    @Volatile private var videoWantedAt = 0L
+
+    private fun gate() = VideoGate.of(sliding = ready, live = liveVideo || videoWanted)
+
+    /**
+     * Nothing wants the camera: its track goes from the room (muted, not enabled, not read, unpublished, stopped) and
+     * the pictures of my own box with it. Under the same locks as [prepareVideo] and [capture], so it never races a
+     * start. A new slide up publishes it anew.
+     */
+    private suspend fun closeVideo() {
+        val room = room
+        preparing.withLock {
+            val track = camera ?: return@withLock
+            if (gate().publish) return@withLock
+            stopping?.cancel()
+            runCatching { room?.localParticipant?.getTrackPublication(Track.Source.CAMERA)?.muted = true }
+            runCatching { track.enabled = false }
+            capture(track, false)
+            runCatching { room?.localParticipant?.unpublishTrack(track, true) }
+            runCatching { track.stop() }
+            camera = null
+            LiveTalkVideo.local.value = null
+            LiveTalkVideo.watchLocal(null)
+            Log.i(TAG, "camera track closed in the room (nothing wants it)")
+        }
+    }
+
     /** One start or stop of the camera's reading at a time: a quick stop and start again raced, and the box went black. */
     private val capturingLock = kotlinx.coroutines.sync.Mutex()
 
@@ -599,18 +632,23 @@ class LiveKitTalkTransport(
         if (onlyListening) return
         val room = room ?: return
         ready = on
+        if (on) videoWantedAt = android.os.SystemClock.elapsedRealtime()
         if (on) {
             stopping?.cancel()
             val track = prepareVideo(room) ?: return
             // Let go while the track was being published (a slide up and back in the chat's first moments): the camera
             // isn't read, or its reading would stay on with no hint on the screen (2026-11-29, hen: "the scroll is
             // still janky", no work when nothing is shown).
-            if (!ready && !liveVideo) return
+            if (!ready && !liveVideo && !videoWanted) {
+                closeVideo()
+                return
+            }
             capture(track, true)
             // Let go while the reading started: the stop that came then found nothing to stop yet.
-            if (!ready && !liveVideo) stopLater()
-        } else if (!liveVideo) {
-            stopLater()
+            if (!ready && !liveVideo && !videoWanted) closeVideo()
+        } else if (!liveVideo && !videoWanted) {
+            // Slid back, or let go, with no video live: the track goes (not only the reading).
+            closeVideo()
         }
     }
 
@@ -637,21 +675,28 @@ class LiveKitTalkTransport(
         if (on) {
             stopping?.cancel()
             videoWanted = true
+            videoWantedAt = android.os.SystemClock.elapsedRealtime()
             val track = prepareVideo(room) ?: return
             // The video ended while the track was being published: nothing goes live after its end (2026-11-29; the
             // track stayed unmuted and read, with nothing live on the screen).
-            if (!videoWanted) return
+            if (!videoWanted) {
+                if (!ready) closeVideo()
+                return
+            }
             liveVideo = true
             capture(track, true)
-            if (!videoWanted) return
+            if (!videoWanted) {
+                if (!ready) closeVideo()
+                return
+            }
             publication()?.muted = false
             Log.i(TAG, "camera live in the room")
         } else {
             videoWanted = false
-            val track = camera ?: return
             liveVideo = false
+            val track = camera ?: return
             publication()?.muted = true
-            if (!ready && track === camera) stopLater()
+            if (!ready) closeVideo() else if (track === camera) stopLater()
         }
     }
 
@@ -755,6 +800,23 @@ class LiveKitTalkTransport(
                             Log.i(PROBE, "in $who: +${delta.toInt()} packets, level ${num(s, "audioLevel")}, energy ${num(s, "totalAudioEnergy")}, concealed ${num(s, "concealedSamples")}, muted ${pub.muted}, volume ${volumes[who] ?: 1.0}${if (who in silenced) " (silenced)" else ""}")
                         }
                     }
+                }
+            }
+            // The same for the camera: nothing may leave while nothing wants video (2026-12-01, hen: the camera was on
+            // while I wasn't live; the room's video channel kept sending).
+            if (gate().publish) videoWantedAt = android.os.SystemClock.elapsedRealtime()
+            room.localParticipant.videoTrackPublications.forEach { (_, track) ->
+                val t = track as? io.livekit.android.room.track.LocalVideoTrack ?: return@forEach
+                val report = runCatching { t.getRTCStats() }.getOrNull() ?: return@forEach
+                val out = report.statsMap.values.firstOrNull { it.type == "outbound-rtp" } ?: return@forEach
+                val packets = num(out, "packetsSent") ?: 0.0
+                val bytes = num(out, "bytesSent") ?: 0.0
+                val frames = num(out, "framesEncoded") ?: 0.0
+                val grew = packets - (last.put("vout", packets) ?: packets) > 0 || bytes - (last.put("voutBytes", bytes) ?: bytes) > 0 ||
+                    frames - (last.put("voutFrames", frames) ?: frames) > 0
+                if (VideoLeak.leaked(grew, android.os.SystemClock.elapsedRealtime(), videoWantedAt, gate().publish)) {
+                    Log.w(TAG, "video left while nothing is pushed: +${packets.toInt()} packets, +${bytes.toInt()} bytes; closed")
+                    scope.launch { closeVideo() }
                 }
             }
             room.localParticipant.audioTrackPublications.forEach { (pub, track) ->

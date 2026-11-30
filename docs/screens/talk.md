@@ -145,6 +145,9 @@ and the talk room's camera track reads it muted, so reaching the lock only unmut
 the lock. Sliding back under 16 dp, turning to the hands-free target, letting go or swiping away closes it (`Warm(false)`):
 the bar at once, the chat after 1.5 s (`COOL_AFTER_MS`). Reaching the video lock keeps it open. Settings › Talk › Get camera
 ready while talking no longer changes this (the switch stays for now).
+The talk room's camera track is published only from the slide up or while video is live, and closed again when
+nothing wants it (sliding back, Stop, release); a Stop during a hands-free renewal, or a push let go before its floor was
+asked for, leaves no push of mine and no "you" box (2026-12-01, hen: the camera was on while Push was idle).
 The box grows open only once the camera has delivered its first picture (`AndroidTalkVideoCapture.firstFrame`, the first
 completed capture; 2026-12-01, hen: "start the expanding animation only when camera is ready"): at the lock, my pill
 (the chat's live panel and the floating row's) stays as it is until then, and then grows into the box in one move. A

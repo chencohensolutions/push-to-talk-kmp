@@ -1355,7 +1355,13 @@ room's video track reading it) is open only from the moment the finger starts sl
 2026-12-01: a plain push never opens it, and Settings › Talk › Get camera ready while talking no longer opens it at the
 press), or while video is live. Sliding back down, letting go or turning aside closes it (the bar at once, the chat after
 `COOL_AFTER_MS`, 1.5 s; the room's own linger is none); the video box grows open only after the camera's first picture (`firstFrame`, Android
-side; a failed camera never grows it); a quick press again opens it anew one step at a time, so it never comes up black. A camera another app
+side; a failed camera never grows it); a quick press again opens it anew one step at a time, so it never comes up black. The room's camera track follows
+the same rule (2026-12-01, hen: "the camera was on while I wasn't live"): it is published only from the slide up or
+while video is live (`VideoGate`, shared), not when the room is joined or Push shows; sliding back, a Stop or a release
+with no video live closes it (`closeVideo`: muted, not enabled, not read, unpublished, stopped), and a watchdog in the
+room's probe closes it if its outgoing video still grows 2.5 s after nothing wanted it (`VideoLeak`; log "video left
+while nothing is pushed"). A push let go before its floor was asked for ends at once, so no stale own push keeps the
+"you" box and the camera. A camera another app
 holds is not taken (CameraManager's availability): the slide up stays voice only and says "The camera is in use by
 another app".
 

@@ -145,6 +145,15 @@ class PushGestureTest {
     }
 
     @Test
+    fun aLockThenTheLiftNeverWarmsAgain() {
+        val g = chat()
+        assertEquals(listOf(Step.Warm(true), Step.Lock(LockKind.VIDEO)), g.move(0f, -lock, 1_100))
+        val after = g.up(1_200) + g.move(0f, -lock, 1_300) + g.move(0f, -(lock + 20), 1_400) + g.up(1_500)
+        assertFalse(after.any { it is Step.Warm && it.on }, "warmed after the lock and the lift: $after")
+        assertEquals(Phase.IDLE, g.phase)
+    }
+
+    @Test
     fun theCameraWarmsPastItsThresholdAndCoolsBackDown() {
         val g = chat()
         assertEquals(emptyList(), g.move(0f, -PushGesture.WARM_DP, 1_100))
