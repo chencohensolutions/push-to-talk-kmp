@@ -138,7 +138,11 @@ internal fun TalkSettingsScreen(
                 change(settings.copy(lowerOthersForTalk = it))
             }
             RowDivider()
-            // "Keep the microphone ready while Push shows" (settings.keepMicReady) is hidden: holding the recorder leaks packets and aborts on the emulator.
+            // On by default (2026-11-30, hen): LiveKit's prewarm opens the recorder while a Push button shows, so a press is live at once.
+            SwitchRow(stringResource(R.string.talk_keep_mic), stringResource(R.string.talk_keep_mic_body), settings.keepMicReady) {
+                change(settings.copy(keepMicReady = it))
+            }
+            RowDivider()
             // Missed pushes as text (2026-11-30, hen; on by default): written out on this phone, sent end to end.
             SwitchRow(stringResource(R.string.talk_write_out), stringResource(R.string.talk_write_out_body), settings.writeOutPushes) {
                 change(settings.copy(writeOutPushes = it))

@@ -495,19 +495,34 @@ through ptt-server's `/rtc` (mTLS, like `/ws`), and `serverInfo.liveTalk` says w
   no push of mine live (and none ended in the last 2.5 s: the 300 ms tail) is logged as a warning and made quiet again;
   debug builds log each quiet tick (`quiet: +0 packets, +0 bytes`). The transport tells LiveTalk when its microphone
   appears or goes (`TalkTransportListener.micChanged`), so `micReady` and Push's ring follow it.
-  **The recorder is held open** (Settings › Talk › Keep the microphone ready while Push shows: **the switch is hidden until a safe way to hold the
-  recorder is found**, the stored setting stays and is off, so nothing reaches this path; hen:
-  "every time the button is visible, open the mic to be able to push quickly"): at the end of `prepareMic` the device
-  module's `requestStartRecording()` keeps the AudioRecord running through mutes (samples reach the native side, and
-  so the encoder, only while native recording is on), and `releaseMic`, `leave` and `listenOnly(true)` call
-  `requestStopRecording()`. The floating bar's Push also keeps the microphone service type while it shows
+  **The recorder is prewarmed** (Settings › Talk › Keep the microphone ready while Push shows, on by default; hen:
+  "every time the button is visible, open the mic to be able to push quickly"): `LiveKitTalkTransport.prewarm` calls
+  the device module's `prewarmRecording()`, which starts the Java AudioRecord and its thread without the native and
+  client flags, so no sample reaches the engine or the encoder until a press, and nothing is sent (the engine's own held-recorder path, `requestStartRecording`, leaked
+  packets and aborted the app on a native stop; it is gone). It runs when `quietNow` has finished (after a publish,
+  by the first buffer or the timer, and after the watchdog's quiet, 100 ms later because the edges' native stop lands after `quietNow` returns and would close a recorder prewarmed before it) and at the end of every push's muting job in
+  `setTalking(false)`, which every end arrives at: a release, the Mute button (it stops transmission) and a
+  hands-free stop. So the microphone is ready again after each push. It runs off the main thread (the call blocked
+  122 to 749 ms on the emulator), one at a time, never while a push is on, without the quiet lock, and logs "microphone
+  prewarmed (...): result, N ms". `disableAudioPrewarming` stays true (LiveKit's own room-level prewarm is not used;
+  the transport calls the device module directly). `releaseMic`, `leave` and `listenOnly(true)` call
+  `requestStopRecording()`, which closes a prewarmed recorder; the switch turned off does the same
+  (`keepReadyChanged`, from `TalkApp`), turned on it prewarms. A prewarm buffer may fire `QuietOnFirstBuffer` once after
+  a timer fallback; that edge is harmless. Where Push shows is `RoomPlan` → `LiveTalk.prepareMic` → `prepareAudio(on)`;
+  with the bar gone, or the screen off or locked, `Messaging.pushShowing(null)` releases the microphone, so the green
+  dot goes with the button. The floating bar's Push also keeps the microphone service type while it shows
   (`PushRuns.holdMic`, from `Messaging.pushShowing`), so the recorder isn't silenced in the background. Off, the
-  recorder opens only on a press. **Off by default for now:** measured on the emulator with LiveKit 2.30.0, holding
-  the recorder (`requestStartRecording`) makes the native side send packets again (+15 to +34 packets in the first
-  seconds, caught by the watchdog), and a native stop while it runs (the release's second enabled edge, `quietNow`)
-  aborts the app in `WebRtcAudioRecord.nativeDataIsRecorded` (a null buffer span). The transport therefore stops the
-  recorder before such an edge and opens it again 100 ms later; that still leaked and aborted once on a release, so
-  the switch stays hidden and off until another way is found.
+  recorder opens only on a press.
+  **Later: Talk owns the microphone.** Instead of LiveKit's recorder, Talk keeps its own AudioRecord (voice-communication
+  source) open while Push shows and reads it into a one-second ring; LiveKit's device module opens no recorder
+  (`setAudioRecordEnabled(false)`) and takes 10 ms at a time from the ring through the track's audio buffer callback,
+  only while a push is live. Tried on the emulator on 2026-12-01 (scratch only, never committed): on the emulator its
+  best presses were about 10 ms faster than prewarm's; the medians (20 vs 65 ms) are within that emulator's noise. Its
+  real gain is that the recorder never closes between pushes, so a press right after a release never waits for it to
+  reopen. No packet left the phone while idle (24 idle checks); no crash. About 300 lines, all Android-only
+  (`LiveKitTalkTransport`). Not chosen now because prewarm is LiveKit's own path and far smaller. Before it can ship it
+  needs an S25 test: echo cancelling with the room on the speaker, Bluetooth and wired headsets, another app taking the
+  microphone, and a longer idle run (150+ checks).
 - **Hearing.** A listener in the room with the talker waits up to 400 ms at STARTED for the talker's live audio to
   decrypt (`hearsLive`); if it does, the burst's clip is kept but not played (and acked). If the clip's segments have
   come by then, the clip plays, from its first segment, and that talker's live track for this burst is silenced, so

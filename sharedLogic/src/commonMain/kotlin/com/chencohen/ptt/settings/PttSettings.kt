@@ -258,12 +258,12 @@ internal class PttSettings(private val store: KeyValueStore) {
         set(value) = store.putString(KEY_TALK_VOLUME, value.coerceIn(0.0, 1.0).toString())
 
     /**
-     * Settings › Talk › Keep the microphone ready while Push shows (2026-11-30, hen asked for on by default). Off unless
-     * turned on, for now: with LiveKit 2.30.0's audio device a held recorder sends packets again and aborts the app
-     * when the native side stops (see docs/design.md, "The recorder is held open").
+     * Settings › Talk › Keep the microphone ready while Push shows (2026-11-30, hen asked for on by default): on unless
+     * turned off. LiveKit's prewarm opens the recorder while Push shows and again after every push; nothing is sent
+     * until a press (see docs/design.md, "The recorder is prewarmed").
      */
     var keepMicReady: Boolean
-        get() = store.getString(KEY_KEEP_MIC_READY) == "true"
+        get() = store.getString(KEY_KEEP_MIC_READY) != "false"
         set(value) = store.putString(KEY_KEEP_MIC_READY, value.toString())
 
     /** Settings › Talk › Boost voice: off unless turned on (2026-11-25, hen; VoiceBoost). */

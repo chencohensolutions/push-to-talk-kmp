@@ -176,7 +176,6 @@ class LiveKitTalkTransport(
         silenced.clear()
         if (!onlyListening) MicGuard.roomClosed()
         sampleCapture.detach()
-        recorderHeld = false
         if (mic != null) room?.let { deviceModule(it)?.requestStopRecording() }
         mic = null
         muting?.cancel()
@@ -332,7 +331,6 @@ class LiveKitTalkTransport(
         MicGuard.roomClosed()
         sampleCapture.detach()
         liveEdge = android.os.SystemClock.elapsedRealtime()
-        recorderHeld = false
         deviceModule(room)?.requestStopRecording()
         runCatching { room.localParticipant.unpublishTrack(track, true) }
         listener?.micChanged()
@@ -342,17 +340,39 @@ class LiveKitTalkTransport(
     private fun deviceModule(room: Room): JavaAudioDeviceModule? =
         runCatching { room.lkObjects.audioDeviceModule as? JavaAudioDeviceModule }.getOrNull()
 
-    /** The recorder was asked to be held open ([TalkAudio.keepMicReady]) and has not been let go since. */
-    @Volatile private var recorderHeld = false
+    private val prewarming = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    /** After the native side stopped ([quietNow], a release): the held recorder opens again, once nothing is pushed. */
-    private fun reopenRecorder(track: LocalAudioTrack) {
-        if (!recorderHeld) return
-        scope.launch {
-            kotlinx.coroutines.delay(RECORDER_REOPEN_MS)
-            val room = room ?: return@launch
-            if (mic === track && recorderHeld && !talkingNow) deviceModule(room)?.requestStartRecording()
+    /**
+     * Opens LiveKit's recorder ahead of a press ([TalkAudio.keepMicReady], Settings › Talk): the device module's
+     * prewarmRecording starts the Java AudioRecord and its thread without the native and client flags, so no sample
+     * reaches the engine or the encoder until a press starts native recording (and a native stop, such as the one a
+     * disable brings, closes a prewarmed recorder again). Never while a push is on; one call at a time. The quiet
+     * lock is not held: the call can block for hundreds of milliseconds.
+     */
+    private fun prewarm(why: String) {
+        val room = room ?: return
+        val track = mic ?: return
+        if (!TalkAudio.keepMicReady() || talkingNow || liveNow) return
+        if (!prewarming.compareAndSet(false, true)) return
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                if (mic !== track || talkingNow || liveNow || !TalkAudio.keepMicReady()) return@launch
+                val t0 = android.os.SystemClock.elapsedRealtime()
+                val ok = runCatching { deviceModule(room)?.prewarmRecording() }.getOrNull()
+                Log.i(TAG, "microphone prewarmed ($why): $ok, ${android.os.SystemClock.elapsedRealtime() - t0} ms")
+                // The microphone was let go while the call ran (releaseMic, leave): the recorder it opened goes too.
+                if (mic !== track) runCatching { deviceModule(room)?.requestStopRecording() }
+            } finally {
+                prewarming.set(false)
+            }
         }
+    }
+
+    /** Settings › Talk › Keep the microphone ready was switched: off closes the recorder at once, on opens it. */
+    fun keepReadyChanged() {
+        if (talkingNow || liveNow) return
+        if (TalkAudio.keepMicReady()) prewarm("switch on")
+        else room?.let { r -> if (mic != null) deviceModule(r)?.requestStopRecording() }
     }
 
     /** Taken by [quietNow]'s edges and by a press's enable, so neither lands in the middle of the other. */
@@ -373,9 +393,6 @@ class LiveKitTalkTransport(
         val adm = deviceModule(room)
         synchronized(quietLock) {
             if (talkingNow || liveNow) return
-            // A recorder held open must not run while the native side stops (WebRTC's AudioRecordJava thread then calls
-            // into a torn-down buffer and aborts the app: seen on the emulator): stopped first, opened again after.
-            if (recorderHeld) adm?.requestStopRecording()
             runCatching { adm?.setMicrophoneMute(true) }
             try {
                 track.enabled = true
@@ -384,8 +401,12 @@ class LiveKitTalkTransport(
                 runCatching { adm?.setMicrophoneMute(false) }
             }
         }
-        reopenRecorder(track)
         Log.i(TAG, "microphone made quiet (enabled edge, device module muted around it)")
+        // The edges' native stop lands on WebRTC's own thread after this call: a prewarm before it is closed by it.
+        scope.launch {
+            kotlinx.coroutines.delay(PREWARM_AFTER_QUIET_MS)
+            prewarm("after quiet")
+        }
     }
 
     private suspend fun prepareMic(room: Room, press: Boolean = false): LocalAudioTrack? = preparingMic.withLock {
@@ -424,8 +445,6 @@ class LiveKitTalkTransport(
         local.getTrackPublication(Track.Source.MICROPHONE)?.muted = true
         mic = track
         Log.i(TAG, "microphone track ready in the room (muted)")
-        // Held open while Push shows (Settings › Talk › Keep the microphone ready), so a press goes live at once: the
-        // recorder runs, muted, and nothing reaches the encoder while the track is disabled (quietNow, the watchdog).
         listener?.micChanged()
         // The stream start opens the recorder after the mute above: closed again once it is up.
         scope.launch {
@@ -433,13 +452,6 @@ class LiveKitTalkTransport(
             if (mic !== track) return@launch
             // The first buffer may have done it already (quietOnBuffer); this is the fallback.
             if (quietOnBuffer.timerDue()) quietNow()
-            // Held open while Push shows (Settings › Talk › Keep the microphone ready), after the quiet edges: the
-            // recorder runs, muted, so a press goes live at once.
-            if (TalkAudio.keepMicReady() && mic === track) {
-                recorderHeld = true
-                val started = deviceModule(room)?.requestStartRecording()
-                Log.i(TAG, "recorder held open while Push shows (started: $started)")
-            }
         }
         track
     }
@@ -494,16 +506,16 @@ class LiveKitTalkTransport(
                 publication()?.muted = true
                 synchronized(quietLock) {
                     if (!talkingNow) {
-                        if (recorderHeld) this@LiveKitTalkTransport.room?.let { deviceModule(it)?.requestStopRecording() }
                         mic?.enabled = false
                     }
                 }
-                mic?.let { reopenRecorder(it) }
                 liveNow = false
                 liveEdge = android.os.SystemClock.elapsedRealtime()
                 synchronized(tuning) { if (!talkingNow) speakerphone.end() }
                 // Its clearing took the call audio's speaker too.
                 if (joinedAsCall && this@LiveKitTalkTransport.room != null) callSpeaker(true)
+                // Every end of a push (release, Mute, hands-free stop): the recorder opens again, nothing is sent.
+                prewarm("after a push")
             }
         }
     }
@@ -663,7 +675,6 @@ class LiveKitTalkTransport(
                 mic = null
                 liveNow = false
                 sampleCapture.detach()
-                recorderHeld = false
                 room?.let { deviceModule(it)?.requestStopRecording() }
                 runCatching { room?.localParticipant?.unpublishTrack(track, true) }
             }
@@ -1129,11 +1140,14 @@ class LiveKitTalkTransport(
         /** The microphone stays unmuted this long after the release, so the last words still on their way leave. */
         const val TAIL_MS = 300L
 
+        /**
+         * How long after [quietNow] the recorder is prewarmed: the second enabled edge's native stop lands after the
+         * call returns and closes a recorder prewarmed before it (seen closed 1 of 5 on the emulator, 2026-12-01).
+         */
+        const val PREWARM_AFTER_QUIET_MS = 100L
+
         /** How long after a publish the microphone is made quiet (the send stream's recorder opens by then). */
         const val QUIET_AFTER_PUBLISH_MS = 150L
-
-        /** How long after the native side stopped a held recorder waits to open again. */
-        const val RECORDER_REOPEN_MS = 100L
         /**
          * How long the camera keeps reading into the room after a release: none (2026-11-25, hen: the camera only while
          * the slide-up target shows or video is live). A quick press again opens it anew, one step at a time

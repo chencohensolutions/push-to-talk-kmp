@@ -995,6 +995,16 @@ class TalkTest {
     }
 
     @Test
+    fun keepTheMicrophoneReadyIsOnUntilTurnedOff() = runTest {
+        val (_, _, dana) = paired()
+        assertTrue(dana.settings.keepMicReady, "on by default")
+        dana.settings.keepMicReady = false
+        assertFalse(dana.settings.keepMicReady)
+        dana.settings.keepMicReady = true
+        assertTrue(dana.settings.keepMicReady)
+    }
+
+    @Test
     fun theFloatingBarsPushKeepsTheMicrophoneServiceOnlyWhileTheSettingIsOn() = runTest {
         // Settings › Talk › Keep the microphone ready while Push shows: off, the bar's Push holds nothing of the
         // microphone service; on (the default), it holds it from the first moment and lets go with the bar.

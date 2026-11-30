@@ -748,6 +748,8 @@
     <string name="talk_volume_level">%1$d%% מעוצמת המדיה</string>
     <string name="talk_boost">הגברת הקול</string>
     <string name="talk_boost_body">הדיבור הנכנס נשמע חזק עד פי שניים בתוך האפליקציה, בלי עיוות. עוצמת המערכת לא משתנה.</string>
+    <string name="talk_keep_mic">להשאיר את המיקרופון מוכן כשכפתור הדיבור מוצג</string>
+    <string name="talk_keep_mic_body">הדיבור יוצא מיד. המיקרופון פתוח, והנקודה הירוקה של אנדרואיד נשארת דולקת, כל עוד כפתור הדיבור מוצג. שום דבר לא נשלח עד שלוחצים.</string>
     <string name="talk_lower_others">הנמכת הקול באפליקציות אחרות כשמדברים אליי</string>
     <string name="talk_write_out">לכתוב את הדיבורים שלי שלא נשמעו</string>
     <string name="talk_write_out_body">כשמישהו לא שומע דיבור שלי, הוא מקבל גם את המילים כטקסט, עם כפתור ניגון כדי לשמוע. הכתיבה נעשית בטלפון הזה (עברית) ונשלחת מוצפנת כמו הודעה. מודל הדיבור (כ-160 MB בטלפונים עם Snapdragon 8 Elite, ‏76 MB באחרים) יורד פעם אחת, ב-Wi-Fi.</string>

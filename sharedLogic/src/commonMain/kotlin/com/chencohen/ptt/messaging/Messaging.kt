@@ -173,8 +173,8 @@ data class TalkSettings(
     val talkVolume: Double = com.chencohen.ptt.talk.TalkLoudness.DEFAULT_SHARE,
     /** Settings › Talk › Boost voice (off by default; VoiceBoost). */
     val boostVoice: Boolean = false,
-    /** Settings › Talk › Keep the microphone ready while Push shows (off for now, see PttSettings.keepMicReady). */
-    val keepMicReady: Boolean = false,
+    /** Settings › Talk › Keep the microphone ready while Push shows (on by default, see PttSettings.keepMicReady). */
+    val keepMicReady: Boolean = true,
     /** Settings › Talk › Lower other audio while someone talks (on by default; TalkDuck). */
     val lowerOthersForTalk: Boolean = true,
     /** Settings › Talk › Write out my missed pushes (on by default; 2026-11-30, hen; PushTexts). */
