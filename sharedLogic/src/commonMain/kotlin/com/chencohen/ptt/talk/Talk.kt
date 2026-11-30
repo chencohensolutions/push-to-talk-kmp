@@ -325,6 +325,9 @@ interface TalkHost {
      * bar, a widget). Android: Talk is ready's foreground service types.
      */
     fun keepMic(on: Boolean, camera: Boolean) {}
+
+    /** A line for the platform's log (Android: logcat, tag PushRuns): what my push's runs did and why. */
+    fun log(line: String) {}
 }
 
 /** What Talk needs to know of the user's choices (PttSettings). */
@@ -506,6 +509,9 @@ internal class Talk(
         override fun inBackground(): Boolean = !foreground()
         override fun keepMic(on: Boolean, camera: Boolean) {
             runCatching { host?.keepMic(on, camera) }
+        }
+        override fun log(line: String) {
+            runCatching { host?.log(line) }
         }
         override fun publish(runs: Map<String, MyRun>, handsFree: Map<String, Long>) {
             _state.update { if (it.runs == runs && it.myHandsFreeSince == handsFree) it else it.copy(runs = runs, myHandsFreeSince = handsFree) }

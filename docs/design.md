@@ -938,6 +938,13 @@ every run and is never touched. Left for later: A's room kept listen-only while 
 own drawing flags (`talking`, `locked`; step 3 and 5), the auto-call timer and auto-accept (step 6). Next: step 3,
 front and the floating window's content in shared code.
 
+**The room stays where my push is live** (2026-11-30, found testing pause/resume on the testbots): `LiveTalk.show`
+moved the one room to whatever chat came on screen, so opening another chat while hands-free in a group left the
+group's room and the run ended (REFUSED). `LiveTalk.mineIn` (PushRuns' active chat) now keeps that room; the chat on
+screen is only listened in beside it until I press there. `PushRuns` logs each step through `TalkHost.log` (logcat tag
+`PushRuns`). Still open: the resumed run's call time restarts on the others' phones (their gap is longer than
+`LiveRun.GAP_MS`).
+
 ## Next
 
 iOS's next milestones ([ios.md](ios.md), "What is next"): live talk, calls, media, notifications, TestFlight.
