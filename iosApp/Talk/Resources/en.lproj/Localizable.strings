@@ -580,6 +580,11 @@
 "talk_urgent" = "Urgent";
 "talk_hands_free" = "Hands-free";
 "talk_missed_body" = "Tap to open the chat";
+"talk_pushed" = "%1$@ pushed to you";
+"talk_pushed_m" = "%1$@ pushed to you";
+"talk_pushed_f" = "%1$@ pushed to you";
+"talk_pushed_group" = "%1$@ pushed in %2$@";
+"talk_pushed_body" = "Tap to play";
 "talk_notify_play" = "Play";
 "talk_notify_reply" = "Reply";
 "talk_offline" = "Not connected: nothing was sent";
@@ -961,6 +966,8 @@
 "heard_saved_silent" = "Saved: silent";
 "heard_saved_call" = "Saved: in a call";
 "heard_saved_urgent" = "Saved: urgent not allowed";
+"heard_saved_asleep" = "Saved: phone asleep";
+"hear_asleep" = "Phone asleep";
 "heard_urgent" = "URGENT ✓ Heard";
 "heard_urgent_dnd" = "URGENT ✓ Heard through Do Not Disturb";
 "heard_urgent_silent" = "URGENT ✓ Heard through silent";

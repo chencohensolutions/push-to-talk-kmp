@@ -972,6 +972,69 @@ class TalkTest {
     }
 
     @Test
+    fun aWokenPushIsToldHeardOnlyOnceItSoundsUnmuted() = runTest {
+        val (_, hen, dana) = paired()
+        dana.controller.stop()
+        advanceUntilIdle()
+        hen.work.launch { hen.talk.press("dana") }
+        advanceUntilIdle()
+        val id = hen.state.talk.own!!.clip
+        hen.mic.say(0, 30)
+        hen.work.launch { hen.talk.release() }
+        advanceUntilIdle()
+        dana.work.launch { dana.messaging.wake() }
+        advanceUntilIdle()
+        assertEquals(30, dana.speaker.played.single().size)
+        // Played out (the fake plays at once), unmuted: heard.
+        assertEquals(mapOf("dana" to HeardStatus.HEARING), hen.state.talk.heard[id])
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun aWokenPushAndroidMutesIsSavedAndNoticedLoudly() = runTest {
+        val (_, hen, dana) = paired()
+        dana.controller.stop()
+        advanceUntilIdle()
+        hen.work.launch { hen.talk.press("dana") }
+        advanceUntilIdle()
+        val id = hen.state.talk.own!!.clip
+        hen.mic.say(0, 30)
+        hen.work.launch { hen.talk.release() }
+        advanceUntilIdle()
+        dana.rights.muted = true
+        dana.work.launch { dana.messaging.wake() }
+        advanceUntilIdle()
+        assertEquals(mapOf("dana" to HeardStatus.SAVED_ASLEEP), hen.state.talk.heard[id], "never HEARING while muted")
+        assertEquals(listOf(HeardStatus.SAVED_ASLEEP), dana.host.notifiedWhy)
+        assertFalse(dana.chat("hen").single().clip!!.heard, "not counted as heard")
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun withoutRightsAPushThatCantPlayIsSavedAndNoticed() = runTest {
+        val (_, hen, dana) = paired()
+        dana.controller.stop()
+        advanceUntilIdle()
+        dana.rights.granted = false
+        dana.host.allow = false
+        hen.work.launch { hen.talk.press("dana") }
+        advanceUntilIdle()
+        val id = hen.state.talk.own!!.clip
+        hen.mic.say(0, 10)
+        hen.work.launch { hen.talk.release() }
+        advanceUntilIdle()
+        dana.work.launch { dana.messaging.wake() }
+        advanceUntilIdle()
+        assertTrue(dana.speaker.played.isEmpty())
+        assertEquals(listOf(HeardStatus.SAVED_ASLEEP), dana.host.notifiedWhy)
+        assertEquals(mapOf("dana" to HeardStatus.SAVED_ASLEEP), hen.state.talk.heard[id])
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
     fun aPushThatCameTooLateToPlayIsAMissedPush() = runTest {
         val (_, hen, dana) = paired()
         dana.controller.stop()

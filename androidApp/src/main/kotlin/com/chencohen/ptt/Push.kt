@@ -39,6 +39,12 @@ class TalkApp : Application() {
         TalkPlaying.onQuietEnd = { notifications.postQuietly() }
         com.chencohen.ptt.talk.AndroidTalkVideoOut.onStep = { WakeTimeline.mark(it) }
         setTalkHost(this, AndroidTalkHost(this))
+        // The one answer to "may Talk sound from the background now" (2026-11-30): a service with while-in-use rights,
+        // and Android's own mute reports on the app's players.
+        setSoundRights(this, object : com.chencohen.ptt.talk.SoundRights {
+            override fun granted() = StayConnectedService.running || (TalkReadyService.running && TalkReadyService.withRights)
+            override fun mutedNow() = TalkMuteWatch.mutedNow
+        })
         // Missed pushes as text (2026-11-30, hen): my pushes written out here; theirs' words put in their notification.
         val speech = com.chencohen.ptt.speech.PushSpeech(this)
         setPushSpeech(this, speech) { chat, _, clip, text -> scope.launch { TalkNotifications.words(this@TalkApp, chat, clip, text) } }

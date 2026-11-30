@@ -23,11 +23,22 @@ class RoomPlanTest {
         muted: Set<String> = emptySet(),
         hungUp: Set<String> = emptySet(),
         phoneCall: Boolean = false,
-    ) = RoomInputs(call, mine, paused, onScreen, warm, live, room, roomLingers, muted, hungUp, phoneCall)
+        forOthers: Boolean = true,
+    ) = RoomInputs(call, mine, paused, onScreen, warm, live, room, roomLingers, muted, hungUp, phoneCall, forOthers)
 
     private fun Map<String, RoomRole>.of(chat: String) = this[chat] ?: NONE
 
     private fun main(plan: Map<String, RoomRole>) = plan.filterValues { it == MAIN }.keys.singleOrNull()
+
+    @Test
+    fun withoutRightsNoRoomIsJoinedForOthersButMyPushStillHasOne() {
+        // Off screen, Talk may not sound (2026-11-30): no warm-up, no room for their push, no linger.
+        val plan = RoomPlan.of(inputs(warm = "dana", live = listOf("sharon"), room = "dana", roomLingers = true, forOthers = false), android)
+        assertEquals(null, main(plan))
+        assertTrue(plan.values.all { it == NONE })
+        // My own push from outside the app keeps its room.
+        assertEquals(MAIN, RoomPlan.of(inputs(mine = "dana", warm = "sharon", forOthers = false), android).of("dana"))
+    }
 
     @Test
     fun theChatOnScreenIsMainAndAnotherTalkerIsOnlyListenedIn() {

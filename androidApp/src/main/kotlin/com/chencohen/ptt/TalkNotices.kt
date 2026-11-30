@@ -268,6 +268,29 @@ object TalkPlaying {
         return com.chencohen.ptt.talk.PlayingNotice.lowBattery(battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY), battery.isCharging)
     }
 
+    /**
+     * Talk may open full screen for a push in [chat] while it has no right to sound (2026-11-30, hen: "the way an incoming
+     * call does"): the same rule as Open Talk when someone talks to me, whatever that setting says, the screen off.
+     */
+    fun canOpen(app: TalkApp, chat: String): Boolean {
+        val state = messagingState(app).value
+        return com.chencohen.ptt.talk.PlayingNotice.wakeSkip(
+            openOnTalk = true,
+            interactive = false,
+            filter = app.getSystemService(android.app.NotificationManager::class.java).currentInterruptionFilter,
+            muted = state.talk.muted(chat, System.currentTimeMillis()),
+            lowBatteryNoWake = state.talkSettings.lowBatteryNoWake,
+            lowBattery = state.talkSettings.lowBatteryNoWake && lowBattery(app),
+        ) == null
+    }
+
+    /** Opens [chat]'s Talk screen over the lock screen for a push from [from], so Talk gets the right to sound. */
+    suspend fun openFor(app: TalkApp, chat: String, from: String) {
+        val who = runCatching { chatName(app, from) }.getOrDefault(from)
+        // Its window over other apps is made on the main thread.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { wake(app, chat, who, from) }
+    }
+
     /** Debug builds (DebugTriggers): the wake-up as a burst from [chat] would run it. */
     fun debugWake(app: TalkApp, chat: String) {
         Log.i(TAG, "debug wake for $chat: wakes ${wakes(app, chat)}")
