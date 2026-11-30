@@ -419,7 +419,8 @@ private fun MoreTalking(count: Int, name: String, choose: () -> Unit) {
 /**
  * The other chats I'm still hearing, as small pills in this chat's own live row (2026-11-30, hen, "C as drawn"; the
  * model is shared: OtherChatPills.inChat): [pills], each chat's name ([names]) and what a tap does ([open]: that chat
- * opens). Given by the app's chat page (ChatRoute); none elsewhere.
+ * opens). Given by the app's chat page (ChatRoute), the Talk tab's too (its chosen chat's row at its bottom); none
+ * elsewhere.
  */
 @androidx.compose.runtime.Immutable
 internal class OtherChats(

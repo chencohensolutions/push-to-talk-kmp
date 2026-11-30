@@ -85,8 +85,9 @@ import com.chencohen.ptt.ui.style.LibraryType
 import kotlinx.coroutines.delay
 
 /**
- * The chat's live pills and video boxes are drawn in the Talk tab's rows (the talker's row, my end of the chosen row),
- * not floating over them (2026-11-26, hen: "the video and voice do not integrate nicely").
+ * The chat's video boxes are drawn in the Talk tab's rows (the talker's row, my end of the chosen row), not floating
+ * over them (2026-11-26, hen: "the video and voice do not integrate nicely"); the chat's live row of voice pills and the
+ * other chats' pills is at the tab's bottom (2026-11-30, hen's "A").
  */
 internal val LocalLiveInRows = compositionLocalOf { false }
 
@@ -204,7 +205,9 @@ internal fun QuickTalkHome(
                                     )
                                 }
                             }
-                            // What's left of the chat's live row here: who can't hear me, "Make it a call".
+                            // The chosen chat's live row, at the bottom over the writing bubble (2026-11-30, hen's
+                            // "A"): its voice pills, joined pill and call time, the other chats' pills; who can't hear
+                            // me, "Make it a call".
                             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { overlay() }
                         }
                     },

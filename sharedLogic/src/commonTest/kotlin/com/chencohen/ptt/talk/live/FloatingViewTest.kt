@@ -174,12 +174,54 @@ class FloatingViewTest {
     fun theFrontsChatInFrontIsTheChatElseTheTalkTabsWhileTheAppIsInFront() {
         val f = Front().with(FrontEvent.Showing(Surface.TALK_TAB, "a")).with(FrontEvent.AppFront(true))
         assertEquals("a", f.chatInFront)
-        assertNull(f.chatScreen)
+        assertEquals("a", f.chatScreen, "the Talk tab has its chat's live row and buttons too")
         val chat = f.with(FrontEvent.Showing(Surface.CHAT, "b"))
         assertEquals("b", chat.chatInFront)
         assertEquals("b", chat.chatScreen)
         assertTrue(chat.onScreen("b") && !chat.onScreen("a"))
         assertNull(chat.with(FrontEvent.AppFront(false)).chatInFront)
-        assertNull(chat.with(FrontEvent.Showing(Surface.CHAT, null)).chatScreen)
+        assertEquals("a", chat.with(FrontEvent.Showing(Surface.CHAT, null)).chatScreen, "back on the Talk tab")
+        assertNull(f.with(FrontEvent.Showing(Surface.TALK_TAB, null)).chatScreen, "another tab")
+    }
+
+    @Test
+    fun nothingFloatsOverTheTalkTabForAnyChatAndLeavingItBringsTheBarBack() {
+        // 2026-11-30, hen picked "A": the Talk tab draws its chosen chat's live row at its bottom, the other chats as
+        // small pills in it (OtherChatPills.inChat), so the floating bar shows over it for no chat.
+        val talk = TalkUiState(
+            talking = mapOf("testbot" to listOf(bot("b1", 1_000)), group to listOf(bot("g1", 1_500, user = "testbot2"))),
+        )
+        val tab = Front(appOn = true, shown = mapOf(Surface.TALK_TAB to "testbot"))
+        val store = FloatingStore()
+        assertEquals(setOf("testbot", group), store.update(view(talk, 2_000), inApp, 2_000).row.map { it.chat }.toSet(), "on the chat list both float")
+        val onTab = store.update(view(talk, 2_100), tab, 2_100)
+        assertFalse(onTab.showing, "nothing over the Talk tab: not its chat, not the group")
+        assertEquals(listOf(group), OtherChatPills.inChat(view(talk, 2_100), "testbot").map { it.chat }, "the group is a small pill in its row")
+        // Its chosen chat changes: still nothing.
+        assertFalse(store.update(view(talk, 2_200), Front(appOn = true, shown = mapOf(Surface.TALK_TAB to group)), 2_200).showing)
+        // Another tab (the Talk tab says it shows nothing): the bar comes back for whoever is live.
+        val chats = store.update(view(talk, 2_300), tab.with(FrontEvent.Showing(Surface.TALK_TAB, null)), 2_300)
+        assertNotNull(chats.bar)
+        assertEquals(setOf("testbot", group), chats.row.map { it.chat }.toSet())
+        // Home with the Talk tab still the app's last screen: they float too.
+        store.update(view(talk, 2_400), tab, 2_400)
+        val home = store.update(view(talk, 2_500), tab.with(FrontEvent.AppFront(false)), 2_500)
+        assertEquals(setOf("testbot", group), home.row.map { it.chat }.toSet())
+        // Back to the Talk tab while they are still live (Talk, Chats, Talk; 2026-11-30, the coordinator's testbot run):
+        // nothing floats again, not even for a moment.
+        val talkAgain = FloatingStore()
+        assertFalse(talkAgain.update(view(talk, 3_000), tab, 3_000).showing)
+        val onChats = talkAgain.update(view(talk, 3_100), tab.with(FrontEvent.Showing(Surface.TALK_TAB, null)), 3_100)
+        assertNotNull(onChats.bar, "on Chats the bar is back")
+        val backOnTab = talkAgain.update(view(talk, 3_200), tab, 3_200)
+        assertFalse(backOnTab.showing, "back on the Talk tab: no bar, no row")
+        assertFalse(backOnTab.barStays)
+        // Still live a moment later, and its chosen chat changing straight to another (no "nothing" between): nothing.
+        assertFalse(talkAgain.update(view(talk, 4_000), tab, 4_000).showing)
+        assertFalse(talkAgain.update(view(talk, 4_100), tab.with(FrontEvent.Showing(Surface.TALK_TAB, group)), 4_100).showing)
+        // Nothing live when the tab is left: nothing comes back.
+        val quiet = FloatingStore()
+        quiet.update(view(talk, 2_000), tab, 2_000)
+        assertFalse(quiet.update(view(TalkUiState(), 9_000), tab.with(FrontEvent.Showing(Surface.TALK_TAB, null)), 9_000).showing)
     }
 }

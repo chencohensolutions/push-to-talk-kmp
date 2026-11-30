@@ -609,7 +609,11 @@ private fun ConversationScreenIn(
             val liveElsewhere = chatLive.liveElsewhere
             // The other chats I still hear, as small pills beside this chat's (OtherChats, ChatRoute): they count as
             // live at the top too (the day chip's rule is the whole row's).
-            val othersHere = !liveElsewhere && LocalOtherChats.current.pills.isNotEmpty() && !com.chencohen.ptt.ui.talk.LocalLiveInRows.current
+            val othersHere = !liveElsewhere && LocalOtherChats.current.pills.isNotEmpty()
+            // The Talk tab (2026-11-30, hen picked "A"): this same live row at its bottom, over the writing bubble, for
+            // the chosen chat: the voice pills (the joined pill and its call time too) and the other chats' pills. The
+            // videos stay in the tab's rows (LocalLiveInRows), so here no side is a box.
+            val inRows = com.chencohen.ptt.ui.talk.LocalLiveInRows.current
             val liveHere = !liveElsewhere && (theirVideo || myPanel || voicesNow.isNotEmpty() || (group != null && here.everyone.isNotEmpty()) || othersHere)
             androidx.compose.runtime.SideEffect { if (liveOnTop.value != liveHere) liveOnTop.value = liveHere }
 
@@ -622,22 +626,23 @@ private fun ConversationScreenIn(
                 val pretendMembers by LivePretend.members.collectAsState()
                 val pretendMine by LivePretend.mine.collectAsState()
                 val me = youLabel(myUrgent)
-                val others = here.everyone.map { t ->
+                val others = here.everyone.filter { !inRows || !it.video }.map { t ->
                     GroupTalker(t.identity, t.user, t.user, t.video, t.since, handsFree = t.handsFree, handsFreeSince = here.callSince ?: t.handsFreeSince)
-                } + pretendMembers.map { GroupTalker("${it.user}.1", it.user, it.user, it.video, it.since, handsFree = true) }
+                } + pretendMembers.filter { !inRows || !it.video }.map { GroupTalker("${it.user}.1", it.user, it.user, it.video, it.since, handsFree = true) }
                 val mine = when {
+                    inRows && myVoice == null && pretendMine != LiveKind.Voice -> null
                     myPanel || pretendMine == LiveKind.Video -> GroupTalker(com.chencohen.ptt.ui.live.LiveLayout.MINE, "", me, true, mySinceNow, mine = true)
                     myVoice != null -> GroupTalker(com.chencohen.ptt.ui.live.LiveLayout.MINE, "", me, false, myVoice.since, mine = true, handsFree = myVoice.handsFree, handsFreeSince = myVoice.handsFreeSince)
                     pretendMine == LiveKind.Voice -> GroupTalker(com.chencohen.ptt.ui.live.LiveLayout.MINE, "", me, false, mySinceNow, mine = true)
                     else -> null
                 }
-                if (!com.chencohen.ptt.ui.talk.LocalLiveInRows.current) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting) {
                     GroupLivePanel(heldTalkers(user, others + listOfNotNull(mine)), myUrgent = myUrgent)
                 }
             } else {
-                if (!com.chencohen.ptt.ui.talk.LocalLiveInRows.current) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting) { LivePanel(
-                    theirVideo, if (group != null) (theirs?.from ?: talker?.user) else null, theirSinceNow,
-                    myPanel, mySinceNow,
+                androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting) { LivePanel(
+                    theirVideo && !inRows, if (group != null) (theirs?.from ?: talker?.user) else null, theirSinceNow,
+                    myPanel && !inRows, mySinceNow,
                     handsFree,
                     theirIdentity = here.onScreen?.identity ?: LivePretend.IDENTITY.takeIf { pretend != LiveKind.None },
                     theirUser = theirUser,

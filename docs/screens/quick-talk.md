@@ -20,8 +20,21 @@ talk). It is `ui/talk/QuickTalkHome.kt`; the list and its order are `talk/QuickT
   teal ("testbot2 is talking"); nothing moves. Their video grows out of their face inside their row, top edge still,
   the rows under it moving down (one move, 300 ms), and the row scrolls whole into view; it shrinks back the same
   way. My push in the chosen row: my pill "You · 0:03" at its end; my hands-free video's box at its end (one time
-  for the whole run, kept over a renewal's gap); who can't hear me under the name. The floating window doesn't show
-  for the chosen chat while the tab is in front. "Make it a call" and the chat's other chips stay at the bottom.
+  for the whole run, kept over a renewal's gap); who can't hear me under the name. "Make it a call" and the chat's
+  other chips stay at the bottom. The chosen row keeps its glow.
+- **The chosen chat's live row** (2026-11-30, hen picked "A"): at the bottom, just above the writing bubble, the chat
+  screen's own live row for the chosen chat (the same `LivePanel` / `GroupLivePanel` and `LiveStage`, fed from its
+  `ChatLive` as the chat feeds them): each voice push's pill with its face ring (glowing in that person's colour while
+  they talk), the joined pill when both are hands-free with the chat's one call time (`callSince`), and the other
+  live chats as their small pills in it (`OtherChatPills.inChat`; a tap opens that chat). Videos stay in the rows
+  (above), so no side becomes a box here. Items come in from the row's top edge in its one move, and an item the
+  floating window hands back as the tab comes to the front glides from where it was there.
+- **No floating window over the tab** (2026-11-30, hen): while the Talk tab is in front, the floating bar and its row
+  show for no chat, the chosen one or any other (`Front.chatScreen` counts the Talk tab's chat as a chat screen;
+  `FloatingViewTest`); the other chats are the small pills in the live row instead. Another tab, or leaving the app,
+  brings the bar back for whoever is still live; back on the tab it goes again. Another chosen chat (a touch, or
+  someone starting to talk) is said straight away (`Here`), never "no chat" between, so the bar can't come up for a
+  moment as the choice changes.
 - **Whoever starts talking** is chosen (Push answers them), unless my push runs; not a muted chat's plain push, nor
   my other phone's (the live view, refactor step 1).
 - **Opening the chat from here** (touching the chosen row, or its writing bubble): the chat comes up from the row, in
