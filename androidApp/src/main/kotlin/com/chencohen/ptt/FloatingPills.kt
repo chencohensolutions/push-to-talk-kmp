@@ -13,8 +13,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.compose.ui.graphics.asAndroidBitmap
 import com.chencohen.ptt.FloatingBar.app
-import com.chencohen.ptt.FloatingBar.chat
-import com.chencohen.ptt.FloatingBar.from
 import com.chencohen.ptt.FloatingBar.pill
 import com.chencohen.ptt.FloatingBar.title
 import com.chencohen.ptt.FloatingBar.urgent
@@ -42,7 +40,6 @@ import com.chencohen.ptt.FloatingLook.handsFreeMark
 import com.chencohen.ptt.FloatingLook.main
 import com.chencohen.ptt.FloatingLook.view
 import com.chencohen.ptt.FloatingRow.size
-import com.chencohen.ptt.ui.live.LiveMotion
 import com.chencohen.ptt.ui.live.LiveRect
 import com.chencohen.ptt.ui.live.PillRings
 import kotlinx.coroutines.flow.first

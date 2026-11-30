@@ -1,5 +1,6 @@
 package com.chencohen.ptt
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
@@ -19,8 +20,10 @@ import com.chencohen.ptt.FloatingLook.BAR_DP
 import com.chencohen.ptt.FloatingLook.CAPSULE
 import com.chencohen.ptt.FloatingLook.CARD_DIVIDER
 import com.chencohen.ptt.FloatingLook.FACE_DIM
+import com.chencohen.ptt.FloatingLook.GRIP_IN_DP
 import com.chencohen.ptt.FloatingLook.HERE
 import com.chencohen.ptt.FloatingLook.LOCK_DP
+import com.chencohen.ptt.FloatingLook.LONG_PRESS_MS
 import com.chencohen.ptt.FloatingLook.MUTED_FILL
 import com.chencohen.ptt.FloatingLook.MUTE_FILL
 import com.chencohen.ptt.FloatingLook.PENDING_BACK_MS
@@ -48,44 +51,49 @@ import com.chencohen.ptt.FloatingRow.theirPill
 import com.chencohen.ptt.FloatingRow.topCard
 import com.chencohen.ptt.FloatingRow.topMotion
 import com.chencohen.ptt.FloatingRow.topOnScreen
+import com.chencohen.ptt.FloatingWindows.acrossDir
 import com.chencohen.ptt.FloatingWindows.addPill
-import com.chencohen.ptt.FloatingWindows.allowed
 import com.chencohen.ptt.FloatingWindows.along
 import com.chencohen.ptt.FloatingWindows.awayAt
+import com.chencohen.ptt.FloatingWindows.awayDir
 import com.chencohen.ptt.FloatingWindows.barDrag
 import com.chencohen.ptt.FloatingWindows.barShown
 import com.chencohen.ptt.FloatingWindows.burstLive
 import com.chencohen.ptt.FloatingWindows.burstVideo
+import com.chencohen.ptt.FloatingWindows.canLift
 import com.chencohen.ptt.FloatingWindows.dismissNow
 import com.chencohen.ptt.FloatingWindows.dock
 import com.chencohen.ptt.FloatingWindows.dragBar
 import com.chencohen.ptt.FloatingWindows.dragSample
 import com.chencohen.ptt.FloatingWindows.dropBar
+import com.chencohen.ptt.FloatingWindows.dropMove
+import com.chencohen.ptt.FloatingWindows.fadeOff
 import com.chencohen.ptt.FloatingWindows.fitBar
 import com.chencohen.ptt.FloatingWindows.floating
 import com.chencohen.ptt.FloatingWindows.fold
-import com.chencohen.ptt.FloatingWindows.fadeOff
-import com.chencohen.ptt.FloatingWindows.pose
-import com.chencohen.ptt.FloatingWindows.poseMove
 import com.chencohen.ptt.FloatingWindows.folded
 import com.chencohen.ptt.FloatingWindows.fullScreen
 import com.chencohen.ptt.FloatingWindows.inwardDir
 import com.chencohen.ptt.FloatingWindows.lastActive
+import com.chencohen.ptt.FloatingWindows.liftBar
+import com.chencohen.ptt.FloatingWindows.longPress
+import com.chencohen.ptt.FloatingWindows.moveBar
 import com.chencohen.ptt.FloatingWindows.moving
 import com.chencohen.ptt.FloatingWindows.pillWindow
+import com.chencohen.ptt.FloatingWindows.pose
+import com.chencohen.ptt.FloatingWindows.poseMove
 import com.chencohen.ptt.FloatingWindows.refloat
 import com.chencohen.ptt.FloatingWindows.remove
-import com.chencohen.ptt.FloatingWindows.showChat
 import com.chencohen.ptt.FloatingWindows.sideDir
 import com.chencohen.ptt.FloatingWindows.store
 import com.chencohen.ptt.FloatingWindows.swipedAway
 import com.chencohen.ptt.FloatingWindows.unfold
 import com.chencohen.ptt.FloatingWindows.wasBusy
 import com.chencohen.ptt.messaging.Group
-import com.chencohen.ptt.ui.contacts.LiveKind
-import com.chencohen.ptt.talk.live.DockEdge
 import com.chencohen.ptt.talk.live.BarPose
+import com.chencohen.ptt.talk.live.DockEdge
 import com.chencohen.ptt.talk.live.FloatDock
+import com.chencohen.ptt.ui.contacts.LiveKind
 import com.chencohen.ptt.ui.live.PillRings
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -317,6 +325,338 @@ internal object FloatingBar {
     internal var sendingVideo = false
     internal var previewOn = false
     internal var ringing: com.chencohen.ptt.calls.CallUi? = null
+    /**
+     * The bar's own views for a bar at [edge] (its window is [FloatingWindows.addPill]'s): the bar itself, whose
+     * touches it turns into events (a swipe toward its edge, a lift, a tap on the handle), and the lock's room beside
+     * it. Left, not start: the buttons are put by their left edge whatever the language ([shapePill]).
+     */
+    @SuppressLint("ClickableViewAccessibility", "RtlHardcoded")
+    internal fun makeBar(context: Context, edge: DockEdge): Pair<FrameLayout, FrameLayout> {
+        fun dp(v: Int) = dp(context, v)
+        val upright = edge.upright
+        // One frame that grows and shrinks about its centre in one move ([shapePill]; 2026-11-25, hen: "the bottom pill
+        // transition is juggling when morphing"): Chat at its left end, Push or Stop after it, each put by its left
+        // edge, the same in Hebrew and English. No LinearLayout and LayoutTransition any more. Upright on a side edge
+        // (2026-11-27), the same from top to bottom: Chat above Push.
+        //
+        // The bar hen chose (2026-11-26, the floating-bar mock: "option A + button layout 1"): fully solid, a light rim
+        // inside a dark hairline and a deep shadow, so one of its edges shows over any app, light or dark; two buttons
+        // only, Chat (48 dp) and Push (60 dp), 12 dp apart, Push right of the middle for a right thumb; no ✕: the bar
+        // is swiped toward its edge to fold it or flung to send it away ([dragBar], a small grab line hints at it).
+        // While Push is held the Chat button's place is the slide target (hands-free voice, or the urgent bell).
+        val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+        val row = object : FrameLayout(context) {
+            private var downX = 0f
+            private var downY = 0f
+            private var mine = false
+            /** Down on the grip: a move lifts the bar at once. */
+            private var grip = false
+
+            /** How far in from the bar's inside edge (the grip's side) the finger is. */
+            private fun inside(e: MotionEvent): Float = when (dock.edge) {
+                DockEdge.BOTTOM -> e.y
+                DockEdge.TOP -> height - e.y
+                DockEdge.LEFT -> width - e.x
+                DockEdge.RIGHT -> e.x
+            }
+
+            /** Lifted by the grip: counted from here, so the bar doesn't jump by the slop. */
+            private fun liftHere(e: MotionEvent) {
+                main.removeCallbacks(longPress)
+                liftBar()
+                downX = e.rawX
+                downY = e.rawY
+            }
+
+            private fun away(e: MotionEvent) = along(e.rawX - downX, e.rawY - downY, awayDir())
+            private fun across(e: MotionEvent) = kotlin.math.abs(along(e.rawX - downX, e.rawY - downY, acrossDir()))
+            private fun far(e: MotionEvent) = kotlin.math.hypot(e.rawX - downX, e.rawY - downY) > slop
+
+            /** A finger going toward the bar's edge, wherever it started on it (Push has its own: [touch]). */
+            private fun swipes(e: MotionEvent): Boolean {
+                val d = away(e)
+                return !talking && ringing == null && d > slop && d > across(e)
+            }
+
+            /** The finger is on Push (which has its own touches): no long press to move the bar there. */
+            private fun onPush(e: MotionEvent): Boolean {
+                val p = pushBox ?: return false
+                val x = p.left + p.translationX
+                val y = p.top + p.translationY
+                return e.x >= x && e.x <= x + p.width && e.y >= y && e.y <= y + p.height
+            }
+
+            override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = e.rawX
+                        downY = e.rawY
+                        mine = false
+                        lastActive = System.currentTimeMillis()
+                        dragSample(awayAt(e), e.eventTime, first = true)
+                        // Folded: the whole tab is one target, a tap or a swipe in.
+                        if (folded) return true
+                        main.removeCallbacks(longPress)
+                        grip = !onPush(e) && inside(e) < dp(context, GRIP_IN_DP)
+                        if (canLift() && !onPush(e)) main.postDelayed(longPress, LONG_PRESS_MS)
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (moving) return true
+                        if (far(e)) main.removeCallbacks(longPress)
+                        // From the grip, any way but toward the edge (that still folds it) moves the bar.
+                        if (grip && far(e) && !swipes(e) && canLift()) {
+                            liftHere(e)
+                            return moving
+                        }
+                        if (!barDrag && swipes(e)) {
+                            mine = true
+                            return true
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        main.removeCallbacks(longPress)
+                        // Lifted and let go without moving: Chat under the finger isn't opened.
+                        if (moving) return true
+                    }
+                }
+                return false
+            }
+
+            @SuppressLint("ClickableViewAccessibility")
+            override fun onTouchEvent(e: MotionEvent): Boolean {
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_MOVE -> {
+                        if (folded) {
+                            // Swiped in from the edge: it comes out.
+                            if (-away(e) > slop) unfold()
+                            return true
+                        }
+                        if (moving) {
+                            moveBar(e.rawX - downX, e.rawY - downY)
+                            return true
+                        }
+                        if (far(e)) main.removeCallbacks(longPress)
+                        if (!mine && swipes(e)) mine = true
+                        if (mine) {
+                            dragSample(awayAt(e), e.eventTime, first = false)
+                            dragBar(away(e) - slop)
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        main.removeCallbacks(longPress)
+                        val cancelled = e.actionMasked == MotionEvent.ACTION_CANCEL
+                        when {
+                            folded -> if (!cancelled && !far(e)) unfold()
+                            moving -> dropMove(context, cancelled)
+                            mine -> {
+                                mine = false
+                                dropBar(context, away(e) - slop, cancelled)
+                            }
+                        }
+                    }
+                }
+                return true
+            }
+        }.apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            clipChildren = false
+            val face = GradientDrawable().apply { cornerRadius = dp(44).toFloat(); setColor(BAR); setStroke(rimPx(context), RIM) }
+            barFace = face
+            // The dark hairline outside the light rim.
+            background = android.graphics.drawable.LayerDrawable(
+                arrayOf(GradientDrawable().apply { cornerRadius = dp(44).toFloat(); setColor(0xA6000000.toInt()) }, face),
+            ).apply { setLayerInset(1, dp(1), dp(1), dp(1), dp(1)) }
+            elevation = dp(12).toFloat()
+        }
+        fun round(icon: Int, label: Int, size: Int, color: Int, onClick: () -> Unit) = ImageView(context).apply {
+            setImageResource(icon)
+            val pad = size / 4
+            setPadding(pad, pad, pad, pad)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+            contentDescription = context.getString(label)
+            setOnClickListener { onClick() }
+        }
+        chatButton = round(R.drawable.ic_bubble_chat, R.string.talk_action_chat, dp(48), 0x33FFFFFF) { chat?.let { intoChat(context, it) } }
+        // The push button: hold for voice, slide toward the screen's inside to the lock for hands-free video, onto
+        // Chat's place for hands-free voice.
+        val push = FrameLayout(context).apply { clipChildren = false; clipToPadding = false }
+        button = ImageView(context).apply {
+            setImageResource(R.drawable.ic_bubble_mic)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(15), dp(15), dp(15), dp(15))
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PINK) }
+            contentDescription = context.getString(R.string.bubble_talk_hint)
+            setOnTouchListener { v, e -> touch(context, v, e) }
+        }
+        push.addView(button, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER))
+        pushBox = push
+        // Hands-free: the push button's place shows a coral "■ Stop" (upright: "■" over "Stop"); a tap stops. No time
+        // (2026-11-29, hen: "remove the timer from the stop button"): the pills at the top have it.
+        stopWidth = dp(60)
+        fun white(res: Int) = ImageView(context).apply {
+            setImageResource(res)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(17), dp(17), dp(17), dp(17))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        stopIcon = white(R.drawable.ic_bubble_mic_off)
+        stopPill = FrameLayout(context).apply {
+            visibility = View.INVISIBLE
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(com.chencohen.ptt.talk.live.BarButtons.STOP_GREY) }
+            addView(stopIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            contentDescription = context.getString(R.string.talk_stop_sending)
+            setOnClickListener {
+                // Stop my sending: my hands-free run ends; a call they are still on goes on (Push comes back, End
+                // call beside it).
+                locked = false
+                endTalk(context, send = true)
+                chat?.let { c -> updateHang(context) }
+            }
+        }
+        // Decline, only while a call rings (the bar itself has no ✕).
+        closeButton = round(R.drawable.ic_bubble_close, R.string.call_decline, dp(48), Color.RED) { closeOrDecline(context) }.apply { visibility = View.INVISIBLE }
+        // End call (their bubble colour, a white handset) after I stop while they are still on the call (2026-11-30,
+        // hen: "show also the record button when she is still transmitting"), or Mute (neutral, the speaker crossed
+        // out) while they only hold Push to me (2026-11-29, hen): beside Push, smaller, with the bar's own move.
+        fun icon(res: Int) = ImageView(context).apply {
+            setImageResource(res)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        hangIcon = icon(R.drawable.ic_bubble_call)
+        speakerIcon = icon(R.drawable.ic_bubble_speaker)
+        // Muted: dark on the white fill.
+        muteIcon = icon(R.drawable.ic_bubble_mute).apply { imageTintList = android.content.res.ColorStateList.valueOf(BAR) }
+        hangButton = FrameLayout(context).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PillRings.THEIRS_DEFAULT) }
+            contentDescription = context.getString(R.string.talk_end_call)
+            visibility = View.INVISIBLE
+            addView(hangIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(speakerIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(muteIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            setOnClickListener { if (hangIsUp) endCall(context) else mute(context) }
+        }
+        // The slide target, in the Chat button's own place while Push is held (2026-11-26, hen: no new target popping
+        // up beside the bar): a teal microphone, "Hands-free" (voice until Stop), or, only while someone in the chat
+        // can't hear now, the red bell, "Urgent". On the left of Push on the screen in either language (above it,
+        // upright): a right thumb doesn't hide it.
+        fun target(icon: Int, color: Int, ring: Int, label: Int) = ImageView(context).apply {
+            setImageResource(icon)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color); setStroke(dp(2), ring) }
+            contentDescription = context.getString(label)
+            visibility = View.INVISIBLE
+        }
+        micHint = target(R.drawable.ic_bubble_mic, 0xFF1F8A75.toInt(), 0xFF7FE6D0.toInt(), R.string.talk_hands_free)
+        bellHint = target(R.drawable.ic_bubble_bell, URGENT, 0xFFFFB3A8.toInt(), R.string.talk_urgent)
+        sideLabel = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            maxLines = 1
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(dp(7), dp(1), dp(7), dp(1))
+            background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(0xC0000000.toInt()) }
+            visibility = View.INVISIBLE
+        }
+        // The grab line, on the side facing the screen's inside (what still shows when the bar is folded): the bar can
+        // be swiped toward its edge.
+        val grab = View(context).apply { background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(0x66FFFFFF) } }
+        val corner = Gravity.LEFT or Gravity.TOP
+        row.addView(
+            grab,
+            when (edge) {
+                DockEdge.BOTTOM -> FrameLayout.LayoutParams(dp(26), dp(3), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(5) }
+                DockEdge.TOP -> FrameLayout.LayoutParams(dp(26), dp(3), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(5) }
+                DockEdge.LEFT -> FrameLayout.LayoutParams(dp(3), dp(26), Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply { rightMargin = dp(5) }
+                DockEdge.RIGHT -> FrameLayout.LayoutParams(dp(3), dp(26), Gravity.LEFT or Gravity.CENTER_VERTICAL).apply { leftMargin = dp(5) }
+            },
+        )
+        row.addView(chatButton, FrameLayout.LayoutParams(dp(48), dp(48), corner))
+        row.addView(micHint, FrameLayout.LayoutParams(dp(48), dp(48), corner))
+        row.addView(bellHint, FrameLayout.LayoutParams(dp(48), dp(48), corner))
+        row.addView(push, FrameLayout.LayoutParams(dp(60), dp(60), corner))
+        row.addView(stopPill, FrameLayout.LayoutParams(dp(60), dp(60), corner))
+        row.addView(closeButton, FrameLayout.LayoutParams(dp(48), dp(48), corner))
+        row.addView(hangButton, FrameLayout.LayoutParams(dp(48), dp(48), corner))
+        // Beside the target (the window's own room around the bar).
+        row.addView(sideLabel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, corner))
+        // The lock, on the screen's inside of the push button while it is held (above it at the bottom). Its room is
+        // always there (unseen), so the window never changes size and the pill never moves when it shows.
+        lockHint = ImageView(context).apply {
+            setImageResource(R.drawable.ic_bubble_lock)
+            setPadding(dp(9), dp(9), dp(9), dp(9))
+            background = GradientDrawable().apply { cornerRadius = dp(21).toFloat(); setColor(BAR); setStroke(rimPx(context), RIM) }
+            visibility = View.INVISIBLE
+        }
+        val hints = FrameLayout(context).apply {
+            clipChildren = false
+            // Out of the window until Push is held: a window bigger than what it draws blocks taps under it
+            // (Android doesn't let a touch through another app's overlay, with its "isn't adapted to the latest
+            // Android version" toast; 2026-11-29, hen: "when the floating bar is docked to the side I can't tap on the
+            // screen around it at the same height", "also problems when docked to bottom").
+            visibility = View.GONE
+            addView(lockHint, if (upright) FrameLayout.LayoutParams(dp(58), dp(42), Gravity.CENTER) else FrameLayout.LayoutParams(dp(42), dp(58), Gravity.CENTER))
+        }
+        hintsRoom = hints
+        return row to hints
+    }
+
+    /** The bar's window went ([FloatingWindows.remove]): its views, its moves and what it drew of my press go too. */
+    internal fun forget(context: Context) {
+        setHere(context, null)
+        if (previewOn) preview(context, false)
+        previewOn = false
+        ringing = null
+        chatButton = null
+        chatFaceOf = null
+        button = null
+        closeButton = null
+        hangButton = null
+        faceViews.clear()
+        faceChats = emptyList()
+        capsule = null
+        pillFaces = 0f
+        capsuleAt = 0f
+        facesCount = 0
+        facesGoal = 0f
+        capsuleGoal = 0f
+        fitLocked = false
+        hangIcon = null
+        muteIcon = null
+        speakerIcon = null
+        pushBox = null
+        stopPill = null
+        divider = null
+        pillCard = 0f
+        cardGoal = 0f
+        cardWidth = 0f
+        cardWidthGoal = 0f
+        cardOn = false
+        cardVideo = false
+        stopIcon = null
+        lockHint = null
+        bellHint = null
+        micHint = null
+        sideLabel = null
+        barFace = null
+        sideVoice = false
+        urgent = false
+        main.removeCallbacks(sideWatch)
+        hintsFade?.cancel()
+        hintsFade = null
+        hintsOn = false
+        hintsShown = 0f
+        pillMorph?.cancel()
+        pillMorph = null
+        stopShown = false
+        talking = false
+        locked = false
+        sendingVideo = false
+        goingLive = false
+        chat = null
+        from = null
+    }
+
     internal fun cameraAllowed(context: Context) =
         context.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
 

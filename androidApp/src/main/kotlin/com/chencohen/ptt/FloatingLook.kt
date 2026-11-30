@@ -7,18 +7,7 @@ import android.os.Looper
 import android.util.TypedValue
 import android.view.View
 import android.widget.ImageView
-import com.chencohen.ptt.FloatingBar.app
-import com.chencohen.ptt.FloatingBar.button
-import com.chencohen.ptt.FloatingBar.capsule
 import com.chencohen.ptt.FloatingBar.chat
-import com.chencohen.ptt.FloatingBar.divider
-import com.chencohen.ptt.FloatingBar.from
-import com.chencohen.ptt.FloatingBar.pill
-import com.chencohen.ptt.FloatingBar.talking
-import com.chencohen.ptt.FloatingBar.urgent
-import com.chencohen.ptt.FloatingRow.inPlace
-import com.chencohen.ptt.FloatingWindows.follow
-import com.chencohen.ptt.FloatingWindows.step
 
 /** The floating window's sizes, colours, timings and small helpers, shared by its windows, bar and row. */
 internal object FloatingLook {
