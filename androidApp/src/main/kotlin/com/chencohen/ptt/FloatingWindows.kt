@@ -151,8 +151,6 @@ internal object FloatingWindows {
     internal val goingAway: Boolean get() = pose == BarPose.AWAY
     /** How much of the bar's buttons show (1; 0 while folded): the fold fades them as it slides. */
     internal var barShown = 1f
-    /** When something last happened on the bar or in its chat (talk, a touch): it folds [FloatDock.QUIET_MS] after. */
-    internal var lastActive = 0L
     internal var keyboardUp = false
     internal var fullScreen = false
     /** Lifted by a long press: the bar follows the finger, and the edges it can go to show. */
@@ -162,7 +160,6 @@ internal object FloatingWindows {
     /** Where the videos rest, on their own (2026-11-27, hen: "stay at the top in original position"). */
     internal var videoPlace = VideoPlace.DEFAULT
     internal var placesRead = false
-    internal var wasBusy = false
 
     // The bottom pill (its own window).
     internal var pillWindow: LinearLayout? = null
@@ -523,7 +520,6 @@ internal object FloatingWindows {
             poseMove = null
             barShown = 1f
             moving = false
-            lastActive = System.currentTimeMillis()
             shapePill()
             applySheet()
             // A new Chat button (the bar moved to another edge, or shown again): the chat's face on it again (2026-11-27,
@@ -550,7 +546,7 @@ internal object FloatingWindows {
                     val fold = (ime && !keyboardUp) || (full && !fullScreen)
                     keyboardUp = ime
                     fullScreen = full
-                    if (fold && pill === row && !folded && FloatDock.folds(0, ime, full, busy(), liveVideo(), ringing != null)) fold()
+                    if (fold && pill === row && !folded && FloatDock.folds(ime, full, busy(), liveVideo(), ringing != null)) fold()
                 }
                 insets
             }
@@ -721,7 +717,6 @@ internal object FloatingWindows {
     /** Back out of its edge, the same move the other way. */
     internal fun unfold() {
         if (!ask(BarPose.Ask.UNFOLD)) return
-        lastActive = System.currentTimeMillis()
         foldTo(0f)
         Log.i(TAG, "out of its edge")
     }
@@ -837,7 +832,6 @@ internal object FloatingWindows {
         val params = pillParams ?: return
         if (!canLift() || moving) return
         moving = true
-        lastActive = System.currentTimeMillis()
         row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         // The window put by its top left where it is now, so it can follow the finger anywhere.
         val at = IntArray(2).also { holder.getLocationOnScreen(it) }
@@ -959,7 +953,6 @@ internal object FloatingWindows {
             MotionEvent.ACTION_DOWN -> {
                 edgeX = e.rawX
                 edgeY = e.rawY
-                lastActive = System.currentTimeMillis()
                 touch.down(e.eventTime, dock.edge, folded, onPush = false, grip = true, canLift = canLift())
                 emptyList()
             }

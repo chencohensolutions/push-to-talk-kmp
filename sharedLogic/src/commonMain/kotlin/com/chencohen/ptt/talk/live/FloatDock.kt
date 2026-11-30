@@ -55,8 +55,6 @@ object FloatDock {
     const val ALONG_MAX = 0.88f
     /** The share of the screen's width at each side where a dropped bar goes to that edge. */
     const val SIDE_SHARE = 0.22f
-    /** Nobody has talked for this long: the bar folds into its edge. */
-    const val QUIET_MS = 8_000L
 
     /**
      * Where a bar let go with its centre at [x], [y] rests: the left or right edge if it is near one (and there at
@@ -146,12 +144,13 @@ object FloatDock {
     const val WINDOW_MS = 100L
 
     /**
-     * The bar folds into its edge now: nobody has talked for [quietMs] (or the keyboard is up, or an app went full
-     * screen), and nothing that must stay in view is going on: my push held or hands-free, live video, a call ringing.
+     * The bar folds into its edge now: the keyboard is up or an app went full screen, and nothing that must stay in
+     * view is going on: my push held or hands-free, live video, a call ringing. Quiet alone never folds it (2026-11-30,
+     * hen: "remove this auto hide feature"): it stays whole where it was docked.
      */
-    fun folds(quietMs: Long, keyboard: Boolean, fullScreen: Boolean, holding: Boolean, liveVideo: Boolean, ringing: Boolean): Boolean {
+    fun folds(keyboard: Boolean, fullScreen: Boolean, holding: Boolean, liveVideo: Boolean, ringing: Boolean): Boolean {
         if (holding || liveVideo || ringing) return false
-        return keyboard || fullScreen || quietMs >= QUIET_MS
+        return keyboard || fullScreen
     }
 
     /**

@@ -1105,10 +1105,12 @@ touches into events (`makeBar`; its window is `FloatingWindows.addPill`'s); `Flo
 (LiveLayout, LiveMotion, its own window); `FloatingPills` its drawing pieces; `FloatingLook` the sizes and colours.
 `TalkBubble` is the small door the rest of the app calls. P5's four movers of the bar's place (`foldMove`, `slideOff`'s
 own animator, the settle and arrival animations) are one `BarPose` (shown, folded, away, dragging; shared, with what
-each ask does from each pose, the bar's beat and each pose's offset) and one animator (`FloatingWindows.glide`): a fold
+each ask does from each pose and each pose's offset) and one animator (`FloatingWindows.glide`): a fold
 can no longer stop a swipe away, or the fade into the chat, half way. `FloatDock` (docking, the drop rule, the swipe
 speed, the fold rule, where the videos rest) moved to sharedLogic with its tests. Recordings before and after on the
-testbots: `oneclock-video/tests/step5-before`, `step5-after`. Left: the bar's own drawing flags (`burstLive`, `talking`,
+testbots: `oneclock-video/tests/step5-before`, `step5-after`. The quiet fold and its beat (`FloatDock.QUIET_MS`,
+`BarPose.beat`) were removed on 2026-11-30 (hen: "remove this auto hide feature"); the keyboard, full-screen and
+by-hand folds stay. Left: the bar's own drawing flags (`burstLive`, `talking`,
 `locked`, `outside`) beside the shared view, `pillMorph` (the bar's shape) and `joinAnim` (the row's joined pill), which
 move other things than the bar's place. Next: step 6, calls and Telecom.
 

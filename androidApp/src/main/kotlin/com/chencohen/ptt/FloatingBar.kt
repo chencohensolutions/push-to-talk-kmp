@@ -67,18 +67,14 @@ import com.chencohen.ptt.FloatingWindows.dropMove
 import com.chencohen.ptt.FloatingWindows.fadeOff
 import com.chencohen.ptt.FloatingWindows.fitBar
 import com.chencohen.ptt.FloatingWindows.floating
-import com.chencohen.ptt.FloatingWindows.fold
 import com.chencohen.ptt.FloatingWindows.folded
 import com.chencohen.ptt.FloatingWindows.fullScreen
 import com.chencohen.ptt.FloatingWindows.inwardDir
-import com.chencohen.ptt.FloatingWindows.lastActive
 import com.chencohen.ptt.FloatingWindows.liftBar
 import com.chencohen.ptt.FloatingWindows.longPress
 import com.chencohen.ptt.FloatingWindows.moveBar
 import com.chencohen.ptt.FloatingWindows.moving
 import com.chencohen.ptt.FloatingWindows.pillWindow
-import com.chencohen.ptt.FloatingWindows.pose
-import com.chencohen.ptt.FloatingWindows.poseMove
 import com.chencohen.ptt.FloatingWindows.refloat
 import com.chencohen.ptt.FloatingWindows.remove
 import com.chencohen.ptt.FloatingWindows.rowTouch
@@ -86,11 +82,8 @@ import com.chencohen.ptt.FloatingWindows.sideDir
 import com.chencohen.ptt.FloatingWindows.store
 import com.chencohen.ptt.FloatingWindows.swipedAway
 import com.chencohen.ptt.FloatingWindows.unfold
-import com.chencohen.ptt.FloatingWindows.wasBusy
 import com.chencohen.ptt.messaging.Group
-import com.chencohen.ptt.talk.live.BarPose
 import com.chencohen.ptt.talk.live.DockEdge
-import com.chencohen.ptt.talk.live.FloatDock
 import com.chencohen.ptt.ui.contacts.LiveKind
 import com.chencohen.ptt.ui.live.PillRings
 import kotlinx.coroutines.flow.first
@@ -415,7 +408,6 @@ internal object FloatingBar {
                     MotionEvent.ACTION_DOWN -> {
                         downX = e.rawX
                         downY = e.rawY
-                        lastActive = System.currentTimeMillis()
                         dragSample(awayAt(e), e.eventTime, first = true)
                         main.removeCallbacks(longPress)
                         barTouch.down(e.eventTime, dock.edge, folded, onPush(e), grip = false, canLift = canLift())
@@ -815,7 +807,6 @@ internal object FloatingBar {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 barDrag = false
-                lastActive = System.currentTimeMillis()
                 // Folded: Push isn't there to press; the bar comes out first.
                 if (folded) {
                     unfold()
@@ -1541,21 +1532,6 @@ internal object FloatingBar {
             }.coerceIn(0f, 1f)
             val density = context.resources.displayMetrics.density
             val active = talking || theirs != null || ringing != null
-            // Folding (2026-11-27, hen: "auto hide in a smart way"): out of its edge the moment anyone talks (the tab
-            // glows with their voice as it comes), into it once nobody has for a while; never while Push is held,
-            // video is live or a call rings.
-            val now = System.currentTimeMillis()
-            val busy = busy() || theirs != null
-            if (busy) lastActive = now
-            // Out when talk starts (folded by hand while someone talks, it stays in until the next).
-            val started = busy && !wasBusy
-            wasBusy = busy
-            val folds = FloatDock.folds(now - lastActive, keyboard = false, fullScreen = false, holding = busy, liveVideo = liveVideo(), ringing = ringing != null)
-            when (BarPose.beat(pose, started, folds, held = moving || barDrag || poseMove?.isRunning == true)) {
-                BarPose.Ask.UNFOLD -> unfold()
-                BarPose.Ask.FOLD -> fold()
-                else -> Unit
-            }
             // The voice's ring on the bar's face; at rest, its light rim.
             if (active) barFace?.setStroke((density * (1.5f + 4 * level)).toInt().coerceAtLeast(rimPx(context)), if (ringing != null) HERE else TEAL)
             else barFace?.setStroke(rimPx(context), RIM)

@@ -33,15 +33,21 @@ class FloatDockTest {
     }
 
     @Test
-    fun theBarFoldsOnlyWhenQuietAndNothingMustStayInView() {
-        assertFalse(FloatDock.folds(3_000, keyboard = false, fullScreen = false, holding = false, liveVideo = false, ringing = false))
-        assertTrue(FloatDock.folds(8_000, keyboard = false, fullScreen = false, holding = false, liveVideo = false, ringing = false))
-        assertTrue(FloatDock.folds(0, keyboard = true, fullScreen = false, holding = false, liveVideo = false, ringing = false))
-        assertTrue(FloatDock.folds(0, keyboard = false, fullScreen = true, holding = false, liveVideo = false, ringing = false))
+    fun theBarFoldsForTheKeyboardOrFullScreenWhenNothingMustStayInView() {
+        assertTrue(FloatDock.folds(keyboard = true, fullScreen = false, holding = false, liveVideo = false, ringing = false))
+        assertTrue(FloatDock.folds(keyboard = false, fullScreen = true, holding = false, liveVideo = false, ringing = false))
         // Never while Push is held, video is live or a call rings.
-        assertFalse(FloatDock.folds(60_000, keyboard = true, fullScreen = false, holding = true, liveVideo = false, ringing = false))
-        assertFalse(FloatDock.folds(60_000, keyboard = true, fullScreen = false, holding = false, liveVideo = true, ringing = false))
-        assertFalse(FloatDock.folds(60_000, keyboard = false, fullScreen = false, holding = false, liveVideo = false, ringing = true))
+        assertFalse(FloatDock.folds(keyboard = true, fullScreen = false, holding = true, liveVideo = false, ringing = false))
+        assertFalse(FloatDock.folds(keyboard = true, fullScreen = false, holding = false, liveVideo = true, ringing = false))
+        assertFalse(FloatDock.folds(keyboard = false, fullScreen = true, holding = false, liveVideo = false, ringing = true))
+    }
+
+    @Test
+    fun theBarStaysShownAfterALongQuietSpell() {
+        // 2026-11-30, hen: "remove this auto hide feature". Nobody talking, nothing live, for any length of time: no
+        // keyboard and no full screen, so nothing folds it, and the shown bar has no other way into its edge.
+        assertFalse(FloatDock.folds(keyboard = false, fullScreen = false, holding = false, liveVideo = false, ringing = false))
+        assertEquals(0f, BarPose.offset(BarPose.SHOWN, reach = 150f, off = 400f))
     }
 
     @Test
