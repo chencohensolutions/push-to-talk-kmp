@@ -550,7 +550,9 @@ The release app updates itself from this repo's GitHub releases (2026-11-22, hen
 ptt-server reads GitHub's latest release every hour (pre-releases skipped) and, on a tag it hadn't seen, sends every
 device an `app_update` data push (normal priority, kept 7 days). The phone never asks GitHub for releases and never
 looks on a timer. `AppUpdate` (sharedLogic) decides what is offered (`offer`: a newer version, an https APK, a real
-SHA-256) and whether a push notifies (`notify`: once per version). `AppUpdates` (androidApp):
+SHA-256) and whether a push notifies (`notify`: once per version); `UpdateMachine` (sharedLogic, step 8's second sweep)
+the states and what comes next (a check's answer, the background work's step, the installer's answer). `AppUpdates`
+(androidApp) downloads, checks the file and installs:
 
 - **When it looks:** on an `app_update` push (`TalkMessagingService`), each time the app comes to the screen
   (`MainActivity.onStart`), and on Settings › App updates › **Check now**: the server's `appRelease` query (version,
@@ -750,7 +752,7 @@ https://claude.ai/artifact/K8LQASQNarMxVAYKQdMQoQ. The server side is done (ptt-
   the previews start uploading on `prepare` (`draftUploads`; `upload` on Send waits for that job and skips what
   went up), and `MediaSharing.drop` (or an item taken out) deletes the previews here and, with `BlobApi.delete`, on
   the server. `Messaging.sendPicturesFirst` sends them `quiet` (PushKind.SYNC, no notification) and
-  `commitCaption` sends the caption as an `EditContent` with `notify`, which `takeCaption` keeps and notifies. `MediaSharing.uploads` says how far each message's previews
+  `commitCaption` sends the caption as an `EditContent` with `notify`, which `takeCaption` keeps and notifies. A box left open never stays open: mine empty goes alone when the app goes to the back, one the app was killed with on the next start (`TextMessage.captionHere`, `finishCaptions`); theirs closes two minutes after its last sign (`MediaSharing.shownAt`, `TextMessage.captionAt`), and while open is drawn as their live bubble (`ChatRow.MediaBottom.caption`). `MediaSharing.uploads` says how far each message's previews
   uploaded, which my half bubbles' dashes show. Pictures in the chat sit between half bubbles
   (docs/screens/conversation.md).
 
@@ -1122,7 +1124,8 @@ chat's own switches in TalkSettings (`ChatSwitches`), a chat's notification id (
 the missed push's kind, sound or vibrate or nothing (twice), and the live overlay's whole layout (`LiveLayout`, pure
 and tested but in the app; ConversationScreen reaches it through a typealias in `ui/live` until the caption-box work
 lands). Differences kept on purpose, each platform's own: iOS shows the plain unread count, names deleted messages
-and media in a preview, and says a device's last time relatively at any age. Next, from the inventory: the subtitle
+and media in a preview, and says a device's last time relatively at any age (Android's way for both since the second
+sweep). Next, from the inventory: the subtitle
 and auto-call timer in the chat and the rest of ChatRoute/ConversationScreen after the caption-box PR; the Push
 gesture (three implementations: the floating bar, the Talk tab, the chat), the floating row's pill-or-box rules, the
 update state machine, the playing notification's wake rules, the quick reply window's `answered`, the link routing
@@ -1159,6 +1162,53 @@ kept, the bell turning the press urgent under the thumb (the bar kept the microp
 press. The floating bar's own touches (a 400 ms hold or a drag lifting it, a swipe toward its edge, folded tap or
 swipe in, the grip) are the shared `BarTouch` beside it. iOS feeds `IosPush` (the gesture with the controller's
 events) and gains the side target and Stop sending.
+
+**Step 8, second sweep** (the inventory's "later" items, moved with both apps reading them; where Android and iOS did
+something differently, Android's way for both, 2026-11-30). Small and pure: byte sizes (`util/ByteSizes`: the chat's
+storage card, the viewer's Info and its "Get the original (N MB)", Storage's cache in GiB, each its own rule as
+before; `ByteSizesTest`), a picture's upright shape (`talk/VideoShape`, four copies in the floating row, the Talk video
+view, the viewer and a kept call's player; `VideoShapeTest`), fit and cover (`CallGrid.content` read by the cover and
+fitted boxes and the kept call's tile, `CallGrid.cropShare` for the crop outlines), face hints (`FaceHints.lost`, the
+1.5 s the call tile and the Talk view wrote beside `EXPIRES_MS`; `ease`, the following's smoothing; `moved`, the call
+tile's jitter rule; `CallGrid.Face.of`, a head's width; `FaceHintTest`, `CallGridTest`) and "user.device"
+(`messaging/Identity`, the call screens', the kept call's, Calls', LiveTalk's, Talk's and Groups' own parsing;
+`IdentityTest`).
+The face letter is one rule (`messaging/FaceLetter`, `FaceLetterTest`), in every circle of both apps: the name's first
+character as a person sees it, after leading spaces (`util/Graphemes.first`, 2026-11-30, hen: a whole emoji with its
+skin tone, a family's ZWJ sequence, a flag's pair, a keycap, a letter with its marks; Kotlin/Native has no
+BreakIterator), upper-cased only when it is a letter ("ß" stays one), none for a blank name. The sweep first took the
+Chats list's Android rule (one UTF-16 character, an emoji cut in half); before, the floating bar and iOS took
+the trimmed name's first code point or character (an emoji whole), the live panels, the read marks, the composer's
+faces and the floating row and pills `take(1).uppercase()`. The four differences kept in the first sweep are Android's
+way on iOS too: the unread badge says "99+" (`ChatList.badge`), a row's preview is `MessagePreview.of` (2026-11-30, hen:
+a deleted message says "Message deleted" and media without words its caption or "Picture", "Video", "File", as iOS did,
+on Android too; the sweep's body-only `MessagePreview.row` left them blank and is gone), a device seen over a day ago says the date, and an
+error that isn't the invite's is said under the code (`InviteFields.of`; `InviteField.OTHER` is gone).
+Where an opened link goes is `AppLinks.route` (`LinkRoute`, `PairingController.route`; `AppLinksTest`), Android's
+rules for both: an invite of this phone's server pairs with its inviter, any other invite enrolls with it (iOS
+ignored one from another server once enrolled), a Link a phone code and an enrollment link only while not enrolled.
+An Add contact code opened as a link (the phone's own camera reading the QR code, its web form or `ptt://pair`)
+opens Add contact on it as if scanned there (`LinkRoute.Contact`, `PairingController.scanned`), and before enrolling
+the wizard's note that it is a contact code (`LinkRoute.ContactBeforeEnrolling`, `EnrollmentController.openContactCode`;
+2026-11-30, hen: since the sweep it did nothing, and on Android it never had). Android opens `ptt://pair` too, and
+iOS's Add contact QR code is the web form, as Android's; an enrollment link with only a code (no server) is an
+enrollment link (`AppLinksTest` has every kind).
+The Talk tab's chosen row and its faces' ring are `talk/live/TalkTabChoice` (`TalkTabChoiceTest`).
+The call screen's layout (group, normal, solo or plain; when the controls hide; a picture's shape before its frames
+say it) is `calls/CallLayout`, and full screen's "microphone off turns the camera off, the camera on turns the
+microphone on" `MicCamera` (`CallLayoutTest`).
+The playing notification's rules are `talk/PlayingNotice` (`PlayingNoticeTest`): why a push doesn't wake the screen
+(Open Talk off, the screen on, Do Not Disturb, muted, the battery low), only video waking it once per push, a quiet
+record or a heads-up, and when a volume key mutes the push playing; TalkNotices keeps the notification itself and the
+waking (Android's windows and intents).
+The update state machine is `update/UpdateMachine` with `UpdateState` (moved from AppUpdates; `UpdateMachineTest`):
+busy, a check's answer or failure, Update with or without Install unknown apps, the background work's step (nothing,
+notify once, later, download) and the installer's answer (confirm on screen or by notification, offered again when
+cancelled, failed).
+The quick reply window's holding is `messaging/QuickReplyHold` (a message held while a woken push plays, held by the
+window with its sound only when it opens it, or the shade; posted silently when left unanswered or the woken push is
+over) and its `answered` flag `QuickReplyAnswer` (answered, more came, switching away or closing on a chat left
+unanswered; `QuickReplyHoldTest`).
 
 ## Next
 

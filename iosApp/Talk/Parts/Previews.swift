@@ -22,7 +22,8 @@ enum Lines {
         }
     }
 
-    /// What kind of message it is comes from the shared MessagePreview; only the words are here.
+    /// What kind of message it is comes from the shared MessagePreview.of (both apps: a deleted message and media
+    /// without words say so); only the words are here.
     static func preview(_ message: TextMessage) -> String {
         let preview = MessagePreview.companion.of(message: message)
         let length = preview.lengthMs > 0 ? Self.length(preview.lengthMs) : nil

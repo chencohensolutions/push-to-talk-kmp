@@ -674,7 +674,7 @@ internal object FloatingBar {
     internal fun letterFace(context: Context, name: String): android.graphics.Bitmap {
         val size = dp(context, 48)
         val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
-        val letter = name.trim().takeIf { it.isNotEmpty() }?.let { String(Character.toChars(it.codePointAt(0))).uppercase() } ?: "?"
+        val letter = com.chencohen.ptt.messaging.FaceLetter.of(name) ?: "?"
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = size * 0.42f

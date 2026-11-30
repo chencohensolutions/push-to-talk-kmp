@@ -24,4 +24,49 @@ object AppLinks {
 
     /** The web form of a `ptt://` link ([link] itself when it has none). */
     fun web(link: String): String = APP_LINK.find(link)?.let { m -> WEB + m.groupValues[1] + "#" + link.substring(m.range.last + 1) } ?: link
+
+    /** Where a link opened from the camera, a mail or a chat goes (refactor step 8, second sweep: Android's rules, iOS's too). */
+    fun route(link: String, enrolled: Boolean, thisServer: String?): LinkRoute {
+        val text = toApp(link)
+        com.chencohen.ptt.messaging.InviteLink.parse(text)?.let { invite ->
+            val forThisServer = thisServer != null && thisServer == com.chencohen.ptt.messaging.PairCode.serverOf(invite.fingerprint)
+            return if (enrolled && forThisServer) LinkRoute.Pair(invite) else LinkRoute.EnrollWithInvite(invite)
+        }
+        // An Add contact QR code read by the phone's own camera (2026-11-30, hen: it did nothing): Add contact on it, as
+        // the in-app scanner; before enrolling, the wizard says it is for a phone already set up. A newer code's too,
+        // so Add contact says to update.
+        if (com.chencohen.ptt.messaging.PairCode.parse(text) != com.chencohen.ptt.messaging.PairCodeParse.NotACode) {
+            return if (enrolled) LinkRoute.Contact(text) else LinkRoute.ContactBeforeEnrolling
+        }
+        com.chencohen.ptt.messaging.LinkCode.parse(text)?.let { code -> return if (enrolled) LinkRoute.Ignore else LinkRoute.LinkPhone(code) }
+        val enroll = com.chencohen.ptt.enrollment.parseEnrollmentLink(text) ?: return LinkRoute.Ignore
+        return if (enrolled) LinkRoute.Ignore else LinkRoute.Enroll(enroll)
+    }
+}
+
+/** Where an opened link goes ([AppLinks.route]). */
+sealed interface LinkRoute {
+    /** An invite of the server this phone is enrolled on: "Pair with <inviter>?" (PairingController.openInvite). */
+    class Pair(val invite: com.chencohen.ptt.messaging.InviteLink) : LinkRoute
+
+    /** An invite on a phone not enrolled, or enrolled on another server: enroll with it, then pair (the wizard). */
+    class EnrollWithInvite(val invite: com.chencohen.ptt.messaging.InviteLink) : LinkRoute
+
+    /** An Add contact code on an enrolled phone: Add contact with it, as if scanned there (PairingController.scanned). */
+    class Contact(val link: String) : LinkRoute
+
+    /** An Add contact code on a phone not enrolled: the wizard's code step says it is for a phone already set up. */
+    data object ContactBeforeEnrolling : LinkRoute
+
+    /** A Link a phone code on a phone not enrolled: enroll and link (the wizard). */
+    class LinkPhone(val code: com.chencohen.ptt.messaging.LinkCode) : LinkRoute
+
+    /** An enrollment link on a phone not enrolled (the wizard). */
+    class Enroll(val link: com.chencohen.ptt.enrollment.EnrollmentLink) : LinkRoute
+
+    /**
+     * Nothing: not a Talk link, a Link a phone code on an enrolled phone, or an enrollment link on an enrolled phone
+     * (the task's old link, handed back when the app opens again after an update: its code is used).
+     */
+    data object Ignore : LinkRoute
 }

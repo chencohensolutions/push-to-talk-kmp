@@ -179,9 +179,9 @@ fun HomeApp(
     messaging: MessagingController,
     pairing: PairingController,
     onRegisterAgain: () -> Unit,
-    /** An invite link opened on this enrolled phone (MainActivity), until Add contact took it. */
-    openedInvite: String? = null,
-    onInviteTaken: () -> Unit = {},
+    /** An invite link or an Add contact code opened on this enrolled phone (MainActivity), until Add contact took it. */
+    openedPairLink: String? = null,
+    onPairLinkTaken: () -> Unit = {},
     /** A conversation a notification opened (MainActivity), until home showed it. */
     openedChat: String? = null,
     /** Back from this chat goes back to the floating chat it was opened from (MainActivity); false: Back as always. */
@@ -356,11 +356,11 @@ fun HomeApp(
     // Your picture, once after enrolling (or after the update that brought pictures; 2026-11-24, hen), unless an
     // invite or a chat is being opened.
     LaunchedEffect(Unit) {
-        if (!com.chencohen.ptt.ui.face.PictureAsked.asked(context) && openedInvite == null && openedChat == null && openedCall == null && stack.isEmpty()) push("welcomepicture")
+        if (!com.chencohen.ptt.ui.face.PictureAsked.asked(context) && openedPairLink == null && openedChat == null && openedCall == null && stack.isEmpty()) push("welcomepicture")
     }
-    // An invite link: Add contact asks "Pair with them?".
-    LaunchedEffect(openedInvite) {
-        if (openedInvite != null && stack.lastOrNull() != "join") push("join")
+    // An invite link or a contact code: Add contact asks "Pair with them?" (or says what's wrong with it).
+    LaunchedEffect(openedPairLink) {
+        if (openedPairLink != null && stack.lastOrNull() != "join") push("join")
     }
     // A contact's name as the user sees it: the name they gave, or their user name.
     fun setNotifyOnly(chat: String, on: Boolean) {
@@ -503,7 +503,7 @@ fun HomeApp(
             val pageUser = page?.substringAfter('/', "")?.takeIf { it.isNotEmpty() }
             when {
                 page == null -> HomeScreen(
-                    state = HomeState(state.health, state.device?.user, messagingState, (updates as? com.chencohen.ptt.UpdateState.Available)?.release),
+                    state = HomeState(state.health, state.device?.user, messagingState, (updates as? com.chencohen.ptt.update.UpdateState.Available)?.release),
                     tab = tab,
                     selectTab = { tab = it },
                     actions = HomeActions(
@@ -856,8 +856,8 @@ fun HomeApp(
                         pairing.open()
                         if (pageUser != null) pairing.review(pageUser)
                         if (name == "join") {
-                            openedInvite?.let(pairing::openInvite)
-                            onInviteTaken()
+                            openedPairLink?.let(pairing::scanned)
+                            onPairLinkTaken()
                         }
                         onDispose { pairing.leave() }
                     }
@@ -1477,7 +1477,7 @@ private fun ProfileCircle(user: String?, onClick: () -> Unit) {
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        val letter = user?.firstOrNull()?.uppercaseChar()
+        val letter = user?.let { com.chencohen.ptt.messaging.FaceLetter.of(it) }
         if (letter != null) {
             Text(letter.toString(), color = LibraryColors.OnInverse, style = LibraryType.RowTitle, fontWeight = FontWeight.Bold)
         } else {

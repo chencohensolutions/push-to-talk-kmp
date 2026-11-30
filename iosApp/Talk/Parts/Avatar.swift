@@ -29,8 +29,9 @@ struct Avatar: View {
         .accessibilityHidden(true)
     }
 
+    /// The shared FaceLetter (the Chats list's rule on Android, the one for both apps); "?" for a blank name.
     static func letter(_ name: String) -> String {
-        name.trimmingCharacters(in: .whitespaces).first.map { String($0).uppercased() } ?? "?"
+        FaceLetter.shared.of(name: name) ?? "?"
     }
 
     /// One of a few calm colours, picked by the user name so it is the same on every screen and every start.

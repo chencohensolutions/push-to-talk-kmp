@@ -67,6 +67,12 @@ data class ChatSlice(
 ) {
     val isGroup: Boolean get() = Group.idOf(chat) != null
 
+    /**
+     * Whether my pictures [id], sent before their caption, still wait for it here: false once it was sent, or they went
+     * alone (the app went to the back with the box empty, Messaging.stop), so the caption box goes.
+     */
+    fun captionWaits(id: String): Boolean = messages.lastOrNull { it.id == id }?.let { it.outgoing && it.media?.quiet == true } == true
+
     /** Whether [clip]'s burst stays here as a message (TalkSettings.keeps). */
     fun keeps(clip: Clip): Boolean = clip.kind == ClipKind.VOICE || (if (clip.video) keepVideo else keepVoice)
 }

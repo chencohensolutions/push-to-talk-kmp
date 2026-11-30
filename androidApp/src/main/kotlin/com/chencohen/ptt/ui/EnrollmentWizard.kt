@@ -297,7 +297,7 @@ private fun inviterName(state: EnrollmentState): String {
 }
 
 /** Which field an invite's problem is said under on the invite screen (InviteFields, shared); any other error under the code. */
-private fun fieldOf(error: EnrollmentError?): InviteField? = InviteFields.of(error)?.let { if (it == InviteField.OTHER) InviteField.CODE else it }
+private fun fieldOf(error: EnrollmentError?): InviteField? = InviteFields.of(error)
 
 /**
  * The invite screen (docs/screens/enrollment.md, "Joining by an invite"): the passcode the inviter sent with the

@@ -99,7 +99,12 @@ enum class PreviewKind { TEXT, DELETED, CALL, BURST, VOICE, CAPTION, PICTURE, VI
  */
 class MessagePreview(val kind: PreviewKind, val lengthMs: Long, val text: String) {
     companion object {
-        /** Deleted first, then a call, a clip, shared media without words (its caption, else its first item's kind), else the text. */
+        /**
+         * Deleted first, then a call, a clip, shared media without words (its caption, else its first item's kind), else
+         * the text. A chat row's and the Talk tab's preview too, both apps (2026-11-30, hen: a deleted message and a
+         * picture without words say so, "Message deleted", "Picture", as iOS did; the second sweep's body-only rule left
+         * them blank).
+         */
         fun of(message: TextMessage): MessagePreview {
             if (message.deleted) return MessagePreview(PreviewKind.DELETED, 0, "")
             if (message.call != null) return MessagePreview(PreviewKind.CALL, 0, "")

@@ -13,7 +13,7 @@ class InviteFieldsTest {
         assertEquals(InviteField.EMAIL, InviteFields.of(EnrollmentError.Invite(InviteProblem.INVALID_EMAIL)))
         assertEquals(InviteField.DISPLAY_NAME, InviteFields.of(EnrollmentError.Invite(InviteProblem.MISSING_NAME)))
         assertEquals(InviteField.CODE, InviteFields.of(EnrollmentError.Invite(InviteProblem.WRONG_PASSCODE)))
-        assertEquals(InviteField.OTHER, InviteFields.of(EnrollmentError.RateLimited))
+        assertEquals(InviteField.CODE, InviteFields.of(EnrollmentError.RateLimited), "not the invite's: under the code")
     }
 
     @Test

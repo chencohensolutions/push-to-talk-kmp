@@ -11,7 +11,7 @@ enum class DeviceSeen {
     /** Within the last day: said as how long ago. */
     TODAY,
 
-    /** Longer ago: Android says the date (iOS how long ago, at any age). */
+    /** Longer ago: said as the date (both apps; iOS said how long ago at any age before the second sweep). */
     EARLIER,
 }
 

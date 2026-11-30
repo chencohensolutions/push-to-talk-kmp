@@ -121,6 +121,15 @@
 
                 <data android:scheme="ptt" android:host="link" />
             </intent-filter>
+            <!-- ptt://pair?…: an Add contact code (its QR code carries the web form below; an older one this). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="ptt" android:host="pair" />
+            </intent-filter>
             <!-- The same links as web addresses (AppLinks, 2026-11-24: mail apps drop ptt:// links), the repo's
                  GitHub Pages; the words after # are the link's. Verified through
                  https://chencohensolutions.github.io/.well-known/assetlinks.json (the release and debug keys), so a

@@ -81,7 +81,8 @@ object TalkPlaying {
         val inFront = messagingState(app).value.front.chatInFront
         // A volume key dismisses someone's push while it plays off screen (2026-11-29, hen).
         // Not again for a chat already muted (an urgent push of it coming through can't be muted twice).
-        if (playing != null && playing.from != myUser(app) && !onScreen(app) && !view.chat(playing.chat).muted) TalkDismiss.arm(app, playing.chat) else TalkDismiss.disarm()
+        val muted = playing?.let { view.chat(it.chat).muted } ?: false
+        if (playing != null && com.chencohen.ptt.talk.PlayingNotice.volumeKeyMutes(playing, myUser(app), onScreen(app), muted)) TalkDismiss.arm(app, playing.chat) else TalkDismiss.disarm()
         if (playing != null) {
             if (shown == null) TalkWidgets.show(app, playing.chat, com.chencohen.ptt.talk.TalkWidgetView.Incoming(playing.from))
             shown = playing.chat to playing.from
@@ -120,26 +121,30 @@ object TalkPlaying {
             who
         }
         val seconds = playedMs / 1000
-        // Only video wakes the screen (2026-11-23, hen: "if it's only voice PTT, the screen should stay off"); a voice
-        // burst that turns into video wakes it then.
+        // Only video wakes the screen, once per push; with the screen off otherwise it stays dark (PlayingNotice).
         val asleep = !app.getSystemService(android.os.PowerManager::class.java).isInteractive
-        if (live && lastClip != wokeFor && video && wakes(app, chat)) {
-            wokeFor = lastClip
-            quiet = true
-            wake(app, chat, title, from)
-        } else if (live && asleep && lastClip != wokeFor) {
-            if (lastClip != dark) Log.i(TAG, "${if (video) "video" else "voice"} burst while the screen is off, not woken: a silent notification without heads-up")
-            dark = lastClip
+        when (com.chencohen.ptt.talk.PlayingNotice.screen(live, lastClip, wokeFor, video, asleep) { wakes(app, chat) }) {
+            com.chencohen.ptt.talk.PlayingScreen.WAKE -> {
+                wokeFor = lastClip
+                quiet = true
+                wake(app, chat, title, from)
+            }
+            com.chencohen.ptt.talk.PlayingScreen.DARK -> {
+                if (lastClip != dark) Log.i(TAG, "${if (video) "video" else "voice"} burst while the screen is off, not woken: a silent notification without heads-up")
+                dark = lastClip
+            }
+            com.chencohen.ptt.talk.PlayingScreen.AS_IS -> {}
         }
         // Woken for it: nothing over the video while it plays; after, a quiet record.
-        if (live && quiet) {
+        if (com.chencohen.ptt.talk.PlayingNotice.hidden(live, quiet)) {
             NotificationManagerCompat.from(app).cancel(ID)
             return
         }
         // The bubble or the app shows the burst already (2026-11-23, hen: "when video is pushed I can still see the
         // notification"): only a quiet record in the shade, no heads-up.
         val shownElsewhere = TalkBubble.showing || inFront == chat
-        val builder = NotificationCompat.Builder(app, if ((!live && quiet) || lastClip == dark || shownElsewhere) RECORD_CHANNEL else CHANNEL)
+        val channel = com.chencohen.ptt.talk.PlayingNotice.channel(live, quiet, lastClip == dark, shownElsewhere)
+        val builder = NotificationCompat.Builder(app, if (channel == com.chencohen.ptt.talk.PlayingChannel.RECORD) RECORD_CHANNEL else CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(
@@ -257,11 +262,10 @@ object TalkPlaying {
         v
     }.onFailure { Log.w(TAG, "no window for the wake-up", it) }.getOrNull()
 
-    /** Under 20% and not charging, now (Don't turn the screen on when battery is low). */
+    /** Under 20% and not charging, now (Don't turn the screen on when battery is low; PlayingNotice.lowBattery). */
     private fun lowBattery(app: TalkApp): Boolean {
         val battery = app.getSystemService(android.os.BatteryManager::class.java)
-        val level = battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        return level in 0 until 20 && !battery.isCharging
+        return com.chencohen.ptt.talk.PlayingNotice.lowBattery(battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY), battery.isCharging)
     }
 
     /** Debug builds (DebugTriggers): the wake-up as a burst from [chat] would run it. */
@@ -271,14 +275,23 @@ object TalkPlaying {
     }
 
     private fun wakes(app: TalkApp, chat: String): Boolean {
-        val why = when {
-            !messagingState(app).value.talkSettings.openOnTalk -> "Open Talk when someone talks to me is off"
-            // Only when the screen was off: in use (even on the lock screen) the heads-up is enough (hen, 17:07).
-            app.getSystemService(android.os.PowerManager::class.java).isInteractive -> "the screen is on"
-            com.chencohen.ptt.talk.NoticeRules.doNotDisturb(app.getSystemService(android.app.NotificationManager::class.java).currentInterruptionFilter) -> "Do Not Disturb"
-            messagingState(app).value.talk.muted(chat, System.currentTimeMillis()) -> "muted"
-            messagingState(app).value.talkSettings.lowBatteryNoWake && lowBattery(app) -> "battery under 20% and not charging"
-            else -> null
+        val state = messagingState(app).value
+        // The rule is shared (PlayingNotice.wakeSkip); here only Android's readings of the phone.
+        val skip = com.chencohen.ptt.talk.PlayingNotice.wakeSkip(
+            openOnTalk = state.talkSettings.openOnTalk,
+            interactive = app.getSystemService(android.os.PowerManager::class.java).isInteractive,
+            filter = app.getSystemService(android.app.NotificationManager::class.java).currentInterruptionFilter,
+            muted = state.talk.muted(chat, System.currentTimeMillis()),
+            lowBatteryNoWake = state.talkSettings.lowBatteryNoWake,
+            lowBattery = state.talkSettings.lowBatteryNoWake && lowBattery(app),
+        )
+        val why = when (skip) {
+            com.chencohen.ptt.talk.WakeSkip.SETTING_OFF -> "Open Talk when someone talks to me is off"
+            com.chencohen.ptt.talk.WakeSkip.SCREEN_ON -> "the screen is on"
+            com.chencohen.ptt.talk.WakeSkip.DO_NOT_DISTURB -> "Do Not Disturb"
+            com.chencohen.ptt.talk.WakeSkip.MUTED -> "muted"
+            com.chencohen.ptt.talk.WakeSkip.LOW_BATTERY -> "battery under 20% and not charging"
+            null -> null
         }
         Log.i(TAG, "wake for $chat: ${why?.let { "skipped, $it" } ?: "yes"}")
         return why == null
