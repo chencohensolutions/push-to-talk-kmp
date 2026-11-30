@@ -952,8 +952,6 @@
     <string name="talk_panel_hands_free">בשידור, בלי ידיים</string>
     <string name="talk_hands_free_mark">ללא ידיים</string>
     <string name="talk_more_talking">+%1$d מדברים · %2$s</string>
-    <string name="talk_both_live">שניכם בשידור</string>
-    <string name="talk_make_call">להפוך לשיחה</string>
     <string name="talk_full_screen">מסך מלא</string>
     <string name="talk_minimize">חזרה לתצוגה הקטנה</string>
     <string name="talk_call_no_room">אי אפשר להפוך לשיחה כרגע</string>
@@ -985,9 +983,7 @@
     <string name="contact_keep_video_body">לחיצה לווידאו נשארת כהודעת וידאו. כבוי: מוצגת חי למעלה ונשארת רק שורה.</string>
     <string name="contact_both_live_call">שניכם בשידור הופך לשיחה</string>
     <string name="contact_both_live_call_body">כששניכם בשידור בלי ידיים, זה הופך לשיחת וידאו בצ׳אט אחרי 10 שניות, בלי לשאול.</string>
-    <string name="call_in_chat">שיחת וידאו · %1$s</string>
     <string name="call_end">סיום</string>
-    <string name="call_full_screen">מסך מלא</string>
     <!-- Who can hear you, urgent pushes (2026-11-25, hen) -->
     <string name="urgent_dnd_section">דיבור דחוף</string>
     <string name="urgent_dnd_title">לתת לדיבור דחוף לעבור את ״נא לא להפריע״</string>

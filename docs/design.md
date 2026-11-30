@@ -643,8 +643,8 @@ voice), so the picture arrives as the voice does instead of in clip segments ove
 - **Server.** Nothing changed: the talk token already lets a device publish any track.
 - **Make it a call** (2026-11-25, hen: "instant"): while both are live in the chat, the talk room itself becomes the
   call (`Messaging.startRoomCall`, `Content.roomCall` field 25): floor bursts stop, both microphones (and cameras, if
-  live) stay unmuted in the room, no reconnect, no new room; the chat shows the call in place (`RoomCallTop`,
-  `RoomCallBottom`: time, End, microphone, camera), and the call log gets a line when it ends. Not yet: a Telecom
+  live) stay unmuted in the room, no reconnect, no new room; the call screen shows it (`RoomCallScreen`; the in-chat `RoomCallTop` and
+  `RoomCallBottom` are gone, refactor step 6), and the call log gets a line when it ends. Not yet: a Telecom
   call session for it, Save calls (the server's `recordCall` knows call rooms only), and the floating window's chip
   (it still starts the usual call). Not in the room: the usual video call starts, as before.
 
@@ -687,8 +687,9 @@ whether the phone was in the room before a push.
 - Hands-free is the app's: the Talk button's lock keeps pressing, letting go at 55 s and pressing again as soon as the
   last burst is let go (the server's floor limit is 60 s). `Content.liveWaiting` (field 23, a `ViewingContent`, live
   only) tells the chat this user is hands-free and waiting for the floor; with it both sides know they are both live.
-- "Make it a call" starts an ordinary video call (phase 6) and marks it shown inside the chat; the other phone, both
-  live in that chat, accepts a call from it at once and shows it inside the chat too. Nothing changes on the server.
+- "Make it a call" (since 2026-11-25 the talk room itself, below) first started an ordinary video call; the other
+  phone, both live in that chat, still accepts a video call from it at once, on the call screen (the call shown inside
+  the chat is gone, refactor step 6). Nothing changes on the server.
 
 ## Sharing media (2026-11-28, hen; being built)
 

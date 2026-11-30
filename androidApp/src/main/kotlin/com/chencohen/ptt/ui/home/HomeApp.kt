@@ -382,9 +382,7 @@ fun HomeApp(
     // Calls (phase 6): the microphone, and the camera for video, are asked for first.
     val callPermissions = com.chencohen.ptt.ui.calls.rememberCallPermissions { messages.post(resources.getString(R.string.call_mic_denied)) }
     fun call(chat: String, video: Boolean) = callPermissions(video) { v -> messaging.startCall(chat, v) }
-    // Both live in a chat (2026-11-24, hen): the chat whose call shows inside it, and the chat where both are live now
-    // (a call coming from there is taken at once, inside the chat).
-    var inChatCallFor by rememberSaveable { mutableStateOf<String?>(null) }
+    // Both live in a chat (2026-11-24, hen): the chat where both are live now (a call coming from there is taken at once).
     var bothLiveIn by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(openedCall) {
         val (user, video) = openedCall ?: return@LaunchedEffect
@@ -412,13 +410,12 @@ fun HomeApp(
             onTalkSettings = onTalkSettings,
             pressOrUnlock = ::pressOrUnlock,
             bothLive = { chat, on -> bothLiveIn = if (on) chat else bothLiveIn?.takeIf { it != chat } },
-            callFullScreen = { inChatCallFor = null },
         ),
     )
     val chatHost = remember { ChatHost(chatCalls, messages, mediaDrafts, mediaCaptions, uploads, transfers, encoding) }
     @Composable
     fun ChatScreenFor(user: String, header: (@Composable () -> Unit)? = null, stage: (@Composable (live: Boolean, overlay: @Composable () -> Unit) -> Unit)? = null, pushTo: String? = null, writeHint: String? = null, writeOpens: (() -> Unit)? = null) {
-        ChatRoute(user, state.device?.user.orEmpty(), messaging, chatHost, inChatCall = inChatCallFor == user && !inPip, header = header, stage = stage, pushTo = pushTo, writeHint = writeHint, writeOpens = writeOpens)
+        ChatRoute(user, state.device?.user.orEmpty(), messaging, chatHost, header = header, stage = stage, pushTo = pushTo, writeHint = writeHint, writeOpens = writeOpens)
     }
     // The bubbles' strength in each theme (Settings › chat colours).
     androidx.compose.runtime.SideEffect { com.chencohen.ptt.ui.style.ChatShade.take(messagingState.talkSettings.colorsFor[com.chencohen.ptt.ui.style.ChatShade.KEY]) }
@@ -1120,18 +1117,12 @@ fun HomeApp(
                 }
             }
             // A call, over everything (phase 6).
-            // A call that shows inside its chat (both live): not over everything while that chat is open; once it
-            // ends, its "Call ended" goes at once.
             val callHere = messagingState.call
             LaunchedEffect(callHere?.id, callHere?.phase) {
                 val c = callHere ?: return@LaunchedEffect
                 if (c.incoming && c.video && c.phase == com.chencohen.ptt.calls.CallPhase.RINGING && c.chat == bothLiveIn) {
                     // Taken at once, on the call screen (2026-11-26, hen: a push turned into a call opens the call screen).
                     callPermissions(true) { messaging.acceptCall() }
-                }
-                if (c.phase == com.chencohen.ptt.calls.CallPhase.ENDED && inChatCallFor == c.chat) {
-                    inChatCallFor = null
-                    messaging.dismissEndedCall()
                 }
             }
             // The live talk full screen (2026-11-27, hen): the same room, I start muted; the chevron or Back goes back to
@@ -1217,7 +1208,7 @@ fun HomeApp(
                     media = { mic, cam -> messaging.setRoomCallMedia(mic, cam) },
                 )
             }
-            messagingState.call?.takeIf { !(it.chat == inChatCallFor && stack.lastOrNull() == "chat/" + it.chat && it.phase != com.chencohen.ptt.calls.CallPhase.ENDED && !inPip) }?.let { current ->
+            messagingState.call?.let { current ->
                 // During a call Back does nothing (the call goes on); once it has ended, Back closes "Call ended".
                 BackHandler { if (current.phase == com.chencohen.ptt.calls.CallPhase.ENDED) messaging.dismissEndedCall() }
                 // Opening the app on an ended call: it goes at once.
