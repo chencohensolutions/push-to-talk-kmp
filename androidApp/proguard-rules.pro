@@ -14,3 +14,6 @@
 # reflection, so R8 must keep it.
 -keep class com.google.android.gms.tflite.** { *; }
 -keep class org.tensorflow.lite.** { *; }
+
+# The QNN bridge's native methods are found by name (missed pushes as text, QnnTransducer).
+-keepclasseswithmembernames class com.chencohen.ptt.speech.QnnTransducer { native <methods>; }

@@ -1231,4 +1231,17 @@ class PreviewSpecTest {
         assertEquals(3000, PreviewSpec.heightAt(4000, 3000, 4000))
         assertEquals(810, PreviewSpec.heightAt(4000, 3000, 1080))
     }
+
+    @Test
+    fun theOriginalIsOnTheServerUntilItsMessagesKeepDaysSay() {
+        val day = MediaSharing.DAY
+        // Never uploaded: no line.
+        assertEquals(0L, MediaSharing.onServerUntil(0, MediaContent.FOREVER))
+        // Kept for good (2026-11-28): no date (Info used to say 29 days from the upload).
+        assertEquals(Long.MAX_VALUE, MediaSharing.onServerUntil(1_000, MediaContent.FOREVER))
+        // Its own days, a day less to be safe; an older app's 0: the server's 30, a day less.
+        assertEquals(1_000 + 6 * day, MediaSharing.onServerUntil(1_000, 7))
+        assertEquals(1_000 + day, MediaSharing.onServerUntil(1_000, 1))
+        assertEquals(1_000 + 29 * day, MediaSharing.onServerUntil(1_000, 0))
+    }
 }

@@ -540,6 +540,18 @@ class MessagingController internal constructor(
     /** The Talk button (PushUp: a tap sends nothing), or the composer's microphone, came up; [send] false cancels. */
     fun releaseTalk(send: Boolean) = onWork { messaging.talk.letGo(send) }
 
+    /** The live talk full screen opens on [chat] (Messaging.openFullScreen); [fromFloating]: from the floating window. */
+    fun openFullScreen(chat: String, fromFloating: Boolean) = onWork { messaging.openFullScreen(chat, fromFloating) }
+
+    /** Full screen closes; [keepRun] (FullScreen.keepsRun): my run there goes on, else my sending there ends. */
+    fun closeFullScreen(keepRun: Boolean) = onWork { messaging.closeFullScreen(keepRun) }
+
+    /** Full screen's microphone and camera (FullScreen.media). */
+    fun fullScreenMedia(microphone: Boolean, camera: Boolean) = onWork { messaging.fullScreenMedia(microphone, camera) }
+
+    /** Full screen's Hang up: the floating bar's End call (Talk.endCall), and full screen closes (D16). */
+    fun hangUpFullScreen() = onWork { messaging.hangUpFullScreen() }
+
     /** End call in [chat] (Talk.endCall): mine ends, the room is left, they are told; nobody is muted. */
     fun endCall(chat: String) = sendPush(PushEvent.EndCall(chat))
 

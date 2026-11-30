@@ -29,7 +29,8 @@ class SpeakerphoneMic(context: Context) {
     private val audio = context.applicationContext.getSystemService(AudioManager::class.java)
 
     fun begin(): Unit = synchronized(lock) {
-        if (this in holders || Build.VERSION.SDK_INT < 31) return
+        // A call has the audio (TalkAudio.owner, P9): its mode is its own.
+        if (this in holders || Build.VERSION.SDK_INT < 31 || TalkAudio.callHasAudio) return
         if (set) {
             holders += this
             return
@@ -57,6 +58,8 @@ class SpeakerphoneMic(context: Context) {
     fun end(): Unit = synchronized(lock) {
         if (!holders.remove(this) || holders.isNotEmpty() || !set) return
         set = false
+        // Taken back already when the call took the audio (yieldToCall); never under a call.
+        if (TalkAudio.callHasAudio) return
         normal(audio)
         Log.i(TAG, "talk microphone: back to normal")
     }
@@ -96,11 +99,28 @@ class SpeakerphoneMic(context: Context) {
             }, "talk-mic-yield").start()
         }
 
-        /** No press is on: any mode request of this app's left behind is taken back. */
+        /**
+         * A call takes the audio (TalkAudio.follow, P9): a press's tuning goes now, before the call's own audio handling
+         * sets its mode, and nothing of talk's sets it again until the call is over.
+         */
+        fun yieldToCall(context: Context) {
+            val audio = context.applicationContext.getSystemService(AudioManager::class.java) ?: return
+            Thread({
+                synchronized(lock) {
+                    if (!set) return@synchronized
+                    set = false
+                    holders.clear()
+                    normal(audio)
+                    Log.i(TAG, "talk microphone: back to normal (a call takes the audio)")
+                }
+            }, "talk-mic-call").start()
+        }
+
+        /** No press is on: any mode request of this app's left behind is taken back (never under a call's, P9). */
         fun settle(context: Context) {
             val audio = context.applicationContext.getSystemService(AudioManager::class.java) ?: return
             synchronized(lock) {
-                if (set) return
+                if (set || TalkAudio.callHasAudio) return
                 runCatching { audio.mode = AudioManager.MODE_NORMAL }
             }
         }

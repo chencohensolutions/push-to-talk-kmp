@@ -590,8 +590,6 @@
     <string name="talk_live">Live</string>
     <string name="talk_mic_denied">Talk needs the microphone. Allow it in the app’s settings.</string>
     <string name="talk_camera_busy">The camera is in use by another app: voice only</string>
-    <string name="talk_clip_upload">Send through the server when they\'re away</string>
-    <string name="talk_clip_upload_body">Off: a push goes into the talk room only, and the server keeps it for whoever isn\'t there. On: your phone also uploads its own copy (for a server without that).</string>
     <string name="talk_no_mic">The microphone isn’t free</string>
     <string name="talk_notify">%1$s is talking</string>
     <string name="talk_notify_body">Tap Play to hear it</string>
@@ -617,7 +615,7 @@
     <string name="talk_someone">%1$s is talking</string>
     <string name="talk_stay_connected">Stay connected</string>
     <string name="talk_tell_muted">Tell people when I mute them</string>
-    <string name="talk_tell_muted_body">Mute, Hang up and Dismiss silence their pushes here for 5 minutes. On, they see it; off, they aren’t told.</string>
+    <string name="talk_tell_muted_body">Mute and Dismiss silence their pushes here for 5 minutes, the notification’s Mute 1 h for an hour. On, they see it; off, they aren’t told.</string>
     <string name="talk_stay_connected_body">Keeps the connection open, so talk plays at once and buttons work with the screen off</string>
     <string name="talk_stay_connected_note">Uses a little more battery. Off, Talk is woken by the server when someone talks.</string>
     <string name="talk_you">You</string>
@@ -708,6 +706,7 @@
     <string name="dismissed_title">%1$s dismissed for 5 min</string>
     <string name="dismissed_body">Their pushes wait for you. Ends %1$s</string>
     <string name="dismissed_undo">Undo</string>
+    <string name="muted_hour_title">%1$s muted for 1 h</string>
     <string name="playing_mute">Mute %1$s 1 h</string>
     <string name="playing_again">Play again</string>
     <string name="playing_talk_back">Talk back</string>
@@ -733,6 +732,8 @@
     <string name="talk_boost">Boost voice</string>
     <string name="talk_boost_body">Make incoming talk up to twice as loud inside the app, without clipping. The system volume isn\'t changed.</string>
     <string name="talk_lower_others">Lower other audio while someone talks</string>
+    <string name="talk_write_out">Write out my missed pushes</string>
+    <string name="talk_write_out_body">When someone doesn\'t hear a push of mine, they get its words as text too, with Play to hear it. Written out on this phone (Hebrew), sent encrypted like a message. The speech model (about 160 MB on phones with a Snapdragon 8 Elite, 76 MB on others) downloads once, on Wi-Fi.</string>
     <string name="talk_lower_others_body">Music and videos in other apps get quieter while you hear someone, and come back 2 seconds after they stop.</string>
     <string name="quick_reply_open">Open the chat</string>
     <string name="quick_reply_close">Close</string>
@@ -941,8 +942,6 @@
     <string name="talk_panel_hands_free">live, hands-free</string>
     <string name="talk_hands_free_mark">Hands-free</string>
     <string name="talk_more_talking">+%1$d talking · %2$s</string>
-    <string name="talk_both_live">You\u2019re both live</string>
-    <string name="talk_make_call">Make it a call</string>
     <string name="talk_full_screen">Full screen</string>
     <string name="talk_minimize">Back to the small view</string>
     <string name="talk_call_no_room">Can\u2019t make this a call right now</string>
@@ -974,9 +973,7 @@
     <string name="contact_keep_video_body">Push-to-video stays as a video message. Off: it shows live at the top and leaves only a line.</string>
     <string name="contact_both_live_call">Both live becomes a call</string>
     <string name="contact_both_live_call_body">When you\u2019re both live hands-free, it turns into a video call in the chat after 10 seconds, without asking.</string>
-    <string name="call_in_chat">Video call · %1$s</string>
     <string name="call_end">End</string>
-    <string name="call_full_screen">Full screen</string>
     <!-- Who can hear you, urgent pushes (2026-11-25, hen) -->
     <string name="urgent_dnd_section">Urgent pushes</string>
     <string name="urgent_dnd_title">Let urgent pushes through Do Not Disturb</string>
@@ -1064,6 +1061,7 @@
     <string name="media_info_original_copy">Original: a copy fetched to this phone (%1$s)</string>
     <string name="media_info_original_not_here">Original: not on this phone</string>
     <string name="media_info_on_server">The server keeps the original until %1$s</string>
+    <string name="media_info_on_server_kept">The server keeps the original</string>
     <string name="media_info_who">Who has what</string>
     <string name="media_info_peer_original">%1$s: the original</string>
     <string name="media_info_peer_has">%1$s: preview %2$d wide, received</string>

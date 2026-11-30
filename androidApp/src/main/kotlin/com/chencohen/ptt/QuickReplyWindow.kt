@@ -1237,12 +1237,12 @@ object QuickReplyWindow {
                         picture = group?.picture,
                         members = group?.readers?.map { it.user }?.filter { it != me }.orEmpty(),
                         line = "",
-                        note = when {
-                            group == null -> context.getString(R.string.group_missing)
-                            group.gone -> context.getString(R.string.group_gone)
-                            group.isInvitation(me) -> context.getString(R.string.group_invitation_note)
-                            !group.isReader(me) -> context.getString(R.string.group_waiting_owner)
-                            else -> null
+                        note = when (com.chencohen.ptt.messaging.GroupPage.note(group, me)) {
+                            com.chencohen.ptt.messaging.GroupNote.MISSING -> context.getString(R.string.group_missing)
+                            com.chencohen.ptt.messaging.GroupNote.GONE -> context.getString(R.string.group_gone)
+                            com.chencohen.ptt.messaging.GroupNote.INVITATION -> context.getString(R.string.group_invitation_note)
+                            com.chencohen.ptt.messaging.GroupNote.WAITING_OWNER -> context.getString(R.string.group_waiting_owner)
+                            null -> null
                         },
                     )
                 },
@@ -1251,6 +1251,8 @@ object QuickReplyWindow {
                 actions = ConversationActions(
                     back = { dismiss(context) },
                     openContact = { openChat(context, current) },
+                    // Leaving the floating chat (closed, or opened into the app's chat) keeps a hands-free run going.
+                    floatingChat = true,
                     // No face of mine to send here (2026-11-29, hen: "remove my avatar button from there").
                     sendFace = null,
                     react = { id, code -> com.chencohen.ptt.react(context, id, code) },

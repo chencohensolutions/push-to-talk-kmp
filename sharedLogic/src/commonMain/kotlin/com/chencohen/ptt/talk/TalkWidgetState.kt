@@ -45,3 +45,14 @@ object TalkWidgetChoices {
         return quick + rest
     }
 }
+
+/**
+ * The car's talking screen (Android Auto, "Talking to Family · 0:03"): its clock counts from my push's start in the
+ * store (the live view's, kept through a run's renewals), as the widget, the floating bar, the chat and iOS do; it
+ * counted from when its own screen started. Null while the push isn't live yet (connecting: "0:00").
+ */
+object CarTalkClock {
+    fun since(chat: String, talk: TalkUiState, me: String, now: Long): Long? =
+        com.chencohen.ptt.talk.live.ChatLive.of(chat, talk, com.chencohen.ptt.talk.live.LiveInputs(com.chencohen.ptt.talk.live.LiveMe(me, -1), now))
+            .mine?.takeIf { it.live && it.since > 0 }?.since
+}

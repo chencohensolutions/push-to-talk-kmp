@@ -21,7 +21,7 @@ import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.messaging.MessagingController
 import com.chencohen.ptt.messaging.TalkSettings
 import com.chencohen.ptt.messaging.TextMessage
-import com.chencohen.ptt.talk.Hear
+import com.chencohen.ptt.talk.live.hearOf
 import com.chencohen.ptt.ui.contacts.ConversationActions
 import com.chencohen.ptt.ui.contacts.ConversationHeader
 import com.chencohen.ptt.ui.contacts.ConversationScreen
@@ -44,10 +44,6 @@ internal class ChatHostCalls(
     val playKept: (TextMessage) -> Unit,
     val onTalkSettings: (TalkSettings) -> Unit,
     val pressOrUnlock: (String) -> Unit,
-    /** Both live in a chat, or not any more. */
-    val bothLive: (chat: String, on: Boolean) -> Unit,
-    /** The call shown inside a chat goes to its own screen. */
-    val callFullScreen: () -> Unit,
 )
 
 /**
@@ -93,8 +89,6 @@ internal fun ChatRoute(
     me: String,
     messaging: MessagingController,
     host: ChatHost,
-    /** A call in this chat shows inside it (not on the call screen, not in the small floating window). */
-    inChatCall: Boolean,
     header: (@Composable () -> Unit)?,
     stage: (@Composable (live: Boolean, overlay: @Composable () -> Unit) -> Unit)?,
     pushTo: String?,
@@ -141,36 +135,9 @@ internal fun ChatRoute(
     val liveWaiting = same(viewingIn(slice.liveWaiting, chat, lookedAt, isGroup))
     val chatName = if (isGroup) group?.name?.ifBlank { null } ?: resources.getString(R.string.group_unnamed) else contact?.name ?: chat
     val chatNameNow = rememberUpdatedState(chatName)
-    // A push turned into a call opens the call screen (2026-11-26, hen), not a call inside the chat.
-    val callHere = slice.call?.takeIf { inChatCall && it.phase != com.chencohen.ptt.calls.CallPhase.ENDED }
-    val callNow = rememberUpdatedState(callHere)
-    val inCall = if (callHere == null) null else {
-        val transport = remember { runCatching { com.chencohen.ptt.callTransport(context) }.getOrNull() }
-        remember(chat) {
-            com.chencohen.ptt.ui.contacts.InChatCall(
-                top = { callNow.value?.let { c -> com.chencohen.ptt.ui.calls.ChatCallTop(c, chatNameNow.value, transport) } },
-                bottom = {
-                    callNow.value?.let { c ->
-                        com.chencohen.ptt.ui.calls.ChatCallBottom(
-                            c,
-                            remember {
-                                com.chencohen.ptt.ui.calls.CallActions(
-                                    hangUp = messaging::hangUp,
-                                    setMicrophone = messaging::setCallMicrophone,
-                                    setCamera = { on -> if (on) host.now.callPermissions(true) { if (it) messaging.setCallCamera(true) } else messaging.setCallCamera(false) },
-                                    switchCamera = messaging::switchCallCamera,
-                                )
-                            },
-                            fullScreen = { host.now.callFullScreen() },
-                        )
-                    }
-                },
-            )
-        }
-    }
     val keepVoice = slice.keepVoice
     val keepVideo = slice.keepVideo
-    val live = remember(chat, host, keepVoice, keepVideo, liveWaiting, slice.autoCall, inCall, slice.anyCall, slice.cameraReady, slice.roomCallCamera) {
+    val live = remember(chat, host, keepVoice, keepVideo, liveWaiting, slice.autoCall, slice.anyCall, slice.cameraReady, slice.roomCallCamera) {
         com.chencohen.ptt.ui.contacts.ChatLive(
             cameraReady = slice.cameraReady,
             keepVoice = keepVoice,
@@ -178,8 +145,6 @@ internal fun ChatRoute(
             liveWaiting = liveWaiting,
             autoCall = slice.autoCall,
             roomCallCamera = slice.roomCallCamera,
-            call = inCall,
-            onBothLive = { on -> host.now.bothLive(chat, on) },
             anyCall = slice.anyCall,
         )
     }
@@ -276,7 +241,7 @@ internal fun ChatRoute(
             micDenied = { host.messages.post(resources.getString(R.string.talk_mic_denied)) },
             call = { video -> host.now.call(chat, video) },
             sendLiveWaiting = { waiting -> messaging.sendLiveWaiting(chat, waiting) },
-            fullScreen = { mic, cam -> com.chencohen.ptt.ui.calls.LiveFull.open(chat, fromFloating = false, mic = mic, camera = cam) },
+            fullScreen = { messaging.openFullScreen(chat, fromFloating = false) },
             endCall = { messaging.endCall(chat) },
             floatingAllowed = { com.chencohen.ptt.TalkBubble.allowed(context) },
             callInChat = {
@@ -308,14 +273,15 @@ internal fun ChatRoute(
             camera = if (writable) camera else null,
         )
     }
-    // Who can hear in this chat, from its own people only (the chat page; the Talk tab's faces row is home's and
-    // shows other chats' people, so there home's answer stays).
+    // Who can hear in this chat, from its own people (the slice: the shared MessagingState.hearOf, a mute of theirs on
+    // my pushes here as Dismissed); anyone else by the same rule. On the Talk tab, its faces row shows other chats'
+    // people, so for them home's answer stays.
     val hears = same(slice.hears)
-    val hearOf = remember(hears, messaging) {
-        { u: String ->
-            hears[u] ?: messaging.currentState.let { s -> s.hearShown[u] ?: s.presence[u]?.let { Hear.of(it.online, it.hear) } ?: Hear.UNKNOWN }
-        }
+    val hearOf = remember(hears, messaging, chat) {
+        { u: String -> hears[u] ?: messaging.currentState.hearOf(chat, u) }
     }
+    val homeHear = com.chencohen.ptt.ui.talk.LocalHear.current
+    val tabHear = remember(hears, homeHear) { { u: String -> hears[u] ?: homeHear(u) } }
     // The Talk tab's own parts and what its writing bubble opens, as they are now, behind ones that stay.
     val headerNow = rememberUpdatedState(header)
     val stageNow = rememberUpdatedState(stage)
@@ -325,7 +291,7 @@ internal fun ChatRoute(
     val steadyWriteOpens: (() -> Unit)? = if (writeOpens == null) null else remember { { writeOpensNow.value?.invoke(); Unit } }
     val talkNames = slice.talkNames
     val warmCamera = remember(messaging) { { chat: String? -> messaging.warmCamera(chat) } }
-    val hear = if (header == null) hearOf else com.chencohen.ptt.ui.talk.LocalHear.current
+    val hear = if (header == null) hearOf else tabHear
     // Who dismissed my pushes here, until when (2026-11-29, hen): the header and the chip count it down.
     val dismissedBy = same(slice.talk.dismissedBy[chat].orEmpty())
     val dismissedUntil = remember(dismissedBy) { { u: String -> dismissedBy[u] } }

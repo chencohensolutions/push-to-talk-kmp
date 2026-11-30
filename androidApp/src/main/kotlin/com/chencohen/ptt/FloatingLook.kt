@@ -1,0 +1,155 @@
+package com.chencohen.ptt
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.TypedValue
+import android.view.View
+import android.widget.ImageView
+import com.chencohen.ptt.FloatingBar.chat
+
+/** The floating window's sizes, colours, timings and small helpers, shared by its windows, bar and row. */
+internal object FloatingLook {
+    internal const val TAG = "TalkBubble"
+    internal const val SLIDE_MS = 250L
+    /** The top box's height: this share of the screen's (hen). */
+    internal const val TOP_SHARE = 0.236f
+    /** How long their item stays after a burst ends, in case the next (voice into video) follows at once. */
+    internal const val BURST_HOLD_MS = 1_000L
+    /** The pill window's fixed width. */
+    internal const val PILL_WINDOW_DP = 300
+    /** Slid up this far while holding: hands-free. */
+    internal const val LOCK_DP = 56
+    /** Held this long on the bar (not on Push): it lifts and can be dragged to another edge. */
+    internal const val LONG_PRESS_MS = 400L
+    /** How long after its chat leaves the app's screen the top row takes its items over in place ([inPlace]). */
+    internal const val IN_PLACE_MS = 1_500L
+    /** How long a press handed to the chat by Chat waits for the chat to take it. */
+    internal const val PENDING_BACK_MS = 5_000L
+    /** Upright on a side edge: Stop is this tall (its icon over the time). */
+    internal const val STOP_UPRIGHT_DP = 84
+    /** The room kept beside the bar for the lock while Push is held. */
+    internal const val HINTS_DP = 58
+    /** Folded into its edge, this much of the bar still shows: a handle at the top or bottom, a tab at the sides. */
+    internal const val PEEK_DP = 20
+    internal const val PEEK_SIDE_DP = 24
+    /** Over a system bar taller than the peek (three buttons), the handle that shows just above it. */
+    internal const val PEEK_ABOVE_DP = 8
+    /** Folded, the handle or tab takes touches this much further in than it shows. */
+    internal const val PEEK_TOUCH_DP = 20
+    /**
+     * The grip (2026-11-27, hen: "make the gripper a little bigger, not visually, just to grip and drag more easily"):
+     * a finger up to [GRIP_OUT_DP] beyond the bar's inside edge moves the bar at once, no hold, as a drag from anywhere on
+     * the bar but Push does (FloatDock.dragLifts; the grip's 18 dp inside the bar went with it, 2026-11-30).
+     */
+    internal const val GRIP_OUT_DP = 18
+
+    internal val main = Handler(Looper.getMainLooper())
+
+    /** The live view now (refactor step 1: who talks to me, in each chat, is the shared code's). */
+    internal fun view(context: Context): com.chencohen.ptt.talk.live.LiveView = com.chencohen.ptt.liveView(context)
+
+    /**
+     * The video box's height: 23.6% of the screen's height as the app's own screens count it (the chat's boxes use the
+     * same), so the two are the same size (2026-11-25, hen: the floating one looked taller).
+     */
+    internal fun topHeight(context: Context): Int =
+        (context.resources.configuration.screenHeightDp * TOP_SHARE * context.resources.displayMetrics.density).toInt()
+
+    @SuppressLint("InternalInsetResource", "DiscouragedApi")
+    internal fun statusBarHeight(context: Context): Int {
+        val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) context.resources.getDimensionPixelSize(id) else dp(context, 24)
+    }
+
+    internal fun dp(context: Context, v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics).toInt()
+
+    // ---- The bottom pill ----------------------------------------------------------------------------------------
+
+    // A voice pill's sizes, the chat's own (LivePanels: PILL_PAD, FACE_BOX, RING_RADIUS, FACE_PHOTO, FACE_LETTER,
+    // JOINED_FACE_GAP, JOINED_CLOCK_BOTTOM), in the same dp.
+    internal const val PILL_PAD_DP = 2
+    internal const val FACE_BOX_DP = 52
+    internal const val RING_RADIUS_DP = 18f
+    internal const val FACE_PHOTO_DP = 36
+    internal const val FACE_LETTER_DP = 36
+    internal const val JOINED_OVERLAP_DP = 10
+    internal const val JOINED_CLOCK_BOTTOM_DP = 2
+    /** The hands-free timer under a face: up into the face box's room under its ring. */
+    internal const val PILL_TIMER_UP_DP = 4
+    internal const val HANDS_FREE_TIMER = com.chencohen.ptt.ui.contacts.HANDS_FREE_TIMER
+    internal const val PILL_CORNER_DP = 32f
+    /** The letter circle's letter on my bubbles' default green (LibraryPalette.OnMine). */
+    internal const val LETTER_INK = 0xFFF2FBF5.toInt()
+
+    /**
+     * Hands-free as the face's ring filled into a disc (LivePanels' HANDS_FREE_FILL), and as a handset beside the face:
+     * off (2026-11-29, hen: "keep the fill color circle, without handsfree icon"; the chat has no handset at all now).
+     * On, the handset comes back here with its room in the pill (markRoom) and in the joined pill.
+     */
+    internal const val HANDS_FREE_FILL = com.chencohen.ptt.ui.contacts.HANDS_FREE_FILL
+    internal const val HANDS_FREE_MARK = false
+
+    /** A voice pill's handset (the chat's HANDS_FREE_ICON), and the room after it (HANDS_FREE_GAP + HANDS_FREE_END). */
+    internal const val MARK_DP = 13
+    internal const val MARK_END_DP = 14
+
+    /** The hands-free mark: a small teal handset (ic_bubble_call), hidden until set. */
+    internal fun handsFreeMark(context: Context) = ImageView(context).apply {
+        setImageResource(R.drawable.ic_bubble_call)
+        imageTintList = android.content.res.ColorStateList.valueOf(TEAL)
+        contentDescription = context.getString(R.string.talk_hands_free_mark)
+        visibility = View.GONE
+    }
+
+    internal const val PINK = 0xFFE9504F.toInt()
+
+    /** My pill's dashes while my push still connects (the palette's muted grey): dark theme, light theme. */
+    internal const val DASH_INK = 0xFFA9B4B1.toInt()
+    internal const val DASH_INK_LIGHT = 0xFF5E6866.toInt()
+    /** A voice pill's fill (the palette's Raised), and the text on it (OnBackground): dark theme, light theme. */
+    internal const val RAISED_DARK = 0xFF24272B.toInt()
+    internal const val RAISED_LIGHT = 0xFFECEAEF.toInt()
+    /** A voice pill's coloured outline (before 2026-11-29, hen's "A": none). */
+    internal const val PILL_OUTLINE = false
+    internal const val ON_RAISED_DARK = 0xFFFFFFFF.toInt()
+    internal const val ON_RAISED_LIGHT = 0xFF17201F.toInt()
+
+    /** The system's theme is the light one (the app's screens follow it: LibraryTheme). */
+    internal fun lightPage(context: Context): Boolean =
+        (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) != android.content.res.Configuration.UI_MODE_NIGHT_YES
+    /** The bar: solid, whatever is behind it; a light rim inside a dark hairline (2026-11-26, hen's pick from the mock). */
+    internal const val BAR = 0xFF191D1C.toInt()
+    internal const val RIM = 0x59FFFFFF
+    internal const val BAR_DP = 76
+    /** Mute's fill: the bar's neutral round button (Chat's). */
+    internal const val MUTE_FILL = 0x33FFFFFF
+    /** The card's divider between the pills and the buttons, and the room round its pills. */
+    internal const val CARD_DIVIDER = 0x33FFFFFF
+    internal const val CARD_PAD_DP = 6
+
+    /** The call clock's line under the card's video (option A). */
+    internal const val CARD_CLOCK_DP = 22
+    /** The one button while I send hands-free: the bar's calm grey (2026-11-30, hen: "the red button is alarming"). */
+    /** Another chat's pill in the row (two or more talking to me): its key's prefix, and how faint beside the chosen chat's. */
+    internal const val OTHER_CHAT = "chat:"
+    internal const val OTHER_CHAT_FADE = 0.85f
+    /** The light capsule behind the chosen face on the dark bar, and how dim the other faces are. */
+    internal const val CAPSULE = 0xFF3A3940.toInt()
+    internal const val FACE_DIM = 0.7f
+    /** The toggle muted: filled white, the crossed speaker dark on it. */
+    internal const val MUTED_FILL = 0xFFFFFFFF.toInt()
+    /** Room at each end of the bar's window: for the side target's label while it shows, else only for the shadow. */
+    internal const val BAR_LABEL_ROOM_DP = 24
+    internal const val BAR_SHADOW_ROOM_DP = 8
+    internal fun rimPx(context: Context) = (1.5f * context.resources.displayMetrics.density).toInt().coerceAtLeast(2)
+    /** An urgent push's red (2026-11-25, hen). */
+    internal const val URGENT = 0xFFD93025.toInt()
+    /** How far sideways from Push the bell is, and the slide that reaches it. */
+    internal const val URGENT_DP = 56
+    internal const val TEAL = 0xFF2BB3A3.toInt()
+    /** Where the bar and the videos rest (SharedPreferences). */
+    internal const val PLACES = "talk_bubble_places"
+    internal const val HERE = 0xFF34C759.toInt()
+}

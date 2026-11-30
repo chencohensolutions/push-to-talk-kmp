@@ -4,15 +4,11 @@ import SwiftUI
 import UIKit
 
 /// [key] in [user]'s form (Android's Gendered): "_m" or "_f" when they said how they want to be referred to and the
-/// language has that form, else the neutral one.
+/// language has that form (Gender.variantKey), else the neutral one, worded without a slash form.
 func LG(_ key: String, user: String, state: MessagingState, _ arguments: CVarArg...) -> String {
     let gender = IosViews.shared.contact(state: state, user: user)?.theirGender ?? Gender.shared.NOT_SET
-    var chosen = key
-    if let suffix = Gender.shared.suffix(gender: gender) {
-        // A missing variant comes back as its own key: the neutral one is kept then.
-        let variant = key + suffix
-        if NSLocalizedString(variant, comment: "") != variant { chosen = variant }
-    }
+    // A missing variant comes back as its own key: the neutral one is kept then.
+    let chosen = Gender.shared.variantKey(key: key, gender: gender) { KotlinBoolean(bool: NSLocalizedString($0, comment: "") != $0) }
     let format = NSLocalizedString(chosen, comment: "")
     return String(format: format, locale: Locale.current, arguments: arguments)
 }
@@ -111,8 +107,6 @@ struct TalkPills: View {
     let push: Int32
     let talking: [String]
     let state: MessagingState
-    /// When my voice really started going out (the time counts from there).
-    @State private var liveSince: Date?
 
     private var mine: Bool { push == IosViews.shared.PUSH_LIVE || push == IosViews.shared.PUSH_CONNECTING }
 
@@ -130,8 +124,6 @@ struct TalkPills: View {
         .frame(maxWidth: .infinity)
         .animation(.easeOut(duration: 0.25), value: talking)
         .animation(.easeOut(duration: 0.25), value: mine)
-        .onAppear { if push == IosViews.shared.PUSH_LIVE { liveSince = Date() } }
-        .onChange(of: push) { _, now in liveSince = now == IosViews.shared.PUSH_LIVE ? (liveSince ?? Date()) : nil }
     }
 
     private func pill(user: String, name: String) -> some View {
@@ -178,9 +170,11 @@ struct TalkPills: View {
         .accessibilityLabel(L("talk_you"))
     }
 
+    /// "You · 0:03": the time since my push went live, from the shared run (IosViews.pushSince) and the one clock
+    /// helper, so it reads what Android reads (refactor step 7).
     private func ownLine(live: Bool, now: Date) -> String {
-        guard live, let since = liveSince else { return L("talk_you") }
-        let seconds = max(0, Int(now.timeIntervalSince(since)))
-        return "\(L("talk_you")) · \(seconds / 60):\(String(format: "%02d", seconds % 60))"
+        guard live, let since = IosViews.shared.pushSince(state: state, chat: chat) else { return L("talk_you") }
+        let nowMs = Int64(now.timeIntervalSince1970 * 1000)
+        return "\(L("talk_you")) · \(IosViews.shared.clockSince(since: since.int64Value, now: nowMs))"
     }
 }

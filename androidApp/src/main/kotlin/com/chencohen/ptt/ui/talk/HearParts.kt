@@ -58,6 +58,12 @@ import com.chencohen.ptt.ui.style.LibraryType
 internal val LocalHear = compositionLocalOf<(String) -> Hear> { { Hear.UNKNOWN } }
 
 /**
+ * Whether a user can hear a push in a given chat now (home's: the shared MessagingState.hearOf, with a mute of theirs on
+ * my pushes there as Dismissed), for screens that show several chats' people (the Talk tab).
+ */
+internal val LocalHearIn = compositionLocalOf<(chat: String, user: String) -> Hear> { { _, _ -> Hear.UNKNOWN } }
+
+/**
  * Until when (this phone's clock, ms) each person of the chat on screen dismissed my pushes there (2026-11-29, hen);
  * null when they didn't. The header counts it down.
  */
@@ -74,11 +80,10 @@ internal fun timeLeft(until: Long): String {
         while (true) {
             now = System.currentTimeMillis()
             if (now >= until) break
-            kotlinx.coroutines.delay(1_000 - now % 1_000)
+            kotlinx.coroutines.delay(com.chencohen.ptt.util.Elapsed.nextTickLeft(until, now))
         }
     }
-    val s = ((until - now).coerceAtLeast(0) + 999) / 1000
-    return "%d:%02d".format(s / 60, s % 60)
+    return com.chencohen.ptt.util.Elapsed.left(until, now)
 }
 
 /** A face with its "can't hear" badge (Do Not Disturb, silent, in a call) at its bottom right on screen, in either direction. */

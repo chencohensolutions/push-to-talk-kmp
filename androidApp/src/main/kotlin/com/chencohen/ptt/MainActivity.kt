@@ -1,6 +1,7 @@
 package com.chencohen.ptt
 
 import android.Manifest
+import com.chencohen.ptt.calls.callStage
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -198,7 +199,8 @@ class MainActivity : ComponentActivity() {
                 // A call rings or runs: the app shows over the lock screen and wakes the screen for it.
                 // Only whether a call is on is read here: the whole state changing would rebuild the whole app.
                 val callNow = { m: com.chencohen.ptt.messaging.MessagingState ->
-                    (m.call != null) to (m.call?.let { it.video && it.phase == com.chencohen.ptt.calls.CallPhase.ACTIVE } == true)
+                    // The one "in a call" (CallStage, refactor step 6): the call screen shows (ringing, on, ended, a room call).
+                    m.callStage.screen to (m.call?.let { it.video && it.phase == com.chencohen.ptt.calls.CallPhase.ACTIVE } == true)
                 }
                 val callFlow = androidx.compose.runtime.remember { viewModel.messaging.state.map(callNow).distinctUntilChanged() }
                 val callState by callFlow.collectAsStateWithLifecycle(androidx.compose.runtime.remember { callNow(viewModel.messaging.currentState) })
@@ -357,12 +359,13 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * After the burst (and any queued) and 3 quiet seconds, untouched and still locked: off the lock screen and closed,
-     * so the phone is back on the lock screen and Android turns the screen off after its short lock-screen timeout.
+     * Once nothing of talk goes on (NoticeRules.wokenScreenStays: the burst, any beside it or queued, someone talking,
+     * my own push running or connecting), untouched and still locked: at once (2026-11-23, hen: "close and turn off the
+     * screen immediately") off the lock screen and closed, so the phone is back on the lock screen and Android turns the
+     * screen off after its short lock-screen timeout.
      */
     private suspend fun backAfterWake() {
         WakeTimeline.mark("Talk screen up")
-        var quietSince = 0L
         while (wokeForTalk) {
             kotlinx.coroutines.delay(100)
             val locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
@@ -371,12 +374,9 @@ class MainActivity : ComponentActivity() {
                 wokeForTalk = false
                 break
             }
-            val busy = viewModel.messaging.state.value.talk.let { it.playing != null || it.queued.isNotEmpty() || it.talking.isNotEmpty() }
-            val now = System.currentTimeMillis()
-            if (busy) quietSince = 0L else if (quietSince == 0L) quietSince = now
             // Over (2026-11-23, hen: "close and turn off the screen immediately"): back behind the lock screen at once,
             // kept in memory (it comes back fast next time); with Turn the screen off right after talk, the screen too.
-            if (quietSince != 0L && now - quietSince >= 0) {
+            if (!com.chencohen.ptt.talk.NoticeRules.wokenScreenStays(viewModel.messaging.state.value.talk)) {
                 wokeForTalk = false
                 window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 if (ScreenOff.lockNow(this)) {

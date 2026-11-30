@@ -39,6 +39,8 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   camera light shows while you hold Push." On, the camera opens unseen as the finger goes down on Push (the chat and
   the floating window), feeding the talk room's muted camera track, and is let go 2 s after the finger lifts without
   sliding up; off, it opens when the slide up starts.
+- (No "Send through the server when they're away" row any more: 2026-11-27, hen, decision 9, "push = LiveKit only, no
+  upload fallback". A push goes into the talk room only; the server's buffer keeps it for whoever isn't there.)
 - **Catch up to live**: Shorten pauses and speed up (the default), Shorten pauses only, or Off, with a line under
   each; the chosen one has a teal check.
 - **Notifications › Message sound** (2026-11-22, hen): **Talk soft chime** (the default: two calm notes,
@@ -105,6 +107,10 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   else's push is heard, music and videos in other apps go quieter (transient audio focus, "may duck"; `TalkDuck`) and
   come back 2 s after the last one ends. Off: no audio focus is taken for talk, other apps play at full volume. Some
   music apps pause instead of dimming.
+- **In the background › Write out my missed pushes** (on by default; 2026-11-30, hen): my pushes are written out on
+  this phone (Hebrew, ivrit.ai's Zipformer: on the S25's NPU, on the CPU on any other phone) and their words sent end
+  to end, so whoever missed one reads it, with Play to hear it. The model (about 160 MB on the S25, 76 MB elsewhere)
+  downloads once, on Wi-Fi (design.md, "Pushes as text").
 - **In the background › Tell people when I mute them** (on by default; 2026-11-29, hen): Mute and Hang up in the
   floating bar, the notification's Dismiss and the volume key tell the muted talkers (talk.md, "Dismiss a push"); off,
   they are muted here all the same and told nothing. A contact's or group's page can choose its own (As in Settings,
@@ -178,7 +184,7 @@ notification, and you tap to update."), and **Check now** (asks the server, whic
   Turning it off removes the account and its entries (`AndroidContacts`).
 
 **How should the app refer to you?** (2026-11-23, hen; under the email in the profile card): Male, Female or Not set
-(the default: the slash forms, כותב/ת). Shared with contacts end to end with the profile (ProfileContent.gender), so
+(the default: wording without a gendered verb, never a slash form: כתיבה…, הקלדה…; style.md). Shared with contacts end to end with the profile (ProfileContent.gender), so
 their phones write about this user in the right Hebrew form (כותב / כותבת: typing, writing, talking, read up to here,
 notifications, the widget and the car); several people at once take the plural. On Android 14+ the app's own words to
 this user follow it too (values-iw-masculine / values-iw-feminine, GrammaticalInflectionManager). English is unchanged.

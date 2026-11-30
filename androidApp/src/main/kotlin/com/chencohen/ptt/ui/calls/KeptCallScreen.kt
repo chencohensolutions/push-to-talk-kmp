@@ -410,10 +410,8 @@ private fun choose(player: ExoPlayer, tracks: Tracks, person: KeptCallFile.Perso
     if (built != player.trackSelectionParameters) player.trackSelectionParameters = built
 }
 
-private fun clock(ms: Long): String {
-    val s = ms / 1000
-    return "%d:%02d".format(s / 60, s % 60)
-}
+/** A player's place, whole seconds gone (the one clock helper). */
+private fun clock(ms: Long): String = com.chencohen.ptt.util.Elapsed.clock(ms / 1000)
 
 /** A progress bar's value for [KeptLoad.Getting], kept between recompositions. */
 @Composable

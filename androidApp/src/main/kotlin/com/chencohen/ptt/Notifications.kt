@@ -84,15 +84,16 @@ class Notifications(private val context: Context) : MessageNotifier {
         }
     }
 
-    /** A group's: the group's name on top, each line with who wrote it. */
+    /** A group's: the group's name on top, each line with who wrote it (their contact's name, ChatNames.user). */
     override fun incomingGroup(group: Group, unread: List<TextMessage>) {
         val me = Person.Builder().setName(context.getString(R.string.notify_you)).build()
         val style = NotificationCompat.MessagingStyle(me)
             .setConversationTitle(group.name.ifBlank { context.getString(R.string.group_unnamed) })
             .setGroupConversation(true)
+        val state = messagingState(context).value
         unread.takeLast(MAX_LINES).forEach { m ->
             val author = m.author.orEmpty()
-            style.addMessage(lineOf(m), m.at, Person.Builder().setName(author).setKey(author).build())
+            style.addMessage(lineOf(m), m.at, Person.Builder().setName(com.chencohen.ptt.messaging.ChatNames.user(state, author)).setKey(author).build())
         }
         showOrHold(group.chat, style, unread.size)
     }
@@ -179,8 +180,8 @@ class Notifications(private val context: Context) : MessageNotifier {
         private const val TAG = "chat"
         private const val MAX_LINES = 7
 
-        /** Even ids, so a conversation's Mark as read (id + 1) never meets another's. */
-        private fun idOf(user: String): Int = (user.hashCode() and 0x3fffffff) * 2
+        /** Even ids, so a conversation's Mark as read (id + 1) never meets another's; a missed push's too (NoticeRules). */
+        private fun idOf(user: String): Int = com.chencohen.ptt.talk.NoticeRules.chatId(user)
 
         fun createChannel(context: Context) {
             val manager = context.getSystemService(NotificationManager::class.java)

@@ -1,9 +1,9 @@
-package com.chencohen.ptt.ui.live
+package com.chencohen.ptt.talk.live
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /** The floating bar's edges, its folding, and the videos' own place (2026-11-27, hen). */
 class FloatDockTest {
@@ -75,5 +75,15 @@ class FloatDockTest {
         assertEquals(Height.BOTTOM, FloatDock.dropVideos(ScreenRect(190f, 1750f, 890f, 2250f), screen).height)
         val free = FloatDock.dropVideos(ScreenRect(20f, 900f, 420f, 1400f), screen)
         assertEquals(VideoPlace(Lean.LEFT, Height.FREE, 900f), free)
+    }
+
+    @Test
+    fun aDragFromAnywhereOnTheBarButPushMovesIt() {
+        // 2026-11-30, hen: a fast drag from the bar's empty middle did nothing; only its edge's grip or a hold moved it.
+        assertTrue(FloatDock.dragLifts(onPush = false, moved = true, towardEdge = false, canLift = true), "the empty part, or a button")
+        assertFalse(FloatDock.dragLifts(onPush = true, moved = true, towardEdge = false, canLift = true), "Push: a hold talks, a slide locks")
+        assertFalse(FloatDock.dragLifts(onPush = false, moved = false, towardEdge = false, canLift = true), "a tap stays a tap")
+        assertFalse(FloatDock.dragLifts(onPush = false, moved = true, towardEdge = true, canLift = true), "toward the edge: it folds or goes")
+        assertFalse(FloatDock.dragLifts(onPush = false, moved = true, towardEdge = false, canLift = false), "Push held, a call ringing, folded")
     }
 }

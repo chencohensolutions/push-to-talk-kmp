@@ -172,6 +172,11 @@ data class MediaKeeping(
     val peers: List<PeerHolds>,
     /** This phone's copy of the original is the only one known, so it is kept out of the cache (Clear leaves it). */
     val onlyCopy: Boolean = false,
+    /**
+     * Until when the server keeps the uploaded original ([MediaSharing.onServerUntil], from the message's keepDays):
+     * 0 not uploaded, [Long.MAX_VALUE] kept for good.
+     */
+    val originalOnServerUntil: Long = 0,
     /** The original is known to be somewhere other than a copy on this phone (the sharer's file, a copy, a Journal). */
     val originalElsewhere: Boolean = false,
     /** Mine, and the file it was shared from can't be read here now (deleted, changed, or no access to it). */
@@ -1266,6 +1271,7 @@ internal class MediaSharing(
             originalBytes = item.size, originalWidth = item.width, originalHeight = item.height, originalMime = item.mime,
             originalUploadedAt = store.mediaSource(messageId, "$itemId$ORIGINAL_UPLOADED")?.toLongOrNull()?.takeIf { it > 0 } ?: 0,
             peers = emptyList(),
+            originalOnServerUntil = onServerUntil(store.mediaSource(messageId, "$itemId$ORIGINAL_UPLOADED")?.toLongOrNull() ?: 0, message.media?.keepDays ?: 0),
             onlyCopy = fetched != null && store.mediaSource(messageId, "$itemId$ORIGINAL_BLOB")?.let { files.keptOriginal(it) } == true,
             originalElsewhere = originalElsewhere(message, item),
             sourceUnreadable = unreadable,
@@ -1887,12 +1893,8 @@ internal class MediaSharing(
     /** A received message's previews are still on the server (fetched again after a clear). */
     private fun refetchable(message: TextMessage): Boolean = now() - message.at < keptFor(message)
 
-    /** How long the server keeps what [message] shared (forever, from 2026-11-28; else its days, a day less to be safe). */
-    private fun keptFor(message: TextMessage?): Long {
-        val days = message?.media?.keepDays?.takeIf { it != 0 } ?: return ORIGINAL_KEPT
-        if (days < 0) return Long.MAX_VALUE
-        return (days - 1L).coerceAtLeast(1) * DAY
-    }
+    /** How long the server keeps what [message] shared ([keptFor] its keepDays). */
+    private fun keptFor(message: TextMessage?): Long = keptFor(message?.media?.keepDays ?: 0)
 
     /**
      * Clears what this phone keeps of [chat]'s shared media that can come again: the previews it got that are still on
@@ -2030,6 +2032,27 @@ internal class MediaSharing(
         /** The server keeps an original 30 days (media_days); asked again a day before that. */
         const val ORIGINAL_KEPT = 29L * 24 * 60 * 60 * 1000
         const val DAY = 24L * 60 * 60 * 1000
+
+        /**
+         * How long the server keeps what a message shared with [keepDays] (MediaContent.keepDays): forever
+         * ([MediaContent.FOREVER], from 2026-11-28: [Long.MAX_VALUE]); its days, a day less to be safe; 0 (older apps)
+         * the server's 30 days, a day less ([ORIGINAL_KEPT]).
+         */
+        fun keptFor(keepDays: Int): Long = when {
+            keepDays == 0 -> ORIGINAL_KEPT
+            keepDays < 0 -> Long.MAX_VALUE
+            else -> (keepDays - 1L).coerceAtLeast(1) * DAY
+        }
+
+        /**
+         * Until when the server keeps an original uploaded at [uploadedAt] for a message with [keepDays] (the viewer's
+         * Info, "The server keeps the original until …"): 0 when it never went up, [Long.MAX_VALUE] when kept for good.
+         */
+        fun onServerUntil(uploadedAt: Long, keepDays: Int): Long {
+            if (uploadedAt <= 0) return 0
+            val kept = keptFor(keepDays)
+            return if (kept == Long.MAX_VALUE) Long.MAX_VALUE else uploadedAt + kept
+        }
 
         /** How long an original uploaded at once waits for its message to be on the server before telling the chat. */
         const val AHEAD_WAIT = 10L * 60 * 1000

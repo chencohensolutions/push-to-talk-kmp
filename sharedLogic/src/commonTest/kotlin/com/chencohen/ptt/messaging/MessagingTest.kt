@@ -39,7 +39,7 @@ private class Prefs : KeyValueStore {
 private const val FINGERPRINT = "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12"
 
 /** One phone: its settings, engine, store and Messaging, against [server]. */
-private class Phone(val server: FakeServer, val user: String, val number: Int, scope: TestScope, seed: Int) {
+private class Phone(val server: FakeServer, val user: String, val number: Int, scope: TestScope, seed: Int, clock: () -> Long = { 1_000_000L }) {
     val settings = PttSettings(Prefs()).apply {
         serverUrl = "https://203.0.113.7:56400/query"
         identityAlias = "ptt-device-$user-$number"
@@ -51,7 +51,7 @@ private class Phone(val server: FakeServer, val user: String, val number: Int, s
     val address = DeviceAddress(user, number)
     private val job = SupervisorJob()
     val work = CoroutineScope(scope.coroutineContext + job)
-    val messaging = Messaging(settings, engine, store, server.api(address), server.connector(address), work, now = { 1_000_000L }, random = Random(seed))
+    val messaging = Messaging(settings, engine, store, server.api(address), server.connector(address), work, now = clock, random = Random(seed))
     val dispatcher = StandardTestDispatcher(scope.testScheduler)
     val pairing = PairingController(messaging, dispatcher, now = { 1_000_000L }, main = dispatcher, refreshCodes = false)
     val controller = MessagingController(messaging, dispatcher, main = dispatcher)
@@ -884,6 +884,31 @@ class MessagingTest {
         advanceTimeBy(Draft.FRESH_MS)
         assertFalse("dana" in hen.state.drafts, "the draft goes on its own, not only when the screen looks")
         hen.stop()
+    }
+
+    @Test
+    fun wordsLeftInTheLineStopShowingAfterAWhileThoughKeepAlivesCome() = runTest {
+        // 2026-11-30, hen: "Sharon typing" while she was asleep: her phone kept saying the words she left in the line.
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1) { 1_000_000L + testScheduler.currentTime }
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        val left = TypingContent(typing = true, draft = "see you")
+        hen.messaging.takeTypingForTest("dana", left)
+        assertEquals("see you", hen.state.drafts["dana"]?.text)
+        // The same words again and again (an older app's keep-alive): past the limit they no longer count.
+        var t = 0L
+        while (t < Messaging.STALE_DRAFT_MS + Draft.FRESH_MS + 1_000) {
+            advanceTimeBy(5_000)
+            t += 5_000
+            hen.messaging.takeTypingForTest("dana", left)
+        }
+        assertFalse("dana" in hen.state.drafts, "the draft faded")
+        assertFalse("dana" in hen.state.typing, "and so did typing…")
+        // New words: shown again at once.
+        hen.messaging.takeTypingForTest("dana", TypingContent(typing = true, draft = "see you tomorrow"))
+        assertEquals("see you tomorrow", hen.state.drafts["dana"]?.text)
+        listOf(hen, dana).forEach { it.stop() }
     }
 
     @Test
