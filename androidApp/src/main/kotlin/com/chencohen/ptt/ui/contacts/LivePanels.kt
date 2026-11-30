@@ -446,6 +446,9 @@ private const val OTHER_CHAT = "other:"
 private fun OtherChatPillView(pill: com.chencohen.ptt.talk.live.OtherChatPill, name: String, open: () -> Unit) {
     val shape = RoundedCornerShape(OTHER_PILL_CORNER)
     val rings = bubbleRings()
+    // Left to right whatever the language, as the row's own pills (2026-11-30: no RTL flip; in Hebrew it read time,
+    // faces, picture).
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
     Row(
         Modifier.shadow(6.dp, shape).clip(shape).background(pillGrey())
             .clickable(role = Role.Button, onClickLabel = name, onClick = open)
@@ -461,6 +464,7 @@ private fun OtherChatPillView(pill: com.chencohen.ptt.talk.live.OtherChatPill, n
         }
         pill.faces.forEach { user -> OtherFace(user, rings(user.isEmpty(), user.takeIf { it.isNotEmpty() })) }
         Text(elapsedSince(pill.since), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER)
+    }
     }
 }
 
