@@ -1595,7 +1595,12 @@ internal class MediaSharing(
             scope.launch { runCatching { send(chat, Content(mediaReply = reply(MediaReplyStatus.READY, part(message.id, blob, item, growing = uploading[key]?.isActive == true))), PushKind.NONE, "") } }
             return
         }
-        if (source == null) return log(RequestResult.GONE)
+        // No source and not on the server (an only copy deleted from it, or a file gone): the asker is told at once.
+        if (source == null) {
+            log(RequestResult.GONE)
+            scope.launch { runCatching { send(chat, Content(mediaReply = reply(MediaReplyStatus.GONE, null)), PushKind.NONE, "") } }
+            return
+        }
         uploading[key] = scope.launch {
             val id = blobId()
             val result = try {
