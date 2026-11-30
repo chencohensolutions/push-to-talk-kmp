@@ -274,14 +274,8 @@ internal fun SentMorphBubble(message: TextMessage) {
 /** A voice message being recorded: red dot, time, the voice's level, and ✕ to throw it away. */
 @Composable
 internal fun RecordingStrip(discard: () -> Unit) {
-    var since by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var elapsed by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            elapsed = System.currentTimeMillis() - since
-            delay(200)
-        }
-    }
+    // A running clock (the one clock, Elapsed.since): it was a length, rounded, in a loop of its own.
+    val since = remember { System.currentTimeMillis() }
     val level by rememberVoiceLevel(true)
     val bars = remember { FloatArray(24) }
     var tick by remember { mutableLongStateOf(0L) }
@@ -300,7 +294,7 @@ internal fun RecordingStrip(discard: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(Modifier.size(10.dp).background(LibraryColors.Error, CircleShape))
-            Text(clipLength(elapsed), color = LibraryColors.OnBackground, style = LibraryType.Caption)
+            Text(com.chencohen.ptt.ui.talk.ticking(since), color = LibraryColors.OnBackground, style = LibraryType.Caption)
             Row(Modifier.height(28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 @Suppress("UNUSED_EXPRESSION") tick
                 bars.forEach { b -> Box(Modifier.width(3.dp).height((4 + 24 * b.coerceIn(0f, 1f)).dp).background(com.chencohen.ptt.ui.style.Pink, CircleShape)) }
@@ -768,13 +762,8 @@ internal val LocalVideoAutoplay = androidx.compose.runtime.staticCompositionLoca
  */
 @Composable
 internal fun LiveVideoBubble(mine: Boolean, startedAt: Long, framed: Boolean = true) {
-    var elapsed by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(startedAt) {
-        while (true) {
-            elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
-            delay(200)
-        }
-    }
+    // A running clock from the push's start (the one clock, Elapsed.since; it was a length, rounded, in its own loop).
+    val elapsed = com.chencohen.ptt.ui.talk.ticking(startedAt)
     val coral = com.chencohen.ptt.ui.style.Pink
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
     val video = @Composable {
@@ -785,7 +774,7 @@ internal fun LiveVideoBubble(mine: Boolean, startedAt: Long, framed: Boolean = t
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(7.dp).background(LibraryColors.Error, CircleShape))
-                Text(clipLength(elapsed), color = Color.White, style = LibraryType.Tiny, modifier = Modifier.padding(start = 4.dp))
+                Text(elapsed, color = Color.White, style = LibraryType.Tiny, modifier = Modifier.padding(start = 4.dp))
             }
         }
     }
