@@ -1166,6 +1166,7 @@ Where an opened link goes is `AppLinks.route` (`LinkRoute`, `PairingController.r
 rules for both: an invite of this phone's server pairs with its inviter, any other invite enrolls with it (iOS
 ignored one from another server once enrolled), a Link a phone code and an enrollment link only while not enrolled; a
 contact code or a bare code in a link no longer opens iOS's wizard (it went through the paste reader).
+The Talk tab's chosen row and its faces' ring are `talk/live/TalkTabChoice` (`TalkTabChoiceTest`).
 
 ## Next
 

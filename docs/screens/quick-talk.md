@@ -12,7 +12,9 @@ talk). It is `ui/talk/QuickTalkHome.kt`; the list and its order are `talk/QuickT
 - **The rows:** only the Quick talk chats, in the order they were marked, never re-sorted. Each: the face (56 dp) with
   its presence ring (solid: on that chat's screen; dashed: in its talk room; none: away) and can't-hear badge, the
   name (16 sp), one line (13 sp, its last message or push; in ink while unread) and the unread count. The chosen one
-  is a raised card (200 ms); touching it again opens its chat.
+  is a raised card (200 ms); touching it again opens its chat. Which one is chosen (shared, `TalkTabChoice`): the
+  chat someone just started talking to me in, unless my push runs (then the chosen row stays, and a tap changes
+  nothing); else the one tapped or opened on; else the first. The ring too (`TalkTabChoice.ring`).
 - **The bottom is the chosen chat's own** (its screen is under the tab): its writing bubble, resting, reading "Message
   to testbot", which is the only "to whom" sign; a touch opens that chat with the bubble already writing. Under it
   the strip as in the chat: Push 64 dp and its slides, Voice message beside it, Stop while hands-free.
