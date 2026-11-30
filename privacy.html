@@ -19,7 +19,7 @@
 <li><b>Messages waiting for delivery:</b> texts, reactions, read receipts, typing signals, group changes and push-to-text transcripts. Each waits until every device it is for has received it, and is then deleted.</li>
 <li><b>Pushes you missed:</b> a push sent while you were not in the live room is kept, encrypted, until all its listeners have it (or a few hours pass), then deleted.</li>
 <li><b>Voice clips and voice messages.</b></li>
-<li><b>Shared pictures, videos and files:</b> their previews and originals. They stay so they can be opened later, until the sender deletes them or the server reaches its storage limit (oldest-opened first).</li>
+<li><b>Shared pictures, videos and files:</b> their previews and originals. They stay so they can be opened later, until the sender deletes them or the server reaches its storage limit (oldest-opened first). When Talk cannot read a shared item again later (for example a picture shared into Talk from another app), its encrypted original is uploaded right away so it can still be opened.</li>
 <li><b>Saved calls:</b> only while someone in the call chooses to save it, and every phone in the call shows that it is being saved. Each person’s stream is kept still encrypted; only the people who were in the call can download and decrypt it.</li>
 <li><b>Profile pictures, names you give contacts, group names and pictures, chat colours:</b> travel only inside encrypted messages.</li>
 </ul>
@@ -43,17 +43,18 @@
 <h2>Permissions</h2>
 <ul>
 <li><b>Microphone and camera:</b> only while you talk, record or are in a call, and only while the app shows you as live.</li>
-<li><b>Photos and videos:</b> only the items you choose to share. If a picture has a location in its data (EXIF), it is shared with the picture, encrypted.</li>
+<li><b>Photos and videos:</b> only the items you choose to share. Optionally, “All photos” access lets Talk read a picture you shared again later, to send its full-quality original when someone opens it; Talk asks for it only when it is needed, explains why, and works without it. Without it, Talk keeps a temporary copy of the item in its own private storage until the encrypted original has been uploaded, then deletes the copy. If a picture has a location in its data (EXIF), it is shared with the picture, encrypted.</li>
 <li><b>Notifications, phone calls (Telecom), display over other apps, full-screen alerts:</b> to show incoming talk, messages and calls.</li>
 <li><b>Do Not Disturb access:</b> so incoming talk respects Do Not Disturb, and so an urgent push you allowed for a contact can break through.</li>
 <li><b>Local network:</b> to reach a server that runs on your home network.</li>
 <li><b>Contacts:</b> only if you turn on “Show in Android Contacts”.</li>
-<li><b>Install apps:</b> to install Talk’s own updates, checked against the published SHA-256 and signing key.</li>
+<li><b>Install apps:</b> only in the version downloaded from GitHub, to install Talk’s own updates, checked against the published SHA-256 and signing key. The version from Google Play does not have this permission; Google Play installs its updates.</li>
 </ul>
 
 <h2>Third parties</h2>
 <ul>
 <li><b>Google Firebase Cloud Messaging</b> wakes your phone when something arrives. The notification Google carries contains no message content, only a type such as “message” or “call”. See <a href="https://policies.google.com/privacy">Google’s privacy policy</a>.</li>
+<li><b>Google Play</b> distributes the app and its updates, for the version installed from Google Play. Google handles the download and installation under its own privacy policy; Talk only asks Google Play whether a newer version is available.</li>
 <li><b>GitHub</b> hosts the app’s releases and the face-illustration styles; the phone downloads them from there.</li>
 <li><b>Hugging Face</b> hosts the speech-to-text model; the phone downloads it once. Nothing is uploaded.</li>
 <li><b>Google Play services</b> provides the QR code scanner and runs on-device machine learning (ML Kit, LiteRT). Google may collect anonymous diagnostics about these components, such as their performance; your pictures, audio and messages are not sent.</li>
