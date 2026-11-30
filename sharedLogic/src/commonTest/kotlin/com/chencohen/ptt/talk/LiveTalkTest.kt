@@ -438,14 +438,17 @@ class LiveTalkTest {
     @Test
     fun othersKeysAreSetAndKeptForTheNextRoom() = runTest {
         val s = Setup(this)
-        s.live.takeKey("sharon.1", TalkKeyContent(ByteArray(32) { 7 }, 3))
-        s.live.takeKey("bad.1", TalkKeyContent(ByteArray(5), 1))
-        s.live.takeKey("bad.2", TalkKeyContent(ByteArray(32), LiveTalk.KEY_RING))
-        assertEquals(setOf("sharon.1"), s.transport.keys.keys)
-        s.transport.keys.clear()
+        s.live.takeKey("sharon", "sharon.1", TalkKeyContent(ByteArray(32) { 7 }, 3))
+        s.live.takeKey("sharon", "bad.1", TalkKeyContent(ByteArray(5), 1))
+        s.live.takeKey("sharon", "bad.2", TalkKeyContent(ByteArray(32), LiveTalk.KEY_RING))
+        assertTrue(s.transport.keys.isEmpty(), "not in her room: kept for it")
         s.live.show("sharon")
         runCurrent()
+        assertEquals(setOf("sharon.1"), s.transport.keys.keys)
         assertEquals(3, s.transport.keys["sharon.1"]!!.second)
+        // In the room: a key that comes is set at once.
+        s.live.takeKey("sharon", "sharon.2", TalkKeyContent(ByteArray(32) { 8 }, 4))
+        assertEquals(4, s.transport.keys["sharon.2"]!!.second)
     }
 
     @Test
@@ -513,7 +516,7 @@ class LiveTalkTest {
         val first = Setup(this, store = store)
         first.live.show("sharon")
         runCurrent()
-        first.live.takeKey("dana.1", TalkKeyContent(ByteArray(32) { 4 }, 5))
+        first.live.takeKey("sharon", "dana.1", TalkKeyContent(ByteArray(32) { 4 }, 5))
         val again = Setup(this, store = store)
         again.live.show("sharon")
         runCurrent()
@@ -556,31 +559,52 @@ class LiveTalkTest {
     }
 
     @Test
-    fun othersKeysAreKeptPerSlotSoAnOldPushStillOpens() = runTest {
+    fun aReplacedKeyStillOpensAPushKeptUnderIt() = runTest {
         val s = Setup(this)
-        val pair = ByteArray(32) { 1 }
-        val group = ByteArray(32) { 2 }
-        s.live.takeKey("hen.3", TalkKeyContent(pair, 1))
-        s.live.takeKey("hen.3", TalkKeyContent(group, 2))
-        // Hen's pair key and group key, both in the ring.
-        assertContentEquals(pair, s.transport.ring["hen.3" to 1])
-        assertContentEquals(group, s.transport.ring["hen.3" to 2])
-        // Hen's pair key replaced (slot 3): a push the server kept under the old one still opens with it.
+        val old = ByteArray(32) { 1 }
         val newer = ByteArray(32) { 3 }
-        s.live.takeKey("hen.3", TalkKeyContent(newer, 3))
-        assertContentEquals(pair, s.live.keyOf("hen.3", 1))
-        assertContentEquals(newer, s.live.keyOf("hen.3"), "the last that came")
-        s.transport.ring.clear()
+        s.live.takeKey("hen", "hen.3", TalkKeyContent(old, 1))
+        // Hen's key in our chat replaced (slot 3): a push the server kept under the old one still opens with it.
+        s.live.takeKey("hen", "hen.3", TalkKeyContent(newer, 3))
+        assertContentEquals(old, s.live.keyOf("hen", "hen.3", 1))
+        assertContentEquals(newer, s.live.keyOf("hen", "hen.3"), "the last that came")
         s.live.show("hen")
         runCurrent()
-        assertEquals(setOf(1, 2, 3), s.transport.ring.keys.filter { it.first == "hen.3" }.map { it.second }.toSet(), "all set on a join")
+        assertEquals(setOf(1, 3), s.transport.ring.keys.filter { it.first == "hen.3" }.map { it.second }.toSet(), "both set on a join")
         // A beat sealed with either opens.
         var beats = 0
         s.live.onBeat = { _, _ -> beats++ }
-        s.transport.listener!!.beat("hen.3", TalkBeat.seal(pair, "b1", Random(2)))
+        s.transport.listener!!.beat("hen.3", TalkBeat.seal(old, "b1", Random(2)))
         s.transport.listener!!.beat("hen.3", TalkBeat.seal(newer, "b1", Random(2)))
         runCurrent()
         assertEquals(2, beats)
+    }
+
+    @Test
+    fun aDevicesKeysInTwoChatsOnOneSlotDontOverwriteEachOther() = runTest {
+        // Past 16 chats a talker's keys go round the ring: its pair key and a group key can share a slot. Each room
+        // gets only its own chat's keys.
+        val s = Setup(this)
+        val pair = ByteArray(32) { 1 }
+        val group = ByteArray(32) { 2 }
+        s.live.takeKey("hen", "hen.3", TalkKeyContent(pair, 5))
+        s.live.takeKey("#trip", "hen.3", TalkKeyContent(group, 5))
+        assertContentEquals(pair, s.live.keyOf("hen", "hen.3"))
+        assertContentEquals(group, s.live.keyOf("#trip", "hen.3"))
+        s.live.show("hen")
+        runCurrent()
+        assertContentEquals(pair, s.transport.ring["hen.3" to 5], "our chat's room: the pair key")
+        // The group's key comes again while this phone is in our chat's room: not set there.
+        s.live.takeKey("#trip", "hen.3", TalkKeyContent(group, 5))
+        assertContentEquals(pair, s.transport.ring["hen.3" to 5])
+        s.live.show("#trip")
+        runCurrent()
+        assertEquals("#trip", s.live.state.value.room)
+        assertContentEquals(group, s.transport.ring["hen.3" to 5], "the group's room: the group key")
+        // Kept per chat across a restart too.
+        val again = Setup(this, store = s.store)
+        assertContentEquals(pair, again.live.keyOf("hen", "hen.3"))
+        assertContentEquals(group, again.live.keyOf("#trip", "hen.3"))
     }
 
     @Test

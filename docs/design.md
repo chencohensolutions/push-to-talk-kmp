@@ -451,9 +451,10 @@ through ptt-server's `/rtc` (mTLS, like `/ws`), and `serverInfo.liveTalk` says w
   key is made when the chat's readers or their devices changed (a group's readers and the devices its Send goes to, a
   pair's devices with a session and their registration ids: a reader removed, a device lost, replaced or added; the
   same triggers that replace a group's sender key), and once it is 7 days old (`KEY_LIFE`), checked at each join.
-  Keys that come are kept by `user.device` and slot (`talk_keys_in`; a device's pair key and group key both), set on
-  every join; a push the server kept under a key replaced since opens with that one (the frame's last byte is its
-  slot). LiveKit relays only ciphertext. Before, each join made a new key sent after it, and a push right after
+  Keys that come are kept by chat, `user.device` and slot (`talk_keys_in`; the key message is the chat's), and a
+  chat's room is given only that chat's keys, on its join and as they come: past 16 chats a device's keys in two
+  chats can share a slot, and one would overwrite the other in a shared key ring. A push the server kept opens with
+  its chat's key in the frame's slot (its last byte), so one kept under a key replaced since still opens. LiveKit relays only ciphertext. Before, each join made a new key sent after it, and a push right after
   opening a chat lost about its first second (the listener held the old slot only).
   **The trade-off:** one key covers up to 7 days of a chat's pushes, not one join. Someone who recorded LiveKit's
   ciphertext and later takes a member's key (a stolen, unlocked phone with its store) opens every push under it in

@@ -1392,7 +1392,7 @@ internal class Talk(
      * packet (audio) or a picture.
      */
     interface BufferReader {
-        suspend fun read(blobId: String, talker: String, codec: String, onAudio: (ByteArray) -> Unit, onVideo: (TalkVideo.Frame) -> Unit)
+        suspend fun read(blobId: String, chat: String, talker: String, codec: String, onAudio: (ByteArray) -> Unit, onVideo: (TalkVideo.Frame) -> Unit)
     }
 
     var bufferReader: BufferReader? = null
@@ -1532,7 +1532,7 @@ internal class Talk(
             // And the talker's room key, which opens the server's copy (2026-11-30: a phone told on connecting read the
             // buffer before the queued talkKey message came, found no key, and kept the push as nothing).
             var roomWaited = 0
-            while (live != null && live?.keyOf(b.talker) == null && roomWaited < BUFFER_KEY_WAIT) {
+            while (live != null && live?.keyOf(chat, b.talker) == null && roomWaited < BUFFER_KEY_WAIT) {
                 delay(100)
                 roomWaited += 100
             }
@@ -1545,7 +1545,7 @@ internal class Talk(
                 val held = mutableListOf<Pair<ByteArray, Boolean>>()
                 var pictures = 0
                 try {
-                    reader.read(b.blobId, b.talker, b.codec, onAudio = { opus ->
+                    reader.read(b.blobId, chat, b.talker, b.codec, onAudio = { opus ->
                         held += (if (burst.video) TalkVideo.audio(opus) else opus) to true
                     }, onVideo = { frame ->
                         TalkVideo.pieces(pictures++ and 0xffff, frame).forEach { held += it to false }
@@ -1569,7 +1569,7 @@ internal class Talk(
             val frames = Channel<Pair<ByteArray, Boolean>>(Channel.UNLIMITED)
             val adding = scope.launch { for ((packet, audio) in frames) rebuild.add(key, packet, audio) }
             try {
-                reader.read(b.blobId, b.talker, b.codec, onAudio = { opus ->
+                reader.read(b.blobId, chat, b.talker, b.codec, onAudio = { opus ->
                     frames.trySend((if (burst.video) TalkVideo.audio(opus) else opus) to true)
                 }, onVideo = { frame ->
                     TalkVideo.pieces(rebuild.pictures++ and 0xffff, frame).forEach { frames.trySend(it to false) }

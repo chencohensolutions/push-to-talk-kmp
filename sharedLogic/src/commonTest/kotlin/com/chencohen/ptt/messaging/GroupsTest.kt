@@ -212,8 +212,8 @@ class GroupsTest {
         val newKey = ByteArray(32) { 9 }
         dana.messaging.groups.send(id, Content(talkKey = TalkKeyContent(newKey, 2)), PushKind.NONE)
         advanceUntilIdle()
-        assertContentEquals(newKey, hen.messaging.live.keyOf("dana.1"))
-        assertNull(noa.messaging.live.keyOf("dana.1"), "Noa never gets Dana's new talk key")
+        assertContentEquals(newKey, hen.messaging.live.keyOf(chat, "dana.1"))
+        assertNull(noa.messaging.live.keyOf(chat, "dana.1"), "Noa never gets Dana's new talk key")
         listOf(hen, dana, noa).forEach { it.stop() }
     }
 

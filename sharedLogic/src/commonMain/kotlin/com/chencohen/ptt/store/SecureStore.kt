@@ -63,7 +63,7 @@ object Spaces {
     const val PICTURE_SENT = "picture_sent"
     /** Shared media (2026-11-28, hen): where each item this phone shared is on it ("<message>/<item>" → its URI). */
     const val MEDIA_SOURCES = "media_sources"
-    /** Talk keys (LiveTalk): mine, by chat; and others', by "user.device/index". */
+    /** Talk keys (LiveTalk): mine, by chat; and others', by "chat/user.device/index". */
     const val TALK_KEYS = "talk_keys"
     const val TALK_KEYS_IN = "talk_keys_in"
 }

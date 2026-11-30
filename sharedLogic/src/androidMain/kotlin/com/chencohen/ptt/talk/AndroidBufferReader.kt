@@ -11,17 +11,17 @@ import com.chencohen.ptt.calls.LiveKitFrames
  * hands on the Opus packet (RED's primary block) or the picture.
  */
 internal class AndroidBufferReader(private val blobs: BlobApi, private val live: LiveTalk) : Talk.BufferReader {
-    override suspend fun read(blobId: String, talker: String, codec: String, onAudio: (ByteArray) -> Unit, onVideo: (TalkVideo.Frame) -> Unit) {
-        val raw = live.keyOf(talker) ?: run {
+    override suspend fun read(blobId: String, chat: String, talker: String, codec: String, onAudio: (ByteArray) -> Unit, onVideo: (TalkVideo.Frame) -> Unit) {
+        val raw = live.keyOf(chat, talker) ?: run {
             Log.w(TAG, "buffer $blobId: no room key of $talker")
             return
         }
         fun derive(k: ByteArray) = LiveKitFrames.key(Base64.encodeToString(k, Base64.NO_WRAP).encodeToByteArray())
         val key = derive(raw)
-        // A frame's last byte is its key index: a push kept under a key of theirs replaced since opens with that one.
+        // The push's chat's keys; a frame's last byte is its key index: a push kept under a key replaced since opens with it.
         val byIndex = mutableMapOf<Int, ByteArray?>()
         fun keyFor(record: ByteArray): ByteArray =
-            byIndex.getOrPut(record.last().toInt() and 0xff) { live.keyOf(talker, record.last().toInt() and 0xff)?.let(::derive) } ?: key
+            byIndex.getOrPut(record.last().toInt() and 0xff) { live.keyOf(chat, talker, record.last().toInt() and 0xff)?.let(::derive) } ?: key
         val audio = codec.startsWith("audio/", ignoreCase = true)
         val red = codec.equals("audio/red", ignoreCase = true)
         val videoCodec = when {

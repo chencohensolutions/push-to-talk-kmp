@@ -464,7 +464,7 @@ internal class LiveTalk(
             // sent after it, a push right after opening the chat lost about its first second). A kept one they have.
             val told = made && sendKey(chat)
             if (!t.join(origin(serverUrl()), token.token, token.identity, own.key, own.index)) return
-            setKeys(t)
+            setKeys(t, chat)
             _state.update { it.copy(room = chat) }
             joinedAt = now()
             lingerOff = false
@@ -543,7 +543,7 @@ internal class LiveTalk(
                 spare.addLast(t)
                 return
             }
-            setKeys(t)
+            setKeys(t, chat)
             listening[chat] = l
         } catch (e: CancellationException) {
             throw e
@@ -583,7 +583,7 @@ internal class LiveTalk(
 
         override fun beat(identity: String, bytes: ByteArray) {
             scope.launch {
-                val beat = readBeat(identity, bytes) ?: return@launch
+                val beat = readBeat(l.chat, identity, bytes) ?: return@launch
                 onBeat?.invoke(identity, beat)
             }
         }
@@ -604,36 +604,43 @@ internal class LiveTalk(
     }
 
     /**
-     * Others' keys, by "user.device" and key index (one device's pair key and group key both kept, each in its slot),
-     * as they last sent them: kept in the store, and set again on each join.
+     * Others' keys, by chat, then "user.device", then key index, as they last sent them (the key message is the chat's):
+     * kept in the store, and on joining a chat's room only that chat's are set (2026-11-30: a device's keys in two
+     * chats can share a slot, past 16 chats; set in one room, one overwrote the other). Older slots stay for pushes the
+     * server kept under a key replaced since.
      */
-    private val keys: MutableMap<String, MutableMap<Int, ByteArray>> by lazy {
-        val kept = mutableMapOf<String, MutableMap<Int, ByteArray>>()
+    private val keys: MutableMap<String, MutableMap<String, MutableMap<Int, ByteArray>>> by lazy {
+        val kept = mutableMapOf<String, MutableMap<String, MutableMap<Int, ByteArray>>>()
         runCatching {
             keyStore.entries(Spaces.TALK_KEYS_IN).forEach { (name, key) ->
                 val index = name.substringAfterLast('/').toIntOrNull() ?: return@forEach
-                kept.getOrPut(name.substringBeforeLast('/')) { mutableMapOf() }[index] = key
+                val rest = name.substringBeforeLast('/')
+                if ('/' !in rest) return@forEach
+                kept.getOrPut(rest.substringBeforeLast('/')) { mutableMapOf() }
+                    .getOrPut(rest.substringAfterLast('/')) { mutableMapOf() }[index] = key
             }
         }
         kept
     }
 
-    /** The index of each device's key that came last. */
-    private val latest = mutableMapOf<String, Int>()
+    /** The index of each device's key that came last, by chat and "user.device". */
+    private val latest = mutableMapOf<Pair<String, String>, Int>()
 
-    /** [identity]'s room key (its raw bytes; the frames' key is derived from their base64), the last that came. */
-    fun keyOf(identity: String): ByteArray? {
-        val ring = keys[identity] ?: return null
-        return ring[latest[identity]] ?: ring.values.firstOrNull()
+    /** [identity]'s room key in [chat] (its raw bytes; the frames' key is derived from their base64), the last that came. */
+    fun keyOf(chat: String, identity: String): ByteArray? {
+        val ring = keys[chat]?.get(identity) ?: return null
+        return ring[latest[chat to identity]] ?: ring.values.firstOrNull()
     }
 
-    /** [identity]'s key at [index] (a frame's last byte): a push the server kept under a key replaced since. */
-    fun keyOf(identity: String, index: Int): ByteArray? = keys[identity]?.get(index)
+    /** [identity]'s key in [chat] at [index] (a frame's last byte): a push the server kept under a key replaced since. */
+    fun keyOf(chat: String, identity: String, index: Int): ByteArray? = keys[chat]?.get(identity)?.get(index)
 
-    private fun setKeys(t: TalkTransport) = keys.forEach { (who, ring) -> ring.forEach { (index, key) -> t.setKey(who, key, index) } }
+    /** [chat]'s keys into its room's transport [t]; no other chat's. */
+    private fun setKeys(t: TalkTransport, chat: String) =
+        keys[chat]?.forEach { (who, ring) -> ring.forEach { (index, key) -> t.setKey(who, key, index) } }
 
-    private fun readBeat(identity: String, bytes: ByteArray): TalkBeat.Beat? =
-        keys[identity]?.values?.firstNotNullOfOrNull { TalkBeat.read(it, bytes) }
+    private fun readBeat(chat: String?, identity: String, bytes: ByteArray): TalkBeat.Beat? =
+        chat?.let { keys[it]?.get(identity)?.values?.firstNotNullOfOrNull { k -> TalkBeat.read(k, bytes) } }
 
     /** My talk key in a chat, as kept (the store's TALK_KEYS, by chat). */
     @Serializable
@@ -945,15 +952,15 @@ internal class LiveTalk(
         scope.launch { reconcile() }
     }
 
-    /** Another device's key came (Content.talkKey). */
-    fun takeKey(identity: String, key: TalkKeyContent) {
+    /** Another device's key in [chat] came (Content.talkKey): set in that chat's room only, if this phone is in it. */
+    fun takeKey(chat: String, identity: String, key: TalkKeyContent) {
         if (key.cameraShape > 0) onShape?.invoke(identity, key.cameraShape)
         if (key.key.size != KEY_BYTES || key.index !in 0 until KEY_RING) return
-        keys.getOrPut(identity) { mutableMapOf() }[key.index] = key.key
-        latest[identity] = key.index
-        runCatching { keyStore.put(Spaces.TALK_KEYS_IN, "$identity/${key.index}", key.key) }
-        transport?.setKey(identity, key.key, key.index)
-        listening.values.forEach { it.transport.setKey(identity, key.key, key.index) }
+        keys.getOrPut(chat) { mutableMapOf() }.getOrPut(identity) { mutableMapOf() }[key.index] = key.key
+        latest[chat to identity] = key.index
+        runCatching { keyStore.put(Spaces.TALK_KEYS_IN, "$chat/$identity/${key.index}", key.key) }
+        if (_state.value.room == chat) transport?.setKey(identity, key.key, key.index)
+        listening[chat]?.transport?.setKey(identity, key.key, key.index)
     }
 
     /** Sends my key in the Main room to [chat], end to end (no push: a sleeping phone has it from before). True: sent. */
@@ -1004,7 +1011,7 @@ internal class LiveTalk(
         // Off LiveKit's threads, onto the talk's own (where keys and the floor's state live).
         override fun beat(identity: String, bytes: ByteArray) {
             scope.launch {
-                val beat = readBeat(identity, bytes) ?: return@launch
+                val beat = readBeat(_state.value.room, identity, bytes) ?: return@launch
                 onBeat?.invoke(identity, beat)
             }
         }
