@@ -338,7 +338,8 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   same `LiveMotion`), left to right whatever the language (no mirroring in Hebrew), after this chat's items. Built only
   from the shared live view (`OtherChatPills.inChat`: `LiveView.order`, then the rest by name; `LiveViewTest`),
   given by the chat page (`ChatRoute`, `LocalOtherChats`). They replace the floating bar while a chat's screen is open
-  (notifications.md, "Nothing over an open chat"). Not in the floating chat or the Talk tab's rows.
+  (notifications.md, "Nothing over an open chat"). Not in the floating chat; on the Talk tab they are in the chosen
+  chat's live row at its bottom (quick-talk.md, "The chosen chat's live row"), not in its rows.
   **A run of pushes' line** keeps its time range start to end in Hebrew (a left-to-right isolate
   round it, each name and count in its own: `talkSessionLine`, tested; "22:12–21:49" had read backwards).
   **The pill, option A** (2026-11-29, hen picked "A"; it replaces the filled ring below): the pill has no colour of

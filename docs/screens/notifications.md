@@ -237,9 +237,10 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     step (the chat isn't on screen any more). Opening that chat again takes it away; the app coming to the front keeps
     it while someone is live in a chat that isn't the one on screen, and puts away what only stayed for a reply.
   - **Nothing over an open chat** (2026-11-30, hen: with hands-free in one chat and another chat open, the bar sat over
-    its Talk button and took its touches): while a chat's screen (or full screen) is in front, the floating window
-    shows nothing, for any chat; the open chat's live row shows the other chats as small pills instead
-    (conversation.md, "The other chats' pills"). Back on the chat list, the bar comes back for them.
+    its Talk button and took its touches): while a chat's screen (or full screen, or the Talk tab: hen's "A") is in
+    front, the floating window shows nothing, for any chat; the open chat's live row (on the Talk tab, its chosen
+    chat's, at its bottom) shows the other chats as small pills instead (conversation.md, "The other chats' pills";
+    quick-talk.md). Back on the chat list (or another tab), the bar comes back for them.
   - **The bar stays for a reply** after a push or a hands-free call ended off screen (`FloatingView.barStays`), until it
     is swiped away or closed, its chat comes on screen, a chat screen opens, or the app comes to the front with nothing
     live elsewhere. Swiped away, nothing of its chats shows until their next push.
