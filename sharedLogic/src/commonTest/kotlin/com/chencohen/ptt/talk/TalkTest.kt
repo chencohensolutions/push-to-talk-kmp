@@ -1671,7 +1671,7 @@ class TalkTest {
         val (_, hen, bot) = paired("testbot")
         val id = "cd".repeat(16)
         bot.talk.bufferReader = object : Talk.BufferReader {
-            override suspend fun read(blobId: String, talker: String, codec: String, onAudio: (ByteArray) -> Unit, onVideo: (TalkVideo.Frame) -> Unit) {
+            override suspend fun read(blobId: String, chat: String, talker: String, codec: String, onAudio: (ByteArray) -> Unit, onVideo: (TalkVideo.Frame) -> Unit) {
                 packets(0, 25).forEach(onAudio)
             }
         }
@@ -1708,7 +1708,7 @@ class TalkTest {
         val (_, hen, bot) = paired("testbot")
         val id = "cd".repeat(16)
         bot.talk.bufferReader = object : Talk.BufferReader {
-            override suspend fun read(blobId: String, talker: String, codec: String, onAudio: (ByteArray) -> Unit, onVideo: (TalkVideo.Frame) -> Unit) {
+            override suspend fun read(blobId: String, chat: String, talker: String, codec: String, onAudio: (ByteArray) -> Unit, onVideo: (TalkVideo.Frame) -> Unit) {
                 packets(0, 25).forEach(onAudio)
             }
         }
@@ -1739,7 +1739,7 @@ class TalkTest {
         val (_, hen, bot) = paired("testbot")
         var read = false
         bot.talk.bufferReader = object : Talk.BufferReader {
-            override suspend fun read(blobId: String, talker: String, codec: String, onAudio: (ByteArray) -> Unit, onVideo: (TalkVideo.Frame) -> Unit) {
+            override suspend fun read(blobId: String, chat: String, talker: String, codec: String, onAudio: (ByteArray) -> Unit, onVideo: (TalkVideo.Frame) -> Unit) {
                 read = true
             }
         }

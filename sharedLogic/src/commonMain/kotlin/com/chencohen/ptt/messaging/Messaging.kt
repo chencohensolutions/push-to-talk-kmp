@@ -867,7 +867,7 @@ internal class Messaging(
                 else if (clip.kind == ClipContent.VOICE) notifier?.incomingGroup(group, store.messagesWith(group.chat).filter { !it.outgoing && !it.read })
             }
         },
-        onTalkKey = { identity, key -> live.takeKey(identity, key) },
+        onTalkKey = { group, identity, key -> live.takeKey(group.chat, identity, key) },
         onTalkHeard = { author, heard -> talk.takeHeard(author, heard) },
         onTalkDismissed = { group, author, dismiss -> talk.takeDismissed(group.chat, author, dismiss) },
         onTalkHungUp = { group, author -> talk.takeHungUp(group.chat, author) },
@@ -1156,7 +1156,23 @@ internal class Messaging(
         audio = LIVE_TALK_AUDIO,
         busy = { talk.busy },
         cameraShape = { talk.videoCapture?.uprightShape ?: 0 },
+        audience = { chat -> talkAudience(chat) },
+        keyStore = store.store,
     )
+
+    /**
+     * Who reads what this phone sends to [chat], for its talk key (LiveTalk): a group's readers and the devices its
+     * Send goes to; a pair's devices with a session, theirs and my other ones (registration ids: a device replaced).
+     */
+    internal fun talkAudience(chat: String): String {
+        Group.idOf(chat)?.let { id ->
+            val group = store.group(id) ?: return ""
+            return (group.readers.map { it.user }.sorted() + group.devices.entries.sortedBy { it.key }.map { "${it.key}:${it.value}" }).joinToString(",")
+        }
+        return listOfNotNull(chat, device()?.user).distinct().flatMap { user ->
+            engine.sessionDevices(user).sorted().map { d -> "$user.$d:${engine.remoteRegistrationId(DeviceAddress(user, d)) ?: 0}" }
+        }.joinToString(",")
+    }
 
     val calls: com.chencohen.ptt.calls.Calls = com.chencohen.ptt.calls.Calls(
         scope = scope,
@@ -3341,7 +3357,7 @@ internal class Messaging(
             content.delete?.let { takeDelete(to, null, mine = true, it) }
             content.restore?.let { takeRestore(to, null, mine = true, envelope.senderDevice, it) }
             content.clip?.let { talk.receiveClip(to, self.user, it, envelope.serverTimestamp, outgoingCopy = true) }
-            content.talkKey?.let { live.takeKey("${self.user}.${envelope.senderDevice}", it) }
+            content.talkKey?.let { live.takeKey(to, "${self.user}.${envelope.senderDevice}", it) }
             content.call?.let { calls.receive(to, self.user, it, envelope.serverTimestamp, ownCopy = true) }
             // Read on another phone of this user: read here too, and its notification goes.
             content.receipt?.takeIf { it.read }?.let { receipt ->
@@ -3381,7 +3397,7 @@ internal class Messaging(
             }
         }
         content.history?.let { takeHistory(contact, it, envelope.senderDevice) }
-        content.talkKey?.let { live.takeKey("${contact.user}.${envelope.senderDevice}", it) }
+        content.talkKey?.let { live.takeKey(contact.user, "${contact.user}.${envelope.senderDevice}", it) }
         content.talkHeard?.let { talk.takeHeard(contact.user, it) }
         content.pushText?.let { talk.texts.take(contact.user, contact.user, it) }
         content.talkDismissed?.let { talk.takeDismissed(contact.user, contact.user, it) }

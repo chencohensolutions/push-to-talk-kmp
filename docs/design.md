@@ -443,9 +443,24 @@ through ptt-server's `/rtc` (mTLS, like `/ws`), and `serverInfo.liveTalk` says w
   mode, through `MessagingController.openChat`), or of a burst that just started; it leaves 60 s after the last burst
   once that conversation is off screen. `LIVE_OFF`, a refused token or an unreachable LiveKit leave talk on the clip
   path, which always runs.
-- **Talk keys.** Each join makes a fresh random 32-byte key for this device's audio (index 0–15, round LiveKit's key
-  ring) and sends it end to end to the conversation (`Content.talkKey`, field 10, no push), and again whenever
-  someone joins. Keys that come are kept by `user.device` and set on every join. LiveKit relays only ciphertext.
+- **Talk keys** (2026-11-30, hen: one voice key per chat). Each device has one random 32-byte key for its audio per
+  chat (index 0–15 of LiveKit's key ring, the slot after its newest key), kept in the encrypted store (`talk_keys`)
+  and used for every join of that chat's room. It goes end to end to the conversation (`Content.talkKey`, field 10,
+  no push, inside the Signal or group sender-key ciphertext; never in LiveKit's metadata): a new key before the join,
+  so the others hold it before the first words; a kept one again after each join, and whenever someone joins. A new
+  key is made when the chat's readers or their devices changed (a group's readers and the devices its Send goes to, a
+  pair's devices with a session and their registration ids: a reader removed, a device lost, replaced or added; the
+  same triggers that replace a group's sender key), and once it is 7 days old (`KEY_LIFE`), checked at each join.
+  Keys that come are kept by chat, `user.device` and slot (`talk_keys_in`; the key message is the chat's), and a
+  chat's room is given only that chat's keys, on its join and as they come: past 16 chats a device's keys in two
+  chats can share a slot, and one would overwrite the other in a shared key ring. A push the server kept opens with
+  its chat's key in the frame's slot (its last byte), so one kept under a key replaced since still opens. LiveKit relays only ciphertext. Before, each join made a new key sent after it, and a push right after
+  opening a chat lost about its first second (the listener held the old slot only).
+  **The trade-off:** one key covers up to 7 days of a chat's pushes, not one join. Someone who recorded LiveKit's
+  ciphertext and later takes a member's key (a stolen, unlocked phone with its store) opens every push under it in
+  that period. A removed member or a revoked device gets no new key; the one it held opens what it can still capture
+  until the next join of each talker (the change is seen then; the server also refuses it a talk token). Calls keep
+  their own fresh key per call.
 - **`TalkTransport`** is the carrier, so phase 7's QUIC would only replace it. On Android,
   **`talk/LiveKitTalkTransport.kt`**: LiveKit 2.30 with the same mTLS OkHttp client (pinned key and the server's CA),
   frame encryption per sender (`BaseKeyProvider`, no shared key, frames dropped while a cryptor isn't ready), no
@@ -482,8 +497,7 @@ through ptt-server's `/rtc` (mTLS, like `/ws`), and `serverInfo.liveTalk` says w
   (STARTED to the first decrypted live audio on this phone).
 
 Not done yet from the plan's 5b: R3 on the real setup (LiveKit on hen-server, UDP 7882 from 4G, the microphone
-indicator), the 4G press-to-hear against 0.3 s, and the packet capture; a new talk key when membership changes and
-every 7 days (now: one per join).
+indicator), the 4G press-to-hear against 0.3 s, and the packet capture.
 
 ## Phase 6: calls
 
