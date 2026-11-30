@@ -45,7 +45,9 @@ Replies, "Writing in a thread, live"). Updated as they write, deletions
 too; the message replaces it, and it fades 20 s after their last change. Both "typing…" (8 s after their last
 signal) and the draft (20 s) end in the shared state itself, and at once when they go offline; neither is ever kept
 on the phone (2026-11-30, hen: Sharon showed as typing while asleep: the chat's own clock stopped when "typing…" ended,
-before the draft's 20 s, so her last draft stayed).
+before the draft's 20 s, so her last draft stayed). Words left in the line and only kept alive (the same words, no change) for 2 minutes
+(`Messaging.STALE_DRAFT_MS`) no longer keep the draft or "typing…" showing, whatever the other app sends; and the sender
+keeps them alive only while its app is in front, and for those 2 minutes at most.
 A growing draft stays in view when the list is at the bottom; when the message comes, the draft turns into it in place
 (250 ms: the caret goes and the faint fill turns solid in one move; the text and the time stay exactly where they are,
 the time now the message's own, written the same way, so at most its digits change), in the chat and the quick-reply
