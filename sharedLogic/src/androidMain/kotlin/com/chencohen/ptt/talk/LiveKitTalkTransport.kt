@@ -78,7 +78,15 @@ class LiveKitTalkTransport(
     /** Remote "user.device" whose current audio track decrypts. */
     private val decrypting = ConcurrentHashMap.newKeySet<String>()
 
-    private val sampleCapture = SampleCapture()
+    /** The first buffer of a published microphone track makes it quiet (the recorder starts after the publish). */
+    private val quietOnBuffer = QuietOnFirstBuffer()
+    private val sampleCapture = SampleCapture {
+        if (quietOnBuffer.onBuffer(talkingNow)) {
+            // Off the recorder's thread: the edges stop that very recorder.
+            val track = mic
+            if (track != null) scope.launch { if (mic === track) quietNow() }
+        }
+    }
     override val capture: TalkCapture get() = sampleCapture
 
     /** The speakerphone's microphone tuning while the button is held, as for clips (SpeakerphoneMic). */
@@ -401,6 +409,7 @@ class LiveKitTalkTransport(
         // Test phones without a microphone (debug builds, turned on with adb): a test tune in its place.
         if (FakeMic.enabled(appContext)) track.setAudioBufferCallback(FakeMic.callback())
         sampleCapture.attach(track)
+        quietOnBuffer.arm()
         // Silent from before it is published: nothing of the microphone leaves the phone between the publish and the
         // mute below (2026-11-27: the server's recorder kept audio that came with no press, right as a track was
         // published). The publication's mute then only tells the room; a press enables it again.
@@ -422,7 +431,8 @@ class LiveKitTalkTransport(
         scope.launch {
             kotlinx.coroutines.delay(QUIET_AFTER_PUBLISH_MS)
             if (mic !== track) return@launch
-            quietNow()
+            // The first buffer may have done it already (quietOnBuffer); this is the fallback.
+            if (quietOnBuffer.timerDue()) quietNow()
             // Held open while Push shows (Settings › Talk › Keep the microphone ready), after the quiet edges: the
             // recorder runs, muted, so a press goes live at once.
             if (TalkAudio.keepMicReady() && mic === track) {
@@ -893,7 +903,7 @@ class LiveKitTalkTransport(
      * The published microphone's samples, encoded to Opus for the clip: 16-bit PCM from the track's sink, mixed to
      * mono and brought to 48 kHz when the microphone gives something else.
      */
-    private class SampleCapture : TalkCapture {
+    private class SampleCapture(private val onBuffer: () -> Unit) : TalkCapture {
         private val lock = Any()
         private var onPacket: ((ByteArray) -> Unit)? = null
         private var encoder: OpusEncoder? = null
@@ -961,6 +971,7 @@ class LiveKitTalkTransport(
 
         private fun take(data: ByteBuffer, bits: Int, rate: Int, channels: Int, frames: Int) {
             if (bits != 16 || channels < 1 || rate <= 0) return
+            onBuffer()
             synchronized(lock) {
                 val enc = encoder
                 val out = onPacket

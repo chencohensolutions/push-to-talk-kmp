@@ -486,8 +486,11 @@ through ptt-server's `/rtc` (mTLS, like `/ws`), and `serverInfo.liveTalk` says w
   published, so nothing of the microphone leaves the phone between the publish and its mute.
   **Nothing but a push is sent** (2026-11-30, hen: no audio packet, not even silence, unless the UI shows me live). The
   engine opens its recorder when the send stream starts, after the pre-publish disable, and Opus DTX sent a silence
-  packet about every 400 ms until the first press. `LiveKitTalkTransport.quietNow` ends it 150 ms after each publish:
-  the device module's microphone mute around two enabled edges (the second makes the engine stop native recording).
+  packet about every 400 ms until the first press. `LiveKitTalkTransport.quietNow` ends it: the device module's microphone
+  mute around two enabled edges (the second makes the engine stop native recording). It runs on the published track's
+  first audio buffer while no press is on (`QuietOnFirstBuffer`, once per publish, off the recorder's thread), because
+  the engine started its recorder after the old fixed 150 ms in 3 of 9 publishes (emulators) and packets left until the
+  watchdog; the 150 ms timer stays as the fallback when no buffer came by then.
   `probeAudio` is the watchdog: every 2 s it reads the outbound `packetsSent` and `bytesSent`, muted or not; growth with
   no push of mine live (and none ended in the last 2.5 s: the 300 ms tail) is logged as a warning and made quiet again;
   debug builds log each quiet tick (`quiet: +0 packets, +0 bytes`). The transport tells LiveTalk when its microphone
