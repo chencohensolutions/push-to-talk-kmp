@@ -384,6 +384,8 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     live: List<com.chencohen.ptt.messaging.ChatRow.LiveDraft> = emptyList(),
     /** Each reply's chip's key (ChatRows.chipKey): a reply that was a draft here keeps the draft's, so its chip becomes it. */
     chipKey: (String) -> String = { it },
+    /** Whether a reply's chip is bold, unread (ChatRows.looksUnread: not one that was their draft here). */
+    looksUnread: (TextMessage) -> Boolean = { !it.outgoing && !it.read },
 ) {
     if (replies.isEmpty() && live.isEmpty()) return
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
@@ -449,7 +451,7 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
                         // Over a run of replies, the line with when it came; one that comes with the reply grows in
                         // with its chip's turn, not as a jump.
                         DividerSlot(e.message?.let { dividers[it.id] })
-                        ThreadChip(e, times)
+                        ThreadChip(e, times, e.message?.let(looksUnread) == true)
                         e.message?.let { faces(it) }
                     }
                 }
@@ -520,11 +522,10 @@ private fun DividerSlot(divider: (@Composable () -> Unit)?) {
  * reply the caret goes and the fill turns solid in one move ([MORPH_MS]), the words and the time where they were.
  */
 @Composable
-private fun ThreadChip(e: ChipEntry, showTime: Boolean) {
+private fun ThreadChip(e: ChipEntry, showTime: Boolean, unread: Boolean) {
     val m = e.message
     val d = e.draft
     val outgoing = m?.outgoing == true
-    val unread = m != null && !m.outgoing && !m.read
     val settled = remember { Animatable(if (d != null) 0f else 1f) }
     LaunchedEffect(d != null) { settled.animateTo(if (d != null) 0f else 1f, tween(MORPH_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
     val s = settled.value
@@ -681,6 +682,7 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     /** Their live drafts in the thread, at this part's end (the latest part's). */
     live: List<com.chencohen.ptt.messaging.ChatRow.LiveDraft> = emptyList(),
     chipKey: (String) -> String = { it },
+    looksUnread: (TextMessage) -> Boolean = { !it.outgoing && !it.read },
 ) {
     val mine = root.outgoing
     val colour = if (mine) LibraryColors.Mine else LibraryColors.Theirs
@@ -733,12 +735,12 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     val header: (@Composable () -> Unit)? = if (before > 0) ({ ThreadLink(earlierLabel(before), earlier, top = true) }) else null
     val footer: (@Composable () -> Unit)? = if (after > 0 && !more) ({ ThreadLink(laterLabel(after, nextAt), later) }) else null
     val tray: @Composable () -> Unit = {
-        if (wide) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = !more, header = header, footer = footer, glow = glow, closes = !more, live = live, chipKey = chipKey)
+        if (wide) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = !more, header = header, footer = footer, glow = glow, closes = !more, live = live, chipKey = chipKey, looksUnread = looksUnread)
         // Its rest follows in rows of its own: a window in the bubble's colour here and there, its sides the bubble's
         // line and its replies where a whole part's are, open at the bottom.
-        else if (more) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = false, header = header, glow = glow, closes = false, side = PIECE_SIDE, chipKey = chipKey)
+        else if (more) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = false, header = header, glow = glow, closes = false, side = PIECE_SIDE, chipKey = chipKey, looksUnread = looksUnread)
         else Box(Modifier.padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
-            ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, flush = true, header = header, footer = footer, glow = glow, live = live, chipKey = chipKey)
+            ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, flush = true, header = header, footer = footer, glow = glow, live = live, chipKey = chipKey, looksUnread = looksUnread)
         }
     }
     // Placed as the chat's own bubbles are, as wide as the widest (hen: "placed as a bubble, there is too spacing on the
@@ -806,6 +808,7 @@ internal fun ThreadPieceMore(root: TextMessage, wide: Boolean, replies: List<Tex
     /** Their live drafts in the thread, at its end (the latest part's last row). */
     live: List<com.chencohen.ptt.messaging.ChatRow.LiveDraft> = emptyList(),
     chipKey: (String) -> String = { it },
+    looksUnread: (TextMessage) -> Boolean = { !it.outgoing && !it.read },
 ) {
     val mine = root.outgoing
     val colour = if (mine) LibraryColors.Mine else LibraryColors.Theirs
@@ -817,7 +820,7 @@ internal fun ThreadPieceMore(root: TextMessage, wide: Boolean, replies: List<Tex
         Box(Modifier.width(bubbleMaxWidth()).then(if (wide) Modifier else ring).background(colour, shape)) {
             ReplyCard(
                 replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = closes, footer = footer, glow = glow,
-                opens = false, closes = closes, side = if (wide) 8.dp else PIECE_SIDE, live = live, chipKey = chipKey,
+                opens = false, closes = closes, side = if (wide) 8.dp else PIECE_SIDE, live = live, chipKey = chipKey, looksUnread = looksUnread,
             )
         }
     }

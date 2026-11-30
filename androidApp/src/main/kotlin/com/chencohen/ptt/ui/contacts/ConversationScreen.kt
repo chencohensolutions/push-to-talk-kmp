@@ -776,6 +776,7 @@ private fun ConversationScreenIn(
         val chipRows = remember(user) { arrayOfNulls<ChatRows>(1) }
         chipRows[0] = rows
         val chipKey: (String) -> String = remember(user) { { id -> chipRows[0]?.chipKey(id) ?: id } }
+        val looksUnread: (TextMessage) -> Boolean = remember(user) { { m -> chipRows[0]?.looksUnread(m) ?: (!m.outgoing && !m.read) } }
         // The chat as its rows show it (a moment after it changed): what the list and all that goes with it reads.
         @Suppress("NAME_SHADOWING")
         val messages = rows.messages
@@ -1196,6 +1197,7 @@ private fun ConversationScreenIn(
                         glow = { if (litKey == root.id) glow.value else 0f },
                         live = live,
                         chipKey = chipKey,
+                        looksUnread = looksUnread,
                     )
                     }
                 }
@@ -1223,6 +1225,7 @@ private fun ConversationScreenIn(
                             opens = row.opens, closes = row.closes,
                             live = row.live,
                             chipKey = chipKey,
+                            looksUnread = looksUnread,
                         )
                     }
                 }
@@ -1317,6 +1320,7 @@ private fun ConversationScreenIn(
                                         look = { item -> actions.openMedia(root.id, item) },
                                         live = row.live,
                                         chipKey = chipKey,
+                                        looksUnread = looksUnread,
                                     )
                                 }
                                 row.mineLast?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark) }
@@ -1335,6 +1339,7 @@ private fun ConversationScreenIn(
                                         glow = { if (litKey == row.group) glow.value else 0f },
                                         live = row.live,
                                         chipKey = chipKey,
+                                        looksUnread = looksUnread,
                                     )
                                 }
                                 row.mineLast?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark) }
