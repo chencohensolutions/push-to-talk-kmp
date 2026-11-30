@@ -46,6 +46,15 @@ jobs:
       - name: Build the debug APK
         run: ./gradlew :androidApp:assembleDebug
 
+      # The Play build's manifest: its install permissions removed (src/play/AndroidManifest.xml).
+      - name: Check the Play build's manifest
+        run: |
+          ./gradlew :androidApp:processPlayMainManifest
+          manifest=$(find androidApp/build/intermediates -path '*play*' -name AndroidManifest.xml | head -1)
+          if grep -E 'REQUEST_INSTALL_PACKAGES|UPDATE_PACKAGES_WITHOUT_USER_ACTION|UpdateInstallReceiver' "$manifest"; then
+            echo "::error::The Play build still asks to install packages."; exit 1
+          fi
+
       - name: Lint the app
         run: ./gradlew :androidApp:lintDebug
 

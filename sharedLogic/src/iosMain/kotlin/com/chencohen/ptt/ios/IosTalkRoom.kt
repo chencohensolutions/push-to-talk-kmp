@@ -71,9 +71,6 @@ interface IosTalkRoomEvents {
     /** A data message of [identity] on [topic]. */
     fun data(identity: String, topic: String, bytes: NSData)
 
-    /** Someone subscribed this device's microphone track. */
-    fun micSubscribed()
-
     /** The room was lost (the network, the server): Swift has let go of everything of it already. */
     fun lost()
 }

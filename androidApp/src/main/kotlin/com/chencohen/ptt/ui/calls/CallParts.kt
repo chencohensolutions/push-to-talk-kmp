@@ -322,18 +322,18 @@ fun CallScreen(
             }
         }
         val own = if (live != null) live.own?.takeIf { call.camera } else r?.let { ownVideo(it, changes) }?.takeIf { call.camera }
-        val ownShape = call.ownAspect.takeIf { it > 0f } ?: (if (landscape) 4f / 3f else 3f / 4f)
+        val ownShape = call.ownAspect.takeIf { it > 0f } ?: com.chencohen.ptt.calls.CallLayout.defaultShape(landscape)
         // Their pictures' shapes, from their frames: Normal sizes their video by it.
         val shapes = remember { androidx.compose.runtime.mutableStateMapOf<String, Float>() }
         // A tap anywhere on the video hides or shows every control; nothing to hide before the video comes.
-        val videoOn = call.phase == CallPhase.ACTIVE && (remote.isNotEmpty() || own != null)
+        val videoOn = com.chencohen.ptt.calls.CallLayout.videoOn(call.phase, remote.size, own != null)
         var controls by remember { androidx.compose.runtime.mutableStateOf(true) }
-        val shown = controls || !videoOn
-        // Three or more in the call: everyone, this phone too, in equal tiles (2026-11-23, hen).
-        val group = call.phase == CallPhase.ACTIVE && remote.size >= 2
-        val normal = !maximized && remote.isNotEmpty() && !group
-        // Their one video over the whole screen: the face height and this phone's window places apply.
-        val solo = maximized && remote.size == 1 && !group
+        val shown = com.chencohen.ptt.calls.CallLayout.controlsShown(controls, videoOn)
+        // Group (three or more: equal tiles), normal, solo (their one video over the whole screen) or plain: shared.
+        val layout = com.chencohen.ptt.calls.CallLayout.of(call.phase, remote.size, maximized)
+        val group = layout == com.chencohen.ptt.calls.CallLayout.GROUP
+        val normal = layout == com.chencohen.ptt.calls.CallLayout.NORMAL
+        val solo = layout == com.chencohen.ptt.calls.CallLayout.SOLO
 
         // Each tile's shape and whether it is cropped go to its sender (their preview outlines the crop).
         fun Modifier.told(user: String) = onSizeChanged { size ->
@@ -415,7 +415,7 @@ fun CallScreen(
                     // phone is turned), full width from the very top upright. This phone's as big as fits in the rest
                     // (2026-11-23, hen: "there is more room for the video"): the buttons float over it. CallGrid.normal.
                     val n = remote.size.coerceAtLeast(1)
-                    val shape = remote.firstOrNull()?.first?.let { shapes[it] } ?: (if (landscape) 4f / 3f else 3f / 4f)
+                    val shape = remote.firstOrNull()?.first?.let { shapes[it] } ?: com.chencohen.ptt.calls.CallLayout.defaultShape(landscape)
                     val (them, me) = com.chencohen.ptt.calls.CallGrid.normal(
                         constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(),
                         if (landscape) shape * n else shape / n, ownShape, landscape,
@@ -717,19 +717,12 @@ private fun Pill(text: String, on: Boolean = false, onClick: () -> Unit) {
 
 @Composable
 private fun statusLine(call: CallUi, nameOf: (String) -> String): String {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(call.phase) {
-        while (call.phase == CallPhase.ACTIVE) {
-            now = System.currentTimeMillis()
-            delay(1_000)
-        }
-    }
     return when (call.phase) {
         CallPhase.CALLING -> stringResource(R.string.call_calling)
         CallPhase.RINGING -> stringResource(if (call.video) R.string.call_ringing_video else R.string.call_ringing_voice)
         CallPhase.CONNECTING -> stringResource(R.string.call_connecting)
         CallPhase.ACTIVE -> {
-            val length = clipLength((now - call.connectedAt).coerceAtLeast(0))
+            val length = com.chencohen.ptt.ui.talk.ticking(call.connectedAt)
             if (call.others.size > 1) "${call.others.joinToString { nameOf(it) }} · $length" else length
         }
         CallPhase.ENDED -> stringResource(
@@ -763,7 +756,7 @@ private fun RoundButton(icon: ImageVector, label: String, color: Color, onClick:
 private fun remoteVideo(room: Room, changes: Int): List<Pair<String, VideoTrack>> =
     room.remoteParticipants.values.mapNotNull { p ->
         val track = p.getTrackPublication(Track.Source.CAMERA)?.takeIf { !it.muted }?.track as? VideoTrack ?: return@mapNotNull null
-        (p.identity?.value?.substringBeforeLast('.') ?: "") to track
+        (p.identity?.value?.let { com.chencohen.ptt.messaging.Identity.user(it) } ?: "") to track
     }
 
 @Suppress("UNUSED_PARAMETER")
@@ -941,7 +934,7 @@ private fun followFace(
                 box = faceBox(h.x, h.y, h.h)
                 seenAt = android.os.SystemClock.elapsedRealtime()
             }
-            if (box != null && android.os.SystemClock.elapsedRealtime() - seenAt > 1_500) box = null
+            if (box != null && com.chencohen.ptt.calls.FaceHints.lost(seenAt, android.os.SystemClock.elapsedRealtime())) box = null
             delay(100)
         }
     }
@@ -1006,7 +999,7 @@ private fun CropOutlines(shape: Float, viewers: Map<String, com.chencohen.ptt.ca
         val h = maxHeight
         viewers.forEach { (user, view) ->
             // Fill shows the middle of the picture in the tile's shape.
-            val (fw, fh) = if (shape > view.aspect) (view.aspect / shape) to 1f else 1f to (shape / view.aspect)
+            val (fw, fh) = com.chencohen.ptt.calls.CallGrid.cropShare(shape, view.aspect)
             Box(
                 Modifier.align(Alignment.Center).size(w * fw, h * fh)
                     .border(1.5.dp, Color.White.copy(alpha = 0.9f)),
@@ -1048,83 +1041,6 @@ private fun CompactCall(call: CallUi, title: String, transport: LiveKitCallTrans
 }
 
 /**
- * A video call inside the chat (2026-11-24, hen: "both live becomes a video call in the chat"), under the header in the
- * push-to-video panel's place and the same size: boxes 23.6% of the screen high, 3:4, side by side and centred, theirs
- * from the start side and mine at the end; in a group two of theirs at most, then "+N".
- */
-@Composable
-fun ChatCallTop(call: CallUi, title: String, transport: LiveKitCallTransport?) {
-    val room by (transport?.room ?: kotlinx.coroutines.flow.MutableStateFlow(null)).collectAsStateWithLifecycle()
-    val changes by (transport?.changes ?: kotlinx.coroutines.flow.MutableStateFlow(0)).collectAsStateWithLifecycle()
-    val r = room
-    val remote = if (r != null) remoteVideo(r, changes) else emptyList()
-    val own = r?.let { ownVideo(it, changes) }?.takeIf { call.camera }
-    val shown = remote.take(2)
-    val count = shown.size.coerceAtLeast(1) + (if (own != null) 1 else 0)
-    com.chencohen.ptt.ui.contacts.LiveBoxes(List(count) { 3f / 4f }) { i, box ->
-        Box(box) {
-            when {
-                i < shown.size && r != null -> {
-                    VideoView(r, shown[i].second, Modifier.fillMaxSize(), fill = true)
-                    if (i == shown.lastIndex && remote.size > shown.size) {
-                        Text(
-                            "+${remote.size - shown.size}", color = Color.White, style = LibraryType.Small,
-                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-                i == 0 && shown.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Avatar(call.chat, size = 56.dp, name = title) }
-                r != null && own != null -> VideoView(r, own, Modifier.fillMaxSize(), mirror = true, fill = true)
-            }
-        }
-    }
-}
-
-/** The call inside the chat, at the bottom: a teal bar with its time and End, then mute, camera, flip, full screen. */
-@Composable
-fun ChatCallBottom(call: CallUi, actions: CallActions, fullScreen: () -> Unit) {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(500)
-        }
-    }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        val since = call.connectedAt.takeIf { it > 0 } ?: call.startedAt
-        val length = ((now - since) / 1000).coerceAtLeast(0)
-        Row(
-            Modifier.padding(top = 8.dp).fillMaxWidth().background(LibraryColors.Accent, androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-                .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                stringResource(R.string.call_in_chat, "%d:%02d".format(length / 60, length % 60)),
-                color = Color.White, style = LibraryType.RowTitle, modifier = Modifier.weight(1f),
-            )
-            Text(
-                stringResource(R.string.call_end), color = Color.White, style = LibraryType.RowTitle,
-                modifier = Modifier.background(LibraryColors.Error, CircleShape).clickable(role = Role.Button, onClick = actions.hangUp).padding(horizontal = 18.dp, vertical = 10.dp),
-            )
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            SmallCallButton(if (call.microphone) LibraryIcons.Mic else LibraryIcons.MicOff, stringResource(if (call.microphone) R.string.call_mute else R.string.call_unmute), if (call.microphone) com.chencohen.ptt.ui.style.IconLive else null) { actions.setMicrophone(!call.microphone) }
-            SmallCallButton(if (call.camera) LibraryIcons.Video else LibraryIcons.VideoOff, stringResource(if (call.camera) R.string.call_camera_off else R.string.call_camera_on), if (call.camera) com.chencohen.ptt.ui.style.IconLive else null) { actions.setCamera(!call.camera) }
-            if (call.camera) SmallCallButton(LibraryIcons.Flip, stringResource(R.string.call_flip), onClick = actions.switchCamera)
-            SmallCallButton(LibraryIcons.Expand, stringResource(R.string.call_full_screen), onClick = fullScreen)
-        }
-    }
-}
-
-@Composable
-private fun SmallCallButton(icon: ImageVector, label: String, key: Color? = null, onClick: () -> Unit) {
-    Box(
-        Modifier.size(48.dp).background(LibraryColors.Raised, CircleShape).clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { com.chencohen.ptt.ui.style.FineIcon(icon, label, Modifier.size(22.dp), tint = LibraryColors.OnBackground, key = key) }
-}
-
-/**
  * A push turned into a call (2026-11-26, hen: "turn push to transmit into call ... should navigate to the call
  * screen"): the talk room's call, full screen like any call, over everything, the same room (no ringing). Their
  * camera fills the middle (whole, as big as fits), or their face while they show none; mine in a small rounded
@@ -1132,21 +1048,14 @@ private fun SmallCallButton(icon: ImageVector, label: String, key: Color? = null
  */
 @Composable
 internal fun RoomCallScreen(
-    call: com.chencohen.ptt.messaging.RoomCall,
+    call: com.chencohen.ptt.talk.live.RoomCall,
     title: String,
     me: String,
     end: () -> Unit,
     media: (microphone: Boolean, camera: Boolean) -> Unit,
 ) {
     val arriving by com.chencohen.ptt.talk.LiveTalkVideo.arriving.collectAsStateWithLifecycle()
-    val theirs = arriving.values.firstOrNull { it.identity.substringBeforeLast('.') != me }
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(call.since) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(1_000)
-        }
-    }
+    val theirs = arriving.values.firstOrNull { com.chencohen.ptt.messaging.Identity.user(it.identity) != me }
     Box(Modifier.fillMaxSize().background(Color(0xFF0F1413)).pointerInput(Unit) { detectTapGestures { } }) {
         if (theirs != null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1160,7 +1069,7 @@ internal fun RoomCallScreen(
                 Spacer(Modifier.height(12.dp))
             }
             Text(title, color = LibraryColors.PhotoText, style = LibraryType.PageTitle, textAlign = TextAlign.Center)
-            Text(clipLength((now - call.since).coerceAtLeast(0)), color = LibraryColors.PhotoTextMuted, style = LibraryType.Body, textAlign = TextAlign.Center)
+            Text(com.chencohen.ptt.ui.talk.ticking(call.since), color = LibraryColors.PhotoTextMuted, style = LibraryType.Body, textAlign = TextAlign.Center)
         }
         if (call.camera) {
             val shape = com.chencohen.ptt.talk.AndroidTalkVideoCapture.HEIGHT.toFloat() / com.chencohen.ptt.talk.AndroidTalkVideoCapture.WIDTH
@@ -1191,49 +1100,22 @@ internal fun RoomCallScreen(
     }
 }
 
-/**
- * Which chat's live talk shows full screen (2026-11-27, hen: "it's not 'make it a call', because two people speaking is
- * already a call, just in a floating layout; I want to navigate to the call screen and out to the floating layout at
- * ease"; "'Full screen' is enough"). Set from the floating window's or the chat's Full screen; [fromFloating]: shrinking
- * it puts the app in the back, so the floating window takes over again.
- */
-object LiveFull {
-    val chat = androidx.compose.runtime.mutableStateOf<String?>(null)
-    @Volatile var fromFloating = false
-    /** Already live when it opened: my microphone ([startMic]) and camera ([startCamera]) stay on, the same press. */
-    @Volatile var startMic = false
-    @Volatile var startCamera = false
-
-    /**
-     * [mic], [camera]: what I was sending as it opened (2026-11-27, hen: "when transmitting my camera or only voice and
-     * entering full screen my camera or microphone should stay on"); muted otherwise.
-     */
-    fun open(chat: String, fromFloating: Boolean, mic: Boolean = false, camera: Boolean = false) {
-        this.fromFloating = fromFloating
-        startMic = mic
-        startCamera = mic && camera
-        this.chat.value = chat
-    }
-}
-
 /** The live talk room's videos, for the call screen as Full screen: the room, theirs by user, and mine. */
 class LiveVideos(val room: Room, val remote: List<Pair<String, VideoTrack>>, val own: VideoTrack?)
 
 /**
- * The live talk with [chat], full screen: the call screen itself (2026-11-27, hen: "the layout should be exactly as
- * the call screen layout, with end call button"; "use the same screen"), over the same room, nothing dialled and
- * nothing ringing. I start muted unless I was already sending. Mute and Camera open and close my press ([setOpen]);
- * Hang up ([end]) lets go and goes to the chat; the chevron or Back ([minimize]) goes back to the floating layout or
- * the chat, the room kept.
+ * The live talk full screen: the call screen itself (2026-11-27, hen: "the layout should be exactly as the call screen
+ * layout, with end call button"; "use the same screen"), over the same room, nothing dialled and nothing ringing. A view
+ * of my hands-free run in the chat ([live]; refactor step 6): the call it draws is the store's
+ * (FullScreen.view), its microphone and camera mine there. Mute and Camera ([setOpen]) open and close my run; Hang up
+ * ([end]) is the floating bar's End call; the chevron or Back ([minimize]) goes back to the floating layout or the chat.
  */
 @Composable
 internal fun LiveFullScreen(
-    chat: String,
+    open: com.chencohen.ptt.talk.live.FullScreenOpen,
+    live: com.chencohen.ptt.talk.live.ChatLive,
     title: String,
     me: String,
-    open: Boolean,
-    camera: Boolean,
-    since: Long,
     nameOf: (String) -> String,
     statsAllowed: Boolean,
     setOpen: (microphone: Boolean, camera: Boolean) -> Unit,
@@ -1243,14 +1125,9 @@ internal fun LiveFullScreen(
     val arriving by com.chencohen.ptt.talk.LiveTalkVideo.arriving.collectAsStateWithLifecycle()
     val local by com.chencohen.ptt.talk.LiveTalkVideo.local.collectAsStateWithLifecycle()
     val room = com.chencohen.ptt.talk.LiveTalkVideo.room
-    val theirs = arriving.values.filter { it.identity.substringBeforeLast('.') != me }
-    val call = CallUi(
-        id = "live:$chat", chat = chat, caller = me, incoming = false, video = true, phase = CallPhase.ACTIVE,
-        startedAt = since, connectedAt = since,
-        others = theirs.map { it.identity.substringBeforeLast('.') }.distinct().ifEmpty { listOf(chat) },
-        microphone = open, camera = open && camera,
-        ownAspect = com.chencohen.ptt.talk.AndroidTalkVideoCapture.HEIGHT.toFloat() / com.chencohen.ptt.talk.AndroidTalkVideoCapture.WIDTH,
-    )
+    val theirs = arriving.values.filter { com.chencohen.ptt.messaging.Identity.user(it.identity) != me }
+    val ownAspect = com.chencohen.ptt.talk.AndroidTalkVideoCapture.HEIGHT.toFloat() / com.chencohen.ptt.talk.AndroidTalkVideoCapture.WIDTH
+    val call = com.chencohen.ptt.talk.live.FullScreen.view(open, live, me, theirs.map { com.chencohen.ptt.messaging.Identity.user(it.identity) }, ownAspect)
     CallScreen(
         call = call,
         title = title,
@@ -1258,11 +1135,11 @@ internal fun LiveFullScreen(
         transport = null,
         actions = CallActions(
             hangUp = end,
-            setMicrophone = { on -> setOpen(on, on && camera) },
-            setCamera = { on -> setOpen(true, on) },
+            setMicrophone = { on -> com.chencohen.ptt.calls.MicCamera.microphone(on, call.camera).let { setOpen(it.mic, it.camera) } },
+            setCamera = { on -> com.chencohen.ptt.calls.MicCamera.camera(on).let { setOpen(it.mic, it.camera) } },
         ),
         statsAllowed = statsAllowed,
-        live = room?.let { r -> LiveVideos(r, theirs.map { it.identity.substringBeforeLast('.') to it.track }, local) },
+        live = room?.let { r -> LiveVideos(r, theirs.map { com.chencohen.ptt.messaging.Identity.user(it.identity) to it.track }, local) },
         minimize = minimize,
         canFlip = false,
     )

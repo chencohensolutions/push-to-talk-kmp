@@ -75,5 +75,23 @@ class FaceHints(private val keep: Int = 8) {
 
     companion object {
         const val EXPIRES_MS = 1_500L
+
+        /** Following a face sent with the picture eases this fast (ms); one looked for here, slower. */
+        const val EASE_SENT_MS = 80f
+        const val EASE_FOUND_MS = 250f
+
+        /** Whether a face last seen at [seenAt] is lost at [now]: back to the plain picture (refactor step 8, second sweep: 1500 written in the screens). */
+        fun lost(seenAt: Long, now: Long): Boolean = now - seenAt > EXPIRES_MS
+
+        /** How far a following frame moves towards its target in [dt] ms (exponential, [sent]: the sender's hints). */
+        fun ease(dt: Float, sent: Boolean): Float = if (dt <= 0f) 1f else 1f - kotlin.math.exp(-dt / (if (sent) EASE_SENT_MS else EASE_FOUND_MS))
+
+        /**
+         * Whether a call tile's framing moved enough to go to [to] from [from] (zoom, x, y): over 0.08 in zoom or 5% of
+         * the box ([boxWidth]×[boxHeight]) either way, so a face's small jitter doesn't move the picture.
+         */
+        fun moved(from: CallGrid.Placement, to: CallGrid.Placement, boxWidth: Float, boxHeight: Float): Boolean =
+            kotlin.math.abs(to.scale - from.scale) > 0.08f || kotlin.math.abs(to.x - from.x) > boxWidth * 0.05f ||
+                kotlin.math.abs(to.y - from.y) > boxHeight * 0.05f
     }
 }

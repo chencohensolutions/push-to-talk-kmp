@@ -17,7 +17,7 @@ system's light or dark theme.
 |---|---|---|
 | Pink (`Inverse` / `OnInverse`: orange-pink (coral) #E9504F with white, in both themes) | The one main action of a screen (later the talk button), the selected tab, text actions, the profile circle, the new-chat pencil | |
 | Teal (`Accent`) | "Live" and progress: a running step, a check, later someone talking | Buttons and links |
-| Red (`Error`) | Actions that leave, remove or revoke (Register again, Block, Remove contact, later Revoke device), failures | Anything that only changes a setting |
+| Red (`Error`) | Actions that leave, remove or revoke (not the floating bar's call button: calm grey, or the other person's colour, 2026-11-30) (Register again, Block, Remove contact, later Revoke device), failures | Anything that only changes a setting |
 | Orange (`Warning`) | Warnings: the Offline pill's cloud, the rejected card's mark, "Can’t reach your server right now", "Safety number changed" | Links and buttons |
 | `Muted` | Second lines, notes, section labels, outlines, a control that isn't there yet | |
 | `Raised` | Cards and tiles on `Background` | |
@@ -184,6 +184,14 @@ to `LocalMessages`. A plain note goes after 6 s; one with an action stays until 
 - Native Hebrew words, no loanwords (שרת, קוד רישום, תעודה, מספר ביטחון, צ׳אט). Buttons and steps in the infinitive
   (להתחיל, סריקת קוד QR, שליחה) and other text phrased so it addresses nobody as a man or a woman (״אין לך חיבור״,
   not ״אתה לא מחובר״). Gershayim and geresh are the Hebrew marks (צ׳אט, דק׳), not quotes.
+- Never a slash form (2026-11-30, hen): no ״כותב/ת״, ״מקליד/ה״, ״את/ה״, ״מדבר/ת״, anywhere (messages, headers,
+  notifications, settings, the widget, the car). Words about a person take their form when it is known: a string `x`
+  has `x_m` and `x_f` (and `x_many` for several) beside it, and `Gendered` (iOS: `LG`) picks one by the contact's gender
+  through `Gender.variantKey` in the shared logic (`Gender.pick` for a choice in code). The neutral `x` is what shows
+  when it isn't known, so it is worded without a gendered verb: a noun or an impersonal phrase (״הקלדה…״, ״כתיבה…״,
+  ״%1$s: כתיבה בשרשור״, ״%1$s בדיבור״, ״אצל %1$s לא שומעים עכשיו״). Words to the user themself follow their own setting
+  on Android 14+ (`values-iw-masculine`, `values-iw-feminine`); their neutral is impersonal too (״אני״ on my own tile,
+  ״להראות מתי לא שומעים אצלי״).
 - Plurals give `one`, `two` and `other` (and `many` as `other`): ״חבר אחד״, ״שני חברים״, ״%d חברים״.
 - Screens are right to left as they are (`android:supportsRtl`): padding, alignment and shapes use start and end,
   never left and right. Back and the row chevron are mirrored (`mirrored = true` in `LibraryIcons`); icons whose

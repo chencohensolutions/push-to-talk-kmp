@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -47,17 +49,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
 import com.chencohen.ptt.messaging.TextMessage
-import com.chencohen.ptt.ui.live.LiveGroupLayout
-import com.chencohen.ptt.ui.live.LiveItem
-import com.chencohen.ptt.ui.live.LiveLayout
-import com.chencohen.ptt.ui.live.LiveSlot
-import com.chencohen.ptt.ui.live.LiveMotion
-import com.chencohen.ptt.ui.live.LiveRect
+import com.chencohen.ptt.talk.live.LiveGroupLayout
+import com.chencohen.ptt.talk.live.LiveItem
+import com.chencohen.ptt.talk.live.LiveLayout
+import com.chencohen.ptt.talk.live.LiveSlot
+import com.chencohen.ptt.talk.live.LiveMotion
+import com.chencohen.ptt.talk.live.LiveRect
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryType
@@ -68,18 +72,6 @@ import kotlinx.coroutines.launch
 // Push-to-video out of the chat's flow (2026-11-24, hen): theirs drops down under the header, mine rises above the
 // buttons; the chat stays between them, still usable. docs/screens/conversation.md, "Live panels".
 
-/** m:ss since [since], ticking. */
-@Composable
-private fun elapsedSince(since: Long): String {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(since) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(250)
-        }
-    }
-    return clipLength((now - since).coerceAtLeast(0L))
-}
 
 /** A red dot and words over the video, on a dark pill. */
 @Composable
@@ -184,6 +176,21 @@ private const val LIVE_ROW = "LiveRow"
  */
 internal data class LiveSide(val key: String, val video: Boolean, val shape: Float, val mark: Boolean = false)
 
+/**
+ * Each face's one ring in this chat's live row, as the shared model says (ChatLive.ringOf; 2026-11-30, hen): their
+ * colour, or dashed grey while they can't hear me. Given by the chat around its live row; their colour elsewhere.
+ */
+internal val LocalFaceRings = androidx.compose.runtime.compositionLocalOf<(String) -> com.chencohen.ptt.talk.live.FaceRing> { { com.chencohen.ptt.talk.live.FaceRing.OWN_COLOUR } }
+
+/**
+ * How far a face's ring is its own colour, 0 to 1: 1 their colour (glowing with their voice), 0 still grey dashes with
+ * no glow (mine while my push connects; theirs while they can't hear me). One move between, 300 ms.
+ */
+@Composable
+private fun ringJoined(mine: Boolean, cantHear: Boolean): Float =
+    if (mine) myPillJoined()
+    else androidx.compose.animation.core.animateFloatAsState(if (cantHear) 0f else 1f, tween(300), label = "can't hear ring").value
+
 /** The Talk tab's stage (2026-11-26, hen): a video box as tall as the stage gives, in place of a share of the screen. */
 internal val LocalLiveBoxHeight = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
 
@@ -275,8 +282,9 @@ internal fun LivePanel(
     }
     val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
     val theirRing = rings(false, last[0]?.user?.takeIf { it.isNotEmpty() } ?: theirUser)
-    // Both of us hands-free on voice (2026-11-29, hen): one pill, both faces, one clock.
-    val joinNow = !theirs && !mine && theirVoice?.handsFree == true && myVoice?.handsFree == true
+    // Both of us hands-free on voice (2026-11-29, hen): one pill, both faces, one clock (Joined, the floating window's
+    // rule too), from the sides as shown here (each held a moment over a renewal's gap).
+    val joinNow = com.chencohen.ptt.talk.live.Joined.of(theirs = !theirs && theirVoice?.handsFree == true, mine = !mine && myVoice?.handsFree == true)
     LiveStage(
         sides,
         boxHeight = LocalLiveBoxHeight.current ?: (screen * LIVE_VIDEO_SHARE),
@@ -334,9 +342,9 @@ internal fun GroupLivePanel(talkers: List<GroupTalker>, myUrgent: Boolean = fals
     // Each one as they last were, kept while they go up, so a box doesn't empty first.
     val last = remember { HashMap<String, GroupTalker>() }
     talkers.forEach { last[it.key] = it }
-    val cast = remember { com.chencohen.ptt.ui.live.LiveCast() }
+    val cast = remember { com.chencohen.ptt.talk.live.LiveCast() }
     var chosen by remember { mutableLongStateOf(0L) }
-    val people = talkers.map { com.chencohen.ptt.ui.live.LivePerson(it.key, it.since) }
+    val people = talkers.map { com.chencohen.ptt.talk.live.LivePerson(it.key, it.since) }
     val inView = remember(people, chosen) { cast.update(people); cast.shown }
     val hidden = cast.hidden
     // Mine without the room (the camera's own preview) is ready a moment after it starts.
@@ -412,6 +420,100 @@ private fun MoreTalking(count: Int, name: String, choose: () -> Unit) {
 }
 
 /**
+ * The other chats I'm still hearing, as small pills in this chat's own live row (2026-11-30, hen, "C as drawn"; the
+ * model is shared: OtherChatPills.inChat): [pills], each chat's name ([names]) and what a tap does ([open]: that chat
+ * opens). Given by the app's chat page (ChatRoute); not drawn on the Talk tab (its rows show the live chats).
+ */
+@androidx.compose.runtime.Immutable
+internal class OtherChats(
+    val pills: List<com.chencohen.ptt.talk.live.OtherChatPill>,
+    val names: Map<String, String>,
+    val open: (String) -> Unit,
+) {
+    companion object {
+        val NONE = OtherChats(emptyList(), emptyMap()) {}
+    }
+}
+
+internal val LocalOtherChats = androidx.compose.runtime.compositionLocalOf { OtherChats.NONE }
+
+/** An other chat's pill's key in the stage. */
+private const val OTHER_CHAT = "other:"
+
+/**
+ * Another chat's small pill (2026-11-30, hen: smaller than this chat's, not faded): its picture (a contact's face, a
+ * group's letter), the faces of who's live there each in their bubble colour's ring, glowing as they are live, and that
+ * chat's call time. A tap opens that chat.
+ */
+@Composable
+private fun OtherChatPillView(pill: com.chencohen.ptt.talk.live.OtherChatPill, name: String, open: () -> Unit) {
+    val shape = RoundedCornerShape(OTHER_PILL_CORNER)
+    val rings = bubbleRings()
+    // Left to right whatever the language, as the row's own pills (2026-11-30: no RTL flip; in Hebrew it read time,
+    // faces, picture).
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+    Row(
+        Modifier.shadow(6.dp, shape).clip(shape).background(pillGrey())
+            .clickable(role = Role.Button, onClickLabel = name, onClick = open)
+            .semantics { contentDescription = name }
+            .padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val picture = if (com.chencohen.ptt.messaging.Group.idOf(pill.chat) == null) com.chencohen.ptt.ui.face.faceOf(pill.chat) else null
+        Box(Modifier.size(OTHER_PICTURE).clip(CircleShape).background(LibraryColors.Mine), contentAlignment = Alignment.Center) {
+            if (picture != null) androidx.compose.foundation.Image(picture, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(OTHER_PICTURE))
+            else Text(com.chencohen.ptt.messaging.FaceLetter.of(name).orEmpty(), color = LibraryColors.OnMine, style = LibraryType.Small)
+        }
+        pill.faces.forEachIndexed { i, user ->
+            val cant = pill.rings.getOrNull(i) == com.chencohen.ptt.talk.live.FaceRing.CANT_HEAR
+            OtherFace(user, rings(user.isEmpty(), user.takeIf { it.isNotEmpty() }), cant)
+        }
+        Text(com.chencohen.ptt.ui.talk.ticking(pill.since), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER)
+    }
+    }
+}
+
+/**
+ * A face in another chat's pill: small, in its ring, glowing (they are live there); dashed grey with no glow while they
+ * can't hear me ([cantHear]; the same morph as the row's own faces).
+ */
+@Composable
+private fun OtherFace(user: String, ring: Color, cantHear: Boolean) {
+    val face = com.chencohen.ptt.ui.face.faceOf(user)
+    val joined = ringJoined(mine = false, cantHear = cantHear)
+    val dashInk = LibraryColors.Muted
+    Box(
+        Modifier.size(OTHER_FACE + 6.dp).drawBehind {
+            val r = (OTHER_FACE / 2).toPx()
+            drawCircle(ring.copy(alpha = 0.35f * joined), radius = r + 3.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+            val period = (2 * Math.PI * r / 12).toFloat()
+            val on = period * (0.53f + 0.47f * joined)
+            drawCircle(
+                androidx.compose.ui.graphics.lerp(dashInk, ring, joined), radius = r,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = 2.dp.toPx(),
+                    pathEffect = if (joined < 1f) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(on, period - on)) else null,
+                ),
+            )
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (face != null) {
+            androidx.compose.foundation.Image(face, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(OTHER_FACE - 2.dp))
+        } else {
+            Box(Modifier.size(OTHER_FACE - 2.dp).background(LibraryColors.Mine, CircleShape), contentAlignment = Alignment.Center) {
+                Text(com.chencohen.ptt.messaging.FaceLetter.of(user) ?: "·", color = LibraryColors.OnMine, style = LibraryType.Small)
+            }
+        }
+    }
+}
+
+private val OTHER_PILL_CORNER = 22.dp
+private val OTHER_PICTURE = 28.dp
+private val OTHER_FACE = 22.dp
+
+/**
  * The live row's stage: [sides] in reading order (theirs first), each ONE frame that is a voice pill ([pill], at its
  * own size) or a video box ([box], [boxHeight] high unless they must all shrink to fit) and grows from one to the
  * other. Every frame is placed by LiveLayout and moved by LiveMotion, in pixels from the left edge whatever the
@@ -456,6 +558,12 @@ internal fun LiveStage(
     val density = androidx.compose.ui.platform.LocalDensity.current
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val motion = remember { LiveMotion() }
+    // The other chats' small pills, in the chat's own row only (OtherChats): after this chat's items, centred with
+    // them, left to right whatever the language; each one moves with the row's one move.
+    val others = if (handoff) LocalOtherChats.current else OtherChats.NONE
+    val otherKeys = others.pills.map { OTHER_CHAT + it.chat }
+    val lastOthers = remember { HashMap<String, Pair<com.chencohen.ptt.talk.live.OtherChatPill, String>>() }
+    others.pills.forEach { lastOthers[OTHER_CHAT + it.chat] = it to (others.names[it.chat] ?: it.chat) }
     // My pill's outline while my push connects: grey dashes that join into its line (LocalMyPushConnecting).
     val myJoined = myPillJoined()
     val dashInk = LibraryColors.Muted
@@ -511,19 +619,34 @@ internal fun LiveStage(
         fun folded(placed: Map<String, LiveRect>): Map<String, LiveRect> =
             if (!joining || host == null) placed else placed + joined.drop(1).mapNotNull { k -> placed[host]?.let { k to it } }
         val laid = sides.filter { !joining || it.key == host || it.key !in joined }
-        if (group && joinReady && sides.all { it.video || pills[it.key] != null } && (chip == null || chipSize != null)) {
+        // The other chats' pills: measured first (a frame from now), then given their room beside the row's own.
+        val othersReady = otherKeys.all { pills[it] != null }
+        val othersW = if (otherKeys.isEmpty()) 0f else otherKeys.sumOf { (pills[it]?.width ?: 0).toDouble() }.toFloat() + gap * otherKeys.size
+        fun withOthers(placed: Map<String, LiveRect>): Map<String, LiveRect> {
+            if (otherKeys.isEmpty()) return placed
+            val own = placed.values
+            var x = if (own.isEmpty()) (width - othersW + gap) / 2 else own.maxOf { it.x + it.w } + gap
+            val out = LinkedHashMap(placed)
+            for (k in otherKeys) {
+                val size = pills.getValue(k)
+                out[k] = LiveRect(x, 0f, size.width.toFloat(), size.height.toFloat(), 0f)
+                x += size.width + gap
+            }
+            return out
+        }
+        if (group && othersReady && joinReady && sides.all { it.video || pills[it.key] != null } && (chip == null || chipSize != null)) {
             val full = with(density) { boxHeight.toPx() }
-            val (bw, bh) = LiveGroupLayout.boxSize(sides.count { it.video }, full, groupShape, width - 2 * side, gap)
+            val (bw, bh) = LiveGroupLayout.boxSize(sides.count { it.video }, full, groupShape, width - 2 * side - othersW, gap)
             val slots = laid.map { s ->
                 if (s.video) LiveSlot(s.key, true).also { boxes[s.key] = bw to bh }
                 else if (joining && s.key == host) joinedSize!!.let { LiveSlot(s.key, false, it.width.toFloat(), it.height.toFloat(), faceW = it.width.toFloat(), mark = s.mark) }
                 else pills.getValue(s.key).let { LiveSlot(s.key, false, wide(s, it), it.height.toFloat(), mark = s.mark) }
             }
             motion.target(
-                folded(LiveGroupLayout.place(slots, width - 2 * side, gap, full, groupShape, rtl, left = side, chip = chipSize?.let { it.width.toFloat() to it.height.toFloat() })),
+                withOthers(folded(LiveGroupLayout.place(slots, width - 2 * side - othersW, gap, full, groupShape, rtl, left = side, chip = chipSize?.let { it.width.toFloat() to it.height.toFloat() }))),
                 offTop = top + with(density) { 12.dp.toPx() }, small = with(density) { 16.dp.toPx() }, from = handedBack(handoff, origin, top),
             )
-        } else if (!group && joinReady && sides.all { it.video || pills[it.key] != null }) {
+        } else if (!group && othersReady && joinReady && sides.all { it.video || pills[it.key] != null }) {
             // The joined pill at its own width.
             fun pillW(s: LiveSide) = if (joining && s.key == host) joinedSize!!.width.toFloat() else wide(s, pills.getValue(s.key))
             fun pillH(s: LiveSide) = (if (joining && s.key == host) joinedSize!! else pills.getValue(s.key)).height.toFloat()
@@ -536,10 +659,10 @@ internal fun LiveStage(
                 else LiveItem(s.key, pillW(s), pillH(s), false, mark = s.mark)
             }
             // From above the stage's top edge, the shadow too.
-            motion.target(folded(LiveLayout.place(items, width, gap, rtl)), offTop = top + with(density) { 12.dp.toPx() }, small = with(density) { 16.dp.toPx() }, from = handedBack(handoff, origin, top))
+            motion.target(withOthers(folded(LiveLayout.place(items, width - othersW, gap, rtl))), offTop = top + with(density) { 12.dp.toPx() }, small = with(density) { 16.dp.toPx() }, from = handedBack(handoff, origin, top))
         }
         androidx.compose.runtime.SideEffect {
-            if (handoff) com.chencohen.ptt.ui.live.LiveHandoff.chatRow(origin[0], origin[1] + top, motion.goals.filterKeys { !motion.leaving(it) })
+            if (handoff) com.chencohen.ptt.talk.live.LiveHandoff.chatRow(origin[0], origin[1] + top, motion.goals.filterKeys { !motion.leaving(it) })
             if (motion.running && running[0]?.isActive != true) {
                 running[0] = scope.launch {
                     // The system's animation speed (Remove animations: at once), as the app's other animations.
@@ -556,7 +679,7 @@ internal fun LiveStage(
             }
         }
         val rects = motion.rects
-        val shown = (sides.map { it.key } + rects.keys).distinct().filter { it != LiveGroupLayout.MORE } + listOfNotNull(LiveGroupLayout.MORE.takeIf { chip != null || it in rects }) +
+        val shown = (sides.map { it.key } + otherKeys + rects.keys).distinct().filter { it != LiveGroupLayout.MORE } + listOfNotNull(LiveGroupLayout.MORE.takeIf { chip != null || it in rects }) +
             listOfNotNull(JOINED.takeIf { joining })
         androidx.compose.ui.layout.Layout(
             content = {
@@ -565,6 +688,16 @@ internal fun LiveStage(
                         // The joined pill at its own size, only measured: its first one's frame shows it.
                         androidx.compose.runtime.key(k) {
                             Box(Modifier.wrapContentSize(unbounded = true).onSizeChanged { pills[k] = it }) { joinedPill?.invoke() }
+                        }
+                        return@forEach
+                    }
+                    if (k.startsWith(OTHER_CHAT)) {
+                        // Another chat's pill, at its own size; as it last was while it goes up.
+                        androidx.compose.runtime.key(k) {
+                            val (pill, name) = lastOthers.getValue(k)
+                            Box(Modifier.wrapContentSize(unbounded = true).onSizeChanged { pills[k] = it }) {
+                                OtherChatPillView(pill, name) { others.open(pill.chat) }
+                            }
                         }
                         return@forEach
                     }
@@ -593,11 +726,14 @@ internal fun LiveStage(
                         }
                         Box(
                             Modifier.testTag("live-$k").graphicsLayer { alpha = fade }.shadow(6.dp, shape).clip(shape)
-                                .background(androidx.compose.ui.graphics.lerp(LibraryColors.Raised, Color.Black, p))
+                                // A neutral grey of its own, no coloured outline (2026-11-29, hen picked "A"); only my push
+                                // still connecting shows its grey dashes round it.
+                                .background(androidx.compose.ui.graphics.lerp(pillGrey(), Color.Black, p))
                                 .then(
                                     if (joined < 1f) Modifier.joiningBorder(line, androidx.compose.ui.unit.lerp(32.dp, 18.dp, p), joined)
-                                    else if (brush != null) Modifier.border(1.dp, brush, shape)
-                                    else Modifier.border(1.dp, line, shape),
+                                    else if (PILL_OUTLINE && brush != null) Modifier.border(1.dp, brush, shape)
+                                    else if (PILL_OUTLINE) Modifier.border(1.dp, line, shape)
+                                    else Modifier,
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -614,13 +750,15 @@ internal fun LiveStage(
                                 val own = full
                                 val fit = if (group && frameW in 0.5f..<own) frameW + (own - frameW) * p else own
                                 val slide = if (full > 0f) (full - fit) / 2 * (if (rtl) -1 else 1) else 0f
+                                // At the frame's top (its top edge stays put in every move): a pill growing down for its
+                                // timer, or shrinking back, keeps its face where it is.
                                 Box(
-                                    Modifier.wrapContentSize(unbounded = true).onSizeChanged { pills[k] = it }
+                                    Modifier.align(Alignment.TopCenter).wrapContentSize(Alignment.TopCenter, unbounded = true).onSizeChanged { pills[k] = it }
                                         .graphicsLayer { alpha = (1f - p) * (if (inJoin) 1f - merge else 1f); translationX = slide },
                                 ) { pill(s, mark) }
                                 // The joined pill comes in as its own pills go, in the first one's frame.
                                 if (hostHere) {
-                                    Box(Modifier.wrapContentSize(unbounded = true).graphicsLayer { alpha = merge }) {
+                                    Box(Modifier.align(Alignment.TopCenter).wrapContentSize(Alignment.TopCenter, unbounded = true).graphicsLayer { alpha = merge }) {
                                         (joinedPill ?: lastJoinedPill[0])?.invoke()
                                     }
                                 }
@@ -666,7 +804,7 @@ private const val JOINED = "joined"
  */
 private fun handedBack(handoff: Boolean, origin: FloatArray, top: Float): ((String, LiveRect) -> LiveRect?)? {
     if (!handoff) return null
-    val back = com.chencohen.ptt.ui.live.LiveHandoff.recentFloating(System.currentTimeMillis()).takeIf { it.isNotEmpty() } ?: return null
+    val back = com.chencohen.ptt.talk.live.LiveHandoff.recentFloating(System.currentTimeMillis()).takeIf { it.isNotEmpty() } ?: return null
     return { key, t -> back[key]?.let { s -> LiveRect(s.left - origin[0], s.top - origin[1] - top, s.w, s.h, t.video, t.mark) } }
 }
 
@@ -695,7 +833,7 @@ private fun BigFace(side: VoiceSide) {
         androidx.compose.foundation.Image(face, side.name, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(96.dp))
     } else {
         Box(Modifier.size(72.dp).background(LibraryColors.Mine, CircleShape), contentAlignment = Alignment.Center) {
-            Text(side.name.take(1).uppercase(), color = LibraryColors.OnMine, style = LibraryType.RowTitle)
+            Text(com.chencohen.ptt.messaging.FaceLetter.of(side.name).orEmpty(), color = LibraryColors.OnMine, style = LibraryType.RowTitle)
         }
     }
 }
@@ -748,7 +886,7 @@ internal fun Modifier.joiningBorder(color: Color, corner: Dp, joined: Float): Mo
 private fun VoicePill(side: VoiceSide) {
     val ring = bubbleRings()(side.mine, side.user)
     val shape = RoundedCornerShape(PILL_CORNER)
-    Box(Modifier.shadow(6.dp, shape).clip(shape).background(LibraryColors.Raised).border(1.dp, ring, shape)) { VoicePillRow(side, ring) }
+    Box(Modifier.shadow(6.dp, shape).clip(shape).background(pillGrey())) { VoicePillRow(side, ring) }
 }
 
 /**
@@ -779,15 +917,64 @@ internal fun bubbleRings(): (mine: Boolean, user: String?) -> Color {
 private fun VoicePillRow(
     side: VoiceSide, ring: Color,
     /**
-     * In the live row (LiveStage): how far the hands-free disc is filled by now, 0 to 1 (LiveRect.mark), carried by the
-     * row's own move. Null: a pill on its own, filled while hands-free.
+     * In the live row (LiveStage): how far hands-free shows by now, 0 to 1 (LiveRect.mark), carried by the row's own
+     * move: the timer fades in as the pill grows down for it. Null: a pill on its own, as it is.
      */
     filled: Float? = null,
 ) {
     val connecting = side.mine && LocalMyPushConnecting.current
-    val fill = filled ?: if (side.handsFree && !connecting) 1f else 0f
-    Box(Modifier.padding(PILL_PAD)) { TalkingFace(side, ring, if (HANDS_FREE_FILL) fill else 0f) }
+    val handsFree = side.handsFree && !connecting
+    val fill = filled ?: if (handsFree) 1f else 0f
+    // Hands-free (2026-11-29, hen picked "A"): the face as always, thin ring and all, and its timer just below it, in
+    // the pill: from that person's own hands-free start (HandsFreeClock.single). Holding Push: the face only.
+    // The pill's size says only where it is going (the timer's room while hands-free); the timer itself is drawn as
+    // far as the move has it (its alpha), its room left out of the size, so hands-free ending fades it out while the
+    // frame shrinks over it in the same move, never an empty bottom (2026-11-29).
+    val room = with(androidx.compose.ui.platform.LocalDensity.current) { (PILL_TIMER.fontSize * PILL_TIMER_LINE).toDp() }
+    Column(
+        Modifier.padding(start = PILL_PAD, top = PILL_PAD, end = PILL_PAD, bottom = if (handsFree && HANDS_FREE_TIMER) JOINED_CLOCK_BOTTOM else PILL_PAD),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        TalkingFace(side, ring, if (HANDS_FREE_FILL) fill else 0f)
+        if (HANDS_FREE_TIMER && (handsFree || fill > 0f)) {
+            Text(
+                com.chencohen.ptt.ui.talk.ticking(com.chencohen.ptt.talk.HandsFreeClock.single(side.handsFreeSince, side.since)),
+                color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER,
+                modifier = Modifier.notCounted().offset(y = PILL_TIMER_UP).graphicsLayer { alpha = fill },
+            )
+        }
+        if (HANDS_FREE_TIMER && handsFree) androidx.compose.foundation.layout.Spacer(Modifier.height(room))
+    }
 }
+
+/** Drawn where it is, at its own size, but counted as no height in what holds it (VoicePillRow's timer). */
+private fun Modifier.notCounted(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+    layout(placeable.width, 0) { placeable.place(0, 0) }
+}
+
+/** A timer line's height for its type size (the room it takes under the face). */
+private const val PILL_TIMER_LINE = 1.2f
+
+/**
+ * The pill's own grey (2026-11-29, hen picked "A": "no colour of its own", a neutral bar grey): #24272B on the dark
+ * page, #ECEAEF on the light one. The floating window's are the same.
+ */
+@Composable
+internal fun pillGrey(): Color = if (LibraryColors.Background.luminance() > 0.5f) Color(0xFFECEAEF) else Color(0xFF24272B)
+
+/** A voice pill's coloured outline (before 2026-11-29, hen's "A": none). */
+private const val PILL_OUTLINE = false
+
+/** The hands-free timer under a face (hen's "A"), and its type: 11.5 sp, semibold, digits all one width. */
+internal const val HANDS_FREE_TIMER = true
+private val PILL_TIMER = androidx.compose.ui.text.TextStyle(
+    fontSize = androidx.compose.ui.unit.TextUnit(11.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontFeatureSettings = "tnum",
+)
+
+/** The timer sits just below the face's ring: up into the face box's room under the ring. */
+private val PILL_TIMER_UP = (-4).dp
 
 /** A voice pill's corners and the room around its face. */
 private val PILL_CORNER = 32.dp
@@ -797,7 +984,7 @@ private val PILL_PAD = 2.dp
  * Hands-free shows as the face's ring filled into a disc of its colour (2026-11-29, hen picked "B", no handset); false
  * keeps the thin ring while hands-free too.
  */
-internal const val HANDS_FREE_FILL = true
+internal const val HANDS_FREE_FILL = false
 
 /** How many faces a joined pill shows; the rest are "+N". */
 private const val JOINED_FACES = 4
@@ -822,18 +1009,21 @@ internal fun JoinedPillRow(sides: List<VoiceSide>, ring: (VoiceSide) -> Color) {
             }
         }
         Text(
-            elapsedSince(joinedSince(sides)), color = LibraryColors.OnBackground, maxLines = 1,
-            style = LibraryType.Small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+            com.chencohen.ptt.ui.talk.ticking(joinedSince(sides)), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER,
+            modifier = Modifier.offset(y = PILL_TIMER_UP),
         )
     }
 }
 
-/** When a joined pill joined: the latest of its faces' hands-free starts (each its burst's start if none is known). */
-internal fun joinedSince(sides: List<VoiceSide>): Long = sides.maxOfOrNull { it.handsFreeSince.takeIf { s -> s > 0L } ?: it.since } ?: 0L
+/**
+ * A joined pill's timer: from the FIRST of its faces' hands-free starts, when the call began (2026-11-29, hen's "A";
+ * it was the later one), each its push's start if none is known (HandsFreeClock.joined).
+ */
+internal fun joinedSince(sides: List<VoiceSide>): Long = com.chencohen.ptt.talk.HandsFreeClock.joined(sides.map { it.handsFreeSince to it.since })
 
 /** The joined pill's faces' overlap (their boxes are wider than their rings), and the room under its clock. */
 private val JOINED_FACE_GAP = (-10).dp
-private val JOINED_CLOCK_BOTTOM = 6.dp
+private val JOINED_CLOCK_BOTTOM = 2.dp
 
 /**
  * A face in a voice pill: a ring around it that glows with the voice (brightness, glow, thickness; 60 ms up, 200 down),
@@ -843,8 +1033,9 @@ private val JOINED_CLOCK_BOTTOM = 6.dp
 private fun TalkingFace(side: VoiceSide, color: Color, fill: Float = 0f) {
     val face = com.chencohen.ptt.ui.face.faceOf(if (side.mine) "" else side.user)
     val voice by voiceLevel(side.mine)
-    // Mine while my push connects: twelve still grey dashes and no glow; they join into the ring when it is live.
-    val joined = if (side.mine) myPillJoined() else 1f
+    // Mine while my push connects, theirs while they can't hear me (2026-11-30, hen: the same ring, dashed grey): twelve
+    // still grey dashes and no glow; they join into the ring in its colour when it is live, or they hear again.
+    val joined = ringJoined(side.mine, !side.mine && LocalFaceRings.current(side.user) == com.chencohen.ptt.talk.live.FaceRing.CANT_HEAR)
     val dashInk = LibraryColors.Muted
     Box(
         Modifier.size(FACE_BOX).drawBehind {
@@ -876,7 +1067,7 @@ private fun TalkingFace(side: VoiceSide, color: Color, fill: Float = 0f) {
             androidx.compose.foundation.Image(face, side.name, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(FACE_PHOTO).graphicsLayer { faceScale(fill).let { scaleX = it; scaleY = it } })
         } else {
             Box(Modifier.size(FACE_LETTER).graphicsLayer { faceScale(fill).let { scaleX = it; scaleY = it } }.background(LibraryColors.Mine, CircleShape), contentAlignment = Alignment.Center) {
-                Text(side.name.take(1).uppercase(), color = LibraryColors.OnMine, style = LibraryType.Small)
+                Text(com.chencohen.ptt.messaging.FaceLetter.of(side.name).orEmpty(), color = LibraryColors.OnMine, style = LibraryType.Small)
             }
         }
     }
@@ -924,27 +1115,6 @@ private fun voiceLevel(mine: Boolean): androidx.compose.runtime.State<Float> {
  * what moves together is one move, one length, one curve).
  */
 private fun <T> rowMove() = tween<T>(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-
-/** "You're both live · Make it a call" (2026-11-24, hen), just under the top panel, in its own space. */
-@Composable
-internal fun BothLiveChip(shown: Boolean, makeCall: () -> Unit) {
-    AnimatedVisibility(shown, enter = fadeIn(rowMove()) + expandVertically(rowMove()), exit = fadeOut(rowMove()) + shrinkVertically(rowMove())) {
-        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-            Row(
-                Modifier.shadow(6.dp, CircleShape).background(LibraryColors.Inverse, CircleShape)
-                    .clickable(role = Role.Button, onClick = makeCall)
-                    .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.talk_both_live), color = LibraryColors.OnInverse, style = LibraryType.Small)
-                Text(
-                    stringResource(R.string.talk_make_call), color = Color.White, style = LibraryType.Small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
-                    modifier = Modifier.padding(start = 10.dp).background(com.chencohen.ptt.ui.style.Pink, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
-                )
-            }
-        }
-    }
-}
 
 /** "⤢ Full screen" (2026-11-27, hen), just under the top panel, in its own space: the live talk full screen. */
 @Composable
@@ -1009,11 +1179,7 @@ internal fun TalkSession(run: List<TextMessage>, nameOf: (TextMessage) -> String
     run.forEach { m -> val who = if (m.outgoing) me else nameOf(m); sides[who] = (sides[who] ?: 0) + 1 }
     val from = time.format(java.util.Date(run.first().at))
     val to = time.format(java.util.Date(run.last().at))
-    val words = listOf(
-        stringResource(R.string.talk_session),
-        sides.entries.joinToString(", ") { (who, n) -> if (n > 1) "$who ×$n" else who },
-        if (from == to) from else "$from–$to",
-    ).joinToString(" · ")
+    val words = talkSessionLine(stringResource(R.string.talk_session), sides.entries.map { it.key to it.value }, from, to)
     Column(Modifier.fillMaxWidth()) {
         Text(
             words, color = LibraryColors.Muted, style = LibraryType.Tiny, textAlign = TextAlign.Center,
@@ -1025,74 +1191,54 @@ internal fun TalkSession(run: List<TextMessage>, nameOf: (TextMessage) -> String
     }
 }
 
-/** Locked, hands-free: the big button's place shows Stop. */
+/**
+ * A run of pushes' one line: "[label] · Sharon ×5, you ×4 · 21:40–21:45". Each name and count, and the time range,
+ * keep their own direction inside a Hebrew line (2026-11-30, hen: "אתה ×54 · 22:12–21:49" read backwards; a range
+ * is always start–end, left to right): the range in a left-to-right isolate (U+2066 … U+2069), each side in a
+ * first-strong isolate (U+2068 … U+2069).
+ */
+internal fun talkSessionLine(label: String, sides: List<Pair<String, Int>>, from: String, to: String): String {
+    val who = sides.joinToString(", ") { (name, n) -> FSI + (if (n > 1) "$name ×$n" else name) + PDI }
+    val range = LRI + (if (from == to) from else "$from–$to") + PDI
+    return listOf(label, who, range).joinToString(" · ")
+}
+
+private const val FSI = "\u2068"
+private const val LRI = "\u2066"
+private const val PDI = "\u2069"
+
+/**
+ * Locked, hands-free: the big button's place shows Stop sending, the floating bar's own (2026-11-30, hen: "the mute
+ * icon should be in the chat screen also, not a stop button"): calm grey (BarButtons.STOP_GREY) with the crossed
+ * microphone, no words, no red. A tap stops my sending.
+ */
 @Composable
-internal fun StopLive(size: Dp, stop: () -> Unit, urgent: Boolean = false) {
-    val label = stringResource(R.string.talk_stop)
-    // Locked on the urgent bell (2026-11-26, hen): a red Stop with the bell.
-    val fill by androidx.compose.animation.animateColorAsState(if (urgent) LibraryColors.Error else com.chencohen.ptt.ui.style.Pink, tween(220), label = "stop fill")
+internal fun StopSending(size: Dp, stop: () -> Unit) {
+    val label = stringResource(R.string.talk_stop_sending)
     Box(
-        Modifier.size(size).shadow(10.dp, CircleShape).background(fill, CircleShape)
-            .clickable(role = Role.Button, onClickLabel = label, onClick = stop),
+        Modifier.size(size).shadow(10.dp, CircleShape).background(Color(com.chencohen.ptt.talk.live.BarButtons.STOP_GREY), CircleShape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = stop).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (urgent) com.chencohen.ptt.ui.style.IconsOnAccent { androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.Bell, null, tint = Color.White, modifier = Modifier.size(size * 0.3f)) }
-            else Box(Modifier.size(size * 0.26f).background(Color.White, RoundedCornerShape(4.dp)))
-            Text(label, color = Color.White, style = LibraryType.Tiny, modifier = Modifier.padding(top = 4.dp))
-        }
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_bubble_mic_off), null, Modifier.size(size * 0.42f))
     }
 }
 
 /**
- * The call in the talk room (2026-11-25, hen: both live becomes a call "instantly"): theirs and mine as in the live
- * panel, a video box for each side whose camera is on and a voice pill otherwise, side by side.
+ * End call beside Push (2026-11-30, hen: "show also the record button when she is still transmitting"), the floating
+ * bar's own: [ring], their bubble colour, with the white handset; smaller than Push. A tap ends the call (Talk.endCall:
+ * "hung up", nobody muted).
  */
 @Composable
-internal fun RoomCallTop(call: com.chencohen.ptt.messaging.RoomCall, them: String, theirName: String, me: String) {
-    val arriving by com.chencohen.ptt.talk.LiveTalkVideo.arriving.collectAsState()
-    val theirs = arriving.values.firstOrNull { it.identity.substringBeforeLast('.') != me }
-    val myShape = com.chencohen.ptt.talk.AndroidTalkVideoCapture.HEIGHT.toFloat() / com.chencohen.ptt.talk.AndroidTalkVideoCapture.WIDTH
-    val shapes = listOfNotNull(theirs?.aspect, if (call.camera) myShape else null)
-    LiveBoxes(
-        shapes,
-        before = { if (theirs == null) VoicePill(VoiceSide(them, theirName, false, call.since)) },
-        after = { if (!call.camera) VoicePill(VoiceSide("", stringResource(R.string.talk_panel_you), true, call.since)) },
-    ) { i, box ->
-        Box(box) {
-            if (i == 0 && theirs != null) com.chencohen.ptt.ui.talk.RoomVideoView(theirs, Modifier.fillMaxSize())
-            else com.chencohen.ptt.ui.talk.PushVideoPreview(Modifier.fillMaxSize(), cover = true)
-        }
-    }
-}
-
-/** The room call's bar: its time and End, then the microphone and the camera. */
-@Composable
-internal fun RoomCallBottom(call: com.chencohen.ptt.messaging.RoomCall, end: () -> Unit, media: (microphone: Boolean, camera: Boolean) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        Row(
-            Modifier.fillMaxWidth().background(LibraryColors.Accent, RoundedCornerShape(16.dp)).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.call_in_chat, elapsedSince(call.since)), color = Color.White, style = LibraryType.RowTitle, modifier = Modifier.weight(1f))
-            Text(
-                stringResource(R.string.call_end), color = Color.White, style = LibraryType.RowTitle,
-                modifier = Modifier.background(LibraryColors.Error, CircleShape).clickable(role = Role.Button, onClick = end).padding(horizontal = 18.dp, vertical = 10.dp),
-            )
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            RoundToggle(if (call.microphone) com.chencohen.ptt.ui.style.LibraryIcons.Mic else com.chencohen.ptt.ui.style.LibraryIcons.MicOff, stringResource(if (call.microphone) R.string.call_mute else R.string.call_unmute), if (call.microphone) com.chencohen.ptt.ui.style.IconLive else null) { media(!call.microphone, call.camera) }
-            RoundToggle(if (call.camera) com.chencohen.ptt.ui.style.LibraryIcons.Video else com.chencohen.ptt.ui.style.LibraryIcons.VideoOff, stringResource(if (call.camera) R.string.call_camera_off else R.string.call_camera_on), if (call.camera) com.chencohen.ptt.ui.style.IconLive else null) { media(call.microphone, !call.camera) }
-        }
-    }
-}
-
-@Composable
-private fun RoundToggle(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, key: Color? = null, onClick: () -> Unit) {
+internal fun EndCallButton(size: Dp, ring: Color, end: () -> Unit) {
+    val label = stringResource(R.string.talk_end_call)
     Box(
-        Modifier.size(48.dp).background(LibraryColors.Raised, CircleShape).clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
+        Modifier.size(size).shadow(6.dp, CircleShape).background(ring, CircleShape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = end).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { com.chencohen.ptt.ui.style.FineIcon(icon, label, Modifier.size(22.dp), tint = LibraryColors.OnBackground, key = key) }
+    ) {
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_bubble_call), null, Modifier.size(size * 0.5f))
+    }
 }
 
 /** Text in the layout's own direction (not its first letter's): Hebrew lines stay right to left with a Latin name. */

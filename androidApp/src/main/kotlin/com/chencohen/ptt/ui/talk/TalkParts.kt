@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -73,10 +74,23 @@ import java.text.DateFormat
 import java.util.Date
 import kotlin.math.abs
 
-/** "0:04", "1:20". */
-internal fun clipLength(ms: Long): String {
-    val s = (ms + 500) / 1000
-    return "%d:%02d".format(s / 60, s % 60)
+/** "0:04", "1:20": a length, to the nearest second (the one clock helper, Elapsed.length). */
+internal fun clipLength(ms: Long): String = com.chencohen.ptt.util.Elapsed.length(ms)
+
+/**
+ * "0:04" since [since], ticking as its second turns (the one clock helper, refactor step 7: Elapsed.since, the same
+ * second as the floating bar, the notifications and iOS). The chat's pills, the Talk tab's and the call screens' times.
+ */
+@Composable
+internal fun ticking(since: Long): String {
+    var now by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(since) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(com.chencohen.ptt.util.Elapsed.nextTick(since, now))
+        }
+    }
+    return com.chencohen.ptt.util.Elapsed.since(since, now)
 }
 
 /**
@@ -232,76 +246,58 @@ internal fun Modifier.holdToTalk(onPress: () -> Unit, onRelease: (dx: Float) -> 
 }
 
 /**
- * Hold to talk, or slide up to lock it hands-free (2026-11-24, hen): [onLift] with how far up the finger is, and
- * [onRelease] with whether it went past [lockAt] (locked: the burst goes on).
+ * Push's finger, for the shared gesture (PushGesture; docs/design.md, "One Push gesture"): [onDown] as it goes down,
+ * [onMove] with how far it is from there in dp (x to the right, y down, on the screen in either language), [onUp] as
+ * it lifts, [onCancel] when the gesture goes away under it (the button left the screen, the press was cancelled: a
+ * held press is let go as if the finger came up, so it can't stay open until the server's limit; 2026-11-27, Sharon's
+ * push stayed live for 60 s after she had let go). Each with the clock's time.
  */
-internal fun Modifier.holdOrLock(
-    lockAt: Float,
-    onPress: () -> Unit,
-    onLift: (Float) -> Unit,
-    onRelease: (locked: Boolean) -> Unit,
-    /**
-     * How far left of where it went down the finger is, on the screen in either language (the hands-free target's
-     * side; 2026-11-26, hen: "on the other side: most people are right-handed and the thumb hides the icon").
-     */
-    onSide: (Float) -> Unit = {},
+internal fun Modifier.pushGesture(
+    onDown: (at: Long) -> Unit,
+    onMove: (dx: Float, dy: Float, at: Long) -> Unit,
+    onUp: (at: Long) -> Unit,
+    onCancel: (at: Long) -> Unit,
 ): Modifier = pointerInput(Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         down.consume()
-        onPress()
-        var up = 0f
-        var released = false
+        onDown(System.currentTimeMillis())
+        var ended = false
         try {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Main)
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                up = (down.position.y - change.position.y).coerceAtLeast(0f)
-                // Sideways first, so the lift knows which way the thumb is going (towards the side target, or up to the lock).
-                onSide((down.position.x - change.position.x).coerceAtLeast(0f))
-                onLift(up)
+                val d = change.position - down.position
+                onMove(d.x / density, d.y / density, System.currentTimeMillis())
                 change.consume()
                 if (!change.pressed) break
             }
-            released = true
-            onRelease(up >= lockAt)
+            ended = true
+            onUp(System.currentTimeMillis())
         } finally {
-            // The gesture went away under the finger (the button left the screen, the press was cancelled): a held press
-            // is let go as if the finger came up, so it can't stay open until the server's limit (2026-11-27: Sharon's
-            // push stayed live for 60 s after she had let go). Not at the lock: that one already went hands-free.
-            if (!released) onRelease(false)
+            if (!ended) onCancel(System.currentTimeMillis())
         }
     }
 }
 
-/** What the Talk button says under it, from the floor and this phone's own talking. */
+/** What the Talk button says under it (TalkLine, the shared rule), in words. */
 @Composable
 internal fun talkLine(chat: String, talk: TalkUiState, nameOf: (String) -> String, me: String): String {
-    val own = talk.own?.takeIf { it.chat == chat }
-    val talker = talk.talkers[chat]
-    return when {
-        own != null -> when (own.phase) {
-            // Waiting for the chat's room: shown without words (2026-11-27, hen), where the push itself shows.
-            TalkPhase.REQUESTING -> if (own.connecting) "" else stringResource(R.string.talk_requesting)
-            TalkPhase.TALKING -> stringResource(R.string.talk_live)
-            TalkPhase.BUSY -> com.chencohen.ptt.genderedString(R.string.talk_busy, own.busyWith, nameOf(own.busyWith.orEmpty()))
-            // The room couldn't be reached, or was lost: no words either, one short buzz (TalkApp).
-            TalkPhase.REFUSED -> when (own.refusal) {
-                OwnTalk.MIC -> stringResource(R.string.talk_no_mic)
-                OwnTalk.ROOM -> ""
-                else -> stringResource(R.string.talk_refused)
-            }
-            TalkPhase.OFFLINE -> stringResource(R.string.talk_offline)
-            TalkPhase.VOICE -> stringResource(R.string.voice_recording)
-        }
-        talker != null && talker.user == me -> stringResource(R.string.talk_other_phone)
-        talker != null -> com.chencohen.ptt.genderedString(R.string.talk_someone, talker.user, nameOf(talker.user))
-        // Nothing to say while nobody talks (2026-11-22, hen: no "Hold the button" text).
-        else -> ""
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val inputs = com.chencohen.ptt.talk.live.LiveInputs(com.chencohen.ptt.talk.live.LiveMe(me, com.chencohen.ptt.myDevice(context)), System.currentTimeMillis())
+    return when (val line = com.chencohen.ptt.talk.live.TalkLine.of(chat, talk, inputs)) {
+        com.chencohen.ptt.talk.live.TalkLine.None -> ""
+        com.chencohen.ptt.talk.live.TalkLine.Requesting -> stringResource(R.string.talk_requesting)
+        com.chencohen.ptt.talk.live.TalkLine.Live -> stringResource(R.string.talk_live)
+        is com.chencohen.ptt.talk.live.TalkLine.Busy -> com.chencohen.ptt.genderedString(R.string.talk_busy, line.user, nameOf(line.user))
+        com.chencohen.ptt.talk.live.TalkLine.NoMic -> stringResource(R.string.talk_no_mic)
+        com.chencohen.ptt.talk.live.TalkLine.Refused -> stringResource(R.string.talk_refused)
+        com.chencohen.ptt.talk.live.TalkLine.Offline -> stringResource(R.string.talk_offline)
+        com.chencohen.ptt.talk.live.TalkLine.VoiceMessage -> stringResource(R.string.voice_recording)
+        com.chencohen.ptt.talk.live.TalkLine.OtherPhone -> stringResource(R.string.talk_other_phone)
+        is com.chencohen.ptt.talk.live.TalkLine.Someone -> com.chencohen.ptt.genderedString(R.string.talk_someone, line.user, nameOf(line.user))
     }
 }
-
-
 
 /** A clip inside a chat bubble: Play or Pause, a bar while it plays, its length, and "Talk" for a burst. */
 @Composable
@@ -310,6 +306,11 @@ internal fun ClipContent(message: TextMessage, playing: NowPlaying?, live: Boole
     val now = playing?.clip == message.id
     val ink = if (onInverse) LibraryColors.OnMine else LibraryColors.OnTheirs
     val muted = if (onInverse) LibraryColors.OnMineMuted else LibraryColors.Muted
+    // Written out by its talker's phone (2026-11-30, hen, mock A): the words, with a small Play line over them.
+    if (clip.text != null && !live) {
+        PushTextContent(message, clip.text!!, playing, play, stop, onInverse, save)
+        return
+    }
     Row(
         // A long press saves it as a file (2026-11-23, hen).
         Modifier.combinedClickable(role = Role.Button, onLongClick = save?.let { s -> { s(message.id) } }) { if (now) stop() else play(message.id) }.padding(vertical = 2.dp),
@@ -347,6 +348,55 @@ internal fun ClipContent(message: TextMessage, playing: NowPlaying?, live: Boole
 }
 
 /**
+ * A push written out (2026-11-30, hen: "ignored voices i send turn into a text message with ability to hear what i
+ * sent"; mock A, mockups/push-to-text): a small Play line (Play or Pause, its length, "Talk", the unheard dot) over its
+ * words. While it plays, the word being said is marked, those said are in ink and those to come muted; a tap on Play
+ * plays the voice itself. A long press saves the voice as a file, as for any clip.
+ */
+@Composable
+private fun PushTextContent(message: TextMessage, text: String, playing: NowPlaying?, play: (String) -> Unit, stop: () -> Unit, onInverse: Boolean, save: ((String) -> Unit)?) {
+    val clip = message.clip ?: return
+    val now = playing?.clip == message.id
+    val ink = if (onInverse) LibraryColors.OnMine else LibraryColors.OnTheirs
+    val muted = if (onInverse) LibraryColors.OnMineMuted else LibraryColors.Muted
+    Column(Modifier.combinedClickable(role = Role.Button, onLongClick = save?.let { s -> { s(message.id) } }) { if (now) stop() else play(message.id) }) {
+        Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(24.dp).background(if (onInverse) LibraryColors.OnMine.copy(alpha = 0.15f) else LibraryColors.Accent.copy(alpha = 0.15f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(if (now) LibraryIcons.Pause else LibraryIcons.Play, stringResource(if (now) R.string.clip_stop else R.string.clip_play), tint = if (onInverse) ink else LibraryColors.Accent, modifier = Modifier.size(12.dp))
+            }
+            val total = clip.durationMs.takeIf { it > 0 }
+            val length = when {
+                now && total != null -> clipLength(playing!!.playedMs) + " / " + clipLength(total)
+                now -> clipLength(playing!!.playedMs)
+                total != null -> clipLength(total)
+                else -> null
+            }
+            if (length != null) Text(length, color = muted, style = LibraryType.Tiny, modifier = Modifier.padding(start = 8.dp))
+            if (clip.kind == ClipKind.BURST) {
+                Text(" · " + stringResource(R.string.clip_burst), color = muted, style = LibraryType.Tiny)
+            }
+            if (!message.outgoing && !clip.heard && !now) {
+                Box(Modifier.padding(start = 6.dp).size(6.dp).background(LibraryColors.Accent, CircleShape))
+            }
+        }
+        val words = remember(text) { text.split(' ') }
+        val current = if (now && clip.textStarts.size == words.size) com.chencohen.ptt.talk.SpokenWords.at(clip.textStarts, playing!!.playedMs) else -2
+        val marked = if (current == -2) null else androidx.compose.ui.text.buildAnnotatedString {
+            words.forEachIndexed { i, w ->
+                if (i > 0) append(' ')
+                val style = when {
+                    i == current -> androidx.compose.ui.text.SpanStyle(color = ink, background = ink.copy(alpha = 0.22f))
+                    i < current -> androidx.compose.ui.text.SpanStyle(color = ink)
+                    else -> androidx.compose.ui.text.SpanStyle(color = muted)
+                }
+                withStyle(style) { append(w) }
+            }
+        }
+        if (marked != null) Text(marked, style = LibraryType.Message) else Text(text, color = ink, style = LibraryType.Message)
+    }
+}
+
+/**
  * The composer's microphone: hold to record a voice message, let go to send it, slide toward the line to cancel.
  * [recording] while this phone records one.
  */
@@ -355,24 +405,15 @@ internal fun VoiceButton(recording: OwnTalk?, start: () -> Unit, finish: (send: 
     val microphone = rememberMicrophone(micDenied)
     val density = LocalDensity.current
     val cancelAt = with(density) { 100.dp.toPx() }
-    var since by remember { mutableLongStateOf(0L) }
-    var elapsed by remember { mutableLongStateOf(0L) }
     var sliding by remember { mutableStateOf(false) }
     // Talking in the chat (push-to-talk) or recording a voice message.
     val active = recording?.phase == TalkPhase.VOICE || recording?.phase == TalkPhase.REQUESTING || recording?.phase == TalkPhase.TALKING
-    LaunchedEffect(active) {
-        if (active) {
-            since = System.currentTimeMillis()
-            while (true) {
-                elapsed = System.currentTimeMillis() - since
-                delay(200)
-            }
-        }
-    }
+    // A running clock from when it began (the one clock, Elapsed.since: it was a length, rounded, in a loop of its own).
+    val since = remember(active) { System.currentTimeMillis() }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         if (active) {
             Text(
-                if (sliding) stringResource(R.string.voice_release_cancel) else stringResource(R.string.voice_slide_cancel, clipLength(elapsed)),
+                if (sliding) stringResource(R.string.voice_release_cancel) else stringResource(R.string.voice_slide_cancel, ticking(since)),
                 color = if (sliding) LibraryColors.Error else LibraryColors.Muted,
                 style = LibraryType.Caption,
                 modifier = Modifier.padding(end = 8.dp),
@@ -436,7 +477,7 @@ internal fun VideosAtOnceCard(chat: String, talk: com.chencohen.ptt.messaging.Ta
     com.chencohen.ptt.ui.style.SectionTitle(stringResource(R.string.media_videos_title))
     com.chencohen.ptt.ui.style.SettingsCard {
         SwitchRow(stringResource(R.string.media_videos_at_once), stringResource(R.string.media_videos_at_once_body), chat in talk.videosAtOnce) { on ->
-            set(talk.copy(videosAtOnce = if (on) talk.videosAtOnce + chat else talk.videosAtOnce - chat))
+            set(com.chencohen.ptt.messaging.ChatSwitches.with(talk, com.chencohen.ptt.messaging.ChatSwitch.VIDEOS_AT_ONCE, chat, on))
         }
     }
     // Original videos (2026-11-28, hen: "add download original video settings in contact settings screen, respect
@@ -498,13 +539,13 @@ internal fun KeepInChatCard(chat: String, talk: com.chencohen.ptt.messaging.Talk
     com.chencohen.ptt.ui.style.SectionTitle(stringResource(R.string.contact_keep_title))
     com.chencohen.ptt.ui.style.SettingsCard {
         SwitchRow(stringResource(R.string.contact_keep_voice), stringResource(R.string.contact_keep_voice_body), chat in talk.keepVoice) { on ->
-            set(talk.copy(keepVoice = if (on) talk.keepVoice + chat else talk.keepVoice - chat))
+            set(com.chencohen.ptt.messaging.ChatSwitches.with(talk, com.chencohen.ptt.messaging.ChatSwitch.KEEP_VOICE, chat, on))
         }
         SwitchRow(stringResource(R.string.contact_keep_video), stringResource(R.string.contact_keep_video_body), chat in talk.keepVideo) { on ->
-            set(talk.copy(keepVideo = if (on) talk.keepVideo + chat else talk.keepVideo - chat))
+            set(com.chencohen.ptt.messaging.ChatSwitches.with(talk, com.chencohen.ptt.messaging.ChatSwitch.KEEP_VIDEO, chat, on))
         }
         SwitchRow(stringResource(R.string.contact_both_live_call), stringResource(R.string.contact_both_live_call_body), chat in talk.bothLiveCall) { on ->
-            set(talk.copy(bothLiveCall = if (on) talk.bothLiveCall + chat else talk.bothLiveCall - chat))
+            set(com.chencohen.ptt.messaging.ChatSwitches.with(talk, com.chencohen.ptt.messaging.ChatSwitch.BOTH_LIVE_CALL, chat, on))
         }
     }
 }
@@ -588,12 +629,29 @@ private fun TalkChatAction(icon: androidx.compose.ui.graphics.vector.ImageVector
     }
 }
 
-/** While shown and the app is in front, the other user is told this chat's Talk screen is open ("here"). */
+/**
+ * While shown and the app is in front, the other user is told this chat's Talk screen is open ("here"), and the front
+ * has the Talk tab showing it (Showing(TALK_TAB)). Another chat chosen is said straight away, with no "nothing" between
+ * (it had let the floating bar come over the tab for a moment: the front showed no Talk tab between the two).
+ */
 @Composable
 internal fun Here(chat: String, setHere: (String?) -> Unit) {
-    androidx.lifecycle.compose.LifecycleStartEffect(chat) {
-        setHere(chat)
-        onStopOrDispose { setHere(null) }
+    val now = androidx.compose.runtime.rememberUpdatedState(chat)
+    // What was said last while started (null: stopped, or not yet).
+    val said = androidx.compose.runtime.remember { arrayOfNulls<String>(1) }
+    androidx.lifecycle.compose.LifecycleStartEffect(Unit) {
+        said[0] = now.value
+        setHere(now.value)
+        onStopOrDispose {
+            said[0] = null
+            setHere(null)
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(chat) {
+        if (said[0] != null && said[0] != chat) {
+            said[0] = chat
+            setHere(chat)
+        }
     }
 }
 

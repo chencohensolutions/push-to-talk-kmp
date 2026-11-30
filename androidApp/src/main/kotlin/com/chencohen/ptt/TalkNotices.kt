@@ -1,6 +1,5 @@
 package com.chencohen.ptt
 
-import com.chencohen.ptt.talk.otherTalking
 import android.Manifest
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -54,6 +53,8 @@ object TalkPlaying {
 
     /** A woken burst is about to play (AndroidTalkHost): follow what plays until it is over. */
     fun watch(app: TalkApp) {
+        // The floating window follows the live view from here too (its own collector, once).
+        TalkBubble.follow(app)
         if (watching?.isActive == true) return
         watching = app.scope.launch {
             // Their video can start inside a burst heard through the room (voice, then the slide up): the pictures
@@ -65,84 +66,31 @@ object TalkPlaying {
         }
     }
 
-    /**
-     * The app went to the back while their video plays live (2026-11-24, hen): it goes on in the floating window, the
-     * same decoder moving to its picture, instead of only being heard.
-     */
-    fun leftApp(app: TalkApp) {
-        app.scope.launch {
-            // Heard through the room too, as leaving the chat counts it (2026-11-29, hen: "when testbot transmitting and
-            // I opened the chat and exit, I suppose to see that he is still transmitting, it doesn't": with my own
-            // hands-free push on, their burst is heard in the room, never "plays", so only mine came over).
-            val talk = messagingState(app).value.talk
-            val playing = talk.playing?.takeIf { it.live } ?: heardInRoom(app, talk) ?: return@launch
-            if (quiet || chatInFront(app) == playing.chat || !TalkBubble.allowed(app)) return@launch
-            TalkBubble.takingOverRow()
-            TalkBubble.show(app, playing.chat, TalkBubble.titleOf(app, playing.chat, playing.from), live = true, video = playing.video, who = playing.from)
-        }
-    }
+    // The floating window isn't told anything from here any more (refactor step 3): leftApp, leftChat, cameToFront and
+    // windowClosed went; what it shows is the shared FloatingView of the live view and the front (TalkBubble.follow).
 
     /**
-     * [chat] went off the screen inside the app while someone is live in it (2026-11-27, hen: "when someone is pushing
-     * audio or video and I leave that chat screen I want to keep seeing them as floating"): the floating window shows
-     * them from here, as it does when the app goes to the back. A moment later, once the next screen says what it shows.
+     * The notification, the widget and the volume keys as the live view is now (refactor step 3: it only draws; the
+     * floating window follows the shared FloatingView by itself).
      */
-    fun leftChat(app: TalkApp, chat: String) {
-        // The row comes over in place, even after the moment the next screen takes to say what it shows.
-        TalkBubble.takingOverRow()
-        app.scope.launch {
-            kotlinx.coroutines.delay(300)
-            val talk = messagingState(app).value.talk
-            val playing = talk.playing?.takeIf { it.live && it.chat == chat } ?: heardInRoom(app, talk)?.takeIf { it.chat == chat } ?: return@launch
-            if (quiet || chatInFront(app) == chat || !TalkBubble.allowed(app)) return@launch
-            TalkBubble.show(app, playing.chat, TalkBubble.titleOf(app, playing.chat, playing.from), live = true, video = playing.video, who = playing.from)
-        }
-    }
-
-    /**
-     * The app came on screen: the floating window goes, unless someone is live in a chat that isn't the one on screen
-     * (then it stays, as it would after leaving that chat). A moment later, once the screen says what it shows.
-     */
-    fun cameToFront(app: TalkApp) {
-        app.scope.launch {
-            kotlinx.coroutines.delay(400)
-            val talk = messagingState(app).value.talk
-            val playing = talk.playing?.takeIf { it.live } ?: heardInRoom(app, talk)
-            if (playing != null && !quiet && chatInFront(app) != playing.chat && TalkBubble.showing) return@launch
-            TalkBubble.dismiss()
-        }
-    }
-
-    /**
-     * The floating chat closed while someone is live in its conversation (their burst plays, or is heard through the
-     * room): the floating window shows for it from here on, its row at the top staying as it is.
-     */
-    fun windowClosed(app: TalkApp) {
-        app.scope.launch {
-            val talk = messagingState(app).value.talk
-            val playing = talk.playing?.takeIf { it.live } ?: heardInRoom(app, talk) ?: return@launch
-            if (quiet || chatInFront(app) == playing.chat || !TalkBubble.allowed(app)) return@launch
-            TalkBubble.show(app, playing.chat, TalkBubble.titleOf(app, playing.chat, playing.from), live = true, video = playing.video, who = playing.from)
-        }
-    }
-
     private suspend fun update(app: TalkApp, talk: TalkUiState) {
         // Played from its clip, or heard live through the talk room (2026-11-25, hen: "i didn't see the testbot push":
         // a burst heard in the room never "plays", so nothing showed): either shows the same.
-        val playing = talk.playing ?: heardInRoom(app, talk)
+        val view = com.chencohen.ptt.talk.live.LiveView.of(talk, liveInputs(app))
+        val playing = talk.playing ?: view.heard
+        val inFront = messagingState(app).value.front.chatInFront
         // A volume key dismisses someone's push while it plays off screen (2026-11-29, hen).
         // Not again for a chat already muted (an urgent push of it coming through can't be muted twice).
-        if (playing != null && playing.from != myUser(app) && !onScreen(app) && !talk.muted(playing.chat, System.currentTimeMillis())) TalkDismiss.arm(app, playing.chat) else TalkDismiss.disarm()
+        val muted = playing?.let { view.chat(it.chat).muted } ?: false
+        if (playing != null && com.chencohen.ptt.talk.PlayingNotice.volumeKeyMutes(playing, myUser(app), onScreen(app), muted)) TalkDismiss.arm(app, playing.chat) else TalkDismiss.disarm()
         if (playing != null) {
             if (shown == null) TalkWidgets.show(app, playing.chat, com.chencohen.ptt.talk.TalkWidgetView.Incoming(playing.from))
             shown = playing.chat to playing.from
             if (lastClip != playing.clip) WakeTimeline.mark("burst plays")
             lastClip = playing.clip
-            post(app, playing.chat, playing.from, playing.playedMs, live = true, video = playing.video)
-            // Not over the chat it is in (2026-11-24, hen: the talk window covered the chat's own buttons).
-            if (!quiet && TalkBubble.allowed(app) && chatInFront(app) != playing.chat) TalkBubble.show(app, playing.chat, TalkBubble.titleOf(app, playing.chat, playing.from), live = true, video = playing.video, who = playing.from)
+            post(app, playing.chat, playing.from, playing.playedMs, live = true, video = playing.video, inFront = inFront)
         } else {
-            val (chat, from) = shown ?: return
+            val (chat, _) = shown ?: return
             shown = null
             TalkWidgets.show(app, chat, com.chencohen.ptt.talk.TalkWidgetView.Idle)
             TalkReply.open(chat)
@@ -153,12 +101,6 @@ object TalkPlaying {
                 Log.i(TAG, "woken burst over: no notification left, no bubble")
                 quiet = false
                 onQuietEnd?.invoke()
-            } else if (chatInFront(app) != chat) {
-                TalkBubble.show(app, chat, TalkBubble.titleOf(app, chat, from), live = false)
-            } else {
-                // Their chat is in front now, but the floating window's row may still show them live (it showed before
-                // the chat came up): it ends there too (2026-11-26: "hen talking" stayed 4 minutes on testbot).
-                TalkBubble.burstEnded(app, chat)
             }
         }
     }
@@ -170,20 +112,7 @@ object TalkPlaying {
         return info.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
-    /** Someone else holds a floor now (its voice heard through the room, not played from a clip). */
-    private fun heardInRoom(app: TalkApp, talk: TalkUiState): com.chencohen.ptt.talk.NowPlaying? {
-        val me = myUser(app)
-        // Theirs whatever this phone does in the same chat (both live: pressing here mustn't make theirs "end").
-        // A push of a dismissed chat isn't heard here: nothing shows it (2026-11-29, hen).
-        // Nor any of a muted chat's but an urgent one, from its very start; and theirs while mine is the newest (both
-        // hands-free): TalkUiState.otherTalking.
-        val (chat, t) = talk.otherTalking(me, myDevice(app), System.currentTimeMillis()) ?: return null
-        val video = com.chencohen.ptt.talk.LiveTalkVideo.arriving.value.containsKey("${t.user}.${t.device}") ||
-            messagingState(app).value.conversations[chat]?.firstOrNull { it.id == t.clip }?.clip?.video == true
-        return com.chencohen.ptt.talk.NowPlaying(chat, t.clip, t.user, live = true, video = video)
-    }
-
-    private suspend fun post(app: TalkApp, chat: String, from: String, playedMs: Long, live: Boolean, video: Boolean = false) {
+    private suspend fun post(app: TalkApp, chat: String, from: String, playedMs: Long, live: Boolean, video: Boolean = false, inFront: String? = null) {
         if (app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val who = runCatching { chatName(app, from) }.getOrDefault(from)
         val title = if (Group.idOf(chat) != null) {
@@ -192,30 +121,34 @@ object TalkPlaying {
             who
         }
         val seconds = playedMs / 1000
-        // Only video wakes the screen (2026-11-23, hen: "if it's only voice PTT, the screen should stay off"); a voice
-        // burst that turns into video wakes it then.
+        // Only video wakes the screen, once per push; with the screen off otherwise it stays dark (PlayingNotice).
         val asleep = !app.getSystemService(android.os.PowerManager::class.java).isInteractive
-        if (live && lastClip != wokeFor && video && wakes(app, chat)) {
-            wokeFor = lastClip
-            quiet = true
-            wake(app, chat, title)
-        } else if (live && asleep && lastClip != wokeFor) {
-            if (lastClip != dark) Log.i(TAG, "${if (video) "video" else "voice"} burst while the screen is off, not woken: a silent notification without heads-up")
-            dark = lastClip
+        when (com.chencohen.ptt.talk.PlayingNotice.screen(live, lastClip, wokeFor, video, asleep) { wakes(app, chat) }) {
+            com.chencohen.ptt.talk.PlayingScreen.WAKE -> {
+                wokeFor = lastClip
+                quiet = true
+                wake(app, chat, title, from)
+            }
+            com.chencohen.ptt.talk.PlayingScreen.DARK -> {
+                if (lastClip != dark) Log.i(TAG, "${if (video) "video" else "voice"} burst while the screen is off, not woken: a silent notification without heads-up")
+                dark = lastClip
+            }
+            com.chencohen.ptt.talk.PlayingScreen.AS_IS -> {}
         }
         // Woken for it: nothing over the video while it plays; after, a quiet record.
-        if (live && quiet) {
+        if (com.chencohen.ptt.talk.PlayingNotice.hidden(live, quiet)) {
             NotificationManagerCompat.from(app).cancel(ID)
             return
         }
         // The bubble or the app shows the burst already (2026-11-23, hen: "when video is pushed I can still see the
         // notification"): only a quiet record in the shade, no heads-up.
-        val shownElsewhere = TalkBubble.showing || chatInFront(app) == chat
-        val builder = NotificationCompat.Builder(app, if ((!live && quiet) || lastClip == dark || shownElsewhere) RECORD_CHANNEL else CHANNEL)
+        val shownElsewhere = TalkBubble.showing || inFront == chat
+        val channel = com.chencohen.ptt.talk.PlayingNotice.channel(live, quiet, lastClip == dark, shownElsewhere)
+        val builder = NotificationCompat.Builder(app, if (channel == com.chencohen.ptt.talk.PlayingChannel.RECORD) RECORD_CHANNEL else CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(
-                if (live) Gendered.string(app, R.string.playing_now, from, "%d:%02d".format(seconds / 60, seconds % 60))
+                if (live) Gendered.string(app, R.string.playing_now, from, com.chencohen.ptt.util.Elapsed.clock(seconds))
                 else Gendered.string(app, R.string.playing_done, from),
             )
             .setSubText(app.getString(R.string.playing_reply_hint))
@@ -257,7 +190,7 @@ object TalkPlaying {
      * with "Display over other apps" (the floating window's), the activity is started straight away, which Android
      * allows such apps from the background; else a new notification of its own carries the full-screen intent.
      */
-    private fun wake(app: TalkApp, chat: String, title: String) {
+    private fun wake(app: TalkApp, chat: String, title: String, from: String) {
         WakeTimeline.mark("waking the screen")
         val intent = wakeIntent(app, chat)
         val nm = app.getSystemService(android.app.NotificationManager::class.java)
@@ -277,7 +210,7 @@ object TalkPlaying {
                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                     if (!woken) {
                         Log.i(TAG, "wake for $chat: the Talk screen didn't come up, full-screen intent")
-                        fullScreenNotice(app, chat, title, intent)
+                        fullScreenNotice(app, chat, title, from, intent)
                     }
                 }, 1_200)
                 return
@@ -287,17 +220,17 @@ object TalkPlaying {
             Log.i(TAG, "wake for $chat: can't turn the screen on: neither over other apps nor full-screen intents are allowed")
             return
         }
-        fullScreenNotice(app, chat, title, intent)
+        fullScreenNotice(app, chat, title, from, intent)
     }
 
     @Volatile private var woken = false
 
-    private fun fullScreenNotice(app: TalkApp, chat: String, title: String, intent: Intent) {
+    private fun fullScreenNotice(app: TalkApp, chat: String, title: String, from: String, intent: Intent) {
         NotificationManagerCompat.from(app).cancel(WAKE_ID)
         val n = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText(app.getString(R.string.playing_now, "0:00"))
+            .setContentText(Gendered.string(app, R.string.playing_now, from, "0:00"))
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setFullScreenIntent(PendingIntent.getActivity(app, chat.hashCode() + 2, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE), true)
@@ -329,28 +262,36 @@ object TalkPlaying {
         v
     }.onFailure { Log.w(TAG, "no window for the wake-up", it) }.getOrNull()
 
-    /** Under 20% and not charging, now (Don't turn the screen on when battery is low). */
+    /** Under 20% and not charging, now (Don't turn the screen on when battery is low; PlayingNotice.lowBattery). */
     private fun lowBattery(app: TalkApp): Boolean {
         val battery = app.getSystemService(android.os.BatteryManager::class.java)
-        val level = battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        return level in 0 until 20 && !battery.isCharging
+        return com.chencohen.ptt.talk.PlayingNotice.lowBattery(battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY), battery.isCharging)
     }
 
     /** Debug builds (DebugTriggers): the wake-up as a burst from [chat] would run it. */
     fun debugWake(app: TalkApp, chat: String) {
         Log.i(TAG, "debug wake for $chat: wakes ${wakes(app, chat)}")
-        wake(app, chat, chat)
+        wake(app, chat, chat, chat)
     }
 
     private fun wakes(app: TalkApp, chat: String): Boolean {
-        val why = when {
-            !messagingState(app).value.talkSettings.openOnTalk -> "Open Talk when someone talks to me is off"
-            // Only when the screen was off: in use (even on the lock screen) the heads-up is enough (hen, 17:07).
-            app.getSystemService(android.os.PowerManager::class.java).isInteractive -> "the screen is on"
-            app.getSystemService(android.app.NotificationManager::class.java).currentInterruptionFilter != android.app.NotificationManager.INTERRUPTION_FILTER_ALL -> "Do Not Disturb"
-            muted(app, chat) -> "muted"
-            messagingState(app).value.talkSettings.lowBatteryNoWake && lowBattery(app) -> "battery under 20% and not charging"
-            else -> null
+        val state = messagingState(app).value
+        // The rule is shared (PlayingNotice.wakeSkip); here only Android's readings of the phone.
+        val skip = com.chencohen.ptt.talk.PlayingNotice.wakeSkip(
+            openOnTalk = state.talkSettings.openOnTalk,
+            interactive = app.getSystemService(android.os.PowerManager::class.java).isInteractive,
+            filter = app.getSystemService(android.app.NotificationManager::class.java).currentInterruptionFilter,
+            muted = state.talk.muted(chat, System.currentTimeMillis()),
+            lowBatteryNoWake = state.talkSettings.lowBatteryNoWake,
+            lowBattery = state.talkSettings.lowBatteryNoWake && lowBattery(app),
+        )
+        val why = when (skip) {
+            com.chencohen.ptt.talk.WakeSkip.SETTING_OFF -> "Open Talk when someone talks to me is off"
+            com.chencohen.ptt.talk.WakeSkip.SCREEN_ON -> "the screen is on"
+            com.chencohen.ptt.talk.WakeSkip.DO_NOT_DISTURB -> "Do Not Disturb"
+            com.chencohen.ptt.talk.WakeSkip.MUTED -> "muted"
+            com.chencohen.ptt.talk.WakeSkip.LOW_BATTERY -> "battery under 20% and not charging"
+            null -> null
         }
         Log.i(TAG, "wake for $chat: ${why?.let { "skipped, $it" } ?: "yes"}")
         return why == null
@@ -381,17 +322,9 @@ object TalkPlaying {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    /** Mute 1 h: bursts from [chat] show a notification instead of playing until then. */
-    fun mute(context: Context, chat: String, until: Long = System.currentTimeMillis() + 60 * 60 * 1000L) {
-        context.getSharedPreferences("talk_mute", Context.MODE_PRIVATE).edit().putLong(chat, until).apply()
-        Log.i(TAG, "muted $chat for an hour")
-    }
-
-    fun muted(context: Context, chat: String, now: Long = System.currentTimeMillis()): Boolean =
-        context.getSharedPreferences("talk_mute", Context.MODE_PRIVATE).getLong(chat, 0) > now
 }
 
-/** Stop, Mute 1 h and Play again from the "Talk playing" notification. */
+/** Stop, Dismiss · 5 min, Mute 1 h (the same mute for an hour: MuteLength) and Play again from "Talk playing". */
 class TalkActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as TalkApp
@@ -403,11 +336,7 @@ class TalkActionReceiver : BroadcastReceiver() {
                     ACTION_STOP -> stopTalkPlayback(app)
                     ACTION_DISMISS -> TalkDismiss.dismiss(app, chat, "notification")
                     ACTION_UNDISMISS -> TalkDismiss.undo(app, chat)
-                    ACTION_MUTE -> {
-                        TalkPlaying.mute(app, chat)
-                        stopTalkPlayback(app)
-                        TalkPlaying.cancel(app)
-                    }
+                    ACTION_MUTE -> TalkDismiss.dismiss(app, chat, "notification", com.chencohen.ptt.talk.MuteLength.HOUR)
                     ACTION_PLAY_AGAIN -> intent.getStringExtra(TalkNotifications.EXTRA_CLIP)?.let { clip ->
                         // A tap: the ready service may play (while-in-use from the notification).
                         if (TalkReady.play(app)) {

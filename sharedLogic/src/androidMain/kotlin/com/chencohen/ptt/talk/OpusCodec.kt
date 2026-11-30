@@ -39,6 +39,25 @@ class OpusEncoder {
     private var framesIn = 0L
     private var ended = false
 
+    /**
+     * The codec failed under it (a MediaCodec.CodecException: the device's codec gone wrong, seen on an emulator
+     * mid hands-free on 2026-11-30, where it came up on WebRTC's microphone thread and took the app down): what it gave
+     * until then stands, and every later call gives nothing. The live voice goes by the room's own track, untouched.
+     */
+    var broken = false
+        private set
+
+    private inline fun guarded(out: List<ByteArray>, work: () -> List<ByteArray>): List<ByteArray> {
+        if (broken) return emptyList()
+        return try {
+            work()
+        } catch (e: IllegalStateException) {
+            broken = true
+            android.util.Log.w("OpusEncoder", "the codec failed: no more packets from it", e)
+            out
+        }
+    }
+
     init {
         val format = MediaFormat.createAudioFormat(MIME, TalkAudioFormat.SAMPLE_RATE, TalkAudioFormat.CHANNELS).apply {
             setInteger(MediaFormat.KEY_BIT_RATE, TalkAudioFormat.BITRATE)
@@ -57,6 +76,10 @@ class OpusEncoder {
         check(!ended) { "the encoder was finished" }
         require(count <= TalkAudioFormat.SAMPLES_PER_FRAME) { "a frame is ${TalkAudioFormat.SAMPLES_PER_FRAME} samples" }
         val out = ArrayList<ByteArray>(2)
+        return guarded(out) { encodeInto(out, frame, count) }
+    }
+
+    private fun encodeInto(out: MutableList<ByteArray>, frame: ShortArray, count: Int): List<ByteArray> {
         var index = codec.dequeueInputBuffer(WAIT_US)
         while (index < 0) {
             // The codec's inputs are all taken: take its outputs until one comes back.
@@ -78,6 +101,10 @@ class OpusEncoder {
         if (ended) return emptyList()
         ended = true
         val out = ArrayList<ByteArray>()
+        return guarded(out) { finishInto(out) }
+    }
+
+    private fun finishInto(out: MutableList<ByteArray>): List<ByteArray> {
         var index = codec.dequeueInputBuffer(WAIT_US)
         while (index < 0) {
             drainTo(out, WAIT_US)
@@ -92,7 +119,7 @@ class OpusEncoder {
 
     fun release() {
         runCatching { codec.stop() }
-        codec.release()
+        runCatching { codec.release() }
     }
 
     /** Adds the packets that are ready to [out]; true once the end of the stream came out. */

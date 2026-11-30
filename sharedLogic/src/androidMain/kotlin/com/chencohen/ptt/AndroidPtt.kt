@@ -10,6 +10,7 @@ import com.chencohen.ptt.messaging.ApolloMessagingApi
 import com.chencohen.ptt.messaging.Messaging
 import com.chencohen.ptt.messaging.MessagingController
 import com.chencohen.ptt.messaging.MessagingStore
+import com.chencohen.ptt.talk.live.liveInputs
 import com.chencohen.ptt.messaging.PairingController
 import com.chencohen.ptt.relay.KtorFrameConnector
 import com.chencohen.ptt.store.SqlCipherStore
@@ -155,6 +156,8 @@ private fun hub(context: Context): Messaging {
         val micHub = it
         it.talk.micBusy = { micHub.live.transport?.micBusy() ?: com.chencohen.ptt.talk.MicGuard.busy() }
         com.chencohen.ptt.talk.TalkAudio.appContext = context.applicationContext
+        // One side sets the audio mode at a time (refactor step 6, P9): talk's audio follows the shared owner.
+        it.onAudioOwner = { owner -> com.chencohen.ptt.talk.TalkAudio.follow(owner) }
         it.talk.player = com.chencohen.ptt.talk.AndroidTalkPlayer()
         it.talk.volume = com.chencohen.ptt.talk.AndroidTalkVolume(context)
         // Other apps dimmed while a push is heard in the live room (TalkDuck; the focus shared with TalkReady).
@@ -165,7 +168,9 @@ private fun hub(context: Context): Messaging {
         runCatching { com.chencohen.ptt.talk.AndroidHear(context, { settings.unmuteForTalk }) { h -> hearHub.setHear(h) }.start() }
         // The live path (phase 5b): LiveKit over the server's /rtc, with the same mTLS client as the rest.
         val mtls = AndroidMtlsHttpClientFactory(context)
-        it.live.transport = com.chencohen.ptt.talk.LiveKitTalkTransport(context) { mtls.okHttpClient(settings.identityAlias, emptyList()) }
+        it.live.transport = com.chencohen.ptt.talk.LiveKitTalkTransport(context, okHttp = { mtls.okHttpClient(settings.identityAlias, emptyList()) })
+        // A second chat talking to me at once is heard through its own room, only listening (LiveTalk.listen).
+        it.live.listenTransport = { com.chencohen.ptt.talk.LiveKitTalkTransport(context, { mtls.okHttpClient(settings.identityAlias, emptyList()) }, listenOnly = true) }
         // The server buffer's pushes (2026-11-25): read and opened here, played as their bursts.
         it.talk.bufferReader = com.chencohen.ptt.talk.AndroidBufferReader(it.blobs, it.live)
         it.live.onShape = { identity, shape -> com.chencohen.ptt.talk.LiveTalkVideo.shapes.update { m -> m + (identity to shape) } }
@@ -187,7 +192,7 @@ private fun hub(context: Context): Messaging {
         CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Default + logFailures).launch {
             val said = HashSet<String>()
             kotlinx.coroutines.flow.combine(messaging.state, com.chencohen.ptt.talk.LiveTalkVideo.arriving, com.chencohen.ptt.talk.AndroidTalkVideoOut.shown) { st, room, shown ->
-                Triple(st.talk.talkers.values.toList(), room, shown)
+                Triple(st.talk.talking.values.flatten(), room, shown)
             }.collect { (talkers, room, shown) ->
                 talkers.forEach { t ->
                     room["${t.user}.${t.device}"]?.let { live ->
@@ -231,6 +236,22 @@ fun setMessageNotifier(context: Context, notifier: MessageNotifier) {
 /** Who plays talk when the app isn't on screen (a Telecom talk session) and shows talk notifications. */
 fun setTalkHost(context: Context, host: com.chencohen.ptt.talk.TalkHost) {
     hub(context).talk.host = host
+}
+
+/**
+ * Speech to text for my pushes (2026-11-30, hen: the app's sherpa-onnx Zipformer), and [onText]: a missed push's words
+ * came, for its notification (chat, talker, clip, words).
+ */
+fun setPushSpeech(context: Context, speech: com.chencohen.ptt.talk.SpeechToText, onText: (chat: String, from: String, clip: String, text: String) -> Unit) {
+    val talk = hub(context).talk
+    talk.texts.speech = speech
+    talk.texts.onText = onText
+}
+
+/** The words of push [clip] as its talker sent them, if they came (for its notification). */
+fun pushTextOf(context: Context, clip: String): String? {
+    val store = hub(context).store
+    return store.message(clip)?.clip?.text ?: store.pushText(clip)?.text
 }
 
 /** Who keeps the process, quietly, while another phone has a chat with this one open (the silent warm-up). */
@@ -297,12 +318,12 @@ suspend fun talkButton(context: Context, down: Boolean): Boolean {
     val messaging = hub(context)
     return withContext(messagingWork) {
         if (!down) {
-            if (messaging.talk.state.value.own == null) return@withContext false
-            messaging.talk.release(true)
+            if (messaging.talk.runs.activeChat == null && messaging.talk.state.value.own == null) return@withContext false
+            messaging.talk.letGo(true)
             return@withContext true
         }
         val chat = TalkReply.chat() ?: messaging.talkSettings().takeIf { it.hardwareButtons }?.defaultChat ?: return@withContext false
-        messaging.talk.press(chat)
+        messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.PushDown(chat, null))
         true
     }
 }
@@ -313,7 +334,43 @@ suspend fun talkBack(context: Context, chat: String?, down: Boolean, send: Boole
     // Connected for the burst (the wake-up's own /ws may have closed), without waiting for it here.
     if (down) background.launch { messaging.wake() }
     withContext(messagingWork) {
-        if (down) chat?.let { messaging.talk.press(it, video) } else messaging.talk.release(send)
+        if (down) chat?.let { messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.PushDown(it, video)) } else messaging.talk.letGo(send)
+    }
+}
+
+/**
+ * My push from outside the screens (the floating bar, the services; refactor step 2): went hands-free ([kind]), or
+ * switches voice and video. The shared store (PushRuns) renews it, pauses it for a push elsewhere, and ends it.
+ */
+fun lockPush(context: Context, kind: com.chencohen.ptt.talk.live.LockKind) {
+    val messaging = hub(context)
+    background.launch { messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.Lock(kind)) }
+}
+
+/**
+ * The live talk full screen opens on [chat] from outside the screens (the floating window's Full screen; refactor step
+ * 6): the store's (Messaging.openFullScreen), on its thread, before the app comes up to draw it.
+ */
+fun openFullScreen(context: Context, chat: String, fromFloating: Boolean) {
+    val messaging = hub(context)
+    background.launch { messaging.openFullScreen(chat, fromFloating) }
+}
+
+/** Stop sending in [chat] from outside the screens (the floating bar's Stop): final. */
+fun stopPush(context: Context, chat: String) {
+    val messaging = hub(context)
+    background.launch { messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.Stop(chat)) }
+}
+
+/**
+ * Send (or Cancel, [send] false) on the "Talking to" notification for [chat]: a hands-free run there stops, a held
+ * press is let go (null [chat]: whatever goes on).
+ */
+suspend fun endPush(context: Context, chat: String?, send: Boolean) {
+    val messaging = hub(context)
+    withContext(messagingWork) {
+        val run = chat?.let { messaging.talk.state.value.runs[it] }
+        if (run?.handsFree == true) messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.Stop(run.chat)) else messaging.talk.letGo(send)
     }
 }
 
@@ -327,9 +384,9 @@ suspend fun carTalk(context: Context, chat: String?, capture: com.chencohen.ptt.
     withContext(messagingWork) {
         if (down) {
             messaging.talk.captureOverride = capture
-            chat?.let { messaging.talk.press(it) }
+            chat?.let { messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.PushDown(it, null)) }
         } else {
-            messaging.talk.release(send)
+            messaging.talk.letGo(send)
             messaging.talk.captureOverride = null
         }
     }
@@ -342,18 +399,29 @@ suspend fun stopTalkPlayback(context: Context) {
 }
 
 /**
- * Dismiss from the playing notification or a volume key while a push plays (2026-11-29, hen: "dismiss the incoming
- * voice just like muting incoming phone calls"): [chat]'s pushes are saved for 5 minutes, its talkers told.
+ * Mute from outside the screens (2026-11-29, hen: "dismiss the incoming voice just like muting incoming phone calls"):
+ * the playing notification's Dismiss · 5 min and Mute 1 h, a volume key while a push plays, the floating bar's Mute.
+ * [chat]'s pushes are saved for [length] (one mute with a duration, refactor step 7), its talkers told.
  */
-suspend fun dismissTalk(context: Context, chat: String) {
+suspend fun dismissTalk(context: Context, chat: String, length: com.chencohen.ptt.talk.MuteLength) {
     val messaging = hub(context)
-    withContext(messagingWork) { messaging.talk.dismiss(chat) }
+    withContext(messagingWork) { messaging.talk.dismiss(chat, length.ms) }
 }
 
-/** Hang up in the floating bar (2026-11-29, hen): [chat]'s live room is left now. */
+/** Mute in the floating bar with nothing of mine going on (2026-11-29, hen): [chat]'s live room is left now. */
 suspend fun hangUpTalk(context: Context, chat: String) {
     val messaging = hub(context)
     withContext(messagingWork) { messaging.live.hangUp(chat) }
+}
+
+/**
+ * End call in [chat] from outside the screens (the floating bar's one button): Talk.endCall, the one way a call ends,
+ * in its own order (my push let go, theirs stopped, the room left, they told); nobody is muted. The screens go through
+ * MessagingController.endCall, the same.
+ */
+fun endCall(context: Context, chat: String) {
+    val messaging = hub(context)
+    background.launch { messaging.talk.endCall(chat) }
 }
 
 /** Undo on the dismissed notification: [chat]'s pushes play again. */
@@ -362,16 +430,33 @@ suspend fun undismissTalk(context: Context, chat: String) {
     withContext(messagingWork) { messaging.talk.undismiss(chat) }
 }
 
+// What the views outside the screens say (the floating window, the services) goes to Messaging's thread, in the order
+// said, as the screens' controller does (2026-11-30, refactor step 0: these ran on the main thread beside it).
+
 /** The reply bubble for [chat] is open (null: closed): the other user's phone is told ("here"). */
 fun setHere(context: Context, chat: String?) {
     val messaging = hub(context)
-    messaging.setHere(chat, com.chencohen.ptt.messaging.Messaging.HERE_BUBBLE)
-    // The floating window's Push shows for [chat]: the microphone is ready for it (and only then, 2026-11-25, hen).
-    messaging.live.pushShowing(chat)
+    background.launch {
+        messaging.setHere(chat, com.chencohen.ptt.messaging.Messaging.HERE_BUBBLE)
+        // The floating window's Push shows for [chat]: the microphone is ready for it (and only then, 2026-11-25, hen).
+        messaging.live.pushShowing(chat)
+    }
+}
+
+/**
+ * [surface] shows [chat] now (null: none, or it closed), from outside the screens' controller (the floating chat):
+ * Messaging.showing, on its thread (refactor step 3, FrontEvent.Showing).
+ */
+fun showing(context: Context, surface: com.chencohen.ptt.talk.live.Surface, chat: String?) {
+    val messaging = hub(context)
+    background.launch { messaging.showing(surface, chat) }
 }
 
 /** The camera kept warm for push-to-video to [chat] from outside the screens (the reply bubble); null: let go. */
-fun warmTalkCamera(context: Context, chat: String?) = hub(context).warmCamera(chat)
+fun warmTalkCamera(context: Context, chat: String?) {
+    val messaging = hub(context)
+    background.launch { messaging.warmCamera(chat) }
+}
 
 /**
  * "Make it a call" from outside the app's screens (the floating window, the quick-reply window): the talk room with
@@ -451,19 +536,16 @@ fun editLive(context: Context, id: String, text: String?, selStart: Int = -1, se
 /** The press going on now became urgent (the floating window's red bell; 2026-11-25, hen). */
 fun markUrgent(context: Context) {
     val messaging = hub(context)
-    background.launch { messaging.talk.markUrgent() }
+    background.launch { messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.MarkUrgent) }
 }
 
 /** Changes Talk's settings from outside the screens (the reply bubble's Video). */
-fun setTalkSettings(context: Context, talk: com.chencohen.ptt.messaging.TalkSettings) = hub(context).setTalkSettings(talk)
+fun setTalkSettings(context: Context, talk: com.chencohen.ptt.messaging.TalkSettings) {
+    val messaging = hub(context)
+    background.launch { messaging.setTalkSettings(talk) }
+}
 
 fun messagingState(context: Context): kotlinx.coroutines.flow.StateFlow<com.chencohen.ptt.messaging.MessagingState> = hub(context).state
-
-/**
- * My push in [chat] goes on hands-free ([on]) or not, as [by] holds it ("chat", "floating"): its beats tell the others,
- * whose pill of mine then shows it (2026-11-29, hen).
- */
-fun setTalkHandsFree(context: Context, chat: String, on: Boolean, by: String) = hub(context).talk.setHandsFree(chat, on, by)
 
 /** The call on this phone now (its state flow), for background work such as auto-downloading a saved call. */
 fun callState(context: Context): kotlinx.coroutines.flow.StateFlow<com.chencohen.ptt.calls.CallUi?> = hub(context).calls.state
@@ -480,7 +562,10 @@ suspend fun readCallBlob(context: Context, id: String, onBytes: suspend (ByteArr
 fun callMessage(context: Context, id: String): com.chencohen.ptt.messaging.TextMessage? = hub(context).store.message(id)
 
 /** Records that a kept call was downloaded from the server, so its Download button is gone. */
-fun markCallDownloaded(context: Context, id: String) = hub(context).markCallDownloaded(id)
+fun markCallDownloaded(context: Context, id: String) {
+    val messaging = hub(context)
+    background.launch { messaging.markCallDownloaded(id) }
+}
 
 /** A talk notification's Play: the burst from the chat's history. */
 suspend fun playClip(context: Context, id: String) {
@@ -548,6 +633,19 @@ suspend fun appRelease(context: Context): com.chencohen.ptt.update.AppRelease? {
     return com.chencohen.ptt.update.AppRelease(r.version, r.apkUrl, r.size.toLong(), r.sha256, r.notes.orEmpty())
 }
 
+/**
+ * Settings › Delete my account (2026-11-30, hen; Google Play asks for it in the app): the server removes this user and
+ * everything it keeps of them (deleteAccount, as `ptt-server user remove`). Throws when the server didn't; the caller
+ * wipes the phone after.
+ */
+suspend fun deleteAccount(context: Context) {
+    val response = serverHttp(context).graphql { it.mutation(com.chencohen.ptt.graphql.DeleteAccountMutation()).execute() }
+        ?: error("the server can't be reached")
+    response.exception?.let { throw it }
+    response.errors?.firstOrNull()?.let { throw IllegalStateException(it.message) }
+    check(response.data?.deleteAccount == true) { "the server didn't delete the account" }
+}
+
 /** Nothing is going on that an app update would cut off: no call, talk or live room (AppUpdate.quiet). */
 fun talkQuiet(context: Context): Boolean = com.chencohen.ptt.update.AppUpdate.quiet(hub(context).state.value)
 
@@ -569,6 +667,17 @@ suspend fun talkWidgetChoices(context: Context): List<Pair<String, String>> {
 /** This phone's user name (empty before enrolling). */
 /** Talk's contacts as kept on this phone (not the screens' state, which is empty until it loads). */
 fun storedContacts(context: Context): List<com.chencohen.ptt.messaging.Contact> = hub(context).store.contacts()
+
+/**
+ * The live view now (refactor step 1: what every screen shows as live, worked out once in shared code), from [state],
+ * this phone and the pictures arriving through the room (LiveTalkVideo).
+ */
+fun liveView(context: Context, state: com.chencohen.ptt.messaging.MessagingState = messagingState(context).value, now: Long = System.currentTimeMillis()): com.chencohen.ptt.talk.live.LiveView =
+    com.chencohen.ptt.talk.live.LiveView.of(state.talk, liveInputs(context, state, now))
+
+/** The live view's inputs now ([liveView]). */
+fun liveInputs(context: Context, state: com.chencohen.ptt.messaging.MessagingState = messagingState(context).value, now: Long = System.currentTimeMillis()): com.chencohen.ptt.talk.live.LiveInputs =
+    state.liveInputs(com.chencohen.ptt.talk.live.LiveMe(myUser(context), myDevice(context)), now, com.chencohen.ptt.talk.LiveTalkVideo.arriving.value.keys)
 
 fun myUser(context: Context): String = settings(context).device?.user.orEmpty()
 

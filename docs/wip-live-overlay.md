@@ -2,7 +2,7 @@
 
 The live row is the voice pills and video boxes of a push: under the header in the chat (`LivePanels.kt`,
 `LiveStage`), at the top of the screen in the floating window and for the floating chat (`TalkBubble.kt`). Both are
-placed by `LiveLayout` and moved by `LiveMotion` (`ui/live/LiveLayout.kt`). What it should do is in
+placed by `LiveLayout` and moved by `LiveMotion` (sharedLogic `talk/live/LiveLayout.kt`, shared since refactor step 8). What it should do is in
 conversation.md ("The live panel", "Waiting for the floor looks like waiting", "Both live") and notifications.md
 ("Floating window", "Quick reply window"); this page is only what was checked and what was not.
 
@@ -34,7 +34,7 @@ chat without a second phone.
 - **With two phones**: "You're both live" showing only while both items show; Make it a call turning the room into
   the call from the chat, the floating window's chip and the floating chat, and the short word when there is no room
   (`talk_call_no_room`); their box keeping its last picture when their video ends; the floating chat closing while
-  they are live (`TalkPlaying.windowClosed`).
+  they are live (the shared FloatingStore since refactor step 3).
 - **Waiting in the floating window's own pill** (`TalkBubble.showWaiting`, `waiting` read in `pulse`): written, not
   seen (it needs their real floor).
 - **A press queued in a group** (TalkPhase.WAITING, not standby): the same cue, not seen.

@@ -1,6 +1,7 @@
 package com.chencohen.ptt.messaging
 
 import com.chencohen.ptt.talk.Hear
+import com.chencohen.ptt.talk.HungUp
 import com.chencohen.ptt.talk.NowPlaying
 import com.chencohen.ptt.talk.OwnTalk
 import com.chencohen.ptt.talk.TalkPhase
@@ -38,7 +39,7 @@ class ChatSliceTest {
             viewing = mapOf("noa" to 99L),
             conversations = state.conversations + ("noa" to listOf(text("n", "noa", 1), text("m", "noa", 2))),
             unread = mapOf("noa" to 1),
-            talk = TalkUiState(talkers = mapOf("noa" to Talker("noa", 1, "clip", 5)), queued = listOf("x")),
+            talk = TalkUiState(talking = mapOf("noa" to listOf(Talker("noa", 1, "clip", 5))), queued = listOf("x")),
             talkSettings = state.talkSettings.copy(keepVoice = setOf("noa"), notifyOnly = setOf("noa")),
         )
         assertSame(first, slicer.of(elsewhere))
@@ -66,7 +67,7 @@ class ChatSliceTest {
                 drafts = mapOf("dana" to Draft("he", 5)),
                 replying = mapOf("dana" to ReplyRef("a")),
                 talk = TalkUiState(
-                    talkers = mapOf("dana" to Talker("dana", 1, "clip", 5), "noa" to Talker("noa", 1, "other", 5)),
+                    talking = mapOf("dana" to listOf(Talker("dana", 1, "clip", 5)), "noa" to listOf(Talker("noa", 1, "other", 5))),
                     own = OwnTalk("dana", "mine", TalkPhase.TALKING, 7),
                     heard = mapOf("mine" to mapOf("dana" to 1), "old" to mapOf("dana" to 2)),
                     suggestCall = "noa",
@@ -79,11 +80,40 @@ class ChatSliceTest {
         assertEquals(mapOf("dana" to 50L), next.typing)
         assertEquals(setOf("dana"), next.drafts.keys)
         assertEquals(ReplyRef("a"), next.replying)
-        assertEquals(setOf("dana"), next.talk.talkers.keys)
+        assertEquals(setOf("dana"), next.talk.talking.keys)
         assertEquals(setOf("mine"), next.talk.heard.keys)
         assertNull(next.talk.suggestCall)
         assertTrue(next.keepVideo && !next.keepVoice && next.autoCall)
         assertEquals(mapOf("dana" to "dana"), next.talkNames)
+    }
+
+    @Test
+    fun theTalkStateComesThroughWholeButForOtherChats() {
+        // 2026-11-30, refactor step 0: the slice once rebuilt the talk state and left out hands-free, the call time,
+        // the hang-up, what else plays and the muted clips; the chat's timers read nothing.
+        val slicer = ChatSlicer("dana", "me")
+        val also = NowPlaying("noa", "n1", "noa", live = true, playedMs = 300)
+        val talk = TalkUiState(
+            myHandsFreeSince = mapOf("dana" to 10L, "noa" to 11L),
+            callSince = mapOf("dana" to 5L, "noa" to 6L),
+            hungUp = mapOf("dana" to HungUp("", 20), "noa" to HungUp("noa", 21)),
+            alsoPlaying = listOf(also),
+            dismissed = mapOf("dana" to 99L, "noa" to 98L),
+            dismissedClips = setOf("c1"),
+        )
+        val slice = slicer.of(state.copy(talk = talk)).talk
+        assertEquals(mapOf("dana" to 10L), slice.myHandsFreeSince)
+        assertEquals(mapOf("dana" to 5L), slice.callSince)
+        assertEquals(mapOf("dana" to HungUp("", 20)), slice.hungUp)
+        assertEquals(listOf(also.copy(playedMs = 0)), slice.alsoPlaying, "which clip, not how far")
+        assertEquals(mapOf("dana" to 99L), slice.dismissed)
+        assertEquals(setOf("c1"), slice.dismissedClips)
+        // Every field the slice doesn't cut is the state's own.
+        assertEquals(
+            talk.copy(myHandsFreeSince = slice.myHandsFreeSince, callSince = slice.callSince, hungUp = slice.hungUp, alsoPlaying = slice.alsoPlaying, dismissed = slice.dismissed),
+            slice,
+            "nothing else changed",
+        )
     }
 
     @Test

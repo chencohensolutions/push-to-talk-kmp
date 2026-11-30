@@ -91,6 +91,15 @@ interface MediaPreparer {
 
     /** When and where the picture or video at [source] was taken, read again without making anything; null: unknown. */
     suspend fun takenWhere(source: String): TakenWhere? = null
+
+    /**
+     * Whether [source] is a copy the phone made only because it couldn't read the shared file again later (2026-11-30,
+     * hen): its original goes up at once, on any network, and the copy is deleted once the server has it.
+     */
+    fun temporaryCopy(source: String): Boolean = false
+
+    /** Deletes the copy at [source] (its original is on the server). */
+    fun dropCopy(source: String) {}
 }
 
 /** When and where a picture or video was taken, as [AttachmentContent] carries it. */
@@ -172,6 +181,11 @@ data class MediaKeeping(
     val peers: List<PeerHolds>,
     /** This phone's copy of the original is the only one known, so it is kept out of the cache (Clear leaves it). */
     val onlyCopy: Boolean = false,
+    /**
+     * Until when the server keeps the uploaded original ([MediaSharing.onServerUntil], from the message's keepDays):
+     * 0 not uploaded, [Long.MAX_VALUE] kept for good.
+     */
+    val originalOnServerUntil: Long = 0,
     /** The original is known to be somewhere other than a copy on this phone (the sharer's file, a copy, a Journal). */
     val originalElsewhere: Boolean = false,
     /** Mine, and the file it was shared from can't be read here now (deleted, changed, or no access to it). */
@@ -360,7 +374,7 @@ internal class MediaSharing(
             if (items.isEmpty()) null else m to items
         }.mapIndexed { i, (m, items) ->
             val media = m.media!!.copy(sentAt = at, caption = if (i == 0) caption.trim().take(MAX_CAPTION) else "", items = items, quiet = quiet && i == 0)
-            m.copy(at = at, media = media, body = fallback(media)).also { store.putMessage(it) }
+            m.copy(at = at, media = media, body = fallback(media), captionHere = media.quiet).also { store.putMessage(it) }
         }
         publish()
         return out
@@ -397,6 +411,10 @@ internal class MediaSharing(
         for (item in items) {
             uploading.remove("${message.id}/${item.id}")?.cancel()
             store.mediaSource(message.id, "${item.id}$ORIGINAL_BLOB")?.let { files.deleteOriginal(it) }
+            // A temporary copy not uploaded yet goes too, unless another message shares the same file.
+            store.mediaSource(message.id, item.id)?.takeIf { preparer?.temporaryCopy(it) == true }?.let { source ->
+                if (!sharedElsewhere(source, message.id)) preparer?.dropCopy(source)
+            }
         }
         for (blob in blobsGone) if (!named(blob, message.id)) files.delete(blob)
         // Out of this chat only: the server keeps it while another chat it was shared to has it.
@@ -933,11 +951,13 @@ internal class MediaSharing(
      */
     fun uploadAhead(messageId: String) {
         val scope = scope ?: return
-        if (!unmetered()) return
         val message = store.message(messageId)?.takeIf { it.outgoing && !it.deleted } ?: return
         for (item in message.media?.items.orEmpty()) {
             val key = "${message.id}/${item.id}"
             val source = store.mediaSource(message.id, item.id) ?: continue
+            // A temporary copy goes up at once on any network, so it can be deleted (2026-11-30, hen); the rest on Wi-Fi.
+            val copy = preparer?.temporaryCopy(source) == true
+            if (!copy && !unmetered()) continue
             if (store.mediaSource(message.id, "${item.id}$SOURCE_GONE") != null) continue
             if (uploading[key]?.isActive == true || uploadedRecently(message.id, item.id)) continue
             // Shared again from an earlier message: its original is already there (shared to this chat on request).
@@ -956,6 +976,12 @@ internal class MediaSharing(
                     MediaReplyStatus.READY -> {
                         store.putMediaSource(message.id, "${item.id}$ORIGINAL_BLOB", id)
                         store.putMediaSource(message.id, "${item.id}$ORIGINAL_UPLOADED", now().toString())
+                        // The original is on the server, which keeps it: the copy goes, and the server's is the one
+                        // read from now on (asked for, opened here).
+                        if (copy) {
+                            store.removeMediaSource(message.id, item.id)
+                            if (!sharedElsewhere(source, message.id)) preparer?.dropCopy(source)
+                        }
                         // Told once the message itself is on the server (the reply names it).
                         val waited = withTimeoutOrNull(AHEAD_WAIT) {
                             while (store.message(message.id)?.status == MessageStatus.PENDING) delay(RETRY_WAIT)
@@ -974,7 +1000,7 @@ internal class MediaSharing(
 
     /** What this phone shared and hasn't uploaded the originals of yet goes up now (on Wi-Fi; at start, and on Wi-Fi). */
     fun uploadPending() {
-        if (!unmetered()) return
+        // Each item checks the network itself: a temporary copy goes up on any.
         for (message in mediaMessages().filter { it.outgoing && it.status != MessageStatus.PENDING && refetchable(it) }) uploadAhead(message.id)
     }
 
@@ -1266,6 +1292,7 @@ internal class MediaSharing(
             originalBytes = item.size, originalWidth = item.width, originalHeight = item.height, originalMime = item.mime,
             originalUploadedAt = store.mediaSource(messageId, "$itemId$ORIGINAL_UPLOADED")?.toLongOrNull()?.takeIf { it > 0 } ?: 0,
             peers = emptyList(),
+            originalOnServerUntil = onServerUntil(store.mediaSource(messageId, "$itemId$ORIGINAL_UPLOADED")?.toLongOrNull() ?: 0, message.media?.keepDays ?: 0),
             onlyCopy = fetched != null && store.mediaSource(messageId, "$itemId$ORIGINAL_BLOB")?.let { files.keptOriginal(it) } == true,
             originalElsewhere = originalElsewhere(message, item),
             sourceUnreadable = unreadable,
@@ -1501,7 +1528,8 @@ internal class MediaSharing(
         val group = Group.idOf(chat)
         if (group != null && store.group(group)?.isReader(author) != true) return log(RequestResult.NOT_MEMBER)
         val item = message.media?.items?.firstOrNull { it.id == request.attachmentId } ?: return log(RequestResult.UNKNOWN)
-        val source = store.mediaSource(message.id, item.id) ?: return log(RequestResult.GONE)
+        // No source: a temporary copy whose original is on the server (or a file gone); answered from the server below.
+        val source = store.mediaSource(message.id, item.id)
         val key = "${message.id}/${item.id}"
         val blob = store.mediaSource(message.id, "${item.id}$ORIGINAL_BLOB")
         val reply = { status: Int, part: PartContent? -> MediaReplyContent(message.id, item.id, MediaPart.ORIGINAL, status, part) }
@@ -1534,6 +1562,7 @@ internal class MediaSharing(
             scope.launch { runCatching { send(chat, Content(mediaReply = reply(MediaReplyStatus.READY, part(message.id, blob, item, growing = uploading[key]?.isActive == true))), PushKind.NONE, "") } }
             return
         }
+        if (source == null) return log(RequestResult.GONE)
         uploading[key] = scope.launch {
             val id = blobId()
             val result = try {
@@ -1887,12 +1916,8 @@ internal class MediaSharing(
     /** A received message's previews are still on the server (fetched again after a clear). */
     private fun refetchable(message: TextMessage): Boolean = now() - message.at < keptFor(message)
 
-    /** How long the server keeps what [message] shared (forever, from 2026-11-28; else its days, a day less to be safe). */
-    private fun keptFor(message: TextMessage?): Long {
-        val days = message?.media?.keepDays?.takeIf { it != 0 } ?: return ORIGINAL_KEPT
-        if (days < 0) return Long.MAX_VALUE
-        return (days - 1L).coerceAtLeast(1) * DAY
-    }
+    /** How long the server keeps what [message] shared ([keptFor] its keepDays). */
+    private fun keptFor(message: TextMessage?): Long = keptFor(message?.media?.keepDays ?: 0)
 
     /**
      * Clears what this phone keeps of [chat]'s shared media that can come again: the previews it got that are still on
@@ -1917,6 +1942,10 @@ internal class MediaSharing(
         }
         return chatStorage(chat)
     }
+
+    /** Whether another message of this phone's still reads its original from [source]. */
+    private fun sharedElsewhere(source: String, messageId: String): Boolean =
+        mediaMessages().any { m -> m.id != messageId && m.outgoing && m.media?.items.orEmpty().any { store.mediaSource(m.id, it.id) == source } }
 
     private fun mediaMessages(): List<TextMessage> = store.conversations().values.flatten().filter { it.media != null && !it.deleted }
 
@@ -1982,6 +2011,35 @@ internal class MediaSharing(
         const val MAX_ITEMS = 30
         const val MAX_CAPTION = 4000
 
+        /**
+         * Pictures sent first (MediaContent.quiet): their caption box counts as closed this long after the last sign of
+         * it (2026-11-30, hen's S25: Sharon's phone never ended it, and her pictures said "writing…" for hours). The
+         * sender's own box sends them alone after as long without a letter.
+         */
+        const val CAPTION_IDLE_MS = 120_000L
+
+        /**
+         * When [message]'s caption box closes by itself: [CAPTION_IDLE_MS] after the latest of its time, the last word
+         * of it kept here (TextMessage.captionAt) and [signal] (its live edit now); null when it isn't open (not sent
+         * first, its caption came) or this phone's own box holds it (TextMessage.captionHere: that box ends it).
+         * Worked out from times only, so a restart changes nothing.
+         */
+        fun captionClosesAt(message: TextMessage, signal: Long?): Long? {
+            if (message.media?.quiet != true || message.captionHere || message.deleted) return null
+            return maxOf(message.at, message.captionAt ?: 0L, signal ?: 0L) + CAPTION_IDLE_MS
+        }
+
+        /**
+         * [message] as the chat shows it at [now]: pictures sent first whose caption box closed by itself are a message
+         * like any other, with the words that came (else none), and no longer quiet.
+         */
+        fun shownAt(message: TextMessage, signal: Long?, now: Long): TextMessage {
+            val closes = captionClosesAt(message, signal) ?: return message
+            if (now < closes) return message
+            val media = message.media!!.copy(quiet = false)
+            return message.copy(media = media, body = fallback(media))
+        }
+
         /** A preview goes up in pieces this big (its progress shown as it goes). */
         const val PREVIEW_PIECE = 64L * 1024
         const val MAX_NAME = 200
@@ -2001,6 +2059,27 @@ internal class MediaSharing(
         /** The server keeps an original 30 days (media_days); asked again a day before that. */
         const val ORIGINAL_KEPT = 29L * 24 * 60 * 60 * 1000
         const val DAY = 24L * 60 * 60 * 1000
+
+        /**
+         * How long the server keeps what a message shared with [keepDays] (MediaContent.keepDays): forever
+         * ([MediaContent.FOREVER], from 2026-11-28: [Long.MAX_VALUE]); its days, a day less to be safe; 0 (older apps)
+         * the server's 30 days, a day less ([ORIGINAL_KEPT]).
+         */
+        fun keptFor(keepDays: Int): Long = when {
+            keepDays == 0 -> ORIGINAL_KEPT
+            keepDays < 0 -> Long.MAX_VALUE
+            else -> (keepDays - 1L).coerceAtLeast(1) * DAY
+        }
+
+        /**
+         * Until when the server keeps an original uploaded at [uploadedAt] for a message with [keepDays] (the viewer's
+         * Info, "The server keeps the original until …"): 0 when it never went up, [Long.MAX_VALUE] when kept for good.
+         */
+        fun onServerUntil(uploadedAt: Long, keepDays: Int): Long {
+            if (uploadedAt <= 0) return 0
+            val kept = keptFor(keepDays)
+            return if (kept == Long.MAX_VALUE) Long.MAX_VALUE else uploadedAt + kept
+        }
 
         /** How long an original uploaded at once waits for its message to be on the server before telling the chat. */
         const val AHEAD_WAIT = 10L * 60 * 1000

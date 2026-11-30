@@ -3,6 +3,8 @@ package com.chencohen.ptt.messaging
 import com.chencohen.ptt.util.logFailures
 import com.chencohen.ptt.connection.ObservationHandle
 import com.chencohen.ptt.network.describe
+import com.chencohen.ptt.talk.live.LockKind
+import com.chencohen.ptt.talk.live.PushEvent
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,7 +70,7 @@ class MessagingController internal constructor(
     }
 
     /** This phone's Talk screen or reply bubble for [chat] is open (null: closed); the other user's phone is told. */
-    fun setHere(chat: String?) = onWork { messaging.setHere(chat) }
+    fun setHere(chat: String?) = showing(com.chencohen.ptt.talk.live.Surface.TALK_TAB, chat)
 
     /** Their email as this user knows it (blank: none), for Android Contacts. */
     fun setContactEmail(user: String, email: String) = onWork { messaging.setEmail(user, email) }
@@ -269,17 +271,25 @@ class MessagingController internal constructor(
         scope.launch { withContext(work) { messaging.retry(id) } }
     }
 
-    /** The conversation with [user] is on screen ([user] null: none is): its texts are read as they come. */
-    fun openChat(user: String?) {
+    /**
+     * [surface] shows [chat] now (null: none, or it closed; refactor step 3, FrontEvent.Showing): the one way a screen
+     * says what it shows. The app in front or not is [start] and [stop] (FrontEvent.AppFront).
+     */
+    fun showing(surface: com.chencohen.ptt.talk.live.Surface, chat: String?) {
         scope.launch {
             withContext(work) {
-                messaging.openChat = user
-                // Its talk room is joined while it is on screen (phase 5b).
-                if (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO) messaging.live.show(user)
-                if (user != null) messaging.markRead(user)
+                messaging.showing(surface, chat)
+                if (surface == com.chencohen.ptt.talk.live.Surface.CHAT) {
+                    // Its talk room is joined while it is on screen (phase 5b).
+                    if (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO) messaging.live.show(chat)
+                    if (chat != null) messaging.markRead(chat)
+                }
             }
         }
     }
+
+    /** The conversation with [user] is on screen ([user] null: none is): its texts are read as they come. Showing(CHAT). */
+    fun openChat(user: String?) = showing(com.chencohen.ptt.talk.live.Surface.CHAT, user)
 
     /** Live typing: the line to [user] is [text] now (sent only when the setting is on; throttled there). */
     fun draft(user: String, text: String, selStart: Int = -1, selEnd: Int = -1) = onWork { messaging.draft(user, text, selStart, selEnd) }
@@ -465,14 +475,32 @@ class MessagingController internal constructor(
     /** "Call ended" goes now (Back, or the app opening on it). */
     fun dismissEndedCall() = onWork { messaging.calls.dismissEnded() }
 
-    /** The Talk button went down in [chat] (a user, or a group's chat). */
-    fun pressTalk(chat: String) = onWork { messaging.talk.press(chat) }
+    // My push (refactor step 2): every press, lock and stop is a PushEvent to the shared store (PushRuns), which
+    // decides tap or hold, hands-free, the renewals and the pause of a hands-free run elsewhere.
 
-    /** A press in [chat] with my camera ([video]) or without, whatever push-to-video says (the full-screen talk). */
-    fun pressTalkWith(chat: String, video: Boolean) = onWork { messaging.talk.press(chat, video) }
+    /** Any of my push's events (PushEvent), on Messaging's thread. */
+    fun sendPush(event: PushEvent) = onWork { messaging.talk.send(event) }
+
+    /** The Talk button went down in [chat] (a user, or a group's chat), on the chat's Voice | Video. */
+    fun pressTalk(chat: String) = sendPush(PushEvent.PushDown(chat, null))
+
+    /** A press in [chat] with my camera ([video]) or without, whatever push-to-video says. */
+    fun pressTalkWith(chat: String, video: Boolean) = sendPush(PushEvent.PushDown(chat, video))
+
+    /** The press went hands-free ([kind]: the side microphone, the bell, the slide up), or switches voice and video. */
+    fun lockTalk(kind: LockKind) = sendPush(PushEvent.Lock(kind))
+
+    /** Hands-free from the start in [chat] (full screen's microphone on), with my camera ([video]) or not. */
+    fun handsFreeTalk(chat: String, video: Boolean) = onWork {
+        messaging.talk.send(PushEvent.PushDown(chat, video))
+        messaging.talk.send(PushEvent.Lock(if (video) LockKind.VIDEO else LockKind.VOICE))
+    }
+
+    /** Stop sending in [chat]: final. */
+    fun stopTalk(chat: String) = sendPush(PushEvent.Stop(chat))
 
     /** The press slid onto the red bell (2026-11-25, hen): an urgent push. */
-    fun markUrgent() = onWork { messaging.talk.markUrgent() }
+    fun markUrgent() = sendPush(PushEvent.MarkUrgent)
 
     /** Shows or hides whether this user can hear (Settings › Privacy); [done] gets the setting now, or null. */
     fun setHearVisible(visible: Boolean, done: (Boolean?) -> Unit) {
@@ -509,8 +537,23 @@ class MessagingController internal constructor(
     /** Push-to-video's codec for [chat] (H.265 only when chosen and every phone there plays it). */
     fun videoH265For(chat: String?): Boolean = messaging.videoH265For(chat)
 
-    /** The Talk button, or the composer's microphone, came up; [send] false cancels a voice message. */
-    fun releaseTalk(send: Boolean) = onWork { messaging.talk.release(send) }
+    /** The Talk button (PushUp: a tap sends nothing), or the composer's microphone, came up; [send] false cancels. */
+    fun releaseTalk(send: Boolean) = onWork { messaging.talk.letGo(send) }
+
+    /** The live talk full screen opens on [chat] (Messaging.openFullScreen); [fromFloating]: from the floating window. */
+    fun openFullScreen(chat: String, fromFloating: Boolean) = onWork { messaging.openFullScreen(chat, fromFloating) }
+
+    /** Full screen closes; [keepRun] (FullScreen.keepsRun): my run there goes on, else my sending there ends. */
+    fun closeFullScreen(keepRun: Boolean) = onWork { messaging.closeFullScreen(keepRun) }
+
+    /** Full screen's microphone and camera (FullScreen.media). */
+    fun fullScreenMedia(microphone: Boolean, camera: Boolean) = onWork { messaging.fullScreenMedia(microphone, camera) }
+
+    /** Full screen's Hang up: the floating bar's End call (Talk.endCall), and full screen closes (D16). */
+    fun hangUpFullScreen() = onWork { messaging.hangUpFullScreen() }
+
+    /** End call in [chat] (Talk.endCall): mine ends, the room is left, they are told; nobody is muted. */
+    fun endCall(chat: String) = sendPush(PushEvent.EndCall(chat))
 
     /** The composer's microphone went down: a voice message to [chat]. */
     fun startVoice(chat: String) = onWork { messaging.talk.startVoice(chat) }

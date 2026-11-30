@@ -18,6 +18,10 @@ Signal's conversation in the library's look. How texts, receipts, typing and pre
   and for ours how far it got: "Waiting to send" (the outbox), "Sent", "Delivered", "Read", or "Not sent · tap to try
   again" (orange; a tap retries). At the bottom, a new message scrolls into view; scrolled up, the list stays put.
 - **Bursts and voice messages** are bubbles with a Play button, a bar and their length ([talk.md](talk.md)).
+- **A push written out** (2026-11-30, hen, mock A): a push its talker's phone wrote out shows as its words, with a small
+  Play line over them (Play or Pause, the length, "Talk", the unheard dot). Playing, the line says "0:03 / 0:07", the
+  word being said is marked, the words said are in ink and those to come muted. A tap plays or stops the voice; a long
+  press saves it as a file. My own pushes show their words the same way (design.md, "Pushes as text").
 - **The line:** "Message", up to 5 lines, and **Send** (ink) once there is text; while it is empty, the microphone
   instead: hold it to record a voice message ([talk.md](talk.md)). Typing is told to them while the line has text.
   Instead of it: "You blocked <user>. Unblock them on their page to write again.", "Waiting for them to confirm the
@@ -35,10 +39,23 @@ A group's chat uses this screen with a group header and authors on the bubbles: 
   screen (the floor, the burst in the chat); slide away to cancel. It no longer records a voice message.
 
 **Live drafts** (2026-11-23, hen): when the contact uses Live typing (Settings › Privacy), what they are writing shows
-at the bottom as an outlined "Writing…" bubble (in a group, "Dana is writing…"), updated as they write, deletions
-too; the message replaces it, and it fades 20 s after their last change.
+at the bottom as an outlined bubble laid out exactly like the message it will be (2026-11-30, hen picked option A; no
+"Writing…" any more): in a group their name on top, their text with their caret blinking where it is (at the end when
+their phone doesn't say), and under it the time where a message's is, in its style: the clock's time now, which moves
+on as the minute turns while it shows (`ChatRow.LiveDraft.time`, from `ChatWords.time` like a message's; the chat's
+`ChatRowsController` works the rows out again at each `ChatRows.nextMinute` while a draft shows). With no letters yet it
+is a one-word message's size: the caret and the time. A reply being written shows in its thread instead (see
+Replies, "Writing in a thread, live"). Updated as they write, deletions
+too; the message replaces it, and it fades 20 s after their last change. Both "typing…" (8 s after their last
+signal) and the draft (20 s) end in the shared state itself, and at once when they go offline; neither is ever kept
+on the phone (2026-11-30, hen: Sharon showed as typing while asleep: the chat's own clock stopped when "typing…" ended,
+before the draft's 20 s, so her last draft stayed). Words left in the line and only kept alive (the same words, no change) for 2 minutes
+(`Messaging.STALE_DRAFT_MS`) no longer keep the draft or "typing…" showing, whatever the other app sends; and the sender
+keeps them alive only while its app is in front, and for those 2 minutes at most.
 A growing draft stays in view when the list is at the bottom; when the message comes, the draft turns into it in place
-(250 ms: the outline fills, "Writing…" folds away, the time fades in), in the chat and the quick-reply window alike.
+(250 ms: the caret goes and the faint fill turns solid in one move; the text and the time stay exactly where they are,
+the time now the message's own, written the same way, so at most its digits change), in the chat and the quick-reply
+window alike.
 2026-11-24 (hen): the draft and its message are one list item (one key, `LiveKeys`), so nothing is removed and added:
 no jump, and nothing scrolls when it turns (it is in place already); if the message differs from the last draft its
 text crossfades. Their draft counts as a new message for scrolling: appearing or growing at the bottom, the list glides
@@ -79,7 +96,8 @@ chat, sends this same text. Send fills it in place into the sent message (250 ms
 and a new empty draft comes under it with the keyboard still up. With the keyboard up nothing else shows under the
 chat; Back or a tap on the chat puts the keyboard away. Under the chat, a row of round buttons, icons only (each with
 its name for TalkBack): Video call, Push-to-talk (big, hold to talk), Voice call, Voice message. Voice message: a tap
-starts recording; a strip at the end of the chat shows a red dot, the time, the voice's level and ✕ to throw it away,
+starts recording; a strip at the end of the chat shows a red dot, the time (a running clock, `Elapsed.since`, as every
+other: whole seconds gone), the voice's level and ✕ to throw it away,
 and the button is Send meanwhile. The header keeps the name, presence and Talk mode; the call buttons moved down. The
 old line had no attachments, so nothing else needed a new place.
 
@@ -88,7 +106,7 @@ each message of mine they haven't read, one small circle (hen picked "filling ci
 while sending, an empty ring once the server has it, a solid dot once it is on their phone, nothing once read; each
 change eases (the ring closes, then fills). Their small letter circle sits right after the last message of mine they
 read, gliding down as they read; a tap shows when they read it ("read 20:44"). When they read everything it sits at the
-very end, and when they start Live typing that circle grows into their "Writing…" bubble (and back if they clear it).
+very end, and when they start Live typing that circle grows into their live draft (and back if they clear it).
 No circle when they hide their presence (their marks stop at the dot). In a group (2026-11-23, hen) each member's
 phone sends one read receipt to the group (end to end, through the group Send, no push), and each member's circle
 sits under the last message of mine they read: at most 3 in one place, then "+N"; a tap lists who read and when. A
@@ -203,11 +221,15 @@ appears (scale and fade) above the writing bubble on their side (the right in He
 badge of how many came in meanwhile; a tap glides to the end and clears it; at the end it goes. It replaces the "New
 message" chip.
 
+**Scrolled up, the list stays put** (2026-11-30, hen): a new message glides the list to the end only when it is already
+at the end, or when I send a text. A push of mine (held, hands-free and its renewals, a voice message) made while
+scrolled up leaves the list where it is; the ⌄ shows that something new is below.
+
 
 **Their caret** (2026-11-24, hen): with Live typing on, the writer's caret (and selection) goes with the live text, a
 caret move alone too, at most 10 a second (TypingContent and EditContent `selStart`/`selEnd`, optional, -1 when not
-said; older apps skip them). In their live draft and in a message they are editing, a thin blinking caret in the accent
-colour at that place, placed by the text's own layout (right to left and mixed text land right), gliding between
+said; older apps skip them). In their live draft (a lighter shade of their bubble's outline colour) and in a message they are
+editing (the accent colour), a thin blinking caret at that place, placed by the text's own layout (right to left and mixed text land right), gliding between
 places; a selection gets a soft highlight. Gone with the draft or the edit (save, cancel, timeout). Without a caret said
 (an older app), the draft shows a bar at its end as before (MessagingTest).
 
@@ -258,6 +280,10 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   sends no viewing signal, so they never ring.
 - **The live panel** (2026-11-24, hen: "when two sides push to video show videos at top side by side; when I push
   show the video on the top, never on bottom"; then "the video should be the same size" as the floating window).
+  Who is live here and on what comes from the chat's live view (`ChatLive`, refactor step 1): their push is video
+  when its pictures arrive through the room or its message says so (it was the message alone here, so a voice push
+  turned video by their slide up kept a voice pill until the pictures counted elsewhere); one to one, them rather
+  than my other phone while both talk (P10); a muted chat's talker still shows here, silent (`onScreen`).
   Push-to-video shows only under the header, never at the bottom: a box 23.6% of the screen high and as wide as the
   picture's own shape (no crop, no bars), rounded 18 dp, centred. Both at once: two such boxes of the same height side
   by side, centred as a pair, theirs at the language's start side and mine at the other (the right and the left in
@@ -297,7 +323,51 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   shade (`bubbleRings`; the floating window's `PillRings`, the same colours as ARGB). Their bubbles by default are the
   page's raised colour, so their ring is their outline's teal then. Mine is red while my push is urgent. Only the ring:
   the face and its letter circle are as they were. The pill's frame (its 1 dp outline) takes the same colour.
-  **Hands-free fills the ring** (2026-11-29, hen picked "B": "on hands-free in the talk pill, the avatar circle should
+  **Dashed grey while they can't hear me** (2026-11-30, hen): one ring per face, only. Normally it is the person's
+  colour, glowing while they talk; while they can't hear me (Do Not Disturb, silent, in a call, or they muted this
+  chat: what they told of my push now, else their phone's state; offline isn't, it gets there later) that same ring
+  turns to still grey dashes with no glow. The face isn't faded and there is no second ring; colour and dashes morph
+  in place in one move (300 ms, the same morph as my pill's while my push connects). The model is shared
+  (`ChatLive.ringOf`, `FaceRing`; `OtherChatPill.rings` for the other chats' pills; `LiveViewTest`), and the chat's
+  row, the Talk tab's chosen row (`TalkRowLive.theirRing`), the other chats' pills and the floating window's pills (`GlowRing.cantHear`) only
+  draw it. The grey chip under my pill ("Sharon can't hear now · Do Not Disturb · saved") stays: it says why, and
+  says it for those not talking too, whose faces aren't in the row.
+  **The day chip over a live pill** (2026-11-30, hen: "the pill is blending with the day pill behind it"; "only when
+  scrolling, the day appears above the chat pill"): while a live pill or box (or a row of them) is at the top of the
+  chat, the floating day chip is hidden. **Nothing overlaps** (2026-11-30, hen: "the day pill is on top of the chat
+  pill, it shouldn't. The chat pill should move down and the day pill enter, with one move, also on exit"): as the
+  chat starts scrolling, the live pills slide down by the chip's height plus a 4 dp gap and, in the same move, the
+  chip comes into the room above them (in its usual place, fading in from 12 dp higher); 1 s after the scrolling
+  stops (`DAY_OVER_PILL_MS`) the chip leaves and the pills slide back up, the same move backwards. One progress
+  (`DayRoom`) drives the chip's fade and offset and the pills' offset: 300 ms, FastOutSlowIn, vertical only (no
+  mirroring in Hebrew). Scrolling again while the chip leaves turns the move back from where it is. No room is made
+  while the top day is today (the chip shows none then). With nothing live, the chip is as it was. The pill keeps its
+  soft shadow. The rule is the whole row's: the other chats' pills (below) count as live at the top and move with it.
+  **The other chats' pills** (2026-11-30, hen, "C as drawn"; refactor step 3): in the chat I'm in, beside this chat's
+  live pill or box and centred together with it, a smaller pill for each other chat I'm still hearing (someone live to
+  me there, or my push live or paused there): that chat's picture (a contact's face, a group's letter), the faces of
+  who's live there each in a ring of their bubble colour, glowing (they are live), and that chat's call time (else the
+  time since its push started). Not faded. A tap opens that chat. When this chat has nothing live, the other chats'
+  pills show alone at the top centre. They come in and go out through the top in the row's one move (`LiveStage`, the
+  same `LiveMotion`), left to right whatever the language (no mirroring in Hebrew), after this chat's items. Built only
+  from the shared live view (`OtherChatPills.inChat`: `LiveView.order`, then the rest by name; `LiveViewTest`),
+  given by the chat page (`ChatRoute`, `LocalOtherChats`). They replace the floating bar while a chat's screen is open
+  (notifications.md, "Nothing over an open chat"). Not in the floating chat, nor on the Talk tab (its rows show the
+  live chats; quick-talk.md, "The pill is inside the row").
+  **A run of pushes' line** keeps its time range start to end in Hebrew (a left-to-right isolate
+  round it, each name and count in its own: `talkSessionLine`, tested; "22:12–21:49" had read backwards).
+  **The pill, option A** (2026-11-29, hen picked "A"; it replaces the filled ring below): the pill has no colour of
+  its own, a neutral grey (#24272B dark, #ECEAEF light; `pillGrey`) with no coloured outline (only my push still
+  connecting keeps its grey dashes round it). Inside, only the face, its thin ring in that person's bubble colour,
+  holding or hands-free: no filled disc (`HANDS_FREE_FILL` off), no handset. Hands-free, a timer (m:ss, 11.5 sp,
+  semibold, digits all one width) sits just below the face, inside the pill, from that person's own hands-free start
+  (`HandsFreeClock.single`); the pill grows down for it and it fades in, in the row's one move (the pill sits at its
+  frame's top, which stays put). Hands-free ending, the timer fades out while the frame shrinks over it, in the same
+  300 ms move: it stays drawn while it fades, its room no longer counted in the pill's size (it had gone at once,
+  leaving the frame's bottom empty while it shrank). Holding Push: the face only. Both hands-free: the pills glide into one, both faces
+  side by side (their rings apart) and one timer centred below, from the FIRST of the two hands-free starts, when the
+  call began (`HandsFreeClock.joined`; it had been the later one). The floating window's pills are the same.
+  **Hands-free fills the ring** (before "A"; 2026-11-29, hen picked "B": "on hands-free in the talk pill, the avatar circle should
   be filled with the user colour", "the face have transparent background, it should be on top the color"): a push
   locked until Stop shows its face on a disc of its ring's colour (the whole circle filled, the face drawn on it),
   mine and theirs; held, the thin ring. There is no handset any more and the pill keeps its width: the disc fills and
@@ -307,17 +377,17 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   (`TalkBeat`, its own AAD, so an older app ignores it and still sees the plain beat); a renewal within 5 s starts
   hands-free. **Both hands-free on voice: one pill** (2026-11-29, hen: "two clocks are redundant", "one pill with both
   avatars", "with nice animation that joins the pills", "avatars must not overlap"): the two pills glide together into
-  one in one 300 ms move (`LiveStage`'s `joined`): their frames meet in the joined pill's place, the outlines become one
+  one in one 300 ms move (`LiveStage`'s `joined`; whether they join is `Joined`, shared with the floating window): their frames meet in the joined pill's place, the outlines become one
   going from their colour at theirs to mine at mine, the old insides fade as the joined one comes in. Inside: both
   faces side by side, each on its filled disc glowing with its own voice, theirs at the start side, and under them,
   centred, one clock, the call's time (2026-11-29, hen: "add timer centered below the avatars, time starting from the
   last hands free, this is the call time"): m:ss from when the pill joined, the later of the hands-free starts
-  (`Talker.handsFreeSince`, kept across their 55 s renewals; `TalkUiState.myHandsFreeSince`, kept while the chat and
-  the floating window hand mine over; in a group the last member to go hands-free). The pill grows taller for it and
+  (`Talker.handsFreeSince`, kept across their 55 s renewals; `TalkUiState.myHandsFreeSince`, my run's, PushRuns,
+  kept across renewals and a pause; in a group the last member to go hands-free). The pill grows taller for it and
   the clock fades in, in the same join move; the single pills have no time. One of us stops (or turns to video): it
   comes apart the same way, backwards, and the clock goes; joined again, it counts from that newer moment.
   In a group, two or more hands-free voices in view join the same way: up to four faces, "+N".
-  The floating window's row does the same (TalkBubble's `JoinedPill` in their cell, `joinTop`): theirs grows into the
+  The floating window's row does the same (`FloatingPills.JoinedPill` in their cell, `FloatingRow.joinTop`): theirs grows into the
   joined pill while mine glides into it and fades; one to one only there. Its pills are the chat's exactly, in the
   same dp: 2 dp round a 52 dp face box (a 56 dp pill), the ring 18 dp out, 2 to 4.5 dp thick with a 7 dp glow, a
   face as large as its circle lets it (2026-11-29, hen: "the face should be bigger"; it was 32 dp, the letter circle
@@ -355,10 +425,26 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   the button up open hands free video"). Holding the Talk button is voice push-to-talk for as long as it's held (the
   voice bar shows it). While holding, a target shows above the button, a camera over a lock; the camera opens as the
   finger starts sliding up (so the video starts fast), and reaching the target (72 dp) sends the voice so far and
-  switches to hands-free video: my box shows at the top and it keeps sending after the finger lifts, until **Stop**,
-  which takes the button's place. The server ends a floor at 60 s, so at 55 s it is let go and taken again at once
-  (each part a burst of its own). Leaving the chat stops it. There is no Voice | Video switch any more, and no
-  hands-free voice (it went with this gesture). Without the camera allowed, reaching the target asks for it.
+  switches to hands-free video: my box shows at the top and it keeps sending after the finger lifts, until **Stop
+  sending**, which takes the button's place: the floating bar's own (2026-11-30, hen: "the mute icon should be in the
+  chat screen also, not a stop button"), a calm grey round button with the crossed microphone, no words, no red (an
+  urgent hands-free too); a tap stops my sending. After I stop, while the other side is still on the call, Push is
+  back as always and a smaller End call (48 dp; 40 with the keyboard up) comes in on its right, in their bubble
+  colour with the white handset (2026-11-30, hen: "show also the record button when she is still transmitting"); a
+  tap ends the call (talk.md, "End call": "hung up", nobody muted). Nobody else live: Push alone. Push stays in the
+  middle (End call is in the right side's room); in the floating chat's one line the line grows for it. The rule is
+  the floating bar's, shared (`ChatLive.bar`, `BarButtons`; notifications.md, "Stop sending, then Push with End
+  call"). The server ends a floor at 60 s, so at 55 s it is let go and taken again at once
+  (each part a burst of its own), by my push's shared store (talk.md, "My push's run, in shared code"; refactor step
+  2): the chat sends PushDown, PushUp, Lock and Stop and draws `ChatLive.mine`, with no flag, loop or timer of its
+  own. A hands-free run here pauses while I push in another chat and comes back after. Leaving the chat keeps it going (2026-11-27, hen), drawn in the floating window; only when the window can't show (its setting or permission off, the screen off or locked) does closing the chat stop it, and the floating chat never stops it, closed or opened into this chat (2026-11-30: opening the full chat from the floating chat stopped hands-free). The rule is shared (`HandsFreeLeave`). There is no Voice | Video switch any more, and no
+  hands-free voice (it went with this gesture). Without the camera allowed, reaching the target asks for it (once per
+  press since 2026-11-30; it asked again at every move past it).
+- **One gesture everywhere** (2026-11-30, refactor step 8's B13): the chat's Push, the Talk tab's (the chat's own
+  screen) and the floating chat's draw the shared `PushGesture` (`talk/live/PushGesture.kt`, `PushGestureTest`): the
+  side target and the lock at 72 dp, the camera warming past 16 dp up, a thumb more sideways than up never reaching the
+  lock, the side target kept once reached, the bell turning the press urgent as soon as the thumb is on it, the tap
+  rule (`PushRuns.TAP_MS`). The floating bar and iOS feed the same machine (notifications.md, ios.md).
 - **Nothing waits** (2026-11-27, hen: "what is the waiting for? ... search all app and remove this logic"): there is
   no standby, no queued press and no "Waiting for …" anywhere. Every talker has a floor of their own, so a press is
   live at once. A Busy with my own floor (my last burst's end not yet taken) lets go of my recent bursts and asks
@@ -367,18 +453,11 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
 - **Full screen** (2026-11-27, hen; docs/screens/calls.md, "Live talk full screen"): "⤢ Full screen" shows just
   under the live panel while their video or both of us are live, instead of "Make it a call"; a tap ends my push and
   opens the live talk full screen, me muted. Before that:
-- **Both live.** "You're both live · Make it a call" shows just under the live panel, in its own space, only while
-  both sides' items are in the row. A tap turns the talk room into the call, with no ringing (2026-11-25, hen: "it's
-  calling the recipient instead of opening the call seamlessly"), the same from the chat, the floating window and the
-  floating chat (`startRoomCall`); when there is no shared room to turn, a short word ("Can't make this a call right
-  now"), never a ringing call. Both phones go straight to the full call screen (2026-11-26, hen: "it should
-  navigate to the call screen"; docs/screens/calls.md, "A push turned into a call"); their phone takes it at once. With "Both live becomes a call" on
-  for the chat (off by default) it happens after 10 s without the tap.
-- **A call inside the chat** (no longer used since 2026-11-26: the call screen opens instead). In the live panel's place and the same size: 3:4 boxes 23.6% of the screen high, side
-  by side and centred, theirs from the start side and mine at the end (in a group two of theirs at most, then "+N"). At the bottom only a teal bar
-  "Video call · 3:20" with End, then mute, camera, flip and full screen. Messages stay visible
-  between them. Full screen moves it to the usual call screen; leaving the chat shows the usual call screen too. When
-  it ends, the panels go and the call's line ("Video call · 3:20") stays, with its entry in Calls.
+- **Both live** (the chip "You're both live · Make it a call" and the call inside the chat are gone, refactor step 6:
+  nothing called them any more). With "Both live becomes a call" on for the chat (off by default), 10 s of both live
+  turns the talk room into the call, with no ringing (`startRoomCall`); when there is no shared room to turn, a short
+  word ("Can't make this a call right now"), never a ringing call. Both phones go straight to the full call screen
+  (docs/screens/calls.md, "A push turned into a call").
 
 ## Header edge (2026-11-25, hen: "A · Hairline")
 
@@ -691,11 +770,26 @@ taken out, or the whole draft dropped, is deleted from the server too.
 `mockups/share-media/send-pictures-first.png`, B). Send with the box empty sends the pictures quietly
 (`MediaContent.quiet`: a silent push, no notification) and leaves the box open under them as their bottom half
 (`MediaCaptionBox`); on their phones the pictures come in at once between outlined half bubbles, like a live draft, and
-with Live typing on the caption forms under them with my caret ("Writing…"). Send then sends the caption (an edit with
+with Live typing on the caption forms under them with my caret and the time now, as a live bubble (below). Send then sends the caption (an edit with
 `notify`), their bubbles turn solid as a message, and only that notifies them. Left empty (the chat closed, or two
 minutes without a letter), they are notified of the pictures alone. The bin at the start of the box takes them back: deleted for everyone
 (previews from the server too), and nobody is notified. Send with text written first still sends both at
 once, as before.
+
+The box never stays open on their phones (2026-11-30, hen's S25: Sharon's pictures said "writing…" hours after she
+sent them; her app had gone to the back, or was killed, with the box open, so nothing ever ended it):
+- **Mine.** The app going to the back with the box empty sends the pictures alone at once (`Messaging.stop`); with
+  words in it, the box waits for me. Killed with it open, the pictures go alone on the next start, once connected
+  (`TextMessage.captionHere`, read by `Messaging.finishCaptions`); a caption committed while offline goes then too.
+- **Theirs.** Open is exactly their live bubble (2026-11-30, hen: "exactly the same as live-typing a message"; the
+  same model and drawing, `ChatRow.MediaBottom.caption` is a `ChatRow.LiveDraft`, `LiveWords` and `LiveTime`): no
+  "writing" word, empty a caret and the clock's time now, their letters as they write them with their caret, the
+  half bubbles' outline in their colour (the chat's, or the member's in a group; it was grey). Two minutes
+  (`MediaSharing.CAPTION_IDLE_MS`) after the last sign of it (the pictures' time, their last word kept with its time,
+  `TextMessage.captionAt`, or their live edit now) it counts as closed: a message like any other, with the words that
+  came, else none (`MediaSharing.shownAt`, worked out in `ChatRows` from times only, so after a restart too; the rows
+  are worked out again as it closes). Whether it came or closed, it turns solid in place in one move, as a live
+  bubble turns into its message. A later word of theirs opens it again.
 
 
 **The + button** (left of Voice message in the bottom row, hidden while Push is held or hands-free): Gallery picks
@@ -732,7 +826,9 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   the threads so it will reflect the real time of messages", picked Fable's C, "message stays, replies come down",
   `mockups/replies/v3/fable-order.png`). Nothing moves. A message shows all its replies, as before (hen: "i still want to be able to see all reactions in
   the original bubble"); each later run of replies (broken by anything else that came: the chat's messages and other
-  threads' replies) is a piece of its own where it came: a bubble in the message's colour on its side whose slim head names what it answers (thumbnail or first words,
+  threads' replies; not talk: a push, a hands-free run or a call never breaks a run of replies, and its row shows right
+  after the piece it fell in, one row for the pushes there, as runs of pushes already are; 2026-11-30, hen: "I want
+  somehow that voice calls will not split threads", `Replies.isTalk`) is a piece of its own where it came: a bubble in the message's colour on its side whose slim head names what it answers (thumbnail or first words,
   "yesterday 18:00 ↑"; a tap goes up to it) over the replies' tray. Under the message and under each piece but the last,
   "↓ 2 more replies · today 09:12" (how many are still to come, and when the next part came) goes down to the next
   part (hen: "let thread breaks on each message outside the thread with the bottom links to the next comment"). Each thread is one picture's or the whole message's, with
@@ -793,6 +889,33 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   (`MessagingState.replying`, set again after each reply goes); opened by a tap, the keyboard waits for a tap on the
   writing bubble. A reply sent from it flies from the writing bubble into its place on the page and becomes the
   message, the chat's own Send flight (hen: "just like in chat"). Back closes it and ends the reply.
+- **Writing in a thread, live** (2026-11-30, hen: "if someone live-types inside a thread, I want to see it live in the
+  thread"). With Live typing on, a draft written while the composer answers a message (or one picture of it) carries
+  what it answers (TypingContent 5, `reply_to`: the message's id and the picture's, as its reply's own will be; set
+  again if the reply is given up or changed while the line stays; end to end like the rest, no server change). Their
+  live draft then shows in that thread, where its reply will land (`ChatRows`: `ThreadDraft`, a row's `live`;
+  `Replies.joinsLatest`). Nothing of the chat came after the thread's latest run (talk aside): at the end of the thread's
+  latest later part (its last row), or, with no later part, where the replies are under the message (the bubble's foot,
+  the picture's tray, a picture message's bottom half), a tray of only the draft before the first reply. Other messages
+  came after it (2026-11-30, hen: "show where the reply will land"): at the chat's end as the start of the later part its
+  reply will be, the part's slim head (what it answers, when it was sent, ↑; "N earlier replies" over it) and under it
+  the draft; that part is the thread's latest while it shows (a picture thread's picture moves to it), as it will be;
+  when the chat's newest is from an earlier day, today's line is over it already, the same row its reply's part will
+  have.
+  It is the reply chip it will be, on their side, outlined in their colour with a faint fill: their words (three lines
+  at most, as a reply's) with their caret, and in a part's tray the clock's time now beside them (a message's own tray
+  shows no times). With the thread's page open it is at the page's end, after the replies, as the chat's live draft
+  (`ChatRows.draftsIn`). Where its place is out of view, a small pill at the chat's bottom end shows their face and ↑
+  (spoken: "Dana is writing in a thread" / "דנה כותבת בשרשור"); a tap glides there (`ChatRows.threadHints`; not while
+  its page is open). Sent, the draft becomes its reply in place (2026-11-30, hen): the reply's chip keeps the draft's key
+  (`ChatRows.chipKey`) and a part the draft started keeps the draft's part row (`ChatRows.partKey`), so nothing is removed
+  and added; the caret goes and the fill turns solid in one 250-ms move, the words and the time where they were (at most
+  the time's digits change). A line over it that comes with the reply (when it came, over a message's tray's first reply)
+  grows in over that same move. A reply that was their draft here, watched as it was written, is never bold as unread
+  (`ChatRows.looksUnread`; only its look: it is read, and its receipt sent, as before), so it doesn't turn bold as it
+  lands. On the page the draft turns into the reply's bubble the same way. A draft from an older
+  app, or answering a message not in the chat (or kept under one not among the rows shown), is at the chat's end as
+  before.
 - **New replies out of view.** A calm pill over the bottom: "↑ Dana replied" / "↑ תשובה מדנה", or "↑ 3 new replies";
   a tap glides to the oldest one's message and opens its sheet. Replies go from the pill once their message is in view.
 - **Elsewhere.** A reply whose message isn't in the chat (not loaded yet, or from before an install) shows in the flow as
@@ -867,7 +990,11 @@ Nothing about how the chat looks or behaves; only what work a change costs.
 The iPhone's conversation has push-to-talk, voice only, in the foreground:
 
 - **Push** (64 pt, coral, a white microphone) sits in the middle of a strip of its own under the line to write, the
-  same in Hebrew and English. Hold it to talk, let go to stop. While my voice really goes out (`IosViews.push` says
+  same in Hebrew and English. Hold it to talk, let go to stop; a quick tap is nothing. The gesture is Android's, shared
+  (`PushGesture` through `IosPush`; 2026-11-30): slide left onto the side target (72 pt, "Hands-free", or the red bell,
+  "Urgent", while someone can't hear now; on it the push turns urgent and Push red with a bell) and let go, and the
+  push goes on hands-free until **Stop sending**, a calm grey round button with the crossed microphone in Push's
+  place. No slide up to video on iPhone yet. While my voice really goes out (`IosViews.push` says
   live) it turns teal with a teal ring; pressed before the chat's room is ready it is paler with still grey dashes
   round it, no words, nothing turning. A refused press (the microphone is a call's or another app's, or the room
   can't be reached) gives one short buzz and no words.
@@ -877,7 +1004,8 @@ The iPhone's conversation has push-to-talk, voice only, in the foreground:
   chat opens. Refused: the message bar says Talk needs the microphone.
 - **Voice pills** come down from under the header in one move and go back up the same way: theirs with their face
   in a teal ring and "Dana is talking" (in their form in Hebrew), mine with a coral ring and "You · 0:03", counted
-  from when my voice really started going out; while it connects, grey dashes and "You" without a time. Theirs
-  first, mine after, centred. Not yet on iOS: the glow with the voice, the hands-free and video targets, the voice
+  from when my voice really started going out (my push's run's start, kept through renewals: `IosViews.pushSince`,
+  and the one clock helper, `Elapsed`, as on Android; refactor step 7); while it connects, grey dashes and "You" without a time. Theirs
+  first, mine after, centred. Not yet on iOS: the glow with the voice, the video target (slide up), the voice
   message button, the live panel's videos.
 

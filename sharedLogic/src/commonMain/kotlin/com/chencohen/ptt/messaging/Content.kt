@@ -118,7 +118,33 @@ internal data class Content(
      * (2026-11-29, hen: "i want to see that i was dismissed so i will not send more audio"). Older apps skip it.
      */
     @ProtoNumber(37) val talkDismissed: TalkDismissContent? = null,
+    /**
+     * The sender ended the call in this chat (2026-11-30, hen: End call, "just end the call with her, not mutes her"):
+     * the receiver's own hands-free there ends too, and it shows who hung up. Nothing is muted. Older apps skip it.
+     */
+    @ProtoNumber(38) val talkHungUp: TalkHungUpContent? = null,
+    /**
+     * What the talker said in a push, written out on the talker's own phone (2026-11-30, hen: "ignored voices i send
+     * turn into a text message with ability to hear what i sent"). A missed push shows it as a text with Play. Older
+     * apps skip it.
+     */
+    @ProtoNumber(39) val pushText: PushTextContent? = null,
 )
+
+/**
+ * The words of push [id] (the clip's id) as its talker's phone heard them, and when each word starts, in milliseconds
+ * from the push's start ([starts], one per word of [text] split at spaces; may be empty).
+ */
+@Serializable
+internal data class PushTextContent(
+    @ProtoNumber(1) val id: String = "",
+    @ProtoNumber(2) val text: String = "",
+    @ProtoNumber(3) val starts: List<Int> = emptyList(),
+)
+
+/** The call in this chat was ended by the sender. */
+@Serializable
+internal data class TalkHungUpContent(@ProtoNumber(1) val ended: Boolean = true)
 
 /** Pushes in this chat are dismissed by the sender for [seconds] more (0: no longer). */
 @Serializable
@@ -717,6 +743,12 @@ internal data class TypingContent(
     /** Where the writer's caret is in [draft] (2026-11-24, hen), and the selection's end; -1: not said. */
     @ProtoNumber(3) val selStart: Int = -1,
     @ProtoNumber(4) val selEnd: Int = -1,
+    /**
+     * What the draft answers (2026-11-30, hen: "if someone live-types inside a thread, I want to see it live in the
+     * thread"): the message replied to and its picture ("" the whole message), as its reply's own [Content.replyTo] will
+     * be; null: a plain message. Older apps skip it and show the draft at the chat's end.
+     */
+    @ProtoNumber(5) val replyTo: ReplyToContent? = null,
 )
 
 /**

@@ -18,4 +18,5 @@ hen). Several can be added, one per conversation; 1x1, resizable to 2x1.
   phone is unlocked.
 
 The state comes from `TalkWidgetView.of` (sharedLogic, tested): Talking (this phone's own burst there, with seconds),
-Busy, Incoming (the floor or what plays), or Idle.
+Busy, Incoming (the floor or what plays), or Idle. Who talks there is the live view's (`ChatLive`, refactor step 1): a
+muted chat's plain push isn't Incoming, as it shows nowhere else.

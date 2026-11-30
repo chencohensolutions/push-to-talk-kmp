@@ -39,6 +39,10 @@ class TalkApp : Application() {
         TalkPlaying.onQuietEnd = { notifications.postQuietly() }
         com.chencohen.ptt.talk.AndroidTalkVideoOut.onStep = { WakeTimeline.mark(it) }
         setTalkHost(this, AndroidTalkHost(this))
+        // Missed pushes as text (2026-11-30, hen): my pushes written out here; theirs' words put in their notification.
+        val speech = com.chencohen.ptt.speech.PushSpeech(this)
+        setPushSpeech(this, speech) { chat, _, clip, text -> scope.launch { TalkNotifications.words(this@TalkApp, chat, clip, text) } }
+        if (messagingState(this).value.talkSettings.writeOutPushes) speech.prepare()
         CallNotifications.createChannels(this)
         AppUpdates.createChannel(this)
         // LiteRT from Play services for the car's speech detector (Android Auto); Silero in Kotlin without it.
@@ -148,6 +152,7 @@ class TalkMessagingService : FirebaseMessagingService() {
         // A new app release on the server's GitHub watch: no queue to take (docs/design.md, "App updates").
         if (kind == "app_update") {
             AppUpdates.onPush(app)
+            PlayUpdates.onPush(app)
             return
         }
         // onMessageReceived runs on its own thread, with about 20 seconds before Android may stop the process. A burst

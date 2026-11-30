@@ -306,6 +306,18 @@
 "settings_server_addresses" = "Knows %1$ld addresses to find it again";
 "settings_register_again" = "Register again";
 "settings_register_again_body" = "Enroll this phone again with a new code, at this server or another.";
+"settings_delete_account" = "Delete my account";
+"settings_delete_account_body" = "Delete your account and everything the server keeps of it, then everything on this phone.";
+"settings_delete_account_deleting" = "Deleting your account…";
+"settings_delete_account_failed" = "Not deleted: %1$@. Nothing was changed; tap to try again.";
+"settings_delete_account_unknown" = "the server didn’t answer";
+"settings_delete_account_confirm_title" = "Delete your account?";
+"settings_delete_account_confirm_body" = "Your account is removed from the server with everything it keeps of you: your encrypted files, voice clips and saved-call streams, your contacts and groups, and messages waiting for you. Then this phone forgets all your chats and closes. Your other linked phones are signed out too. This can’t be undone.";
+"settings_delete_account_confirm" = "Delete";
+"media_access_title" = "Let Talk read your photos?";
+"media_access_body" = "Talk keeps no second copy of what you share. When someone opens a picture or video you sent, Talk reads the original from your gallery and sends it to them, end-to-end encrypted, even later and in the background. That needs access to your photos and videos. Without it, Talk keeps its own copy of these items instead, which takes space on this phone.";
+"media_access_allow" = "Allow access";
+"media_access_copy" = "Keep a copy";
 "settings_app_version" = "Talk %1$@";
 "chats_request_title" = "%1$@ wants to pair";
 "chats_request_body" = "They scanned your QR code. Check it’s them before you pair.";
@@ -555,8 +567,6 @@
 "talk_live" = "Live";
 "talk_mic_denied" = "Talk needs the microphone. Allow it in the app’s settings.";
 "talk_camera_busy" = "The camera is in use by another app: voice only";
-"talk_clip_upload" = "Send through the server when they're away";
-"talk_clip_upload_body" = "Off: a push goes into the talk room only, and the server keeps it for whoever isn't there. On: your phone also uploads its own copy (for a server without that).";
 "talk_no_mic" = "The microphone isn’t free";
 "talk_notify" = "%1$@ is talking";
 "talk_notify_body" = "Tap Play to hear it";
@@ -582,7 +592,7 @@
 "talk_someone" = "%1$@ is talking";
 "talk_stay_connected" = "Stay connected";
 "talk_tell_muted" = "Tell people when I mute them";
-"talk_tell_muted_body" = "Mute, Hang up and Dismiss silence their pushes here for 5 minutes. On, they see it; off, they aren’t told.";
+"talk_tell_muted_body" = "Mute and Dismiss silence their pushes here for 5 minutes, the notification’s Mute 1 h for an hour. On, they see it; off, they aren’t told.";
 "talk_stay_connected_body" = "Keeps the connection open, so talk plays at once and buttons work with the screen off";
 "talk_stay_connected_note" = "Uses a little more battery. Off, Talk is woken by the server when someone talks.";
 "talk_you" = "You";
@@ -639,6 +649,7 @@
 "update_checked" = "Checked at %1$@";
 "update_checking" = "Checking for an update…";
 "update_available" = "Talk %1$@ is available";
+"update_available_play" = "A new version of Talk is available";
 "update_tap" = "Tap to update";
 "update_tap_again" = "Tap to try again";
 "update_card_body" = "Update now. Your chats and contacts stay.";
@@ -673,6 +684,7 @@
 "dismissed_title" = "%1$@ dismissed for 5 min";
 "dismissed_body" = "Their pushes wait for you. Ends %1$@";
 "dismissed_undo" = "Undo";
+"muted_hour_title" = "%1$@ muted for 1 h";
 "playing_mute" = "Mute %1$@ 1 h";
 "playing_again" = "Play again";
 "playing_talk_back" = "Talk back";
@@ -698,6 +710,8 @@
 "talk_boost" = "Boost voice";
 "talk_boost_body" = "Make incoming talk up to twice as loud inside the app, without clipping. The system volume isn't changed.";
 "talk_lower_others" = "Lower other audio while someone talks";
+"talk_write_out" = "Write out my missed pushes";
+"talk_write_out_body" = "When someone doesn't hear a push of mine, they get its words as text too, with Play to hear it. Written out on this phone (Hebrew), sent encrypted like a message. The speech model (about 160 MB on phones with a Snapdragon 8 Elite, 76 MB on others) downloads once, on Wi-Fi.";
 "talk_lower_others_body" = "Music and videos in other apps get quieter while you hear someone, and come back 2 seconds after they stop.";
 "quick_reply_open" = "Open the chat";
 "quick_reply_close" = "Close";
@@ -721,6 +735,7 @@
 "settings_live_typing_body" = "Your contact sees what you write as you write it, letter by letter, even what you delete, before you send. Off: they see only that you're typing.";
 "chat_draft" = "Writing…";
 "chat_draft_by" = "%1$@ is writing…";
+"chat_writing_in_thread" = "%1$@ is writing in a thread";
 "live_typing_contact" = "Live typing to them";
 "settings_live_typing_per_contact" = "Each contact's page has its own switch; turning this on doesn't switch on the contacts you have now.";
 "chat_write_hint" = "Write a message…";
@@ -802,6 +817,8 @@
 "chat_draft_f" = "Writing…";
 "chat_draft_by_m" = "%1$@ is writing…";
 "chat_draft_by_f" = "%1$@ is writing…";
+"chat_writing_in_thread_m" = "%1$@ is writing in a thread";
+"chat_writing_in_thread_f" = "%1$@ is writing in a thread";
 "chat_read_up_to_here_m" = "%1$@ read up to here";
 "chat_read_up_to_here_f" = "%1$@ read up to here";
 "widget_incoming_m" = "%1$@ is talking";
@@ -887,15 +904,16 @@
 "talk_panel_hands_free" = "live, hands-free";
 "talk_hands_free_mark" = "Hands-free";
 "talk_more_talking" = "+%1$ld talking · %2$@";
-"talk_both_live" = "You’re both live";
-"talk_make_call" = "Make it a call";
 "talk_full_screen" = "Full screen";
 "talk_minimize" = "Back to the small view";
 "talk_call_no_room" = "Can’t make this a call right now";
-"talk_stop" = "Stop";
-"talk_hang_up" = "Hang up";
 "talk_mute" = "Mute";
 "talk_unmute" = "Unmute";
+"talk_stop_sending" = "Stop sending";
+"talk_end_call" = "End call";
+"talk_hung_up" = "%1$@ hung up";
+"talk_hung_up_m" = "%1$@ hung up";
+"talk_hung_up_f" = "%1$@ hung up";
 "talk_lock_hint" = "Slide up for hands-free video";
 "talk_trace_my_video" = "You sent live video";
 "talk_trace_my_voice" = "You talked";
@@ -917,9 +935,7 @@
 "contact_keep_video_body" = "Push-to-video stays as a video message. Off: it shows live at the top and leaves only a line.";
 "contact_both_live_call" = "Both live becomes a call";
 "contact_both_live_call_body" = "When you’re both live hands-free, it turns into a video call in the chat after 10 seconds, without asking.";
-"call_in_chat" = "Video call · %1$@";
 "call_end" = "End";
-"call_full_screen" = "Full screen";
 "urgent_dnd_section" = "Urgent pushes";
 "urgent_dnd_title" = "Let urgent pushes through Do Not Disturb";
 "urgent_dnd_body" = "Their urgent pushes play out loud even when your phone is on Do Not Disturb or silent.";
@@ -1005,6 +1021,7 @@
 "media_info_original_copy" = "Original: a copy fetched to this phone (%1$@)";
 "media_info_original_not_here" = "Original: not on this phone";
 "media_info_on_server" = "The server keeps the original until %1$@";
+"media_info_on_server_kept" = "The server keeps the original";
 "media_info_who" = "Who has what";
 "media_info_peer_original" = "%1$@: the original";
 "media_info_peer_has" = "%1$@: preview %2$ld wide, received";

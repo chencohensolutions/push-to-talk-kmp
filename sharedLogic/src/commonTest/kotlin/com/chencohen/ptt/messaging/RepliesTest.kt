@@ -2,6 +2,7 @@ package com.chencohen.ptt.messaging
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -34,6 +35,31 @@ class RepliesTest {
         assertEquals(listOf("r4", "r5"), Replies.shown(many, open = false).map { it.id })
         assertEquals(5, Replies.shown(many, open = true).size)
         assertTrue(Replies(listOf(text("x", 1, ReplyRef("x")))).inThread.isEmpty(), "a message can't answer itself")
+    }
+
+    @Test
+    fun talkInTheMiddleOfAThreadDoesntSplitIt() {
+        // 2026-11-30, hen: "I want somehow that voice calls will not split threads".
+        fun push(id: String, at: Long) = TextMessage(id, "dana", outgoing = true, body = "", at = at, clip = Clip(id, "key", ClipKind.BURST, durationMs = 2_000))
+        fun voice(id: String, at: Long) = TextMessage(id, "dana", outgoing = true, body = "", at = at, clip = Clip(id, "key", ClipKind.VOICE, durationMs = 2_000))
+        val messages = listOf(
+            text("old", 1),
+            text("r0", 2, ReplyRef("old")),
+            push("p1", 3),
+            text("r1", 4, ReplyRef("old")),
+            text("a", 5),
+            text("r2", 6, ReplyRef("old")),
+            push("p2", 7),
+            push("p3", 8),
+            text("r3", 9, ReplyRef("old")),
+            voice("v", 10),
+            text("r4", 11, ReplyRef("old")),
+        )
+        val t = Replies(messages).timeline(messages)
+        // The pushes are passed over: r0 and r1 stay under their message, r2 and r3 are one piece; a voice message
+        // still starts a new one.
+        assertEquals(setOf("r0", "r1"), t.kept)
+        assertEquals(listOf(listOf("r2", "r3"), listOf("r4")), t.pieces.map { p -> p.replies.map { it.id } })
     }
 
     @Test
@@ -85,5 +111,22 @@ class RepliesTest {
         assertEquals(listOf("w2"), t.piecesOf("m", "").flatMap { p -> p.replies.map { it.id } })
         assertEquals(listOf("p1b"), t.piecesOf("m", "p1").flatMap { p -> p.replies.map { it.id } })
         assertEquals(listOf("", "p1"), t.pieces.map { it.item })
+    }
+
+    @Test
+    fun aReplyJoinsItsThreadsLatestRunOnlyWhenNothingCameAfterIt() {
+        // Nothing after the message: under it. A message after it: a later part of its own.
+        val alone = listOf(text("m", 1))
+        assertTrue(Replies(alone).joinsLatest(alone, "m", ""))
+        val after = alone + text("x", 2)
+        assertFalse(Replies(after).joinsLatest(after, "m", ""))
+        // Its replies' run is the last thing: joins it (another thread's or other picture's replies count as after).
+        val run = after + text("r1", 3, ReplyRef("m"))
+        assertTrue(Replies(run).joinsLatest(run, "m", ""))
+        val other = run + text("o", 4, ReplyRef("x"))
+        assertFalse(Replies(other).joinsLatest(other, "m", ""))
+        // Talk after it doesn't cut the thread.
+        val talk = run + TextMessage("p", "dana", outgoing = false, body = "", at = 5, clip = Clip("p", "key", ClipKind.BURST, durationMs = 2_000))
+        assertTrue(Replies(talk).joinsLatest(talk, "m", ""))
     }
 }

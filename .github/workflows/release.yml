@@ -1,6 +1,7 @@
 # Publishes a release APK from GitHub's servers (2026-11-25, hen: "publish the apk with github servers"): builds the
 # signed release APK of the chosen commit and makes the GitHub release (latest) with talk-<version>.apk, talk.apk
-# (what "Get the app" downloads) and SHA256SUMS.
+# (what "Get the app" downloads) and SHA256SUMS, and talk-<version>-play.aab, the Google Play build (no self-update) to
+# upload to Play's internal testing.
 #
 # It runs by itself when something is merged or pushed into the `release` branch (2026-11-25, hen): the version is
 # the latest release's plus one (1.4.24 -> 1.4.25), or androidApp/build.gradle.kts's when that is higher, and the
@@ -103,7 +104,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
 
-      - name: Build the signed release APK
+      - name: Build the signed release APK and the Play bundle
         env:
           KEYSTORE_BASE64: ${{ secrets.TALK_KEYSTORE_BASE64 }}
           TALK_KEYSTORE_PASSWORD: ${{ secrets.TALK_KEYSTORE_PASSWORD }}
@@ -112,7 +113,8 @@ jobs:
         run: |
           export TALK_KEYSTORE="$RUNNER_TEMP/talk-release.keystore"
           echo "$KEYSTORE_BASE64" | base64 -d > "$TALK_KEYSTORE"
-          ./gradlew :androidApp:assembleRelease \
+          # The Play bundle (2026-11-30, hen): the "play" build, without self-update, for Google Play's internal testing.
+          ./gradlew :androidApp:assembleRelease :androidApp:bundlePlay \
             -PversionName="${{ steps.v.outputs.version }}" -PversionCode="${{ steps.v.outputs.code }}"
           rm -f "$TALK_KEYSTORE"
 
@@ -126,6 +128,9 @@ jobs:
           mkdir -p out
           cp "$apk" "out/talk-${{ steps.v.outputs.version }}.apk"
           cp "$apk" out/talk.apk
+          aab=$(ls androidApp/build/outputs/bundle/play/*.aab | head -1)
+          [ -n "$aab" ] || { echo "::error::No Play bundle was built."; exit 1; }
+          cp "$aab" "out/talk-${{ steps.v.outputs.version }}-play.aab"
           (cd out && sha256sum talk-${{ steps.v.outputs.version }}.apk talk.apk > SHA256SUMS)
           cat out/SHA256SUMS
 
@@ -135,4 +140,5 @@ jobs:
         run: |
           [ -s notes.md ] && grep -q '[^[:space:]]' notes.md || echo "Talk ${{ steps.v.outputs.version }}" > notes.md
           gh release create "v${{ steps.v.outputs.version }}" --target "$GITHUB_SHA" --title "Talk ${{ steps.v.outputs.version }}" \
-            --notes-file notes.md --latest out/talk-${{ steps.v.outputs.version }}.apk out/talk.apk out/SHA256SUMS
+            --notes-file notes.md --latest out/talk-${{ steps.v.outputs.version }}.apk out/talk.apk out/SHA256SUMS \
+            "out/talk-${{ steps.v.outputs.version }}-play.aab"

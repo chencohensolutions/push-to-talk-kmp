@@ -104,7 +104,7 @@ struct AddContactScreen: View {
         PageNote(L("add_intro"))
         VStack(spacing: 12) {
             if let code = state.code {
-                QrCode(text: code).accessibilityLabel(L("add_code_label"))
+                QrCode(text: AppLinks.shared.web(link: code)).accessibilityLabel(L("add_code_label"))
                 if let expires = state.codeExpiresAt {
                     Text(L("add_code_expires", Dates.time(expires.int64Value))).font(.caption13).foregroundStyle(Palette.muted)
                 }

@@ -26,6 +26,12 @@ enum class Hear {
     /** It plays out loud there now (unknown counts: an older app plays as before). */
     val hears: Boolean get() = this == OK || this == UNKNOWN
 
+    /**
+     * They won't hear a push now: Do Not Disturb, silent, a call, or they dismissed this chat's pushes. Offline or
+     * unknown doesn't count: nothing urgent would get through.
+     */
+    val cant: Boolean get() = this == DND || this == SILENT || this == IN_CALL || this == DISMISSED
+
     /** The proto's `Hear` (HEAR_UNSPECIFIED 0, OK 1, SILENT 2, DND 3, IN_CALL 4). */
     val proto: Int get() = when (this) {
         OK -> 1
@@ -134,7 +140,20 @@ object CanHearRules {
         }
     }
 
-    /** How long one dismissal lasts (2026-11-29, hen: "dismissing is for 5 minutes"). */
+    /** What a listener told of a push that was saved for later, not heard ([HeardStatus]). */
+    val SAVED = setOf(
+        HeardStatus.SAVED_DND, HeardStatus.SAVED_SILENT, HeardStatus.SAVED_IN_CALL, HeardStatus.SAVED_URGENT_NOT_ALLOWED,
+        HeardStatus.SAVED_DISMISSED,
+    )
+
+    /**
+     * A listener can't hear my push now: they told it was saved ([status], HeardStatus; 0 nothing told), or, told
+     * nothing, their phone says they can't ([hear], [Hear.cant]). Push's side target is then the Urgent bell, and a grey
+     * chip under my pill says so (2026-11-26, hen).
+     */
+    fun cantHear(hear: Hear, status: Int): Boolean = status in SAVED || (status == 0 && hear.cant)
+
+    /** How long one dismissal lasts (2026-11-29, hen: "dismissing is for 5 minutes"): [MuteLength.SHORT]. */
     const val DISMISS_MS = 5 * 60_000L
 
     /** A group's "2 of 4 can hear now": how many of [members] (not this user) can hear, and how many there are. */

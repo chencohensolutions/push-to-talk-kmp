@@ -17,7 +17,8 @@ connected goes through the phone's media path ("Talk is ready"), which Android A
 - **Home:** a grid of up to six conversations, Quick talk first (`TalkWidgetChoices`), with the talk icon and the name;
   "● Dana is talking" while a burst from them plays, "Wait: someone is talking" when the floor there is taken.
 - **A tap** starts talking there at once: a beep, the car's microphone (`CarAudioRecord`, 16 kHz, with the head unit's
-  own processing; `CarTalkCapture` raises it to 48 kHz for Opus), "Talking to Family · 0:03" with **Send** and
+  own processing; `CarTalkCapture` raises it to 48 kHz for Opus), "Talking to Family · 0:03" (from the push's start in
+  the store, `CarTalkClock`, as the widget and the floating bar; 0:00 while it connects) with **Send** and
   **Cancel**. The floor as on the phone; taken: "Wait", nothing sent.
 - **It ends by itself** when the speech does (`VoiceEnd` on Silero VAD's speech probability every 32 ms): sent after
   1.5 s without speech following at least 200 ms of it (pauses inside a sentence don't end it), with a second beep;

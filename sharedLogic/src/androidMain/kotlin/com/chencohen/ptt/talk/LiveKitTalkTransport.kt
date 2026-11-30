@@ -50,7 +50,15 @@ class LiveKitTalkTransport(
     context: Context,
     /** The mTLS client (blocks: Keystore), called off the main thread. */
     private val okHttp: () -> OkHttpClient,
+    /**
+     * A second room, only to listen to another chat while this phone is in its own (2026-11-29, hen: two chats talking
+     * to me at once, the second "isn't seconds late"): no microphone or camera ever, and nothing of the app-wide
+     * state (the talk video's room, the speakerphone's tuning, the microphone guard) is touched by it.
+     */
+    listenOnly: Boolean = false,
 ) : TalkTransport {
+    /** Only listening now: made so ([listenOnly]), or a Main room demoted (LiveTalk's reconciler, [listenOnly]). */
+    @Volatile private var onlyListening = listenOnly
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + logFailures)
 
@@ -87,7 +95,7 @@ class LiveKitTalkTransport(
             )
             provider.setKey(encode(ownKey), identity, ownIndex)
             // No press is on: a communication-mode request left behind would make the room sound like a phone call.
-            SpeakerphoneMic.settle(appContext)
+            if (!onlyListening) SpeakerphoneMic.settle(appContext)
             val asCall = TalkAudio.playAsCall()
             joinedAsCall = asCall
             if (asCall) Log.i(TAG, "joining with the room's audio as call audio (no background media rights)")
@@ -122,7 +130,7 @@ class LiveKitTalkTransport(
                 ),
             )
             this@LiveKitTalkTransport.room = room
-            LiveTalkVideo.room = room
+            if (!onlyListening) LiveTalkVideo.room = room
             keys = provider
             events = scope.launch { room.events.events.collect { onEvent(it) } }
             probe = scope.launch { probeAudio(room) }
@@ -132,8 +140,8 @@ class LiveKitTalkTransport(
                 room.remoteParticipants.values.forEach { p -> p.identity?.value?.let { listener?.joined(it) } }
                 // Joined listen-only (2026-11-25, hen: "don't open microphone if the user entered the room in the
                 // background"): no microphone or camera track until this phone's chat is on screen (prepareAudio).
-                Log.i(TAG, "in the room, listening only")
-                if (asCall) callSpeaker(true)
+                Log.i(TAG, if (onlyListening) "in a second room, listening only" else "in the room, listening only")
+                if (asCall && !onlyListening) callSpeaker(true)
                 true
             } catch (e: CancellationException) {
                 throw e
@@ -154,14 +162,12 @@ class LiveKitTalkTransport(
         liveNow = false
         // After talkingNow: a tuning still on its way for a press (tune) finds the press over and doesn't begin.
         synchronized(tuning) { speakerphone.end() }
-        if (joinedAsCall) callSpeaker(false)
-        SpeakerphoneMic.settle(appContext)
+        if (joinedAsCall && !onlyListening) callSpeaker(false)
+        if (!onlyListening) SpeakerphoneMic.settle(appContext)
         silenced.clear()
-        MicGuard.roomClosed()
+        if (!onlyListening) MicGuard.roomClosed()
         sampleCapture.detach()
         mic = null
-        micHeard = false
-        cameraSeen = false
         muting?.cancel()
         stopping?.cancel()
         camera?.let { c -> runCatching { c.stop() } }
@@ -170,10 +176,15 @@ class LiveKitTalkTransport(
         liveVideo = false
         videoWanted = false
         ready = false
-        LiveTalkVideo.local.value = null
-        LiveTalkVideo.watchLocal(null)
-        LiveTalkVideo.gone(null)
-        LiveTalkVideo.room = null
+        if (onlyListening) {
+            // Only its own talkers' pictures go.
+            room?.remoteParticipants?.values?.forEach { p -> p.identity?.value?.let { LiveTalkVideo.gone(it) } }
+        } else {
+            LiveTalkVideo.local.value = null
+            LiveTalkVideo.watchLocal(null)
+            LiveTalkVideo.gone(null)
+            LiveTalkVideo.room = null
+        }
         events?.cancel()
         events = null
         probe?.cancel()
@@ -255,7 +266,8 @@ class LiveKitTalkTransport(
 
     init {
         MicGuard.init(appContext)
-        TalkAudio.roomHearing = { room?.let(::othersLive) == true }
+        // The Main room's (a room only listened in takes it when it becomes Main: listenOnly).
+        if (!onlyListening) TalkAudio.roomHearing = { room?.let(::othersLive) == true }
         // Another app (or a call) takes the microphone while ours is open and idle: ours goes at once, and comes back
         // once it is free and still wanted (2026-11-25, hen: "don't hijack it").
         MicGuard.onChange {
@@ -306,7 +318,6 @@ class LiveKitTalkTransport(
         if (talkingNow) return
         mic = null
         liveNow = false
-        micHeard = false
         MicGuard.roomClosed()
         sampleCapture.detach()
         runCatching { room.localParticipant.unpublishTrack(track, true) }
@@ -351,6 +362,7 @@ class LiveKitTalkTransport(
     }
 
     override suspend fun prepareAudio(on: Boolean) {
+        if (onlyListening) return
         val room = room ?: return
         micWanted = on
         if (on) {
@@ -367,6 +379,7 @@ class LiveKitTalkTransport(
     }
 
     override suspend fun setTalking(on: Boolean) {
+        if (onlyListening) return
         val room = room ?: return
         val publication = { room.localParticipant.getTrackPublication(Track.Source.MICROPHONE) }
         if (on) {
@@ -480,6 +493,8 @@ class LiveKitTalkTransport(
     }
 
     override suspend fun readyVideo(on: Boolean) {
+        // Nothing of mine is published in a room only listened in.
+        if (onlyListening) return
         val room = room ?: return
         ready = on
         if (on) {
@@ -513,6 +528,8 @@ class LiveKitTalkTransport(
     }
 
     override suspend fun setVideo(on: Boolean) {
+        // Nothing of mine is published in a room only listened in.
+        if (onlyListening) return
         val room = room ?: return
         val publication = { room.localParticipant.getTrackPublication(Track.Source.CAMERA) }
         if (on) {
@@ -536,11 +553,62 @@ class LiveKitTalkTransport(
         }
     }
 
+    /**
+     * Demoted to a room only listened in ([on], refactor step 4: my push moved to another chat, this one's talker still
+     * heard) or made the Main room again: the room stays joined. Demoted, the microphone and the camera are
+     * unpublished here, and the app-wide state (the talk video's room, the speakerphone's tuning, call audio's speaker,
+     * the microphone guard) is let go for the Main room's; made Main, it takes them.
+     */
+    override suspend fun listenOnly(on: Boolean) {
+        if (on == onlyListening) return
+        val room = room
+        if (on) {
+            talkingNow = false
+            micWanted = false
+            micRetry?.cancel()
+            muting?.cancel()
+            stopping?.cancel()
+            synchronized(tuning) { speakerphone.end() }
+            mic?.let { track ->
+                mic = null
+                liveNow = false
+                sampleCapture.detach()
+                runCatching { room?.localParticipant?.unpublishTrack(track, true) }
+            }
+            camera?.let { c ->
+                capture(c, false)
+                runCatching { room?.localParticipant?.unpublishTrack(c, true) }
+                runCatching { c.stop() }
+            }
+            camera = null
+            ready = false
+            liveVideo = false
+            videoWanted = false
+            if (joinedAsCall) callSpeaker(false)
+            SpeakerphoneMic.settle(appContext)
+            MicGuard.roomClosed()
+            if (room != null && LiveTalkVideo.room === room) LiveTalkVideo.room = null
+            onlyListening = true
+            Log.i(TAG, "the room is only listened in now (my push is in another chat's)")
+        } else {
+            onlyListening = false
+            TalkAudio.roomHearing = { this.room?.let(::othersLive) == true }
+            if (room != null) {
+                SpeakerphoneMic.settle(appContext)
+                LiveTalkVideo.room = room
+                if (joinedAsCall) callSpeaker(true)
+                Log.i(TAG, "the room is the main one again (kept joined)")
+            }
+        }
+    }
+
     /** Their microphone's audio decrypts and is unmuted (a press), not just published and waiting. */
     override val micReady: Boolean get() = mic != null
 
     /** A press before the microphone's track was there: published now, muted (the press's unmute follows). */
     override suspend fun readyMic(): Boolean {
+        // Nothing of mine is published in a room only listened in.
+        if (onlyListening) return false
         val room = room ?: return false
         return prepareMic(room, press = true) != null
     }
@@ -626,7 +694,8 @@ class LiveKitTalkTransport(
      * the communication device for it while the room is so joined, as long as no headset is on.
      */
     private fun callSpeaker(on: Boolean) {
-        if (android.os.Build.VERSION.SDK_INT < 31) return
+        // A call has the audio (TalkAudio.owner, P9): its communication device is its own.
+        if (android.os.Build.VERSION.SDK_INT < 31 || TalkAudio.callHasAudio) return
         val audio = appContext.getSystemService(android.media.AudioManager::class.java) ?: return
         runCatching {
             if (on) {
@@ -646,19 +715,8 @@ class LiveKitTalkTransport(
         }
     }
 
-    /** The other side subscribed this phone's microphone / camera track (one to one: the clip copy can wait). */
-    @Volatile private var micHeard = false
-    @Volatile private var cameraSeen = false
-
-    override fun subscribed(video: Boolean): Boolean = if (video) cameraSeen else micHeard
-
     private fun onEvent(event: RoomEvent) {
         when (event) {
-            is RoomEvent.LocalTrackSubscribed -> when (event.publication.source) {
-                Track.Source.MICROPHONE -> micHeard = true
-                Track.Source.CAMERA -> cameraSeen = true
-                else -> {}
-            }
             is RoomEvent.ParticipantConnected -> event.participant.identity?.value?.let { listener?.joined(it) }
             is RoomEvent.TrackE2EEStateEvent -> {
                 val who = event.participant.identity?.value ?: return
@@ -718,8 +776,6 @@ class LiveKitTalkTransport(
                 event.participant?.identity?.value?.let { listener?.beat(it, event.data) }
             }
             is RoomEvent.ParticipantDisconnected -> event.participant.identity?.value?.let {
-                micHeard = false
-                cameraSeen = false
                 listener?.gone(it)
                 decrypting.remove(it)
                 LiveTalkVideo.gone(it)

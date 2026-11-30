@@ -120,6 +120,18 @@ data class TextMessage(
      * message's); this phone only.
      */
     val repliesFolded: Set<String> = emptySet(),
+    /**
+     * Mine, sent pictures first (MediaContent.quiet) from this phone: its caption box was opened here, and the caption
+     * (or the pictures alone) hasn't reached the chat yet. Read at start: a box this phone's app was killed with is
+     * committed empty then (2026-11-30, hen's S25: Sharon's pictures stayed "writing…" for hours). This phone only.
+     */
+    val captionHere: Boolean = false,
+    /**
+     * Theirs, sent pictures first and their caption still open: when its last word came (this phone's clock), with the
+     * words so far in [media]'s caption. The box closes [com.chencohen.ptt.media.MediaSharing.CAPTION_IDLE_MS] after
+     * this (or after [at]), restart or not. This phone only.
+     */
+    val captionAt: Long? = null,
 )
 
 /**
@@ -186,6 +198,12 @@ data class Clip(
     val urgent: Boolean = false,
     /** A push this phone said: what became of it at each listener ("user" to HeardStatus), as they told it. */
     val heardBy: Map<String, Int> = emptyMap(),
+    /** A push's words, written out on its talker's phone (PushTexts); null: none (yet). */
+    val text: String? = null,
+    /** When each word of [text] starts, in milliseconds from the clip's start; empty: not known. */
+    val textStarts: List<Int> = emptyList(),
+    /** An incoming push kept here that was neither played nor heard live when it came: a missed push, shown as its bubble. */
+    val missed: Boolean = false,
 )
 
 /** A member of a group as the owner's devices named them: the user and the identity key the owner trusts (base64). */
@@ -316,6 +334,13 @@ internal data class LateHeld(
 
 private const val LATE_KEYS = "late_keys"
 
+/** Pushes' words from their talkers (PushTexts), by clip id: kept, so a clip's message made again later still has them. */
+private const val PUSH_TEXTS = "push_texts"
+
+/** A push's words as its talker sent them ([from]: the talker's user). */
+@Serializable
+internal data class PushText(val from: String, val text: String, val starts: List<Int> = emptyList())
+
 internal class MessagingStore(val store: SecureStore) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -342,6 +367,28 @@ internal class MessagingStore(val store: SecureStore) {
     fun removeLateKey(id: String) = store.remove(LATE_KEYS, id)
 
     fun lateKeys(): List<String> = store.keys(LATE_KEYS)
+
+    /** The clip ids [PUSH_TEXTS] has, read once. */
+    private var pushTextIds: MutableSet<String>? = null
+
+    private fun pushTextIds(): MutableSet<String> = pushTextIds ?: store.keys(PUSH_TEXTS).toMutableSet().also { pushTextIds = it }
+
+    fun pushText(id: String): PushText? = if (id in pushTextIds()) read(PUSH_TEXTS, id, PushText.serializer()) else null
+
+    /** Keeps [text] for clip [id]; its message, now or when it comes, shows it (putMessage). */
+    fun putPushText(id: String, text: PushText) = messageLock.locked {
+        write(PUSH_TEXTS, id, PushText.serializer(), text)
+        pushTextIds().add(id)
+    }
+
+    /** An incoming clip's message without its words yet, with them when its talker's came first. */
+    private fun withPushText(message: TextMessage): TextMessage {
+        val clip = message.clip ?: return message
+        if (message.outgoing || clip.text != null || clip.id !in pushTextIds()) return message
+        val kept = read(PUSH_TEXTS, clip.id, PushText.serializer()) ?: return message
+        if (kept.from != (message.author ?: message.user)) return message
+        return message.copy(clip = clip.copy(text = kept.text, textStarts = kept.starts))
+    }
 
     fun contacts(): List<Contact> = all(Spaces.CONTACTS, Contact.serializer())
 
@@ -419,7 +466,8 @@ internal class MessagingStore(val store: SecureStore) {
         listByUser.remove(user)
     }
 
-    fun putMessage(message: TextMessage) = messageLock.locked {
+    fun putMessage(given: TextMessage) = messageLock.locked {
+        val message = withPushText(given)
         val key = messageKey(message)
         write(Spaces.MESSAGES, key, TextMessage.serializer(), message)
         val c = cache()

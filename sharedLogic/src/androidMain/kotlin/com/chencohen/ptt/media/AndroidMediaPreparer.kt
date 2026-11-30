@@ -108,6 +108,18 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
         PreparedCrop(previews)
     }
 
+    /** A copy SharedSources made (files/media-copies, served by the app's FileProvider as .../copies/<name>). */
+    override fun temporaryCopy(source: String): Boolean {
+        val uri = Uri.parse(source)
+        return uri.authority == app.packageName + ".calls" && uri.pathSegments.firstOrNull() == "copies"
+    }
+
+    override fun dropCopy(source: String) {
+        if (!temporaryCopy(source)) return
+        val name = Uri.parse(source).lastPathSegment ?: return
+        java.io.File(java.io.File(app.filesDir, "media-copies"), name).takeIf { it.parentFile?.name == "media-copies" }?.delete()
+    }
+
     override suspend fun sizeOf(source: String): Long = withContext(Dispatchers.IO) {
         runCatching { nameAndSize(Uri.parse(source)).second }.getOrDefault(-1L)
     }

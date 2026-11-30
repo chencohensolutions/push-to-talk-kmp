@@ -1,0 +1,1655 @@
+package com.chencohen.ptt
+
+import android.annotation.SuppressLint
+import com.chencohen.ptt.calls.callStage
+import android.content.Context
+import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.drawable.GradientDrawable
+import android.util.Log
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.compose.ui.graphics.asAndroidBitmap
+import com.chencohen.ptt.FloatingLook.BAR
+import com.chencohen.ptt.FloatingLook.BAR_DP
+import com.chencohen.ptt.FloatingLook.CAPSULE
+import com.chencohen.ptt.FloatingLook.CARD_DIVIDER
+import com.chencohen.ptt.FloatingLook.FACE_DIM
+import com.chencohen.ptt.FloatingLook.HERE
+import com.chencohen.ptt.FloatingLook.MUTED_FILL
+import com.chencohen.ptt.FloatingLook.MUTE_FILL
+import com.chencohen.ptt.FloatingLook.PENDING_BACK_MS
+import com.chencohen.ptt.FloatingLook.PINK
+import com.chencohen.ptt.FloatingLook.RIM
+import com.chencohen.ptt.FloatingLook.TAG
+import com.chencohen.ptt.FloatingLook.TEAL
+import com.chencohen.ptt.FloatingLook.URGENT
+import com.chencohen.ptt.FloatingLook.dp
+import com.chencohen.ptt.FloatingLook.lightPage
+import com.chencohen.ptt.FloatingLook.main
+import com.chencohen.ptt.FloatingLook.rimPx
+import com.chencohen.ptt.FloatingLook.view
+import com.chencohen.ptt.FloatingRow.freezeMineUnlessLive
+import com.chencohen.ptt.FloatingRow.fromChat
+import com.chencohen.ptt.FloatingRow.groupCells
+import com.chencohen.ptt.FloatingRow.outside
+import com.chencohen.ptt.FloatingRow.outsideChat
+import com.chencohen.ptt.FloatingRow.pickPreview
+import com.chencohen.ptt.FloatingRow.refreshTop
+import com.chencohen.ptt.FloatingRow.restTop
+import com.chencohen.ptt.FloatingRow.size
+import com.chencohen.ptt.FloatingRow.theirPill
+import com.chencohen.ptt.FloatingRow.topCard
+import com.chencohen.ptt.FloatingRow.topMotion
+import com.chencohen.ptt.FloatingRow.topOnScreen
+import com.chencohen.ptt.FloatingWindows.acrossDir
+import com.chencohen.ptt.FloatingWindows.addPill
+import com.chencohen.ptt.FloatingWindows.along
+import com.chencohen.ptt.FloatingWindows.awayAt
+import com.chencohen.ptt.FloatingWindows.awayDir
+import com.chencohen.ptt.FloatingWindows.barDrag
+import com.chencohen.ptt.FloatingWindows.barShown
+import com.chencohen.ptt.FloatingWindows.burstLive
+import com.chencohen.ptt.FloatingWindows.burstVideo
+import com.chencohen.ptt.FloatingWindows.canLift
+import com.chencohen.ptt.FloatingWindows.dismissNow
+import com.chencohen.ptt.FloatingWindows.dock
+import com.chencohen.ptt.FloatingWindows.dragBar
+import com.chencohen.ptt.FloatingWindows.dragSample
+import com.chencohen.ptt.FloatingWindows.dropBar
+import com.chencohen.ptt.FloatingWindows.dropMove
+import com.chencohen.ptt.FloatingWindows.fadeOff
+import com.chencohen.ptt.FloatingWindows.fitBar
+import com.chencohen.ptt.FloatingWindows.floating
+import com.chencohen.ptt.FloatingWindows.fold
+import com.chencohen.ptt.FloatingWindows.folded
+import com.chencohen.ptt.FloatingWindows.fullScreen
+import com.chencohen.ptt.FloatingWindows.inwardDir
+import com.chencohen.ptt.FloatingWindows.lastActive
+import com.chencohen.ptt.FloatingWindows.liftBar
+import com.chencohen.ptt.FloatingWindows.longPress
+import com.chencohen.ptt.FloatingWindows.moveBar
+import com.chencohen.ptt.FloatingWindows.moving
+import com.chencohen.ptt.FloatingWindows.pillWindow
+import com.chencohen.ptt.FloatingWindows.pose
+import com.chencohen.ptt.FloatingWindows.poseMove
+import com.chencohen.ptt.FloatingWindows.refloat
+import com.chencohen.ptt.FloatingWindows.remove
+import com.chencohen.ptt.FloatingWindows.rowTouch
+import com.chencohen.ptt.FloatingWindows.sideDir
+import com.chencohen.ptt.FloatingWindows.store
+import com.chencohen.ptt.FloatingWindows.swipedAway
+import com.chencohen.ptt.FloatingWindows.unfold
+import com.chencohen.ptt.FloatingWindows.wasBusy
+import com.chencohen.ptt.messaging.Group
+import com.chencohen.ptt.talk.live.BarPose
+import com.chencohen.ptt.talk.live.DockEdge
+import com.chencohen.ptt.talk.live.FloatDock
+import com.chencohen.ptt.ui.contacts.LiveKind
+import com.chencohen.ptt.ui.live.PillRings
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/**
+ * The floating bar (refactor step 5): draws the bar (Chat or the faces, Push or Stop, End call or Mute, Answer and
+ * Decline while a call rings) from the chat's BarButtons, and turns touches on it into events (my press, the lock, the
+ * side target, a swipe or lift handed to [FloatingWindows]). Its shape changes in one move ([morphPill]).
+ */
+internal object FloatingBar {
+    internal var pill: FrameLayout? = null
+    /** The pill's frame now: how far its middle is Stop (0: Push) and how far the Chat button is there (0: not). */
+    internal var pillStop = 0f
+    internal var pillChat = 1f
+    /** How far Decline is there (1 while a call rings, else 0: the bar has no ✕, it is swiped down; 2026-11-26, hen). */
+    internal var pillDecline = 0f
+    /**
+     * How far the bar's Hang up / Mute button is there (2026-11-29, hen: "add a hang-up button in the floating bar"; "or
+     * mute, use a mute button"), and how far it is Hang up (1, red) rather than Mute (0, neutral): the bar's one move.
+     */
+    internal var pillHang = 0f
+    internal var pillHangUp = 1f
+    /** It belongs in the bar now ([updateHang]), and as Hang up. */
+    internal var hangShown = false
+    internal var hangIsUp = true
+    /**
+     * Mute is a toggle (2026-11-29, hen: "in the floating bar the mute button should be togglable"): how far it shows
+     * the chat muted (1: filled white, the speaker crossed out; 0: the plain speaker), and whether it is now.
+     */
+    internal var pillMuted = 0f
+    internal var hangMuted = false
+    internal var speakerIcon: ImageView? = null
+    internal var hangButton: FrameLayout? = null
+
+    // ---- Two (or more) chats talking to me at once (2026-11-29, hen, option 2) ------------------------------------
+
+    /** What the floating view last said for each chat ([showChat]): its title, live, with video, who. */
+    internal data class Shown(val title: String, val live: Boolean, val video: Boolean, val who: String?)
+    internal val shownFor = HashMap<String, Shown>()
+    /** The chats shown as faces on the bar, in the order they started (two or more), else none. */
+    internal var faceChats: List<String> = emptyList()
+    internal val faceViews = LinkedHashMap<String, ImageView>()
+    internal var capsule: View? = null
+    /** How far the bar shows its faces (0: the one chat button, 1: the faces), and the capsule's place (a face index). */
+    internal var pillFaces = 0f
+    internal var capsuleAt = 0f
+    /** The faces' count and the capsule's goal as last laid out. */
+    internal var facesCount = 0
+    internal var capsuleGoal = 0f
+
+    /** The chosen chat, when two or more are live to me (the store's target: FloatingView.bar); null otherwise. */
+    @Suppress("UNUSED_PARAMETER")
+    internal fun chosenChat(context: Context): String? = floating.bar?.takeIf { it.faces.size >= 2 }?.chat
+
+    // ---- What the floating window shows: the shared FloatingView (refactor step 3) --------------------------------
+
+    /**
+     * The bar's faces as the chats live to me are now: one per chat when two or more are (the chosen one in the
+     * capsule, the others dimmed), else the one chat button. The bar's chat follows the chosen one. Only a change moves
+     * the bar, in one move.
+     */
+    internal fun updateFaces(context: Context) {
+        val row = pill ?: return
+        // In the order they started, each run of renewals one start (the store's TalkTarget): the faces don't swap
+        // places; the chosen one is the store's target (FloatingView.bar).
+        val faces = floating.bar?.faces.orEmpty()
+        val chosen = if (faces.isNotEmpty()) floating.bar?.chat else null
+        // The bar talks to the chosen chat.
+        if (chosen != null && chosen != chat) {
+            val s = shownFor[chosen]
+            val app = context.applicationContext
+            setHere(app, chosen)
+            chat = chosen
+            title = s?.title ?: chosen
+            if (s?.who != null) from = s.who
+            burstLive = s?.live == true
+            burstVideo = s?.live == true && s.video
+            chatFaceOf = null
+            showChatFace(context)
+            refreshTop(app)
+            Log.i(TAG, "two or more talking: Push talks to $chosen")
+        }
+        if (faces != faceChats) {
+            faceChats = faces
+            // A face for each, made once; the gone ones' views stay until the move ends (they fade with it).
+            for (c in faces) if (c !in faceViews) faceViews[c] = faceView(context, row, c)
+        }
+        val goal = chosen?.let { faces.indexOf(it).toFloat() } ?: capsuleGoal
+        val count = if (faces.isNotEmpty()) faces.size else facesCount
+        val toFaces = if (faces.isNotEmpty()) 1f else 0f
+        if (toFaces == facesGoal && goal == capsuleGoal && count == facesCount) return
+        // Part of the bar's one move (morphPill), with whatever else changes in it at the same time.
+        capsuleGoal = goal
+        facesGoal = toFaces
+        if (count > facesCount || toFaces > 0f) facesCount = maxOf(count, 1)
+        morphPill()
+    }
+
+    /** Where the faces are going ([morphPill]): shown (1) or not, the capsule's face. */
+    internal var facesGoal = 0f
+
+    /** The faces' move ended: the faces of chats no longer live go, once the bar is back without them. */
+    internal fun facesSettled() {
+        faceViews.keys.filter { it !in faceChats }.forEach { k -> faceViews.remove(k)?.let { v -> (v.parent as? android.view.ViewGroup)?.removeView(v) } }
+        if (faceChats.isEmpty() && pillFaces == 0f) facesCount = 0
+    }
+
+    /** [chat]'s face on the bar: its picture (or letter) in a ring of its bubble colour; a tap chooses it, or opens it. */
+    internal fun faceView(context: Context, row: FrameLayout, chat: String): ImageView {
+        fun dp(v: Int) = dp(context, v)
+        val title = shownFor[chat]?.title ?: chat
+        val state = messagingState(context).value
+        val ring = PillRings.ringOf(state.talkSettings, chat, false, chat.takeIf { Group.idOf(it) == null }, emptyList(), lightPage(context))
+        val v = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x33FFFFFF); setStroke(dp(2), ring) }
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            clipToOutline = true
+            setImageBitmap(letterFace(context, title))
+            contentDescription = title
+            alpha = 0f
+            setOnClickListener {
+                if (FloatingBar.chat == chat) intoChat(context, chat)
+                else {
+                    store.tap(chat)
+                    (context.applicationContext as? TalkApp)?.let { refloat(it) }
+                }
+            }
+        }
+        // Over the capsule, under the bar's other buttons.
+        row.addView(v, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.LEFT or Gravity.TOP))
+        if (Group.idOf(chat) == null) (context.applicationContext as? TalkApp)?.let { app ->
+            app.scope.launch {
+                val id = kotlinx.coroutines.withTimeoutOrNull(1_000) { com.chencohen.ptt.ui.face.Faces.ids(app).first { it.containsKey(chat) } }?.get(chat) ?: return@launch
+                val bitmap = runCatching { com.chencohen.ptt.ui.face.Faces.load(app, chat, id) }.getOrNull() ?: return@launch
+                main.post { v.setImageBitmap(bitmap.asAndroidBitmap()) }
+            }
+        }
+        return v
+    }
+
+    internal var hangIcon: ImageView? = null
+    internal var muteIcon: ImageView? = null
+    /** The bar's own face (solid, with its light rim): the voice's ring is drawn on it. */
+    internal var barFace: GradientDrawable? = null
+    /** Under the Chat button's place while Push is held: what sliding onto it does ("Hands-free", "Urgent"). */
+    internal var sideLabel: TextView? = null
+    internal var pillMorph: android.animation.ValueAnimator? = null
+    /** The slide targets are there (Push is held): the lock, and the microphone or the bell in Chat's place. */
+    internal var hintsOn = false
+    /** How far the side target has Chat's place, 0 to 1: Chat's face fades out under it and back in after it. */
+    internal var hintsShown = 0f
+    internal var hintsFade: android.animation.ValueAnimator? = null
+    /** "■ Stop": the Stop pill's width. */
+    internal var stopWidth = 0
+    internal var chatButton: ImageView? = null
+    internal var button: ImageView? = null
+    internal var closeButton: ImageView? = null
+    /** The finger started sliding up: the camera opens, so the video starts fast at the lock. */
+    internal var warming = false
+    internal var pushBox: FrameLayout? = null
+    /**
+     * Stop sending in Push's place while I send hands-free (2026-11-30, hen: in place of Stop and Hang up; no red): grey
+     * with a crossed microphone, a tap stops my sending. End call is beside Push after that (BarButtons, [hangButton]).
+     */
+    internal var stopPill: FrameLayout? = null
+    internal var stopIcon: ImageView? = null
+
+    // ---- Docked at the top: the bar and the voice pills, one card (2026-11-30, hen picked "B: card with two levels")
+    // The live voice pills on the card's top level (drawn by the row's own window, over the card), a thin divider, and
+    // the bar's buttons on the level below. Idle: the buttons only. Videos rest in their own place under the card.
+
+    /** The card's top level now (pixels, the divider in it) and its goal; its width the pills need, now and its goal. */
+    internal var pillCard = 0f
+    internal var cardGoal = 0f
+    internal var cardWidth = 0f
+    internal var cardWidthGoal = 0f
+    /** The row is on the card's top level now (docked at the top, voice pills only). */
+    internal var cardOn = false
+
+    /** The card holds a video now (option A): its clock under it, the face pill on its corner. */
+    internal var cardVideo = false
+    internal var divider: View? = null
+    /** What the bar shows now (ChatLive.bar), decided in [updateHang]. */
+    internal var barMain = com.chencohen.ptt.talk.live.BarButtons.Main.PUSH
+    internal var lockHint: ImageView? = null
+    /** The lock's room on the screen's inside of the bar: in the window only while the targets show ([showLockHint]). */
+    internal var hintsRoom: View? = null
+    /** The bar's own length along its edge, last shaped ([shapePill]): [fitBar] fits the window to it. */
+    internal var barLength = 0
+    /** The red bell beside Push while it is held: slid onto it, the push is urgent (2026-11-25, hen). */
+    internal var bellHint: ImageView? = null
+    /**
+     * The microphone in the bell's place while everyone can hear (2026-11-26, hen: "the urgent indicator should be only
+     * if the user didn't hear; until then it should be a microphone icon, and sliding to it turns into hands-free voice
+     * transmission"): slid onto it and let go, the push goes on hands-free, voice, until Stop.
+     */
+    internal var micHint: ImageView? = null
+    /** The side target is the bell now (someone can't hear), not the microphone. */
+    internal var sideBell = false
+    /** This press is urgent. */
+    internal var urgent = false
+    /** Slid onto the microphone: this press goes on hands-free, voice, when let go (and until Stop). */
+    internal var sideVoice = false
+    internal var downX = 0f
+    internal var chat: String? = null
+    internal var title: String = ""
+    internal var from: String? = null
+    internal var talking = false
+    internal var talkStarted = 0L
+    /** When the finger went down on Push: a quick tap is nothing ([touch]). */
+    internal var pressedAt = 0L
+    /**
+     * The bar draws my push as hands-free (Stop shown). Only a drawing of it: my push's run, hands-free and its renewals
+     * are the shared store's (PushRuns, refactor step 2), told by [lockPush] and [stopPush]; [followRun] keeps this in
+     * step with it.
+     */
+    internal var locked = false
+    /** When the bar last began drawing a press of mine (its own, or the chat's taken over): the store's grace. */
+    internal var drawnSince = 0L
+    /** The application (the store's state, the joined pill's clock). */
+    internal var app: Context? = null
+    /** Slid up to the lock: between the voice burst's end and the video one's start, the pill is already the box. */
+    internal var goingLive = false
+    /** When this run of mine began (voice, then video): one time that keeps counting. */
+    internal var runStarted = 0L
+    internal var lockSince = 0L
+    internal var downY = 0f
+    internal var sendingVideo = false
+    internal var previewOn = false
+    internal var ringing: com.chencohen.ptt.calls.CallUi? = null
+    /**
+     * The bar's own views for a bar at [edge] (its window is [FloatingWindows.addPill]'s): the bar itself, whose
+     * touches it turns into events (a swipe toward its edge, a lift, a tap on the handle), and the lock's room beside
+     * it. Left, not start: the buttons are put by their left edge whatever the language ([shapePill]).
+     */
+    @SuppressLint("ClickableViewAccessibility", "RtlHardcoded")
+    internal fun makeBar(context: Context, edge: DockEdge): Pair<FrameLayout, FrameLayout> {
+        fun dp(v: Int) = dp(context, v)
+        val upright = edge.upright
+        // One frame that grows and shrinks about its centre in one move ([shapePill]; 2026-11-25, hen: "the bottom pill
+        // transition is juggling when morphing"): Chat at its left end, Push or Stop after it, each put by its left
+        // edge, the same in Hebrew and English. No LinearLayout and LayoutTransition any more. Upright on a side edge
+        // (2026-11-27), the same from top to bottom: Chat above Push.
+        //
+        // The bar hen chose (2026-11-26, the floating-bar mock: "option A + button layout 1"): fully solid, a light rim
+        // inside a dark hairline and a deep shadow, so one of its edges shows over any app, light or dark; two buttons
+        // only, Chat (48 dp) and Push (60 dp), 12 dp apart, Push right of the middle for a right thumb; no ✕: the bar
+        // is swiped toward its edge to fold it or flung to send it away ([dragBar], a small grab line hints at it).
+        // While Push is held the Chat button's place is the slide target (hands-free voice, or the urgent bell).
+        val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+        val density = context.resources.displayMetrics.density
+        // The bar's own touches are the shared BarTouch's (a hold or a drag lifts it, a swipe toward its edge folds it
+        // or sends it away, folded a tap or a swipe in brings it out); Push's are the shared PushGesture's ([touch]).
+        val barTouch = com.chencohen.ptt.talk.live.BarTouch(slop / density)
+        rowTouch = barTouch
+        pushGesture = com.chencohen.ptt.talk.live.PushGesture(com.chencohen.ptt.talk.live.PushOffer.bar(edge))
+        val row = object : FrameLayout(context) {
+            private var downX = 0f
+            private var downY = 0f
+
+            /** The finger is on Push (which has its own touches): no long press to move the bar there. */
+            private fun onPush(e: MotionEvent): Boolean {
+                val p = pushBox ?: return false
+                val x = p.left + p.translationX
+                val y = p.top + p.translationY
+                return e.x >= x && e.x <= x + p.width && e.y >= y && e.y <= y + p.height
+            }
+
+            /** Not while Push talks (or its own swipe of the bar goes on) or a call rings. */
+            private fun canSwipe() = !talking && ringing == null && !barDrag
+
+            /** Does what the shared touch says; true when the bar has the touch now. */
+            private fun follow(e: MotionEvent, steps: List<com.chencohen.ptt.talk.live.BarTouch.Step>): Boolean {
+                if (barTouch.longPressAt < 0) main.removeCallbacks(longPress)
+                for (step in steps) when (step) {
+                    com.chencohen.ptt.talk.live.BarTouch.Step.Lift -> liftBar()
+                    is com.chencohen.ptt.talk.live.BarTouch.Step.Move -> if (moving) moveBar(step.dx * density, step.dy * density)
+                    is com.chencohen.ptt.talk.live.BarTouch.Step.DropMove -> if (moving) dropMove(context, step.cancelled)
+                    com.chencohen.ptt.talk.live.BarTouch.Step.Unfold -> unfold()
+                    is com.chencohen.ptt.talk.live.BarTouch.Step.Swipe -> {
+                        dragSample(awayAt(e), e.eventTime, first = false)
+                        dragBar(step.dp * density)
+                    }
+                    is com.chencohen.ptt.talk.live.BarTouch.Step.DropSwipe -> dropBar(context, step.dp * density, step.cancelled)
+                }
+                return barTouch.takes
+            }
+
+            private fun moved(e: MotionEvent) =
+                follow(e, barTouch.move((e.rawX - downX) / density, (e.rawY - downY) / density, canLift() && !moving, canSwipe()))
+
+            private fun ended(e: MotionEvent) =
+                follow(e, barTouch.up((e.rawX - downX) / density, (e.rawY - downY) / density, e.actionMasked == MotionEvent.ACTION_CANCEL))
+
+            override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = e.rawX
+                        downY = e.rawY
+                        lastActive = System.currentTimeMillis()
+                        dragSample(awayAt(e), e.eventTime, first = true)
+                        main.removeCallbacks(longPress)
+                        barTouch.down(e.eventTime, dock.edge, folded, onPush(e), grip = false, canLift = canLift())
+                        if (barTouch.longPressAt >= 0) main.postDelayed(longPress, barTouch.longPressAt - e.eventTime)
+                        // Folded: the whole tab is one target, a tap or a swipe in.
+                        return barTouch.takes
+                    }
+                    // From a button (Chat, a face, End call), any way but toward the edge (that still folds it) moves
+                    // the bar: the button gets a cancel, not a click.
+                    MotionEvent.ACTION_MOVE -> return moved(e)
+                    // Lifted and let go without moving: Chat under the finger isn't opened.
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        val lifted = moving || barTouch.mode == com.chencohen.ptt.talk.live.BarTouch.Mode.LIFTED
+                        ended(e)
+                        return lifted
+                    }
+                }
+                return false
+            }
+
+            @SuppressLint("ClickableViewAccessibility")
+            override fun onTouchEvent(e: MotionEvent): Boolean {
+                // Down on the bar's empty part, the bar itself has the touch (no intercept comes again): the same
+                // drag moves it from here.
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_MOVE -> moved(e)
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> ended(e)
+                }
+                return true
+            }
+        }.apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            clipChildren = false
+            val face = GradientDrawable().apply { cornerRadius = dp(44).toFloat(); setColor(BAR); setStroke(rimPx(context), RIM) }
+            barFace = face
+            // The dark hairline outside the light rim.
+            background = android.graphics.drawable.LayerDrawable(
+                arrayOf(GradientDrawable().apply { cornerRadius = dp(44).toFloat(); setColor(0xA6000000.toInt()) }, face),
+            ).apply { setLayerInset(1, dp(1), dp(1), dp(1), dp(1)) }
+            elevation = dp(12).toFloat()
+        }
+        fun round(icon: Int, label: Int, size: Int, color: Int, onClick: () -> Unit) = ImageView(context).apply {
+            setImageResource(icon)
+            val pad = size / 4
+            setPadding(pad, pad, pad, pad)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+            contentDescription = context.getString(label)
+            setOnClickListener { onClick() }
+        }
+        chatButton = round(R.drawable.ic_bubble_chat, R.string.talk_action_chat, dp(48), 0x33FFFFFF) { chat?.let { intoChat(context, it) } }
+        // The push button: hold for voice, slide toward the screen's inside to the lock for hands-free video, onto
+        // Chat's place for hands-free voice.
+        val push = FrameLayout(context).apply { clipChildren = false; clipToPadding = false }
+        button = ImageView(context).apply {
+            setImageResource(R.drawable.ic_bubble_mic)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(15), dp(15), dp(15), dp(15))
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PINK) }
+            contentDescription = context.getString(R.string.bubble_talk_hint)
+            setOnTouchListener { v, e -> touch(context, v, e) }
+        }
+        push.addView(button, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER))
+        pushBox = push
+        // Hands-free: the push button's place shows a coral "■ Stop" (upright: "■" over "Stop"); a tap stops. No time
+        // (2026-11-29, hen: "remove the timer from the stop button"): the pills at the top have it.
+        stopWidth = dp(60)
+        fun white(res: Int) = ImageView(context).apply {
+            setImageResource(res)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(17), dp(17), dp(17), dp(17))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        stopIcon = white(R.drawable.ic_bubble_mic_off)
+        stopPill = FrameLayout(context).apply {
+            visibility = View.INVISIBLE
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(com.chencohen.ptt.talk.live.BarButtons.STOP_GREY) }
+            addView(stopIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            contentDescription = context.getString(R.string.talk_stop_sending)
+            setOnClickListener {
+                // Stop my sending: my hands-free run ends; a call they are still on goes on (Push comes back, End
+                // call beside it).
+                locked = false
+                endTalk(context, send = true)
+                chat?.let { c -> updateHang(context) }
+            }
+        }
+        // Decline, only while a call rings (the bar itself has no ✕).
+        closeButton = round(R.drawable.ic_bubble_close, R.string.call_decline, dp(48), Color.RED) { closeOrDecline(context) }.apply { visibility = View.INVISIBLE }
+        // End call (their bubble colour, a white handset) after I stop while they are still on the call (2026-11-30,
+        // hen: "show also the record button when she is still transmitting"), or Mute (neutral, the speaker crossed
+        // out) while they only hold Push to me (2026-11-29, hen): beside Push, smaller, with the bar's own move.
+        fun icon(res: Int) = ImageView(context).apply {
+            setImageResource(res)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        hangIcon = icon(R.drawable.ic_bubble_call)
+        speakerIcon = icon(R.drawable.ic_bubble_speaker)
+        // Muted: dark on the white fill.
+        muteIcon = icon(R.drawable.ic_bubble_mute).apply { imageTintList = android.content.res.ColorStateList.valueOf(BAR) }
+        hangButton = FrameLayout(context).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PillRings.THEIRS_DEFAULT) }
+            contentDescription = context.getString(R.string.talk_end_call)
+            visibility = View.INVISIBLE
+            addView(hangIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(speakerIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(muteIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            setOnClickListener { if (hangIsUp) endCall(context) else mute(context) }
+        }
+        // The slide target, in the Chat button's own place while Push is held (2026-11-26, hen: no new target popping
+        // up beside the bar): a teal microphone, "Hands-free" (voice until Stop), or, only while someone in the chat
+        // can't hear now, the red bell, "Urgent". On the left of Push on the screen in either language (above it,
+        // upright): a right thumb doesn't hide it.
+        fun target(icon: Int, color: Int, ring: Int, label: Int) = ImageView(context).apply {
+            setImageResource(icon)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color); setStroke(dp(2), ring) }
+            contentDescription = context.getString(label)
+            visibility = View.INVISIBLE
+        }
+        micHint = target(R.drawable.ic_bubble_mic, 0xFF1F8A75.toInt(), 0xFF7FE6D0.toInt(), R.string.talk_hands_free)
+        bellHint = target(R.drawable.ic_bubble_bell, URGENT, 0xFFFFB3A8.toInt(), R.string.talk_urgent)
+        sideLabel = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            maxLines = 1
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(dp(7), dp(1), dp(7), dp(1))
+            background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(0xC0000000.toInt()) }
+            visibility = View.INVISIBLE
+        }
+        // The grab line, on the side facing the screen's inside (what still shows when the bar is folded): the bar can
+        // be swiped toward its edge.
+        val grab = View(context).apply { background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(0x66FFFFFF) } }
+        val corner = Gravity.LEFT or Gravity.TOP
+        row.addView(
+            grab,
+            when (edge) {
+                DockEdge.BOTTOM -> FrameLayout.LayoutParams(dp(26), dp(3), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(5) }
+                DockEdge.TOP -> FrameLayout.LayoutParams(dp(26), dp(3), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(5) }
+                DockEdge.LEFT -> FrameLayout.LayoutParams(dp(3), dp(26), Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply { rightMargin = dp(5) }
+                DockEdge.RIGHT -> FrameLayout.LayoutParams(dp(3), dp(26), Gravity.LEFT or Gravity.CENTER_VERTICAL).apply { leftMargin = dp(5) }
+            },
+        )
+        row.addView(chatButton, FrameLayout.LayoutParams(dp(48), dp(48), corner))
+        row.addView(micHint, FrameLayout.LayoutParams(dp(48), dp(48), corner))
+        row.addView(bellHint, FrameLayout.LayoutParams(dp(48), dp(48), corner))
+        row.addView(push, FrameLayout.LayoutParams(dp(60), dp(60), corner))
+        row.addView(stopPill, FrameLayout.LayoutParams(dp(60), dp(60), corner))
+        row.addView(closeButton, FrameLayout.LayoutParams(dp(48), dp(48), corner))
+        row.addView(hangButton, FrameLayout.LayoutParams(dp(48), dp(48), corner))
+        // Beside the target (the window's own room around the bar).
+        row.addView(sideLabel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, corner))
+        // The lock, on the screen's inside of the push button while it is held (above it at the bottom). Its room is
+        // always there (unseen), so the window never changes size and the pill never moves when it shows.
+        lockHint = ImageView(context).apply {
+            setImageResource(R.drawable.ic_bubble_lock)
+            setPadding(dp(9), dp(9), dp(9), dp(9))
+            background = GradientDrawable().apply { cornerRadius = dp(21).toFloat(); setColor(BAR); setStroke(rimPx(context), RIM) }
+            visibility = View.INVISIBLE
+        }
+        val hints = FrameLayout(context).apply {
+            clipChildren = false
+            // Out of the window until Push is held: a window bigger than what it draws blocks taps under it
+            // (Android doesn't let a touch through another app's overlay, with its "isn't adapted to the latest
+            // Android version" toast; 2026-11-29, hen: "when the floating bar is docked to the side I can't tap on the
+            // screen around it at the same height", "also problems when docked to bottom").
+            visibility = View.GONE
+            addView(lockHint, if (upright) FrameLayout.LayoutParams(dp(58), dp(42), Gravity.CENTER) else FrameLayout.LayoutParams(dp(42), dp(58), Gravity.CENTER))
+        }
+        hintsRoom = hints
+        return row to hints
+    }
+
+    /** The bar's window went ([FloatingWindows.remove]): its views, its moves and what it drew of my press go too. */
+    internal fun forget(context: Context) {
+        setHere(context, null)
+        if (previewOn) preview(context, false)
+        previewOn = false
+        ringing = null
+        chatButton = null
+        chatFaceOf = null
+        button = null
+        closeButton = null
+        hangButton = null
+        faceViews.clear()
+        faceChats = emptyList()
+        capsule = null
+        pillFaces = 0f
+        capsuleAt = 0f
+        facesCount = 0
+        facesGoal = 0f
+        capsuleGoal = 0f
+        fitLocked = false
+        hangIcon = null
+        muteIcon = null
+        speakerIcon = null
+        pushBox = null
+        stopPill = null
+        divider = null
+        pillCard = 0f
+        cardGoal = 0f
+        cardWidth = 0f
+        cardWidthGoal = 0f
+        cardOn = false
+        cardVideo = false
+        stopIcon = null
+        lockHint = null
+        bellHint = null
+        micHint = null
+        sideLabel = null
+        barFace = null
+        sideVoice = false
+        urgent = false
+        main.removeCallbacks(sideWatch)
+        hintsFade?.cancel()
+        hintsFade = null
+        hintsOn = false
+        hintsShown = 0f
+        pillMorph?.cancel()
+        pillMorph = null
+        stopShown = false
+        talking = false
+        locked = false
+        sendingVideo = false
+        goingLive = false
+        chat = null
+        from = null
+    }
+
+    internal fun cameraAllowed(context: Context) =
+        context.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /** The push button's icon, and the camera kept open while warming or sending video. */
+    internal fun showMode(context: Context) {
+        // Not while locked: between the lock and the video's own push the button keeps its check, which Stop grows out
+        // of (2026-11-29, hen: "fix animations"; the check had snapped to the microphone one frame before the move).
+        if (!talking && ringing == null && !locked) {
+            button?.setImageResource(R.drawable.ic_bubble_mic)
+            button?.contentDescription = context.getString(R.string.bubble_talk_hint)
+        }
+        val wantCamera = (warming || sendingVideo) && ringing == null
+        if (wantCamera && !previewOn) preview(context, true) else if (!wantCamera && previewOn) preview(context, false)
+        pickPreview()
+        showChatFace(context)
+    }
+
+    /** My press, handed to [chat]'s screen by a tap on Chat [at], until that screen takes it ([handBack]). */
+    internal class PendingBack(val chat: String, val video: Boolean, val urgent: Boolean, val at: Long)
+    internal var pendingBack: PendingBack? = null
+
+    /** The chat whose face [chatButton] shows. */
+    internal var chatFaceOf: String? = null
+
+    /**
+     * Chat's button is the other person's face (2026-11-27, hen: "replace the chat icon with the recipient avatar"):
+     * their picture, else the first letter of the chat's name on the button's circle (a group's always).
+     */
+    internal fun showChatFace(context: Context) {
+        val button = chatButton ?: return
+        val chat = chat ?: return
+        val key = "$chat|$title"
+        if (chatFaceOf == key) return
+        chatFaceOf = key
+        button.setPadding(0, 0, 0, 0)
+        button.scaleType = ImageView.ScaleType.CENTER_CROP
+        button.clipToOutline = true
+        button.setImageBitmap(letterFace(context, title))
+        if (com.chencohen.ptt.messaging.Group.idOf(chat) != null) return
+        val app = context.applicationContext as? TalkApp ?: return
+        app.scope.launch {
+            val id = kotlinx.coroutines.withTimeoutOrNull(1_000) { com.chencohen.ptt.ui.face.Faces.ids(app).first { it.containsKey(chat) } }?.get(chat) ?: return@launch
+            val bitmap = runCatching { com.chencohen.ptt.ui.face.Faces.load(app, chat, id) }.getOrNull() ?: return@launch
+            main.post { if (chatButton === button && chatFaceOf == key) button.setImageBitmap(bitmap.asAndroidBitmap()) }
+        }
+    }
+
+    /** The first letter of [name], white on the button's circle. */
+    internal fun letterFace(context: Context, name: String): android.graphics.Bitmap {
+        val size = dp(context, 48)
+        val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val letter = com.chencohen.ptt.messaging.FaceLetter.of(name) ?: "?"
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = size * 0.42f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        val canvas = Canvas(bitmap)
+        canvas.drawText(letter, size / 2f, size / 2f - (paint.descent() + paint.ascent()) / 2, paint)
+        return bitmap
+    }
+
+    /** Asks Talk's service to keep the camera open for the window's preview ([on]) or let it go. */
+    internal fun preview(context: Context, on: Boolean) {
+        val chat = chat ?: return
+        previewOn = on
+        runCatching {
+            context.startForegroundService(
+                Intent(context, TalkReadyService::class.java).setAction(TalkReadyService.ACTION_PREVIEW)
+                    .putExtra(TalkReadyService.EXTRA_CHAT, chat).putExtra(TalkReadyService.EXTRA_VIDEO, on),
+            )
+        }.onFailure { Log.w(TAG, "no camera preview", it) }
+    }
+
+    /**
+     * Push's gesture, the shared one (PushGesture; docs/design.md, "One Push gesture"), for the bar at its edge: hold for
+     * voice, slide toward the screen's inside to the lock for hands-free video, onto Chat's place for hands-free voice
+     * (or the urgent bell), toward the bar's edge to let the press go and swipe the bar. Made with the bar ([makeBar]).
+     */
+    internal var pushGesture: com.chencohen.ptt.talk.live.PushGesture? = null
+
+    internal fun touch(context: Context, v: View, e: MotionEvent): Boolean {
+        // Ringing: the button answers.
+        ringing?.let {
+            if (e.actionMasked == MotionEvent.ACTION_UP) answer(context)
+            return true
+        }
+        val gesture = pushGesture ?: return true
+        val density = context.resources.displayMetrics.density
+        fun follow(steps: List<com.chencohen.ptt.talk.live.PushGesture.Step>) {
+            for (step in steps) when (step) {
+                com.chencohen.ptt.talk.live.PushGesture.Step.Down -> {
+                    startTalk(context, video = false)
+                    runStarted = talkStarted
+                    showLockHint(true)
+                }
+                // Slid onto the side target. The bell (someone can't hear now): this push is urgent from here
+                // ([Step.Urgent] follows). The microphone (everyone hears): it goes on hands-free, voice, once let go.
+                com.chencohen.ptt.talk.live.PushGesture.Step.Target -> {
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    if (!gesture.urgent) sideVoice = true
+                    // Taken: the target swells a little.
+                    (if (gesture.bell) bellHint else micHint)?.animate()?.scaleX(1.15f)?.scaleY(1.15f)?.setDuration(120)?.start()
+                }
+                com.chencohen.ptt.talk.live.PushGesture.Step.Urgent -> becomeUrgent(context)
+                // Starting to slide up: the camera opens now, so the video starts fast at the lock.
+                is com.chencohen.ptt.talk.live.PushGesture.Step.Warm -> if (step.on && !warming && cameraAllowed(context)) {
+                    warming = true
+                    showMode(context)
+                }
+                com.chencohen.ptt.talk.live.PushGesture.Step.AskCamera -> {
+                    gesture.reset()
+                    chat?.let { askCamera(context, it) }
+                }
+                is com.chencohen.ptt.talk.live.PushGesture.Step.Lock -> if (talking && !locked) {
+                    locked = true
+                    lockSince = System.currentTimeMillis()
+                    if (step.kind == com.chencohen.ptt.talk.live.LockKind.VIDEO) {
+                        // At the lock: hands-free video until Stop. The voice so far goes as it is; the video burst
+                        // follows, one run (the store's: it renews it).
+                        v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+                        showLockHint(false)
+                        showLocked(true)
+                        sendingVideo = !messagingState(context).value.callStage.going
+                        goingLive = false
+                        com.chencohen.ptt.lockPush(context, step.kind)
+                        showMode(context)
+                        refreshTop(context)
+                        Log.i(TAG, "hands-free video")
+                    } else {
+                        // Let go on the side target: hands-free voice until Stop (2026-11-26, hen), urgent when it was the bell.
+                        showLocked(true)
+                        com.chencohen.ptt.lockPush(context, step.kind)
+                        refreshTop(context)
+                        Log.i(TAG, if (step.kind == com.chencohen.ptt.talk.live.LockKind.URGENT) "urgent lock: hands-free voice until Stop" else "voice lock: hands-free voice until Stop")
+                    }
+                }
+                // Let go, held: it sends. A quick tap is nothing (2026-11-29, hen: "tap shouldn't do anything"): the
+                // store decides (PushRuns: let go unsent, nothing kept).
+                is com.chencohen.ptt.talk.live.PushGesture.Step.Up -> {
+                    if (gesture.phase == com.chencohen.ptt.talk.live.PushGesture.Phase.SWIPING) {
+                        // Toward the bar's edge: the bar is being swiped, though the finger started on Push. What was
+                        // said so far goes; the microphone is off from here.
+                        barDrag = true
+                        v.isPressed = false
+                        showLockHint(false)
+                    }
+                    endTalk(context, send = true)
+                }
+                is com.chencohen.ptt.talk.live.PushGesture.Step.Swipe -> {
+                    dragSample(awayAt(e), e.eventTime, first = false)
+                    dragBar(step.dp * density)
+                }
+                is com.chencohen.ptt.talk.live.PushGesture.Step.SwipeEnd -> {
+                    barDrag = false
+                    dropBar(context, step.dp * density, step.cancelled)
+                }
+            }
+        }
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                barDrag = false
+                lastActive = System.currentTimeMillis()
+                // Folded: Push isn't there to press; the bar comes out first.
+                if (folded) {
+                    unfold()
+                    return true
+                }
+                dragSample(awayAt(e), e.eventTime, first = true)
+                if (talking) {
+                    // A tap (or the lock) started it; this one sends.
+                    gesture.reset()
+                    locked = false
+                    endTalk(context, send = true)
+                } else {
+                    locked = false
+                    main.removeCallbacks(coolCamera)
+                    // Get camera ready while talking (on by default): the camera opens now, unseen.
+                    warming = messagingState(context).value.talkSettings.cameraReady && cameraAllowed(context)
+                    downY = e.rawY
+                    downX = e.rawX
+                    urgent = false
+                    sideVoice = false
+                    goingLive = false
+                    pressedAt = System.currentTimeMillis()
+                    follow(gesture.down(System.currentTimeMillis(), someoneCantHear(context), cameraAllowed(context)))
+                }
+                v.isPressed = true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (folded) return true
+                // The press couldn't start (the Talk screen opened instead): nothing more of it here.
+                if (!talking && gesture.phase == com.chencohen.ptt.talk.live.PushGesture.Phase.HELD) gesture.reset()
+                gesture.camera(cameraAllowed(context))
+                follow(gesture.move((e.rawX - downX) / density, (e.rawY - downY) / density, System.currentTimeMillis()))
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (folded) return true
+                val cancelled = e.actionMasked == MotionEvent.ACTION_CANCEL
+                if (gesture.phase != com.chencohen.ptt.talk.live.PushGesture.Phase.SWIPING) {
+                    v.isPressed = false
+                    showLockHint(false)
+                    // Let go 2 s after the finger lifts without the slide up: a quick press again reuses it.
+                    if (warming && !locked) {
+                        main.removeCallbacks(coolCamera)
+                        main.postDelayed(coolCamera, 2_000)
+                    }
+                }
+                val now = System.currentTimeMillis()
+                follow(if (cancelled) gesture.cancel(now) else gesture.up(now))
+            }
+        }
+        return true
+    }
+
+    /**
+     * This press turned urgent (slid onto the bell; or on the microphone as someone stopped hearing: the target turns
+     * into the bell under the thumb, the chat's way).
+     */
+    internal fun becomeUrgent(context: Context) {
+        if (sideVoice) {
+            sideVoice = false
+            sideBell = true
+            micHint?.animate()?.alpha(0f)?.setDuration(220)?.start()
+            bellHint?.apply { scaleX = 1.15f; scaleY = 1.15f }?.animate()?.alpha(1f)?.setDuration(220)?.start()
+            sideLabel?.setText(R.string.talk_urgent)
+        }
+        urgent = true
+        markUrgent(context)
+        showUrgent(context)
+    }
+
+    /** The push button red with a bell while my push is urgent; Pink again after. */
+    internal fun showUrgent(context: Context) {
+        (button?.background as? GradientDrawable)?.setColor(if (urgent) URGENT else PINK)
+        if (urgent) button?.setImageResource(R.drawable.ic_bubble_bell)
+        refreshTop(context)
+    }
+
+    /** The lock on the screen's inside of the push button while it is held (above it at the bottom). */
+    internal fun showLockHint(on: Boolean) {
+        val lock = lockHint ?: return
+        val push = pushBox ?: return
+        val upright = dock.edge.upright
+        if (on) {
+            // Level with the push button, wherever it sits in the pill.
+            val holder = pillWindow ?: return
+            hintsOn = true
+            // The label's room at the bar's ends, while it shows.
+            fitBar(holder.context)
+            hintsRoom?.visibility = View.VISIBLE
+            lock.animate().cancel()
+            sideLabel?.animate()?.cancel()
+            val at = IntArray(2).also { push.getLocationInWindow(it) }
+            if (upright) {
+                lock.translationX = 0f
+                lock.translationY = (at[1] + push.height / 2 - holder.height / 2).toFloat()
+            } else {
+                lock.translationX = (at[0] + push.width / 2 - holder.width / 2).toFloat()
+                lock.translationY = 0f
+            }
+            lock.alpha = 0f
+            lock.visibility = View.VISIBLE
+            lock.animate().alpha(1f).setDuration(150).start()
+            // The slide target, in Chat's place: the bell only while someone can't hear now. Chat gives way to it in the
+            // same 150 ms.
+            sideBell = someoneCantHear(push.context)
+            val chatX = chatButton?.translationX ?: 0f
+            val chatY = chatButton?.translationY ?: 0f
+            listOf(micHint to !sideBell, bellHint to sideBell).forEach { (hint, shown) ->
+                hint ?: return@forEach
+                hint.animate().cancel()
+                hint.translationX = chatX
+                hint.translationY = chatY
+                hint.scaleX = 1f
+                hint.scaleY = 1f
+                hint.alpha = 0f
+                hint.visibility = View.VISIBLE
+                if (shown) hint.animate().alpha(1f).setDuration(150).start()
+            }
+            fadeHints(1f, 150, null)
+            sideLabel?.let { label ->
+                label.setText(if (sideBell) R.string.talk_urgent else R.string.talk_hands_free)
+                label.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+                val c = push.context
+                if (upright) {
+                    // Above the target, centred on the bar.
+                    label.translationX = (dp(c, BAR_DP) - label.measuredWidth) / 2f
+                    label.translationY = chatY - label.measuredHeight - dp(c, 6)
+                } else {
+                    // Centred under the target, 9 dp below it (above it when the bar is at the top).
+                    label.translationX = chatX + dp(c, 24) - label.measuredWidth / 2f
+                    label.translationY = if (dock.edge == DockEdge.TOP) chatY - label.measuredHeight - dp(c, 9)
+                    else (dp(c, BAR_DP) + dp(c, 48)) / 2f + dp(c, 9)
+                }
+                label.alpha = 0f
+                label.visibility = View.VISIBLE
+                label.animate().alpha(1f).setDuration(150).start()
+            }
+            main.removeCallbacks(sideWatch)
+            main.postDelayed(sideWatch, 300)
+        } else if (hintsOn) {
+            // They go as they came, faded, and Chat's face comes back under the target, in the 300 ms and curve of the
+            // bar's own move ([morphPill]): at a lock, the targets going and Push growing into Stop are one move
+            // (2026-11-29, hen: "fix animations"; they had vanished in one frame).
+            hintsOn = false
+            val ease = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
+            listOf(lock, micHint, bellHint, sideLabel).forEach { v ->
+                v ?: return@forEach
+                v.animate().cancel()
+                v.animate().alpha(0f).setDuration(300).setInterpolator(ease).withEndAction { if (!hintsOn) v.visibility = View.INVISIBLE }.start()
+            }
+            fadeHints(0f, 300, ease)
+            main.removeCallbacks(sideWatch)
+            main.postDelayed({
+                if (hintsOn) return@postDelayed
+                hintsRoom?.visibility = View.GONE
+                // Faded out: the window back to the bar and its shadow.
+                pillWindow?.let { fitBar(it.context) }
+            }, 320)
+        }
+    }
+
+    /** Chat's face gives its place to the side target ([to] 1) or takes it back (0), in [ms]. */
+    internal fun fadeHints(to: Float, ms: Long, ease: android.animation.TimeInterpolator?) {
+        hintsFade?.cancel()
+        hintsFade = android.animation.ValueAnimator.ofFloat(hintsShown, to).apply {
+            duration = ms
+            if (ease != null) interpolator = ease
+            addUpdateListener {
+                hintsShown = it.animatedValue as Float
+                chatButton?.alpha = pillChat * barShown * (1f - hintsShown)
+            }
+            start()
+        }
+    }
+
+    /**
+     * Someone in this chat can't hear a push now (ChatLive.cantHear, as the chat's own side target and chips): this push
+     * was saved there, or, told nothing, their phone says Do Not Disturb, silent, a call, or a mute of my pushes.
+     */
+    internal fun someoneCantHear(context: Context): Boolean = chat?.let { view(context).chat(it).cantHear.isNotEmpty() } == true
+
+    /**
+     * While Push is held: the side target follows who can hear, the microphone and the bell changing places in one
+     * move (a cross-fade, 220 ms). Once slid onto it, it stays what it was.
+     */
+    internal val sideWatch = object : Runnable {
+        override fun run() {
+            val lock = lockHint ?: return
+            if (!hintsOn || pillWindow == null) return
+            val bell = someoneCantHear(lock.context)
+            // The shared gesture hears of it too: with the thumb on the microphone, the press turns urgent now.
+            if (pushGesture?.hearing(bell)?.isNotEmpty() == true) becomeUrgent(lock.context)
+            if (bell != sideBell && !urgent && !sideVoice) {
+                sideBell = bell
+                micHint?.animate()?.alpha(if (bell) 0f else 1f)?.setDuration(220)?.start()
+                bellHint?.animate()?.alpha(if (bell) 1f else 0f)?.setDuration(220)?.start()
+                sideLabel?.let { label ->
+                    val middle = label.translationX + label.width / 2f
+                    label.setText(if (bell) R.string.talk_urgent else R.string.talk_hands_free)
+                    label.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+                    label.translationX = middle - label.measuredWidth / 2f
+                }
+            }
+            main.postDelayed(this, 300)
+        }
+    }
+
+    /** Hands-free: the push button's place is "■ Stop". */
+    internal fun showLocked(on: Boolean) {
+        stopShown = on
+        updateStop()
+        morphPill()
+    }
+
+    internal var stopShown = false
+
+    internal fun shapePill() {
+        val row = pill ?: return
+        val context = row.context
+        val upright = dock.edge.upright
+        val pad = dp(context, 8)
+        val gap = dp(context, 12)
+        val side = dp(context, 48)
+        val bar = dp(context, BAR_DP)
+        val stopLength = dp(context, 60)
+        val middle = dp(context, 60) + (stopLength - dp(context, 60)) * pillStop
+        // The faces when several chats talk to me: one per chat, 6 dp apart, where the one chat button was.
+        val faceGap = dp(context, 6)
+        val faces = (side + faceGap) * (facesCount - 1).coerceAtLeast(0) * pillFaces * pillChat
+        val chat = (side + gap) * pillChat + faces
+        // Docked at the top with voice pills on the card: the card's top level above the buttons, as wide as they need.
+        val card = if (dock.edge == DockEdge.TOP) pillCard else 0f
+        val length = maxOf(barLength(context, pillStop, pillChat, pillDecline, pillHang, pillFaces), if (dock.edge == DockEdge.TOP) (cardWidth.toInt() / 2) * 2 else 0)
+        fitBar(context, length)
+        val lp = row.layoutParams
+        val (w, h) = if (upright) bar to length else length to (bar + card.toInt())
+        if (lp.width != w || lp.height != h) {
+            lp.width = w
+            lp.height = h
+            row.layoutParams = lp
+        }
+        // [at] along the bar (left to right, or top to bottom upright), centred across it.
+        fun put(v: View, at: Float, across: Int) {
+            if (upright) {
+                v.translationX = (bar - across) / 2f
+                v.translationY = at
+            } else {
+                v.translationX = at + (length - barLength(context, pillStop, pillChat, pillDecline, pillHang, pillFaces)) / 2f
+                v.translationY = card + (bar - across) / 2f
+            }
+        }
+        // The card's divider between its two levels.
+        val line = divider ?: View(context).apply {
+            setBackgroundColor(CARD_DIVIDER)
+            row.addView(this, FrameLayout.LayoutParams(1, maxOf(1, dp(context, 1) / 2), Gravity.LEFT or Gravity.TOP))
+        }.also { divider = it }
+        if (card > 0.5f) {
+            val lineLp = line.layoutParams
+            val lineW = (length - 2 * dp(context, 16)).coerceAtLeast(1)
+            if (lineLp.width != lineW) {
+                lineLp.width = lineW
+                line.layoutParams = lineLp
+            }
+            line.translationX = dp(context, 16).toFloat()
+            line.translationY = card - line.height
+            line.alpha = (card / maxOf(cardGoal, card)).coerceIn(0f, 1f) * barShown
+            line.visibility = View.VISIBLE
+        } else line.visibility = View.INVISIBLE
+        val centre = pad + chat + middle / 2
+        chatButton?.let {
+            put(it, pad.toFloat(), side)
+            // While Push is held the slide target has its place ([showLockHint]). The faces take its place.
+            it.alpha = pillChat * barShown * (1f - hintsShown) * (1f - pillFaces)
+            it.visibility = if (pillChat > 0f && pillFaces < 1f) View.VISIBLE else View.INVISIBLE
+        }
+        // The capsule behind the chosen face, sliding to another on a tap (one move); the others dimmed.
+        val cap = capsule ?: View(context).apply {
+            background = GradientDrawable().apply { cornerRadius = dp(context, 28).toFloat(); setColor(CAPSULE) }
+            row.addView(this, 0, FrameLayout.LayoutParams(dp(context, 56), dp(context, 56), Gravity.LEFT or Gravity.TOP))
+        }.also { capsule = it }
+        put(cap, pad - dp(context, 4) + (side + faceGap) * capsuleAt, dp(context, 56))
+        cap.alpha = pillFaces * pillChat * barShown * (1f - hintsShown)
+        cap.visibility = if (pillFaces > 0f) View.VISIBLE else View.INVISIBLE
+        val order = faceChats.ifEmpty { faceViews.keys.toList() }
+        faceViews.forEach { (c, v) ->
+            val i = order.indexOf(c).coerceAtLeast(0)
+            put(v, pad + (side + faceGap) * i * pillFaces, side)
+            val chosen = c == this.chat
+            v.alpha = pillFaces * pillChat * barShown * (1f - hintsShown) * (if (chosen) 1f else FACE_DIM) * (if (c in faceChats) 1f else pillFaces)
+            v.visibility = if (pillFaces > 0f) View.VISIBLE else View.INVISIBLE
+        }
+        // Stop comes in over the button it grows out of, over the whole of the move: the button stays whole under
+        // it until Stop is all there, so the red is never thinner on the way (2026-11-29, hen: "fix animations"; the
+        // two had cross-faded in the move's first third, each half gone at its middle: the button went dark for a
+        // moment and Stop was there before its shape had grown).
+        pushBox?.let {
+            put(it, centre - dp(context, 30), dp(context, 60))
+            it.alpha = barShown
+            it.visibility = if (pillStop < 1f) View.VISIBLE else View.INVISIBLE
+        }
+        stopPill?.let {
+            put(it, centre - stopLength / 2f, dp(context, 60))
+            it.alpha = pillStop * barShown
+            it.visibility = if (pillStop > 0f) View.VISIBLE else View.INVISIBLE
+        }
+        closeButton?.let {
+            put(it, (length - pad - side).toFloat(), side)
+            it.alpha = pillDecline * barShown
+            it.visibility = if (pillDecline > 0f) View.VISIBLE else View.INVISIBLE
+        }
+        // Right after Push (under it, upright), as far in as the bar has grown for it; End call and Mute cross-fade.
+        hangButton?.let {
+            put(it, pad + chat + middle + gap * pillHang, side)
+            it.alpha = pillHang * barShown
+            it.visibility = if (pillHang > 0f) View.VISIBLE else View.INVISIBLE
+            val mute = androidx.core.graphics.ColorUtils.blendARGB(MUTE_FILL, MUTED_FILL, pillMuted)
+            (it.background as? GradientDrawable)?.setColor(androidx.core.graphics.ColorUtils.blendARGB(mute, theirPill?.ringColor ?: PillRings.THEIRS_DEFAULT, pillHangUp))
+            hangIcon?.alpha = pillHangUp
+            speakerIcon?.alpha = (1f - pillHangUp) * (1f - pillMuted)
+            muteIcon?.alpha = (1f - pillHangUp) * pillMuted
+        }
+    }
+
+    // ---- Directions: everything about the bar's gestures is counted from its edge, not from the screen's bottom ----
+
+    /** Someone is talking in the bar's chat, or I am, or a call rings, or the bar is in my hand. */
+    internal fun busy(): Boolean = talking || locked || stopShown || burstLive || ringing != null || moving || barDrag ||
+        outside?.let { it.theirs != LiveKind.None || it.mine != LiveKind.None } == true ||
+        groupCells.values.any { it.cell.on }
+
+    internal fun liveVideo(): Boolean = burstVideo || sendingVideo || goingLive || outside?.let { it.theirs == LiveKind.Video || it.mine == LiveKind.Video } == true
+
+    /**
+     * The chat's hands-free push goes on here (2026-11-27, hen: "when I'm transmitting hands-free from the chat screen
+     * and exit to the home screen it should keep transmitting with the floating layout"): my run, the shared store's
+     * (PushRuns: its renewals, the microphone and camera kept since the lock), is drawn here from now, Stop in Push's
+     * place, as the floating view says ([follow]: its chat is off the screen and my run there goes on). [video]: my
+     * camera; [urgent]: the bell's. Nothing is pressed or let go here. Main thread.
+     */
+    internal fun takeOverNow(app: Context, chat: String, title: String, video: Boolean, urgent: Boolean) {
+        this.app = app
+        if (pillWindow == null && !addPill(app)) return
+        if (this.chat != chat) setHere(app, chat)
+        this.chat = chat
+        this.title = title
+        // Mine shows in its place, one item (it came over in place: [inPlace]).
+        this.urgent = urgent
+        sideVoice = !video && !urgent
+        locked = true
+        lockSince = System.currentTimeMillis()
+        showLocked(true)
+        sendingVideo = video && cameraAllowed(app)
+        goingLive = false
+        talking = true
+        drawnSince = System.currentTimeMillis()
+        val run = messagingState(app).value.talk.runs[chat]
+        talkStarted = run?.since?.takeIf { it > 0 } ?: System.currentTimeMillis()
+        runStarted = talkStarted
+        (button?.background as? GradientDrawable)?.apply { setColor(PINK); setStroke(dp(app, 4), 0x80FFB3A8.toInt()) }
+        if (urgent) showUrgent(app)
+        showMode(app)
+        refreshTop(app)
+        Log.i(TAG, "hands-free ${if (video) "video" else "voice"} drawn here, the same run")
+    }
+
+    /**
+     * Someone else is live to me in [chat] now (their push plays, is heard in the room, or holds the floor there; or the
+     * floating chat says so), not already muted here: (live, hands-free).
+     */
+    internal fun othersLive(context: Context, chat: String): Pair<Boolean, Boolean> {
+        val live = view(context).chat(chat)
+        if (live.muted) return false to false
+        val (held, heldFree) = heldLive(chat)
+        return (live.othersLive || held) to (live.othersHandsFree || heldFree)
+    }
+
+    /**
+     * What the bar still holds itself of someone else live in [chat] beside the shared view (step 3 moves it in): their
+     * burst kept a moment over a renewal's gap ([burstLive]), the floating chat's row ([outside]): (live, hands-free).
+     */
+    internal fun heldLive(chat: String): Pair<Boolean, Boolean> {
+        val out = outside?.takeIf { outsideChat == chat }
+        return ((out != null && out.theirs != LiveKind.None) || (this.chat == chat && burstLive)) to (out?.theirHandsFree == true)
+    }
+
+    /**
+     * The bar's buttons (the chat's live view decides: ChatLive.bar, BarButtons, shared and tested): Push, or Stop
+     * sending in its place while I send hands-free; beside Push, smaller, End call after I stop while they are still on
+     * the call (2026-11-30, hen: "show also the record button when she is still transmitting"), else the Mute toggle
+     * while anyone else is live to me (2026-11-29, hen). While the chat is muted here (by Mute, the notification or a
+     * volume key) the toggle stays, shown muted, for the whole mute (hen: "the mute button should be togglable"). Only a
+     * change moves the bar (morphPill).
+     */
+    internal fun updateHang(context: Context) {
+        val chat = chat
+        val shownNow = chat?.let { c ->
+            val live = view(context).chat(c)
+            val (held, heldFree) = heldLive(c).takeIf { !live.muted } ?: (false to false)
+            live.barWith(held, heldFree)
+        } ?: com.chencohen.ptt.talk.live.BarButtons.NONE
+        // End call beside Push (BarButtons.END_CALL_LOOK: BESIDE), in the Mute toggle's place; the toggle while muted.
+        val endNow = shownNow.endCallShown && shownNow.side != com.chencohen.ptt.talk.live.BarButtons.Side.MUTED
+        val shown = endNow || shownNow.side != com.chencohen.ptt.talk.live.BarButtons.Side.NONE
+        val mutedNow = if (shown && !endNow) shownNow.side == com.chencohen.ptt.talk.live.BarButtons.Side.MUTED else hangMuted
+        if (shown == hangShown && endNow == hangIsUp && mutedNow == hangMuted && shownNow.main == barMain) return
+        barMain = shownNow.main
+        hangShown = shown
+        hangIsUp = endNow
+        hangMuted = mutedNow
+        morphPill()
+    }
+
+    /**
+     * End the call (the one button in their colour, 2026-11-30): Talk.endCall, the one shared call, does it all in its
+     * own order (2026-11-30, hen: "just end the call with her, not mutes her"): my push let go, what of theirs plays here
+     * stopped, the room left, they told so their hands-free ends; nobody muted. The bar only puts its own press away
+     * first, without letting go itself (refactor step 0: a second let-go by the service raced it). The bar stays, idle.
+     */
+    internal fun endCall(context: Context) {
+        val chat = chat ?: return
+        Log.i(TAG, "end the call")
+        dropMine(context)
+        com.chencohen.ptt.endCall(context, chat)
+        refreshTop(context)
+        updateHang(context)
+    }
+
+    /** My press here and its hands-free put away, the shared code letting it go (Talk.endCall, a hang-up that came). */
+    internal fun dropMine(context: Context) {
+        if (!locked && !talking) return
+        locked = false
+        endTalk(context, send = true, release = false)
+    }
+
+    /**
+     * The bar's drawing of my press follows my push's run in the shared store (PushRuns): ended there (Stop elsewhere,
+     * refused, the server's limit, a call), it stops drawing it here, after a moment for a press of its own to reach
+     * the store through Talk is ready.
+     */
+    internal fun followRun(context: Context) {
+        val chat = chat ?: return
+        if (!talking && !locked) return
+        if (System.currentTimeMillis() - drawnSince < com.chencohen.ptt.talk.live.LiveRun.GAP_MS) return
+        if (messagingState(context).value.talk.runs[chat] != null) return
+        Log.i(TAG, "my run ended in the shared store: the bar stops drawing it")
+        dropMine(context)
+    }
+
+    /** The last call end seen for the bar's chat (TalkUiState.hungUp): a new one drops my hands-free here. */
+    internal var hungUpSeen: com.chencohen.ptt.talk.HungUp? = null
+
+    /** They (or I, elsewhere) ended the call in the bar's chat: my hands-free here ends too. */
+    internal fun followHangUp(context: Context) {
+        val chat = chat ?: return
+        val h = messagingState(context).value.talk.hungUp[chat]
+        val follows = com.chencohen.ptt.talk.HungUp.follows(hungUpSeen, h, System.currentTimeMillis())
+        hungUpSeen = h
+        if (!follows || h == null) return
+        if (locked || talking) Log.i(TAG, "the call ended (${h.by.ifEmpty { "me" }}): my hands-free here ends")
+        // Talk let my push go already (Talk.endCall, takeHungUp).
+        dropMine(context)
+    }
+
+    /**
+     * Mute, the button beside Push (2026-11-29, hen): everyone else live to me in the chat is muted with the dismiss
+     * flow (TalkDismiss: 5 minutes, told unless I chose not to tell, urgent still comes through), and the chat's room is
+     * left too when nothing of mine goes on in it. Muted, a tap unmutes. Ending a call is End call's ([endCall]); the
+     * side button's own Hang up went with the one button (2026-11-30, refactor step 0).
+     */
+    internal fun mute(context: Context) {
+        val chat = chat ?: return
+        val app = context.applicationContext as? TalkApp ?: return
+        // Muted: a tap unmutes at once, as the countdown's Undo (TalkDismiss.undo: the notification goes, and they are
+        // told when this chat tells them).
+        if (hangMuted) {
+            Log.i(TAG, "unmute")
+            TalkDismiss.undo(app, chat)
+            return
+        }
+        Log.i(TAG, "mute")
+        if (othersLive(context, chat).first) TalkDismiss.dismiss(app, chat, "mute")
+        if (!talking && !locked) app.scope.launch { com.chencohen.ptt.hangUpTalk(app, chat) }
+        // The bar stays, its toggle shown muted (updateHang, as the mute takes) so it can be undone there.
+        refreshTop(context)
+        talkStarted = 0L
+        runStarted = 0L
+    }
+
+    /** The pill to what it should be now (Push or Stop, with or without Chat), in one eased move. */
+    internal fun morphPill() {
+        // Stop sending in Push's place while I send hands-free.
+        val toStop = if (stopShown || barMain == com.chencohen.ptt.talk.live.BarButtons.Main.STOP_MINE) 1f else 0f
+        // A call rings: Answer (the push button) and Decline, no Chat.
+        val toChat = if (ringing == null) 1f else 0f
+        val toDecline = 1f - toChat
+        // Hang up or Mute: never while a call rings (Decline is there).
+        val toHang = if (hangShown && ringing == null) 1f else 0f
+        // While it comes in, it is already what it will be; while it goes, it stays what it was.
+        val toHangUp = if (hangShown) (if (hangIsUp) 1f else 0f) else pillHangUp
+        val toMuted = if (hangShown) (if (hangMuted) 1f else 0f) else pillMuted
+        if (pillHang == 0f && toHang > 0f) {
+            pillHangUp = toHangUp
+            pillMuted = toMuted
+        }
+        val toFaces = facesGoal
+        val toAt = capsuleGoal
+        pillMorph?.cancel()
+        pillMorph = null
+        if (pill == null || (pillStop == toStop && pillChat == toChat && pillDecline == toDecline && pillHang == toHang && pillHangUp == toHangUp && pillMuted == toMuted &&
+                pillFaces == toFaces && capsuleAt == toAt && pillCard == cardGoal && cardWidth == cardWidthGoal)) {
+            fitLocked = false
+            return
+        }
+        val fromFaces = pillFaces
+        val fromAt = capsuleAt
+        val fromCard = pillCard
+        val toCard = cardGoal
+        val fromCardW = cardWidth
+        val toCardW = cardWidthGoal
+        // The window as long as the longer of where the bar is and where it is going, once, for the whole move; it is
+        // fitted to the bar again when the move ends (2026-11-29: the window refitted on every frame of a move).
+        pill?.context?.let { c ->
+            fitLocked = false
+            fitBar(c, maxOf(barLength(c, pillStop, pillChat, pillDecline, pillHang, pillFaces), barLength(c, toStop, toChat, toDecline, toHang, toFaces), cardWidth.toInt(), cardWidthGoal.toInt()))
+            fitLocked = true
+        }
+        val fromStop = pillStop
+        val fromChat = pillChat
+        val fromDecline = pillDecline
+        val fromHang = pillHang
+        val fromHangUp = pillHangUp
+        val fromMuted = pillMuted
+        pillMorph = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 300
+            interpolator = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
+            addUpdateListener {
+                val f = it.animatedValue as Float
+                pillStop = fromStop + (toStop - fromStop) * f
+                pillChat = fromChat + (toChat - fromChat) * f
+                pillDecline = fromDecline + (toDecline - fromDecline) * f
+                pillHang = fromHang + (toHang - fromHang) * f
+                pillHangUp = fromHangUp + (toHangUp - fromHangUp) * f
+                pillMuted = fromMuted + (toMuted - fromMuted) * f
+                pillFaces = fromFaces + (toFaces - fromFaces) * f
+                capsuleAt = fromAt + (toAt - fromAt) * f
+                pillCard = fromCard + (toCard - fromCard) * f
+                cardWidth = fromCardW + (toCardW - fromCardW) * f
+                updateStop()
+                hangButton?.let { b ->
+                    b.contentDescription = b.context.getString(if (pillHangUp >= 0.5f) R.string.talk_end_call else if (pillMuted >= 0.5f) R.string.talk_unmute else R.string.talk_mute)
+                }
+                shapePill()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    // Cancelled: the next move carries on from here, the window still held for it.
+                    if (cancelled) return
+                    fitLocked = false
+                    facesSettled()
+                    shapePill()
+                }
+            })
+            start()
+        }
+    }
+
+    /** During a move of the bar ([morphPill]): the window keeps the size it was given for the move. */
+    internal var fitLocked = false
+
+    /** The bar's length along its edge for these shares of its parts (shapePill's sum). */
+    internal fun barLength(context: Context, stop: Float, chatShown: Float, decline: Float, hang: Float, faces: Float): Int {
+        val pad = dp(context, 8)
+        val gap = dp(context, 12)
+        val side = dp(context, 48)
+        val stopLength = dp(context, 60)
+        val middle = dp(context, 60) + (stopLength - dp(context, 60)) * stop
+        val faceRoom = (side + dp(context, 6)) * (facesCount - 1).coerceAtLeast(0) * faces * chatShown
+        val chat = (side + gap) * chatShown + faceRoom
+        return ((pad + chat + middle + (gap + side) * hang + (gap + side) * decline + pad) / 2).toInt() * 2
+    }
+
+    /** Test builds only (TestBubble): the pill as if locked hands-free ([on]) or not, nothing sent. */
+    internal fun pretendLocked(on: Boolean) = main.post {
+        if (pill == null) return@post
+        lockSince = System.currentTimeMillis()
+        showLocked(on)
+    }
+
+    /** The one button's words for TalkBack, as it is now (it has no words of its own). */
+    internal fun updateStop() {
+        val stop = stopPill ?: return
+        stop.contentDescription = stop.context.getString(R.string.talk_stop_sending)
+    }
+
+    internal val coolCamera = Runnable {
+        val root = pillWindow ?: return@Runnable
+        if (!locked && !sendingVideo) {
+            warming = false
+            showMode(root.context)
+        }
+    }
+
+    /** The camera isn't allowed yet: the chat opens, where Android asks. */
+    internal fun askCamera(context: Context, chat: String) {
+        if (talking) endTalk(context, send = true)
+        runCatching {
+            context.startActivity(
+                Intent(context, MainActivity::class.java).setAction(TalkNotifications.ACTION_TALK).putExtra(Notifications.EXTRA_USER, chat)
+                    .putExtra(MainActivity.EXTRA_ASK_CAMERA, true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+        }
+        dismissNow()
+    }
+
+    internal fun startTalk(context: Context, video: Boolean) {
+        val chat = chat ?: return
+        app = context.applicationContext
+        // Video (hands-free): the camera too, unless a call has it (then voice only).
+        val wantVideo = video && cameraAllowed(context)
+        val callOn = messagingState(context).value.callStage.going
+        sendingVideo = wantVideo && !callOn
+        if (sendingVideo) goingLive = false
+        talking = true
+        drawnSince = System.currentTimeMillis()
+        // The run's own time is the store's (MyPush.since, mySince); this is only until it has one.
+        talkStarted = System.currentTimeMillis()
+        // Glows while held.
+        (button?.background as? GradientDrawable)?.apply { setColor(PINK); setStroke(dp(context, 4), 0x80FFB3A8.toInt()) }
+        button?.setImageResource(R.drawable.ic_bubble_send)
+        button?.contentDescription = context.getString(R.string.bubble_send)
+        showMode(context)
+        refreshTop(context)
+        runCatching {
+            context.startForegroundService(
+                Intent(context, TalkReadyService::class.java).setAction(TalkReadyService.ACTION_TALK_BACK).putExtra(TalkReadyService.EXTRA_CHAT, chat)
+                    .putExtra(TalkReadyService.EXTRA_VIDEO, sendingVideo),
+            )
+        }.onFailure {
+            Log.w(TAG, "can't talk back from the floating window: the Talk screen opens", it)
+            talking = false
+            openTalk(context, chat)
+            dismissNow()
+        }
+    }
+
+    /** My press goes on elsewhere (full screen): this window stops holding it, without letting it go. */
+    internal fun letGoOfPress(context: Context) {
+        talking = false
+        locked = false
+        sendingVideo = false
+        goingLive = false
+        talkStarted = 0L
+        runStarted = 0L
+        runCatching { context.startService(Intent(context, TalkReadyService::class.java).setAction(TalkReadyService.ACTION_HAND_BACK)) }
+    }
+
+    /**
+     * My sending here ends; [release] false: the bar only stops drawing it, as the shared code lets it go. Released, it
+     * goes through Talk is ready (after the press it began there, in order): a held press is let go (the store's tap
+     * rule: a quick one sends nothing), a hands-free run stops.
+     */
+    internal fun endTalk(context: Context, send: Boolean, release: Boolean = true) {
+        if (!talking) return
+        // Stop: sending ends at once, and my box goes up showing my camera live: the room's track keeps reading it for
+        // its linger, after the box is gone (2026-11-25, hen). With no room track, its last picture instead.
+        if (sendingVideo) freezeMineUnlessLive()
+        talking = false
+        talkStarted = 0L
+        locked = false
+        warming = false
+        goingLive = false
+        runStarted = 0L
+        showLocked(false)
+        val c = chat
+        val action = when {
+            !release -> TalkReadyService.ACTION_HAND_BACK
+            send -> TalkReadyService.ACTION_SEND
+            else -> TalkReadyService.ACTION_CANCEL_TALK
+        }
+        val told = runCatching {
+            context.startService(Intent(context, TalkReadyService::class.java).setAction(action).putExtra(TalkReadyService.EXTRA_CHAT, c))
+        }.isSuccess
+        // Talk is ready couldn't be reached: the store is told here, so a Stop is never lost.
+        if (!told && release) (context.applicationContext as? TalkApp)?.let { a -> a.scope.launch { com.chencohen.ptt.endPush(a, c, send) } }
+        (button?.background as? GradientDrawable)?.apply { setColor(PINK); setStroke(0, Color.TRANSPARENT) }
+        urgent = false
+        sideVoice = false
+        sendingVideo = false
+        showMode(context)
+        refreshTop(context)
+    }
+
+    /** Close; while a call rings, Decline. */
+    internal fun closeOrDecline(context: Context) {
+        if (ringing != null) {
+            context.sendBroadcast(Intent(context, CallActionReceiver::class.java).setAction(CallNotifications.ACTION_DECLINE))
+            callGone(context)
+            return
+        }
+        if (talking) endTalk(context, send = true)
+        store.swipedAway()
+        dismissNow()
+    }
+
+    // ---- The live row at the top -------------------------------------------------------------------------------
+
+    /** A ring around the pill pulses with the voice (teal; green while a call rings). */
+    internal val pulse = object : Runnable {
+        override fun run() {
+            val row = pill ?: return
+            val context = row.context
+            val state = messagingState(context).value
+            val theirs = state.talk.playing?.takeIf { it.chat == chat }
+            val level = when {
+                talking -> com.chencohen.ptt.talk.TalkAudio.micLevel
+                theirs != null -> com.chencohen.ptt.talk.TalkAudio.playLevel
+                else -> 0f
+            }.coerceIn(0f, 1f)
+            val density = context.resources.displayMetrics.density
+            val active = talking || theirs != null || ringing != null
+            // Folding (2026-11-27, hen: "auto hide in a smart way"): out of its edge the moment anyone talks (the tab
+            // glows with their voice as it comes), into it once nobody has for a while; never while Push is held,
+            // video is live or a call rings.
+            val now = System.currentTimeMillis()
+            val busy = busy() || theirs != null
+            if (busy) lastActive = now
+            // Out when talk starts (folded by hand while someone talks, it stays in until the next).
+            val started = busy && !wasBusy
+            wasBusy = busy
+            val folds = FloatDock.folds(now - lastActive, keyboard = false, fullScreen = false, holding = busy, liveVideo = liveVideo(), ringing = ringing != null)
+            when (BarPose.beat(pose, started, folds, held = moving || barDrag || poseMove?.isRunning == true)) {
+                BarPose.Ask.UNFOLD -> unfold()
+                BarPose.Ask.FOLD -> fold()
+                else -> Unit
+            }
+            // The voice's ring on the bar's face; at rest, its light rim.
+            if (active) barFace?.setStroke((density * (1.5f + 4 * level)).toInt().coerceAtLeast(rimPx(context)), if (ringing != null) HERE else TEAL)
+            else barFace?.setStroke(rimPx(context), RIM)
+            val scale = 1f + 0.15f * (if (talking) level else 0f)
+            button?.scaleX = scale
+            button?.scaleY = scale
+            updateStop()
+            updateFaces(context)
+            followHangUp(context)
+            followRun(context)
+            updateHang(context)
+            main.postDelayed(this, 60)
+        }
+    }
+
+    /** A call rings while the floating window shows: the pill becomes Answer (the push button) and Decline (Close). */
+    fun incoming(context: Context, call: com.chencohen.ptt.calls.CallUi, @Suppress("UNUSED_PARAMETER") name: String) = main.post {
+        if (pillWindow == null) return@post
+        if (talking) endTalk(context, send = true)
+        ringing = call
+        (button?.background as? GradientDrawable)?.setColor(HERE)
+        button?.setImageResource(if (call.video) R.drawable.ic_bubble_video else R.drawable.ic_bubble_call)
+        button?.contentDescription = context.getString(R.string.call_answer)
+        morphPill()
+        showMode(context)
+    }
+
+    /** The call stopped ringing (answered, declined, missed): the pill is Chat · Push · Close again. */
+    fun callGone(context: Context) = main.post {
+        if (ringing == null) return@post
+        ringing = null
+        (button?.background as? GradientDrawable)?.setColor(PINK)
+        morphPill()
+        showMode(context)
+    }
+
+    internal fun answer(context: Context) {
+        ringing ?: return
+        runCatching {
+            context.startActivity(Intent(context, MainActivity::class.java).setAction(CallNotifications.ACTION_ANSWER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        callGone(context)
+        dismissNow()
+    }
+
+    /**
+     * To the chat: it opens under the floating window with their video already in its top panel (the same decoder
+     * moves there), and the top box grows a little and fades into it (200 ms) instead of sliding away.
+     */
+    internal fun intoChat(context: Context, chat: String) {
+        // My push in this chat goes on in the chat's screen as it is (2026-11-27, hen: "when returning from floating to
+        // the chat screen the stream turned off, it should stay on"); one in another chat ends (sent).
+        if (talking && this.chat == chat) {
+            com.chencohen.ptt.talk.live.LiveHandoff.fromFloating(topOnScreen(), System.currentTimeMillis())
+            val back = PendingBack(chat, sendingVideo, urgent, System.currentTimeMillis())
+            val handsFree = locked
+            pendingBack = back
+            letGoOfPress(context)
+            // Not taken by the chat after all (it didn't open): a held press is let go, so nothing goes on unseen; a
+            // hands-free run goes on, the floating window drawing it again (2026-11-30: a chat slow to open stopped it;
+            // leaving a live chat keeps hands-free going, 2026-11-27, hen).
+            val app = context.applicationContext as? TalkApp
+            main.postDelayed({
+                if (pendingBack === back) {
+                    pendingBack = null
+                    if (handsFree) {
+                        Log.i(TAG, "the chat didn't take my hands-free run back yet: it goes on, drawn here")
+                        app?.let { refloat(it) }
+                    } else {
+                        Log.i(TAG, "the chat didn't take my press back: let go")
+                        app?.scope?.launch { com.chencohen.ptt.endPush(app, chat, send = true) }
+                    }
+                }
+            }, PENDING_BACK_MS)
+        } else if (talking) {
+            locked = false
+            endTalk(context, send = true)
+        }
+        val row = pill
+        if (outside != null) {
+            // The floating chat's row: the floating chat grows into the app's chat (or, showing another, closes and
+            // the chat opens the plain way), and the row goes with it.
+            if (!QuickReplyWindow.intoChat(context, chat)) {
+                openChat(context, chat)
+                QuickReplyWindow.close(context)
+            }
+            row?.let { fadeOff(it, delay = 0L, ms = 200L) } ?: remove()
+            return
+        }
+        // The pill itself grows into the chat (2026-11-26, hen: "an expanding transformation"): a window in its exact
+        // place, shape and colour takes over and grows to the whole screen, the chat showing through; the pill's
+        // buttons go in its first moments.
+        val at = IntArray(2)
+        val grows = row != null && row.isLaidOut && run {
+            row.getLocationOnScreen(at)
+            QuickReplyWindow.growFrom(
+                context, chat, at[0], at[1] + row.translationY.toInt().coerceAtMost(0), at[0] + row.width, at[1] + row.height,
+                radius = minOf(row.width, row.height) / 2f, color = BAR,
+            )
+        }
+        if (!grows) openChat(context, chat)
+        topCard?.let { card ->
+            // About the row's own middle.
+            card.pivotX = card.width / 2f
+            card.pivotY = restTop + (topMotion.rects.values.maxOfOrNull { it.bottom } ?: 0f) / 2
+            card.animate().scaleX(1.1f).scaleY(1.1f).alpha(0f).setDuration(200).start()
+        }
+        row?.let { fadeOff(it, delay = if (grows) 80L else 0L, ms = if (grows) 120L else 200L) } ?: remove()
+    }
+
+    internal fun openChat(context: Context, chat: String) = runCatching {
+        context.startActivity(
+            Intent(context, MainActivity::class.java).setAction(Notifications.ACTION_OPEN).putExtra(Notifications.EXTRA_USER, chat)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
+    }
+
+    internal fun openTalk(context: Context, chat: String) {
+        runCatching {
+            context.startActivity(
+                Intent(context, MainActivity::class.java).setAction(TalkNotifications.ACTION_TALK).putExtra(Notifications.EXTRA_USER, chat)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+        }
+    }
+}

@@ -227,18 +227,21 @@ struct DevicesScreen: View {
     }
 
     private func seen(_ device: OwnDevice) -> String {
-        if device.current { return L("devices_active_now") }
-        guard let at = device.lastSeenAt?.int64Value else { return L("devices_seen_unknown") }
-        if Dates.nowMillis - at < 120_000 { return L("devices_active_now") }
-        let relative = RelativeDateTimeFormatter().localizedString(for: Dates.date(at), relativeTo: Date())
-        return L("devices_seen", relative)
+        // The shared OwnDevices.seen: how long ago within a day, else the date (Android's way, both apps).
+        let at = device.lastSeenAt?.int64Value ?? 0
+        switch OwnDevices.shared.seen(device: device, now: Dates.nowMillis) {
+        case .activeNow: return L("devices_active_now")
+        case .unknown: return L("devices_seen_unknown")
+        case .today: return L("devices_seen", RelativeDateTimeFormatter().localizedString(for: Dates.date(at), relativeTo: Date()))
+        default: return L("devices_seen", Dates.full(at))
+        }
     }
 
     private func keyWords(_ protection: String) -> String? {
-        switch protection {
-        case "STRONGBOX": return L("devices_key_strongbox")
-        case "TEE", "SECURE_ENCLAVE": return L("devices_key_tee")
-        case "SOFTWARE": return L("devices_key_software")
+        switch OwnDevices.shared.keyWord(protection: protection) {
+        case .strongbox: return L("devices_key_strongbox")
+        case .tee: return L("devices_key_tee")
+        case .software: return L("devices_key_software")
         default: return nil
         }
     }

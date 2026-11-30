@@ -25,7 +25,7 @@ class AndroidTalkVolume(context: Context) : TalkVolume {
 
     override fun changeable(): Boolean =
         !audio.isVolumeFixed && !TalkAudio.inCallSession && audio.mode != AudioManager.MODE_IN_CALL &&
-            notifications.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL
+            !NoticeRules.doNotDisturb(notifications.currentInterruptionFilter)
 
     private companion object {
         const val TAG = "TalkVolume"

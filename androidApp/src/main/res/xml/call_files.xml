@@ -6,4 +6,6 @@
     <files-path name="calls" path="calls/" />
     <cache-path name="selfie" path="selfie/" />
     <cache-path name="media" path="media-originals/" />
+    <!-- Copies of what was shared in that Talk couldn't read again later (SharedSources): sent from here. -->
+    <files-path name="copies" path="media-copies/" />
 </paths>

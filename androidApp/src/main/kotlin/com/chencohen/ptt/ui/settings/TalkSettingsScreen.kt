@@ -116,9 +116,6 @@ internal fun TalkSettingsScreen(
             SwitchRow(stringResource(R.string.talk_camera_ready), stringResource(R.string.talk_camera_ready_body), settings.cameraReady) { on ->
                 change(settings.copy(cameraReady = on))
             }
-            SwitchRow(stringResource(R.string.talk_clip_upload), stringResource(R.string.talk_clip_upload_body), settings.clipUpload) { on ->
-                change(settings.copy(clipUpload = on))
-            }
             RowDivider()
             SwitchRow(stringResource(R.string.talk_follow_face), stringResource(R.string.talk_follow_face_body), followTalk) { on ->
                 followTalk = on
@@ -139,6 +136,11 @@ internal fun TalkSettingsScreen(
             // On by default (2026-11-25, hen): music and videos in other apps go quieter while someone talks.
             SwitchRow(stringResource(R.string.talk_lower_others), stringResource(R.string.talk_lower_others_body), settings.lowerOthersForTalk) {
                 change(settings.copy(lowerOthersForTalk = it))
+            }
+            RowDivider()
+            // Missed pushes as text (2026-11-30, hen; on by default): written out on this phone, sent end to end.
+            SwitchRow(stringResource(R.string.talk_write_out), stringResource(R.string.talk_write_out_body), settings.writeOutPushes) {
+                change(settings.copy(writeOutPushes = it))
             }
             RowDivider()
             // Tell people when I mute them (2026-11-29, hen: "the user should know he is being mute", on by default):

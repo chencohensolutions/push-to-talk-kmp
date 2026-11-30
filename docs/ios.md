@@ -61,7 +61,9 @@ Live talk, voice, in the foreground (push-to-talk in LiveKit rooms, through Live
 - **The shared side.** `IosTalkTransport` keeps Android's rules (joined listening only; the microphone's track
   published muted while a Push button is on screen, so a press only unmutes it; muted 300 ms after the release; never
   taken from a call or another app) over `IosTalkRoom`, which `Host/LiveRoom.swift` implements; `TalkModel` hands it
-  to `IosPtt.setTalkRoom` once. `IosViews.push`, `talking` and `inRoom` are what the Push button and the pills show.
+  to `IosPtt.setTalkRoom` once. `IosViews.push`, `talking` and `inRoom` are what the Push button and the pills show; `handsFree`, `cantHear` and
+  `pushUrgent` turn it into Stop sending, the side target's bell and the red urgent button. Its gesture is Android's
+  (`IosPush` over the shared `PushGesture`): hold, a quick tap is nothing, slide left to hands-free voice or urgent.
 - **The pipe to `/rtc`** (`Host/RtcPipe.swift`). The server takes LiveKit's signalling only from an enrolled phone
   (its certificate, as on `/ws`), and a home server's certificate is known by its pinned key or its own CA, not by
   the system's roots. LiveKit's SDK opens its own WebSocket and can do neither, so Swift listens on 127.0.0.1 (a port

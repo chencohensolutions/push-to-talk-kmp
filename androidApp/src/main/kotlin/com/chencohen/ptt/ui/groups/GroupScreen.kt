@@ -77,7 +77,7 @@ internal fun GroupScreen(me: String, group: Group?, contacts: List<Contact>, act
             EmptyState(stringResource(R.string.group_missing))
             return@SettingsScaffold
         }
-        val owner = group.owner == me && !group.gone
+        val owner = com.chencohen.ptt.messaging.GroupPage.owns(group, me)
         var editing by rememberSaveable(group.id) { mutableStateOf(false) }
         var name by rememberSaveable(group.id) { mutableStateOf(group.name) }
         val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -93,10 +93,10 @@ internal fun GroupScreen(me: String, group: Group?, contacts: List<Contact>, act
             }
             Text(groupName(group), color = LibraryColors.OnBackground, style = LibraryType.PageTitle, modifier = Modifier.padding(top = 12.dp))
             Text(
-                when {
-                    group.gone -> stringResource(R.string.group_gone)
-                    group.isInvitation(me) -> stringResource(R.string.group_invited_by, group.owner)
-                    else -> stringResource(R.string.group_members_count, group.readers.size)
+                when (com.chencohen.ptt.messaging.GroupPage.header(group, me)) {
+                    com.chencohen.ptt.messaging.GroupHeader.GONE -> stringResource(R.string.group_gone)
+                    com.chencohen.ptt.messaging.GroupHeader.INVITED -> stringResource(R.string.group_invited_by, group.owner)
+                    com.chencohen.ptt.messaging.GroupHeader.MEMBERS -> stringResource(R.string.group_members_count, group.readers.size)
                 },
                 color = LibraryColors.Muted,
                 style = LibraryType.Caption,
@@ -143,10 +143,11 @@ internal fun GroupScreen(me: String, group: Group?, contacts: List<Contact>, act
         }
         SectionTitle(stringResource(R.string.group_members))
         SettingsCard {
-            val rows = group.readers.map { it.user to false } + group.invited.filter { !group.isReader(it.user) }.map { it.user to true }
-            rows.forEachIndexed { i, (user, invited) ->
+            val rows = com.chencohen.ptt.messaging.GroupPage.people(group)
+            rows.forEachIndexed { i, person ->
                 if (i > 0) RowDivider()
-                MemberRow(me, user, group, invited, contacts.firstOrNull { it.user == user }, owner, actions)
+                val user = person.user
+                MemberRow(me, user, group, person.invited, contacts.firstOrNull { it.user == user }, owner, actions)
             }
             if (owner) {
                 if (rows.isNotEmpty()) RowDivider()
@@ -177,15 +178,15 @@ private fun PageNoteText(text: String) {
  */
 @Composable
 private fun MemberRow(me: String, user: String, group: Group, invited: Boolean, contact: Contact?, owner: Boolean, actions: GroupActions) {
-    val labels = buildList {
-        if (user == group.owner) add(stringResource(R.string.group_owner))
-        if (invited) add(stringResource(R.string.group_invited))
-        add(
-            when {
-                user == me -> stringResource(R.string.group_you)
-                contact?.verified == true -> stringResource(R.string.contact_safety_verified)
-                contact != null -> stringResource(R.string.group_contact_unverified)
-                else -> stringResource(R.string.group_not_verified_by_you)
+    val labels = com.chencohen.ptt.messaging.GroupPage.labels(group, user, invited, contact, me).map { label ->
+        stringResource(
+            when (label) {
+                com.chencohen.ptt.messaging.MemberLabel.OWNER -> R.string.group_owner
+                com.chencohen.ptt.messaging.MemberLabel.INVITED -> R.string.group_invited
+                com.chencohen.ptt.messaging.MemberLabel.YOU -> R.string.group_you
+                com.chencohen.ptt.messaging.MemberLabel.VERIFIED -> R.string.contact_safety_verified
+                com.chencohen.ptt.messaging.MemberLabel.CONTACT_UNVERIFIED -> R.string.group_contact_unverified
+                com.chencohen.ptt.messaging.MemberLabel.NOT_VERIFIED_BY_YOU -> R.string.group_not_verified_by_you
             },
         )
     }
@@ -197,7 +198,7 @@ private fun MemberRow(me: String, user: String, group: Group, invited: Boolean, 
     ) {
         Avatar(user, 40.dp)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(contact?.name?.takeIf { it != user }?.let { "$it · $user" } ?: user, color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
+            Text(com.chencohen.ptt.messaging.ChatNames.titleOf(contact, user), color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
             Text(labels.joinToString(" · "), color = LibraryColors.Muted, style = LibraryType.Caption)
         }
         if (owner && user != me) {

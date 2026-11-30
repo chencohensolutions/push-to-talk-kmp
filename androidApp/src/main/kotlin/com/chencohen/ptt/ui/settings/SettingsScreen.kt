@@ -32,6 +32,7 @@ import com.chencohen.ptt.ui.style.SectionTitle
 import com.chencohen.ptt.ui.style.SettingsCard
 import com.chencohen.ptt.ui.style.SettingsScaffold
 import com.chencohen.ptt.ui.talk.ChoiceRow
+import kotlinx.coroutines.launch
 
 /**
  * Settings (docs/screens/settings.md), Signal's grouping as far as phase 2 goes: Account (this phone, Linked devices
@@ -59,7 +60,7 @@ internal fun SettingsScreen(
     liveTyping: Boolean = false,
     setLiveTyping: (Boolean) -> Unit = {},
     /** Settings › App updates (docs/design.md, "App updates"). */
-    updates: com.chencohen.ptt.UpdateState = com.chencohen.ptt.UpdateState.Latest(0),
+    updates: com.chencohen.ptt.update.UpdateState = com.chencohen.ptt.update.UpdateState.Latest(0),
     checkUpdates: () -> Unit = {},
     update: (com.chencohen.ptt.update.AppRelease) -> Unit = {},
     /** Install updates automatically (on by default). */
@@ -112,6 +113,8 @@ internal fun SettingsScreen(
                 onClick = registerAgain,
                 destructive = true,
             )
+            RowDivider()
+            DeleteAccountRow()
         }
         SectionTitle(stringResource(R.string.settings_privacy_title))
         SettingsCard {
@@ -221,16 +224,69 @@ internal fun SettingsScreen(
         SettingsCard {
             InfoRow(stringResource(R.string.settings_storage_title), stringResource(R.string.settings_storage_body), onClick = openStorage)
         }
-        UpdatesSection(updates, checkUpdates, update, automaticUpdates, setAutomaticUpdates)
+        // The Play build has no App updates: Play updates it.
+        if (androidx.compose.ui.res.booleanResource(R.bool.self_update)) {
+            UpdatesSection(updates, checkUpdates, update, automaticUpdates, setAutomaticUpdates)
+        }
         ServerSection(state)
         AppVersionLine()
+    }
+}
+
+/**
+ * Delete my account (2026-11-30, hen; Google Play asks for it in the app): a confirmation, then the server deletes the
+ * account and everything it keeps, and the phone wipes itself (AccountDeletion). A failure leaves everything as it was.
+ */
+@Composable
+private fun DeleteAccountRow() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var asking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var deleting by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var failed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val unknown = stringResource(R.string.settings_delete_account_unknown)
+    InfoRow(
+        title = stringResource(R.string.settings_delete_account),
+        body = when {
+            deleting -> stringResource(R.string.settings_delete_account_deleting)
+            failed != null -> stringResource(R.string.settings_delete_account_failed, failed!!)
+            else -> stringResource(R.string.settings_delete_account_body)
+        },
+        onClick = { if (!deleting) asking = true },
+        destructive = true,
+    )
+    if (asking) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(stringResource(R.string.settings_delete_account_confirm_title)) },
+            text = { Text(stringResource(R.string.settings_delete_account_confirm_body)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    asking = false
+                    deleting = true
+                    failed = null
+                    scope.launch {
+                        try {
+                            com.chencohen.ptt.AccountDeletion.delete(context.applicationContext)
+                        } catch (e: Exception) {
+                            android.util.Log.w("AccountDeletion", "deleting the account", e)
+                            failed = e.message ?: unknown
+                            deleting = false
+                        }
+                    }
+                }) { Text(stringResource(R.string.settings_delete_account_confirm), color = LibraryColors.Error) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { asking = false }) { Text(stringResource(R.string.contact_rename_cancel)) }
+            },
+        )
     }
 }
 
 /** App updates: the latest release or what is happening, Update, and Check now. */
 @Composable
 private fun UpdatesSection(
-    updates: com.chencohen.ptt.UpdateState,
+    updates: com.chencohen.ptt.update.UpdateState,
     check: () -> Unit,
     update: (com.chencohen.ptt.update.AppRelease) -> Unit,
     automatic: Boolean,
@@ -239,7 +295,7 @@ private fun UpdatesSection(
     SectionTitle(stringResource(R.string.update_title))
     SettingsCard {
         when (updates) {
-            is com.chencohen.ptt.UpdateState.Latest -> InfoRow(
+            is com.chencohen.ptt.update.UpdateState.Latest -> InfoRow(
                 stringResource(R.string.update_latest),
                 if (updates.checkedAt > 0) {
                     stringResource(R.string.update_checked, java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(updates.checkedAt)))
@@ -247,27 +303,27 @@ private fun UpdatesSection(
                     null
                 },
             )
-            com.chencohen.ptt.UpdateState.Checking -> InfoRow(stringResource(R.string.update_checking), null)
-            is com.chencohen.ptt.UpdateState.Available -> InfoRow(
+            com.chencohen.ptt.update.UpdateState.Checking -> InfoRow(stringResource(R.string.update_checking), null)
+            is com.chencohen.ptt.update.UpdateState.Available -> InfoRow(
                 stringResource(R.string.update_available, updates.release.version),
                 stringResource(R.string.update_tap),
                 onClick = { update(updates.release) },
             )
-            is com.chencohen.ptt.UpdateState.Downloading -> InfoRow(stringResource(R.string.update_downloading, updates.release.version, updates.percent), null)
-            is com.chencohen.ptt.UpdateState.Installing -> InfoRow(stringResource(R.string.update_installing, updates.release.version), null)
-            is com.chencohen.ptt.UpdateState.NeedsPermission -> InfoRow(
+            is com.chencohen.ptt.update.UpdateState.Downloading -> InfoRow(stringResource(R.string.update_downloading, updates.release.version, updates.percent), null)
+            is com.chencohen.ptt.update.UpdateState.Installing -> InfoRow(stringResource(R.string.update_installing, updates.release.version), null)
+            is com.chencohen.ptt.update.UpdateState.NeedsPermission -> InfoRow(
                 stringResource(R.string.update_permission),
                 stringResource(R.string.update_permission_body),
                 onClick = { update(updates.release) },
             )
-            is com.chencohen.ptt.UpdateState.Failed -> InfoRow(
+            is com.chencohen.ptt.update.UpdateState.Failed -> InfoRow(
                 stringResource(R.string.update_failed, updates.message),
                 if (updates.release != null) stringResource(R.string.update_tap_again) else null,
                 onClick = updates.release?.let { r -> { update(r) } },
             )
-            com.chencohen.ptt.UpdateState.DebugBuild -> InfoRow(stringResource(R.string.update_debug), stringResource(R.string.update_debug_body))
+            com.chencohen.ptt.update.UpdateState.DebugBuild -> InfoRow(stringResource(R.string.update_debug), stringResource(R.string.update_debug_body))
         }
-        if (updates !is com.chencohen.ptt.UpdateState.DebugBuild) {
+        if (updates !is com.chencohen.ptt.update.UpdateState.DebugBuild) {
             RowDivider()
             com.chencohen.ptt.ui.talk.SwitchRow(stringResource(R.string.update_automatic), stringResource(R.string.update_automatic_body), automatic, setAutomatic)
             RowDivider()

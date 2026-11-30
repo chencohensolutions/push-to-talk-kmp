@@ -57,6 +57,10 @@ internal class Groups(
     private val onTalkHeard: (author: String, heard: TalkHeardContent) -> Unit = { _, _ -> },
     /** A member dismissed the group's pushes for a while, or ended that (TalkDismissContent). */
     private val onTalkDismissed: (group: Group, author: String, dismiss: TalkDismissContent) -> Unit = { _, _, _ -> },
+    /** A member ended the group's call (Content.talkHungUp). */
+    private val onTalkHungUp: (group: Group, author: String) -> Unit = { _, _ -> },
+    /** A member's push written out (PushTextContent). */
+    private val onPushText: (group: Group, author: String, text: PushTextContent) -> Unit = { _, _, _ -> },
     /** A call's signalling in the group, from [author]. */
     private val onCall: (group: Group, author: String, call: CallContent, at: Long) -> Unit = { _, _, _, _ -> },
     /** A member read messages in the group (2026-11-23, hen: read circles in groups). */
@@ -339,7 +343,7 @@ internal class Groups(
             engine.senderKeyDistribution(keyId)
             group = handOut(group)
             val ciphertext = engine.groupEncrypt(keyId, ContentCodec.encode(content.copy(group = id)))
-            val devices = group.devices.keys.groupBy({ it.substringBeforeLast('.') }, { it.substringAfterLast('.').toInt() })
+            val devices = group.devices.keys.groupBy({ Identity.user(it) }, { Identity.device(it)!! })
             val result = send(
                 Send(
                     envelopes = listOf(Envelope(type = EnvelopeType.SENDER_KEY_MESSAGE, ciphertext = ciphertext)),
@@ -375,7 +379,7 @@ internal class Groups(
         var group = start
         val keyId = group.senderKeyId ?: return group
         val readers = group.readers.map { it.user }.toSet() + self.user
-        val missing = group.devices.keys.filter { it !in group.keyHolders }.groupBy { it.substringBeforeLast('.') }
+        val missing = group.devices.keys.filter { it !in group.keyHolders }.groupBy { Identity.user(it) }
         for ((user, wanting) in missing) {
             // A device the server routes to but the owner didn't name: never given the key.
             if (user !in readers) continue
@@ -387,7 +391,7 @@ internal class Groups(
                 // No phone with keys, or no session can be made (a changed key): that reader can't open what follows.
                 continue
             }
-            val given = wanting.associateWith { device -> engine.remoteRegistrationId(DeviceAddress(user, device.substringAfterLast('.').toInt())) ?: 0 }
+            val given = wanting.associateWith { device -> engine.remoteRegistrationId(DeviceAddress(user, Identity.device(device)!!)) ?: 0 }
             group = (store.group(group.id) ?: group).let { it.copy(keyHolders = it.keyHolders + given) }
             store.putGroup(group)
         }
@@ -464,6 +468,8 @@ internal class Groups(
         content.talkKey?.let { onTalkKey("$author.${envelope.senderDevice}", it) }
         content.talkHeard?.let { onTalkHeard(author, it) }
         content.talkDismissed?.let { onTalkDismissed(group, author, it) }
+        content.talkHungUp?.let { onTalkHungUp(group, author) }
+        content.pushText?.let { onPushText(group, author, it) }
         content.call?.let { onCall(group, author, it, envelope.serverTimestamp) }
     }
 }

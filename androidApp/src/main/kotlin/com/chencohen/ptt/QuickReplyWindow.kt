@@ -93,6 +93,7 @@ import com.chencohen.ptt.ui.contacts.ConversationScreen
 import com.chencohen.ptt.ui.contacts.GroupChat
 import com.chencohen.ptt.ui.home.liveDrafts
 import com.chencohen.ptt.ui.home.liveCarets
+import com.chencohen.ptt.ui.home.liveReplies
 import com.chencohen.ptt.ui.home.viewingIn
 import androidx.compose.ui.draw.clip
 import com.chencohen.ptt.ui.style.LibraryColors
@@ -129,6 +130,27 @@ object QuickReplyWindow {
         synchronized(quiet) { quiet.message(chat, System.currentTimeMillis()) }
     }
     private var view: FrameLayout? = null
+        set(value) {
+            field = value
+            tellFront()
+        }
+
+    /** The application, for telling the store what the window shows. */
+    private var frontApp: Context? = null
+    private var frontSaid: String? = null
+
+    /**
+     * The store is told which chat the window shows (refactor step 3, Showing(FLOATING_CHAT)): the floating window then
+     * draws that chat's live row at the top, without a bar (FloatingStore). Nothing else asks the window what it shows.
+     */
+    private fun tellFront() {
+        val app = frontApp ?: return
+        // Not while it grows into the app's chat or shrinks out of it: the chat draws its own row then.
+        val now = chat.value.takeIf { view != null && !morphing.value }
+        if (now == frontSaid) return
+        frontSaid = now
+        showing(app, com.chencohen.ptt.talk.live.Surface.FLOATING_CHAT, now)
+    }
     private var owner: Owner? = null
     /**
      * The card at the top of the screen (2026-11-29, hen: "the chat should enter from the top of the screen"): the
@@ -183,8 +205,8 @@ object QuickReplyWindow {
     /** Where unanswered messages go back to (a silent notification) and answered ones are dropped. */
     @Volatile var notifications: Notifications? = null
 
-    /** The conversation shown was answered (a reply, a burst, or the chat opened): no notification for it after. */
-    private var answered = false
+    /** The conversation shown was answered (a reply, a burst, or the chat opened): no notification for it after (shared rules). */
+    private val answer = com.chencohen.ptt.messaging.QuickReplyAnswer()
 
     /**
      * A message came into [chat] (Notifications): shows, updates or queues the window; true when the window has it (no
@@ -212,7 +234,7 @@ object QuickReplyWindow {
         val step = synchronized(logic) { logic.arrived(chat, setting && overlay && screenOn, inFront, busy) }
         Log.i(TAG, "quick reply for $chat: $step (setting $setting, over other apps $overlay, screen on $screenOn, open in front $inFront, busy $busy)")
         if (step is QuickReply.Step.Show) main.post { show(app, step.chat) }
-        if (step is QuickReply.Step.Update) main.post { answered = false }
+        if (step is QuickReply.Step.Update) main.post { answer.more() }
         return step
     }
 
@@ -228,11 +250,12 @@ object QuickReplyWindow {
     private fun show(context: Context, which: String) {
         if (phase != Phase.Floating) return
         // Switching away from one left unanswered: its notification, silent.
-        chat.value?.takeIf { it != which && !answered }?.let { notifications?.unanswered(it) }
+        answer.switching(chat.value, which)?.let { notifications?.unanswered(it) }
         if (chat.value != which) setWindowChat(context, null)
-        answered = false
         typed.value = ""
         chat.value = which
+        frontApp = context.applicationContext
+        tellFront()
         if (view != null) return
         val wm = context.getSystemService(WindowManager::class.java)
         val app = context.applicationContext
@@ -523,12 +546,12 @@ object QuickReplyWindow {
                 sendDraft(app, it, "")
             }
         }
-        if (leaving != null && !answered) notifications?.unanswered(leaving)
-        Log.i(TAG, "closed $leaving (answered $answered)")
+        answer.closing(leaving)?.let { notifications?.unanswered(it) }
+        Log.i(TAG, "closed $leaving (answered ${answer.answered})")
         view = null
         TalkBubble.sheetOpen(false)
-        // Someone still live in it: the floating window takes over, its row at the top staying as it is.
-        (app as? TalkApp)?.let { TalkPlaying.windowClosed(it) }
+        // Someone still live in it: the floating window takes over (FloatingStore: the chat isn't the floating chat's
+        // any more), its row at the top staying as it is.
         // The card goes up and away as the bottom goes down, in the same move.
         card?.let { c -> c.animate().translationY(-(c.height + (cardLayout?.y ?: 0)).toFloat() + minOf(0f, c.translationY)).setDuration(SLIDE_MS).setInterpolator(android.view.animation.AccelerateInterpolator()).start() }
         v.animate().translationY(v.height.toFloat()).setDuration(SLIDE_MS).setInterpolator(android.view.animation.AccelerateInterpolator())
@@ -550,7 +573,7 @@ object QuickReplyWindow {
         layout = null
         chat.value = null
         typed.value = ""
-        answered = false
+        answer.gone()
         morph?.cancel()
         morph = null
         phase = Phase.Floating
@@ -743,6 +766,7 @@ object QuickReplyWindow {
      */
     fun growFrom(context: Context, which: String, left: Int, top: Int, right: Int, bottom: Int, radius: Float, color: Int): Boolean {
         val app = context.applicationContext
+        frontApp = app
         if (view != null || phase != Phase.Floating || !android.provider.Settings.canDrawOverlays(app)) return false
         synchronized(logic) {
             if (logic.shown != null) return false
@@ -750,7 +774,7 @@ object QuickReplyWindow {
         }
         chat.value = which
         typed.value = ""
-        answered = true
+        answer.answer()
         seeThrough.floatValue = 1f
         // One window over the whole screen (not split): it grows out of the pill.
         split.value = null
@@ -829,6 +853,7 @@ object QuickReplyWindow {
      */
     fun shrinkFrom(context: Context, which: String, leave: () -> Unit): Boolean {
         val app = context.applicationContext
+        frontApp = app
         if (view != null || phase != Phase.Floating || !android.provider.Settings.canDrawOverlays(app)) return false
         if (!messagingState(app).value.talkSettings.quickReply) return false
         synchronized(logic) {
@@ -837,7 +862,7 @@ object QuickReplyWindow {
         }
         chat.value = which
         typed.value = ""
-        answered = true
+        answer.answer()
         seeThrough.floatValue = 1f
         origin.value = null
         grow.floatValue = 1f
@@ -897,7 +922,7 @@ object QuickReplyWindow {
     private fun readNow(context: Context, chat: String) {
         // From here on, what comes in is read at once, and they're told it's in view (Messaging.windowChat).
         setWindowChat(context, chat)
-        answered = true
+        answer.answer()
         notifications?.answered(chat)
         CoroutineScope(Dispatchers.Default).launch { runCatching { markReadFromNotification(context, chat) } }
     }
@@ -905,7 +930,7 @@ object QuickReplyWindow {
     private fun startTalk(context: Context, chat: String, video: Boolean) {
         readNow(context, chat)
         talking.value = true
-        answered = true
+        answer.answer()
         notifications?.answered(chat)
         runCatching {
             context.startForegroundService(Intent(context, TalkReadyService::class.java).setAction(TalkReadyService.ACTION_TALK_BACK).putExtra(TalkReadyService.EXTRA_CHAT, chat)
@@ -927,7 +952,7 @@ object QuickReplyWindow {
 
     /** The chat itself is asked for (the header, or something only the chat can do): the window grows into it. */
     private fun openChat(context: Context, chat: String) {
-        answered = true
+        answer.answer()
         notifications?.answered(chat)
         expand(context, chat)
     }
@@ -1078,6 +1103,7 @@ object QuickReplyWindow {
         // showing through. Left to right whatever the language.
         val from = origin.value
         val calm = morphing.value
+        LaunchedEffect(calm) { tellFront() }
         val ground = LibraryColors.Background
         fun edges(width: Int, height: Int): IntArray {
             val g = grow.floatValue
@@ -1199,9 +1225,10 @@ object QuickReplyWindow {
                     // Live pills and videos aren't drawn in this window (2026-11-25, hen: "should appear from the top
                     // of the screen, not in the chat floating window"): the floating window's row at the top has them.
                     // Grown into the chat, it draws them itself, as the app's chat does.
-                    liveRow = if (calm) null else { now -> TalkBubble.liveRow(context, current, now) },
+                    liveElsewhere = !calm,
                 ),
                 draftCarets = liveCarets(state.drafts, current, Group.idOf(current) != null),
+                draftReplies = liveReplies(state.drafts, current, Group.idOf(current) != null),
                 warmCamera = { which -> preview(context, which) },
                 group = Group.idOf(current)?.let {
                     GroupChat(
@@ -1209,12 +1236,12 @@ object QuickReplyWindow {
                         picture = group?.picture,
                         members = group?.readers?.map { it.user }?.filter { it != me }.orEmpty(),
                         line = "",
-                        note = when {
-                            group == null -> context.getString(R.string.group_missing)
-                            group.gone -> context.getString(R.string.group_gone)
-                            group.isInvitation(me) -> context.getString(R.string.group_invitation_note)
-                            !group.isReader(me) -> context.getString(R.string.group_waiting_owner)
-                            else -> null
+                        note = when (com.chencohen.ptt.messaging.GroupPage.note(group, me)) {
+                            com.chencohen.ptt.messaging.GroupNote.MISSING -> context.getString(R.string.group_missing)
+                            com.chencohen.ptt.messaging.GroupNote.GONE -> context.getString(R.string.group_gone)
+                            com.chencohen.ptt.messaging.GroupNote.INVITATION -> context.getString(R.string.group_invitation_note)
+                            com.chencohen.ptt.messaging.GroupNote.WAITING_OWNER -> context.getString(R.string.group_waiting_owner)
+                            null -> null
                         },
                     )
                 },
@@ -1223,6 +1250,8 @@ object QuickReplyWindow {
                 actions = ConversationActions(
                     back = { dismiss(context) },
                     openContact = { openChat(context, current) },
+                    // Leaving the floating chat (closed, or opened into the app's chat) keeps a hands-free run going.
+                    floatingChat = true,
                     // No face of mine to send here (2026-11-29, hen: "remove my avatar button from there").
                     sendFace = null,
                     react = { id, code -> com.chencohen.ptt.react(context, id, code) },
@@ -1231,7 +1260,7 @@ object QuickReplyWindow {
                 foldReplies = { id, item, folded -> com.chencohen.ptt.foldReplies(context, id, item, folded) },
                     send = { body ->
                         typed.value = ""
-                        answered = true
+                        answer.answer()
                         notifications?.answered(current)
                         CoroutineScope(Dispatchers.Default).launch { runCatching { replyFromNotification(context, current, body) } }
                     },
@@ -1243,10 +1272,20 @@ object QuickReplyWindow {
                     },
                     playClip = { id -> CoroutineScope(Dispatchers.Default).launch { runCatching { playClip(context, id) } } },
                     stopClip = { CoroutineScope(Dispatchers.Default).launch { runCatching { stopTalkPlayback(context) } } },
+                    // End call beside Push (BarButtons), as the floating bar's: Talk.endCall.
+                    endCall = { com.chencohen.ptt.endCall(context, current) },
                     startVoice = { startTalk(context, current, pushVideo) },
                     // A voice message needs the chat (its recording, its send).
                     startVoiceMessage = { openChat(context, current) },
                     finishVoice = { send -> endTalk(context, send) },
+                    // Hands-free and Stop: my push's store (PushRuns) renews and ends it.
+                    lockPush = { kind -> com.chencohen.ptt.lockPush(context, kind) },
+                    markUrgent = { com.chencohen.ptt.markUrgent(context) },
+                    stopPush = {
+                        talking.value = false
+                        com.chencohen.ptt.stopPush(context, current)
+                        runCatching { context.startService(Intent(context, TalkReadyService::class.java).setAction(TalkReadyService.ACTION_HAND_BACK)) }
+                    },
                     micDenied = { openChat(context, current) },
                     call = { video -> call(context, current, video) },
                     // "Make it a call": the talk room becomes the call, no ringing, and the chat opens with it;
@@ -1259,8 +1298,6 @@ object QuickReplyWindow {
                     },
                     shareCall = { openChat(context, current) },
                     playKept = { openChat(context, current) },
-                    // The same memory as the reply bubble's Voice | Video.
-                    setPushVideo = { on -> setTalkSettings(context, state.talkSettings.withVideoFor(current, on)) },
                     // Writing back reads them (2026-11-24, hen); only showing the window doesn't.
                     answering = { readNow(context, current) },
                     edit = { id, body -> editText(context, id, body) },
@@ -1387,7 +1424,7 @@ object QuickReplyWindow {
     }
 
     private fun call(context: Context, chat: String, video: Boolean) {
-        answered = true
+        answer.answer()
         notifications?.answered(chat)
         runCatching {
             context.startActivity(

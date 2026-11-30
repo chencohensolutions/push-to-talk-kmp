@@ -1,0 +1,339 @@
+package com.chencohen.ptt.talk.live
+
+import com.chencohen.ptt.talk.HungUp
+import com.chencohen.ptt.talk.TalkUiState
+import com.chencohen.ptt.talk.Talker
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * The floating window's content (refactor step 3): given the live view and what is on screen, what the floating
+ * window shows. Each of the hand-made calls it replaced (leftApp, leftChat, chatOpened, cameToFront, windowClosed,
+ * backFromFull, takeOver, handBack) is a case here.
+ */
+class FloatingViewTest {
+    private val me = LiveMe("hen", 1)
+    private fun view(talk: TalkUiState, now: Long) = LiveView.of(talk, LiveInputs(me, now))
+
+    private fun bot(clip: String, since: Long, user: String = "testbot", handsFree: Boolean = false) =
+        Talker(user, 1, clip, since, handsFree = handsFree, handsFreeSince = if (handsFree) since else 0L)
+
+    private val group = "group:bots"
+    private val theyTalk = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000))))
+    private val inApp = Front(appOn = true)
+    private fun open(chat: String) = Front(appOn = true, shown = mapOf(Surface.CHAT to chat))
+
+    @Test
+    fun leavingTheAppWhileTheyTalkShowsThemInTheSameStep() {
+        // 2026-11-29, hen: "when testbot transmitting and I opened the chat and exit, I suppose to see that he is still
+        // transmitting": the chat still counted as in front a moment after the app left.
+        val store = FloatingStore()
+        assertFalse(store.update(view(theyTalk, 2_000), open("testbot"), 2_000).showing, "their chat is open: nothing floats")
+        val left = store.update(view(theyTalk, 2_100), open("testbot").with(FrontEvent.AppFront(false)), 2_100)
+        assertEquals(listOf("testbot|testbot.1"), left.row.map { it.key })
+        assertEquals("testbot", left.bar?.chat)
+        assertEquals("testbot", left.bar?.theirs?.user)
+        assertFalse(left.barStays)
+    }
+
+    @Test
+    fun aChatOpenedTakesItsItemsOutOfTheRow() {
+        val store = FloatingStore()
+        assertEquals("testbot", store.update(view(theyTalk, 2_000), Front(), 2_000).bar?.chat)
+        val opened = store.update(view(theyTalk, 2_100), open("testbot"), 2_100)
+        assertNull(opened.bar)
+        assertTrue(opened.row.isEmpty())
+        // Back out of it (in the app, the chat list) while they still talk: they float again.
+        val back = store.update(view(theyTalk, 2_200), inApp, 2_200)
+        assertEquals(listOf("testbot|testbot.1"), back.row.map { it.key })
+    }
+
+    @Test
+    fun anotherChatsRunDoesNotFloatOverAnOpenChat() {
+        // 2026-11-30, hen: hands-free in a group, another chat open: the floating bar sat over its Talk button and took
+        // its touches. The open chat's row shows the group's small pill instead.
+        val talk = TalkUiState(
+            runs = mapOf(group to MyRun(group, PushState.LIVE, PushMode.HANDS_FREE_VOICE, false, 1_000, 1_000, false)),
+            myHandsFreeSince = mapOf(group to 1_000L),
+        )
+        val store = FloatingStore()
+        assertEquals(group, store.update(view(talk, 2_000), inApp, 2_000).bar?.chat, "on the chat list: my run floats")
+        val inB = store.update(view(talk, 2_100), open("testbot"), 2_100)
+        assertFalse(inB.showing, "nothing over the open chat")
+        assertEquals(listOf(group), OtherChatPills.inChat(view(talk, 2_100), "testbot").map { it.chat })
+        // Home: the run floats, mine in the row.
+        val home = store.update(view(talk, 2_200), open("testbot").with(FrontEvent.AppFront(false)), 2_200)
+        assertEquals(group, home.bar?.chat)
+        assertEquals(listOf("$group|"), home.row.map { it.key })
+        assertTrue(home.bar!!.mine!!.handsFree)
+    }
+
+    @Test
+    fun theBarStaysAfterAHandsFreeCallUntilSwipedOrItsChatOpens() {
+        val call = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))), callSince = mapOf("testbot" to 1_000L))
+        val store = FloatingStore()
+        assertTrue(store.update(view(call, 2_000), Front(), 2_000).bar!!.live)
+        val over = store.update(view(TalkUiState(), 9_000), Front(), 9_000)
+        assertEquals("testbot", over.bar?.chat, "the bar stays for a reply")
+        assertTrue(over.barStays)
+        assertTrue(over.row.isEmpty())
+        // It stays as things change elsewhere.
+        assertTrue(store.update(view(TalkUiState(), 10_000), Front(), 10_000).barStays)
+        // Swiped away: gone.
+        store.swipedAway()
+        assertNull(store.update(view(TalkUiState(), 11_000), Front(), 11_000).bar)
+        // Again, and this time its chat opens: gone too.
+        val again = FloatingStore()
+        again.update(view(call, 2_000), Front(), 2_000)
+        again.update(view(TalkUiState(), 9_000), Front(), 9_000)
+        assertNull(again.update(view(TalkUiState(), 9_500), open("testbot"), 9_500).bar)
+        assertNull(again.update(view(TalkUiState(), 9_600), inApp, 9_600).bar, "and doesn't come back after")
+    }
+
+    @Test
+    fun comingToTheFrontPutsAwayWhatOnlyStayed() {
+        val store = FloatingStore()
+        store.update(view(theyTalk, 2_000), Front(), 2_000)
+        assertTrue(store.update(view(TalkUiState(), 3_000), Front(), 3_000).barStays)
+        assertNull(store.update(view(TalkUiState(), 3_100), inApp, 3_100).bar, "the app came on screen")
+        // Unless someone is live elsewhere: then the bar shows them, over the chat list.
+        val other = FloatingStore()
+        other.update(view(theyTalk, 2_000), Front(), 2_000)
+        assertEquals("testbot", other.update(view(theyTalk, 2_100), inApp, 2_100).bar?.chat)
+    }
+
+    @Test
+    fun aHungUpCallShowsHungUpOnTheBar() {
+        val call = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))), callSince = mapOf("testbot" to 1_000L))
+        val store = FloatingStore()
+        store.update(view(call, 2_000), Front(), 2_000)
+        val ended = TalkUiState(hungUp = mapOf("testbot" to HungUp("testbot", 8_000)))
+        val bar = store.update(view(ended, 8_100), Front(), 8_100).bar
+        assertNotNull(bar)
+        assertEquals(HungUp("testbot", 8_000), bar.hungUp, "testbot hung up")
+        assertTrue(store.view.barStays)
+        assertNull(store.update(view(ended, 8_000 + FloatingView.HUNG_UP_MS + 1), Front(), 8_000 + FloatingView.HUNG_UP_MS + 1).bar?.hungUp, "only a moment")
+        // My own End call says nothing here.
+        val mine = FloatingStore()
+        mine.update(view(call, 2_000), Front(), 2_000)
+        assertNull(mine.update(view(TalkUiState(hungUp = mapOf("testbot" to HungUp("", 8_000))), 8_100), Front(), 8_100).bar?.hungUp)
+    }
+
+    @Test
+    fun twoChatsLiveShowFacesInTheOrderTheyStartedAndATapChooses() {
+        val two = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000)), group to listOf(bot("g1", 2_000, user = "testbot2"))))
+        val store = FloatingStore()
+        val v = store.update(view(two, 3_000), Front(), 3_000)
+        assertEquals(listOf("testbot", group), v.bar!!.faces)
+        assertEquals(group, v.bar!!.chat, "the latest to start")
+        assertEquals(listOf("testbot|testbot.1", "$group|testbot2.1"), v.row.map { it.key })
+        store.tap("testbot")
+        assertEquals("testbot", store.update(view(two, 3_100), Front(), 3_100).bar!!.chat)
+        // A renewal in the group (a new push, a moment later) moves nothing.
+        val renewed = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000)), group to listOf(bot("g2", 3_200, user = "testbot2"))))
+        assertEquals(listOf("testbot", group), store.update(view(renewed, 3_300), Front(), 3_300).bar!!.faces)
+    }
+
+    @Test
+    fun theFloatingChatsChatShowsInTheRowWithoutABar() {
+        val store = FloatingStore()
+        val v = store.update(view(theyTalk, 2_000), Front(shown = mapOf(Surface.FLOATING_CHAT to "testbot")), 2_000)
+        assertNull(v.bar, "the floating chat has its own buttons")
+        assertEquals("testbot", v.rowChat)
+        assertEquals(listOf("testbot|testbot.1"), v.row.map { it.key })
+        // It closes while they still talk: the bar for them from here on.
+        assertEquals("testbot", store.update(view(theyTalk, 2_100), Front(), 2_100).bar?.chat)
+    }
+
+    @Test
+    fun fullScreenLeftWithNothingLiveBringsTheBarBack() {
+        val store = FloatingStore()
+        val full = Front(appOn = true, shown = mapOf(Surface.FULL_SCREEN to "testbot"))
+        assertFalse(store.update(view(TalkUiState(), 1_000), full, 1_000).showing)
+        val home = store.update(view(TalkUiState(), 1_100), Front(), 1_100)
+        assertEquals("testbot", home.bar?.chat)
+        assertTrue(home.barStays)
+    }
+
+    @Test
+    fun aSwipedAwayChatComesBackWithItsNextPush() {
+        val store = FloatingStore()
+        store.update(view(theyTalk, 2_000), Front(), 2_000)
+        store.swipedAway()
+        assertFalse(store.update(view(theyTalk, 2_100), Front(), 2_100).showing, "away while that push goes on")
+        assertFalse(store.update(view(TalkUiState(), 3_000), Front(), 3_000).showing)
+        val next = TalkUiState(talking = mapOf("testbot" to listOf(bot("b2", 4_000))))
+        assertEquals("testbot", store.update(view(next, 4_100), Front(), 4_100).bar?.chat)
+    }
+
+    @Test
+    fun theFrontsChatInFrontIsTheChatElseTheTalkTabsWhileTheAppIsInFront() {
+        val f = Front().with(FrontEvent.Showing(Surface.TALK_TAB, "a")).with(FrontEvent.AppFront(true))
+        assertEquals("a", f.chatInFront)
+        assertEquals("a", f.chatScreen, "the Talk tab has its chat's live row and buttons too")
+        val chat = f.with(FrontEvent.Showing(Surface.CHAT, "b"))
+        assertEquals("b", chat.chatInFront)
+        assertEquals("b", chat.chatScreen)
+        assertTrue(chat.onScreen("b") && !chat.onScreen("a"))
+        assertNull(chat.with(FrontEvent.AppFront(false)).chatInFront)
+        assertEquals("a", chat.with(FrontEvent.Showing(Surface.CHAT, null)).chatScreen, "back on the Talk tab")
+        assertNull(f.with(FrontEvent.Showing(Surface.TALK_TAB, null)).chatScreen, "another tab")
+    }
+
+    @Test
+    fun nothingFloatsOverTheTalkTabForAnyChatAndLeavingItBringsTheBarBack() {
+        // 2026-11-30, hen picked "A": the Talk tab draws its chosen chat's live row at its bottom, the other chats as
+        // small pills in it (OtherChatPills.inChat), so the floating bar shows over it for no chat.
+        val talk = TalkUiState(
+            talking = mapOf("testbot" to listOf(bot("b1", 1_000)), group to listOf(bot("g1", 1_500, user = "testbot2"))),
+        )
+        val tab = Front(appOn = true, shown = mapOf(Surface.TALK_TAB to "testbot"))
+        val store = FloatingStore()
+        assertEquals(setOf("testbot", group), store.update(view(talk, 2_000), inApp, 2_000).row.map { it.chat }.toSet(), "on the chat list both float")
+        val onTab = store.update(view(talk, 2_100), tab, 2_100)
+        assertFalse(onTab.showing, "nothing over the Talk tab: not its chat, not the group")
+        assertEquals(listOf(group), OtherChatPills.inChat(view(talk, 2_100), "testbot").map { it.chat }, "the group is a small pill in its row")
+        // Its chosen chat changes: still nothing.
+        assertFalse(store.update(view(talk, 2_200), Front(appOn = true, shown = mapOf(Surface.TALK_TAB to group)), 2_200).showing)
+        // Another tab (the Talk tab says it shows nothing): the bar comes back for whoever is live.
+        val chats = store.update(view(talk, 2_300), tab.with(FrontEvent.Showing(Surface.TALK_TAB, null)), 2_300)
+        assertNotNull(chats.bar)
+        assertEquals(setOf("testbot", group), chats.row.map { it.chat }.toSet())
+        // Home with the Talk tab still the app's last screen: they float too.
+        store.update(view(talk, 2_400), tab, 2_400)
+        val home = store.update(view(talk, 2_500), tab.with(FrontEvent.AppFront(false)), 2_500)
+        assertEquals(setOf("testbot", group), home.row.map { it.chat }.toSet())
+        // Back to the Talk tab while they are still live (Talk, Chats, Talk; 2026-11-30, the coordinator's testbot run):
+        // nothing floats again, not even for a moment.
+        val talkAgain = FloatingStore()
+        assertFalse(talkAgain.update(view(talk, 3_000), tab, 3_000).showing)
+        val onChats = talkAgain.update(view(talk, 3_100), tab.with(FrontEvent.Showing(Surface.TALK_TAB, null)), 3_100)
+        assertNotNull(onChats.bar, "on Chats the bar is back")
+        val backOnTab = talkAgain.update(view(talk, 3_200), tab, 3_200)
+        assertFalse(backOnTab.showing, "back on the Talk tab: no bar, no row")
+        assertFalse(backOnTab.barStays)
+        // Still live a moment later, and its chosen chat changing straight to another (no "nothing" between): nothing.
+        assertFalse(talkAgain.update(view(talk, 4_000), tab, 4_000).showing)
+        assertFalse(talkAgain.update(view(talk, 4_100), tab.with(FrontEvent.Showing(Surface.TALK_TAB, group)), 4_100).showing)
+        // Nothing live when the tab is left: nothing comes back.
+        val quiet = FloatingStore()
+        quiet.update(view(talk, 2_000), tab, 2_000)
+        assertFalse(quiet.update(view(TalkUiState(), 9_000), tab.with(FrontEvent.Showing(Surface.TALK_TAB, null)), 9_000).showing)
+    }
+
+    // The top-docked card (2026-11-30, hen's option A of mockups/top-dock/video-card.png).
+    private fun videoView(talk: TalkUiState, now: Long, arriving: Set<String>) = LiveView.of(talk, LiveInputs(me, now, arriving))
+
+    @Test
+    fun aHandsFreeVideoPushIsOneCardWithTheVideoHerFaceAndTheClock() {
+        val talk = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))))
+        val card = FloatingStore().update(videoView(talk, 2_000, setOf("testbot.1")), Front(), 2_000).card
+        assertNotNull(card)
+        assertEquals("testbot|testbot.1", card.video?.key, "her video fills the top level")
+        assertEquals("testbot", card.face, "her face pill on its bottom corner")
+        assertEquals(1_000L, card.clockSince, "her hands-free clock under the video")
+        assertTrue(card.pills.isEmpty())
+        assertEquals(BarButtons.Main.PUSH, card.buttons.main, "the one button: Push")
+        // The chat's call time wins (one call time per chat).
+        val call = talk.copy(callSince = mapOf("testbot" to 500L))
+        assertEquals(500L, FloatingStore().update(videoView(call, 2_000, setOf("testbot.1")), Front(), 2_000).card?.clockSince)
+    }
+
+    @Test
+    fun aHeldVideoPushIsTheSameCardWithoutAClock() {
+        val talk = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000))))
+        val card = FloatingStore().update(videoView(talk, 2_000, setOf("testbot.1")), Front(), 2_000).card
+        assertNotNull(card)
+        assertEquals("testbot", card.face)
+        assertEquals(0L, card.clockSince, "a held push has no clock")
+        assertEquals(BarButtons.Main.PUSH, card.buttons.main)
+    }
+
+    @Test
+    fun herVideoWithMyHandsFreeVoiceKeepsTheVideoAndTheButtonSaysImSending() {
+        val talk = TalkUiState(
+            talking = mapOf("testbot" to listOf(bot("b1", 3_000, handsFree = true))),
+            runs = mapOf("testbot" to MyRun("testbot", PushState.LIVE, PushMode.HANDS_FREE_VOICE, false, 1_000, 1_000, false)),
+            myHandsFreeSince = mapOf("testbot" to 1_000L),
+        )
+        val card = FloatingStore().update(videoView(talk, 4_000, setOf("testbot.1")), Front(), 4_000).card
+        assertNotNull(card)
+        assertEquals("testbot", card.face)
+        assertEquals(1_000L, card.clockSince, "the first of the two hands-free starts")
+        assertEquals(BarButtons.Main.STOP_MINE, card.buttons.main, "the grey crossed microphone while I send")
+    }
+
+    @Test
+    fun voiceOnlyIsTheCardOfPillsAndMoreThanOneVideoIsNoCard() {
+        val voice = FloatingStore().update(view(theyTalk, 2_000), Front(), 2_000).card
+        assertNotNull(voice)
+        assertNull(voice.video)
+        assertEquals(listOf("testbot|testbot.1"), voice.pills.map { it.key })
+        // Hers and mine both on video: two videos, they keep their own place.
+        val two = TalkUiState(
+            talking = mapOf("testbot" to listOf(bot("b1", 3_000, handsFree = true))),
+            runs = mapOf("testbot" to MyRun("testbot", PushState.LIVE, PushMode.HANDS_FREE_VIDEO, false, 1_000, 1_000, true)),
+            myHandsFreeSince = mapOf("testbot" to 1_000L),
+        )
+        assertNull(FloatingStore().update(LiveView.of(two, LiveInputs(me, 4_000, setOf("testbot.1"), pushVideo = { true })), Front(), 4_000).card)
+        // A video and another chat live beside it: no card either.
+        val beside = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000)), group to listOf(bot("g1", 1_500, user = "testbot2"))))
+        assertNull(FloatingStore().update(videoView(beside, 2_000, setOf("testbot.1")), Front(), 2_000).card)
+        // My own hands-free video alone: my camera on top, my face on it.
+        val mine = TalkUiState(
+            runs = mapOf("testbot" to MyRun("testbot", PushState.LIVE, PushMode.HANDS_FREE_VIDEO, false, 1_000, 1_000, true)),
+            myHandsFreeSince = mapOf("testbot" to 1_000L),
+        )
+        val myCard = FloatingStore().update(LiveView.of(mine, LiveInputs(me, 2_000, pushVideo = { true })), Front(), 2_000).card
+        assertEquals("", myCard?.face)
+        assertEquals(true, myCard?.video?.mine)
+        // Nothing live, the bar only staying for a reply: no card.
+        val store = FloatingStore()
+        store.update(view(theyTalk, 2_000), Front(), 2_000)
+        assertNull(store.update(view(TalkUiState(), 9_000), Front(), 9_000).card)
+    }
+
+    @Test
+    fun leavingTheirOpenChatInARenewalsGapShowsTheBar() {
+        // 2026-11-30, hen: their hands-free run was handed back to the chat as it opened ("back in the chat: the
+        // floating window goes"); going home while they were still hands-free showed no bar. The app left between two
+        // of their pushes: nobody live that moment, and nothing to stay for, the chat having been open.
+        val call = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))), callSince = mapOf("testbot" to 1_000L))
+        val store = FloatingStore()
+        assertEquals("testbot", store.update(view(call, 2_000), Front(), 2_000).bar?.chat, "home: their bar")
+        assertFalse(store.update(view(call, 3_000), open("testbot"), 3_000).showing, "back in the chat: it goes")
+        // A renewal's gap: their push ended, the next not yet come; the call goes on (callSince kept for the grace).
+        val gap = TalkUiState(callSince = mapOf("testbot" to 1_000L))
+        assertFalse(store.update(view(gap, 4_000), open("testbot"), 4_000).showing, "still in the chat")
+        val home = store.update(view(gap, 4_100), open("testbot").with(FrontEvent.AppFront(false)), 4_100)
+        assertEquals("testbot", home.bar?.chat, "home in the gap: the bar for their call")
+        // Their next push: live on it.
+        val next = TalkUiState(talking = mapOf("testbot" to listOf(bot("b2", 4_300, handsFree = true))), callSince = mapOf("testbot" to 1_000L))
+        val live = store.update(view(next, 4_400), open("testbot").with(FrontEvent.AppFront(false)), 4_400)
+        assertEquals("testbot", live.bar?.theirs?.user)
+        assertFalse(live.barStays)
+        // Still nothing over the open chat, or over another one, in a gap.
+        assertNull(FloatingStore().update(view(gap, 5_000), open("testbot"), 5_000).bar)
+        assertNull(FloatingStore().update(view(gap, 5_000), open("testbot2"), 5_000).bar)
+    }
+
+    @Test
+    fun aCallSwipedAwayStaysAwayThroughItsRenewalsGaps() {
+        val call = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))), callSince = mapOf("testbot" to 1_000L))
+        val store = FloatingStore()
+        store.update(view(call, 2_000), Front(), 2_000)
+        store.swipedAway()
+        assertNull(store.update(view(call, 2_100), Front(), 2_100).bar)
+        val gap = TalkUiState(callSince = mapOf("testbot" to 1_000L))
+        assertNull(store.update(view(gap, 3_000), Front(), 3_000).bar, "a gap isn't the end of its run")
+        val next = TalkUiState(talking = mapOf("testbot" to listOf(bot("b2", 3_200, handsFree = true))), callSince = mapOf("testbot" to 1_000L))
+        assertNull(store.update(view(next, 3_300), Front(), 3_300).bar, "its renewal isn't a new push")
+        // The call over, their next push brings it back.
+        assertNull(store.update(view(TalkUiState(), 20_000), Front(), 20_000).bar)
+        assertEquals("testbot", store.update(view(theyTalk.copy(talking = mapOf("testbot" to listOf(bot("b3", 21_000)))), 21_100), Front(), 21_100).bar?.chat)
+    }
+}

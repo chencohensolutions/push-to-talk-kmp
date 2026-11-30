@@ -165,7 +165,7 @@ internal fun CoverBox(shape: Float, modifier: Modifier = Modifier, alignment: Al
         val density = LocalDensity.current
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
-        val (bw, bh) = if (w / h > shape) w to (w / shape) else (h * shape) to h
+        val (bw, bh) = com.chencohen.ptt.calls.CallGrid.content(w, h, shape, cover = true)
         with(density) {
             Box(Modifier.requiredSize(bw.toDp(), bh.toDp()), contentAlignment = Alignment.Center) { content(bw.toDp(), bh.toDp()) }
         }
@@ -179,7 +179,7 @@ internal fun FittedBox(shape: Float, modifier: Modifier = Modifier, alignment: A
         val density = LocalDensity.current
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
-        val (bw, bh) = if (w / h > shape) (h * shape) to h else w to (w / shape)
+        val (bw, bh) = com.chencohen.ptt.calls.CallGrid.content(w, h, shape, cover = false)
         with(density) {
             Box(Modifier.size(bw.toDp(), bh.toDp()).clip(RoundedCornerShape(16.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
                 content(bw.toDp(), bh.toDp())
@@ -237,9 +237,9 @@ internal fun TalkVideoView(modifier: Modifier = Modifier, alignment: Alignment =
     if (shown != null && shown != lastShown) lastShown = shown
     val s = shown ?: lastShown
     val rotation = s?.rotation ?: 0
-    val frameAspect = if (s != null && s.width > 0 && s.height > 0) s.width.toFloat() / s.height else 4f / 3f
-    val turned = rotation % 180 != 0
-    val upright = if (turned) 1f / frameAspect else frameAspect
+    val frameAspect = if (s != null && s.width > 0 && s.height > 0) s.width.toFloat() / s.height else com.chencohen.ptt.talk.VideoShape.SIDEWAYS
+    val turned = com.chencohen.ptt.talk.VideoShape.turned(rotation)
+    val upright = com.chencohen.ptt.talk.VideoShape.upright(frameAspect, rotation)
     // Follow face (2026-11-23, hen: "in push-to-video too"; then "optional, off by default"): its own choice, also in
     // Settings › Talk; the sender's face positions (inside the clip) by the clip's own clock, or a look here twice a
     // second when it sends none (an older app).
@@ -351,7 +351,7 @@ private fun talkFraming(
                 val dt = if (last == 0L) 0f else (t - last) / 1_000_000f
                 last = t
                 val sent = if (on) AndroidTalkVideoOut.faceAt() else null
-                val face = sent?.let { com.chencohen.ptt.calls.CallGrid.Face(it.x, it.y, it.h * 0.75f, it.h) }
+                val face = sent?.let { com.chencohen.ptt.calls.CallGrid.Face.of(it.x, it.y, it.h) }
                     ?: localNow?.takeIf { on }?.let { com.chencohen.ptt.calls.CallGrid.Face(it.centerX(), it.centerY(), it.width(), it.height()) }
                 val p = com.chencohen.ptt.calls.CallGrid.frame(bw, bh, content.first, content.second, face, 0.4f, zoom?.coerceAtMost(maxZoom), maxZoom)
                 val target = p?.let { Triple(it.scale, it.x, it.y) } ?: Triple(1f, 0f, 0f)
@@ -359,7 +359,7 @@ private fun talkFraming(
                 now = if (was == null || dt <= 0f) {
                     target
                 } else {
-                    val k = 1f - kotlin.math.exp(-dt / (if (sent != null) 80f else 250f))
+                    val k = com.chencohen.ptt.calls.FaceHints.ease(dt, sent != null)
                     Triple(was.first + (target.first - was.first) * k, was.second + (target.second - was.second) * k, was.third + (target.third - was.third) * k)
                 }
             }
@@ -417,7 +417,7 @@ private fun talkFace(on: Boolean, clip: String?, view: TextureView?, rotation: I
     }
     androidx.compose.runtime.LaunchedEffect(on, clip) {
         while (on) {
-            if (box != null && android.os.SystemClock.elapsedRealtime() - seenAt > 1_500) box = null
+            if (box != null && com.chencohen.ptt.calls.FaceHints.lost(seenAt, android.os.SystemClock.elapsedRealtime())) box = null
             kotlinx.coroutines.delay(250)
         }
     }

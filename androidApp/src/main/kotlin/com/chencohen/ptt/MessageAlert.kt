@@ -19,11 +19,12 @@ object MessageAlert {
     fun play(context: Context) {
         val app = context.applicationContext
         val audio = app.getSystemService(AudioManager::class.java)
-        val dnd = app.getSystemService(NotificationManager::class.java).currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
-        when {
-            dnd || audio.ringerMode == AudioManager.RINGER_MODE_SILENT -> Log.i("MessageAlert", "quiet (do not disturb or silent)")
-            audio.ringerMode == AudioManager.RINGER_MODE_VIBRATE -> vibrate(app)
-            else -> runCatching {
+        val dnd = com.chencohen.ptt.talk.NoticeRules.doNotDisturb(app.getSystemService(NotificationManager::class.java).currentInterruptionFilter)
+        val mode = audio.ringerMode
+        when (com.chencohen.ptt.talk.NoticeRules.alert(dnd, mode == AudioManager.RINGER_MODE_SILENT, mode == AudioManager.RINGER_MODE_VIBRATE)) {
+            com.chencohen.ptt.talk.AlertMode.NONE -> Log.i("MessageAlert", "quiet (do not disturb or silent)")
+            com.chencohen.ptt.talk.AlertMode.VIBRATE -> vibrate(app)
+            com.chencohen.ptt.talk.AlertMode.SOUND -> runCatching {
                 val soft = messagingState(app).value.talkSettings.softMessage
                 val uri = if (soft) Uri.parse("android.resource://${app.packageName}/${R.raw.message_tone}") else RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                 RingtoneManager.getRingtone(app, uri)?.apply {

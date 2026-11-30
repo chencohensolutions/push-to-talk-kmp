@@ -4,45 +4,80 @@ import SwiftUI
 import UIKit
 
 /// [key] in [user]'s form (Android's Gendered): "_m" or "_f" when they said how they want to be referred to and the
-/// language has that form, else the neutral one.
+/// language has that form (Gender.variantKey), else the neutral one, worded without a slash form.
 func LG(_ key: String, user: String, state: MessagingState, _ arguments: CVarArg...) -> String {
     let gender = IosViews.shared.contact(state: state, user: user)?.theirGender ?? Gender.shared.NOT_SET
-    var chosen = key
-    if let suffix = Gender.shared.suffix(gender: gender) {
-        // A missing variant comes back as its own key: the neutral one is kept then.
-        let variant = key + suffix
-        if NSLocalizedString(variant, comment: "") != variant { chosen = variant }
-    }
+    // A missing variant comes back as its own key: the neutral one is kept then.
+    let chosen = Gender.shared.variantKey(key: key, gender: gender) { KotlinBoolean(bool: NSLocalizedString($0, comment: "") != $0) }
     let format = NSLocalizedString(chosen, comment: "")
     return String(format: format, locale: Locale.current, arguments: arguments)
 }
 
-/// The conversation's Push button (docs/screens/conversation.md, "Bottom buttons"; docs/ios.md): hold to talk live
-/// to the chat, let go to stop. Coral is the talk action; teal only while my voice really goes out (IosViews.push
-/// says live). Connecting is calm: still grey dashes round the button, no words, nothing turning.
+/// The conversation's Push button (docs/screens/conversation.md, "On iOS"; docs/ios.md): hold to talk live to the
+/// chat, let go to stop. Coral is the talk action; teal only while my voice really goes out (IosViews.push says live).
+/// Connecting is calm: still grey dashes round the button, no words, nothing turning.
+///
+/// The gesture is the shared one (IosPush over PushGesture, as Android's chat and floating bar; docs/design.md, "One
+/// Push gesture"): a quick tap is nothing, and slid left onto the side target (72 pt) and let go the push goes on
+/// hands-free until Stop sending: a microphone, "Hands-free", or the red bell, "Urgent", while someone can't hear now
+/// (on it the push turns urgent). No slide up to video on iOS yet.
 ///
 /// The microphone permission is asked on the first press, not before: that press then only asks.
 struct PushButton: View {
     let chat: String
     let push: Int32
+    /// My push here goes on hands-free: the button is Stop sending.
+    let handsFree: Bool
+    /// Someone here can't hear now: the side target is the bell.
+    let cantHear: Bool
+    /// My push is urgent (the button red with a bell).
+    let urgent: Bool
     @EnvironmentObject var model: TalkModel
     @EnvironmentObject var messages: Messages
-    /// The finger is down and the press went to the shared code (released with it).
-    @State private var pressed = false
+    /// The shared gesture for this chat (made at the first touch).
+    @State private var pusher: IosPush?
     /// The finger is down (the gesture's own state, so a press is told once).
     @State private var down = false
+    /// What the gesture says, for drawing.
+    @State private var held = false
+    @State private var toSide: Float = 0
+    @State private var bell = false
+    @State private var urgentNow = false
 
     private var controller: MessagingController { model.ptt.messaging }
     private var live: Bool { push == IosViews.shared.PUSH_LIVE }
     private var connecting: Bool { push == IosViews.shared.PUSH_CONNECTING }
+    private var now: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
     var body: some View {
         ZStack {
+            if handsFree {
+                stop
+            } else {
+                button
+                if held { sideTarget.offset(x: -(80 + 12 * CGFloat(toSide))) }
+            }
+        }
+        .frame(width: 64, height: 64)
+        .onChange(of: cantHear) { _, now in
+            if pusher?.hearing(cantHear: now) == true { buzz() }
+            look()
+        }
+        .onChange(of: push) { _, now in
+            // The microphone was someone else's, or the room couldn't be reached: one short buzz, no words.
+            if now == IosViews.shared.PUSH_REFUSED { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+        }
+    }
+
+    private var red: Bool { urgent || urgentNow }
+
+    private var button: some View {
+        ZStack {
             Circle()
-                .fill(live ? Palette.accent : Palette.inverse)
+                .fill(red ? Palette.error : (live ? Palette.accent : Palette.inverse))
                 .opacity(connecting ? 0.55 : 1)
             // The soft fill around white icons on a strong colour (style.md, "Soft fill").
-            Image(systemName: "mic.fill")
+            Image(systemName: red ? "bell.fill" : "mic.fill")
                 .font(.system(size: 26, weight: .semibold))
                 .foregroundStyle(Palette.onInverse)
                 .padding(10)
@@ -54,39 +89,71 @@ struct PushButton: View {
                 )
                 .padding(-6)
         }
-        .frame(width: 64, height: 64)
         .scaleEffect(down ? 1.08 : 1)
         .animation(.easeOut(duration: 0.3), value: push)
         .animation(.easeOut(duration: 0.15), value: down)
         .contentShape(Circle())
         .gesture(
             DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    guard !down else { return }
-                    down = true
-                    press()
+                .onChanged { value in
+                    if !down {
+                        down = true
+                        press()
+                    }
+                    if pusher?.move(dx: Float(value.translation.width), dy: Float(value.translation.height), at: now) == true { buzz() }
+                    look()
                 }
                 .onEnded { _ in
                     down = false
-                    release()
+                    _ = pusher?.up(at: now)
+                    look()
                 }
         )
         .accessibilityElement()
         .accessibilityLabel(L("talk_button"))
         .accessibilityValue(live ? L("talk_live") : "")
         .accessibilityAddTraits(.isButton)
-        .onChange(of: push) { _, now in
-            // The microphone was someone else's, or the room couldn't be reached: one short buzz, no words.
-            if now == IosViews.shared.PUSH_REFUSED { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+    }
+
+    /// Hands-free: a calm grey round button with the crossed microphone (Android's Stop sending); a tap stops.
+    private var stop: some View {
+        Button {
+            controller.stopTalk(chat: chat)
+        } label: {
+            ZStack {
+                Circle().fill(Palette.muted)
+                Image(systemName: "mic.slash.fill")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(Color.white)
+            }
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L("talk_stop_sending"))
+    }
+
+    /// The side target left of Push while it is held, filling as the thumb nears it: the microphone, or the bell.
+    private var sideTarget: some View {
+        let near = Double(toSide)
+        let fill = bell ? Palette.error : Palette.accent
+        return VStack(spacing: 2) {
+            Image(systemName: bell ? "bell.fill" : "mic.fill").font(.system(size: 15, weight: .semibold))
+            Text(L(bell ? "talk_urgent" : "talk_hands_free")).font(.system(size: 10, weight: .medium)).lineLimit(1)
+        }
+        .foregroundStyle(near > 0.5 ? Color.white : (bell ? Palette.error : Palette.onBackground))
+        .frame(width: 72, height: 44)
+        .background(Capsule().fill(fill.opacity(0.12 + 0.88 * near)))
+        .shadow(radius: 3)
+        .allowsHitTesting(false)
+        .accessibilityLabel(L(bell ? "talk_urgent" : "talk_hands_free"))
     }
 
     private func press() {
         switch AVAudioApplication.shared.recordPermission {
         case .granted:
-            pressed = true
+            let pusher = self.pusher ?? IosPush(controller: controller, chat: chat)
+            self.pusher = pusher
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            controller.pressTalk(chat: chat)
+            _ = pusher.down(at: now, cantHear: cantHear)
         case .undetermined:
             // The system asks; the next press talks.
             AVAudioApplication.requestRecordPermission { _ in }
@@ -95,10 +162,15 @@ struct PushButton: View {
         }
     }
 
-    private func release() {
-        guard pressed else { return }
-        pressed = false
-        controller.releaseTalk(send: true)
+    private func buzz() {
+        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+    }
+
+    private func look() {
+        held = pusher?.held ?? false
+        toSide = pusher?.toSide ?? 0
+        bell = pusher?.bell ?? cantHear
+        urgentNow = pusher?.urgent ?? false
     }
 }
 
@@ -111,8 +183,6 @@ struct TalkPills: View {
     let push: Int32
     let talking: [String]
     let state: MessagingState
-    /// When my voice really started going out (the time counts from there).
-    @State private var liveSince: Date?
 
     private var mine: Bool { push == IosViews.shared.PUSH_LIVE || push == IosViews.shared.PUSH_CONNECTING }
 
@@ -130,8 +200,6 @@ struct TalkPills: View {
         .frame(maxWidth: .infinity)
         .animation(.easeOut(duration: 0.25), value: talking)
         .animation(.easeOut(duration: 0.25), value: mine)
-        .onAppear { if push == IosViews.shared.PUSH_LIVE { liveSince = Date() } }
-        .onChange(of: push) { _, now in liveSince = now == IosViews.shared.PUSH_LIVE ? (liveSince ?? Date()) : nil }
     }
 
     private func pill(user: String, name: String) -> some View {
@@ -178,9 +246,11 @@ struct TalkPills: View {
         .accessibilityLabel(L("talk_you"))
     }
 
+    /// "You · 0:03": the time since my push went live, from the shared run (IosViews.pushSince) and the one clock
+    /// helper, so it reads what Android reads (refactor step 7).
     private func ownLine(live: Bool, now: Date) -> String {
-        guard live, let since = liveSince else { return L("talk_you") }
-        let seconds = max(0, Int(now.timeIntervalSince(since)))
-        return "\(L("talk_you")) · \(seconds / 60):\(String(format: "%02d", seconds % 60))"
+        guard live, let since = IosViews.shared.pushSince(state: state, chat: chat) else { return L("talk_you") }
+        let nowMs = Int64(now.timeIntervalSince1970 * 1000)
+        return "\(L("talk_you")) · \(IosViews.shared.clockSince(since: since.int64Value, now: nowMs))"
     }
 }

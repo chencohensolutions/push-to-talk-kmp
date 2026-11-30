@@ -49,6 +49,7 @@ notifications on Android 14+). When a burst wakes the phone with the screen **of
 full-screen intent turns the screen on with that conversation's Talk screen over the lock screen; it plays there, and
 a press asks to unlock first. With the screen on (another app, or just the lock screen) only the heads-up notification
 shows. With Talk in front, someone's burst switches to their Talk screen. Never in Do Not Disturb or for a muted chat.
+These rules, and the notification's quiet record or heads-up, are shared (`PlayingNotice`).
 If nobody touched or unlocked the phone, 3 s after the bursts end the screen leaves the lock screen and closes; Android
 then turns the screen off after its own short lock-screen timeout (a few seconds).
 
@@ -86,7 +87,8 @@ screen, its video filling the screen (cropped to fill). A voice-only burst leave
 voice PTT, the screen should stay off"): it plays as before, its notification quiet (no heads-up); one that turns into
 video wakes it then. **Don't turn the screen on when battery is low** (Settings › Talk, on by default): under 20% and
 not charging, checked at the burst, a video burst plays like a voice one. While it plays there is no notification, sound or bubble: only the
-burst's own sound; messages that come meanwhile are held. When it ends:
+burst's own sound; messages that come meanwhile are held. When it ends, and nothing else of talk goes on (a push
+beside it or waiting its turn, someone talking to me, my own push running or connecting: `NoticeRules.wokenScreenStays`):
 
 - With **Turn the screen off right after talk** (Settings › Talk, off by default; Android's device admin, force-lock
   only; turn it off before uninstalling Talk): the phone locks at once and the screen goes off.
@@ -144,8 +146,8 @@ sliding (a quick press again reuses it). Off, the camera opens when the slide up
 
 **Voice through the room again, and the silent warm-up** (2026-11-25, hen). The voice goes through the chat's talk room
 while it is said (the microphone's track waits there muted while the chat is on screen, so a press only unmutes it),
-and the clip still records every burst (with the 300 ms before the press) for phones that sleep and for "Keep voice in
-chat". Opening a chat quietly gets the other phone into the room (nothing on its screen), so the first words reach it
+and the clip still records every burst on the talker's phone (its own copy in the chat; nothing of it is uploaded since
+"LiveKit only": phones that weren't in the room get it from the server's buffer). Opening a chat quietly gets the other phone into the room (nothing on its screen), so the first words reach it
 at once. See [design.md](../design.md), "Voice back in the talk room, and the silent warm-up".
 
 
@@ -159,9 +161,9 @@ floating chat; it turns the room into the call, no ringing.
 ## Several talking at once in a group (2026-11-25, hen)
 
 The server gives every talker a floor of their own, groups too, so several members may push at once. Talk keeps all
-of them (`TalkUiState.talking`, by chat, in the order they started; `talkers` stays the newest one, and when that one
-ends the newest still talking takes its place). The chat's overlay (`GroupLivePanel`), the floating window's row and
-the floating chat's row (TalkBubble, `placeGroup`) show them all:
+of them (`TalkUiState.talking`, by chat, in the order they started), and every screen reads them through the live
+view (`ChatLive.talkers`, refactor step 1). The chat's overlay (`GroupLivePanel`), the floating window's row and
+the floating chat's row (`FloatingRow.placeGroup`) show them all:
 
 - **Videos** in one row under the header (or at the top of the screen), equal widths, 6 dp apart, each picture cropped
   to fill its box. The height is the usual 23.6% of the screen; three boxes get narrower (more of each picture cropped),
@@ -184,7 +186,9 @@ the floating chat's row (TalkBubble, `placeGroup`) show them all:
 
 ## Who can hear you, and urgent pushes (2026-11-25, hen: "yes, make it all")
 
-A push to someone who can't hear it now (Do Not Disturb, the phone on silent or vibrate, the media volume at 0 with Talk
+A push to someone who can't hear it now (Do Not Disturb: any interruption filter but "all", an unreadable one not
+counted, `NoticeRules.doNotDisturb`, the one definition the message sound, the ringer, the woken screen and Talk volume
+read too; the phone on silent or vibrate, the media volume at 0 with Talk
 volume off, or in a phone call) isn't played: it is saved, a quiet "Missed push from X" notification shows, and the
 talker is told why, end to end (TalkHeardContent; HeardStatus).
 
@@ -209,8 +213,9 @@ talker is told why, end to end (TalkHeardContent; HeardStatus).
   hear it now, "Sharon can't hear now · Do Not Disturb · saved" (a group: "testbot · Do Not Disturb · gets it later"),
   with one short buzz when the first shows. Nothing while everyone hears; no "is hearing you". One who stops hearing
   mid-push drops in, one who hears again leaves, each in one move. The labels on my bubbles stay as they are.
-- **Urgent lock** (2026-11-26, hen): let go on the bell and the push goes on hands-free, urgent voice, until Stop (a red
-  Stop with the bell), in the chat and the floating window; renewals stay urgent.
+- **Urgent lock** (2026-11-26, hen): let go on the bell and the push goes on hands-free, urgent voice, until Stop sending
+  (since 2026-11-30 the calm grey crossed microphone, no red, as every hands-free; it was a red Stop with the bell),
+  in the chat and the floating window; renewals stay urgent.
 
 - **The side target is hands-free; the bell only when someone can't hear** (2026-11-26, hen: "the urgent indicator
   should be only if the user didn't hear; until then it should be a microphone icon, and sliding to it turns into
@@ -219,12 +224,12 @@ talker is told why, end to end (TalkHeardContent; HeardStatus).
   - While Push is held, the target shows on its **left on the screen, in Hebrew and in English**, where Voice message
     is; Voice message steps aside while the finger is down and comes back when it lifts. Slide left onto it (72 dp; one
     buzz on reaching it).
-  - By default it is a **microphone, "Hands-free"**: let go on it and the voice push goes on, hands-free, until Stop (the
-    usual Stop, not red; renewed every 55 s as any hands-free push). Not urgent.
+  - By default it is a **microphone, "Hands-free"**: let go on it and the voice push goes on, hands-free, until Stop
+    sending (the grey crossed microphone, not red; renewed every 55 s as any hands-free push). Not urgent.
   - Only when someone in the chat can't hear now (their presence says Do Not Disturb, silent or in a call, or they
     already told that this push was saved: the same rule as the grey chip) it is the **red bell, "Urgent"**: on it the
     push turns urgent (red button with a bell, "You · Urgent"), and let go there it goes on hands-free and urgent until
-    Stop (red Stop with the bell; renewals urgent), as before.
+    Stop sending (the grey crossed microphone; renewals urgent).
   - It changes while held: when someone stops hearing mid-push the microphone turns into the bell in one move (250 ms:
     one shrinks away as the other grows in, the pill's colour turning with them); with the thumb already on it, the
     push turns urgent at its next move or as it lifts.
@@ -254,7 +259,9 @@ error), it stops saying so for good (remembered), so everyone sends it VP8 from 
 A push goes through the chat's talk room and nowhere else ("livekit only"). Pressed before the room is ready, it waits
 for the room: my pill shows it in still grey dashes with no time and no words, and turns solid coral, glowing, with
 its time, the moment my voice is really going out (conversation.md, "Voice pills"). What is said before that isn't
-sent. The Push button itself doesn't change. A room that can't be reached in 10 s, or is lost during a push, ends it
+sent. The Push button itself doesn't change. There is no upload beside the room, and no setting for one (decision 9:
+"Send through the server when they're away" is gone); whoever isn't in the room gets the push from the server's
+buffer. A room that can't be reached in 10 s, or is lost during a push, ends it
 with one short buzz (`TalkApp`), no words.
 
 ## The floating bar (2026-11-26, hen: the floating-bar mock, "option A + button layout 1")
@@ -266,11 +273,14 @@ The floating window's bottom pill is a bar that stands out over any app, and is 
 - **Two buttons**: Chat (48 dp) at the left and Push (60 dp) at the right, 12 dp apart, in a bar 76 dp tall; Push sits
   right of the bar's middle, under a right thumb. No ✕. The same places in Hebrew and English.
 - **While Push is held**, the Chat button's own place is the slide target (nothing new pops up beside the bar): a teal
-  microphone, "Hands-free": slid onto it and let go, the push goes on as hands-free **voice** until Stop (a normal
-  "■ Stop", renewed as voice; no time on it since 2026-11-29). Only while someone in the chat can't hear now (their phone says Do Not Disturb,
+  microphone, "Hands-free": slid onto it and let go, the push goes on as hands-free **voice** until Stop sending (the
+  grey crossed microphone since 2026-11-30, notifications.md; renewed as voice; no time on it since 2026-11-29). Only while someone in the chat can't hear now (their phone says Do Not Disturb,
   silent or in a call, or this push was saved there) it is the red bell, "Urgent", and the lock is the urgent one, as
-  before. The two change places in one cross-fade (220 ms) if that changes while Push is held; once slid onto, it stays
-  what it was. The lock for hands-free video is above Push as before; sliding left never opens the camera.
+  before. The two change places in one cross-fade (220 ms) if that changes while Push is held; with the thumb already
+  on the microphone when someone stops hearing, it turns into the bell under it and the push turns urgent, as in the
+  chat (since 2026-11-30, the shared gesture; it had stayed the microphone). The lock for hands-free video is above
+  Push as before; sliding left never opens the camera. The side target and the lock are 72 dp away, as the chat's (the
+  shared gesture, `PushGesture`, docs/design.md "One Push gesture"; they were 48 and 56 dp on the bar).
 - **Swipe the bar down** to send it away, from anywhere on it (a small grab line at its top hints at it). It follows the
   finger, fading a little, and the live row at the top goes up with it. Let go past a third of the bar's height, or
   fling it down: the bar and the row leave together, one move of 200 ms. Let go earlier: both settle back. Started on
@@ -281,6 +291,86 @@ The floating window's bottom pill is a bar that stands out over any app, and is 
 - **Chat grows into the chat**: a tap on Chat grows the bar itself, from its place, shape and colour, over the whole
   screen into the conversation ([conversation.md](conversation.md), "From floating to the chat, one move").
 - Debug builds: `adb shell am broadcast -n com.chencohen.ptt/.DebugTriggers -a bubble --es chat <user>` shows the bar.
+
+## The hands-free timer (2026-11-29, hen picked "A")
+
+A voice pill shows a timer under the face while that person is hands-free. Holding Push has no timer.
+
+**One call time per chat** (2026-11-30, hen: "the timer is weird. It should respect the first timer that started,
+that's the call time. It should be the same in the chat, on the floating window and on the call screen"): each chat
+has one call start, the moment the first hands-free in it began, mine or theirs (`TalkUiState.callSince`,
+`CallStarts`, kept up on every change of the talk state). Renewals never move it (each talker's start is kept by
+"user.device", and the call start only ever takes the earlier), nor does someone joining or a pill splitting while
+anyone stays hands-free, nor leaving the chat or opening Full screen. It ends when nobody in the chat is hands-free,
+5 s after (a renewal's moment isn't an end). Every timer reads it: a single pill's, the joined pill's, the floating
+window's pills (other chats' too) and the Full-screen call screen's time. Before, each counted on its own: a single
+pill from that talker's start, the joined one from the later and then the first of two, the floating window from its
+own burst times (reset after a gap), and Full screen from when it was opened; a talker whose hands-free beat came
+late after a renewal fell back to that push's own start, so the timer jumped.
+
+**Across a pause** (2026-11-30, refactor step 3): the sender's beats say how long ago their run went hands-free (a
+third kind of beat beside the plain and the hands-free one, "burst|age in ms", sealed with the same room key under its
+own label: `TalkBeat.sealSince`/`read`; an age, so the two clocks needn't agree; app-level LiveKit data, no server or
+.proto change). The receiver takes it as that talker's hands-free start (`Talk.onBeat`'s `handsFreeAgeMs`), so a
+talker who paused for a push in another chat (say 23 s) and came back keeps their first start, and the chat's call
+time with it, in the chat, the floating window and full screen alike (`TalkTest.aTalkerWhoPausesAndResumesKeeps…`).
+An older app sends no age: its return after the gap is a new start, as before; an older app receiving opens only the
+two older kinds.
+
+## Two chats talking to me at once (2026-11-29, hen, option 2: hear them all)
+
+Pushes from different chats play together, mixed, each in its own playback (`TalkUiState.alsoPlaying` beside
+`playing`; `BesidePlaying`): a chat's next push still waits its turn (`queued`), another chat's plays at once. Muting
+one stops only its own (`stopOne`); urgent, Do Not Disturb, dismissals and the keeping settings apply to each as
+before, and the dimmer counts each. Only `playing` shows pictures (the one decoder): one beside it is heard, its
+pictures not; when `playing` ends, the one beside it takes its place, sound only. **A second room, only listening** (2026-11-29, hen: the second "isn't seconds late"): while this phone is in one chat's room, another chat's push is heard through that chat's own room, joined only to listen: no microphone, no camera, no key of mine sent there, nothing of the app-wide talk state touched (`LiveTalk.listen`, `listenTransport`; `LiveKitTalkTransport(listenOnly = true)`, a second LiveKit `Room`). Its push waits up to 3 s for that join (`awaitListening`), so the first words are heard live rather than from the buffer; the room is left 10 s after the chat's last push ended (`stopListening`, `LISTEN_LINGER`), at once on a mute or Hang up, and never joined for a muted chat. Hearing, silencing, recording and keys go to whichever room the chat is in (`inRoom`). Opening that chat (or a press of mine in it) makes it the room this phone is in: the listening room itself becomes the main one, with no new join. **Rooms by plan** (refactor step 4): which rooms this phone is in is one rule, `RoomPlan.of` (`talk/live/RoomPlan.kt`, `RoomPlanTest`): **Main** (the one room I publish in) is a call's chat, else my push's, else the chat on screen, else a warm chat, else the room this phone is in while it lingers, else the newest chat with a live talker; **Listening** is my paused hands-free runs' chats, every other chat with a live talker that isn't muted or hung up, the chat on screen while my push is elsewhere, and a warm chat beside the main one; everything else is **None** (a muted chat unless it is on screen or I talk in it; a hung-up chat until a press of mine, their next push, a warm-up or the chat opened). Android holds up to four rooms at once (`LiveTalk.MAX_ROOMS`), iOS one (only Main; another chat by its clips, as before). `LiveTalk`'s reconciler follows the plan after each event: when the main room moves from A to B while A's talker is still live (or my run in A is paused), A's room is kept, demoted to listening (`TalkTransport.listenOnly`: its microphone and camera unpublished, the app-wide state let go), and another transport joins B; nothing is ever published in a listening room, and a call's room is never demoted or left by the plan. While a call of Calls' carries the media every room is None (`RoomInputs.phoneCall`, refactor step 6, P9: a chat shown, a warm-up or their push joined the room again under the call); when it ends the plan joins as before. Two rooms at once were seen working on the S25 (2026-11-30): hands-free into one room while hearing another steadily.
+
+**My push's run, in shared code** (2026-11-30, refactor step 2; `talk/live/PushRun.kt`, `PushRunTest`). Every screen
+and service sends events and draws what comes back: `PushDown(chat, video?)`, `PushUp`, `Lock(VOICE | URGENT | VIDEO)`,
+`MarkUrgent`, `Stop(chat)`, `EndCall(chat)` go to `PushRuns` on Messaging's thread (`Talk.send`,
+`MessagingController.pressTalk`/`lockTalk`/`stopTalk`/`handsFreeTalk`, Android's `talkBack`, `lockPush`, `stopPush`,
+`endPush`); the state carries the runs (`TalkUiState.runs`, `MyRun`) and every screen reads my push as
+`ChatLive.mine` (`MyPush`: state Connecting, Live, Renewing or Paused, mode Held or hands-free voice or video, urgent,
+`since` the run's start, `handsFreeSince`). The store decides:
+- **The tap** (decision 3a): the floor opens at the finger going down; a `PushUp` within 250 ms (`PushRuns.TAP_MS`, its
+  own timer) lets it go unsent, nothing kept. iOS gets it too (its Push calls `pressTalk`/`releaseTalk`).
+- **Hands-free** is the run's mode, set by `Lock`, ended by `Stop` (final: nothing of the run starts after it, even
+  in a renewal's gap), End call, a hang-up that came, a refusal or a call starting. No screen keeps a flag or a
+  holder name; the beats say hands-free from the run (`handsFreeIn`).
+- **Renewals**: 55 s after each burst began (`RENEW_AT_MS`) it is let go and, once its floor is let go of and 0.8 s
+  more for the camera (`RENEW_PAUSE_MS`), taken again; `since` and `handsFreeSince` are kept, and the run shows
+  live through the moment between (Renewing). The slide up's switch to video (and full screen's camera on or off)
+  is the same step. The chat's, the floating bar's and full screen's own loops are gone, and `TalkRun`.
+- **Video per press**: the press says it (`PushDown(chat, video)`, `Lock(VIDEO)`); the chat no longer writes its
+  Voice | Video setting and back for the lock (D13).
+- **The background microphone** (decision 10): at the lock, still on screen, and at a press from outside the app,
+  the store asks `TalkHost.keepMic(on, camera)`; Android's Talk is ready takes the microphone (and camera) types
+  then, and lets them go when no run is left. The service no longer times a talk back (no 60 s cap: the server ends
+  a floor at 60 s and the store follows) and adopts nothing.
+- **One chat gets my microphone** (2026-11-30, hen): hands-free in chat A, then a push (held or hands-free) in chat
+  B: A's run pauses (its burst ends, so A's members see me leave: my pill leaves their row, with no server change),
+  B gets my mic. When my run in B ends (Stop, End call, or letting go of a plain hold), A comes back by itself (a new
+  burst, the same run and start, and they see me return). The newest push wins and it chains (A, B, C: a stack,
+  `pausedChats`). A's call time goes on while anyone there is hands-free (my hands-free start is kept while paused,
+  so Stop sending shows in A and ends the paused run). My face in A's pill is not live while paused (live is
+  sending). A's room stays joined, only listening, while B has my mic (RoomPlan: a paused run's chat is Listening),
+  so I keep hearing A with no gap; when A resumes, that same room is the main one again, with no new join. A call (or the
+  talk room turned into one) ends every run (`Talk.callStarted`) and no push touches its room after.
+
+The one run-stitching gap is `LiveRun.GAP_MS` (5 s: their renewals, the bar's target, the call time's grace). The app's chat reads my hands-free start, the call time and who hung
+up from its slice (`ChatSlice.talk` is the whole talk state, cut to the chat only where it is by chat; it had left
+those out, so the app's chat counted my hands-free from the press and missed a hang-up).
+
+## End call (2026-11-30, hen: "first hangup just end the call with her, not mutes her for 5 minutes")
+
+Ending a call (End call beside Push in the floating bar and the chat, in their colour, or Full screen's Hang up) ends it only: my push there
+ends (my hands-free with it), what of theirs plays here stops, the chat's live room is left, and they are told end to
+end (Content `talkHungUp`, field 38; older apps skip it): their own push and hands-free there end too, in the chat,
+the floating bar and Full screen, and the chat says "hen hung up" (`Talk.endCall`, `takeHungUp`,
+`TalkUiState.hungUp`). Nobody is muted, no `talkDismissed` goes: their next push comes as any (tested). The Mute
+toggle is the separate way to mute, for its 5 minutes. Every End call goes through `Talk.endCall` alone (the bar
+through `endCall` in AndroidPtt, the screens through `MessagingController.endCall`): it lets my push go itself, so
+neither the bar's service nor Full screen lets it go a second time.
 
 ## A tap on Push is nothing (2026-11-29, hen: "tap shouldn't do anything")
 
@@ -328,12 +418,21 @@ Mock: project files `mockups/dismiss-push/dismiss-push.png`.
   though dismissed". It ends by itself at the 5 minutes.
 - **Groups**: per member. A dismissal quiets that group for the one who dismissed; every member's phone shows them as
   dismissed there; their one-to-one chats aren't touched.
-- **Mute and Hang up in the floating bar** (2026-11-29, hen) use this same dismissal (notifications.md, "Hang up and
-  Mute"); Hang up also leaves the chat's live room. The bar's Mute is a toggle: muted, a tap ends it as Undo does.
+- **Mute in the floating bar** (2026-11-29, hen) uses this same dismissal (notifications.md, "Hang up and Mute"); its
+  Hang up became End call, which mutes nobody (2026-11-30). The bar's Mute is a toggle: muted, a tap ends it as Undo
+  does.
+- **One mute with a duration** (refactor step 7, hen's decision 4: merge): the playing notification's **Mute <name>
+  1 h** is this same dismissal for an hour (`Talk.dismiss(chat, MuteLength.HOUR.ms)`; `MuteLength`, `TalkTest`), so
+  everything above holds for it too, for the hour: saved pushes, the talker told ("Dismissed you · 59:12"; a talker's
+  word is taken for up to an hour, `MuteLength.heard`, it was cut at ten minutes), the room left, urgent through, the
+  bar's toggle, and a countdown "<name> muted for 1 h" with Undo. Every kind is one state, `TalkUiState.dismissed`,
+  read as `ChatLive.mutedUntil`. The chat on screen and the Talk tab still show nothing of my mute (the report's
+  question 5, a muted chat's talker dimmed with a mute mark, is open); iOS has no mute yet.
 - **Nothing of a muted chat shows as talking** (2026-11-29, hen: "I've silenced Sharon"): each new push of hers had
   shown as playing for the moment before it was known to be saved (its floor's start comes before the decision), so
   the volume keys were armed again for her, the notification and window shown, on every push. Now none of a muted
-  chat's pushes counts as someone talking from its start (`TalkUiState.showsTalking`, `muted`), except an urgent one
+  chat's pushes counts as someone talking from its start (`TalkUiState.showsTalking`, `ChatLive.talkers`: the
+notification, the floating window, the widget, the Talk tab and iOS alike), except an urgent one
   (its floor says so: `Talker.urgent`), and the volume keys aren't armed for a chat already muted. Her pushes were
   saved, not heard, all along (its talker silenced in the room and kept so until a push is heard again); the mute is
   only her pushes (messages and calls come as always), and it ends by itself at the 5 minutes.
