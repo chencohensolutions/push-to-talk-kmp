@@ -54,6 +54,28 @@ class AndroidTalkHost(private val app: TalkApp) : TalkHost {
             TalkPlaying.watch(app)
             return true
         }
+        if (!(TalkReadyService.running && TalkReadyService.withRights)) {
+            // No right to sound (after a restart, an update or the app closed; 2026-11-30, hen): the screen off opens
+            // Talk full screen as a call does, which gives the rights, and it plays; else the loud notice (false).
+            val screenOn = app.getSystemService(android.os.PowerManager::class.java).isInteractive
+            when (com.chencohen.ptt.talk.HeardRules.withoutRights(screenOn, TalkPlaying.canOpen(app, chat))) {
+                com.chencohen.ptt.talk.NoRights.OPEN_SCREEN -> {
+                    Log.i(TAG, "no rights, the screen off: Talk opens full screen for them")
+                    TalkPlaying.openFor(app, chat, from)
+                    withTimeoutOrNull(OPEN_WAIT) { while (!(TalkReadyService.running && TalkReadyService.withRights)) delay(100) }
+                    if (TalkReady.play(app)) {
+                        TalkPlaying.watch(app)
+                        return true
+                    }
+                    Log.i(TAG, "Talk didn't open in time: the notice instead")
+                    return false
+                }
+                com.chencohen.ptt.talk.NoRights.NOTICE -> {
+                    Log.i(TAG, "no rights, the screen on: the loud notice")
+                    return false
+                }
+            }
+        }
         val ok = TalkSession.begin(app, chat, from)
         if (ok) TalkPlaying.watch(app)
         Log.i(TAG, if (ok) "woken burst plays in a Telecom talk session, on the loudspeaker" else "no talk session: a notification instead")
@@ -69,6 +91,8 @@ class AndroidTalkHost(private val app: TalkApp) : TalkHost {
 
     private companion object {
         const val TAG = "TalkHost"
+        /** How long a push waits for Talk opened full screen to get its rights. */
+        const val OPEN_WAIT = 10_000L
     }
 
     override fun talkNotify(chat: String, from: String, clip: String, video: Boolean, status: Int) {
@@ -207,8 +231,10 @@ class TalkReadyService : Service() {
         try {
             startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
             running = true
-            // Started (or started again) with the app on screen: Android lets it play from the background.
-            withRights = appOnScreen()
+            // Started (or started again) with the app on screen: Android lets it play from the background. A later
+            // start from the background (the widget, the floating bar, keep-mic) doesn't take the rights away: Android
+            // keeps them with the running service (2026-11-30, they used to be cleared here).
+            if (appOnScreen()) withRights = true
             Log.i(TalkReady.TAG, "Talk is ready${if (withRights) "" else " (started in the background: no media rights until the app opens)"}")
         } catch (e: Exception) {
             // Not started from the screen: Android says no; bursts play in the call session.
@@ -835,18 +861,23 @@ object TalkNotifications {
         val title = if (com.chencohen.ptt.messaging.Group.idOf(chat) != null) {
             val words = when (kind) {
                 com.chencohen.ptt.talk.MissedKind.URGENT -> R.string.talk_missed_urgent_group
+                com.chencohen.ptt.talk.MissedKind.PUSHED -> R.string.talk_pushed_group
                 com.chencohen.ptt.talk.MissedKind.VIDEO -> R.string.talk_missed_video_group
                 com.chencohen.ptt.talk.MissedKind.VOICE -> R.string.talk_missed_group
             }
             context.getString(words, who, runCatching { chatName(context, chat) }.getOrDefault(chat))
+        } else if (kind == com.chencohen.ptt.talk.MissedKind.PUSHED) {
+            Gendered.string(context, R.string.talk_pushed, from, who)
         } else {
             val words = when (kind) {
                 com.chencohen.ptt.talk.MissedKind.URGENT -> R.string.talk_missed_urgent
                 com.chencohen.ptt.talk.MissedKind.VIDEO -> R.string.talk_missed_video
-                com.chencohen.ptt.talk.MissedKind.VOICE -> R.string.talk_missed
+                else -> R.string.talk_missed
             }
             context.getString(words, who)
         }
+        val tapPlays = com.chencohen.ptt.talk.NoticeRules.missedTapPlays(status)
+        val body = if (tapPlays) R.string.talk_pushed_body else R.string.talk_missed_body
         // The chat's own id, as its text notification's (NoticeRules): reading the chat takes both away.
         val id = com.chencohen.ptt.talk.NoticeRules.chatId(chat)
         fun open(action: String, request: Int) = PendingIntent.getActivity(
@@ -858,14 +889,15 @@ object TalkNotifications {
         // A conversation's message, so Android Auto shows it with Reply and Mark as read.
         val sender = androidx.core.app.Person.Builder().setName(who).setKey(from).build()
         val style = NotificationCompat.MessagingStyle(androidx.core.app.Person.Builder().setName(context.getString(R.string.notify_you)).build())
-            .addMessage(text ?: context.getString(R.string.talk_missed_body), System.currentTimeMillis(), sender)
+            .addMessage(text ?: context.getString(body), System.currentTimeMillis(), sender)
         if (com.chencohen.ptt.messaging.Group.idOf(chat) != null) style.setConversationTitle(title).setGroupConversation(true)
         val notification: Notification = NotificationCompat.Builder(context, TALK_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText(text ?: context.getString(R.string.talk_missed_body))
+            .setContentText(text ?: context.getString(body))
             .setStyle(style)
-            .setContentIntent(open(Notifications.ACTION_OPEN, id + 4))
+            // One that couldn't sound: the tap opens Talk and plays it from its first word (2026-11-30).
+            .setContentIntent(if (tapPlays) open(ACTION_PLAY, id + 4) else open(Notifications.ACTION_OPEN, id + 4))
             .addAction(0, context.getString(R.string.talk_notify_play), open(ACTION_PLAY, id))
             .addAction(0, context.getString(R.string.talk_notify_reply), open(ACTION_TALK, id + 1))
             .addAction(Notifications.replyAction(context, chat, id + 2))

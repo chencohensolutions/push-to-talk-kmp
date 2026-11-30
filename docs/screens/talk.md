@@ -202,7 +202,7 @@ talker is told why, end to end (TalkHeardContent; HeardStatus).
   back after; on silent it plays anyway.
 - **Settings › Privacy › Show when I can't hear**: on by default; off, contacts see nothing of it.
 - **Talker's bubble labels** (under my push): "Saved: Do Not Disturb", "Saved: silent", "Saved: in a call", "Saved:
-  urgent not allowed", "URGENT ✓ Heard", "URGENT ✓ Heard through Do Not Disturb", "URGENT ✓ Heard through silent"; red
+  urgent not allowed", "Saved: phone asleep" (it reached their phone, which couldn't sound it: 2026-11-30), "URGENT ✓ Heard", "URGENT ✓ Heard through Do Not Disturb", "URGENT ✓ Heard through silent"; red
   for urgent. In a group, each with the member's name.
 - **Face badges** (chat header, Chats, a group header's faces): Do Not Disturb is Android's own sign, a red filled circle
   with a white bar (never a moon); silent a crossed bell; in a call a phone. Bottom right of the face on the screen in

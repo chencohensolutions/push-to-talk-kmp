@@ -217,6 +217,12 @@ internal class FakeHost(var allow: Boolean) : TalkHost {
     }
 }
 
+/** What the platform says of Talk's right to sound: the test sets it. */
+internal class FakeRights(var granted: Boolean = true, var muted: Boolean = false) : SoundRights {
+    override fun granted() = granted
+    override fun mutedNow() = muted
+}
+
 /** [prefs]: what the phone kept, from an older app too (a saved value of a setting since removed). */
 internal class TalkPhone(val server: FakeServer, val user: String, scope: TestScope, seed: Int, prefs: TalkPrefsStore = TalkPrefsStore()) {
     /** The phone's clock (ms). */
@@ -242,8 +248,10 @@ internal class TalkPhone(val server: FakeServer, val user: String, scope: TestSc
     val host = FakeHost(allow = true)
     val camera = FakeCamera()
     val screen = FakeVideoOut()
+    val rights = FakeRights()
 
     init {
+        messaging.soundRights = rights
         messaging.talk.capture = mic
         messaging.talk.player = speaker
         messaging.talk.host = host

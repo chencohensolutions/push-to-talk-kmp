@@ -298,6 +298,12 @@ internal class LiveTalk(
      */
     var phoneCall: () -> Boolean = { false }
 
+    /**
+     * Rooms may be joined for others' sake now (HeardRules.roomsForOthers: on screen, or Talk may sound from the
+     * background; 2026-11-30): without, no warm-up, no room for their push, no linger ([RoomInputs.forOthers]).
+     */
+    var forOthers: () -> Boolean = { true }
+
     /** What the plan reads now. */
     internal fun inputs(): RoomInputs {
         val t = now()
@@ -316,6 +322,7 @@ internal class LiveTalk(
             muted = named.filter { held(it) }.toSet(),
             hungUp = hungUp.toSet(),
             phoneCall = phoneCall(),
+            forOthers = forOthers(),
         )
     }
 
@@ -603,6 +610,9 @@ internal class LiveTalk(
     fun warm(chat: String): Boolean {
         // Dismissed here: not joined quietly, so the server keeps their pushes for this phone (held).
         if (held(chat) && onScreen != chat) return false
+        // Nothing of it could sound (no rights off screen): not joined, so a push of theirs is kept by the server and
+        // plays by its clip, as on a cold wake (2026-11-30). Their next refresh warms it once Talk may sound.
+        if (!forOthers() && onScreen != chat) return false
         warmChat = chat
         warmUntil = now() + WARM_FOR
         hungUp -= chat

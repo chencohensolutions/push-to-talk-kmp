@@ -44,6 +44,12 @@ internal data class RoomInputs(
      * joined, whatever else asks (a chat shown, a warm-up, someone's push), until it is over.
      */
     val phoneCall: Boolean = false,
+    /**
+     * Rooms may be joined for others' sake: a warm-up, their push, a linger (HeardRules.roomsForOthers: on screen, or
+     * Talk may sound from the background). False (2026-11-30: Android 17 mutes what such a room plays): only a call, my
+     * push and the chat on screen have a room, so the server keeps their pushes for this phone, to play by their clip.
+     */
+    val forOthers: Boolean = true,
 )
 
 /**
@@ -57,7 +63,8 @@ internal data class RoomInputs(
  *   is elsewhere, hen 2026-11-30), every other chat with a live talker that isn't muted or hung up, the chat on screen
  *   while my push is elsewhere, a warm chat.
  * - **None**: everything else: a muted chat (unless on screen or I talk in it), a hung-up one, anything after its
- *   linger.
+ *   linger; and, while rooms may not be joined for others' sake ([RoomInputs.forOthers]), a warm chat, their push's
+ *   and a lingering room.
  *
  * A call's room is never Listening and never left by the plan. While a call of Calls' carries the media
  * ([RoomInputs.phoneCall]) every room is None (P9).
@@ -70,7 +77,7 @@ internal object RoomPlan {
             return (listOfNotNull(i.mine, i.onScreen, i.warm, i.room) + i.paused + i.live + i.muted + i.hungUp).associateWith { RoomRole.NONE }
         }
         val two = capabilities.rooms >= 2
-        fun ok(chat: String) = chat !in i.muted && chat !in i.hungUp
+        fun ok(chat: String) = chat !in i.muted && chat !in i.hungUp && i.forOthers
         val lingering = i.room?.takeIf { i.roomLingers && ok(it) }
         val newestLive = i.live.lastOrNull { ok(it) }
         val main = i.call
