@@ -242,6 +242,39 @@ class PushRunTest {
     }
 
     @Test
+    fun aTapElsewherePausesNothing() = withPhones("testbot", "testbot2") { (hen, a, b) ->
+        // 2026-11-30, hen: a tap sends nothing, so it pauses nothing: A never sees me leave and come back.
+        hen.send(PushEvent.PushDown("testbot", false))
+        advanceTimeBy(500)
+        hen.send(PushEvent.Lock(LockKind.VOICE))
+        runCurrent()
+        advanceTimeBy(1_000)
+        val before = hen.mine("testbot")!!
+        assertTrue(a.hears(hen))
+        hen.send(PushEvent.PushDown("testbot2", false))
+        advanceTimeBy(PushRuns.TAP_MS / 2)
+        assertEquals(PushState.LIVE, hen.mine("testbot")?.state, "a press still within a tap pauses nothing yet")
+        hen.send(PushEvent.PushUp(true))
+        advanceTimeBy(2_000)
+        assertEquals(PushState.LIVE, hen.mine("testbot")?.state)
+        assertEquals(before.since, hen.mine("testbot")?.since)
+        assertTrue(hen.state.talk.runs["testbot2"] == null)
+        assertTrue(hen.talk.runs.pausedChats.isEmpty())
+        assertTrue(a.hears(hen), "A never saw me leave")
+        assertFalse(b.hears(hen), "nothing went to B")
+        assertTrue(hen.bursts("testbot2").isEmpty(), "nothing kept in B")
+        // Held past the tap: now A pauses.
+        hen.send(PushEvent.PushDown("testbot2", false))
+        advanceTimeBy(PushRuns.TAP_MS + 1_000)
+        assertEquals(PushState.PAUSED, hen.state.talk.runs["testbot"]?.state)
+        hen.send(PushEvent.PushUp(true))
+        advanceTimeBy(3_000)
+        assertEquals(PushState.LIVE, hen.mine("testbot")?.state)
+        hen.send(PushEvent.Stop("testbot"))
+        advanceUntilIdle()
+    }
+
+    @Test
     fun theNewestPushWinsAndThePausedRunsChain() = withPhones("testbot", "testbot2", "testbot3") { (hen, a, b, c) ->
         fun handsFree(chat: String) {
             hen.send(PushEvent.PushDown(chat, false))
