@@ -156,6 +156,8 @@ private fun hub(context: Context): Messaging {
         val micHub = it
         it.talk.micBusy = { micHub.live.transport?.micBusy() ?: com.chencohen.ptt.talk.MicGuard.busy() }
         com.chencohen.ptt.talk.TalkAudio.appContext = context.applicationContext
+        // One side sets the audio mode at a time (refactor step 6, P9): talk's audio follows the shared owner.
+        it.onAudioOwner = { owner -> com.chencohen.ptt.talk.TalkAudio.follow(owner) }
         it.talk.player = com.chencohen.ptt.talk.AndroidTalkPlayer()
         it.talk.volume = com.chencohen.ptt.talk.AndroidTalkVolume(context)
         // Other apps dimmed while a push is heard in the live room (TalkDuck; the focus shared with TalkReady).

@@ -39,6 +39,11 @@ internal data class RoomInputs(
     val muted: Set<String>,
     /** Chats hung up here: nothing but a press of mine joins them, until their next push, a warm-up or the chat opened. */
     val hungUp: Set<String>,
+    /**
+     * A call of Calls' carries this phone's media now (CallStage.carriesMedia; refactor step 6, P9): no talk room is
+     * joined, whatever else asks (a chat shown, a warm-up, someone's push), until it is over.
+     */
+    val phoneCall: Boolean = false,
 )
 
 /**
@@ -54,11 +59,16 @@ internal data class RoomInputs(
  * - **None**: everything else: a muted chat (unless on screen or I talk in it), a hung-up one, anything after its
  *   linger.
  *
- * A call's room is never Listening and never left by the plan.
+ * A call's room is never Listening and never left by the plan. While a call of Calls' carries the media
+ * ([RoomInputs.phoneCall]) every room is None (P9).
  */
 internal object RoomPlan {
     fun of(inputs: RoomInputs, capabilities: RoomCapabilities): Map<String, RoomRole> {
         val i = inputs
+        // A call has the audio (P9): every room is None, and none is joined again until it ends.
+        if (i.phoneCall && i.call == null) {
+            return (listOfNotNull(i.mine, i.onScreen, i.warm, i.room) + i.paused + i.live + i.muted + i.hungUp).associateWith { RoomRole.NONE }
+        }
         val two = capabilities.rooms >= 2
         fun ok(chat: String) = chat !in i.muted && chat !in i.hungUp
         val lingering = i.room?.takeIf { i.roomLingers && ok(it) }

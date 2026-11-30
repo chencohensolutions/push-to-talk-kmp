@@ -23,7 +23,6 @@ import androidx.core.app.Person
 import androidx.core.telecom.CallAttributesCompat
 import androidx.core.telecom.CallControlScope
 import androidx.core.telecom.CallEndpointCompat
-import androidx.core.telecom.CallsManager
 import com.chencohen.ptt.talk.TalkHost
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -491,23 +490,19 @@ object TalkSession {
     private var call: Job? = null
     private var ending: Job? = null
     private var leave: CompletableDeferred<Unit>? = null
-    private var registered = false
 
     /** Starts the session if none runs; true once Telecom made it active (within a few seconds). */
     suspend fun begin(app: TalkApp, chat: String, from: String): Boolean {
         ending?.cancel()
         if (active) return true
+        // A call has the audio (TalkAudio.owner, P9): no second Telecom call beside it; the burst plays as it can.
+        if (com.chencohen.ptt.talk.TalkAudio.callHasAudio) return false
         val ready = CompletableDeferred<Boolean>()
         val done = CompletableDeferred<Unit>()
         leave = done
         val name = runCatching { chatName(app, chat) }.getOrDefault(chat)
         call = app.scope.launch {
             try {
-                val manager = CallsManager(app)
-                if (!registered) {
-                    manager.registerAppWithTelecom(CallsManager.CAPABILITY_BASELINE)
-                    registered = true
-                }
                 val attributes = CallAttributesCompat(
                     displayName = app.getString(R.string.talk_session_name, name),
                     address = Uri.fromParts("ptt", chat, null),
@@ -515,12 +510,12 @@ object TalkSession {
                     callType = CallAttributesCompat.CALL_TYPE_AUDIO_CALL,
                     callCapabilities = CallAttributesCompat.SUPPORTS_SET_INACTIVE,
                 )
-                manager.addCall(
+                // The one Telecom registration, shared with calls (D17).
+                Telecom.addCall(
+                    app,
                     attributes,
                     onAnswer = {},
                     onDisconnect = { done.complete(Unit) },
-                    onSetActive = {},
-                    onSetInactive = {},
                 ) {
                     launch {
                         // Answered by the app itself: a talk session isn't a call the user picks up.

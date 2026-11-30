@@ -486,7 +486,8 @@ The server's side is its docs/messaging.md, "Calls": `callToken(call, peer | gro
   routes it and keeps the process; `CallService` is its phone-call foreground service (with the microphone and camera
   types when allowed) and ongoing notification; an incoming call has a full-screen notification; a push that wakes
   the phone for a call keeps the process while it rings. Telecom's own answer and disconnect (a headset, the car) act
-  on the call.
+  on the call. The one registration (`Telecom.kt`) is shared with the talk session; the audio mode's owner
+  (`AudioOwner`) and the host callbacks' order (`CallHostOrder`): docs/screens/calls.md, "Ringing outside the app".
 
 - **Save calls** (6b; Settings › Calls: Off, Ask each time, Always; `TalkSettings.saveCalls`): with Always, saving
   starts once someone else is in the call; with Ask each time the call screen asks then. `Calls.setRecording` starts

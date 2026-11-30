@@ -110,6 +110,8 @@ data class MessagingState(
      * start and stop). The floating window's content (FloatingStore) and "is this chat in front" read it.
      */
     val front: com.chencohen.ptt.talk.live.Front = com.chencohen.ptt.talk.live.Front(),
+    /** Who may set the audio mode now (refactor step 6, P9): a call's, talk's, or nobody's ([Messaging.audioOwner]). */
+    val audioOwner: com.chencohen.ptt.calls.AudioOwner = com.chencohen.ptt.calls.AudioOwner.NONE,
 )
 
 /** Settings › Talk, and each chat's When I'm away. */
@@ -1089,6 +1091,8 @@ internal class Messaging(
         onCall = {
             talk.callStarted()
             live.leaveNow()
+            // The call has the audio from here on, before its room is joined (P9).
+            followAudio()
         },
         now = now, random = random,
     )
@@ -1120,15 +1124,48 @@ internal class Messaging(
         talk.foreground = { foreground }
         talk.clipUpload = { _ -> talkSettings().clipUpload }
         talk.keepsPush = { chat, video -> talkSettings().let { if (video) chat in it.keepVideo else chat in it.keepVoice } }
+        // No talk room while a call has the media (P9): the plan joins none, and looks again when it ends.
+        live.phoneCall = { com.chencohen.ptt.calls.CallStage.of(calls.state.value, null).carriesMedia }
         scope.launchCollect(calls.state) { c ->
             val was = _state.value.call != null
+            val hadMedia = com.chencohen.ptt.calls.CallStage.of(_state.value.call, null).carriesMedia
             _state.update { it.copy(call = c) }
             if (was != (c != null)) applyWarmCamera()
+            if (hadMedia != com.chencohen.ptt.calls.CallStage.of(c, null).carriesMedia) live.replan()
+            followAudio()
         }
-        scope.launchCollect(live.state) { l -> _state.update { it.copy(live = l) } }
+        scope.launchCollect(live.state) { l ->
+            _state.update { it.copy(live = l) }
+            followAudio()
+        }
         _state.update { it.copy(talkSettings = talkSettings()) }
         scope.launchCollect(socket.state) { socket -> _state.update { it.copy(socket = socket) } }
-        scope.launchCollect(talk.state) { talk -> _state.update { it.copy(talk = talk) } }
+        scope.launchCollect(talk.state) { talk ->
+            _state.update { it.copy(talk = talk) }
+            followAudio()
+        }
+    }
+
+    private val _audioOwner = MutableStateFlow(com.chencohen.ptt.calls.AudioOwner.NONE)
+
+    /**
+     * Who may set the phone's audio mode now (refactor step 6, P9; [com.chencohen.ptt.calls.AudioOwner]): a call of
+     * Calls' while it rings, is placed or on; talk while a room is joined, a press is on or a push plays; else nobody.
+     * Android's talk audio (SpeakerphoneMic, the room's call speaker, the Telecom talk session) follows it.
+     */
+    val audioOwner: StateFlow<com.chencohen.ptt.calls.AudioOwner> = _audioOwner.asStateFlow()
+
+    /** The platform follows [audioOwner] at once, on Messaging's thread (Android: TalkAudio.follow). */
+    var onAudioOwner: (com.chencohen.ptt.calls.AudioOwner) -> Unit = {}
+
+    private fun followAudio() {
+        val t = talk.state.value
+        val talkInUse = live.state.value.room != null || t.own != null || t.playing != null || t.alsoPlaying.isNotEmpty() || t.roomCall != null
+        val owner = com.chencohen.ptt.calls.AudioOwner.of(com.chencohen.ptt.calls.CallStage.of(calls.state.value, null), talkInUse)
+        if (_audioOwner.value == owner) return
+        _audioOwner.value = owner
+        _state.update { it.copy(audioOwner = owner) }
+        runCatching { onAudioOwner(owner) }
     }
 
     private fun device(): EnrolledDevice? = settings.device?.takeIf { it.deviceNumber > 0 }

@@ -133,6 +133,16 @@ lock screen, and answers. A running call has an ongoing call notification with *
 answered leaves a "Missed voice call" / "Missed video call" notification that opens its chat. Channels: Incoming
 calls (high), Ongoing call (low), Missed calls.
 
+**One Telecom registration, one audio owner** (refactor step 6). The app registers with Telecom once (`Telecom.kt`,
+video calling included) and both calls and the talk session (talk.md, the woken burst's Telecom session) add their
+Telecom calls through it (D17: each had its own registration, with different capabilities). Who may set the audio
+mode is one shared value, `Messaging.audioOwner` (`AudioOwner`: CALL from a call's ring to its end, TALK while a talk
+room, a press or a push is on, else NONE; P9): while a call has it, talk sets neither the mode nor the communication
+device (the press's speakerphone tuning, the room's call speaker), a talk session in Telecom ends and none starts, and
+no talk room is joined (`RoomPlan`'s `phoneCall`: every room None until the call is over, then the plan joins as
+before). The call's host callbacks (ring, ongoing, ended, missed) are taken one at a time in the order they came, and
+none for a call already over (`CallHostOrder`): a quick end can no longer leave a call ringing or its session open.
+
 ## In the chat and the Calls tab
 
 Each call is an entry in its chat, in a bubble on the caller's side: the call or video icon and "Voice call · 3:12",

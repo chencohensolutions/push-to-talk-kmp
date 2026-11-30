@@ -699,7 +699,8 @@ class LiveKitTalkTransport(
      * the communication device for it while the room is so joined, as long as no headset is on.
      */
     private fun callSpeaker(on: Boolean) {
-        if (android.os.Build.VERSION.SDK_INT < 31) return
+        // A call has the audio (TalkAudio.owner, P9): its communication device is its own.
+        if (android.os.Build.VERSION.SDK_INT < 31 || TalkAudio.callHasAudio) return
         val audio = appContext.getSystemService(android.media.AudioManager::class.java) ?: return
         runCatching {
             if (on) {

@@ -90,6 +90,24 @@ class LiveTalkTest {
     }
 
     @Test
+    fun noTalkRoomIsJoinedDuringACall() = runTest {
+        // Refactor step 6, P9: show, warm and a push of theirs had no call check, so the talk room was joined again
+        // under a call. While a call of Calls' carries the media, the plan joins nothing; when it ends, as before.
+        val s = Setup(this)
+        var call = true
+        s.live.phoneCall = { call }
+        s.live.show("testbot")
+        s.live.warm("sharon")
+        runCurrent()
+        assertTrue(s.transport.joins.isEmpty(), "nothing joined under the call")
+        assertNull(s.live.state.value.room)
+        call = false
+        s.live.replan()
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.room, "the chat on screen's room once the call is over")
+    }
+
+    @Test
     fun aRoomJoinedAsCallAudioInTheBackgroundIsJoinedAgainWhenItsChatComesOnScreen() = runTest {
         val s = Setup(this)
         s.live.warm("testbot")

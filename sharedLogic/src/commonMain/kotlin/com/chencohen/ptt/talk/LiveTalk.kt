@@ -295,6 +295,12 @@ internal class LiveTalk(
      */
     var held: (chat: String) -> Boolean = { false }
 
+    /**
+     * A call of Calls' carries this phone's media now (CallStage.carriesMedia; refactor step 6, P9): the plan joins no
+     * room until it ends ([RoomInputs.phoneCall]); Messaging asks for a new pass when it does.
+     */
+    var phoneCall: () -> Boolean = { false }
+
     /** What the plan reads now. */
     internal fun inputs(): RoomInputs {
         val t = now()
@@ -312,6 +318,7 @@ internal class LiveTalk(
             roomLingers = room != null && !lingerOff && (t - lastBurst < STAY_AFTER_BURST || t < mainKeepUntil),
             muted = named.filter { held(it) }.toSet(),
             hungUp = hungUp.toSet(),
+            phoneCall = phoneCall(),
         )
     }
 
