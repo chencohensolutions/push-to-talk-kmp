@@ -86,7 +86,8 @@ screen, its video filling the screen (cropped to fill). A voice-only burst leave
 voice PTT, the screen should stay off"): it plays as before, its notification quiet (no heads-up); one that turns into
 video wakes it then. **Don't turn the screen on when battery is low** (Settings › Talk, on by default): under 20% and
 not charging, checked at the burst, a video burst plays like a voice one. While it plays there is no notification, sound or bubble: only the
-burst's own sound; messages that come meanwhile are held. When it ends:
+burst's own sound; messages that come meanwhile are held. When it ends, and nothing else of talk goes on (a push
+beside it or waiting its turn, someone talking to me, my own push running or connecting: `NoticeRules.wokenScreenStays`):
 
 - With **Turn the screen off right after talk** (Settings › Talk, off by default; Android's device admin, force-lock
   only; turn it off before uninstalling Talk): the phone locks at once and the screen goes off.
@@ -184,7 +185,9 @@ the floating chat's row (`FloatingRow.placeGroup`) show them all:
 
 ## Who can hear you, and urgent pushes (2026-11-25, hen: "yes, make it all")
 
-A push to someone who can't hear it now (Do Not Disturb, the phone on silent or vibrate, the media volume at 0 with Talk
+A push to someone who can't hear it now (Do Not Disturb: any interruption filter but "all", an unreadable one not
+counted, `NoticeRules.doNotDisturb`, the one definition the message sound, the ringer, the woken screen and Talk volume
+read too; the phone on silent or vibrate, the media volume at 0 with Talk
 volume off, or in a phone call) isn't played: it is saved, a quiet "Missed push from X" notification shows, and the
 talker is told why, end to end (TalkHeardContent; HeardStatus).
 

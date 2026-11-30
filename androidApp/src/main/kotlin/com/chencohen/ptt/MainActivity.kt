@@ -359,12 +359,13 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * After the burst (and any queued) and 3 quiet seconds, untouched and still locked: off the lock screen and closed,
-     * so the phone is back on the lock screen and Android turns the screen off after its short lock-screen timeout.
+     * Once nothing of talk goes on (NoticeRules.wokenScreenStays: the burst, any beside it or queued, someone talking,
+     * my own push running or connecting), untouched and still locked: at once (2026-11-23, hen: "close and turn off the
+     * screen immediately") off the lock screen and closed, so the phone is back on the lock screen and Android turns the
+     * screen off after its short lock-screen timeout.
      */
     private suspend fun backAfterWake() {
         WakeTimeline.mark("Talk screen up")
-        var quietSince = 0L
         while (wokeForTalk) {
             kotlinx.coroutines.delay(100)
             val locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
@@ -373,12 +374,9 @@ class MainActivity : ComponentActivity() {
                 wokeForTalk = false
                 break
             }
-            val busy = viewModel.messaging.state.value.talk.let { it.playing != null || it.queued.isNotEmpty() || it.talking.isNotEmpty() }
-            val now = System.currentTimeMillis()
-            if (busy) quietSince = 0L else if (quietSince == 0L) quietSince = now
             // Over (2026-11-23, hen: "close and turn off the screen immediately"): back behind the lock screen at once,
             // kept in memory (it comes back fast next time); with Turn the screen off right after talk, the screen too.
-            if (quietSince != 0L && now - quietSince >= 0) {
+            if (!com.chencohen.ptt.talk.NoticeRules.wokenScreenStays(viewModel.messaging.state.value.talk)) {
                 wokeForTalk = false
                 window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 if (ScreenOff.lockNow(this)) {

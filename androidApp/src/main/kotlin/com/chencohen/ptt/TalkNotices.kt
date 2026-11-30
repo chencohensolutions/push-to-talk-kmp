@@ -275,7 +275,7 @@ object TalkPlaying {
             !messagingState(app).value.talkSettings.openOnTalk -> "Open Talk when someone talks to me is off"
             // Only when the screen was off: in use (even on the lock screen) the heads-up is enough (hen, 17:07).
             app.getSystemService(android.os.PowerManager::class.java).isInteractive -> "the screen is on"
-            app.getSystemService(android.app.NotificationManager::class.java).currentInterruptionFilter != android.app.NotificationManager.INTERRUPTION_FILTER_ALL -> "Do Not Disturb"
+            com.chencohen.ptt.talk.NoticeRules.doNotDisturb(app.getSystemService(android.app.NotificationManager::class.java).currentInterruptionFilter) -> "Do Not Disturb"
             messagingState(app).value.talk.muted(chat, System.currentTimeMillis()) -> "muted"
             messagingState(app).value.talkSettings.lowBatteryNoWake && lowBattery(app) -> "battery under 20% and not charging"
             else -> null

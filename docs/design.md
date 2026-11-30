@@ -1086,6 +1086,19 @@ rules, hen to pick one). Bugs seen on the way are listed there too (the gender c
 misses the per-chat Dismissed rule; two running clocks rounded as lengths; a group notification names its writer by
 user name).
 
+**Step 8's bugs, fixed** (the inventory's eight; tests `HearOfTest`, `MediaSharingTest`, `NoticeRulesTest`,
+`TalkWidgetStateTest`, `InterruptionFilterTest`): the gender card shows on Chats (it sat in the Talk tab's branch
+asking for Chats); home's "can hear" is the shared `MessagingState.hearOf` (a chat's mute of my pushes shows as
+Dismissed on the Talk tab too: `LocalHearIn`); the voice button's, the recording strip's and the live video bubble's
+running clocks are `ticking` (`Elapsed.since`), not a rounded length in their own loops; a group notification names
+each writer by their contact's name (`ChatNames.user`); the viewer's Info says until when the server keeps an original
+from the message's keepDays, or no date when kept for good (`MediaSharing.onServerUntil`; it said 29 days always); the
+woken screen stays while anything of talk goes on and closes at once otherwise (`NoticeRules.wokenScreenStays`: it
+left out a push beside, my run and my press connecting; its "3 quiet seconds" had become hen's "immediately", so the
+comment is what changed); the car's clock reads my push's start in the store (`CarTalkClock`); Do Not Disturb is one
+definition, any filter but "all" and not "unknown" (`NoticeRules.doNotDisturb`), for who can hear, the message sound,
+the ringer, the woken screen and Talk volume.
+
 ## Next
 
 iOS's next milestones ([ios.md](ios.md), "What is next"): live talk, calls, media, notifications, TestFlight.
