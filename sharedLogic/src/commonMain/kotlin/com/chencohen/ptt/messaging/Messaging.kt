@@ -22,6 +22,9 @@ import com.chencohen.ptt.talk.MemoryClipFiles
 import com.chencohen.ptt.talk.Talk
 import com.chencohen.ptt.talk.TalkPrefs
 import com.chencohen.ptt.talk.TalkUiState
+import com.chencohen.ptt.talk.live.FullScreen
+import com.chencohen.ptt.talk.live.FullScreenOpen
+import com.chencohen.ptt.talk.live.PushEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
@@ -110,6 +113,8 @@ data class MessagingState(
      * start and stop). The floating window's content (FloatingStore) and "is this chat in front" read it.
      */
     val front: com.chencohen.ptt.talk.live.Front = com.chencohen.ptt.talk.live.Front(),
+    /** The live talk full screen, open on a chat (refactor step 6: the app's LiveFull before), or null. */
+    val fullScreen: com.chencohen.ptt.talk.live.FullScreenOpen? = null,
     /** Who may set the audio mode now (refactor step 6, P9): a call's, talk's, or nobody's ([Messaging.audioOwner]). */
     val audioOwner: com.chencohen.ptt.calls.AudioOwner = com.chencohen.ptt.calls.AudioOwner.NONE,
 )
@@ -730,6 +735,42 @@ internal class Messaging(
                 publishFront()
             }
         }
+    }
+
+    /**
+     * Full screen opens on [chat] ([fromFloating]: from the floating window's Full screen, else the chat's): it shows
+     * there (Showing(FULL_SCREEN)), and a press of mine still held in [chat] goes on hands-free (FullScreen.lockAtOpen).
+     */
+    fun openFullScreen(chat: String, fromFloating: Boolean) {
+        FullScreen.lockAtOpen(talk.state.value.runs[chat])?.let { talk.send(PushEvent.Lock(it)) }
+        _state.update { it.copy(fullScreen = FullScreenOpen(chat, fromFloating, now())) }
+        showing(com.chencohen.ptt.talk.live.Surface.FULL_SCREEN, chat)
+    }
+
+    /**
+     * Full screen closes ([keepRun]: back to the floating window with my run as it is, FullScreen.keepsRun); otherwise
+     * my sending there ends first (back to the chat).
+     */
+    fun closeFullScreen(keepRun: Boolean) {
+        val open = _state.value.fullScreen ?: return
+        val run = talk.state.value.runs[open.chat]
+        if (!keepRun && run?.handsFree == true && run.state != com.chencohen.ptt.talk.live.PushState.PAUSED) talk.send(PushEvent.Stop(open.chat))
+        _state.update { it.copy(fullScreen = null) }
+        showing(com.chencohen.ptt.talk.live.Surface.FULL_SCREEN, null)
+    }
+
+    /** Full screen's microphone and camera buttons (FullScreen.media): my run in its chat goes hands-free, or stops. */
+    fun fullScreenMedia(microphone: Boolean, camera: Boolean) {
+        val chat = _state.value.fullScreen?.chat ?: return
+        FullScreen.media(chat, talk.state.value.runs[chat], microphone, camera).forEach { talk.send(it) }
+    }
+
+    /** Full screen's Hang up (D16): the floating bar's End call in its chat (Talk.endCall), and full screen closes. */
+    fun hangUpFullScreen() {
+        val open = _state.value.fullScreen ?: return
+        talk.send(PushEvent.EndCall(open.chat))
+        _state.update { it.copy(fullScreen = null) }
+        showing(com.chencohen.ptt.talk.live.Surface.FULL_SCREEN, null)
     }
 
     private fun publishFront() {

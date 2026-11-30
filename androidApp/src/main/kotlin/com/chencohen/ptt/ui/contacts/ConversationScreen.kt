@@ -163,10 +163,13 @@ class ConversationActions(
     val react: ((id: String, code: Int?) -> Unit)? = null,
     /** This user is live hands-free and waiting for the floor (both live), or not any more. */
     val sendLiveWaiting: ((Boolean) -> Unit)? = null,
-    /** Both live: turn it into a video call inside the chat; null: no calls here. */
+    /** Both live: the talk room becomes the call (the call screen); null: no calls here. */
     val callInChat: (() -> Unit)? = null,
-    /** The live talk full screen (2026-11-27, hen: instead of "Make it a call"); null: not here. */
-    val fullScreen: ((mic: Boolean, camera: Boolean) -> Unit)? = null,
+    /**
+     * The live talk full screen (2026-11-27, hen: instead of "Make it a call"); null: not here. My run here goes on
+     * there as it is (the store's: FullScreen.lockAtOpen).
+     */
+    val fullScreen: (() -> Unit)? = null,
     /** End call in this chat (BarButtons' End call beside Push): Talk.endCall, nobody muted. */
     val endCall: (() -> Unit)? = null,
     /**
@@ -951,7 +954,6 @@ private fun ConversationScreenIn(
         val lockContext = androidx.compose.ui.platform.LocalContext.current
         val cameraBusyNote = androidx.compose.ui.res.stringResource(R.string.talk_camera_busy)
         val ownHere = talk.own?.takeIf { it.chat == user }
-        val mineNow by androidx.compose.runtime.rememberUpdatedState(here.mine)
         val runNow by androidx.compose.runtime.rememberUpdatedState(talk.runs[user])
         /**
          * This screen locked the run (or took it back from the floating window): it is the one that hands it to the
@@ -1012,10 +1014,10 @@ private fun ConversationScreenIn(
         }
         val goFullScreen: () -> Unit = {
             // Live now: the same run goes on there, my microphone (and camera) still on (2026-11-27, hen: "when
-            // transmitting my camera or only voice and entering full screen my camera or microphone should stay on").
-            val live = mineNow
+            // transmitting my camera or only voice and entering full screen my camera or microphone should stay on"):
+            // the store's (FullScreen.lockAtOpen).
             lockedHere[0] = false
-            actions.fullScreen?.invoke(live != null, live?.video == true)
+            actions.fullScreen?.invoke()
         }
         androidx.compose.runtime.SideEffect {
             bothLiveNow = bothLive

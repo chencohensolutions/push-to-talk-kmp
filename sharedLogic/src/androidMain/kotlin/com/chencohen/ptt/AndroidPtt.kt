@@ -331,6 +331,15 @@ fun lockPush(context: Context, kind: com.chencohen.ptt.talk.live.LockKind) {
     background.launch { messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.Lock(kind)) }
 }
 
+/**
+ * The live talk full screen opens on [chat] from outside the screens (the floating window's Full screen; refactor step
+ * 6): the store's (Messaging.openFullScreen), on its thread, before the app comes up to draw it.
+ */
+fun openFullScreen(context: Context, chat: String, fromFloating: Boolean) {
+    val messaging = hub(context)
+    background.launch { messaging.openFullScreen(chat, fromFloating) }
+}
+
 /** Stop sending in [chat] from outside the screens (the floating bar's Stop): final. */
 fun stopPush(context: Context, chat: String) {
     val messaging = hub(context)

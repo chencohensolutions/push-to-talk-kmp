@@ -1114,49 +1114,22 @@ internal fun RoomCallScreen(
     }
 }
 
-/**
- * Which chat's live talk shows full screen (2026-11-27, hen: "it's not 'make it a call', because two people speaking is
- * already a call, just in a floating layout; I want to navigate to the call screen and out to the floating layout at
- * ease"; "'Full screen' is enough"). Set from the floating window's or the chat's Full screen; [fromFloating]: shrinking
- * it puts the app in the back, so the floating window takes over again.
- */
-object LiveFull {
-    val chat = androidx.compose.runtime.mutableStateOf<String?>(null)
-    @Volatile var fromFloating = false
-    /** Already live when it opened: my microphone ([startMic]) and camera ([startCamera]) stay on, the same press. */
-    @Volatile var startMic = false
-    @Volatile var startCamera = false
-
-    /**
-     * [mic], [camera]: what I was sending as it opened (2026-11-27, hen: "when transmitting my camera or only voice and
-     * entering full screen my camera or microphone should stay on"); muted otherwise.
-     */
-    fun open(chat: String, fromFloating: Boolean, mic: Boolean = false, camera: Boolean = false) {
-        this.fromFloating = fromFloating
-        startMic = mic
-        startCamera = mic && camera
-        this.chat.value = chat
-    }
-}
-
 /** The live talk room's videos, for the call screen as Full screen: the room, theirs by user, and mine. */
 class LiveVideos(val room: Room, val remote: List<Pair<String, VideoTrack>>, val own: VideoTrack?)
 
 /**
- * The live talk with [chat], full screen: the call screen itself (2026-11-27, hen: "the layout should be exactly as
- * the call screen layout, with end call button"; "use the same screen"), over the same room, nothing dialled and
- * nothing ringing. I start muted unless I was already sending. Mute and Camera open and close my press ([setOpen]);
- * Hang up ([end]) lets go and goes to the chat; the chevron or Back ([minimize]) goes back to the floating layout or
- * the chat, the room kept.
+ * The live talk full screen: the call screen itself (2026-11-27, hen: "the layout should be exactly as the call screen
+ * layout, with end call button"; "use the same screen"), over the same room, nothing dialled and nothing ringing. A view
+ * of my hands-free run in the chat ([live]; refactor step 6): the call it draws is the store's
+ * (FullScreen.view), its microphone and camera mine there. Mute and Camera ([setOpen]) open and close my run; Hang up
+ * ([end]) is the floating bar's End call; the chevron or Back ([minimize]) goes back to the floating layout or the chat.
  */
 @Composable
 internal fun LiveFullScreen(
-    chat: String,
+    open: com.chencohen.ptt.talk.live.FullScreenOpen,
+    live: com.chencohen.ptt.talk.live.ChatLive,
     title: String,
     me: String,
-    open: Boolean,
-    camera: Boolean,
-    since: Long,
     nameOf: (String) -> String,
     statsAllowed: Boolean,
     setOpen: (microphone: Boolean, camera: Boolean) -> Unit,
@@ -1167,13 +1140,8 @@ internal fun LiveFullScreen(
     val local by com.chencohen.ptt.talk.LiveTalkVideo.local.collectAsStateWithLifecycle()
     val room = com.chencohen.ptt.talk.LiveTalkVideo.room
     val theirs = arriving.values.filter { it.identity.substringBeforeLast('.') != me }
-    val call = CallUi(
-        id = "live:$chat", chat = chat, caller = me, incoming = false, video = true, phase = CallPhase.ACTIVE,
-        startedAt = since, connectedAt = since,
-        others = theirs.map { it.identity.substringBeforeLast('.') }.distinct().ifEmpty { listOf(chat) },
-        microphone = open, camera = open && camera,
-        ownAspect = com.chencohen.ptt.talk.AndroidTalkVideoCapture.HEIGHT.toFloat() / com.chencohen.ptt.talk.AndroidTalkVideoCapture.WIDTH,
-    )
+    val ownAspect = com.chencohen.ptt.talk.AndroidTalkVideoCapture.HEIGHT.toFloat() / com.chencohen.ptt.talk.AndroidTalkVideoCapture.WIDTH
+    val call = com.chencohen.ptt.talk.live.FullScreen.view(open, live, me, theirs.map { it.identity.substringBeforeLast('.') }, ownAspect)
     CallScreen(
         call = call,
         title = title,
@@ -1181,7 +1149,7 @@ internal fun LiveFullScreen(
         transport = null,
         actions = CallActions(
             hangUp = end,
-            setMicrophone = { on -> setOpen(on, on && camera) },
+            setMicrophone = { on -> setOpen(on, on && call.camera) },
             setCamera = { on -> setOpen(true, on) },
         ),
         statsAllowed = statsAllowed,

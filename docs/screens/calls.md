@@ -160,17 +160,23 @@ show here."
 speaking is already a call, just in a floating layout; I want to navigate to the call screen and out to the floating
 layout at ease"; "'Full screen' is enough"). In its place "⤢ Full screen" shows while their video or both of us are
 live: under the live panel in the chat (`FullScreenChip`), under the boxes in the floating window. A tap opens the
-same live talk full screen in the app (`LiveFull`, `LiveFullScreen`), on the call screen itself (2026-11-27, hen:
+same live talk full screen in the app (`LiveFullScreen`; opened in the store, `MessagingState.fullScreen`), on the call screen itself (2026-11-27, hen:
 "the layout should be exactly as the call screen layout, with end call button"; "use the same screen"):
 `CallScreen` draws the talk room's videos (`LiveVideos`, from `LiveTalkVideo`) with every layout, pill and button a
-call has, the time from when it opened. Nothing is dialled, nothing rings and the other phone isn't told anything.
+call has, the time from when it opened. It is a view of my hands-free run in the chat (refactor step 6,
+`talk/live/FullScreen.kt`, `FullScreenTest`): the call it draws is worked out in shared code (`FullScreen.view`, no
+call of its own made up by the screen), and what opening it, its buttons, leaving it and Hang up do are the store's
+(`Messaging.openFullScreen`, `fullScreenMedia`, `closeFullScreen`, `hangUpFullScreen`). Nothing is dialled, nothing rings and the other phone isn't told anything.
 Already live when I tap it (my push held, hands-free, or the floating window's), the same press goes on there, my
 microphone and camera as they were (2026-11-27, hen: "when transmitting my camera or only voice and entering full
-screen my camera or microphone should stay on"; `LiveFull.open`'s `mic` and `camera`). Otherwise I start muted, the
+screen my camera or microphone should stay on"; `FullScreen.lockAtOpen`: a press still held goes on hands-free, video if it was). Otherwise I start muted, the
 microphone button with its line through it, as in a call. Unmute holds a press for me (renewed every 55 s, so the
 other side sees me live as for any push) until muted again; Camera does the same with my video (it unmutes too),
-mine in the call's own window. There is no Flip (the talk camera has none). Hang up ends the call (talk.md, "End call":
-`Talk.endCall` lets my press go, nobody muted) and opens the chat (the floating window closes as its chat opens).
+mine in the call's own window. There is no Flip (the talk camera has none). Hang up is the floating bar's End call
+(D16, hen's decision 7 with 2026-11-30's "end call, no mute"; talk.md, "End call": `Talk.endCall` lets my press go,
+the room is left, they are told, nobody muted), then it goes back to where it came from (`FullScreen.afterHangUp`):
+opened from the floating window, the app goes to the back and the floating window shows the chat again (as the bar
+leaves me where I was); from the chat, the chat. Before, it opened the chat whatever it came from.
 While my microphone is on here it is hands-free, said to Talk as "full" (talk.md, "My hands-free said by each
 screen"), so the other side sees my hands-free pill. The chevron at the top start, or Back, shrinks it: back to
 the floating layout when it came from there (the app goes to the back and the floating window shows them again),
