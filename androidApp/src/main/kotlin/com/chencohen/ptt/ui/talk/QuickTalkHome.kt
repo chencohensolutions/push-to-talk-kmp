@@ -387,7 +387,7 @@ private fun TalkRow(
                 Modifier.align(Alignment.CenterStart).offset(x = x).size(ROW_FACE_BOX).graphicsLayer { alpha = mineP }
                     .oneRing(myColour, shownLive.myConnecting, talking = false, fill = if (shownLive.meFilled) 1f else 0f, pulse = 0f),
                 contentAlignment = Alignment.Center,
-            ) { Avatar(me, 56.dp, name = stringResource(R.string.talk_you)) }
+            ) { MyRowFace(me) }
         }
         }
         // Video in the row: theirs at the start side, grown out of their face; mine at the end.
@@ -485,6 +485,22 @@ private fun Modifier.oneRing(color: Color, cantHear: Boolean, talking: Boolean, 
             ),
         )
     }
+}
+
+/**
+ * My face in the row: my own face picture, the one the chat's pills show for me (faceOf("")), as large as the row's
+ * faces; my letter circle only while I have none (2026-11-30, testbot: it showed the letter of "You").
+ */
+@Composable
+private fun MyRowFace(me: String) {
+    val face = com.chencohen.ptt.ui.face.faceOf("")
+    val you = stringResource(R.string.talk_you)
+    if (face != null) {
+        androidx.compose.foundation.Image(
+            face, you, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            modifier = Modifier.size(56.dp).clip(CircleShape),
+        )
+    } else Avatar(me, 56.dp)
 }
 
 @Composable

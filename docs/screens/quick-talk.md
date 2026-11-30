@@ -28,7 +28,7 @@ talk). It is `ui/talk/QuickTalkHome.kt`; the list and its order are `talk/QuickT
   - **She talks and I don't:** her face's ring glows, as above.
   - **Only I'm hands-free, or a brief held push of mine (A):** her face stays the row's face, with its one ring (her
     colour, glowing while she talks, dashed grey while she can't hear me; conversation.md, "Dashed grey while they
-    can't hear me"); my face sits at the row's other end, in my colour's ring (red while urgent, grey dashes while my
+    can't hear me"); my face (my own face picture, as in the chat's pills; my letter only while I have none) sits at the row's other end, in my colour's ring (red while urgent, grey dashes while my
     push connects), filled while hands-free. No timer.
   - **Both of us hands-free (C):** my face joins hers where the row's face is, one pill (the pills' grey behind both),
     her face then mine, both filled, each ring by the one-ring rule; the call clock (the chat's `callSince`, else the
