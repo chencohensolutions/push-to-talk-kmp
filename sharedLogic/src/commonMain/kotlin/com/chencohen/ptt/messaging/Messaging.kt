@@ -818,6 +818,7 @@ internal class Messaging(
                 // The groups first: a message waiting for a group needs its devices and readers.
                 groups.refresh()
                 flushOutbox()
+                finishCaptions()
                 sendPendingReads()
             }
             scope.launch { refreshPresence() }
@@ -1060,23 +1061,54 @@ internal class Messaging(
      */
     fun sendPicturesFirst(drafts: List<TextMessage>, removed: Set<String> = emptySet(), texts: Map<String, String> = emptyMap()): List<TextMessage> {
         val kept = media.keep(drafts, "", removed, quiet = true, texts = texts)
+        kept.firstOrNull { it.media?.quiet == true }?.let { captionsOpen += it.id }
         scope.launch { for (m in kept) deliver(m) }
         return kept
     }
+
+    /** The caption boxes open on this phone's screen now (sent first, not committed), and what each holds. */
+    private val captionsOpen = LinkedHashSet<String>()
+    private val captionWords = HashMap<String, String>()
 
     /**
      * The caption of pictures sent with [sendPicturesFirst] (empty: none): here at once, then to the chat as an edit
      * that notifies. If the pictures haven't gone yet, they go with it (deliver reads the message again).
      */
     suspend fun commitCaption(id: String, caption: String): Boolean {
+        captionsOpen.remove(id)
+        captionWords.remove(id)
         val message = store.message(id)?.takeIf { it.outgoing && it.media?.quiet == true } ?: return false
         val text = caption.trim().take(com.chencohen.ptt.media.MediaSharing.MAX_CAPTION)
         val shared = message.media!!.copy(caption = text, quiet = false)
-        store.putMessage(message.copy(media = shared, body = com.chencohen.ptt.media.MediaSharing.fallback(shared)))
+        val gone = message.status == MessageStatus.SENT || message.status == MessageStatus.DELIVERED || message.status == MessageStatus.READ
+        // Not gone yet: they go whole, caption and all. Gone: the caption follows, and is tried again on the next
+        // connection until it went (captionHere).
+        store.putMessage(message.copy(media = shared, body = com.chencohen.ptt.media.MediaSharing.fallback(shared), captionHere = gone && message.captionHere))
         publish()
         editWanted.remove(id)
-        if (message.status != MessageStatus.SENT && message.status != MessageStatus.DELIVERED && message.status != MessageStatus.READ) return true
-        return sendCaption(message.user, id, text)
+        if (!gone) return true
+        return sendCaption(message.user, id, text).also { if (it) captionWent(id) }
+    }
+
+    private fun captionWent(id: String) {
+        store.message(id)?.takeIf { it.captionHere }?.let { store.putMessage(it.copy(captionHere = false)) }
+    }
+
+    /**
+     * The caption boxes this phone opened that aren't on its screen (2026-11-30, hen's S25): one the app was killed
+     * with is committed empty (the pictures alone, which notifies them), and a caption committed while offline goes
+     * now. Once connected.
+     */
+    internal suspend fun finishCaptions() {
+        for (m in store.messages()) {
+            if (!m.outgoing || !m.captionHere || m.id in captionsOpen) continue
+            when {
+                m.media?.quiet == true -> commitCaption(m.id, "")
+                m.status == MessageStatus.SENT || m.status == MessageStatus.DELIVERED || m.status == MessageStatus.READ ->
+                    if (sendCaption(m.user, m.id, m.media?.caption.orEmpty())) captionWent(m.id)
+                else -> captionWent(m.id)
+            }
+        }
     }
 
     private suspend fun sendCaption(chat: String, id: String, text: String): Boolean {
@@ -1410,12 +1442,16 @@ internal class Messaging(
         // The app went to the back with a chat open (2026-11-25, hen: "when going to background, leave the room"): as
         // leaving the chat; a room this phone is warm in for someone else's open chat stays.
         live.background()
+        // A caption box left empty (2026-11-30, hen's S25): the pictures go alone now, so nobody sees it open for
+        // hours; one with words in it waits for its writer to come back.
+        val empty = captionsOpen.filter { captionWords[it].isNullOrBlank() }
         // The app left: the warmed phones are told (then the connection closes, unless something keeps it).
         val warm = warmSent
-        if (warm != null) {
-            sendWarm(warm, false)
+        if (warm != null || empty.isNotEmpty()) {
+            if (warm != null) sendWarm(warm, false)
             scope.launch {
-                delay(1_500)
+                for (id in empty) commitCaption(id, "")
+                if (warm != null) delay(1_500)
                 if (!foreground && !stayConnected && !talk.busy && live.warmFor() <= now()) socket.stop()
             }
             return
@@ -3097,6 +3133,7 @@ internal class Messaging(
             scope.launch { sendEdit(message.user, EditContent(id, editedAt = now(), stage = EditContent.CANCEL)) }
             return
         }
+        if (id in captionsOpen) captionWords[id] = text
         val shown = talkSettings().liveTypingTo(message.user)
         // The caret goes with the letters only (Live typing on).
         editWanted[id] = if (shown) LiveText(text, selStart, selEnd) else LiveText("")
@@ -3194,10 +3231,17 @@ internal class Messaging(
                 // Written before the edit was saved or ended (it came late): nothing to show.
                 if (edit.editedAt != 0L && edit.editedAt < (editEnded[edit.id] ?: 0L)) return
                 val at = now()
+                if (!mine && message.media?.quiet == true) keepCaptionWords(message, edit, at)
                 _state.update { it.copy(liveEdits = it.liveEdits + (edit.id to LiveEdit(if (edit.hidden) null else edit.body.take(4_000), at, if (edit.hidden) -1 else edit.selStart, if (edit.hidden) -1 else edit.selEnd))) }
                 scope.launch {
                     kotlinx.coroutines.delay(Draft.FRESH_MS)
-                    _state.update { s -> if (s.liveEdits[edit.id]?.at == at) s.copy(liveEdits = s.liveEdits - edit.id) else s }
+                    var ended = false
+                    _state.update { s -> if (s.liveEdits[edit.id]?.at == at) s.copy(liveEdits = s.liveEdits - edit.id).also { ended = true } else s }
+                    // Their caption's words stay, and its box closes from the time of the last (MediaSharing.shownAt).
+                    if (ended) store.message(edit.id)?.takeIf { !it.outgoing && it.media?.quiet == true }?.let { m ->
+                        if ((m.captionAt ?: 0L) < at) store.putMessage(m.copy(captionAt = at))
+                        publish()
+                    }
                 }
             }
             else -> {
@@ -3205,6 +3249,18 @@ internal class Messaging(
                 _state.update { it.copy(liveEdits = it.liveEdits - edit.id) }
             }
         }
+    }
+
+    /**
+     * Their caption as it is written (pictures sent first): its words and when they came, kept, so the box closes on time
+     * and with them after a restart too (2026-11-30, hen's S25). Not shown from here (the live edit is): kept at most
+     * every [CAPTION_KEEP_EVERY] while the words stay the same.
+     */
+    private fun keepCaptionWords(message: TextMessage, edit: EditContent, at: Long) {
+        val media = message.media ?: return
+        val words = if (edit.hidden) media.caption else edit.body.take(com.chencohen.ptt.media.MediaSharing.MAX_CAPTION)
+        if (words == media.caption && at - (message.captionAt ?: 0L) < CAPTION_KEEP_EVERY) return
+        store.putMessage(message.copy(media = media.copy(caption = words), captionAt = at))
     }
 
     /** The caption of pictures that came quietly: kept, and notified now as the new message it is (unless read). */
@@ -3477,6 +3533,9 @@ internal class Messaging(
 
         /** Live typing: at most one draft this often (about ten a second), the newest text. */
         const val DRAFT_EVERY = 100L
+
+        /** How often their caption's time is kept while its words stay the same (keepCaptionWords). */
+        const val CAPTION_KEEP_EVERY = 10_000L
 
         /** Words left in the line this long unchanged: no longer kept showing on the other phone (nor sent again). */
         const val STALE_DRAFT_MS = 2 * 60_000L

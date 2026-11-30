@@ -762,13 +762,13 @@ private fun ConversationScreenIn(
         }
         val rowsInput = remember(
             allMessages, group?.members, hiddenReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
-            here.onScreen?.clip, talk.playing?.clip, talk.playing?.live, chatLive.liveElsewhere, draftLines, talk.suggestCall == user,
+            here.onScreen?.clip, talk.playing?.clip, talk.playing?.live, chatLive.liveElsewhere, draftLines, liveEdits, talk.suggestCall == user,
         ) {
             com.chencohen.ptt.messaging.ChatRowsInput(
                 messages = allMessages, window = ChatRowsController.WINDOW, members = group?.members, hiddenReaders = hiddenReaders, predicted = predictedNow,
                 keepVoice = chatLive.keepVoice, keepVideo = chatLive.keepVideo, ownClip = talk.own?.clip, ownStartedAt = talk.own?.startedAt,
                 talkerClip = here.onScreen?.clip, playingClip = talk.playing?.clip, playingLive = talk.playing?.live == true,
-                liveElsewhere = chatLive.liveElsewhere, drafts = draftLines, suggestCall = talk.suggestCall == user, now = System.currentTimeMillis(),
+                liveElsewhere = chatLive.liveElsewhere, drafts = draftLines, liveEdits = liveEdits, suggestCall = talk.suggestCall == user, now = System.currentTimeMillis(),
             )
         }
         val resources = androidx.compose.ui.platform.LocalContext.current.resources
@@ -1436,6 +1436,7 @@ private fun ConversationScreenIn(
                                                                 MediaBottomPart(
                                                                     message, look, actions.retry, select, selected.isNotEmpty(),
                                                                     liveEdit = liveEdits[message.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
+                                                                    caption = row.caption,
                                                                     startEdit = if (!slot && message.outgoing && media?.quiet != true && canWrite && selected.isEmpty()) { caret -> edits.start(Editing(message.id, media?.caption ?: message.body, caret, 0)) } else null,
                                                                     edit = edit,
                                                                     editChange = { v -> edit?.let { e -> e.value = v; actions.editLive(message.id, v.text, v.selection.start, v.selection.end) } },
@@ -2588,14 +2589,7 @@ private fun LiveBubble(line: LiveLine, group: Boolean) {
             // (2026-11-26, hen's recording at 23.35 s: a bar added at the draft's end pushed a full line's last word onto
             // a second line as the message landed). Then the message: if it differs from the last draft, it crossfades.
             if (message == null) {
-                val caretNow = (line as LiveLine.Draft).caret?.takeIf { it.second >= 0 } ?: (text.length to text.length)
-                var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
-                Text(
-                    text,
-                    color = LibraryColors.OnTheirs.copy(alpha = 0.75f + 0.25f * s), style = LibraryType.Message,
-                    onTextLayout = { layout = it },
-                    modifier = Modifier.smoothHeight().liveCaret(layout, caretNow.first, caretNow.second, LibraryColors.TheirLine.copy(alpha = 0.7f)),
-                )
+                LiveWords(text, (line as LiveLine.Draft).caret, s)
             } else {
                 val differs = message.body != (line as LiveLine.Message).lastDraft
                 androidx.compose.animation.AnimatedContent(
@@ -2611,14 +2605,36 @@ private fun LiveBubble(line: LiveLine, group: Boolean) {
                     Text(t, color = LibraryColors.OnTheirs.copy(alpha = 0.75f + 0.25f * s), style = LibraryType.Message)
                 }
             }
-            // The time, from the start, where and as a message's (in a group the name's colour, 2026-11-27, hen).
-            Text(
-                time,
-                color = if (group) LibraryColors.OnTheirs else LibraryColors.OnTheirsMuted, style = LibraryType.Tiny, maxLines = 1,
-                modifier = Modifier.align(Alignment.End).padding(top = 2.dp),
-            )
+            LiveTime(time, group)
         }
     }
+}
+
+/**
+ * Their words as they write them, in a live bubble (a draft, or the caption of pictures they sent first: 2026-11-30,
+ * hen: "exactly the same as live-typing a message"): the text itself, nothing around it that measures, eases or clips,
+ * and their [caret] where it is, else at the end, drawn over the text. [settled]: 0 while it is written, 1 once sent.
+ */
+@Composable
+internal fun LiveWords(text: String, caret: Pair<Int, Int>?, settled: Float) {
+    val caretNow = caret?.takeIf { it.second >= 0 } ?: (text.length to text.length)
+    var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    Text(
+        text,
+        color = LibraryColors.OnTheirs.copy(alpha = 0.75f + 0.25f * settled), style = LibraryType.Message,
+        onTextLayout = { layout = it },
+        modifier = Modifier.smoothHeight().liveCaret(layout, caretNow.first, caretNow.second, LibraryColors.TheirLine.copy(alpha = 0.7f)),
+    )
+}
+
+/** A live bubble's time (the clock's now), from the start where and as a message's (in a group the name's colour, 2026-11-27, hen). */
+@Composable
+internal fun androidx.compose.foundation.layout.ColumnScope.LiveTime(time: String, group: Boolean) {
+    Text(
+        time,
+        color = if (group) LibraryColors.OnTheirs else LibraryColors.OnTheirsMuted, style = LibraryType.Tiny, maxLines = 1,
+        modifier = Modifier.align(Alignment.End).padding(top = 2.dp),
+    )
 }
 
 /**

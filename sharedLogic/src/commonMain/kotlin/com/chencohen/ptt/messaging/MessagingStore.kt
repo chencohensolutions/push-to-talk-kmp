@@ -120,6 +120,18 @@ data class TextMessage(
      * message's); this phone only.
      */
     val repliesFolded: Set<String> = emptySet(),
+    /**
+     * Mine, sent pictures first (MediaContent.quiet) from this phone: its caption box was opened here, and the caption
+     * (or the pictures alone) hasn't reached the chat yet. Read at start: a box this phone's app was killed with is
+     * committed empty then (2026-11-30, hen's S25: Sharon's pictures stayed "writing…" for hours). This phone only.
+     */
+    val captionHere: Boolean = false,
+    /**
+     * Theirs, sent pictures first and their caption still open: when its last word came (this phone's clock), with the
+     * words so far in [media]'s caption. The box closes [com.chencohen.ptt.media.MediaSharing.CAPTION_IDLE_MS] after
+     * this (or after [at]), restart or not. This phone only.
+     */
+    val captionAt: Long? = null,
 )
 
 /**

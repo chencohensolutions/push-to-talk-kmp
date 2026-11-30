@@ -752,7 +752,7 @@ https://claude.ai/artifact/K8LQASQNarMxVAYKQdMQoQ. The server side is done (ptt-
   the previews start uploading on `prepare` (`draftUploads`; `upload` on Send waits for that job and skips what
   went up), and `MediaSharing.drop` (or an item taken out) deletes the previews here and, with `BlobApi.delete`, on
   the server. `Messaging.sendPicturesFirst` sends them `quiet` (PushKind.SYNC, no notification) and
-  `commitCaption` sends the caption as an `EditContent` with `notify`, which `takeCaption` keeps and notifies. `MediaSharing.uploads` says how far each message's previews
+  `commitCaption` sends the caption as an `EditContent` with `notify`, which `takeCaption` keeps and notifies. A box left open never stays open: mine empty goes alone when the app goes to the back, one the app was killed with on the next start (`TextMessage.captionHere`, `finishCaptions`); theirs closes two minutes after its last sign (`MediaSharing.shownAt`, `TextMessage.captionAt`), and while open is drawn as their live bubble (`ChatRow.MediaBottom.caption`). `MediaSharing.uploads` says how far each message's previews
   uploaded, which my half bubbles' dashes show. Pictures in the chat sit between half bubbles
   (docs/screens/conversation.md).
 
