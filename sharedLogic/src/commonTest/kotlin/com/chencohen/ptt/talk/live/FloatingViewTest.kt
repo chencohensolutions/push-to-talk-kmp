@@ -296,4 +296,44 @@ class FloatingViewTest {
         store.update(view(theyTalk, 2_000), Front(), 2_000)
         assertNull(store.update(view(TalkUiState(), 9_000), Front(), 9_000).card)
     }
+
+    @Test
+    fun leavingTheirOpenChatInARenewalsGapShowsTheBar() {
+        // 2026-11-30, hen: their hands-free run was handed back to the chat as it opened ("back in the chat: the
+        // floating window goes"); going home while they were still hands-free showed no bar. The app left between two
+        // of their pushes: nobody live that moment, and nothing to stay for, the chat having been open.
+        val call = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))), callSince = mapOf("testbot" to 1_000L))
+        val store = FloatingStore()
+        assertEquals("testbot", store.update(view(call, 2_000), Front(), 2_000).bar?.chat, "home: their bar")
+        assertFalse(store.update(view(call, 3_000), open("testbot"), 3_000).showing, "back in the chat: it goes")
+        // A renewal's gap: their push ended, the next not yet come; the call goes on (callSince kept for the grace).
+        val gap = TalkUiState(callSince = mapOf("testbot" to 1_000L))
+        assertFalse(store.update(view(gap, 4_000), open("testbot"), 4_000).showing, "still in the chat")
+        val home = store.update(view(gap, 4_100), open("testbot").with(FrontEvent.AppFront(false)), 4_100)
+        assertEquals("testbot", home.bar?.chat, "home in the gap: the bar for their call")
+        // Their next push: live on it.
+        val next = TalkUiState(talking = mapOf("testbot" to listOf(bot("b2", 4_300, handsFree = true))), callSince = mapOf("testbot" to 1_000L))
+        val live = store.update(view(next, 4_400), open("testbot").with(FrontEvent.AppFront(false)), 4_400)
+        assertEquals("testbot", live.bar?.theirs?.user)
+        assertFalse(live.barStays)
+        // Still nothing over the open chat, or over another one, in a gap.
+        assertNull(FloatingStore().update(view(gap, 5_000), open("testbot"), 5_000).bar)
+        assertNull(FloatingStore().update(view(gap, 5_000), open("testbot2"), 5_000).bar)
+    }
+
+    @Test
+    fun aCallSwipedAwayStaysAwayThroughItsRenewalsGaps() {
+        val call = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))), callSince = mapOf("testbot" to 1_000L))
+        val store = FloatingStore()
+        store.update(view(call, 2_000), Front(), 2_000)
+        store.swipedAway()
+        assertNull(store.update(view(call, 2_100), Front(), 2_100).bar)
+        val gap = TalkUiState(callSince = mapOf("testbot" to 1_000L))
+        assertNull(store.update(view(gap, 3_000), Front(), 3_000).bar, "a gap isn't the end of its run")
+        val next = TalkUiState(talking = mapOf("testbot" to listOf(bot("b2", 3_200, handsFree = true))), callSince = mapOf("testbot" to 1_000L))
+        assertNull(store.update(view(next, 3_300), Front(), 3_300).bar, "its renewal isn't a new push")
+        // The call over, their next push brings it back.
+        assertNull(store.update(view(TalkUiState(), 20_000), Front(), 20_000).bar)
+        assertEquals("testbot", store.update(view(theyTalk.copy(talking = mapOf("testbot" to listOf(bot("b3", 21_000)))), 21_100), Front(), 21_100).bar?.chat)
+    }
 }

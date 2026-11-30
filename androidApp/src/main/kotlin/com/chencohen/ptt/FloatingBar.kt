@@ -20,7 +20,6 @@ import com.chencohen.ptt.FloatingLook.BAR_DP
 import com.chencohen.ptt.FloatingLook.CAPSULE
 import com.chencohen.ptt.FloatingLook.CARD_DIVIDER
 import com.chencohen.ptt.FloatingLook.FACE_DIM
-import com.chencohen.ptt.FloatingLook.GRIP_IN_DP
 import com.chencohen.ptt.FloatingLook.HERE
 import com.chencohen.ptt.FloatingLook.LOCK_DP
 import com.chencohen.ptt.FloatingLook.LONG_PRESS_MS
@@ -349,18 +348,16 @@ internal object FloatingBar {
             private var downX = 0f
             private var downY = 0f
             private var mine = false
-            /** Down on the grip: a move lifts the bar at once. */
-            private var grip = false
+            /** Down on Push, which has its own touches (a hold talks, a slide locks): a drag there never moves the bar. */
+            private var downOnPush = false
 
-            /** How far in from the bar's inside edge (the grip's side) the finger is. */
-            private fun inside(e: MotionEvent): Float = when (dock.edge) {
-                DockEdge.BOTTOM -> e.y
-                DockEdge.TOP -> height - e.y
-                DockEdge.LEFT -> width - e.x
-                DockEdge.RIGHT -> e.x
-            }
+            /**
+             * A drag from anywhere on the bar but Push moves it at once, as a hold does (FloatDock.dragLifts; 2026-11-30,
+             * hen: a fast drag from the bar's empty middle did nothing, only the grip at its edge or the long press moved it).
+             */
+            private fun lifts(e: MotionEvent): Boolean = FloatDock.dragLifts(downOnPush, far(e), swipes(e), canLift() && !moving)
 
-            /** Lifted by the grip: counted from here, so the bar doesn't jump by the slop. */
+            /** Lifted by a drag: counted from here, so the bar doesn't jump by the slop. */
             private fun liftHere(e: MotionEvent) {
                 main.removeCallbacks(longPress)
                 liftBar()
@@ -397,14 +394,15 @@ internal object FloatingBar {
                         // Folded: the whole tab is one target, a tap or a swipe in.
                         if (folded) return true
                         main.removeCallbacks(longPress)
-                        grip = !onPush(e) && inside(e) < dp(context, GRIP_IN_DP)
-                        if (canLift() && !onPush(e)) main.postDelayed(longPress, LONG_PRESS_MS)
+                        downOnPush = onPush(e)
+                        if (canLift() && !downOnPush) main.postDelayed(longPress, LONG_PRESS_MS)
                     }
                     MotionEvent.ACTION_MOVE -> {
                         if (moving) return true
                         if (far(e)) main.removeCallbacks(longPress)
-                        // From the grip, any way but toward the edge (that still folds it) moves the bar.
-                        if (grip && far(e) && !swipes(e) && canLift()) {
+                        // From a button (Chat, a face, End call), any way but toward the edge (that still folds it)
+                        // moves the bar: the button gets a cancel, not a click.
+                        if (lifts(e)) {
                             liftHere(e)
                             return moving
                         }
@@ -436,6 +434,12 @@ internal object FloatingBar {
                             return true
                         }
                         if (far(e)) main.removeCallbacks(longPress)
+                        // Down on the bar's empty part, the bar itself has the touch (no intercept comes again): the
+                        // same drag moves it from here.
+                        if (!mine && lifts(e)) {
+                            liftHere(e)
+                            return true
+                        }
                         if (!mine && swipes(e)) mine = true
                         if (mine) {
                             dragSample(awayAt(e), e.eventTime, first = false)
