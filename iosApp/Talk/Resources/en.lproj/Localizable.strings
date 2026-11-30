@@ -1006,6 +1006,7 @@
 "media_info_original_copy" = "Original: a copy fetched to this phone (%1$@)";
 "media_info_original_not_here" = "Original: not on this phone";
 "media_info_on_server" = "The server keeps the original until %1$@";
+"media_info_on_server_kept" = "The server keeps the original";
 "media_info_who" = "Who has what";
 "media_info_peer_original" = "%1$@: the original";
 "media_info_peer_has" = "%1$@: preview %2$ld wide, received";

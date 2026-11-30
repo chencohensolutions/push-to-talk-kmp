@@ -56,7 +56,9 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   every EXIF tag the file has once the original is on this phone ("Its EXIF shows once the original is on this phone"
   until then). *On this phone*: each preview (and a video's poster) made for it, with its size, type, bytes, whether
   it is kept here and which one is drawn here; then the original: the file shared from this phone, a copy fetched here
-  (its size), or not here; and until when the server keeps it (30 days from its upload). *Who has what*: the one who
+  (its size), or not here; and, once it went up to the server for someone, until when the server keeps it, from
+  the message's own days (`MediaSharing.onServerUntil`: its days less one, an older app's 30 less one), or that it
+  keeps it with no date for a message kept for good (every message shared since 2026-11-28). *Who has what*: the one who
   shared it has the original; each other member the preview made for their screen width, received or not yet when
   this phone has their receipt (`MediaKeeping`, from `MessagingController.mediaKeeping`; a peer's own cache isn't
   seen, so "has" means the message reached them). Opening it asks the chat's phones what they hold, and a moment later

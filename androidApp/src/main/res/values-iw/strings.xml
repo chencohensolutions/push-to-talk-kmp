@@ -1070,6 +1070,7 @@
     <string name="media_info_original_copy">מקור: עותק שהורד לטלפון הזה (%1$s)</string>
     <string name="media_info_original_not_here">מקור: לא בטלפון הזה</string>
     <string name="media_info_on_server">השרת שומר את המקור עד %1$s</string>
+    <string name="media_info_on_server_kept">השרת שומר את המקור</string>
     <string name="media_info_who">למי יש מה</string>
     <string name="media_info_peer_original">%1$s: המקור</string>
     <string name="media_info_peer_has">%1$s: תצוגה ברוחב %2$d, התקבלה</string>

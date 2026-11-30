@@ -126,12 +126,17 @@ internal fun MediaInfoSheet(
                 if (k.onlyCopy) Line(stringResource(R.string.media_info_only_copy))
                 if (k.sourceUnreadable) Muted(stringResource(R.string.media_info_source_unreadable))
                 if (k.originalPath == null && !k.originalElsewhere) Muted(stringResource(R.string.media_info_nowhere))
-                if (k.originalUploadedAt > 0) Line(
-                    stringResource(
-                        R.string.media_info_on_server,
-                        DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(k.originalUploadedAt + ORIGINAL_KEPT)),
-                    ),
-                )
+                // Until when, from the message's keepDays (MediaSharing.onServerUntil; it was always 29 days).
+                when (k.originalOnServerUntil) {
+                    0L -> {}
+                    Long.MAX_VALUE -> Line(stringResource(R.string.media_info_on_server_kept))
+                    else -> Line(
+                        stringResource(
+                            R.string.media_info_on_server,
+                            DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(k.originalOnServerUntil)),
+                        ),
+                    )
+                }
             }
 
             Heading(stringResource(R.string.media_info_who))
@@ -220,9 +225,6 @@ private fun read(exif: ExifInterface): List<kotlin.Pair<String, String>> =
 
 /** How long after opening the sheet it reads again, once the others have answered what they hold. */
 private const val INFO_REFRESH = 4_000L
-
-/** How long the server keeps an original after it is uploaded (MediaSharing's, which this module can't see). */
-private const val ORIGINAL_KEPT = 29L * 24 * 60 * 60 * 1000
 
 /** One request for an original: who, when, and what came of it. */
 @Composable

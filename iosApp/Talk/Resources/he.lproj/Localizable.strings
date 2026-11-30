@@ -1005,6 +1005,7 @@
 "media_info_original_copy" = "מקור: עותק שהורד לטלפון הזה (%1$@)";
 "media_info_original_not_here" = "מקור: לא בטלפון הזה";
 "media_info_on_server" = "השרת שומר את המקור עד %1$@";
+"media_info_on_server_kept" = "השרת שומר את המקור";
 "media_info_who" = "למי יש מה";
 "media_info_peer_original" = "%1$@: המקור";
 "media_info_peer_has" = "%1$@: תצוגה ברוחב %2$ld, התקבלה";
