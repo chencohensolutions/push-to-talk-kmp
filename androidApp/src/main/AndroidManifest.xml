@@ -44,6 +44,8 @@
 
     <!-- No backup and no phone-to-phone transfer: a copied app would think it is enrolled without its key, which
          can't leave the phone's secure hardware (res/xml/data_extraction_rules.xml). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
         android:name=".TalkApp"
         android:allowBackup="false"
@@ -55,6 +57,20 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Talk">
         <!-- singleTask: an enrollment link opened from the camera comes to the running app (onNewIntent). -->
+        <!-- After a restart or an update: Talk is ready gets its right to sound (RightsOnBoot.kt). -->
+        <receiver android:name=".RightsOnBoot" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <activity
+            android:name=".RightsActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Talk.Invisible" />
         <activity
             android:exported="true"
             android:launchMode="singleTask"
