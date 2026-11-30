@@ -78,16 +78,12 @@ object TalkBubble {
     private const val SLIDE_MS = 250L
     /** The top box's height: this share of the screen's (hen). */
     private const val TOP_SHARE = 0.236f
-    private const val HOLD_MS = 350L
     /** How long their item stays after a burst ends, in case the next (voice into video) follows at once. */
     private const val BURST_HOLD_MS = 1_000L
-    private const val RUN_GAP_MS = 3_000L
     /** The pill window's fixed width. */
     private const val PILL_WINDOW_DP = 300
     /** Slid up this far while holding: hands-free. */
     private const val LOCK_DP = 56
-    /** Hands-free is let go and taken again before the server's 60 s floor ends. */
-    private const val RENEW_MS = 55_000L
     /** Held this long on the bar (not on Push): it lifts and can be dragged to another edge. */
     private const val LONG_PRESS_MS = 400L
     /** How long after the app or chat goes the top row takes over in place ([takingOverRow]). */
@@ -424,27 +420,22 @@ object TalkBubble {
     private var burstVideo = false
     private var burstSince = 0L
     private var burstEndedAt = 0L
-    /** When my last burst from here ended: a slide up's video right after keeps my time counting. */
-    private var talkEndedAt = 0L
     /** Swiped up: the top box stays away until their next burst. */
     private var topPutAway = false
     private var talking = false
     private var talkStarted = 0L
     /** When the finger went down on Push: a quick tap is nothing ([touch]). */
     private var pressedAt = 0L
+    /**
+     * The bar draws my push as hands-free (Stop shown). Only a drawing of it: my push's run, hands-free and its renewals
+     * are the shared store's (PushRuns, refactor step 2), told by [lockPush] and [stopPush]; [followRun] keeps this in
+     * step with it.
+     */
     private var locked = false
-        set(value) {
-            if (field == value) return
-            field = value
-            // My push goes on hands-free here, or not any more: its beats tell the others (2026-11-29, hen).
-            val c = app ?: return
-            if (value) chat?.let { lockedChat = it; setTalkHandsFree(c, it, true, "floating") }
-            else lockedChat?.let { setTalkHandsFree(c, it, false, "floating") }.also { lockedChat = null }
-        }
-    /** The application, for telling Talk that my push here is hands-free ([locked]). */
+    /** When the bar last began drawing a press of mine (its own, or the chat's taken over): the store's grace. */
+    private var drawnSince = 0L
+    /** The application (the store's state, the joined pill's clock). */
     private var app: Context? = null
-    /** The chat [locked] was taken in. */
-    private var lockedChat: String? = null
     /** Slid up to the lock: between the voice burst's end and the video one's start, the pill is already the box. */
     private var goingLive = false
     /** When this run of mine began (voice, then video): one time that keeps counting. */
@@ -523,7 +514,7 @@ object TalkBubble {
         if (live && !burstLive) {
             // Their next burst: the top box comes back even if it was put away.
             // The same run if their last burst ended moments ago (a slide up to video): its time keeps counting.
-            if (burstSince == 0L || System.currentTimeMillis() - burstEndedAt > RUN_GAP_MS) burstSince = System.currentTimeMillis()
+            if (burstSince == 0L || System.currentTimeMillis() - burstEndedAt > com.chencohen.ptt.talk.live.LiveRun.GAP_MS) burstSince = System.currentTimeMillis()
             topPutAway = false
             thaw(theirBox)
         }
@@ -1223,7 +1214,8 @@ object TalkBubble {
                     barDrag = true
                     v.isPressed = false
                     showLockHint(false)
-                    endTalk(context, send = System.currentTimeMillis() - talkStarted >= HOLD_MS)
+                    // A press shorter than a hold is nothing said: the store's tap rule (PushRuns).
+                    endTalk(context, send = true)
                 }
                 if (barDrag) {
                     dragSample(awayAt(e), e.eventTime, first = false)
@@ -1259,15 +1251,12 @@ object TalkBubble {
                     v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
                     showLockHint(false)
                     showLocked(true)
-                    goingLive = true
-                    endTalk(context, send = true, keepLock = true)
-                    main.postDelayed({
-                        if (locked && !talking && pillWindow != null) {
-                            startTalk(context, video = true)
-                            main.removeCallbacks(renew)
-                            main.postDelayed(renew, RENEW_MS)
-                        }
-                    }, 400)
+                    // The voice so far goes as it is and the video burst follows, one run (the store's: it renews it).
+                    sendingVideo = messagingState(context).value.call == null
+                    goingLive = false
+                    com.chencohen.ptt.lockPush(context, com.chencohen.ptt.talk.live.LockKind.VIDEO)
+                    showMode(context)
+                    refreshTop(context)
                     Log.i(TAG, "hands-free video")
                 }
             }
@@ -1290,17 +1279,14 @@ object TalkBubble {
                     locked = true
                     lockSince = System.currentTimeMillis()
                     showLocked(true)
-                    main.removeCallbacks(renew)
-                    main.postDelayed(renew, RENEW_MS)
+                    com.chencohen.ptt.lockPush(context, if (urgent) com.chencohen.ptt.talk.live.LockKind.URGENT else com.chencohen.ptt.talk.live.LockKind.VOICE)
                     refreshTop(context)
                     Log.i(TAG, if (urgent) "urgent lock: hands-free voice until Stop" else "voice lock: hands-free voice until Stop")
                 }
-                // Held: letting go sends. A quick tap is nothing (2026-11-29, hen: "tap shouldn't do anything"): let go
-                // unsent, nothing kept; it used to keep talking until the next tap, shown live without being held.
+                // Held: letting go sends. A quick tap is nothing (2026-11-29, hen: "tap shouldn't do anything"): the
+                // store decides (PushRuns: let go unsent, nothing kept).
                 else if (talking && !locked) {
-                    val tap = com.chencohen.ptt.talk.PushTap.isTap(pressedAt, System.currentTimeMillis(), handsFree = false)
-                    endTalk(context, send = !tap)
-                    if (tap) Log.i(TAG, "a tap on Push: nothing")
+                    endTalk(context, send = true)
                 }
             }
         }
@@ -2078,45 +2064,26 @@ object TalkBubble {
             if (this.chat != chat) setHere(app, chat)
             this.chat = chat
             this.title = title
-            if (talking) endTalk(app, send = true)
             takingOverRow()
-            // Mine shows from now, in its place, through the moment between the chat's burst and this one: one item
-            // that stays, not one going up and coming back (2026-11-27, hen).
+            // My run goes on as it is, in the shared store (PushRuns: its renewals, the microphone and camera kept
+            // since the lock); the bar only draws it from now, Stop in Push's place. Mine shows in its place, one item.
             this.urgent = urgent
             sideVoice = !video && !urgent
             locked = true
             lockSince = System.currentTimeMillis()
             showLocked(true)
-            // My press still going on there: it goes on here as it is, the same burst, the camera and the room's
-            // track never let go (2026-11-27, hen: "the video should stay as a floating window ... without remounting
-            // the camera view"). The renewal comes when its own 55 s are up.
-            val own = messagingState(app).value.talk.own?.takeIf {
-                it.chat == chat && (it.phase == com.chencohen.ptt.talk.TalkPhase.TALKING || it.phase == com.chencohen.ptt.talk.TalkPhase.REQUESTING)
-            }
-            if (own != null && adopt(app, chat, video, own.startedAt)) {
-                if (urgent) showUrgent(app)
-                main.removeCallbacks(renew)
-                main.postDelayed(renew, (RENEW_MS - (System.currentTimeMillis() - own.startedAt)).coerceIn(1_000L, RENEW_MS))
-                refreshTop(app)
-                Log.i(TAG, "hands-free ${if (video) "video" else "voice"} taken over from the chat, the same burst")
-                return@post
-            }
+            sendingVideo = video && cameraAllowed(app)
+            goingLive = false
+            talking = true
+            drawnSince = System.currentTimeMillis()
+            val run = messagingState(app).value.talk.runs[chat]
+            talkStarted = run?.since?.takeIf { it > 0 } ?: System.currentTimeMillis()
+            runStarted = talkStarted
+            (button?.background as? GradientDrawable)?.apply { setColor(PINK); setStroke(dp(app, 4), 0x80FFB3A8.toInt()) }
+            if (urgent) showUrgent(app)
+            showMode(app)
             refreshTop(app)
-            // Not taken as it is: the chat's press (if any) is let go, and a new one is pressed here a moment later.
-            if (own != null) (app as? TalkApp)?.scope?.launch { com.chencohen.ptt.talkBack(app, null, down = false, send = true) }
-            main.postDelayed({
-                if (pillWindow == null || talking || this.chat != chat || !locked) return@postDelayed
-                startTalk(app, video = video)
-                runStarted = talkStarted
-                if (urgent) {
-                    showUrgent(app)
-                    main.postDelayed({ if (talking) markUrgent(app) }, 600)
-                }
-                main.removeCallbacks(renew)
-                main.postDelayed(renew, RENEW_MS)
-                refreshTop(app)
-                Log.i(TAG, "hands-free ${if (video) "video" else "voice"} taken over from the chat")
-            }, 900)
+            Log.i(TAG, "hands-free ${if (video) "video" else "voice"} drawn here from the chat, the same run")
         }
         return true
     }
@@ -2418,6 +2385,20 @@ object TalkBubble {
         endTalk(context, send = true, release = false)
     }
 
+    /**
+     * The bar's drawing of my press follows my push's run in the shared store (PushRuns): ended there (Stop elsewhere,
+     * refused, the server's limit, a call), it stops drawing it here, after a moment for a press of its own to reach
+     * the store through Talk is ready.
+     */
+    private fun followRun(context: Context) {
+        val chat = chat ?: return
+        if (!talking && !locked) return
+        if (System.currentTimeMillis() - drawnSince < com.chencohen.ptt.talk.live.LiveRun.GAP_MS) return
+        if (messagingState(context).value.talk.runs[chat] != null) return
+        Log.i(TAG, "my run ended in the shared store: the bar stops drawing it")
+        dropMine(context)
+    }
+
     /** The last call end seen for the bar's chat (TalkUiState.hungUp): a new one drops my hands-free here. */
     private var hungUpSeen: com.chencohen.ptt.talk.HungUp? = null
 
@@ -2578,24 +2559,6 @@ object TalkBubble {
         }
     }
 
-    /** Hands-free at 55 s: let go and taken again at once. */
-    private val renew = object : Runnable {
-        override fun run() {
-            val root = pillWindow ?: return
-            if (!talking || !locked) return
-            val context = root.context
-            endTalk(context, send = true, keepLock = true)
-            main.postDelayed({
-                if (locked && !talking && pillWindow != null) {
-                    // A lock from the side target renews as voice (urgent when it was the bell); the slide-up's as video.
-                    startTalk(context, video = !urgent && !sideVoice)
-                    if (urgent) main.postDelayed({ if (talking) markUrgent(context) }, 600)
-                    main.postDelayed(this, RENEW_MS)
-                }
-            }, 900)
-        }
-    }
-
     /** The camera isn't allowed yet: the chat opens, where Android asks. */
     private fun askCamera(context: Context, chat: String) {
         if (talking) endTalk(context, send = true)
@@ -2618,8 +2581,9 @@ object TalkBubble {
         sendingVideo = wantVideo && !callOn
         if (sendingVideo) goingLive = false
         talking = true
-        // One run with the burst just before it (voice, then video at the slide up): the time keeps counting.
-        if (talkStarted == 0L || System.currentTimeMillis() - talkEndedAt > RUN_GAP_MS) talkStarted = System.currentTimeMillis()
+        drawnSince = System.currentTimeMillis()
+        // The run's own time is the store's (MyPush.since, mySince); this is only until it has one.
+        talkStarted = System.currentTimeMillis()
         // Glows while held.
         (button?.background as? GradientDrawable)?.apply { setColor(PINK); setStroke(dp(context, 4), 0x80FFB3A8.toInt()) }
         button?.setImageResource(R.drawable.ic_bubble_send)
@@ -2639,35 +2603,8 @@ object TalkBubble {
         }
     }
 
-    /**
-     * Takes over my press already going on in [chat] (begun on the chat's screen [since]): talking here from now, the
-     * service keeping the microphone (and the camera, [video]) in the background; nothing is pressed anew. False when
-     * the service can't: the caller presses anew instead.
-     */
-    private fun adopt(context: Context, chat: String, video: Boolean, since: Long): Boolean {
-        val wantVideo = video && cameraAllowed(context)
-        val ok = runCatching {
-            context.startForegroundService(
-                Intent(context, TalkReadyService::class.java).setAction(TalkReadyService.ACTION_TALK_BACK).putExtra(TalkReadyService.EXTRA_CHAT, chat)
-                    .putExtra(TalkReadyService.EXTRA_VIDEO, wantVideo).putExtra(TalkReadyService.EXTRA_ADOPT, true),
-            )
-        }.onFailure { Log.w(TAG, "can't take the chat's push over", it) }.isSuccess
-        if (!ok) return false
-        sendingVideo = wantVideo
-        goingLive = false
-        talking = true
-        talkStarted = since
-        runStarted = since
-        (button?.background as? GradientDrawable)?.apply { setColor(PINK); setStroke(dp(context, 4), 0x80FFB3A8.toInt()) }
-        button?.setImageResource(R.drawable.ic_bubble_send)
-        button?.contentDescription = context.getString(R.string.bubble_send)
-        showMode(context)
-        return true
-    }
-
     /** My press goes on elsewhere (full screen): this window stops holding it, without letting it go. */
     private fun letGoOfPress(context: Context) {
-        main.removeCallbacks(renew)
         talking = false
         locked = false
         sendingVideo = false
@@ -2677,36 +2614,37 @@ object TalkBubble {
         runCatching { context.startService(Intent(context, TalkReadyService::class.java).setAction(TalkReadyService.ACTION_HAND_BACK)) }
     }
 
-    /** My sending here ends; [release] false: the service only puts its talk back away, as the shared code lets it go. */
-    private fun endTalk(context: Context, send: Boolean, keepLock: Boolean = false, release: Boolean = true) {
+    /**
+     * My sending here ends; [release] false: the bar only stops drawing it, as the shared code lets it go. Released, it
+     * goes through Talk is ready (after the press it began there, in order): a held press is let go (the store's tap
+     * rule: a quick one sends nothing), a hands-free run stops.
+     */
+    private fun endTalk(context: Context, send: Boolean, release: Boolean = true) {
         if (!talking) return
         // Stop: sending ends at once, and my box goes up showing my camera live: the room's track keeps reading it for
         // its linger, after the box is gone (2026-11-25, hen). With no room track, its last picture instead.
-        if (sendingVideo && !keepLock) freezeMineUnlessLive()
+        if (sendingVideo) freezeMineUnlessLive()
         talking = false
-        // Kept only for the lock's video right after; a real end starts the next press anew.
-        talkEndedAt = if (keepLock) System.currentTimeMillis() else 0L
-        if (!keepLock) talkStarted = 0L
-        if (!keepLock) {
-            locked = false
-            warming = false
-            goingLive = false
-            runStarted = 0L
-            main.removeCallbacks(renew)
-            showLocked(false)
+        talkStarted = 0L
+        locked = false
+        warming = false
+        goingLive = false
+        runStarted = 0L
+        showLocked(false)
+        val c = chat
+        val action = when {
+            !release -> TalkReadyService.ACTION_HAND_BACK
+            send -> TalkReadyService.ACTION_SEND
+            else -> TalkReadyService.ACTION_CANCEL_TALK
         }
-        runCatching {
-            val action = when {
-                !release -> TalkReadyService.ACTION_HAND_BACK
-                send -> TalkReadyService.ACTION_SEND
-                else -> TalkReadyService.ACTION_CANCEL_TALK
-            }
-            context.startService(Intent(context, TalkReadyService::class.java).setAction(action))
-        }
-        // At the lock the button keeps its held look, under Stop as it grows over it; it is put right at Stop.
-        if (!keepLock) (button?.background as? GradientDrawable)?.apply { setColor(PINK); setStroke(0, Color.TRANSPARENT) }
-        if (urgent && !keepLock) urgent = false
-        if (sideVoice && !keepLock) sideVoice = false
+        val told = runCatching {
+            context.startService(Intent(context, TalkReadyService::class.java).setAction(action).putExtra(TalkReadyService.EXTRA_CHAT, c))
+        }.isSuccess
+        // Talk is ready couldn't be reached: the store is told here, so a Stop is never lost.
+        if (!told && release) (context.applicationContext as? TalkApp)?.let { a -> a.scope.launch { com.chencohen.ptt.endPush(a, c, send) } }
+        (button?.background as? GradientDrawable)?.apply { setColor(PINK); setStroke(0, Color.TRANSPARENT) }
+        urgent = false
+        sideVoice = false
         sendingVideo = false
         showMode(context)
         refreshTop(context)
@@ -2745,7 +2683,14 @@ object TalkBubble {
     private fun rowFrom(): String = (if (burstLive) from else null) ?: outside?.theirUser?.takeIf { it.isNotEmpty() } ?: from ?: ""
     private fun rowTitle(): String = if (chat != null) title else outside?.theirName ?: title
     private fun theirSince(): Long = burstSince.takeIf { it > 0 } ?: outside?.theirSince?.takeIf { it > 0 } ?: System.currentTimeMillis()
-    private fun mySince(): Long = runStarted.takeIf { it > 0 } ?: talkStarted.takeIf { talking && it > 0 } ?: outside?.mySince?.takeIf { it > 0 } ?: talkStarted
+    /** My run's start (the store's: kept through renewals and the switch to video), else what the bar drew from. */
+    private fun mySince(): Long = myRunSince() ?: runStarted.takeIf { it > 0 } ?: talkStarted.takeIf { talking && it > 0 } ?: outside?.mySince?.takeIf { it > 0 } ?: talkStarted
+
+    private fun myRunSince(): Long? {
+        val c = app ?: return null
+        val chat = chat ?: return null
+        return messagingState(c).value.talk.runs[chat]?.since?.takeIf { it > 0 }
+    }
 
     /**
      * When the joined pill joined (2026-11-29, hen: "time starting from the last hands free, this is the call time"):
@@ -4271,6 +4216,7 @@ object TalkBubble {
             updateStop()
             updateFaces(context)
             followHangUp(context)
+            followRun(context)
             updateHang(context)
             main.postDelayed(this, 60)
         }
@@ -4324,7 +4270,7 @@ object TalkBubble {
                 if (pendingBack === back) {
                     pendingBack = null
                     Log.i(TAG, "the chat didn't take my press back: let go")
-                    app?.scope?.launch { com.chencohen.ptt.talkBack(app, null, down = false, send = true) }
+                    app?.scope?.launch { com.chencohen.ptt.endPush(app, chat, send = true) }
                 }
             }, PENDING_BACK_MS)
         } else if (talking) {
@@ -4442,7 +4388,6 @@ object TalkBubble {
         guide?.remove()
         guide = null
         main.removeCallbacks(pulse)
-        main.removeCallbacks(renew)
         main.removeCallbacks(burstOver)
         main.removeCallbacks(hideSoon)
         setHere(context, null)

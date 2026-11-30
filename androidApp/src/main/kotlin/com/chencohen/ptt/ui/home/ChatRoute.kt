@@ -266,10 +266,13 @@ internal fun ChatRoute(
             saveClip = { id -> saveBurst(context, id, sliceNow.value.contact?.name ?: chat, host.messages) },
             stopClip = messaging::stopPlaying,
             // The chat's microphone is push-to-talk (2026-11-22, hen), not a voice message.
+            // My push (refactor step 2): events to the shared store; the chat's push is voice, video only by the lock.
             startVoice = { host.now.pressOrUnlock(chat) },
             startVoiceMessage = { messaging.startVoice(chat) },
             markUrgent = { messaging.markUrgent() },
             finishVoice = { messaging.releaseTalk(it) },
+            lockPush = { kind -> messaging.lockTalk(kind) },
+            stopPush = { messaging.stopTalk(chat) },
             micDenied = { host.messages.post(resources.getString(R.string.talk_mic_denied)) },
             call = { video -> host.now.call(chat, video) },
             sendLiveWaiting = { waiting -> messaging.sendLiveWaiting(chat, waiting) },
@@ -281,13 +284,12 @@ internal fun ChatRoute(
                 // In the talk room already: it becomes the call at once. Without a room to turn, a
                 // short word, never a ringing call (2026-11-25, hen: "it's calling the recipient
                 // instead of opening the call seamlessly").
-                messaging.startRoomCall(chat, video = sliceNow.value.pushVideo) {
+                messaging.startRoomCall(chat, video = messaging.currentState.talk.runs[chat]?.video == true) {
                     host.messages.post(resources.getString(R.string.talk_call_no_room))
                 }
             },
             shareCall = { file -> com.chencohen.ptt.ui.calls.shareCall(context, file) },
             playKept = { host.now.playKept(it) },
-            setPushVideo = { on -> host.now.onTalkSettings(messaging.currentState.talkSettings.withVideoFor(chat, on)) },
             edit = { id, body -> messaging.editText(id, body) },
             editLive = { id, text, s, e -> messaging.editLive(id, text, s, e) },
             delete = { ids, everyone -> messaging.deleteMessages(ids, everyone) },
@@ -345,7 +347,9 @@ internal fun ChatRoute(
             header = same(ConversationHeader(typing = (typingUntil ?: 0) > now, presence = slice.presence)),
             drafts = same(liveDrafts(slice.drafts, chat, now, isGroup)),
             draftCarets = same(liveCarets(slice.drafts, chat, isGroup)),
-            pushVideo = slice.pushVideo,
+            // The app's chat pushes voice; video comes from the slide up's lock, the run's own (PushRuns), never by
+            // writing the chat's Voice | Video and back (D13). The floating chat keeps its Video choice.
+            pushVideo = false,
             presences = same(slice.presences),
             liveEdits = same(slice.liveEdits),
             viewing = viewing,

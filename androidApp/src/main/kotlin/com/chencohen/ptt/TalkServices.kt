@@ -80,6 +80,12 @@ class AndroidTalkHost(private val app: TalkApp) : TalkHost {
         app.scope.launch { TalkNotifications.show(app, chat, from, clip, video, status) }
     }
 
+    override fun keepMic(on: Boolean, camera: Boolean) {
+        if (on && checkMic()) TalkReadyService.keepMic(app, true, camera) else if (!on) TalkReadyService.keepMic(app, false, false)
+    }
+
+    private fun checkMic(): Boolean = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
     override fun idle() {
         TalkReady.endSoon(app)
         // On screen there is no waiting for a reply in a call: the session goes now, and talk is media again.
@@ -169,11 +175,20 @@ class TalkReadyService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_SEND, ACTION_CANCEL, ACTION_CANCEL_TALK -> {
-                endTalkBack(app, intent.action == ACTION_SEND)
+                // Send or Cancel (the notice, the widget's ✕, the floating chat's let go): my push's store decides.
+                val chat = intent.getStringExtra(EXTRA_CHAT) ?: recordingChat
+                endTalkBack(app)
+                app.scope.launch { endPush(app, chat, send = intent.action == ACTION_SEND) }
                 return START_NOT_STICKY
             }
             ACTION_HAND_BACK -> {
-                endTalkBack(app, send = true, release = false)
+                endTalkBack(app)
+                return START_NOT_STICKY
+            }
+            ACTION_MIC_DONE -> {
+                micKept = false
+                micCamera = false
+                if (running) applyTypes()
                 return START_NOT_STICKY
             }
         }
@@ -206,93 +221,108 @@ class TalkReadyService : Service() {
         }
         // A headset's or a Bluetooth talk button, the screen off too: the reply window's sender, or Buttons talk in.
         if (session == null) session = mediaSession(app)
-        if (intent?.action == ACTION_TALK_BACK) intent.getStringExtra(EXTRA_CHAT)?.let { startTalkBack(app, it, intent.getBooleanExtra(EXTRA_VIDEO, false), intent.getBooleanExtra(EXTRA_ADOPT, false)) }
+        // My push kept going while the app isn't on screen (TalkHost.keepMic, refactor step 2): at the lock, still on
+        // screen, the microphone (and camera) types are taken here, so the push goes on when the app goes.
+        if (intent?.action == ACTION_KEEP_MIC) {
+            micKept = true
+            micCamera = intent.getBooleanExtra(EXTRA_VIDEO, false)
+        }
+        if (intent?.action == ACTION_TALK_BACK) intent.getStringExtra(EXTRA_CHAT)?.let { startTalkBack(app, it, intent.getBooleanExtra(EXTRA_VIDEO, false)) }
         if (intent?.action == ACTION_PREVIEW) preview(app, intent.getStringExtra(EXTRA_CHAT), intent.getBooleanExtra(EXTRA_VIDEO, false))
-        // Keeping the camera for the bubble's preview: the camera type stays on this service.
-        if (intent?.action != ACTION_TALK_BACK && intent?.action != ACTION_PREVIEW && previewChat != null) previewForeground()
         // The talk widget: a tap talks, the next one sends.
         if (intent?.action == ACTION_WIDGET) intent.getStringExtra(EXTRA_CHAT)?.let { chat ->
-            if (recording?.isActive == true) endTalkBack(app, send = true) else startTalkBack(app, chat)
+            if (recording?.isActive == true) {
+                endTalkBack(app)
+                app.scope.launch { endPush(app, chat, send = true) }
+            } else startTalkBack(app, chat)
         }
+        if (intent?.action != ACTION_TALK_BACK) applyTypes()
         return START_NOT_STICKY
     }
 
     private var ready: android.app.Notification? = null
 
+    /** My push asked for the microphone (and [micCamera]) in the background (TalkHost.keepMic). */
+    private var micKept = false
+    private var micCamera = false
+
+    /** A press from outside the app goes on through here now (the floating bar, the widget, the notification). */
+    private var talkingBack = false
+    private var talkBackVideo = false
+
     /**
-     * Talk back from the "Talk playing" notification: a tap, so the microphone may open in the background (while-in-use
-     * from the notification). Talks to [chat] until Send, Cancel, or 60 s (sent).
+     * The foreground service's types for what goes on now: media always; the microphone while my push needs it outside
+     * the app; the camera for its video or the reply bubble's preview. Without the camera's rights, voice only.
      */
+    private fun applyTypes(): Boolean {
+        val n = ready ?: return false
+        val mic = micKept || talkingBack
+        val camera = (mic && (micCamera || talkBackVideo)) || previewChat != null
+        val base = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or (if (mic) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
+        if (camera && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            val ok = runCatching { startForeground(ID, n, base or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA) }
+                .onFailure { Log.w(TalkReady.TAG, "no camera in the background: voice only", it) }.isSuccess
+            if (ok) return true
+        }
+        return runCatching { startForeground(ID, n, base) }.onFailure { Log.w(TalkReady.TAG, "no microphone in the background", it) }.isSuccess
+    }
+
     /**
-     * Talk back to [chat] from the floating window: a new press, or ([adopt]) my press already going on there, taken
-     * over as it is from the chat that went off the screen (2026-11-27, hen: the video goes on in the floating window
-     * "without remounting the camera"): the microphone and the camera kept in the background, the same burst.
+     * Talk back to [chat] from outside the app (the floating bar or chat, the widget, the "Talk playing" notification):
+     * the microphone's (and camera's, [wantVideo]) rights first, from this foreground service, then the press goes to
+     * my push's store (PushDown). Its notice ("Talking to Dana 0:03", Send and Cancel) and the widget follow the run as
+     * the store has it; the store ends it (the server's 60 s limit included), not a timer here.
      */
-    private fun startTalkBack(app: TalkApp, chat: String, wantVideo: Boolean = false, adopt: Boolean = false) {
+    private fun startTalkBack(app: TalkApp, chat: String, wantVideo: Boolean = false) {
         if (recording?.isActive == true) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             startActivity(Intent(this, MainActivity::class.java).setAction(TalkNotifications.ACTION_TALK).putExtra(Notifications.EXTRA_USER, chat).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
         }
         // Push-to-video from the reply bubble (2026-11-23, hen): the camera in the background too.
-        var video = wantVideo && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        if (video) {
-            video = runCatching {
-                startForeground(ID, ready!!, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
-            }.onFailure { Log.w(TalkReady.TAG, "no camera in the background: voice only", it) }.isSuccess
-        }
-        try {
-            if (!video) {
-                val keepCamera = if (previewChat != null) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0
-                startForeground(ID, ready!!, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or keepCamera)
-            }
-        } catch (e: Exception) {
-            Log.w(TalkReady.TAG, "no microphone in the background: the Talk screen opens", e)
+        talkingBack = true
+        talkBackVideo = wantVideo && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (!applyTypes()) {
+            talkingBack = false
+            talkBackVideo = false
+            Log.w(TalkReady.TAG, "no microphone in the background: the Talk screen opens")
             startActivity(Intent(this, MainActivity::class.java).setAction(TalkNotifications.ACTION_TALK).putExtra(Notifications.EXTRA_USER, chat).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
         }
+        val video = talkBackVideo
         TalkPlaying.cancel(this)
         recordingChat = chat
-        cameraWarmed = video && previewChat == null && !adopt
+        cameraWarmed = video && previewChat == null
         recording = app.scope.launch {
             val name = runCatching { chatName(app, chat) }.getOrDefault(chat)
-            if (adopt) {
-                // Already live: nothing new is pressed, the camera is already open (the floating window keeps it).
-                Log.i(TalkReady.TAG, "talking back to $chat: the chat's push goes on here" + if (video) " with video" else "")
-            } else if (video) {
+            if (video) {
                 // The camera opens first (about half a second), so the burst has video from its start.
                 warmTalkCamera(app, chat)
                 val until = System.currentTimeMillis() + 1_500
                 while (talkVideoCapture?.ready != true && System.currentTimeMillis() < until) delay(50)
                 Log.i(TalkReady.TAG, "talk back with video: camera ${if (talkVideoCapture?.ready == true) "ready" else "not ready, voice only"}")
             }
-            if (!adopt) {
-                // The floating window's own choice (2026-11-25: its slide up went as voice only, the chat's setting being off).
-                talkBack(app, chat, down = true, video = video && talkVideoCapture?.ready == true)
-                Log.i(TalkReady.TAG, "talking back to $chat" + if (video) " with video" else "")
-            }
-            val started = System.currentTimeMillis()
+            // The press's own choice (2026-11-25: its slide up went as voice only, the chat's setting being off).
+            talkBack(app, chat, down = true, video = video && talkVideoCapture?.ready == true)
+            Log.i(TalkReady.TAG, "talking back to $chat" + if (video) " with video" else "")
+            // What it shows follows the run (its renewals one time); a moment for the store to take the press first.
+            val began = System.currentTimeMillis()
             while (true) {
-                val s = (System.currentTimeMillis() - started) / 1000
-                val view = com.chencohen.ptt.talk.TalkWidgetView.of(chat, messagingState(app).value.talk, myUser(app), System.currentTimeMillis())
+                val now = System.currentTimeMillis()
+                val view = com.chencohen.ptt.talk.TalkWidgetView.of(chat, messagingState(app).value.talk, myUser(app), now)
                 if (view is com.chencohen.ptt.talk.TalkWidgetView.Busy) {
                     // The floor was taken: nothing is sent; the widget says who has it for a moment.
                     TalkWidgets.show(app, chat, view)
-                    NotificationManagerCompat.from(this@TalkReadyService).cancel(RECORDING_ID)
-                    recording = null
-                    recordingChat = null
-                    talkBack(app, null, down = false, send = false)
                     delay(3_000)
-                    TalkWidgets.show(app, chat, com.chencohen.ptt.talk.TalkWidgetView.Idle)
-                    runCatching { startForeground(ID, ready!!, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) }
-                    return@launch
+                    break
                 }
-                recordingNotice(name, s)
-                TalkWidgets.show(app, chat, com.chencohen.ptt.talk.TalkWidgetView.Talking(s))
-                if (s >= TALK_BACK_MAX_S) break
+                if (view is com.chencohen.ptt.talk.TalkWidgetView.Talking) {
+                    recordingNotice(name, view.seconds)
+                    TalkWidgets.show(app, chat, view)
+                } else if (now - began > STARTING_MS) break
                 delay(1_000)
             }
-            endTalkBack(app, send = true)
+            endTalkBack(app)
         }
     }
 
@@ -304,40 +334,35 @@ class TalkReadyService : Service() {
 
     private fun preview(app: TalkApp, chat: String?, on: Boolean) {
         if (on && chat != null && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-            if (!previewForeground()) return
             previewChat = chat
+            if (!applyTypes()) {
+                previewChat = null
+                return
+            }
             warmTalkCamera(app, chat)
             Log.i(TalkReady.TAG, "camera preview for the bubble ($chat)")
         } else if (previewChat != null) {
             previewChat = null
-            if (recording?.isActive != true) {
-                warmTalkCamera(app, null)
-                runCatching { startForeground(ID, ready!!, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) }
-            }
+            if (recording?.isActive != true) warmTalkCamera(app, null)
+            applyTypes()
             Log.i(TalkReady.TAG, "camera preview for the bubble: off")
         }
     }
 
-    private fun previewForeground(): Boolean = runCatching {
-        startForeground(ID, ready!!, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
-    }.onFailure { Log.w(TalkReady.TAG, "no camera in the background for the preview", it) }.isSuccess
-
-    /** The talk back ends here; [release] false: the press itself goes on (the app's full screen took it over). */
-    private fun endTalkBack(app: TalkApp, send: Boolean, release: Boolean = true) {
-        val job = recording ?: return
+    /** What this service shows of a talk back ends (the push itself is the store's: ended there, or going on). */
+    private fun endTalkBack(app: TalkApp) {
+        val job = recording
         recording = null
-        if (!job.isCompleted) job.cancel()
+        if (job != null && !job.isCompleted) job.cancel()
         recordingChat?.let { TalkWidgets.show(app, it, com.chencohen.ptt.talk.TalkWidgetView.Idle) }
         recordingChat = null
         val warmed = cameraWarmed
         cameraWarmed = false
-        app.scope.launch {
-            if (release) talkBack(app, null, down = false, send = send)
-            if (warmed) warmTalkCamera(app, null)
-            Log.i(TalkReady.TAG, if (send) "talk back sent" else "talk back cancelled")
-        }
+        talkingBack = false
+        talkBackVideo = false
+        if (warmed) app.scope.launch { warmTalkCamera(app, null) }
         NotificationManagerCompat.from(this).cancel(RECORDING_ID)
-        if (previewChat != null) previewForeground() else runCatching { startForeground(ID, ready!!, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) }
+        if (running) applyTypes()
     }
 
     /** "Talking to Dana 0:03" with Send and Cancel. */
@@ -384,20 +409,23 @@ class TalkReadyService : Service() {
     companion object {
         private const val ID = 44
         private const val RECORDING_ID = 46
-        private const val TALK_BACK_MAX_S = 60L
+        /** A talk back whose press the store hasn't shown as mine within this long didn't start. */
+        private const val STARTING_MS = 3_000L
         private const val ACTION_STOP = "com.chencohen.ptt.TALK_READY_STOP"
         const val ACTION_TALK_BACK = "com.chencohen.ptt.TALK_READY_TALK_BACK"
         /** The reply bubble's camera preview: [EXTRA_VIDEO] true keeps the camera open for [EXTRA_CHAT], false lets it go. */
         const val ACTION_PREVIEW = "com.chencohen.ptt.TALK_READY_PREVIEW"
-        /** With [ACTION_TALK_BACK]: my press already going on in the chat is taken over as it is, not pressed anew. */
-        const val EXTRA_ADOPT = "adopt"
+        /** My push needs the microphone ([EXTRA_VIDEO]: the camera too) while the app isn't on screen (TalkHost.keepMic). */
+        const val ACTION_KEEP_MIC = "com.chencohen.ptt.TALK_READY_KEEP_MIC"
+        /** ... and no more. */
+        const val ACTION_MIC_DONE = "com.chencohen.ptt.TALK_READY_MIC_DONE"
 
         /** With [ACTION_TALK_BACK]: the camera goes too (push-to-video from the reply bubble). */
         const val EXTRA_VIDEO = "video"
         const val ACTION_WIDGET = "com.chencohen.ptt.TALK_READY_WIDGET"
         const val ACTION_CANCEL_TALK = "com.chencohen.ptt.TALK_READY_CANCEL_TALK"
         const val ACTION_SEND = "com.chencohen.ptt.TALK_READY_SEND"
-        /** The floating window's press goes on in the app (full screen): held there from now, not let go. */
+        /** The talk back's notice goes; the push itself goes on (or has ended) as my push's store has it. */
         const val ACTION_HAND_BACK = "com.chencohen.ptt.TALK_READY_HAND_BACK"
         private const val ACTION_CANCEL = "com.chencohen.ptt.TALK_READY_CANCEL"
         const val EXTRA_CHAT = "chat"
@@ -416,6 +444,18 @@ class TalkReadyService : Service() {
             val info = android.app.ActivityManager.RunningAppProcessInfo()
             android.app.ActivityManager.getMyMemoryState(info)
             return info.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        }
+
+        /**
+         * My push asks for the microphone ([camera]: and the camera) in the background ([on]), or lets it go (TalkHost.
+         * keepMic, refactor step 2): asked at the lock while the app is still on screen, so Android grants it.
+         */
+        fun keepMic(context: Context, on: Boolean, camera: Boolean) {
+            if (!on && !running) return
+            runCatching {
+                if (on) context.startForegroundService(Intent(context, TalkReadyService::class.java).setAction(ACTION_KEEP_MIC).putExtra(EXTRA_VIDEO, camera))
+                else context.startService(Intent(context, TalkReadyService::class.java).setAction(ACTION_MIC_DONE))
+            }.onFailure { Log.w(TalkReady.TAG, "can't keep the microphone for my push", it) }
         }
 
         /** From the screen (MainActivity.onStart, Settings): start it, or stop it when the setting is off. */

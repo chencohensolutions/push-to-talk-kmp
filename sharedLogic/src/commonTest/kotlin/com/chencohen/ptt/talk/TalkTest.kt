@@ -8,6 +8,8 @@ import com.chencohen.ptt.messaging.FakeServer
 import com.chencohen.ptt.messaging.MessageStatus
 import com.chencohen.ptt.messaging.Messaging
 import com.chencohen.ptt.messaging.MessagingController
+import com.chencohen.ptt.talk.live.LockKind
+import com.chencohen.ptt.talk.live.PushEvent
 import com.chencohen.ptt.talk.live.TalkTarget
 import com.chencohen.ptt.messaging.MessagingStore
 import com.chencohen.ptt.relay.TalkEvent
@@ -34,230 +36,10 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private class TalkPrefsStore : KeyValueStore {
-    val values = mutableMapOf<String, String>()
-    override fun getString(key: String) = values[key]
-    override fun putString(key: String, value: String?) {
-        if (value == null) values.remove(key) else values[key] = value
-    }
-}
-
-/** A microphone the test speaks into: [say] gives packets as if recorded. */
-private class FakeCapture : TalkCapture {
-    var onPacket: ((ByteArray) -> Unit)? = null
-    override fun start(onPacket: (ByteArray) -> Unit): Boolean {
-        this.onPacket = onPacket
-        return true
-    }
-
-    override fun stop() {
-        onPacket = null
-    }
-
-    fun say(from: Int, count: Int) = repeat(count) { i -> onPacket!!(byteArrayOf(7, ((from + i) and 0xff).toByte(), ((from + i) shr 8).toByte())) }
-}
-
-/** A camera the test films with: [film] gives encoded frames as if recorded. */
-private class FakeCamera : TalkVideoCapture {
-    var onFrame: ((TalkVideo.Frame) -> Unit)? = null
-    override fun start(onFrame: (TalkVideo.Frame) -> Unit): Boolean {
-        this.onFrame = onFrame
-        return true
-    }
-
-    override fun stop() {
-        onFrame = null
-    }
-
-    /** Frame [i]: [size] bytes, all [i]; a key frame every 15th. */
-    fun film(i: Int, size: Int) = onFrame!!(TalkVideo.Frame(i * 66L, i % 15 == 0, 90, ByteArray(size) { i.toByte() }, TalkVideo.H265))
-}
-
-/** A screen that keeps the pictures it was given. */
-private class FakeVideoOut : TalkVideoOut {
-    val frames = mutableListOf<TalkVideo.Frame>()
-    val begun = mutableListOf<String>()
-    override fun begin(clip: String) {
-        begun += clip
-    }
-
-    override fun frame(clip: String, frame: TalkVideo.Frame) {
-        frames += frame
-    }
-
-    override fun end(clip: String) {}
-}
-
-/** A loudspeaker that keeps what it played. */
-private class FakePlayer : TalkPlayer {
-    val played = mutableListOf<List<ByteArray>>()
-    val live = mutableListOf<Boolean>()
-    /** How each clip ended: "finish" (played out) or "stop" (cut). */
-    val ends = mutableListOf<String>()
-    override fun open(live: Boolean, catchUp: CatchUpMode, onProgress: (Long, Long) -> Unit, onDone: () -> Unit): Playback {
-        val clip = mutableListOf<ByteArray>()
-        played += clip
-        this.live += live
-        return object : Playback {
-            override fun write(packets: List<ByteArray>) {
-                clip += packets
-            }
-
-            override fun finish() {
-                ends += "finish"
-                onDone()
-            }
-
-            override fun stop() {
-                ends += "stop"
-                onDone()
-            }
-        }
-    }
-}
-
-/** A talk room: the test says who is heard in it; [say] speaks into its microphone track. */
-private class FakeRoom : TalkTransport {
-    override var listener: TalkTransportListener? = null
-    val mic = FakeCapture()
-    override val capture: TalkCapture get() = mic
-    var joined = false
-    var live = false
-    /** How long joining takes (a real room: about a second). */
-    var joinTakes = 0L
-    val heard = mutableSetOf<String>()
-    val silenced = mutableListOf<String>()
-
-    override suspend fun join(url: String, token: String, identity: String, ownKey: ByteArray, ownIndex: Int): Boolean {
-        if (joinTakes > 0) kotlinx.coroutines.delay(joinTakes)
-        joined = true
-        return true
-    }
-
-    override fun leave() {
-        joined = false
-        live = false
-    }
-
-    override fun setKey(identity: String, key: ByteArray, index: Int) {}
-    override suspend fun setTalking(on: Boolean) {
-        live = on && joined
-    }
-
-    override val talkingLive get() = live
-    override fun hears(identity: String) = identity in heard
-    override fun silence(identity: String) {
-        silenced += identity
-    }
-
-    /** Whose voice is being kept now (recordVoice), and what of it. */
-    val recording = mutableSetOf<String>()
-    private val recorded = mutableMapOf<String, MutableList<ByteArray>>()
-
-    override fun recordVoice(identity: String) {
-        if (identity in recording) return
-        recording += identity
-        recorded[identity] = mutableListOf()
-    }
-
-    override fun takeVoice(identity: String): List<ByteArray> {
-        recording -= identity
-        return recorded.remove(identity).orEmpty()
-    }
-
-    /** [identity]'s voice comes through the room ([packets], as the transport would encode it). */
-    fun says(identity: String, packets: List<ByteArray>) {
-        if (identity in recording) recorded.getValue(identity) += packets
-    }
-
-    /** The room is lost under the phone (the network), as LiveKit says it. */
-    fun lose() {
-        leave()
-        listener!!.left()
-    }
-}
-
-private class FakeHost(var allow: Boolean) : TalkHost {
-    /** How long readying to play off screen takes (a talk session: seconds). */
-    var takes = 0L
-    val notified = mutableListOf<String>()
-    /** Each notification's HeardStatus (0 for a plain missed push). */
-    val notifiedWhy = mutableListOf<Int>()
-    var prepared = 0
-    override suspend fun prepareToPlay(chat: String, from: String): Boolean {
-        prepared++
-        if (takes > 0) kotlinx.coroutines.delay(takes)
-        return allow
-    }
-
-    override fun talkNotify(chat: String, from: String, clip: String, video: Boolean, status: Int) {
-        notified += clip
-        notifiedWhy += status
-    }
-
-    override fun idle() {}
-}
-
-private class TalkPhone(val server: FakeServer, val user: String, scope: TestScope, seed: Int) {
-    /** The phone's clock (ms). */
-    var clock = 1_000_000L
-    val settings = PttSettings(TalkPrefsStore()).apply {
-        serverUrl = "https://203.0.113.7:56400/query"
-        identityAlias = "ptt-device-$user-1"
-        serverDiscovery = KeptDiscovery(fingerprint = "ab".repeat(32), id = "ID")
-        device = EnrolledDevice(user, 1, "Pixel")
-    }
-    val address = DeviceAddress(user, 1)
-    private val job = SupervisorJob()
-    val work = CoroutineScope(scope.coroutineContext + job)
-    val files = MemoryClipFiles()
-    val messaging = Messaging(
-        settings, FakeCryptoEngine(Random(seed)), MessagingStore(MemoryStore()), server.api(address), server.connector(address), work,
-        now = { clock }, random = Random(seed), clipFiles = files, blobApi = server.blobs(address),
-    )
-    val dispatcher = StandardTestDispatcher(scope.testScheduler)
-    val controller = MessagingController(messaging, dispatcher, main = dispatcher)
-    val mic = FakeCapture()
-    val speaker = FakePlayer()
-    val host = FakeHost(allow = true)
-    val camera = FakeCamera()
-    val screen = FakeVideoOut()
-
-    init {
-        messaging.talk.capture = mic
-        messaging.talk.player = speaker
-        messaging.talk.host = host
-        messaging.talk.videoCapture = camera
-        messaging.talk.videoOut = screen
-    }
-
-    val talk get() = messaging.talk
-    val state get() = messaging.state.value
-    fun chat(with: String) = state.conversations[with].orEmpty()
-
-    fun stop() {
-        controller.close()
-        job.cancel()
-    }
-}
-
 class TalkTest {
     private fun packets(from: Int, count: Int) = (from until from + count).map { byteArrayOf(7, (it and 0xff).toByte(), (it shr 8).toByte()) }
 
-    private suspend fun TestScope.paired(other: String = "dana"): Triple<FakeServer, TalkPhone, TalkPhone> {
-        val server = FakeServer()
-        val hen = TalkPhone(server, "hen", this, 1)
-        val dana = TalkPhone(server, other, this, 2)
-        hen.controller.start()
-        dana.controller.start()
-        advanceUntilIdle()
-        val (code, _) = hen.messaging.newPairCode()
-        dana.messaging.pairWith(code, verified = true)
-        advanceUntilIdle()
-        assertTrue(hen.messaging.accept(other))
-        advanceUntilIdle()
-        return Triple(server, hen, dana)
-    }
+    private suspend fun TestScope.paired(other: String = "dana"): Triple<FakeServer, TalkPhone, TalkPhone> = pairedPhones(other)
 
     /** hen pushes to testbot ([urgent]: the red bell, from the press), ten packets, and lets go. */
     private suspend fun TestScope.push(hen: TalkPhone, urgent: Boolean = false): String {
@@ -272,12 +54,8 @@ class TalkTest {
 
     @Test
     fun aQuickTapOnPushIsNothingAndKeepsNothing() = runTest {
-        // 2026-11-29, hen: "tap shouldn't do anything" (a tap had started a push that stayed open for seconds).
-        assertTrue(PushTap.isTap(1_000, 1_000 + PushTap.TAP_MS - 1, handsFree = false))
-        assertFalse(PushTap.isTap(1_000, 1_000 + PushTap.TAP_MS, handsFree = false), "held: push-to-talk")
-        assertFalse(PushTap.isTap(1_000, 1_100, handsFree = true), "slid to hands-free")
-        assertFalse(PushTap.isTap(0, 100, handsFree = false), "no press known")
-        // The screens let a tap go unsent: nothing kept, no bubble, nothing played there.
+        // 2026-11-29, hen: "tap shouldn't do anything" (a tap had started a push that stayed open for seconds). The tap
+        // rule itself is the push store's (PushRunTest); a press let go unsent keeps nothing, no bubble, nothing played.
         val (server, hen, bot) = paired("testbot")
         hen.work.launch { hen.talk.press("testbot") }
         advanceUntilIdle()
@@ -410,20 +188,6 @@ class TalkTest {
     }
 
     @Test
-    fun aScreenThatIsntHandsFreeNeverClearsAnotherOnesHandsFreeForTheSameChat() = runTest {
-        // 2026-11-29: testbot locked hands-free on the Talk tab, and no hands-free beat went out (the tab composes the
-        // chat screen again; one not hands-free said "not" for the same chat, under the same holder name).
-        val (_, hen, bot) = paired("testbot")
-        hen.talk.setHandsFree("testbot", true, "chat#1")
-        hen.talk.setHandsFree("testbot", false, "chat#2")
-        assertNotNull(hen.talk.state.value.myHandsFreeSince["testbot"], "still hands-free: its beats say so")
-        hen.talk.setHandsFree("testbot", false, "chat#1")
-        assertNull(hen.talk.state.value.myHandsFreeSince["testbot"])
-        hen.stop()
-        bot.stop()
-    }
-
-    @Test
     fun aSinglePillsTimerIsItsOwnHandsFreeStartAndAJoinedOnesTheFirst() {
         // 2026-11-29, hen ("A"): the timer under the face; joined, one timer from the first hands-free start.
         assertEquals(5_000L, HandsFreeClock.single(5_000, fallback = 1_000))
@@ -465,7 +229,8 @@ class TalkTest {
         assertEquals(first, hen.talk.state.value.callSince["testbot"])
         // Mine joins later: the same call time.
         hen.clock += 20_000
-        hen.talk.setHandsFree("testbot", true, "chat#1")
+        hen.talk.send(PushEvent.PushDown("testbot", false))
+        hen.talk.send(PushEvent.Lock(LockKind.VOICE))
         runCurrent()
         assertEquals(first, hen.talk.state.value.callSince["testbot"])
         // His renewal a moment later: the same.
@@ -485,11 +250,11 @@ class TalkTest {
         // 2026-11-30, hen: "first hangup just end the call with her, not mutes her for 5 minutes"; she sees I hung up.
         val (_, hen, bot) = paired("testbot")
         // testbot hands-free to hen.
-        bot.work.launch { bot.talk.press("hen") }
-        advanceUntilIdle()
-        bot.talk.setHandsFree("hen", true, "chat#1")
+        bot.work.launch { bot.talk.send(PushEvent.PushDown("hen", false)) }
+        advanceTimeBy(1_000)
+        bot.work.launch { bot.talk.send(PushEvent.Lock(LockKind.VOICE)) }
         bot.mic.say(0, 5)
-        advanceUntilIdle()
+        advanceTimeBy(1_000)
         assertNotNull(bot.state.talk.own)
         assertNotNull(bot.talk.state.value.myHandsFreeSince["hen"])
         // hen ends the call.
@@ -1702,32 +1467,6 @@ class TalkTest {
         hen.talk.onBeat("testbot.1", later, handsFree = true)
         runCurrent()
         assertEquals(hen.clock, hen.state.talk.newestIn("testbot")!!.handsFreeSince)
-        hen.stop()
-        bot.stop()
-    }
-
-    @Test
-    fun myHandsFreeStartIsKeptWhileTheChatAndTheFloatingWindowHandItOver() = runTest {
-        val (_, hen, bot) = paired("testbot")
-        val went = hen.clock
-        hen.talk.setHandsFree("testbot", true, "chat")
-        assertEquals(went, hen.talk.state.value.myHandsFreeSince["testbot"])
-        // The chat lets it go and the floating window takes it a moment later: the same start.
-        hen.clock += 3_000
-        hen.talk.setHandsFree("testbot", false, "chat")
-        assertNull(hen.talk.state.value.myHandsFreeSince["testbot"])
-        hen.clock += 300
-        hen.talk.setHandsFree("testbot", true, "floating")
-        assertEquals(went, hen.talk.state.value.myHandsFreeSince["testbot"])
-        // Both holding it, one letting go: still on, still the same start.
-        hen.talk.setHandsFree("testbot", true, "chat")
-        hen.talk.setHandsFree("testbot", false, "floating")
-        assertEquals(went, hen.talk.state.value.myHandsFreeSince["testbot"])
-        // Stopped, and hands-free again a while later: a new start.
-        hen.talk.setHandsFree("testbot", false, "chat")
-        hen.clock += 30_000
-        hen.talk.setHandsFree("testbot", true, "chat")
-        assertEquals(hen.clock, hen.talk.state.value.myHandsFreeSince["testbot"])
         hen.stop()
         bot.stop()
     }

@@ -156,6 +156,7 @@ class ChatSlicer(private val chat: String, private val me: String) {
             talk = talk.copy(
                 talking = only(talk.talking),
                 myHandsFreeSince = only(talk.myHandsFreeSince),
+                runs = only(talk.runs),
                 callSince = only(talk.callSince),
                 hungUp = only(talk.hungUp),
                 playing = talk.playing?.let(::stillPlaying),

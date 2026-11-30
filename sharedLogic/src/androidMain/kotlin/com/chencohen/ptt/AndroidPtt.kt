@@ -300,12 +300,12 @@ suspend fun talkButton(context: Context, down: Boolean): Boolean {
     val messaging = hub(context)
     return withContext(messagingWork) {
         if (!down) {
-            if (messaging.talk.state.value.own == null) return@withContext false
-            messaging.talk.release(true)
+            if (messaging.talk.runs.activeChat == null && messaging.talk.state.value.own == null) return@withContext false
+            messaging.talk.letGo(true)
             return@withContext true
         }
         val chat = TalkReply.chat() ?: messaging.talkSettings().takeIf { it.hardwareButtons }?.defaultChat ?: return@withContext false
-        messaging.talk.press(chat)
+        messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.PushDown(chat, null))
         true
     }
 }
@@ -316,7 +316,34 @@ suspend fun talkBack(context: Context, chat: String?, down: Boolean, send: Boole
     // Connected for the burst (the wake-up's own /ws may have closed), without waiting for it here.
     if (down) background.launch { messaging.wake() }
     withContext(messagingWork) {
-        if (down) chat?.let { messaging.talk.press(it, video) } else messaging.talk.release(send)
+        if (down) chat?.let { messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.PushDown(it, video)) } else messaging.talk.letGo(send)
+    }
+}
+
+/**
+ * My push from outside the screens (the floating bar, the services; refactor step 2): went hands-free ([kind]), or
+ * switches voice and video. The shared store (PushRuns) renews it, pauses it for a push elsewhere, and ends it.
+ */
+fun lockPush(context: Context, kind: com.chencohen.ptt.talk.live.LockKind) {
+    val messaging = hub(context)
+    background.launch { messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.Lock(kind)) }
+}
+
+/** Stop sending in [chat] from outside the screens (the floating bar's Stop): final. */
+fun stopPush(context: Context, chat: String) {
+    val messaging = hub(context)
+    background.launch { messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.Stop(chat)) }
+}
+
+/**
+ * Send (or Cancel, [send] false) on the "Talking to" notification for [chat]: a hands-free run there stops, a held
+ * press is let go (null [chat]: whatever goes on).
+ */
+suspend fun endPush(context: Context, chat: String?, send: Boolean) {
+    val messaging = hub(context)
+    withContext(messagingWork) {
+        val run = chat?.let { messaging.talk.state.value.runs[it] }
+        if (run?.handsFree == true) messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.Stop(run.chat)) else messaging.talk.letGo(send)
     }
 }
 
@@ -330,9 +357,9 @@ suspend fun carTalk(context: Context, chat: String?, capture: com.chencohen.ptt.
     withContext(messagingWork) {
         if (down) {
             messaging.talk.captureOverride = capture
-            chat?.let { messaging.talk.press(it) }
+            chat?.let { messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.PushDown(it, null)) }
         } else {
-            messaging.talk.release(send)
+            messaging.talk.letGo(send)
             messaging.talk.captureOverride = null
         }
     }
@@ -472,7 +499,7 @@ fun editLive(context: Context, id: String, text: String?, selStart: Int = -1, se
 /** The press going on now became urgent (the floating window's red bell; 2026-11-25, hen). */
 fun markUrgent(context: Context) {
     val messaging = hub(context)
-    background.launch { messaging.talk.markUrgent() }
+    background.launch { messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.MarkUrgent) }
 }
 
 /** Changes Talk's settings from outside the screens (the reply bubble's Video). */
@@ -482,15 +509,6 @@ fun setTalkSettings(context: Context, talk: com.chencohen.ptt.messaging.TalkSett
 }
 
 fun messagingState(context: Context): kotlinx.coroutines.flow.StateFlow<com.chencohen.ptt.messaging.MessagingState> = hub(context).state
-
-/**
- * My push in [chat] goes on hands-free ([on]) or not, as [by] holds it (a chat screen's own name, "floating", "full"):
- * its beats tell the others, whose pill of mine then shows it (2026-11-29, hen).
- */
-fun setTalkHandsFree(context: Context, chat: String, on: Boolean, by: String) {
-    val messaging = hub(context)
-    background.launch { messaging.talk.setHandsFree(chat, on, by) }
-}
 
 /** The call on this phone now (its state flow), for background work such as auto-downloading a saved call. */
 fun callState(context: Context): kotlinx.coroutines.flow.StateFlow<com.chencohen.ptt.calls.CallUi?> = hub(context).calls.state

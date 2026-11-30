@@ -57,19 +57,62 @@ data class LiveTalker(
     fun heard(chat: String): NowPlaying = NowPlaying(chat, clip, user, live = true, video = video)
 }
 
-/** My push in a chat now, held or hands-free: pressed and not let go (TalkPhase.REQUESTING or TALKING). */
+/**
+ * My push in a chat now, held or hands-free (refactor step 2: its run, PushRuns, with what Talk says of its burst):
+ * [state] (connecting, live, or between two bursts of the run: still live), [mode], [urgent], [since] (the run's start:
+ * kept through its renewals and the switch to video), [handsFreeSince] (0 while held), [video]. [clip], [phase] and
+ * [startedAt] are its burst's now ("", null and the run's start between two).
+ */
 data class MyPush(
     val clip: String,
-    val phase: TalkPhase,
+    val phase: TalkPhase?,
     val startedAt: Long,
     val urgent: Boolean,
-    /** Pressed before the chat's room could take it (OwnTalk.connecting): shown connecting, without words; never live. */
-    val connecting: Boolean,
-    /** It goes on video (the chat's Voice | Video; the press's own in step 2). */
+    val state: PushState,
+    val mode: PushMode,
+    val since: Long,
+    val handsFreeSince: Long,
+    /** It goes on video (the press's own, or the slide up's hands-free video). */
     val video: Boolean,
 ) {
-    /** Its voice is going out (or about to, the floor asked): shown live. */
+    /** Pressed before the chat's room could take it: shown connecting, without words; never live. */
+    val connecting: Boolean get() = state == PushState.CONNECTING
+
+    /** Its voice is going out (or about to, the floor asked, or between two bursts of the run): shown live. */
     val live: Boolean get() = !connecting
+
+    val handsFree: Boolean get() = mode != PushMode.HELD
+
+    companion object {
+        /** [run] (PushRuns) with Talk's own push in its chat ([own], pressed and not let go), else [own] alone. */
+        fun of(run: MyRun?, own: com.chencohen.ptt.talk.OwnTalk?, videoSetting: Boolean): MyPush? {
+            if (run != null && (run.state == PushState.PAUSED || run.state == PushState.REFUSED)) return null
+            if (run == null && own == null) return null
+            // As the run says (PushRuns follows its bursts on every change of Talk's state); a press of Talk's own with
+            // no run (a test pressing Talk directly) as its burst says.
+            val state = when {
+                run != null -> run.state
+                own!!.connecting -> PushState.CONNECTING
+                else -> PushState.LIVE
+            }
+            val since = run?.since?.takeIf { it > 0 } ?: own?.takeIf { !it.connecting }?.startedAt ?: own?.startedAt ?: 0L
+            return MyPush(
+                clip = own?.clip.orEmpty(),
+                phase = own?.phase,
+                startedAt = own?.startedAt ?: since,
+                urgent = run?.urgent == true || own?.urgent == true,
+                state = state,
+                mode = run?.mode ?: PushMode.HELD,
+                since = since,
+                handsFreeSince = run?.handsFreeSince ?: 0L,
+                video = when {
+                    run?.mode == PushMode.HANDS_FREE_VIDEO -> own == null || own.connecting || own.video
+                    own != null && !own.connecting -> own.video || (run == null && videoSetting)
+                    else -> run?.video ?: videoSetting
+                },
+            )
+        }
+    }
 }
 
 /**
@@ -85,6 +128,8 @@ data class ChatLive(
     /** A clip of this chat playing now (Talk's playing, or one playing beside it), anyone's. */
     val playing: NowPlaying?,
     val mine: MyPush?,
+    /** My hands-free run here waits while my push in another chat has the microphone (PushRuns): not live here. */
+    val paused: Boolean,
     /** Since when my push here goes on hands-free (TalkUiState.myHandsFreeSince), kept through its renewals; null: not. */
     val myHandsFreeSince: Long?,
     val callSince: Long?,
@@ -130,7 +175,7 @@ data class ChatLive(
 
     /** Nothing live, muted or remembered here: the view leaves it out. */
     val quiet: Boolean
-        get() = talkers.isEmpty() && silenced.isEmpty() && playing == null && mine == null && myHandsFreeSince == null &&
+        get() = talkers.isEmpty() && silenced.isEmpty() && playing == null && mine == null && !paused && myHandsFreeSince == null &&
             callSince == null && mutedUntil == null && mutedBy.isEmpty()
 
     /**
@@ -157,9 +202,9 @@ data class ChatLive(
             val (shown, held) = all.partition { talk.showsTalking(chat, it, now) }
             fun live(t: Talker) = LiveTalker(t.user, t.device, t.clip, t.since, t.handsFree, t.handsFreeSince, t.urgent, inputs.video(chat, t))
             val talkers = shown.map(::live)
-            val mine = own?.takeIf { it.chat == chat && (it.phase == TalkPhase.TALKING || it.phase == TalkPhase.REQUESTING) }?.let {
-                MyPush(it.clip, it.phase, it.startedAt, it.urgent, it.connecting, inputs.pushVideo(chat))
-            }
+            val run = talk.runs[chat]
+            val pressed = own?.takeIf { it.chat == chat && (it.phase == TalkPhase.TALKING || it.phase == TalkPhase.REQUESTING) }
+            val mine = MyPush.of(run, pressed, inputs.pushVideo(chat))
             val myHandsFree = talk.myHandsFreeSince[chat]
             val mutedUntil = talk.dismissed[chat]?.takeIf { it > now }
             val mutedBy = talk.dismissedBy[chat].orEmpty().filterValues { it > now }
@@ -180,6 +225,7 @@ data class ChatLive(
                 silenced = held.map(::live),
                 playing = playing,
                 mine = mine,
+                paused = run?.state == PushState.PAUSED,
                 myHandsFreeSince = myHandsFree,
                 callSince = callSince,
                 joined = Joined.of(
@@ -322,6 +368,7 @@ class LiveView private constructor(
             val keys = LinkedHashSet<String>()
             keys += talk.talking.keys
             talk.own?.chat?.let { keys += it }
+            keys += talk.runs.keys
             keys += talk.myHandsFreeSince.keys
             keys += talk.callSince.keys
             keys += talk.dismissed.keys
@@ -371,7 +418,7 @@ class TalkTarget {
     /** What is remembered at [now] with [live] the chats live now (chat to when its current push started). */
     fun runs(live: Map<String, Long>, pinned: String?, pinnedSince: Long, now: Long): LiveRuns {
         // Gone for more than a renewal's gap: its run is over, a push after it is a new start.
-        started.keys.filter { it !in live && now - (lastLive[it] ?: 0L) > RUN_GAP_MS }.forEach {
+        started.keys.filter { it !in live && now - (lastLive[it] ?: 0L) > LiveRun.GAP_MS }.forEach {
             started.remove(it)
             lastLive.remove(it)
         }
@@ -391,8 +438,4 @@ class TalkTarget {
     fun target(live: Map<String, Long>, pinned: String? = null, now: Long = 0L): String? =
         LiveView.pick(live, runs(live, pinned, 0L, now)).second
 
-    companion object {
-        /** A chat quiet for longer than this has stopped; within it, a renewal (55 s pushes, about a second apart). */
-        const val RUN_GAP_MS = 5_000L
-    }
 }

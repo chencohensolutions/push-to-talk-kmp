@@ -344,8 +344,8 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   faces side by side, each on its filled disc glowing with its own voice, theirs at the start side, and under them,
   centred, one clock, the call's time (2026-11-29, hen: "add timer centered below the avatars, time starting from the
   last hands free, this is the call time"): m:ss from when the pill joined, the later of the hands-free starts
-  (`Talker.handsFreeSince`, kept across their 55 s renewals; `TalkUiState.myHandsFreeSince`, kept while the chat and
-  the floating window hand mine over; in a group the last member to go hands-free). The pill grows taller for it and
+  (`Talker.handsFreeSince`, kept across their 55 s renewals; `TalkUiState.myHandsFreeSince`, my run's, PushRuns,
+  kept across renewals and a pause; in a group the last member to go hands-free). The pill grows taller for it and
   the clock fades in, in the same join move; the single pills have no time. One of us stops (or turns to video): it
   comes apart the same way, backwards, and the clock goes; joined again, it counts from that newer moment.
   In a group, two or more hands-free voices in view join the same way: up to four faces, "+N".
@@ -397,7 +397,9 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   middle (End call is in the right side's room); in the floating chat's one line the line grows for it. The rule is
   the floating bar's, shared (`ChatLive.bar`, `BarButtons`; notifications.md, "Stop sending, then Push with End
   call"). The server ends a floor at 60 s, so at 55 s it is let go and taken again at once
-  (each part a burst of its own). Leaving the chat stops it. There is no Voice | Video switch any more, and no
+  (each part a burst of its own), by my push's shared store (talk.md, "My push's run, in shared code"; refactor step
+  2): the chat sends PushDown, PushUp, Lock and Stop and draws `ChatLive.mine`, with no flag, loop or timer of its
+  own. A hands-free run here pauses while I push in another chat and comes back after. Leaving the chat stops it. There is no Voice | Video switch any more, and no
   hands-free voice (it went with this gesture). Without the camera allowed, reaching the target asks for it.
 - **Nothing waits** (2026-11-27, hen: "what is the waiting for? ... search all app and remove this logic"): there is
   no standby, no queued press and no "Waiting for …" anywhere. Every talker has a floor of their own, so a press is

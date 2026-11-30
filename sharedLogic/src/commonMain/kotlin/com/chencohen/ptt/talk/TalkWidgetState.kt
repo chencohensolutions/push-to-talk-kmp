@@ -27,7 +27,7 @@ sealed interface TalkWidgetView {
             val own = talk.own?.takeIf { it.chat == chat }
             if (own?.phase == TalkPhase.BUSY) return Busy(own.busyWith.orEmpty())
             val live = com.chencohen.ptt.talk.live.ChatLive.of(chat, talk, com.chencohen.ptt.talk.live.LiveInputs(com.chencohen.ptt.talk.live.LiveMe(me, -1), now))
-            live.mine?.let { return Talking(((now - it.startedAt) / 1000).coerceAtLeast(0)) }
+            live.mine?.let { return Talking(((now - (it.since.takeIf { s -> s > 0 } ?: now)) / 1000).coerceAtLeast(0)) }
             if (own != null) return Idle
             live.talkers.lastOrNull { it.user != me }?.let { return Incoming(it.user) }
             live.playing?.takeIf { it.from != me }?.let { return Incoming(it.from) }

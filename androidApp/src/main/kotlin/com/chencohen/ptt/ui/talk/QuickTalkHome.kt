@@ -133,7 +133,6 @@ internal fun QuickTalkHome(
     warmMicrophone: (Boolean) -> Unit = {},
     setHere: (String?) -> Unit = {},
     viewing: (String) -> Boolean = { false },
-    pushVideoFor: (String) -> Boolean = { false },
     chat: @Composable (chat: String, header: @Composable () -> Unit, stage: @Composable (live: Boolean, overlay: @Composable () -> Unit) -> Unit) -> Unit = { _, _, _ -> },
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -182,7 +181,7 @@ internal fun QuickTalkHome(
     // What the rows show, read where they are drawn: they are drawn inside the chat's screen, which may hold on to an
     // older copy of the lambda that draws them.
     val ui = androidx.compose.runtime.rememberUpdatedState(
-        RowsUi(items, chosen, busy, talk, view, items.associate { it.chat to ringOf(it.chat) }, items.associate { it.chat to pushVideoFor(it.chat) }),
+        RowsUi(items, chosen, busy, talk, view, items.associate { it.chat to ringOf(it.chat) }),
     )
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalLiveInRows provides true) {
@@ -197,7 +196,6 @@ internal fun QuickTalkHome(
                                 items(u.items, key = { it.chat }) { item ->
                                     TalkRow(
                                         item, item.chat == u.chosen, u.busy, u.talk, u.view.chat(item.chat), me, nameOf, u.rings[item.chat] ?: 0,
-                                        myVideo = u.myVideo[item.chat] == true,
                                         choose = { if (!ui.value.busy) asked = item.chat },
                                         open = {
                                             com.chencohen.ptt.ui.contacts.TalkTabMove.go(item.chat)
@@ -223,7 +221,6 @@ private class RowsUi(
     val talk: TalkUiState,
     val view: com.chencohen.ptt.talk.live.LiveView,
     val rings: Map<String, Int>,
-    val myVideo: Map<String, Boolean>,
 )
 
 /** "דיבור" next to my profile circle (home's own, in the corner), and "+" at the other end. */
@@ -254,7 +251,6 @@ private fun TalkRow(
     me: String,
     nameOf: (String) -> String,
     ring: Int,
-    myVideo: Boolean,
     choose: () -> Unit,
     open: () -> Unit,
 ) {
@@ -265,20 +261,11 @@ private fun TalkRow(
     val roomVideo = talker?.let { arriving[it.identity] }
     val clipVideo = talk.playing?.takeIf { it.chat == item.chat && it.video && it.from != me } != null
     val theirVideoNow = roomVideo != null || clipVideo
-    // Mine: kept a moment over a hands-free renewal's gap, so the box doesn't leave and come back.
-    // Not while my push still connects: then it is my pill, in its dashes.
-    val myVideoNow = own != null && myVideo && !own.connecting
-    var myVideoShown by remember { mutableStateOf(false) }
+    // Mine on video: my run's (PushRuns), kept through a hands-free renewal's gap, so the box doesn't leave and come
+    // back. Not while my push still connects: then it is my pill, in its dashes.
+    val myVideoShown = own != null && own.video && !own.connecting
     // One time for the whole run, its renewals included.
-    var mySince by remember { mutableLongStateOf(0L) }
-    if (myVideoNow && mySince == 0L) mySince = own?.startedAt ?: System.currentTimeMillis()
-    LaunchedEffect(myVideoNow) {
-        if (myVideoNow) myVideoShown = true else {
-            delay(1_500)
-            myVideoShown = false
-            mySince = 0L
-        }
-    }
+    val mySince = own?.since ?: 0L
     val bg by animateFloatAsState(if (chosen) 1f else 0f, tween(200), label = "chosen")
     // A row grown with video is scrolled whole into view once it has grown.
     val inView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
@@ -331,7 +318,7 @@ private fun TalkRow(
                 }
             }
             when {
-                own != null && !myVideoShown -> MyPill(own.urgent, own.startedAt, own.connecting)
+                own != null && !myVideoShown -> MyPill(own.urgent, own.since.takeIf { it > 0 } ?: own.startedAt, own.connecting)
                 item.unread > 0 -> Text(
                     item.unread.toString(), color = Color.White, style = LibraryType.Tiny,
                     modifier = Modifier.background(com.chencohen.ptt.ui.style.Pink, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
