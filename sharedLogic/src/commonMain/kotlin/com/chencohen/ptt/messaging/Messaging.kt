@@ -848,8 +848,7 @@ internal class Messaging(
         onReaction = { group, author, reaction -> takeReaction(group.chat, if (author == device()?.user) null else author, reaction) },
         onProfile = { _, author, profile -> if (author != device()?.user) takePicture(author, profile, contact = store.contact(author)?.paired == true) },
         onTyping = { group, author, typing ->
-            val key = typingKey(group.chat, author)
-            _state.update { it.copy(typing = if (typing.typing) it.typing + (key to now() + TYPING_FOR) else it.typing - key, drafts = withDraft(it.drafts, key, typing.typing, typing.draft, typing.selStart, typing.selEnd)) }
+            takeTyping(typingKey(group.chat, author), typing)
         },
     )
 
@@ -1687,10 +1686,12 @@ internal class Messaging(
             return
         }
         _state.update { it.copy(presence = answer.associateBy { p -> p.user }) }
+        answer.filter { !it.online }.forEach { forgetTyping(it.user) }
     }
 
     private fun updatePresence(p: UserPresence) {
         _state.update { it.copy(presence = it.presence + (p.user to p)) }
+        if (!p.online) forgetTyping(p.user)
         val (shown, waiting) = steadyHear.offer(p.user, com.chencohen.ptt.talk.Hear.of(p.online, p.hear), now())
         if (_state.value.hearShown[p.user] != shown) _state.update { it.copy(hearShown = it.hearShown + (p.user to shown)) }
         if (waiting) scope.launch {
@@ -2674,6 +2675,36 @@ internal class Messaging(
         }
     }
 
+    /**
+     * Their typing (and live draft) under [key] (a contact, or "group/author"): it lasts only while fresh signals come.
+     * "typing…" goes [TYPING_FOR] after the last one, the draft [Draft.FRESH_MS] after its last word, here in the state
+     * itself (2026-11-30, hen: Sharon showed as typing while asleep: the chat screen's clock stopped when "typing…"
+     * ended, before the draft's freshness ran out, so her last draft stayed for good). Never kept on the phone.
+     */
+    private fun takeTyping(key: String, typing: TypingContent) {
+        _state.update { it.copy(typing = if (typing.typing) it.typing + (key to now() + TYPING_FOR) else it.typing - key, drafts = withDraft(it.drafts, key, typing.typing, typing.draft, typing.selStart, typing.selEnd)) }
+        if (!typing.typing) return
+        val until = _state.value.typing[key]
+        scope.launch {
+            delay(TYPING_FOR)
+            // Unless a newer signal came meanwhile (a new end time).
+            _state.update { st -> if (st.typing[key] == until) st.copy(typing = st.typing - key) else st }
+        }
+        val draftAt = _state.value.drafts[key]?.at ?: return
+        scope.launch {
+            delay(Draft.FRESH_MS)
+            _state.update { st -> if (st.drafts[key]?.at == draftAt) st.copy(drafts = st.drafts - key) else st }
+        }
+    }
+
+    /** [user] went offline: their typing and live drafts go at once, in every chat. */
+    private fun forgetTyping(user: String) {
+        fun theirs(key: String) = key == user || key.endsWith("/$user")
+        val st = _state.value
+        if (st.typing.keys.none(::theirs) && st.drafts.keys.none(::theirs)) return
+        _state.update { it.copy(typing = it.typing.filterKeys { k -> !theirs(k) }, drafts = it.drafts.filterKeys { k -> !theirs(k) }) }
+    }
+
     private fun withDraft(drafts: Map<String, Draft>, key: String, typing: Boolean, draft: String?, selStart: Int = -1, selEnd: Int = -1): Map<String, Draft> = when {
         !typing || draft?.isEmpty() == true -> drafts - key
         draft != null -> drafts + (key to Draft(draft.take(4_000), now(), selStart, selEnd))
@@ -3199,14 +3230,7 @@ internal class Messaging(
                 }
             }
         }
-        content.typing?.let { typing ->
-            _state.update {
-                it.copy(
-                    typing = if (typing.typing) it.typing + (contact.user to now() + TYPING_FOR) else it.typing - contact.user,
-                    drafts = withDraft(it.drafts, contact.user, typing.typing, typing.draft, typing.selStart, typing.selEnd),
-                )
-            }
-        }
+        content.typing?.let { typing -> takeTyping(contact.user, typing) }
         content.reaction?.let { takeReaction(contact.user, contact.user, it) }
         content.about?.let { takeAbout(contact.user, envelope.senderDevice, it.version, it.screenWidthPx) }
         content.colors?.let { takeColors(contact.user, it) }
