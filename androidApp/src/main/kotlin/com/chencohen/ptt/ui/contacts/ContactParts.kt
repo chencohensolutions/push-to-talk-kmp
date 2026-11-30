@@ -74,18 +74,11 @@ internal fun ContactRow(contact: Contact, last: TextMessage?, unread: Int = 0, o
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             // The name they gave, with the user name the server knows them by: two people may both be "Dana".
-            val title = contact.name.takeIf { it != contact.user }?.let { "$it · ${contact.user}" } ?: contact.user
-            Text(title, color = LibraryColors.OnBackground, style = LibraryType.RowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val (line, warn) = when {
-                contact.blocked -> stringResource(R.string.chats_blocked) to false
-                contact.changedKey != null -> stringResource(R.string.chats_key_changed) to true
-                !contact.paired -> stringResource(R.string.chats_waiting) to false
-                last != null -> (if (last.outgoing) stringResource(R.string.chats_you, previewOf(last)) else previewOf(last)) to false
-                else -> stringResource(R.string.chats_paired) to false
-            }
+            Text(com.chencohen.ptt.messaging.ChatNames.title(contact), color = LibraryColors.OnBackground, style = LibraryType.RowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val line = com.chencohen.ptt.messaging.ChatList.line(contact, last)
             Text(
-                line,
-                color = if (warn) LibraryColors.Warning else LibraryColors.Muted,
+                rowLineText(line),
+                color = if (line.warning) LibraryColors.Warning else LibraryColors.Muted,
                 style = LibraryType.Caption,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -94,7 +87,7 @@ internal fun ContactRow(contact: Contact, last: TextMessage?, unread: Int = 0, o
         if (unread > 0) {
             // Unread texts: Ink's count, Signal's dot.
             Box(Modifier.padding(end = 8.dp).background(LibraryColors.Inverse, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                Text(if (unread > 99) "99+" else unread.toString(), color = LibraryColors.OnInverse, style = LibraryType.Small)
+                Text(com.chencohen.ptt.messaging.ChatList.badge(unread), color = LibraryColors.OnInverse, style = LibraryType.Small)
             }
         }
         // A shield only when their safety number isn't verified (2026-11-26, hen: "show only when not verified"); a
@@ -132,14 +125,38 @@ internal fun pairingErrorText(error: PairingError): String = stringResource(
     },
 )
 
-/** The preview line of a message in Chats: its text, or what kind of clip it is. */
+/**
+ * The preview line of a message in Chats (MessagePreview, shared): a call's line, what kind of clip it is, else its
+ * text. Android still shows the body for a deleted message and for media without words (iOS names them).
+ */
 @Composable
 internal fun previewOf(message: com.chencohen.ptt.messaging.TextMessage): String {
-    if (message.call != null) return com.chencohen.ptt.ui.calls.callLine(message)
-    val clip = message.clip ?: return message.body
-    val length = clip.durationMs.takeIf { it > 0 }?.let { com.chencohen.ptt.ui.talk.clipLength(it) }
-    return when (clip.kind) {
-        com.chencohen.ptt.messaging.ClipKind.BURST -> if (length != null) stringResource(R.string.chats_burst_length, length) else stringResource(R.string.chats_burst)
-        com.chencohen.ptt.messaging.ClipKind.VOICE -> if (length != null) stringResource(R.string.chats_voice_length, length) else stringResource(R.string.chats_voice)
+    val preview = com.chencohen.ptt.messaging.MessagePreview.of(message)
+    val length = preview.lengthMs.takeIf { it > 0 }?.let { com.chencohen.ptt.ui.talk.clipLength(it) }
+    return when (preview.kind) {
+        com.chencohen.ptt.messaging.PreviewKind.CALL -> com.chencohen.ptt.ui.calls.callLine(message)
+        com.chencohen.ptt.messaging.PreviewKind.BURST -> if (length != null) stringResource(R.string.chats_burst_length, length) else stringResource(R.string.chats_burst)
+        com.chencohen.ptt.messaging.PreviewKind.VOICE -> if (length != null) stringResource(R.string.chats_voice_length, length) else stringResource(R.string.chats_voice)
+        else -> message.body
+    }
+}
+
+/** A chat row's line (ChatList.line) in words: "You: …", a group's "author: …", or what is wrong first. */
+@Composable
+internal fun rowLineText(line: com.chencohen.ptt.messaging.RowLine): String = when (line.kind) {
+    com.chencohen.ptt.messaging.RowLineKind.BLOCKED -> stringResource(R.string.chats_blocked)
+    com.chencohen.ptt.messaging.RowLineKind.KEY_CHANGED -> stringResource(R.string.chats_key_changed)
+    com.chencohen.ptt.messaging.RowLineKind.WAITING -> stringResource(R.string.chats_waiting)
+    com.chencohen.ptt.messaging.RowLineKind.PAIRED -> stringResource(R.string.chats_paired)
+    com.chencohen.ptt.messaging.RowLineKind.GONE -> stringResource(R.string.group_gone_short)
+    com.chencohen.ptt.messaging.RowLineKind.MEMBERS -> stringResource(R.string.group_members_count, line.count)
+    com.chencohen.ptt.messaging.RowLineKind.LAST -> {
+        val last = line.last!!
+        val preview = previewOf(last)
+        when {
+            line.mine -> stringResource(R.string.chats_you, preview)
+            line.group -> "${last.author}: $preview"
+            else -> preview
+        }
     }
 }

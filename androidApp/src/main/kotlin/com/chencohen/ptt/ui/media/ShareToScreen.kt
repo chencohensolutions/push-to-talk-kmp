@@ -33,8 +33,8 @@ internal fun ShareToScreen(
 ) {
     SettingsScaffold(title = stringResource(R.string.share_title), back = back) {
         Text(stringResource(R.string.share_count, count), color = LibraryColors.Muted, style = LibraryType.Caption, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-        val people = contacts.filter { it.paired && !it.blocked }.map { it.user to it }
-        val teams = groups.filter { !it.gone && it.isReader(me) }.map { it.chat to it }
+        val people = com.chencohen.ptt.messaging.ChatPicks.contacts(contacts).map { it.user to it }
+        val teams = groups.filter { com.chencohen.ptt.messaging.ChatPicks.canPick(it, me) }.map { it.chat to it }
         val chats = (people + teams).sortedByDescending { (chat, _) -> conversations[chat]?.lastOrNull()?.at ?: 0L }
         if (chats.isEmpty()) {
             EmptyState(stringResource(R.string.share_none))

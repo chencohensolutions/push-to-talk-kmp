@@ -13,7 +13,7 @@ struct NewGroupScreen: View {
     @State var creating = false
 
     var body: some View {
-        let choices = chats.state.contacts.filter { $0.paired && !$0.blocked }
+        let choices = ChatPicks.shared.contacts(contacts: chats.state.contacts)
         Page(title: L("group_new_title")) {
             LabeledField(label: L("group_name"), text: $name, capitalization: .sentences)
             SectionLabel(L("group_choose_members"))
@@ -110,12 +110,12 @@ struct GroupScreen: View {
     @ViewBuilder
     private func page(_ group: TalkGroup, state: MessagingState) -> some View {
         let me = model.ptt.myUser
-        let owner = group.owner == me
+        let owner = GroupPage.shared.owns(group: group, me: me)
         let invitation = group.isInvitation(me: me)
         VStack(spacing: 8) {
             Avatar(user: group.chat, name: Lines.groupName(group), size: 96, group: true)
             Text(Lines.groupName(group)).font(.pageTitle).foregroundStyle(Palette.onBackground)
-            Text(group.gone ? L("group_gone") : invitation ? L("group_invited_by", group.owner) : L("group_members_count", group.readers.count))
+            Text(Self.header(group, me: me))
                 .font(.caption13).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -160,12 +160,12 @@ struct GroupScreen: View {
 
         SectionLabel(L("group_members"))
         Card {
-            let people = Self.people(group)
-            ForEach(Array(people.enumerated()), id: \.element.0) { index, person in
-                let contact = IosViews.shared.contact(state: state, user: person.0)
-                CardRow(title: contact?.name ?? person.0, detail: memberLine(group, user: person.0, invited: person.1, contact: contact, me: me)) {
-                    if owner && !group.gone && person.0 != me {
-                        Button(L("group_remove")) { asking = .remove(person.0) }.buttonStyle(TextButtonStyle(color: Palette.error))
+            let people = GroupPage.shared.people(group: group)
+            ForEach(Array(people.enumerated()), id: \.element.user) { index, person in
+                let contact = IosViews.shared.contact(state: state, user: person.user)
+                CardRow(title: contact?.name ?? person.user, detail: memberLine(group, user: person.user, invited: person.invited, contact: contact, me: me)) {
+                    if owner && !group.gone && person.user != me {
+                        Button(L("group_remove")) { asking = .remove(person.user) }.buttonStyle(TextButtonStyle(color: Palette.error))
                     }
                 }
                 if index < people.count - 1 { RowDivider() }
@@ -174,7 +174,7 @@ struct GroupScreen: View {
 
         if owner && !group.gone {
             if adding {
-                let choices = state.contacts.filter { c in c.paired && !c.blocked && group.member(user: c.user) == nil }
+                let choices = state.contacts.filter { c in ChatPicks.shared.canPick(contact: c) && group.member(user: c.user) == nil }
                 if choices.isEmpty {
                     PageNote(L("group_no_more_contacts"))
                 } else {
@@ -216,11 +216,13 @@ struct GroupScreen: View {
         }
     }
 
-    /// The members, then those invited who haven't joined: each user, and whether they are only invited.
-    private static func people(_ group: TalkGroup) -> [(String, Bool)] {
-        let readers = group.readers.map { $0.user }
-        let invited = group.invited.map { $0.user }.filter { !readers.contains($0) }
-        return readers.map { ($0, false) } + invited.map { ($0, true) }
+    /// Under the group's name: gone, invited by its owner, or how many read it (the shared GroupPage.header).
+    private static func header(_ group: TalkGroup, me: String) -> String {
+        switch GroupPage.shared.header(group: group, me: me) {
+        case .gone: return L("group_gone")
+        case .invited: return L("group_invited_by", group.owner)
+        default: return L("group_members_count", group.readers.count)
+        }
     }
 
     private var askTitle: String {
@@ -232,20 +234,18 @@ struct GroupScreen: View {
         }
     }
 
+    /// How this phone knows a member (the shared GroupPage.labels), in words.
     private func memberLine(_ group: TalkGroup, user: String, invited: Bool, contact: Contact?, me: String) -> String {
-        var words: [String] = []
-        if user == group.owner { words.append(L("group_owner")) }
-        if invited { words.append(L("group_invited")) }
-        if user == me {
-            words.append(L("group_you"))
-        } else if contact?.verified == true {
-            words.append(L("contact_safety_verified"))
-        } else if contact != nil {
-            words.append(L("group_contact_unverified"))
-        } else {
-            words.append(L("group_not_verified_by_you"))
-        }
-        return words.joined(separator: " · ")
+        GroupPage.shared.labels(group: group, user: user, invited: invited, contact: contact, me: me).map { label -> String in
+            switch label {
+            case .owner: return L("group_owner")
+            case .invited: return L("group_invited")
+            case .you: return L("group_you")
+            case .verified: return L("contact_safety_verified")
+            case .contactUnverified: return L("group_contact_unverified")
+            default: return L("group_not_verified_by_you")
+            }
+        }.joined(separator: " · ")
     }
 
     /// Runs a group change and says so when it failed; `then` runs when it worked.

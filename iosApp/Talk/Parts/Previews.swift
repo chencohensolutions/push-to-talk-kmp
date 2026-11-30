@@ -22,27 +22,41 @@ enum Lines {
         }
     }
 
+    /// What kind of message it is comes from the shared MessagePreview; only the words are here.
     static func preview(_ message: TextMessage) -> String {
-        if message.deleted { return L("chat_deleted") }
-        if message.call != nil { return call(message) }
-        if let clip = message.clip {
-            let length = clip.durationMs > 0 ? Self.length(clip.durationMs) : nil
-            if clip.kind == ClipKind.burst {
-                return length.map { L("chats_burst_length", $0) } ?? L("chats_burst")
-            }
-            return length.map { L("chats_voice_length", $0) } ?? L("chats_voice")
+        let preview = MessagePreview.companion.of(message: message)
+        let length = preview.lengthMs > 0 ? Self.length(preview.lengthMs) : nil
+        switch preview.kind {
+        case .deleted: return L("chat_deleted")
+        case .call: return call(message)
+        case .burst: return length.map { L("chats_burst_length", $0) } ?? L("chats_burst")
+        case .voice: return length.map { L("chats_voice_length", $0) } ?? L("chats_voice")
+        case .picture: return L("media_picture")
+        case .video: return L("media_video")
+        case .file: return L("media_file")
+        default: return preview.text
         }
-        if let media = message.media, message.body.isEmpty {
-            if !media.caption.isEmpty { return media.caption }
-            // Attachment kinds (AttachmentKind): 1 is a picture, 2 a video; anything else a file.
-            let kind = media.items.first?.kind ?? 1
-            return L(kind == 1 ? "media_picture" : kind == 2 ? "media_video" : "media_file")
+    }
+
+    /// A chat row's line (the shared ChatList.line) in words: "You: …", a group's "author: …", or what is wrong first.
+    static func row(_ line: RowLine) -> String {
+        switch line.kind {
+        case .blocked: return L("chats_blocked")
+        case .keyChanged: return L("chats_key_changed")
+        case .waiting: return L("chats_waiting")
+        case .gone: return L("group_gone_short")
+        case .members: return L("group_members_count", line.count)
+        case .last:
+            guard let last = line.last else { return "" }
+            let preview = Self.preview(last)
+            if line.mine { return L("chats_you", preview) }
+            return line.group ? "\(last.author ?? ""): \(preview)" : preview
+        default: return L("chats_paired")
         }
-        return message.body
     }
 
     static func groupName(_ group: TalkGroup) -> String {
-        group.name.trimmingCharacters(in: .whitespaces).isEmpty ? L("group_unnamed") : group.name
+        ChatNames.shared.group(group: group) ?? L("group_unnamed")
     }
 
     /// "online", "last seen …", or nothing when they don't show it.
