@@ -1056,7 +1056,8 @@ gesture on the bar before the shared run hears of it; `burstLive` holds the bar 
 floating chat's row, not the bar's): deriving them changes how a press feels and needs the touch path redone, so not a
 clean-up; the 10 s auto-call wait still runs in the chat's `LaunchedEffect` (it is a "while this chat is on screen"
 timer, moving it means a Front-driven timer in Messaging); decision 9's second half (removing "Send through the
-server when they're away") isn't recorded as decided, so it stays; decision 6 (one target while someone is live), the
+server when they're away") was decided later (2026-11-27, hen: "push = LiveKit only, no upload fallback") and is done
+(see "LiveKit only"); decision 6 (one target while someone is live), the
 other "on screen" checks and `CallSession.ringing` as steps 3 and 6 left them. Debug builds mute by adb as the notification does (`DebugTriggers` `-a mute --es chat <user> [--es length hour]`, `-a unmute`). Next: step 8, the whole-app sweep into
 shared code.
 
@@ -1106,19 +1107,14 @@ once (no linger); a quick press again opens it anew one step at a time, so it ne
 holds is not taken (CameraManager's availability): the slide up stays voice only and says "The camera is in use by
 another app".
 
-## Each push sent once: the room, or the clip (2026-11-25, hen)
+## Each push sent once: the room, or the clip (2026-11-25, hen; replaced)
 
-A push goes through the talk room when the other side hears it there; its clip is uploaded only as the fallback.
-
-- One to one: at the grant the phone waits up to 500 ms (CLIP_DECIDE_MS) to see the other user in this phone's room
-  with its microphone (and, for video, its camera) track subscribed (LiveKit's LocalTrackSubscribed). If so, the
-  clip's segments are recorded and kept on the phone but not uploaded, and the floor ends with a TalkEnd.
-- If they aren't in the room, aren't subscribed in time, or leave or the room fails during the push, the clip goes
-  up from its first segment, as before.
-- A chat that keeps its pushes (Keep voice / Keep video) always uploads the clip, live, as the kept copy.
-- Groups always upload for now (who is in the room isn't known on the phone).
-- The receiver that heard a push live doesn't read the clip from the server afterwards; a woken phone's screen shows
-  the room's picture and keeps it through a moment without frames (a simulcast layer switch had blanked it).
+A push went through the talk room when the other side heard it there, its clip uploaded only as the fallback (the
+phone waited up to 500 ms at the grant to see the other side subscribed; a chat keeping its pushes and a group always
+uploaded). Replaced by the server buffer below and then by "LiveKit only" (2026-11-27): a push never uploads its
+clip, and that wait and the subscription check (`LiveTalk.allHearing`, `TalkTransport.subscribed`) are gone. Still so:
+the receiver that heard a push live doesn't read the clip from the server afterwards; a woken phone's screen shows
+the room's picture and keeps it through a moment without frames (a simulcast layer switch had blanked it).
 
 ## The server buffer for pushes (2026-11-25, hen: "server buffer", "send each push once")
 
@@ -1147,9 +1143,13 @@ window, the widget, a notification's talk-back, the car; or the room has no micr
   there): the press ends the same way; what went into the room until then is the push, kept on the talker's phone
   as its clip.
 
-The older clip upload stays as a setting, "Send through the server when they're away" (off), for a server without the
-buffer; with it on, or on a server without live talk, a press goes by its clip from the moment before the press, as
-before.
+No upload fallback (decision 9, 2026-11-27, hen: "push = LiveKit only, no upload fallback"): the setting "Send
+through the server when they're away" (the phone's own clip upload beside the room, for a server without the buffer)
+is gone, with its words; an old saved value (`talk_clip_upload`) is left in the phone's settings and never read. A
+chat that keeps its pushes (Keep voice / Keep video) keeps them on each phone, from what it played, and uploads
+nothing either. Only a server without live talk at all (no LiveKit, `LIVE_OFF`) still takes a push by its clip,
+uploaded as it is said, as phase 5a did. Each push's end says which in the log (Android: tag PushRuns, "push <id>
+ended: into the room only, no clip uploaded"). Voice messages are unchanged: recorded, then sent as clips (PUT /blob).
 
 **The recorder in the room.** ptt-server's recorder (package recorder, as for saved calls) joins a chat's talk room as
 a hidden participant right after the first phone joins it (on its talk token), so it is there before any press. It
@@ -1178,7 +1178,14 @@ never both, and the picture never flips between the two (the last frame stays un
 **Fresh pushes only play by themselves.** A phone that learns of a buffered push plays it with catch-up only if the push
 is still live or ended at most 5 s ago. Older than that (a phone that was offline for hours), it never plays by itself:
 it downloads in the background and shows in the chat as a voice or video message bubble, a missed push at its own
-time, with a usual message notification; it plays on a tap. The same for audio and video, one to one and in groups.
+time, with a usual message notification; it plays on a tap. The same for audio and video, one to one and in groups. Such a push is kept with
+`Clip.missed` (neither played nor heard live here), and the chat shows a missed push as its bubble whatever the
+chat's Keep voice / Keep video say (`ChatRows`; 2026-11-30: it showed no row at all). A phone that was away is told
+of each kept push when it connects (the server's `TellUnread`, 2026-11-30: before, it was told only if connected at
+that moment). The server's copy is read only once the talker's room key is here (it comes in a queued message,
+after the server's word; waited for up to 5 s), its frames are added in order and all before the last segment is
+made (2026-11-30: added each on a coroutine of its own, the push was kept as nothing), and a kept push told without
+its burst id more than 10 s after it began is left alone (it can't be matched; kept before the server noted ids).
 
 **The sender's bubble, and taking a push back.** A push someone didn't hear live shows on the sender's phone too, as a
 voice or video message bubble made from its own recording, with its state (waiting, delivered, played; per member in
