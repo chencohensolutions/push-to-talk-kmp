@@ -19,7 +19,7 @@ the QR link) is ptt-server's `enroll-code` and `enrollDevice`; this page is what
 
    A whole link pasted into the address or code field opens the same way.
 
-   Someone's Add contact code (`ptt://pair?…`), scanned or pasted, is not taken as a code: it is for phones already
+   Someone's Add contact code (`ptt://pair?…`), scanned, pasted or opened as a link, is not taken as a code: it is for phones already
    set up and has no server, so the screen says "That's an Add contact code, for a phone that's already set up. To
    join, ask them for an invite: Add contact, then Invite a friend." An invite's QR code or link opens
    [Joining by an invite](#joining-by-an-invite).
@@ -82,4 +82,7 @@ app repo's GitHub Pages (branch gh-pages). The words after `#` never reach GitHu
 the link to copy, and says how to get the app. The app takes the web form too: a verified App Link (autoVerify) for those four
 paths, through https://chencohensolutions.github.io/.well-known/assetlinks.json (repo chencohensolutions.github.io, the
 release and debug keys), so with Talk installed a tap opens it straight away and reads it as its `ptt://` link
-(`AppLinks`), when opened or pasted. Invite messages carry the web form; the server's enrollment mail too.
+(`AppLinks`), when opened or pasted. Invite messages carry the web form; the server's enrollment mail too. Where an
+opened link goes is `AppLinks.route`, both apps: an invite or an Add contact code to Add contact on an enrolled phone
+(another server's invite enrolls with it), a Link a phone code or an enrollment link to the wizard only before
+enrolling.

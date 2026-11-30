@@ -32,6 +32,12 @@ object AppLinks {
             val forThisServer = thisServer != null && thisServer == com.chencohen.ptt.messaging.PairCode.serverOf(invite.fingerprint)
             return if (enrolled && forThisServer) LinkRoute.Pair(invite) else LinkRoute.EnrollWithInvite(invite)
         }
+        // An Add contact QR code read by the phone's own camera (2026-11-30, hen: it did nothing): Add contact on it, as
+        // the in-app scanner; before enrolling, the wizard says it is for a phone already set up. A newer code's too,
+        // so Add contact says to update.
+        if (com.chencohen.ptt.messaging.PairCode.parse(text) != com.chencohen.ptt.messaging.PairCodeParse.NotACode) {
+            return if (enrolled) LinkRoute.Contact(text) else LinkRoute.ContactBeforeEnrolling
+        }
         com.chencohen.ptt.messaging.LinkCode.parse(text)?.let { code -> return if (enrolled) LinkRoute.Ignore else LinkRoute.LinkPhone(code) }
         val enroll = com.chencohen.ptt.enrollment.parseEnrollmentLink(text) ?: return LinkRoute.Ignore
         return if (enrolled) LinkRoute.Ignore else LinkRoute.Enroll(enroll)
@@ -45,6 +51,12 @@ sealed interface LinkRoute {
 
     /** An invite on a phone not enrolled, or enrolled on another server: enroll with it, then pair (the wizard). */
     class EnrollWithInvite(val invite: com.chencohen.ptt.messaging.InviteLink) : LinkRoute
+
+    /** An Add contact code on an enrolled phone: Add contact with it, as if scanned there (PairingController.scanned). */
+    class Contact(val link: String) : LinkRoute
+
+    /** An Add contact code on a phone not enrolled: the wizard's code step says it is for a phone already set up. */
+    data object ContactBeforeEnrolling : LinkRoute
 
     /** A Link a phone code on a phone not enrolled: enroll and link (the wizard). */
     class LinkPhone(val code: com.chencohen.ptt.messaging.LinkCode) : LinkRoute

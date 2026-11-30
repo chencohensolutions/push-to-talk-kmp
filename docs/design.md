@@ -1170,8 +1170,13 @@ on Android too; the sweep's body-only `MessagePreview.row` left them blank and i
 error that isn't the invite's is said under the code (`InviteFields.of`; `InviteField.OTHER` is gone).
 Where an opened link goes is `AppLinks.route` (`LinkRoute`, `PairingController.route`; `AppLinksTest`), Android's
 rules for both: an invite of this phone's server pairs with its inviter, any other invite enrolls with it (iOS
-ignored one from another server once enrolled), a Link a phone code and an enrollment link only while not enrolled; a
-contact code or a bare code in a link no longer opens iOS's wizard (it went through the paste reader).
+ignored one from another server once enrolled), a Link a phone code and an enrollment link only while not enrolled.
+An Add contact code opened as a link (the phone's own camera reading the QR code, its web form or `ptt://pair`)
+opens Add contact on it as if scanned there (`LinkRoute.Contact`, `PairingController.scanned`), and before enrolling
+the wizard's note that it is a contact code (`LinkRoute.ContactBeforeEnrolling`, `EnrollmentController.openContactCode`;
+2026-11-30, hen: since the sweep it did nothing, and on Android it never had). Android opens `ptt://pair` too, and
+iOS's Add contact QR code is the web form, as Android's; an enrollment link with only a code (no server) is an
+enrollment link (`AppLinksTest` has every kind).
 The Talk tab's chosen row and its faces' ring are `talk/live/TalkTabChoice` (`TalkTabChoiceTest`).
 The call screen's layout (group, normal, solo or plain; when the controls hide; a picture's shape before its frames
 say it) is `calls/CallLayout`, and full screen's "microphone off turns the camera off, the camera on turns the

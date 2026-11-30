@@ -35,8 +35,8 @@ class MainActivity : ComponentActivity() {
     /** Set when an enrollment link arrives, to open the wizard on it. */
     private var linkOpened by mutableStateOf(false)
 
-    /** An invite link opened on an enrolled phone, for Add contact. */
-    private var openedInvite by mutableStateOf<String?>(null)
+    /** An invite link or an Add contact code opened on an enrolled phone, for Add contact. */
+    private var openedPairLink by mutableStateOf<String?>(null)
 
     /** A conversation to open: a notification was tapped. */
     private var openedChat by mutableStateOf<String?>(null)
@@ -248,8 +248,8 @@ class MainActivity : ComponentActivity() {
                             viewModel.enrollment.reset()
                             showWizard = true
                         },
-                        openedInvite = openedInvite,
-                        onInviteTaken = { openedInvite = null },
+                        openedPairLink = openedPairLink,
+                        onPairLinkTaken = { openedPairLink = null },
                         openedChat = openedChat,
                         onChatTaken = { openedChat = null },
                         openedShare = openedShare,
@@ -529,13 +529,15 @@ class MainActivity : ComponentActivity() {
         }
         // A web-form link (https://chencohensolutions.github.io/talk/…#…) reads as its ptt:// link (AppLinks).
         val data = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString?.let(com.chencohen.ptt.AppLinks::toApp) ?: return
-        // Where it goes is shared (AppLinks.route): pair on this server, else enroll with the invite, a Link a phone
-        // code or an enrollment link only while not enrolled (an old enrollment link handed back after an update).
+        // Where it goes is shared (AppLinks.route): an invite of this server or an Add contact code opens Add contact
+        // on it, any other invite enrolls with it, a Link a phone code or an enrollment link only while not enrolled
+        // (an old enrollment link handed back after an update); a contact code before enrolling says what it is for.
         when (val route = viewModel.pairing.route(data, viewModel.connection.currentState.enrolled)) {
-            is com.chencohen.ptt.LinkRoute.Pair -> {
-                openedInvite = data
+            is com.chencohen.ptt.LinkRoute.Pair, is com.chencohen.ptt.LinkRoute.Contact -> {
+                openedPairLink = data
                 return
             }
+            com.chencohen.ptt.LinkRoute.ContactBeforeEnrolling -> viewModel.enrollment.openContactCode()
             is com.chencohen.ptt.LinkRoute.EnrollWithInvite -> viewModel.enrollment.openInvite(route.invite)
             is com.chencohen.ptt.LinkRoute.LinkPhone -> viewModel.enrollment.openLinkCode(route.code)
             is com.chencohen.ptt.LinkRoute.Enroll -> viewModel.enrollment.openLink(route.link)

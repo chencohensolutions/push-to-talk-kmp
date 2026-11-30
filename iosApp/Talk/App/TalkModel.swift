@@ -83,15 +83,23 @@ final class TalkModel: ObservableObject {
         showWizard = true
     }
 
-    /// A `ptt://` link opened from the camera, a mail or a chat: an enrollment link, an invite or a Link a phone code.
+    /// A `ptt://` link opened from the camera, a mail or a chat: an enrollment link, an invite, an Add contact code or a
+    /// Link a phone code.
     func open(url: URL) {
         // A link from a mail or a chat is the web form of a ptt:// link (AppLinks).
         let text = AppLinks.shared.toApp(text: url.absoluteString)
-        // Where it goes is shared (AppLinks.route, Android's rules): an invite of this server pairs with its inviter,
-        // any other invite enrolls with it; a Link a phone code or an enrollment link only while not enrolled.
+        // Where it goes is shared (AppLinks.route, Android's rules): an invite of this server or an Add contact code
+        // opens Add contact on it, any other invite enrolls with it; a Link a phone code or an enrollment link only
+        // while not enrolled; a contact code before enrolling says what it is for.
         switch ptt.pairing.route(link: text, enrolled: ptt.connection.currentState.enrolled) {
         case is LinkRoutePair:
             if ptt.pairing.openInvite(text: text) { opened = .addContact }
+        case let route as LinkRouteContact:
+            ptt.pairing.scanned(text: route.link)
+            opened = .addContact
+        case is LinkRouteContactBeforeEnrolling:
+            ptt.enrollment.openContactCode()
+            showWizard = true
         case let route as LinkRouteEnrollWithInvite:
             ptt.enrollment.openInvite(link: route.invite)
             showWizard = true
