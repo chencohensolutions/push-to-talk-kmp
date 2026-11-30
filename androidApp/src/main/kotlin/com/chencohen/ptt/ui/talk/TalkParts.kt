@@ -578,12 +578,29 @@ private fun TalkChatAction(icon: androidx.compose.ui.graphics.vector.ImageVector
     }
 }
 
-/** While shown and the app is in front, the other user is told this chat's Talk screen is open ("here"). */
+/**
+ * While shown and the app is in front, the other user is told this chat's Talk screen is open ("here"), and the front
+ * has the Talk tab showing it (Showing(TALK_TAB)). Another chat chosen is said straight away, with no "nothing" between
+ * (it had let the floating bar come over the tab for a moment: the front showed no Talk tab between the two).
+ */
 @Composable
 internal fun Here(chat: String, setHere: (String?) -> Unit) {
-    androidx.lifecycle.compose.LifecycleStartEffect(chat) {
-        setHere(chat)
-        onStopOrDispose { setHere(null) }
+    val now = androidx.compose.runtime.rememberUpdatedState(chat)
+    // What was said last while started (null: stopped, or not yet).
+    val said = androidx.compose.runtime.remember { arrayOfNulls<String>(1) }
+    androidx.lifecycle.compose.LifecycleStartEffect(Unit) {
+        said[0] = now.value
+        setHere(now.value)
+        onStopOrDispose {
+            said[0] = null
+            setHere(null)
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(chat) {
+        if (said[0] != null && said[0] != chat) {
+            said[0] = chat
+            setHere(chat)
+        }
     }
 }
 

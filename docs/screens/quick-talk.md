@@ -32,7 +32,9 @@ talk). It is `ui/talk/QuickTalkHome.kt`; the list and its order are `talk/QuickT
 - **No floating window over the tab** (2026-11-30, hen): while the Talk tab is in front, the floating bar and its row
   show for no chat, the chosen one or any other (`Front.chatScreen` counts the Talk tab's chat as a chat screen;
   `FloatingViewTest`); the other chats are the small pills in the live row instead. Another tab, or leaving the app,
-  brings the bar back for whoever is still live.
+  brings the bar back for whoever is still live; back on the tab it goes again. Another chosen chat (a touch, or
+  someone starting to talk) is said straight away (`Here`), never "no chat" between, so the bar can't come up for a
+  moment as the choice changes.
 - **Whoever starts talking** is chosen (Push answers them), unless my push runs; not a muted chat's plain push, nor
   my other phone's (the live view, refactor step 1).
 - **Opening the chat from here** (touching the chosen row, or its writing bubble): the chat comes up from the row, in

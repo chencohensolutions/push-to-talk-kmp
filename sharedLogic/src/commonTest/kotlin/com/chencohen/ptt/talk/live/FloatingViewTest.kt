@@ -207,6 +207,18 @@ class FloatingViewTest {
         store.update(view(talk, 2_400), tab, 2_400)
         val home = store.update(view(talk, 2_500), tab.with(FrontEvent.AppFront(false)), 2_500)
         assertEquals(setOf("testbot", group), home.row.map { it.chat }.toSet())
+        // Back to the Talk tab while they are still live (Talk, Chats, Talk; 2026-11-30, the coordinator's testbot run):
+        // nothing floats again, not even for a moment.
+        val talkAgain = FloatingStore()
+        assertFalse(talkAgain.update(view(talk, 3_000), tab, 3_000).showing)
+        val onChats = talkAgain.update(view(talk, 3_100), tab.with(FrontEvent.Showing(Surface.TALK_TAB, null)), 3_100)
+        assertNotNull(onChats.bar, "on Chats the bar is back")
+        val backOnTab = talkAgain.update(view(talk, 3_200), tab, 3_200)
+        assertFalse(backOnTab.showing, "back on the Talk tab: no bar, no row")
+        assertFalse(backOnTab.barStays)
+        // Still live a moment later, and its chosen chat changing straight to another (no "nothing" between): nothing.
+        assertFalse(talkAgain.update(view(talk, 4_000), tab, 4_000).showing)
+        assertFalse(talkAgain.update(view(talk, 4_100), tab.with(FrontEvent.Showing(Surface.TALK_TAB, group)), 4_100).showing)
         // Nothing live when the tab is left: nothing comes back.
         val quiet = FloatingStore()
         quiet.update(view(talk, 2_000), tab, 2_000)
