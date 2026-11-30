@@ -161,7 +161,7 @@ floating chat; it turns the room into the call, no ringing.
 The server gives every talker a floor of their own, groups too, so several members may push at once. Talk keeps all
 of them (`TalkUiState.talking`, by chat, in the order they started), and every screen reads them through the live
 view (`ChatLive.talkers`, refactor step 1). The chat's overlay (`GroupLivePanel`), the floating window's row and
-the floating chat's row (TalkBubble, `placeGroup`) show them all:
+the floating chat's row (`FloatingRow.placeGroup`) show them all:
 
 - **Videos** in one row under the header (or at the top of the screen), equal widths, 6 dp apart, each picture cropped
   to fill its box. The height is the usual 23.6% of the screen; three boxes get narrower (more of each picture cropped),

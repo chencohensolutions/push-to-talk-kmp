@@ -382,7 +382,7 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   the clock fades in, in the same join move; the single pills have no time. One of us stops (or turns to video): it
   comes apart the same way, backwards, and the clock goes; joined again, it counts from that newer moment.
   In a group, two or more hands-free voices in view join the same way: up to four faces, "+N".
-  The floating window's row does the same (TalkBubble's `JoinedPill` in their cell, `joinTop`): theirs grows into the
+  The floating window's row does the same (`FloatingPills.JoinedPill` in their cell, `FloatingRow.joinTop`): theirs grows into the
   joined pill while mine glides into it and fades; one to one only there. Its pills are the chat's exactly, in the
   same dp: 2 dp round a 52 dp face box (a 56 dp pill), the ring 18 dp out, 2 to 4.5 dp thick with a 7 dp glow, a
   face as large as its circle lets it (2026-11-29, hen: "the face should be bigger"; it was 32 dp, the letter circle
