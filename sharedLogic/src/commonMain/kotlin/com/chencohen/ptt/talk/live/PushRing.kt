@@ -52,23 +52,26 @@ enum class PushRing {
 }
 
 /**
- * A listener's face beside my push in my live pill (2026-11-30, hen): faded in a dotted ring while their phone wakes
- * or opens its sound; the dots close into a solid ring of their own bubble colour the moment it says it plays my voice
- * (their HEARING for this burst, sent only when it really sounds).
+ * My own face in my live pill while I hold Push (2026-11-30, hen: listeners' faces beside mine looked "like two people
+ * talking"; "show only my avatar with grey dashed circle until the other end hear me"): a grey dashed ring until the
+ * other end plays my voice, then the dashes grow until they meet into my usual live ring. The other end is every one
+ * here who can hear now (not [ChatLive.cantHear]), each having told HEARING (or an urgent heard) for this burst; their
+ * phone sends it only when it really sounds.
  */
 enum class HeardFace {
     WAITING,
     PLAYING;
 
     companion object {
-        /** From what they told of my push ([HeardStatus]; 0 nothing yet). */
-        fun of(status: Int): HeardFace = if (HeardStatus.heard(status)) PLAYING else WAITING
+        /** From what [listeners] (those who can hear my push now) told of it ([HeardStatus]; 0 nothing yet). */
+        fun of(listeners: Collection<String>, told: Map<String, Int>): HeardFace =
+            if (listeners.isNotEmpty() && listeners.all { HeardStatus.heard(told[it] ?: 0) }) PLAYING else WAITING
 
         /**
-         * One short buzz under the finger, once per burst: when [clip]'s first listener says it plays, and only if
-         * [buzzedFor] (the burst last buzzed for) isn't it already.
+         * One short buzz under the finger, once per burst: when [clip]'s other end plays it ([face] PLAYING), and only
+         * if [buzzedFor] (the burst last buzzed for) isn't it already.
          */
-        fun buzz(clip: String?, told: Map<String, Int>, buzzedFor: String?): Boolean =
-            clip != null && clip != buzzedFor && told.values.any { HeardStatus.heard(it) }
+        fun buzz(clip: String?, face: HeardFace?, buzzedFor: String?): Boolean =
+            clip != null && clip != buzzedFor && face == PLAYING
     }
 }

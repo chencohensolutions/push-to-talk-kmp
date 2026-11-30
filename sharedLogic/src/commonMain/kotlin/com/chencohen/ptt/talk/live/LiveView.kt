@@ -164,18 +164,16 @@ data class ChatLive(
     /** Push before it is pressed (2026-11-30, hen; [PushRing]): in this chat's room or not yet, or someone can't hear. */
     val pushRing: PushRing = PushRing.OUT_OF_ROOM,
     /**
-     * While I hold Push here (not hands-free), who would hear it, each as their phone told ([HeardFace]): their faces
-     * beside mine in my pill. Empty otherwise.
+     * While I hold Push here (not hands-free), my own face's ring in my pill ([HeardFace]): WAITING (grey dashes) until
+     * every one here who can hear has their phone playing it, then PLAYING. Null with no held push of mine.
      */
-    val heardFaces: List<Pair<String, HeardFace>> = emptyList(),
+    val heardMe: HeardFace? = null,
     /**
-     * My held push here once its first listener's phone plays it (one short buzz under the finger, once per burst: a
-     * screen buzzes when this turns to a new burst); null before, and with no held push.
+     * My held push here once the other end plays it ([heardMe] PLAYING; one short buzz under the finger, once per
+     * burst: a screen buzzes when this turns to a new burst); null before, and with no held push.
      */
     val heardBuzz: String? = null,
 ) {
-    /** [user]'s face beside my push now: waiting for their phone, or playing it ([HeardFace]). */
-    fun heardFace(user: String): HeardFace = HeardFace.of(told[user] ?: 0)
 
     val muted: Boolean get() = mutedUntil != null
     val meHandsFree: Boolean get() = myHandsFreeSince != null
@@ -250,8 +248,11 @@ data class ChatLive(
                 u.takeIf { CanHearRules.cantHear(if (u in mutedBy) Hear.DISMISSED else hear, told[u] ?: 0) }
             }
             val playing = talk.playing?.takeIf { it.chat == chat } ?: talk.alsoPlaying.firstOrNull { it.chat == chat }
-            // My push held here (not hands-free), going out: whose faces show beside mine, and the buzz.
-            val heldClip = mine?.clip?.takeIf { it.isNotEmpty() && myHandsFree == null }
+            // My push held here (not hands-free), going out: my face's ring, heard by the other end or not, and the buzz.
+            // While it still connects (REQUESTING) the clip id may be empty: the ring is already waiting, grey dashes.
+            val heldPush = mine?.takeIf { myHandsFree == null && !it.handsFree }
+            val heldClip = heldPush?.clip?.takeIf { it.isNotEmpty() }
+            val heardMe = heldPush?.let { HeardFace.of(inputs.hears(chat).keys.filter { it != me.user && it !in cantHear }, told) }
             val theirHandsFree = talkers.any { it.handsFree }
             val othersLive = talkers.isNotEmpty() || playing?.let { it.live && it.from != me.user } == true
             return ChatLive(
@@ -279,8 +280,8 @@ data class ChatLive(
                 myUser = me.user,
                 told = told,
                 pushRing = PushRing.of(inputs.room == chat, cantHear.isNotEmpty()),
-                heardFaces = heldClip?.let { inputs.hears(chat).keys.filter { it != me.user }.map { it to HeardFace.of(told[it] ?: 0) } }.orEmpty(),
-                heardBuzz = heldClip?.takeIf { HeardFace.buzz(it, told, buzzedFor = null) },
+                heardMe = heardMe,
+                heardBuzz = heldClip?.takeIf { HeardFace.buzz(it, heardMe, buzzedFor = null) },
             )
         }
     }
