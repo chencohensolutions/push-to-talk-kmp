@@ -371,18 +371,19 @@ class ChatRowsTest {
 
     @Test
     fun aDraftWrittenInAThreadShowsInItsThread() {
-        // Replies kept under the message: the draft at its tray's end, a tray of its own with no replies yet.
-        val chat = listOf(mine("a", 1), theirs("b", 2))
+        // Nothing came after the message: its reply will stay under it, so the draft is at its tray's end (a tray of
+        // its own with no replies yet).
+        val chat = listOf(theirs("b", 1), mine("a", 2))
         fun writing(to: String, item: String = "", who: String? = null) = listOf(ChatDraftLine(who, "su", null, ReplyRef(to, item)))
         val first = build(input(chat, drafts = writing("a")))
-        assertEquals(listOf("b", "a", "day@0"), first.keys(), "not at the chat's end")
+        assertEquals(listOf("a", "b", "day@0"), first.keys(), "not at the chat's end")
         assertTrue(first.drafts.isEmpty())
         val live = first.message("a").live.single()
         assertEquals("su", live.text)
         assertEquals(ThreadDraft(live, "a", "", "a"), first.threadDrafts.single())
         assertTrue(first.message("b").live.isEmpty())
         // With a later part: at the end of the latest part, not under the message; a reply's reply is the same thread.
-        val parts = chat + reply("r1", 3, "a") + theirs("c", 4) + reply("r2", 5, "a")
+        val parts = listOf(mine("a", 1), theirs("b", 2)) + reply("r1", 3, "a") + theirs("c", 4) + reply("r2", 5, "a")
         val later = build(input(parts, drafts = writing("r1")))
         assertTrue(later.message("a").live.isEmpty())
         assertEquals("su", assertIs<ChatRow.Piece>(later.row("more@r2")).live.single().text)
@@ -396,7 +397,7 @@ class ChatRowsTest {
         val away = build(input(chat, drafts = writing("gone")))
         assertEquals("draft//0", away.rows.first().key)
         assertTrue(away.threadDrafts.isEmpty())
-        val older = (1..5).map { theirs("o$it", it.toLong()) }
+        val older = listOf(theirs("o1", 1)) + (2..5).map { reply("o$it", it.toLong(), "o1") }
         val unshown = build(input(older, window = 2, drafts = writing("o1")))
         assertEquals("draft//0", unshown.rows.first().key)
         assertNull(unshown.threadDrafts.single().row)
@@ -441,8 +442,79 @@ class ChatRowsTest {
     }
 
     @Test
-    fun theChatsBottomHintsAtADraftInAThreadOutOfView() {
+    fun aDraftWhoseReplyStartsALaterPartIsThatPartAtTheChatsEnd() {
+        // Messages came after the thread: its reply will be a later part of its own at the chat's end, so the draft is
+        // that part there (its head, then the draft), not under the message.
         val chat = listOf(mine("a", 1), theirs("b", 2))
+        fun writing(text: String = "su") = listOf(ChatDraftLine(null, text, null, ReplyRef("a")))
+        val writing = build(input(chat, drafts = writing()))
+        assertEquals(listOf("part@draft//0", "b", "a", "day@0"), writing.keys())
+        assertTrue(writing.message("a").live.isEmpty())
+        val part = assertIs<ChatRow.Piece>(writing.row("part@draft//0"))
+        assertTrue(part.replies.isEmpty())
+        assertEquals("su", part.live.single().text)
+        assertTrue(part.latest)
+        assertEquals("a", part.earlier)
+        assertEquals(0, part.before)
+        assertEquals("part@draft//0", writing.threadDrafts.single().row)
+        // Talk after it doesn't count: its reply would stay under the message.
+        val talk = build(input(listOf(mine("a", 1), burst("p", 2, outgoing = false)), drafts = writing()))
+        assertEquals(1, talk.message("a").live.size)
+        // It lands: the part keeps the draft's row, and the reply's chip the draft's key.
+        val sent = chat + reply("r", 3, "a").copy(body = "sure")
+        val landed = build(input(sent, drafts = writing()), writing)
+        assertEquals(listOf("part@draft//0", "b", "a", "day@0"), landed.keys())
+        val piece = assertIs<ChatRow.Piece>(landed.row("part@draft//0"))
+        assertEquals(listOf("r"), piece.replies.map { it.id })
+        assertTrue(piece.live.isEmpty())
+        assertEquals("draft//0", landed.chipKey("r"))
+        assertEquals("part@draft//0", landed.partKey(landed.timeline.pieces.single()))
+        // The message's own tray links down to it by that key.
+        assertEquals(listOf("part@draft//0"), landed.message("a").threads.getValue("").parts.map { it.key })
+        // The next reply written now joins that part: at its end.
+        val next = build(input(sent, drafts = writing("and")), build(input(sent), landed))
+        assertEquals(1, assertIs<ChatRow.Piece>(next.row("part@draft//0")).live.size)
+        assertEquals("part@draft//0", next.threadDrafts.single().row)
+    }
+
+    @Test
+    fun aLaterPartThatADraftStartsIsTheThreadsLatest() {
+        // An earlier part with a picture's thread: while a draft starts the next part, that one is the latest (it has
+        // the picture), as it will be when the reply comes.
+        val chat = listOf(pictures("m", 1, "p1"), theirs("b", 2), reply("r1", 3, "m", "p1"), theirs("c", 4))
+        val before = build(input(chat))
+        assertTrue(assertIs<ChatRow.Piece>(before.row("more@r1")).wide)
+        val rows = build(input(chat, drafts = listOf(ChatDraftLine(null, "su", null, ReplyRef("m", "p1")))), before)
+        val old = assertIs<ChatRow.Piece>(rows.row("more@r1"))
+        assertFalse(old.latest)
+        assertFalse(old.wide)
+        val part = assertIs<ChatRow.Piece>(rows.row("part@draft//0"))
+        assertTrue(part.wide)
+        assertEquals("more@r1", part.earlier)
+        assertEquals(1, part.before)
+        assertEquals(ChatRow.itemKey("m", "p1"), part.up)
+    }
+
+    @Test
+    fun aDraftJoiningATrayLandsAsItsChip() {
+        // Kept under the message: the reply's chip keeps the draft's key; no part of its own.
+        val chat = listOf(mine("a", 1))
+        val writing = build(input(chat, drafts = listOf(ChatDraftLine(null, "sure", null, ReplyRef("a")))))
+        val key = writing.message("a").live.single().key
+        val landed = build(input(chat + reply("r", 2, "a").copy(body = "sure"), drafts = listOf(ChatDraftLine(null, "sure", null, ReplyRef("a")))), writing)
+        assertEquals(key, landed.chipKey("r"))
+        assertTrue(landed.timeline.pieces.isEmpty())
+        // A reply that wasn't a draft here keeps its own id.
+        assertEquals("x", landed.chipKey("x"))
+        // A reply in a thread other than the draft's: no key of the draft's.
+        val elsewhere = build(input(listOf(mine("a", 1), mine("z", 2)), drafts = listOf(ChatDraftLine(null, "sure", null, ReplyRef("z")))))
+        val other = build(input(listOf(mine("a", 1), mine("z", 2), reply("r", 3, "a").copy(body = "sure"))), elsewhere)
+        assertEquals("r", other.chipKey("r"))
+    }
+
+    @Test
+    fun theChatsBottomHintsAtADraftInAThreadOutOfView() {
+        val chat = listOf(theirs("b", 1), mine("a", 2))
         val rows = build(input(chat, drafts = listOf(ChatDraftLine(null, "su", null, ReplyRef("a")))))
         assertEquals(listOf("a"), rows.threadHints(setOf("b"), null).map { it.row })
         assertTrue(rows.threadHints(setOf("a", "b"), null).isEmpty(), "in view: no hint")

@@ -2,6 +2,7 @@ package com.chencohen.ptt.messaging
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -110,5 +111,22 @@ class RepliesTest {
         assertEquals(listOf("w2"), t.piecesOf("m", "").flatMap { p -> p.replies.map { it.id } })
         assertEquals(listOf("p1b"), t.piecesOf("m", "p1").flatMap { p -> p.replies.map { it.id } })
         assertEquals(listOf("", "p1"), t.pieces.map { it.item })
+    }
+
+    @Test
+    fun aReplyJoinsItsThreadsLatestRunOnlyWhenNothingCameAfterIt() {
+        // Nothing after the message: under it. A message after it: a later part of its own.
+        val alone = listOf(text("m", 1))
+        assertTrue(Replies(alone).joinsLatest(alone, "m", ""))
+        val after = alone + text("x", 2)
+        assertFalse(Replies(after).joinsLatest(after, "m", ""))
+        // Its replies' run is the last thing: joins it (another thread's or other picture's replies count as after).
+        val run = after + text("r1", 3, ReplyRef("m"))
+        assertTrue(Replies(run).joinsLatest(run, "m", ""))
+        val other = run + text("o", 4, ReplyRef("x"))
+        assertFalse(Replies(other).joinsLatest(other, "m", ""))
+        // Talk after it doesn't cut the thread.
+        val talk = run + TextMessage("p", "dana", outgoing = false, body = "", at = 5, clip = Clip("p", "key", ClipKind.BURST, durationMs = 2_000))
+        assertTrue(Replies(talk).joinsLatest(talk, "m", ""))
     }
 }

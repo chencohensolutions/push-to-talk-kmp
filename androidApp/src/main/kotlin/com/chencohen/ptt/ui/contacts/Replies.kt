@@ -382,6 +382,8 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     side: androidx.compose.ui.unit.Dp = 8.dp,
     /** Their live drafts written in this thread, at its end (2026-11-30, hen): a tray of only them before its first reply. */
     live: List<com.chencohen.ptt.messaging.ChatRow.LiveDraft> = emptyList(),
+    /** Each reply's chip's key (ChatRows.chipKey): a reply that was a draft here keeps the draft's, so its chip becomes it. */
+    chipKey: (String) -> String = { it },
 ) {
     if (replies.isEmpty() && live.isEmpty()) return
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
@@ -438,11 +440,20 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             header?.invoke()
-            replies.forEach { m ->
-                dividers[m.id]?.invoke()
-                androidx.compose.runtime.key(m.id) { Column { ReplyInMessage(m, times); faces(m) } }
+            // The replies and then their drafts, each under its chip's key and drawn by the one chip, so a draft that
+            // becomes its reply is the same chip, in place (2026-11-30, hen): its caret goes and its fill turns solid.
+            val chips = replies.map { ChipEntry(chipKey(it.id), it, null) } + live.map { ChipEntry(it.key, null, it) }
+            chips.forEach { e ->
+                androidx.compose.runtime.key(e.key) {
+                    Column {
+                        // Over a run of replies, the line with when it came; one that comes with the reply grows in
+                        // with its chip's turn, not as a jump.
+                        DividerSlot(e.message?.let { dividers[it.id] })
+                        ThreadChip(e, times)
+                        e.message?.let { faces(it) }
+                    }
+                }
             }
-            live.forEach { d -> androidx.compose.runtime.key(d.key) { LiveReplyInMessage(d, times) } }
             footer?.invoke()
         }
     }
@@ -481,14 +492,48 @@ private fun Modifier.widthUpTo(share: Float): Modifier = this.then(
     },
 )
 
-/** One reply in [ReplyCard]: a small bubble in its writer's colour, its words and (with [showTime]) its time on one line. */
+/** One chip of [ReplyCard]: a reply ([message]) or their draft of one ([draft]), under [key]. */
+private class ChipEntry(val key: String, val message: TextMessage?, val draft: com.chencohen.ptt.messaging.ChatRow.LiveDraft?)
+
+/** Room for a line over a reply, which grows in (and fades in) over the chip's turn when it comes with it. */
 @Composable
-private fun ReplyInMessage(m: TextMessage, showTime: Boolean = true) {
-    val unread = !m.outgoing && !m.read
+private fun DividerSlot(divider: (@Composable () -> Unit)?) {
+    val shown = remember { Animatable(if (divider != null) 1f else 0f) }
+    LaunchedEffect(divider != null) { shown.animateTo(if (divider != null) 1f else 0f, tween(MORPH_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    if (divider == null) return
+    Box(
+        Modifier.clipToBounds().graphicsLayer { alpha = shown.value }.layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            val h = (placeable.height * shown.value).toInt()
+            layout(placeable.width, h) { placeable.place(0, h - placeable.height) }
+        },
+    ) {
+        Column(Modifier.padding(bottom = 5.dp)) { divider() }
+    }
+}
+
+/**
+ * One chip in [ReplyCard] (2026-11-29, hen picked "chip tray" A): a small bubble in its writer's colour, its words (three
+ * lines at most) and, with [showTime], its time on one line. Their draft of a reply (2026-11-30, hen: "if someone
+ * live-types inside a thread, I want to see it live in the thread") is the same chip as it will be, on their side,
+ * outlined in their colour with a faint fill, their caret in the words and the clock's time now; when it becomes the
+ * reply the caret goes and the fill turns solid in one move ([MORPH_MS]), the words and the time where they were.
+ */
+@Composable
+private fun ThreadChip(e: ChipEntry, showTime: Boolean) {
+    val m = e.message
+    val d = e.draft
+    val outgoing = m?.outgoing == true
+    val unread = m != null && !m.outgoing && !m.read
+    val settled = remember { Animatable(if (d != null) 0f else 1f) }
+    LaunchedEffect(d != null) { settled.animateTo(if (d != null) 0f else 1f, tween(MORPH_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    val s = settled.value
     // Its time is worked out only where it shows (in a message's own tray the dividers carry it): a formatter made for
     // every chip of every tray was part of what a thread's row cost as it came on screen (2026-11-29, hen: "it's
     // happening when revealing threads").
-    val time = if (showTime) remember(m.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(m.at)) } else ""
+    val at = m?.at
+    val formatted = remember(at, showTime) { if (showTime && at != null) java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(at)) else null }
+    val time = if (!showTime) null else d?.time ?: formatted
     val style = if (unread) LibraryType.Message.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else LibraryType.Message
     // Mine on the left edge, theirs on the right edge, as the chat's own bubbles (2026-11-29, hen: "the chips should
     // align to left and right as if it a chat screen"); absolute, so Hebrew and English alike.
@@ -496,53 +541,32 @@ private fun ReplyInMessage(m: TextMessage, showTime: Boolean = true) {
     // "the scroll is janky"): that one composed every chip in a composition of its own while its row was measured,
     // an eighth of the main thread's work in a scroll.
     Box(Modifier.fillMaxWidth()) {
-        MemberHue(if (m.outgoing) null else m.author) {
-            val fill = if (m.outgoing) LibraryColors.Mine else LibraryColors.Theirs
-            val words = if (m.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs
+        MemberHue(if (outgoing) null else m?.author ?: d?.who) {
+            val shape = RoundedCornerShape(17.dp)
+            val fill = if (outgoing) LibraryColors.Mine else LibraryColors.Theirs
+            val words = if (outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs
             Row(
-                Modifier.align(if (m.outgoing) androidx.compose.ui.AbsoluteAlignment.CenterLeft else androidx.compose.ui.AbsoluteAlignment.CenterRight)
+                Modifier.align(if (outgoing) androidx.compose.ui.AbsoluteAlignment.CenterLeft else androidx.compose.ui.AbsoluteAlignment.CenterRight)
                     .widthUpTo(0.8f)
                     // Its fill drawn in its shape, not a box cut to it (2026-11-29, hen: "the scroll is still janky"):
                     // nothing in a chip reaches its corners, and the cut was a layer and a clip of its own per chip,
                     // made as its row came on screen and drawn apart from its neighbours every frame.
-                    .background(fill, RoundedCornerShape(17.dp)).padding(horizontal = 12.dp, vertical = 5.dp),
+                    .then(if (s < 1f) Modifier.border(1.dp, LibraryColors.TheirLine.copy(alpha = 0.5f * (1f - s)), shape) else Modifier)
+                    .background(if (s < 1f) fill.copy(alpha = fill.alpha * (0.5f + 0.5f * s)) else fill, shape).padding(horizontal = 12.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(replySnippet(m, ""), maxLines = 3, overflow = TextOverflow.Ellipsis, style = style, color = words, modifier = Modifier.weight(1f, fill = false))
-                if (showTime) Text(time, style = LibraryType.Tiny, color = words.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 2.dp))
-            }
-        }
-    }
-}
-
-/**
- * Their reply being written live, at the end of its thread's tray (2026-11-30, hen: "if someone live-types inside a
- * thread, I want to see it live in the thread"): laid out as the reply chip it will be, on their side, their words with
- * their caret and (with [showTime]) the clock's time now; outlined in their colour with a faint fill, as their live
- * draft in the chat.
- */
-@Composable
-private fun LiveReplyInMessage(d: com.chencohen.ptt.messaging.ChatRow.LiveDraft, showTime: Boolean) {
-    Box(Modifier.fillMaxWidth()) {
-        MemberHue(d.who) {
-            val shape = RoundedCornerShape(17.dp)
-            Row(
-                Modifier.align(androidx.compose.ui.AbsoluteAlignment.CenterRight)
-                    .widthUpTo(0.8f)
-                    .border(1.dp, LibraryColors.TheirLine.copy(alpha = 0.5f), shape)
-                    .background(LibraryColors.Theirs.copy(alpha = 0.5f), shape).padding(horizontal = 12.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val caret = d.caret?.takeIf { it.second >= 0 } ?: (d.text.length to d.text.length)
+                // Their caret where it is, or at the end when not said; only while it is a draft.
+                val caret = d?.let { it.caret?.takeIf { c -> c.second >= 0 } ?: (it.text.length to it.text.length) }
                 var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
                 Text(
-                    d.text, style = LibraryType.Message, color = LibraryColors.OnTheirs.copy(alpha = 0.75f),
+                    m?.let { replySnippet(it, "") } ?: d?.text.orEmpty(), maxLines = 3, overflow = TextOverflow.Ellipsis, style = style,
+                    color = if (s < 1f) words.copy(alpha = 0.75f + 0.25f * s) else words,
                     onTextLayout = { layout = it },
-                    modifier = Modifier.weight(1f, fill = false).liveCaret(layout, caret.first, caret.second, LibraryColors.TheirLine.copy(alpha = 0.7f)),
+                    modifier = Modifier.weight(1f, fill = false)
+                        .then(if (caret != null) Modifier.liveCaret(layout, caret.first, caret.second, LibraryColors.TheirLine.copy(alpha = 0.7f)) else Modifier),
                 )
-                if (showTime) Text(d.time, style = LibraryType.Tiny, color = LibraryColors.OnTheirs.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 2.dp))
+                if (time != null) Text(time, style = LibraryType.Tiny, color = words.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 2.dp))
             }
         }
     }
@@ -587,9 +611,14 @@ internal fun ThreadPage(
     /** Room under its last reply for the writing bubble and the buttons floating over the page's bottom. */
     bottomRoom: androidx.compose.ui.unit.Dp = 0.dp,
     top: @Composable () -> Unit,
-    /** Their live drafts written in this thread, after its replies, each drawn by [liveRow]. */
+    /**
+     * Their live drafts written in this thread, after its replies, and the replies that were drafts here (their key,
+     * ChatRows.chipKey, is the draft's): each drawn by [liveRow] as their draft or the reply it became ([LiveLine]), so
+     * the one turns into the other in place.
+     */
     live: List<com.chencohen.ptt.messaging.ChatRow.LiveDraft> = emptyList(),
-    liveRow: @Composable (com.chencohen.ptt.messaging.ChatRow.LiveDraft, Modifier) -> Unit = { _, _ -> },
+    chipKey: (String) -> String = { it },
+    liveRow: @Composable (LiveLine, Modifier) -> Unit = { _, _ -> },
     /** One reply as the chat shows it, given the list's item modifier (its fade and glide, as the chat's). */
     reply: @Composable (TextMessage, Modifier) -> Unit,
 ) {
@@ -620,8 +649,20 @@ internal fun ThreadPage(
                 Modifier.fillMaxWidth().animateContentSize(tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)).padding(bottom = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                replies.forEach { m -> androidx.compose.runtime.key(m.id) { reply(m, Modifier.padding(horizontal = 12.dp)) } }
-                live.forEach { d -> androidx.compose.runtime.key(d.key) { liveRow(d, Modifier.padding(horizontal = 12.dp)) } }
+                val entries = replies.map { ChipEntry(chipKey(it.id), it, null) } + live.map { ChipEntry(it.key, null, it) }
+                entries.forEach { e ->
+                    androidx.compose.runtime.key(e.key) {
+                        val m = e.message
+                        val d = e.draft
+                        // A draft, or the reply a draft became: the same item, drawn the one way.
+                        val line = when {
+                            d != null -> LiveLine.Draft(d.who, d.text, d.caret, d.time)
+                            m != null && e.key != m.id -> LiveLine.Message(m, m.author, m.body, remember(m.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(m.at)) })
+                            else -> null
+                        }
+                        if (line != null) liveRow(line, Modifier.padding(horizontal = 12.dp)) else reply(m!!, Modifier.padding(horizontal = 12.dp))
+                    }
+                }
             }
         }
     }
@@ -639,6 +680,7 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     more: Boolean = false,
     /** Their live drafts in the thread, at this part's end (the latest part's). */
     live: List<com.chencohen.ptt.messaging.ChatRow.LiveDraft> = emptyList(),
+    chipKey: (String) -> String = { it },
 ) {
     val mine = root.outgoing
     val colour = if (mine) LibraryColors.Mine else LibraryColors.Theirs
@@ -691,12 +733,12 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     val header: (@Composable () -> Unit)? = if (before > 0) ({ ThreadLink(earlierLabel(before), earlier, top = true) }) else null
     val footer: (@Composable () -> Unit)? = if (after > 0 && !more) ({ ThreadLink(laterLabel(after, nextAt), later) }) else null
     val tray: @Composable () -> Unit = {
-        if (wide) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = !more, header = header, footer = footer, glow = glow, closes = !more, live = live)
+        if (wide) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = !more, header = header, footer = footer, glow = glow, closes = !more, live = live, chipKey = chipKey)
         // Its rest follows in rows of its own: a window in the bubble's colour here and there, its sides the bubble's
         // line and its replies where a whole part's are, open at the bottom.
-        else if (more) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = false, header = header, glow = glow, closes = false, side = PIECE_SIDE)
+        else if (more) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = false, header = header, glow = glow, closes = false, side = PIECE_SIDE, chipKey = chipKey)
         else Box(Modifier.padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
-            ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, flush = true, header = header, footer = footer, glow = glow, live = live)
+            ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, flush = true, header = header, footer = footer, glow = glow, live = live, chipKey = chipKey)
         }
     }
     // Placed as the chat's own bubbles are, as wide as the widest (hen: "placed as a bubble, there is too spacing on the
@@ -763,6 +805,7 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
 internal fun ThreadPieceMore(root: TextMessage, wide: Boolean, replies: List<TextMessage>, closes: Boolean, after: Int, nextAt: Long, later: () -> Unit, open: () -> Unit, glow: () -> Float,
     /** Their live drafts in the thread, at its end (the latest part's last row). */
     live: List<com.chencohen.ptt.messaging.ChatRow.LiveDraft> = emptyList(),
+    chipKey: (String) -> String = { it },
 ) {
     val mine = root.outgoing
     val colour = if (mine) LibraryColors.Mine else LibraryColors.Theirs
@@ -774,7 +817,7 @@ internal fun ThreadPieceMore(root: TextMessage, wide: Boolean, replies: List<Tex
         Box(Modifier.width(bubbleMaxWidth()).then(if (wide) Modifier else ring).background(colour, shape)) {
             ReplyCard(
                 replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = closes, footer = footer, glow = glow,
-                opens = false, closes = closes, side = if (wide) 8.dp else PIECE_SIDE, live = live,
+                opens = false, closes = closes, side = if (wide) 8.dp else PIECE_SIDE, live = live, chipKey = chipKey,
             )
         }
     }

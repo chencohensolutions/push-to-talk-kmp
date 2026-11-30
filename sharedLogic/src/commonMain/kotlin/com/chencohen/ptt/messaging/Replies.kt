@@ -92,6 +92,18 @@ class Replies(messages: List<TextMessage>) {
         return Timeline(kept, pieces, gaps)
     }
 
+    /**
+     * Whether a reply to message [id]'s [item] ("" the whole message) sent now joins its thread's latest run (its
+     * latest later part, or the replies kept under the message): nothing of the chat came after that run, talk aside,
+     * as [timeline] has it. Otherwise it starts a later part of its own, at the chat's end.
+     */
+    fun joinsLatest(messages: List<TextMessage>, id: String, item: String): Boolean {
+        val root = messages.firstOrNull { it.id == id } ?: return true
+        val after = messages.filter { it.id != id && rootOf(it) != id && it.at > root.at && !isTalk(it) }
+        val last = of(id, item).lastOrNull() ?: return after.isEmpty()
+        return after.none { it.at > last.at }
+    }
+
     /** The message whose sub-thread holds reply [id]; null when it is in the chat's own flow. */
     fun rootOf(reply: TextMessage): String? = reply.replyTo?.id?.takeIf { reply.id in inThread }
 

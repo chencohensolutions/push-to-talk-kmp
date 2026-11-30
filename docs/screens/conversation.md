@@ -862,17 +862,25 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   thread"). With Live typing on, a draft written while the composer answers a message (or one picture of it) carries
   what it answers (TypingContent 5, `reply_to`: the message's id and the picture's, as its reply's own will be; set
   again if the reply is given up or changed while the line stays; end to end like the rest, no server change). Their
-  live draft then shows in that thread, not at the chat's end (`ChatRows`: `ThreadDraft`, a row's `live`): at the end of
-  the thread's latest later part (its last row), or, with no later part, where the replies are under the message (the
-  bubble's foot, the picture's tray, a picture message's bottom half), a tray of only the draft before the first reply.
-  It is the reply chip it will be, on their side, outlined in their colour with a faint fill: their words with their
-  caret, and in a part's tray the clock's time now beside them (a message's own tray shows no times). With the thread's
-  page open it is at the page's end, after the replies, as the chat's live draft (`ChatRows.draftsIn`). Where its place
-  is out of view, a small pill at the chat's bottom end shows their face and ↑ (spoken: "Dana is writing in a thread" /
-  "דנה כותבת בשרשור"); a tap glides there (`ChatRows.threadHints`; not while its page is open). The reply, sent, goes
-  into its thread where the draft was (a later part of its own at the chat's end if other messages came after the
-  thread's latest part). A draft from an older app, or answering a message not in the chat (or not among its rows
-  shown), is at the chat's end as before.
+  live draft then shows in that thread, where its reply will land (`ChatRows`: `ThreadDraft`, a row's `live`;
+  `Replies.joinsLatest`). Nothing of the chat came after the thread's latest run (talk aside): at the end of the thread's
+  latest later part (its last row), or, with no later part, where the replies are under the message (the bubble's foot,
+  the picture's tray, a picture message's bottom half), a tray of only the draft before the first reply. Other messages
+  came after it (2026-11-30, hen: "show where the reply will land"): at the chat's end as the start of the later part its
+  reply will be, the part's slim head (what it answers, when it was sent, ↑; "N earlier replies" over it) and under it
+  the draft; that part is the thread's latest while it shows (a picture thread's picture moves to it), as it will be.
+  It is the reply chip it will be, on their side, outlined in their colour with a faint fill: their words (three lines
+  at most, as a reply's) with their caret, and in a part's tray the clock's time now beside them (a message's own tray
+  shows no times). With the thread's page open it is at the page's end, after the replies, as the chat's live draft
+  (`ChatRows.draftsIn`). Where its place is out of view, a small pill at the chat's bottom end shows their face and ↑
+  (spoken: "Dana is writing in a thread" / "דנה כותבת בשרשור"); a tap glides there (`ChatRows.threadHints`; not while
+  its page is open). Sent, the draft becomes its reply in place (2026-11-30, hen): the reply's chip keeps the draft's key
+  (`ChatRows.chipKey`) and a part the draft started keeps the draft's part row (`ChatRows.partKey`), so nothing is removed
+  and added; the caret goes and the fill turns solid in one 250-ms move, the words and the time where they were (at most
+  the time's digits change). A line over it that comes with the reply (when it came, over a message's tray's first reply)
+  grows in over that same move. On the page the draft turns into the reply's bubble the same way. A draft from an older
+  app, or answering a message not in the chat (or kept under one not among the rows shown), is at the chat's end as
+  before.
 - **New replies out of view.** A calm pill over the bottom: "↑ Dana replied" / "↑ תשובה מדנה", or "↑ 3 new replies";
   a tap glides to the oldest one's message and opens its sheet. Replies go from the pill once their message is in view.
 - **Elsewhere.** A reply whose message isn't in the chat (not loaded yet, or from before an install) shows in the flow as
