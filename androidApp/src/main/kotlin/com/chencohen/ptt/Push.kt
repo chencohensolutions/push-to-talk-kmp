@@ -152,6 +152,7 @@ class TalkMessagingService : FirebaseMessagingService() {
         // A new app release on the server's GitHub watch: no queue to take (docs/design.md, "App updates").
         if (kind == "app_update") {
             AppUpdates.onPush(app)
+            PlayUpdates.onPush(app)
             return
         }
         // onMessageReceived runs on its own thread, with about 20 seconds before Android may stop the process. A burst

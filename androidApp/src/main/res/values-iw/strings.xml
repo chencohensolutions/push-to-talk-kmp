@@ -689,6 +689,7 @@
     <string name="update_checked">נבדק ב־%1$s</string>
     <string name="update_checking">מחפשים עדכון…</string>
     <string name="update_available">יש גרסה חדשה של Talk: %1$s</string>
+    <string name="update_available_play">יש גרסה חדשה של Talk</string>
     <string name="update_tap">הקשה לעדכון</string>
     <string name="update_tap_again">הקשה לניסיון נוסף</string>
     <string name="update_card_body">לעדכן עכשיו: אנדרואיד יבקש אישור. הצ׳אטים ואנשי הקשר נשארים.</string>

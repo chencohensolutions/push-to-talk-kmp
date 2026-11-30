@@ -293,6 +293,8 @@ class MainActivity : ComponentActivity() {
         if (TalkSession.active && com.chencohen.ptt.talk.TalkAudio.clipsPlaying.get() == 0) TalkSession.leave()
         // A newer release of the app, as the server read it from GitHub (docs/design.md, "App updates").
         AppUpdates.checkIfDue(application as TalkApp)
+        // The Play build: Play's own update screen, for a build Play has (the notification's tap starts it in openLink).
+        if (intent?.action != AppUpdates.ACTION_UPDATE) PlayUpdates.onStart(this, fromNotification = false)
         if (viewModel.connection.currentState.enrolled) {
             viewModel.connection.connect()
             viewModel.messaging.start()
@@ -473,6 +475,7 @@ class MainActivity : ComponentActivity() {
         }
         if (intent?.action == AppUpdates.ACTION_UPDATE) {
             AppUpdates.updateFromNotification(application as TalkApp)
+            PlayUpdates.onStart(this, fromNotification = true)
             return
         }
         if (intent?.action == ACTION_CALL) {

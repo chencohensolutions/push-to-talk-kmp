@@ -649,6 +649,7 @@
 "update_checked" = "Checked at %1$@";
 "update_checking" = "Checking for an update…";
 "update_available" = "Talk %1$@ is available";
+"update_available_play" = "A new version of Talk is available";
 "update_tap" = "Tap to update";
 "update_tap_again" = "Tap to try again";
 "update_card_body" = "Update now. Your chats and contacts stay.";
