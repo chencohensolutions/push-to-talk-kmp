@@ -503,7 +503,7 @@ fun HomeApp(
             val pageUser = page?.substringAfter('/', "")?.takeIf { it.isNotEmpty() }
             when {
                 page == null -> HomeScreen(
-                    state = HomeState(state.health, state.device?.user, messagingState, (updates as? com.chencohen.ptt.UpdateState.Available)?.release),
+                    state = HomeState(state.health, state.device?.user, messagingState, (updates as? com.chencohen.ptt.update.UpdateState.Available)?.release),
                     tab = tab,
                     selectTab = { tab = it },
                     actions = HomeActions(

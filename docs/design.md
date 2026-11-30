@@ -550,7 +550,9 @@ The release app updates itself from this repo's GitHub releases (2026-11-22, hen
 ptt-server reads GitHub's latest release every hour (pre-releases skipped) and, on a tag it hadn't seen, sends every
 device an `app_update` data push (normal priority, kept 7 days). The phone never asks GitHub for releases and never
 looks on a timer. `AppUpdate` (sharedLogic) decides what is offered (`offer`: a newer version, an https APK, a real
-SHA-256) and whether a push notifies (`notify`: once per version). `AppUpdates` (androidApp):
+SHA-256) and whether a push notifies (`notify`: once per version); `UpdateMachine` (sharedLogic, step 8's second sweep)
+the states and what comes next (a check's answer, the background work's step, the installer's answer). `AppUpdates`
+(androidApp) downloads, checks the file and installs:
 
 - **When it looks:** on an `app_update` push (`TalkMessagingService`), each time the app comes to the screen
   (`MainActivity.onStart`), and on Settings › App updates › **Check now**: the server's `appRelease` query (version,
@@ -1174,6 +1176,10 @@ The playing notification's rules are `talk/PlayingNotice` (`PlayingNoticeTest`):
 (Open Talk off, the screen on, Do Not Disturb, muted, the battery low), only video waking it once per push, a quiet
 record or a heads-up, and when a volume key mutes the push playing; TalkNotices keeps the notification itself and the
 waking (Android's windows and intents).
+The update state machine is `update/UpdateMachine` with `UpdateState` (moved from AppUpdates; `UpdateMachineTest`):
+busy, a check's answer or failure, Update with or without Install unknown apps, the background work's step (nothing,
+notify once, later, download) and the installer's answer (confirm on screen or by notification, offered again when
+cancelled, failed).
 
 ## Next
 
