@@ -22,7 +22,7 @@ class DebugTriggers : BroadcastReceiver() {
             // The floating window's pill, as after a push from <user> (`--ez live true`: while it goes on).
             // Growing into the chat stops at `--ef at 0.5` of the way, to be looked at (`--ef at -1`: as always again).
             "morph_hold" -> QuickReplyWindow.debugHold = intent.getFloatExtra("at", -1f).takeIf { it >= 0f }
-            "bubble" -> TalkBubble.show(context.applicationContext, chat, chat, live = intent.getBooleanExtra("live", false), who = chat)
+            "bubble" -> TalkBubble.pretendShow(context.applicationContext, chat, live = intent.getBooleanExtra("live", false), video = false)
         }
     }
 }

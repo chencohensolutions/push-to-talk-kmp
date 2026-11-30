@@ -222,6 +222,32 @@ class LiveViewTest {
     }
 
     @Test
+    fun theOtherChatsPillsInAChatsRow() {
+        // 2026-11-30, hen ("C as drawn"): in the chat I'm in, a smaller pill per other chat I still hear: a group where
+        // my hands-free waits (paused), a chat where someone talks to me; with who's live there and its call time.
+        val group = "group:bots"
+        val talk = TalkUiState(
+            talking = mapOf("testbot2" to listOf(Talker("testbot2", 1, "c1", 3_000)), group to listOf(Talker("testbot", 1, "g1", 1_000, handsFree = true, handsFreeSince = 1_000))),
+            runs = mapOf(
+                group to MyRun(group, PushState.PAUSED, PushMode.HANDS_FREE_VOICE, false, 900, 900, false),
+                "testbot" to MyRun("testbot", PushState.LIVE, PushMode.HELD, false, 4_000, 0, false),
+            ),
+            callSince = mapOf(group to 900L),
+        )
+        val v = view(talk, now = 5_000)
+        val inBot = OtherChatPills.inChat(v, "testbot")
+        assertEquals(listOf(group, "testbot2"), inBot.map { it.chat }, "in the order they started")
+        assertEquals(OtherChatPill(group, listOf("testbot"), 900L, call = true, paused = true), inBot[0])
+        assertEquals(OtherChatPill("testbot2", listOf("testbot2"), 3_000L, call = false, paused = false), inBot[1])
+        // From the group: my push live in testbot shows my face there; this chat's own never shows.
+        val inGroup = OtherChatPills.inChat(v, group)
+        assertEquals(listOf("testbot2", "testbot"), inGroup.map { it.chat })
+        assertEquals(listOf(""), inGroup.single { it.chat == "testbot" }.faces)
+        // Nothing live elsewhere: none.
+        assertTrue(OtherChatPills.inChat(view(TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000))))), "testbot").isEmpty())
+    }
+
+    @Test
     fun theChosenChatNeverShowsTwiceInTheRow() {
         // 2026-11-29, S25 log: "chat:testbot2 voice, chat:testbot voice, theirs voice" for two chats.
         assertEquals(listOf("testbot2"), OtherChatPills.of(listOf("testbot", "testbot2"), rowChat = "testbot", theirShown = "testbot"))

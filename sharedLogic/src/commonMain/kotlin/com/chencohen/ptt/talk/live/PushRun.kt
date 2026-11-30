@@ -156,6 +156,9 @@ internal class PushRuns(
     /** My run in [chat] goes on hands-free and has the microphone: its beats say hands-free (TalkBeat). */
     fun handsFreeIn(chat: String): Boolean = active?.let { it.chat == chat && it.mode != PushMode.HELD } == true
 
+    /** When my run in [chat] went hands-free, while it has the microphone hands-free (its beats say how long ago). */
+    fun handsFreeSinceIn(chat: String): Long? = active?.takeIf { it.chat == chat && it.mode != PushMode.HELD && it.handsFreeSince > 0 }?.handsFreeSince
+
     /** A run is going on (a woken phone stays connected for its renewals). */
     val busy: Boolean get() = active != null || paused.isNotEmpty()
 

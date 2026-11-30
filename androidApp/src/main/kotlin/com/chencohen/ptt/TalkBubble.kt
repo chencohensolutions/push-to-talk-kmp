@@ -48,8 +48,12 @@ import com.chencohen.ptt.ui.live.Height
 import com.chencohen.ptt.ui.live.Lean
 import com.chencohen.ptt.ui.live.ScreenRect
 import com.chencohen.ptt.ui.live.VideoPlace
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 /**
  * The floating window (docs/screens/notifications.md, "Floating window"; 2026-11-24, hen picked "A, a small pill at
@@ -86,7 +90,7 @@ object TalkBubble {
     private const val LOCK_DP = 56
     /** Held this long on the bar (not on Push): it lifts and can be dragged to another edge. */
     private const val LONG_PRESS_MS = 400L
-    /** How long after the app or chat goes the top row takes over in place ([takingOverRow]). */
+    /** How long after its chat leaves the app's screen the top row takes its items over in place ([inPlace]). */
     private const val IN_PLACE_MS = 1_500L
     /** How long a press handed to the chat by Chat waits for the chat to take it. */
     private const val PENDING_BACK_MS = 5_000L
@@ -169,11 +173,9 @@ object TalkBubble {
 
     // ---- Two (or more) chats talking to me at once (2026-11-29, hen, option 2) ------------------------------------
 
-    /** What [show] last said for each chat: its title, live, with video, who. */
+    /** What the floating view last said for each chat ([showChat]): its title, live, with video, who. */
     private data class Shown(val title: String, val live: Boolean, val video: Boolean, val who: String?)
     private val shownFor = HashMap<String, Shown>()
-    /** Which of the chats live to me Push talks to (the latest to start, unless I tapped one). */
-    private val target = com.chencohen.ptt.talk.live.TalkTarget()
     /** The chats shown as faces on the bar, in the order they started (two or more), else none. */
     private var faceChats: List<String> = emptyList()
     private val faceViews = LinkedHashMap<String, ImageView>()
@@ -185,20 +187,162 @@ object TalkBubble {
     private var facesCount = 0
     private var capsuleGoal = 0f
 
+    /** The live view now (refactor step 1: who talks to me, in each chat, is the shared code's). */
+    private fun view(context: Context): com.chencohen.ptt.talk.live.LiveView = com.chencohen.ptt.liveView(context)
+
+    /** The chosen chat, when two or more are live to me (the store's target: FloatingView.bar); null otherwise. */
+    @Suppress("UNUSED_PARAMETER")
+    private fun chosenChat(context: Context): String? = floating.bar?.takeIf { it.faces.size >= 2 }?.chat
+
+    // ---- What the floating window shows: the shared FloatingView (refactor step 3) --------------------------------
+
     /**
-     * The live view now (refactor step 1: who talks to me, in each chat, is the shared code's), with what the bar
-     * remembers beside it (TalkTarget: each live chat's start, the face tapped) and the chat I talk to here, live from
-     * my press on (before Talk knows of it).
+     * The floating window's store (shared, FloatingViewTest): from the live view and what is on screen (MessagingState
+     * .front), what shows here, the bar's target, and what stays for a reply. Main thread only.
      */
-    private fun view(context: Context): com.chencohen.ptt.talk.live.LiveView {
-        val base = com.chencohen.ptt.liveView(context)
-        val pinned = chat?.takeIf { talking || locked }
-        val since = talkStarted.takeIf { it > 0 } ?: System.currentTimeMillis()
-        return base.with(target.runs(base.liveWith(pinned, since), pinned, since, System.currentTimeMillis()))
+    private val store = com.chencohen.ptt.talk.live.FloatingStore()
+
+    /** What the store said last, and the front it said it for. */
+    private var floating = com.chencohen.ptt.talk.live.FloatingView.NONE
+    private var frontNow = com.chencohen.ptt.talk.live.Front()
+    private var following: kotlinx.coroutines.Job? = null
+    private val floatLock = kotlinx.coroutines.sync.Mutex()
+    /** The call end last said on the bar ("Dana hung up"), so it is said once. */
+    private var hungUpSaid: com.chencohen.ptt.talk.HungUp? = null
+
+    /**
+     * The floating window follows the shared state from now on (once; the app and the notification start it): each
+     * change of the talk state, the front or the pictures arriving works out the FloatingView again, and the window
+     * draws it. Nothing else tells it what to show.
+     */
+    fun follow(app: TalkApp) {
+        if (following?.isActive == true) return
+        following = app.scope.launch {
+            kotlinx.coroutines.flow.combine(
+                messagingState(app).map { Triple(it.talk, it.front, it.talkSettings) }.distinctUntilChanged(),
+                com.chencohen.ptt.talk.LiveTalkVideo.arriving.map { it.keys }.distinctUntilChanged(),
+            ) { _, _ -> Unit }.conflate().collect { step(app) }
+        }
     }
 
-    /** The chosen chat, when two or more are live to me; null otherwise (the bar is the one chat's). */
-    private fun chosenChat(context: Context): String? = view(context).takeIf { it.order.size >= 2 }?.target
+    /** Again now, outside a change of the state (a face tapped, a hang-up's word over). */
+    private fun refloat(app: TalkApp) {
+        app.scope.launch { step(app) }
+    }
+
+    private suspend fun step(app: TalkApp): Unit = floatLock.withLock {
+        val state = messagingState(app).value
+        val next = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            store.update(com.chencohen.ptt.liveView(app, state), state.front, System.currentTimeMillis())
+        }
+        // The words it needs (names are read from the store, off the main thread).
+        val titles = HashMap<String, String>()
+        next.bar?.let { bar ->
+            for (c in bar.faces.ifEmpty { listOf(bar.chat) }) {
+                val who = view(app).chat(c).them?.user ?: shownFor[c]?.who ?: c
+                titles[c] = runCatching { titleOf(app, c, who) }.getOrDefault(c)
+            }
+            bar.hungUp?.let { h -> titles[HUNG_UP + h.by] = runCatching { chatName(app, h.by) }.getOrDefault(h.by) }
+        }
+        next.rowChat?.let { c ->
+            val who = next.rowOf(c).lastOrNull { !it.mine }?.user ?: c
+            titles[ROW + c] = if (Group.idOf(c) != null) who.let { runCatching { chatName(app, it) }.getOrDefault(it) }
+            else runCatching { chatName(app, c) }.getOrDefault(c)
+        }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { draw(app, next, state.front, titles) }
+        // A hang-up's word is said for a moment: looked at again after it.
+        if (next.bar?.hungUp != null) app.scope.launch {
+            kotlinx.coroutines.delay(com.chencohen.ptt.talk.live.FloatingView.HUNG_UP_MS)
+            step(app)
+        }
+    }
+
+    private const val HUNG_UP = "hungup:"
+    private const val ROW = "row:"
+
+    /** The window as [next] says, from what it showed ([floating]). Main thread. */
+    private fun draw(app: TalkApp, next: com.chencohen.ptt.talk.live.FloatingView, front: com.chencohen.ptt.talk.live.Front, titles: Map<String, String>) {
+        val prev = floating
+        val prevFront = frontNow
+        floating = next
+        frontNow = front
+        val now = System.currentTimeMillis()
+        // A chat that just left the app's screen: its items come over in place ([inPlace]).
+        for (c in listOfNotNull(prevFront.chatScreen, prevFront.chatInFront)) if (!front.onScreen(c)) frontLeftAt[c] = now
+        // Chat tapped here while my press went on: the chat has it now that it is on screen.
+        pendingBack?.takeIf { front.onScreen(it.chat) }?.let { pendingBack = null }
+        // The floating chat's row ([outside]): its chat's items, as the floating chat itself used to say them.
+        val rowChat = next.rowChat
+        if (rowChat != null) liveRow(app, rowChat, liveNowOf(next, rowChat, titles[ROW + rowChat].orEmpty()))
+        else outsideChat?.let { liveRow(app, it, null) }
+        if (pretending && pillWindow != null) return
+        pretending = false
+        if (TalkPlaying.quiet) return
+        val bar = next.bar
+        if (bar == null) {
+            // A call ringing on the bar is the call's (incoming, callGone).
+            if (pillWindow == null || ringing != null) return
+            val c = chat
+            if (c != null && front.onScreen(c)) handBackNow(c)
+            // My own held press from the bar goes on until it is let go.
+            else if (!talking || locked) dismissNow()
+            return
+        }
+        if (!allowed(app)) return
+        // Put away here (Close, a call answered, the camera asked for): not again until something changes.
+        if (pillWindow == null && next == prev) return
+        val chats = bar.faces.ifEmpty { listOf(bar.chat) }
+        // Each chat's news, the chosen one's last (the bar and its row follow it).
+        for (c in chats.sortedBy { it == bar.chat }) {
+            val them = view(app).chat(c).them?.takeIf { bar.live || c != bar.chat }
+            val title = titles[c] ?: shownFor[c]?.title ?: c
+            // Nothing new of it: nothing to do (a burst's end held a moment isn't put off again by other news).
+            if (pillWindow != null && shownFor[c] == Shown(title, them != null, them?.video == true, them?.user) && (c != bar.chat || chat == c)) continue
+            showChat(app, c, title, live = them != null, video = them?.video == true, who = them?.user)
+        }
+        // Chats that were on the bar and are no more: their push ended.
+        val before = prev.bar?.let { b -> b.faces.ifEmpty { listOf(b.chat) } }.orEmpty()
+        for (c in before) if (c !in chats) {
+            if (front.onScreen(c)) burstEnded(app, c)
+            else shownFor[c]?.let { shownFor[c] = it.copy(live = false) }
+        }
+        // My run there, drawn here (it went on as its chat left the screen).
+        val mine = bar.mine
+        if (mine != null && mine.handsFree && !talking && !locked && pendingBack == null) {
+            takeOverNow(app, bar.chat, titles[bar.chat] ?: title, mine.video, mine.urgent)
+        }
+        // They ended the call (2026-11-30, hen: the floating window shows "hung up", as the chat does).
+        val h = bar.hungUp
+        if (h != null && h != hungUpSaid) {
+            hungUpSaid = h
+            val name = titles[HUNG_UP + h.by] ?: h.by
+            runCatching { android.widget.Toast.makeText(app, Gendered.string(app, R.string.talk_hung_up, h.by, name), android.widget.Toast.LENGTH_SHORT).show() }
+            Log.i(TAG, "${h.by} hung up")
+        }
+    }
+
+    /** [chat]'s row items in [view] as the row's "outside" (the floating chat's chat), [theirName] theirs. */
+    private fun liveNowOf(view: com.chencohen.ptt.talk.live.FloatingView, chat: String, theirName: String): LiveNow {
+        val items = view.rowOf(chat)
+        val theirs = items.lastOrNull { !it.mine }
+        val mine = items.firstOrNull { it.mine }
+        fun kind(i: com.chencohen.ptt.talk.live.RowItem?) = when {
+            i == null -> LiveKind.None
+            i.video -> LiveKind.Video
+            else -> LiveKind.Voice
+        }
+        return LiveNow(
+            theirs = kind(theirs), mine = kind(mine),
+            theirUser = theirs?.user.orEmpty(), theirName = theirName.ifEmpty { theirs?.user.orEmpty() },
+            theirSince = theirs?.since ?: 0L, mySince = mine?.since ?: 0L,
+            bothLive = theirs != null && mine != null,
+            myUrgent = mine?.urgent == true,
+            theirHandsFree = theirs?.let { !it.video && it.handsFree } == true,
+            myHandsFree = mine?.let { !it.video && it.handsFree } == true,
+            theirHandsFreeSince = theirs?.handsFreeSince ?: 0L,
+            myHandsFreeSince = mine?.handsFreeSince ?: 0L,
+        )
+    }
 
     /**
      * The bar's faces as the chats live to me are now: one per chat when two or more are (the chosen one in the
@@ -207,10 +351,10 @@ object TalkBubble {
      */
     private fun updateFaces(context: Context) {
         val row = pill ?: return
-        val view = view(context)
-        // In the order they started, each run of renewals one start (TalkTarget): the faces don't swap places.
-        val faces = if (view.order.size >= 2) view.order else emptyList()
-        val chosen = if (faces.isNotEmpty()) view.target else null
+        // In the order they started, each run of renewals one start (the store's TalkTarget): the faces don't swap
+        // places; the chosen one is the store's target (FloatingView.bar).
+        val faces = floating.bar?.faces.orEmpty()
+        val chosen = if (faces.isNotEmpty()) floating.bar?.chat else null
         // The bar talks to the chosen chat.
         if (chosen != null && chosen != chat) {
             val s = shownFor[chosen]
@@ -277,8 +421,8 @@ object TalkBubble {
             setOnClickListener {
                 if (this@TalkBubble.chat == chat) intoChat(context, chat)
                 else {
-                    target.tap(chat)
-                    updateFaces(context)
+                    store.tap(chat)
+                    (context.applicationContext as? TalkApp)?.let { refloat(it) }
                 }
             }
         }
@@ -481,8 +625,11 @@ object TalkBubble {
         return !context.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
     }
 
-    /** [who] talks in [chat] now ([live], with [video]) or just did (the pill stays for a reply). */
-    fun show(context: Context, chat: String, title: String, live: Boolean, video: Boolean = false, who: String? = null) = main.post {
+    /**
+     * [who] talks in [chat] now ([live], with [video]) or just did (the pill stays for a reply): as the floating view
+     * says ([follow]; refactor step 3, nobody calls this by hand any more). Main thread.
+     */
+    private fun showChat(context: Context, chat: String, title: String, live: Boolean, video: Boolean = false, who: String? = null) = run {
         val app = context.applicationContext
         // Several chats talking to me at once (2026-11-29, hen, option 2): each one's news is kept, and only the chosen
         // one's drives the bar and its row (TalkTarget; the others show as faces on the bar).
@@ -490,13 +637,11 @@ object TalkBubble {
         val chosen = chosenChat(app)
         if (chosen != null && chosen != chat && pillWindow != null) {
             updateFaces(app)
-            return@post
+            return@run
         }
         if (pillWindow == null) {
-            if (!allowed(app)) return@post
-            // The floating chat shows this conversation: it has its own buttons, and tells the row what is live.
-            if (QuickReplyWindow.showing(chat)) return@post
-            if (!addPill(app)) return@post
+            if (!allowed(app)) return@run
+            if (!addPill(app)) return@run
         }
         if (this.chat != chat) setHere(app, chat)
         this.chat = chat
@@ -509,7 +654,7 @@ object TalkBubble {
             burstOverApp = app
             main.postDelayed(burstOver, BURST_HOLD_MS)
             showMode(app)
-            return@post
+            return@run
         }
         if (live && !burstLive) {
             // Their next burst: the top box comes back even if it was put away.
@@ -528,8 +673,8 @@ object TalkBubble {
     private var burstOverApp: Context? = null
 
     /** Their burst in [chat] ended while its chat was in front: the row's live state ends, nothing new shows. */
-    fun burstEnded(context: Context, chat: String) = main.post {
-        if (this.chat != chat || !burstLive) return@post
+    private fun burstEnded(context: Context, chat: String) {
+        if (this.chat != chat || !burstLive) return
         burstOverApp = context.applicationContext
         main.removeCallbacks(burstOver)
         main.postDelayed(burstOver, BURST_HOLD_MS)
@@ -549,11 +694,11 @@ object TalkBubble {
      * [chat], drawn elsewhere (the floating chat), says what is live in it ([now]; null or nothing live: no more): the
      * row at the top shows it, alone or with the window's own, without the bottom pill.
      */
-    fun liveRow(context: Context, chat: String, now: LiveNow?) = main.post {
+    private fun liveRow(context: Context, chat: String, now: LiveNow?) {
         val app = context.applicationContext
         val live = now?.takeIf { it.theirs != LiveKind.None || it.mine != LiveKind.None }
-        if (live == null && (outside == null || outsideChat != chat)) return@post
-        if (live != null && !Settings.canDrawOverlays(app)) return@post
+        if (live == null && (outside == null || outsideChat != chat)) return
+        if (live != null && !Settings.canDrawOverlays(app)) return
         // Their next burst: the row comes back even if it was put away.
         if (live != null && live.theirs != LiveKind.None && outside?.theirs.let { it == null || it == LiveKind.None }) topPutAway = false
         outside = live
@@ -561,8 +706,20 @@ object TalkBubble {
         refreshTop(app)
     }
 
-    /** The app came on screen, or the floating window isn't wanted any more. */
-    fun dismiss() = main.post { if (!talking) dismissNow() }
+    /** Test builds only (TestBubble, DebugTriggers): the floating window as if the view said [chat] is live or not. */
+    internal fun pretendShow(context: Context, chat: String, live: Boolean, video: Boolean) = main.post {
+        pretending = true
+        showChat(context.applicationContext, chat, chat, live, video, who = chat)
+    }
+
+    /** Test builds only: the row as if the floating chat said [now] is live in [chat]. */
+    internal fun pretendRow(context: Context, chat: String, now: LiveNow) = main.post {
+        pretending = true
+        liveRow(context.applicationContext, chat, now)
+    }
+
+    /** Pretended (test builds): the floating view leaves it be until it goes. */
+    private var pretending = false
 
     /**
      * The video box's height: 23.6% of the screen's height as the app's own screens count it (the chat's boxes use the
@@ -2069,94 +2226,53 @@ object TalkBubble {
 
     /**
      * The chat's hands-free push goes on here (2026-11-27, hen: "when I'm transmitting hands-free from the chat screen
-     * and exit to the home screen it should keep transmitting with the floating layout"): the same press, taken over as
-     * it is, locked as if slid to hands-free here ([video]: my camera, kept open, through Talk's foreground service;
-     * [urgent]: the bell's). Between two presses (or when the service can't take it), the chat's is let go and a new
-     * one pressed here a moment later. False when the floating window may not show (the setting, the permission, the
-     * screen off or locked): then the push ends with the chat, as before.
+     * and exit to the home screen it should keep transmitting with the floating layout"): my run, the shared store's
+     * (PushRuns: its renewals, the microphone and camera kept since the lock), is drawn here from now, Stop in Push's
+     * place, as the floating view says ([follow]: its chat is off the screen and my run there goes on). [video]: my
+     * camera; [urgent]: the bell's. Nothing is pressed or let go here. Main thread.
      */
-    fun takeOver(context: Context, chat: String, title: String, video: Boolean, urgent: Boolean): Boolean {
-        this.app = context.applicationContext
-        val app = context.applicationContext
-        if (!allowed(app)) return false
-        main.post {
-            if (pillWindow == null && !addPill(app)) return@post
-            if (this.chat != chat) setHere(app, chat)
-            this.chat = chat
-            this.title = title
-            takingOverRow()
-            // My run goes on as it is, in the shared store (PushRuns: its renewals, the microphone and camera kept
-            // since the lock); the bar only draws it from now, Stop in Push's place. Mine shows in its place, one item.
-            this.urgent = urgent
-            sideVoice = !video && !urgent
-            locked = true
-            lockSince = System.currentTimeMillis()
-            showLocked(true)
-            sendingVideo = video && cameraAllowed(app)
-            goingLive = false
-            talking = true
-            drawnSince = System.currentTimeMillis()
-            val run = messagingState(app).value.talk.runs[chat]
-            talkStarted = run?.since?.takeIf { it > 0 } ?: System.currentTimeMillis()
-            runStarted = talkStarted
-            (button?.background as? GradientDrawable)?.apply { setColor(PINK); setStroke(dp(app, 4), 0x80FFB3A8.toInt()) }
-            if (urgent) showUrgent(app)
-            showMode(app)
-            refreshTop(app)
-            Log.i(TAG, "hands-free ${if (video) "video" else "voice"} drawn here from the chat, the same run")
-        }
-        return true
-    }
-
-    /**
-     * Full screen left (2026-11-29, hen: "when entering full screen and exiting, the floating window should appear with
-     * the call staying on"): back, its chevron, or home. The floating window comes back for [chat] with the room and
-     * what I sent as it was: [mic] on, my press goes on here as it is, locked as hands-free (with [camera]: my video
-     * box), through [takeOver]; muted, it stays muted, the window showing the chat's row and bar without pressing
-     * anything. What is live comes over in place ([takingOverRow]). False when the floating window may not show.
-     */
-    fun backFromFull(context: Context, chat: String, title: String, mic: Boolean, camera: Boolean): Boolean {
-        val app = context.applicationContext
+    private fun takeOverNow(app: Context, chat: String, title: String, video: Boolean, urgent: Boolean) {
         this.app = app
-        if (!allowed(app)) return false
-        takingOverRow()
-        if (mic) return takeOver(app, chat, title, video = camera, urgent = false)
-        main.post {
-            if (pillWindow == null) {
-                if (QuickReplyWindow.showing(chat)) return@post
-                if (!addPill(app)) return@post
-            }
-            if (this.chat != chat) setHere(app, chat)
-            this.chat = chat
-            this.title = title
-            refreshTop(app)
-            showMode(app)
-            Log.i(TAG, "back from full screen: the floating window again, muted")
-        }
-        return true
+        if (pillWindow == null && !addPill(app)) return
+        if (this.chat != chat) setHere(app, chat)
+        this.chat = chat
+        this.title = title
+        // Mine shows in its place, one item (it came over in place: [inPlace]).
+        this.urgent = urgent
+        sideVoice = !video && !urgent
+        locked = true
+        lockSince = System.currentTimeMillis()
+        showLocked(true)
+        sendingVideo = video && cameraAllowed(app)
+        goingLive = false
+        talking = true
+        drawnSince = System.currentTimeMillis()
+        val run = messagingState(app).value.talk.runs[chat]
+        talkStarted = run?.since?.takeIf { it > 0 } ?: System.currentTimeMillis()
+        runStarted = talkStarted
+        (button?.background as? GradientDrawable)?.apply { setColor(PINK); setStroke(dp(app, 4), 0x80FFB3A8.toInt()) }
+        if (urgent) showUrgent(app)
+        showMode(app)
+        refreshTop(app)
+        Log.i(TAG, "hands-free ${if (video) "video" else "voice"} drawn here, the same run")
     }
 
     /**
-     * Until then, what comes into the top row is simply there in its place, not dropped in from the screen's edge: the
-     * chat's live row became this one as the chat or the app went (2026-11-27, hen: "when moving out to home screen
-     * the videos or voices should stay put, not exit and enter").
+     * What comes into the top row is simply there in its place, not dropped in from the screen's edge, while its chat
+     * left the app's screen less than [IN_PLACE_MS] ago (2026-11-27, hen: "when moving out to home screen the videos or
+     * voices should stay put, not exit and enter"): the chat's live row became this one. Keyed by the chat (refactor
+     * step 3: no call says so; [follow] sees the chat leave the front).
      */
-    @Volatile private var inPlaceUntil = 0L
+    private val frontLeftAt = HashMap<String, Long>()
 
-    /** The chat or the app is going off the screen now, with what is live in it: the row takes it over in place. */
-    fun takingOverRow() {
-        inPlaceUntil = System.currentTimeMillis() + IN_PLACE_MS
-    }
-
-    /** [chat] came on screen in the app: its own buttons are there, so the floating bar for it goes. */
-    fun chatOpened(chat: String) = main.post { if (this.chat == chat && !talking && !locked) dismissNow() }
+    private fun inPlace(): Boolean = rowChat()?.let { System.currentTimeMillis() - (frontLeftAt[it] ?: 0L) < IN_PLACE_MS } == true
 
     /**
      * Where an item handed over by the chat starts in the top row: where it was in the chat's row, in this window's
      * frames (2026-11-27, hen: "when leaving, the video should move to the new position without leaving the screen").
      */
     private fun fromChat(window: IntArray): ((String, LiveRect) -> LiveRect?)? {
-        if (System.currentTimeMillis() >= inPlaceUntil) return null
+        if (!inPlace()) return null
         val params = topParams ?: return null
         val rows = com.chencohen.ptt.ui.live.LiveHandoff.chat.takeIf { it.isNotEmpty() } ?: return null
         val left = (window[0] + params.x).toFloat()
@@ -2177,24 +2293,17 @@ object TalkBubble {
      * [chat]'s screen came to the front (2026-11-27, hen: "if I have the floating layout and enter the same user's chat
      * screen, the floating layout should close"; "the video should move to the in-chat position, at the moment I see
      * two camera videos"): the floating window goes at once, its items handed to the chat's row from where they are
-     * ([LiveHandoff]). My press held here goes back to the chat as it is: returned as (video, urgent), null when none.
-     * Main thread.
+     * ([LiveHandoff]). My run goes on there as it is (the store's): this window only stops drawing it. Main thread.
      */
-    fun handBack(chat: String): Pair<Boolean, Boolean>? {
-        // Chat tapped here while my press went on: it is the chat's now.
-        pendingBack?.takeIf { it.chat == chat }?.let { back ->
-            pendingBack = null
-            if (System.currentTimeMillis() - back.at < PENDING_BACK_MS) return back.video to back.urgent
-        }
-        if (this.chat != chat || pillWindow == null) return null
-        if (QuickReplyWindow.showing(chat)) return null
+    private fun handBackNow(chat: String) {
+        if (this.chat != chat || pillWindow == null) return
         com.chencohen.ptt.ui.live.LiveHandoff.fromFloating(topOnScreen(), System.currentTimeMillis())
         val context = pillWindow?.context
-        val mine = if (talking && context != null) (sendingVideo to urgent).also { letGoOfPress(context) } else null
+        val mine = talking && context != null
+        if (mine) letGoOfPress(context!!)
         if (outside == null) removeTop()
         dismissNow()
-        Log.i(TAG, "back in the chat: the floating window goes" + if (mine != null) ", my press goes on there" else "")
-        return mine
+        Log.i(TAG, "back in the chat: the floating window goes" + if (mine) ", my run is drawn there" else "")
     }
 
     /**
@@ -2325,6 +2434,8 @@ object TalkBubble {
     private fun swipedAway(context: Context) {
         val row = pill ?: return remove()
         if (talking) endTalk(context, send = true)
+        // Nothing of its chats until their next push (FloatingStore).
+        store.swipedAway()
         chat?.let { QuickReplyWindow.dismissed(it) }
         val ease = android.view.animation.AccelerateInterpolator()
         // All the way past the screen's edge, in one move that nothing stops half way (slideOff).
@@ -2678,6 +2789,7 @@ object TalkBubble {
             return
         }
         if (talking) endTalk(context, send = true)
+        store.swipedAway()
         dismissNow()
     }
 
@@ -3045,7 +3157,7 @@ object TalkBubble {
         // From above the screen's top edge, the shadow too.
         val moved = topMotion.target(
             targets, topDrop(context, goal?.second ?: params?.y ?: 0), dp(context, 16).toFloat(),
-            inPlace = System.currentTimeMillis() < inPlaceUntil, away = awayEdge(context, window), from = fromChat(window),
+            inPlace = inPlace(), away = awayEdge(context, window), from = fromChat(window),
         )
         topRoom.intValue = if (targets.isEmpty()) 0 else window[1] + restTop + targets.values.maxOf { it.bottom }.toInt() + dp(context, 8)
         // The window's goal before its frame is asked for: the frame reaches the screen's top edge from wherever the
@@ -4470,6 +4582,10 @@ object TalkBubble {
         runCatching { context.getSystemService(WindowManager::class.java).removeView(window) }
         Log.i(TAG, "gone")
         if (outside != null) refreshTop(context.applicationContext)
+        // What shows now, after it went (a chat that came back on the bar while it slid away shows again; one put
+        // away stays away: FloatingStore).
+        pretending = false
+        (context.applicationContext as? TalkApp)?.let { refloat(it) }
     }
 
     /** The title for a burst from [from] in [chat]: their name, and the group's. */

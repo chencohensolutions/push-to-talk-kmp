@@ -70,7 +70,7 @@ class MessagingController internal constructor(
     }
 
     /** This phone's Talk screen or reply bubble for [chat] is open (null: closed); the other user's phone is told. */
-    fun setHere(chat: String?) = onWork { messaging.setHere(chat) }
+    fun setHere(chat: String?) = showing(com.chencohen.ptt.talk.live.Surface.TALK_TAB, chat)
 
     /** Their email as this user knows it (blank: none), for Android Contacts. */
     fun setContactEmail(user: String, email: String) = onWork { messaging.setEmail(user, email) }
@@ -271,17 +271,25 @@ class MessagingController internal constructor(
         scope.launch { withContext(work) { messaging.retry(id) } }
     }
 
-    /** The conversation with [user] is on screen ([user] null: none is): its texts are read as they come. */
-    fun openChat(user: String?) {
+    /**
+     * [surface] shows [chat] now (null: none, or it closed; refactor step 3, FrontEvent.Showing): the one way a screen
+     * says what it shows. The app in front or not is [start] and [stop] (FrontEvent.AppFront).
+     */
+    fun showing(surface: com.chencohen.ptt.talk.live.Surface, chat: String?) {
         scope.launch {
             withContext(work) {
-                messaging.openChat = user
-                // Its talk room is joined while it is on screen (phase 5b).
-                if (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO) messaging.live.show(user)
-                if (user != null) messaging.markRead(user)
+                messaging.showing(surface, chat)
+                if (surface == com.chencohen.ptt.talk.live.Surface.CHAT) {
+                    // Its talk room is joined while it is on screen (phase 5b).
+                    if (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO) messaging.live.show(chat)
+                    if (chat != null) messaging.markRead(chat)
+                }
             }
         }
     }
+
+    /** The conversation with [user] is on screen ([user] null: none is): its texts are read as they come. Showing(CHAT). */
+    fun openChat(user: String?) = showing(com.chencohen.ptt.talk.live.Surface.CHAT, user)
 
     /** Live typing: the line to [user] is [text] now (sent only when the setting is on; throttled there). */
     fun draft(user: String, text: String, selStart: Int = -1, selEnd: Int = -1) = onWork { messaging.draft(user, text, selStart, selEnd) }

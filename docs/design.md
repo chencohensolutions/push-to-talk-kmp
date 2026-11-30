@@ -942,8 +942,30 @@ front and the floating window's content in shared code.
 moved the one room to whatever chat came on screen, so opening another chat while hands-free in a group left the
 group's room and the run ended (REFUSED). `LiveTalk.mineIn` (PushRuns' active chat) now keeps that room; the chat on
 screen is only listened in beside it until I press there. `PushRuns` logs each step through `TalkHost.log` (logcat tag
-`PushRuns`). Still open: the resumed run's call time restarts on the others' phones (their gap is longer than
-`LiveRun.GAP_MS`).
+`PushRuns`). The resumed run's call time restarting on the others' phones is fixed in step 3 (the beat's age).
+
+**Step 3, the front and the floating window's content in shared code, done** (`talk/live/Front.kt`,
+`talk/live/FloatingView.kt`, `FloatingViewTest`; docs/screens/notifications.md, "What shows is the shared
+FloatingView"). What is on screen is one `Front` in the state (`MessagingState.front`): the app in front (`AppFront`:
+`start`/`stop`) and the chat each surface shows (`Showing(surface, chat)`: CHAT is `openChat`, TALK_TAB `setHere`'s
+screen, FLOATING_CHAT the floating chat, FULL_SCREEN full screen; `Messaging.showing`, `MessagingController.showing`);
+`chatInFront` is derived from it (D8). `FloatingStore.update(liveView, front, now)` works out the `FloatingView`
+(`bar`: the target chat, the faces when two or more are live, who talks there and my push there, its buttons, a
+hang-up by them for 5 s; `row`: the items of every chat live off screen and of the floating chat's chat; `barStays`;
+`rowChat`), keeping the bar's target (`TalkTarget`, D9), what was swiped away and what stays for a reply.
+`TalkBubble.follow` draws it on every change; the eleven hand-made calls (`show`, `burstEnded`, `liveRow`,
+`takeOver`, `handBack`, `backFromFull`, `chatOpened`, `leftApp`, `leftChat`, `cameToFront`, `windowClosed`) and
+their 300/400 ms sleeps are gone (P3); "came over in place" is the window's own matter, keyed by the chat leaving the
+front within 1.5 s. `TalkPlaying` only draws the notification, the widget and the volume keys from the live view.
+Two things hen asked for came with it: nothing floats over an open chat's screen (the bar had sat over its Talk
+button), the chat's live row showing the other chats' small pills instead (`OtherChatPills.inChat`, LiveViewTest;
+conversation.md, "The other chats' pills"), and the floating bar says "Dana hung up". The beat carries the run's
+hands-free age (`TalkBeat.sealSince`; talk.md, "Across a pause"), so a talker's call time is kept across a pause on
+the other phones. Left for later: the Talk tab's chosen chat and the hardware buttons' reply chat still decide on
+their own (decision 6, one target while someone is live: not yet), `LiveTalk.onScreen`/`pushShowing` (step 4's
+RoomPlan reads the front), the other "on screen" checks (`MainActivity.onScreen`, `TalkReadyService.appOnScreen`,
+`QuickReplyWindow`'s `chatInFront`), the bar's own drawing flags and burst hold (step 5), iOS's floating view (none
+yet).
 
 ## Next
 

@@ -34,7 +34,7 @@ chat without a second phone.
 - **With two phones**: "You're both live" showing only while both items show; Make it a call turning the room into
   the call from the chat, the floating window's chip and the floating chat, and the short word when there is no room
   (`talk_call_no_room`); their box keeping its last picture when their video ends; the floating chat closing while
-  they are live (`TalkPlaying.windowClosed`).
+  they are live (the shared FloatingStore since refactor step 3).
 - **Waiting in the floating window's own pill** (`TalkBubble.showWaiting`, `waiting` read in `pulse`): written, not
   seen (it needs their real floor).
 - **A press queued in a group** (TalkPhase.WAITING, not standby): the same cue, not seen.

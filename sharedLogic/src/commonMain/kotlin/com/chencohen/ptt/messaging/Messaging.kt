@@ -107,6 +107,11 @@ data class MessagingState(
      * or one picture, or Reply after a long press; the next text or face sent there is that reply.
      */
     val replying: Map<String, ReplyRef> = emptyMap(),
+    /**
+     * What is on screen (refactor step 3, D8): the app in front, and the chat each surface shows (Messaging.showing,
+     * start and stop). The floating window's content (FloatingStore) and "is this chat in front" read it.
+     */
+    val front: com.chencohen.ptt.talk.live.Front = com.chencohen.ptt.talk.live.Front(),
 )
 
 /** Settings › Talk, and each chat's When I'm away. */
@@ -701,8 +706,40 @@ internal class Messaging(
     var chatInFront: String? = null
         private set
 
+    /** The floating chat's chat and full screen's (Showing(FLOATING_CHAT), Showing(FULL_SCREEN)); null: not showing. */
+    private var floatingChat: String? = null
+    private var fullScreenChat: String? = null
+
+    /**
+     * [surface] shows [chat] now (null: none, or it closed): the one way a screen says what it shows (refactor step 3,
+     * FrontEvent.Showing). A chat's screen is [openChat] (read at once, warm, viewing), the Talk tab's is [setHere]'s
+     * screen; all of it is published as [MessagingState.front].
+     */
+    fun showing(surface: com.chencohen.ptt.talk.live.Surface, chat: String?) {
+        when (surface) {
+            com.chencohen.ptt.talk.live.Surface.CHAT -> openChat = chat
+            com.chencohen.ptt.talk.live.Surface.TALK_TAB -> setHere(chat, HERE_SCREEN)
+            com.chencohen.ptt.talk.live.Surface.FLOATING_CHAT -> {
+                floatingChat = chat
+                publishFront()
+            }
+            com.chencohen.ptt.talk.live.Surface.FULL_SCREEN -> {
+                fullScreenChat = chat
+                publishFront()
+            }
+        }
+    }
+
     private fun publishFront() {
-        chatInFront = chatShown()?.takeIf { foreground }
+        val shown = buildMap {
+            openChat?.let { put(com.chencohen.ptt.talk.live.Surface.CHAT, it) }
+            hereFrom[HERE_SCREEN]?.let { put(com.chencohen.ptt.talk.live.Surface.TALK_TAB, it) }
+            floatingChat?.let { put(com.chencohen.ptt.talk.live.Surface.FLOATING_CHAT, it) }
+            fullScreenChat?.let { put(com.chencohen.ptt.talk.live.Surface.FULL_SCREEN, it) }
+        }
+        val front = com.chencohen.ptt.talk.live.Front(foreground, shown)
+        chatInFront = front.chatInFront
+        if (_state.value.front != front) _state.update { it.copy(front = front) }
     }
     private val _state = MutableStateFlow(MessagingState())
 
@@ -1073,7 +1110,7 @@ internal class Messaging(
         live.held = { chat -> talk.isDismissed(chat) }
         live.mineIn = { talk.runs.activeChat }
         // Live for exactly as long as they transmit (2026-11-25, hen): their beats, and their microphone going quiet.
-        live.onBeat = { identity, burst, handsFree -> talk.onBeat(identity, burst, handsFree) }
+        live.onBeat = { identity, beat -> talk.onBeat(identity, beat.burstId, beat.handsFree, beat.handsFreeAgeMs) }
         talk.tellsMuted = { chat -> _state.value.talkSettings.tellsMuted(chat) }
         live.onStopped = { identity -> talk.onStopped(identity) }
         live.onLost = { chat -> talk.onRoomLost(chat) }

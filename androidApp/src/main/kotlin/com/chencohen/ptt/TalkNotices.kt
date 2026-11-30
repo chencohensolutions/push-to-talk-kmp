@@ -53,6 +53,8 @@ object TalkPlaying {
 
     /** A woken burst is about to play (AndroidTalkHost): follow what plays until it is over. */
     fun watch(app: TalkApp) {
+        // The floating window follows the live view from here too (its own collector, once).
+        TalkBubble.follow(app)
         if (watching?.isActive == true) return
         watching = app.scope.launch {
             // Their video can start inside a burst heard through the room (voice, then the slide up): the pictures
@@ -64,79 +66,19 @@ object TalkPlaying {
         }
     }
 
-    /**
-     * The app went to the back while their video plays live (2026-11-24, hen): it goes on in the floating window, the
-     * same decoder moving to its picture, instead of only being heard.
-     */
-    fun leftApp(app: TalkApp) {
-        app.scope.launch {
-            // Heard through the room too, as leaving the chat counts it (2026-11-29, hen: "when testbot transmitting and
-            // I opened the chat and exit, I suppose to see that he is still transmitting, it doesn't": with my own
-            // hands-free push on, their burst is heard in the room, never "plays", so only mine came over).
-            val talk = messagingState(app).value.talk
-            val playing = talk.playing?.takeIf { it.live } ?: heardInRoom(app, talk)
-            // What decided it, so a row that didn't come over shows why (2026-11-29, hen: "I still don't see the other
-            // peer's pill when he transmits and I exit the app").
-            android.util.Log.i(TAG, "app left: playing=${talk.playing?.let { "${it.chat}/${it.from} live=${it.live}" }} heard=${playing?.let { "${it.chat}/${it.from}" }} talking=${talk.talking.keys} quiet=$quiet inFront=${chatInFront(app)} allowed=${TalkBubble.allowed(app)}")
-            playing ?: return@launch
-            // Not "is their chat in front": the app has just left the screen, but the chat it showed still counts as in
-            // front for a moment (the messaging hub hears of the stop later), so the chat that was open, the one most
-            // likely live, never came over.
-            if (quiet || !TalkBubble.allowed(app)) return@launch
-            TalkBubble.takingOverRow()
-            TalkBubble.show(app, playing.chat, TalkBubble.titleOf(app, playing.chat, playing.from), live = true, video = playing.video, who = playing.from)
-        }
-    }
+    // The floating window isn't told anything from here any more (refactor step 3): leftApp, leftChat, cameToFront and
+    // windowClosed went; what it shows is the shared FloatingView of the live view and the front (TalkBubble.follow).
 
     /**
-     * [chat] went off the screen inside the app while someone is live in it (2026-11-27, hen: "when someone is pushing
-     * audio or video and I leave that chat screen I want to keep seeing them as floating"): the floating window shows
-     * them from here, as it does when the app goes to the back. A moment later, once the next screen says what it shows.
+     * The notification, the widget and the volume keys as the live view is now (refactor step 3: it only draws; the
+     * floating window follows the shared FloatingView by itself).
      */
-    fun leftChat(app: TalkApp, chat: String) {
-        // The row comes over in place, even after the moment the next screen takes to say what it shows.
-        TalkBubble.takingOverRow()
-        app.scope.launch {
-            kotlinx.coroutines.delay(300)
-            val talk = messagingState(app).value.talk
-            val playing = talk.playing?.takeIf { it.live && it.chat == chat } ?: heardInRoom(app, talk)?.takeIf { it.chat == chat } ?: return@launch
-            if (quiet || chatInFront(app) == chat || !TalkBubble.allowed(app)) return@launch
-            TalkBubble.show(app, playing.chat, TalkBubble.titleOf(app, playing.chat, playing.from), live = true, video = playing.video, who = playing.from)
-        }
-    }
-
-    /**
-     * The app came on screen: the floating window goes, unless someone is live in a chat that isn't the one on screen
-     * (then it stays, as it would after leaving that chat). A moment later, once the screen says what it shows.
-     */
-    fun cameToFront(app: TalkApp) {
-        app.scope.launch {
-            kotlinx.coroutines.delay(400)
-            val talk = messagingState(app).value.talk
-            val playing = talk.playing?.takeIf { it.live } ?: heardInRoom(app, talk)
-            if (playing != null && !quiet && chatInFront(app) != playing.chat && TalkBubble.showing) return@launch
-            TalkBubble.dismiss()
-        }
-    }
-
-    /**
-     * The floating chat closed while someone is live in its conversation (their burst plays, or is heard through the
-     * room): the floating window shows for it from here on, its row at the top staying as it is.
-     */
-    fun windowClosed(app: TalkApp) {
-        app.scope.launch {
-            val talk = messagingState(app).value.talk
-            val playing = talk.playing?.takeIf { it.live } ?: heardInRoom(app, talk) ?: return@launch
-            if (quiet || chatInFront(app) == playing.chat || !TalkBubble.allowed(app)) return@launch
-            TalkBubble.show(app, playing.chat, TalkBubble.titleOf(app, playing.chat, playing.from), live = true, video = playing.video, who = playing.from)
-        }
-    }
-
     private suspend fun update(app: TalkApp, talk: TalkUiState) {
         // Played from its clip, or heard live through the talk room (2026-11-25, hen: "i didn't see the testbot push":
         // a burst heard in the room never "plays", so nothing showed): either shows the same.
         val view = com.chencohen.ptt.talk.live.LiveView.of(talk, liveInputs(app))
         val playing = talk.playing ?: view.heard
+        val inFront = messagingState(app).value.front.chatInFront
         // A volume key dismisses someone's push while it plays off screen (2026-11-29, hen).
         // Not again for a chat already muted (an urgent push of it coming through can't be muted twice).
         if (playing != null && playing.from != myUser(app) && !onScreen(app) && !view.chat(playing.chat).muted) TalkDismiss.arm(app, playing.chat) else TalkDismiss.disarm()
@@ -145,16 +87,9 @@ object TalkPlaying {
             shown = playing.chat to playing.from
             if (lastClip != playing.clip) WakeTimeline.mark("burst plays")
             lastClip = playing.clip
-            post(app, playing.chat, playing.from, playing.playedMs, live = true, video = playing.video)
-            // Not over the chat it is in (2026-11-24, hen: the talk window covered the chat's own buttons).
-            if (!quiet && TalkBubble.allowed(app) && chatInFront(app) != playing.chat) TalkBubble.show(app, playing.chat, TalkBubble.titleOf(app, playing.chat, playing.from), live = true, video = playing.video, who = playing.from)
-            // Another chat's push playing beside it (two talking to me at once, 2026-11-29, hen): the floating window
-            // keeps its news too, a face for it on the bar.
-            for (p in talk.alsoPlaying) {
-                if (!quiet && TalkBubble.allowed(app) && chatInFront(app) != p.chat) TalkBubble.show(app, p.chat, TalkBubble.titleOf(app, p.chat, p.from), live = true, video = false, who = p.from)
-            }
+            post(app, playing.chat, playing.from, playing.playedMs, live = true, video = playing.video, inFront = inFront)
         } else {
-            val (chat, from) = shown ?: return
+            val (chat, _) = shown ?: return
             shown = null
             TalkWidgets.show(app, chat, com.chencohen.ptt.talk.TalkWidgetView.Idle)
             TalkReply.open(chat)
@@ -165,12 +100,6 @@ object TalkPlaying {
                 Log.i(TAG, "woken burst over: no notification left, no bubble")
                 quiet = false
                 onQuietEnd?.invoke()
-            } else if (chatInFront(app) != chat) {
-                TalkBubble.show(app, chat, TalkBubble.titleOf(app, chat, from), live = false)
-            } else {
-                // Their chat is in front now, but the floating window's row may still show them live (it showed before
-                // the chat came up): it ends there too (2026-11-26: "hen talking" stayed 4 minutes on testbot).
-                TalkBubble.burstEnded(app, chat)
             }
         }
     }
@@ -182,15 +111,7 @@ object TalkPlaying {
         return info.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
-    /**
-     * Someone else holds a floor now (its voice heard through the room, not played from a clip): the live view's
-     * (LiveView.heard: theirs whatever this phone does in the same chat, none of a muted chat's but an urgent one, and
-     * video when its pictures arrive in the room or its message says so).
-     */
-    private fun heardInRoom(app: TalkApp, talk: TalkUiState): com.chencohen.ptt.talk.NowPlaying? =
-        com.chencohen.ptt.talk.live.LiveView.of(talk, liveInputs(app)).heard
-
-    private suspend fun post(app: TalkApp, chat: String, from: String, playedMs: Long, live: Boolean, video: Boolean = false) {
+    private suspend fun post(app: TalkApp, chat: String, from: String, playedMs: Long, live: Boolean, video: Boolean = false, inFront: String? = null) {
         if (app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val who = runCatching { chatName(app, from) }.getOrDefault(from)
         val title = if (Group.idOf(chat) != null) {
@@ -217,7 +138,7 @@ object TalkPlaying {
         }
         // The bubble or the app shows the burst already (2026-11-23, hen: "when video is pushed I can still see the
         // notification"): only a quiet record in the shade, no heads-up.
-        val shownElsewhere = TalkBubble.showing || chatInFront(app) == chat
+        val shownElsewhere = TalkBubble.showing || inFront == chat
         val builder = NotificationCompat.Builder(app, if ((!live && quiet) || lastClip == dark || shownElsewhere) RECORD_CHANNEL else CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
