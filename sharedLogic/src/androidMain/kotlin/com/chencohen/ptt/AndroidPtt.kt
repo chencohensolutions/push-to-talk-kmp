@@ -633,6 +633,19 @@ suspend fun appRelease(context: Context): com.chencohen.ptt.update.AppRelease? {
     return com.chencohen.ptt.update.AppRelease(r.version, r.apkUrl, r.size.toLong(), r.sha256, r.notes.orEmpty())
 }
 
+/**
+ * Settings › Delete my account (2026-11-30, hen; Google Play asks for it in the app): the server removes this user and
+ * everything it keeps of them (deleteAccount, as `ptt-server user remove`). Throws when the server didn't; the caller
+ * wipes the phone after.
+ */
+suspend fun deleteAccount(context: Context) {
+    val response = serverHttp(context).graphql { it.mutation(com.chencohen.ptt.graphql.DeleteAccountMutation()).execute() }
+        ?: error("the server can't be reached")
+    response.exception?.let { throw it }
+    response.errors?.firstOrNull()?.let { throw IllegalStateException(it.message) }
+    check(response.data?.deleteAccount == true) { "the server didn't delete the account" }
+}
+
 /** Nothing is going on that an app update would cut off: no call, talk or live room (AppUpdate.quiet). */
 fun talkQuiet(context: Context): Boolean = com.chencohen.ptt.update.AppUpdate.quiet(hub(context).state.value)
 

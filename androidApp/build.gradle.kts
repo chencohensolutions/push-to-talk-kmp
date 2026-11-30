@@ -177,6 +177,8 @@ android {
         // Firebase's settings from google-services.json, as the resources its own plugin would make (google_app_id
         // and the rest), so Firebase starts by itself without the plugin. They are public identifiers, not secrets.
         googleServices(file("google-services.json"), applicationId!!).forEach { (name, value) -> resValue("string", name, value) }
+        // Whether the app updates itself from the GitHub releases (AppUpdates): every build but "play".
+        resValue("bool", "self_update", "true")
         // The phones (arm64) and the emulators (x86_64); libsignal and SQLCipher ship more.
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
@@ -237,6 +239,15 @@ android {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
+        }
+        // "play" (2026-11-30, hen: Google Play's internal testing): the release build, signed with the release key (as
+        // Play's upload key, the app signing key Play keeps), without updating itself: Play updates it, and Play's
+        // rules forbid an app from Play to install its own updates. src/play/AndroidManifest.xml takes out the install
+        // permissions; `./gradlew :androidApp:bundlePlay` makes the bundle to upload.
+        create("play") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            resValue("bool", "self_update", "false")
         }
     }
     compileOptions {

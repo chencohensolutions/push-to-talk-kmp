@@ -146,7 +146,15 @@ object AppUpdates {
 
     fun currentVersion(context: Context): String = packageInfo(context).versionName.orEmpty()
 
-    private fun debuggable(context: Context) = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+    /**
+     * Whether this build leaves updates alone: a debug build (another key, so releases can't install over it), and the
+     * Play build (R.bool.self_update false: Play updates it, and Play's rules forbid installing its own updates).
+     */
+    private fun debuggable(context: Context) =
+        context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 || !selfUpdating(context)
+
+    /** False in the Play build, which never updates itself (src/play/AndroidManifest.xml has no install permissions). */
+    fun selfUpdating(context: Context): Boolean = context.resources.getBoolean(R.bool.self_update)
 
     /** When the app comes to the screen: what the server has (no request to GitHub, no timer). */
     fun checkIfDue(app: TalkApp) {

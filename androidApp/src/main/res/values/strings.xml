@@ -318,6 +318,20 @@
     <string name="settings_server_addresses">Knows %1$d addresses to find it again</string>
     <string name="settings_register_again">Register again</string>
     <string name="settings_register_again_body">Enroll this phone again with a new code, at this server or another.</string>
+    <string name="settings_delete_account">Delete my account</string>
+    <string name="settings_delete_account_body">Delete your account and everything the server keeps of it, then everything on this phone.</string>
+    <string name="settings_delete_account_deleting">Deleting your account…</string>
+    <string name="settings_delete_account_failed">Not deleted: %1$s. Nothing was changed; tap to try again.</string>
+    <string name="settings_delete_account_unknown">the server didn’t answer</string>
+    <string name="settings_delete_account_confirm_title">Delete your account?</string>
+    <string name="settings_delete_account_confirm_body">Your account is removed from the server with everything it keeps of you: your encrypted files, voice clips and saved-call streams, your contacts and groups, and messages waiting for you. Then this phone forgets all your chats and closes. Your other linked phones are signed out too. This can’t be undone.</string>
+    <string name="settings_delete_account_confirm">Delete</string>
+    <string name="media_access_title">Let Talk read your photos?</string>
+    <string name="media_access_body">Talk keeps no second copy of what you share. When someone opens a picture or video you sent, Talk reads the original from your gallery and sends it to them, end-to-end encrypted, even later and in the background. That needs access to your photos and videos.
+
+Without it, Talk keeps its own copy of these items instead, which takes space on this phone.</string>
+    <string name="media_access_allow">Allow access</string>
+    <string name="media_access_copy">Keep a copy</string>
     <string name="settings_app_version">Talk %1$s</string>
     <!-- Chats list (docs/screens/chats.md) -->
     <string name="chats_request_title">%1$s wants to pair</string>

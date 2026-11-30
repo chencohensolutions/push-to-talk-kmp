@@ -13,6 +13,13 @@ and each time the connection's state changes.
 - **Register again** (red): "Enroll this phone again with a new code, at this server or another." Opens the
   [enrollment wizard](enrollment.md). A new enrollment replaces the identity and forgets what was kept of the old
   server.
+  server.
+- **Delete my account** (red; 2026-11-30, hen, as Google Play asks): "Delete your account and everything the server
+  keeps of it, then everything on this phone." A confirmation ("Delete your account?", what goes, "This can't be
+  undone", a red Delete), then the server's `deleteAccount` removes the user as `ptt-server user remove` does (devices,
+  keys, queued messages, contacts, groups, invites, and every encrypted file, clip and saved-call stream they made),
+  and the phone takes Talk out of Android Contacts and clears all the app's data, which closes it
+  (`AccountDeletion`). If the server doesn't confirm, nothing on the phone changes and the row says why.
 
 ## Privacy
 
