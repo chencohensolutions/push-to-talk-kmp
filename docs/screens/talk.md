@@ -42,6 +42,16 @@ out loud through it at media volume. Without it, a woken burst plays in a talk s
 call-style notification "Talk · Family" with **Leave**, gone 20 s after the last burst. Stay connected has its own ongoing
 notification, "Talk is connected", with **Turn off**.
 
+## Heard from the first word when woken (2026-11-30, hen: "a push is always heard loud and from the first word")
+
+A push that comes while the app is off screen plays from its first word, through the app's own player, a moment
+behind live until it ends, at normal speed with its pauses kept (Catch up to live doesn't apply to it), and once:
+from the server's copy of it when the phone wasn't in its room as it began, or from the room's own voice of it when
+the room was joined as call audio (the app had no right to play media from the background when it joined). The
+room's live sound of that push is silenced meanwhile. On screen, with Stay connected, or in a room joined as media,
+nothing changes. The log (PushRuns) says which: "woken push … plays from the server's copy, from its first word", or
+"push … plays from the room's own voice, from its first word".
+
 ## Opened when someone talks
 
 Settings › Talk › **Open Talk when someone talks to me** (off by default; turning it on asks Android for full-screen

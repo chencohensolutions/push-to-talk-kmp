@@ -1688,6 +1688,114 @@ class TalkTest {
         hen.stop()
         bot.stop()
     }
+
+    @Test
+    fun aWokenPhonePlaysThePushWholeFromTheServersCopyAtNormalSpeedWithItsLiveAudioSilenced() = runTest {
+        // 2026-11-30 (testbots): a push that woke testbot was heard only from the moment its talk session was up (1-4 s
+        // in), and Android mutes the room's own playback in the background. Not in the room when it began, the phone
+        // plays the server's copy of it from its first word, at normal speed, and the room's live audio of it is
+        // silenced so it is heard once (WokenPush).
+        val (server, hen, bot) = paired("testbot")
+        val room = room(server, bot)
+        // testbot's app is in the back.
+        bot.messaging.stop()
+        advanceUntilIdle()
+        val id = "cd".repeat(16)
+        bot.talk.bufferReader = object : Talk.BufferReader {
+            override suspend fun read(blobId: String, talker: String, codec: String, onAudio: (ByteArray) -> Unit, onVideo: (TalkVideo.Frame) -> Unit) {
+                packets(0, 25).forEach(onAudio)
+            }
+        }
+        bot.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, id, "hen", 1, peer = "hen", startedAt = bot.clock)))
+        runCurrent()
+        val key = ByteArray(com.chencohen.ptt.talk.ClipCrypto.KEY_BYTES) { 5 }
+        bot.talk.receiveClip("hen", "hen", com.chencohen.ptt.messaging.ClipContent(id, key, com.chencohen.ptt.messaging.ClipContent.BURST, bot.clock), bot.clock, outgoingCopy = false)
+        bot.talk.onFrame(com.chencohen.ptt.relay.BufferedTalkFrame(com.chencohen.ptt.relay.BufferedTalk(blobId = "b1", talker = "hen.1", peer = "hen", burstId = id, startedAt = bot.clock)))
+        // Their voice reaches the room too (joined for the push): not taken as heard live.
+        room.heard += "hen.1"
+        advanceTimeBy(6_000)
+        runCurrent()
+        bot.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.ENDED, id, "hen", 1, peer = "hen", endReason = com.chencohen.ptt.relay.TalkEndReason.RELEASED)))
+        advanceTimeBy(6_000)
+        runCurrent()
+        assertTrue(bot.host.prepared >= 1, "the talk session (or Talk ready) asked for")
+        assertEquals(1, bot.speaker.played.size, "played once")
+        assertEquals(CatchUpMode.OFF, bot.speaker.catchUps.single(), "normal speed, pauses kept")
+        assertContentEquals(packets(0, 25).flatMap { it.toList() }, bot.speaker.played.single().flatMap { it.toList() }, "all of it, from its first word")
+        assertTrue("hen.1" in room.silenced, "its live audio silenced")
+        assertEquals(0, bot.messaging.live.state.value.heardCount, "not counted as heard live")
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aPhoneInTheRoomWhenThePushBeganStillHearsItLive() = runTest {
+        val (server, hen, bot) = paired("testbot")
+        val room = room(server, bot)
+        bot.messaging.stop()
+        advanceUntilIdle()
+        bot.messaging.live.warm("hen")
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals("hen", bot.messaging.live.state.value.room)
+        room.heard += "hen.1"
+        val id = "ef".repeat(16)
+        bot.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, id, "hen", 1, peer = "hen", startedAt = bot.clock)))
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(1, bot.messaging.live.state.value.heardCount, "heard live")
+        assertTrue(bot.speaker.played.isEmpty(), "no copy played")
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun offScreenInARoomJoinedAsCallAudioThePushPlaysFromTheRoomsOwnVoiceFromItsFirstWord() = runTest {
+        // 2026-11-30 (testbots): warmed into the room as call audio (no background media rights), testbot heard nothing:
+        // Android mutes that room's playback off screen. The room's own voice of the push plays through the player,
+        // from its first word, at normal speed, the room's live audio silenced, and the server's copy isn't played too.
+        val (server, hen, bot) = paired("testbot")
+        val room = room(server, bot)
+        room.joinedAsCall = true
+        bot.messaging.stop()
+        advanceUntilIdle()
+        bot.messaging.live.warm("hen")
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals("hen", bot.messaging.live.state.value.room)
+        var bufferRead = false
+        bot.talk.bufferReader = object : Talk.BufferReader {
+            override suspend fun read(blobId: String, talker: String, codec: String, onAudio: (ByteArray) -> Unit, onVideo: (TalkVideo.Frame) -> Unit) {
+                bufferRead = true
+            }
+        }
+        bot.host.takes = 2_000
+        room.heard += "hen.1"
+        val id = "ab".repeat(16)
+        bot.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, id, "hen", 1, peer = "hen", startedAt = bot.clock)))
+        runCurrent()
+        // The first words, while the talk session is still being readied.
+        room.says("hen.1", packets(0, 10))
+        val key = ByteArray(com.chencohen.ptt.talk.ClipCrypto.KEY_BYTES) { 5 }
+        bot.talk.receiveClip("hen", "hen", com.chencohen.ptt.messaging.ClipContent(id, key, com.chencohen.ptt.messaging.ClipContent.BURST, bot.clock), bot.clock, outgoingCopy = false)
+        advanceTimeBy(1_000)
+        room.says("hen.1", packets(10, 15))
+        bot.talk.onFrame(com.chencohen.ptt.relay.BufferedTalkFrame(com.chencohen.ptt.relay.BufferedTalk(blobId = "b1", talker = "hen.1", peer = "hen", burstId = id, startedAt = bot.clock)))
+        advanceTimeBy(2_000)
+        runCurrent()
+        bot.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.ENDED, id, "hen", 1, peer = "hen", endReason = com.chencohen.ptt.relay.TalkEndReason.RELEASED)))
+        advanceTimeBy(3_000)
+        runCurrent()
+        assertEquals(1, bot.speaker.played.size, "played once")
+        assertEquals(CatchUpMode.OFF, bot.speaker.catchUps.single(), "normal speed, pauses kept")
+        assertContentEquals(packets(0, 25).flatMap { it.toList() }, bot.speaker.played.single().flatMap { it.toList() }, "all of it, from its first word")
+        assertEquals(listOf("finish"), bot.speaker.ends, "played to its end")
+        assertTrue("hen.1" in room.silenced, "its live audio silenced")
+        assertEquals(0, bot.messaging.live.state.value.heardCount, "not counted as heard live")
+        assertFalse(bufferRead, "the server's copy isn't played too")
+        hen.stop()
+        bot.stop()
+    }
 }
 
 class ClipCryptoTest {

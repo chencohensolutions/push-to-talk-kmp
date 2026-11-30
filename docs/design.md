@@ -386,6 +386,28 @@ what was shown (the server sends HIGH only to phones that registered notificatio
     call the app answers itself, "Talk · Family", run by `TalkSessionService` as a phone-call service), in which the
     burst plays as the call's voice (`TalkAudio.inCallSession`: Android mutes media during a call) on the loudspeaker
     (`requestEndpointChange`), quieter than media. It ends 20 s after the last burst.
+  - **From its first word** (`WokenPush`, 2026-11-30, hen: "a push is always heard loud and from the first word").
+    Measured on the testbots (Android 17): a phone that wasn't in the room lost what came before the talk session
+    was up (1 to 4 s of a push), and a room joined as call audio (no media rights) is muted by Android off screen
+    for as long as the app has no media rights, even inside the talk session (`mutedState:opControlAudio`,
+    "AudioHardening background playback muted"); the room's decoded level (TalkAudioProbe) is not what sounds. So
+    off screen a push plays whole through the app's own player, from one source, a moment behind live until it
+    ends, at normal speed with its pauses kept (no catch-up), the room's live audio of it silenced
+    (`LiveTalk.silenceForCopy`, kept for a room joined after it) so it is heard once; never switched to live halfway
+    (that would need a jump or faster playing):
+    - **The server's copy** when this phone wasn't in the push's room as it learnt of it (`Incoming.roomAtStart`):
+      the talk buffer, kept from the push's first frame for whoever wasn't in the room, read as it grows
+      (`onBuffered`). Its clip isn't read (there is none in "LiveKit only"); with no word of the copy in 4 s
+      (`WokenPush.BUFFER_WAIT_MS`) it is read as before. It needs the server to name the push in its BufferedTalk
+      (the burst id): one told without it can't be matched to the push.
+    - **The room's own voice** when this phone was in the room (the silent warm-up, or the minute after a push) but
+      the room was joined as call audio: the talker's decoded voice from the room's track (`TalkTransport.streamVoice`,
+      the voice tap that keeps the moment before, so the first word is in it), as Opus, straight to the player;
+      what comes while the talk session is readied waits and plays first.
+    - On screen, with Stay connected, or in a room joined as media, nothing changes. The talk session (or Talk ready)
+      is asked for as soon as the push is known (its STARTED, or its clip's start), beside the room's join.
+    - Still open: with no media rights at all (Talk is ready started by a push, after a restart or an update until
+      the app is opened) Android muted the player's track too on the testbots, so nothing of the push sounded there.
   - The "Talk playing" notification while it plays, Talk back from it, and the 30 s reply window for hardware talk
     buttons ([notifications.md](screens/notifications.md), "Talk (background)"; `TalkPlaying`, `TalkReply`).
   - **Open Talk when someone talks to me** (off by default, 1.2.5): with the screen off, the playing notification's

@@ -153,7 +153,8 @@ class LiveKitTalkTransport(
         }
 
     /** The room's audio plays as call audio (TalkAudio.playAsCall when it was joined). */
-    @Volatile private var joinedAsCall = false
+    @Volatile override var joinedAsCall = false
+        private set
 
     override fun stale(): Boolean = room != null && joinedAsCall && !TalkAudio.playAsCall()
 
@@ -218,6 +219,21 @@ class LiveKitTalkTransport(
     }
 
     override fun takeVoice(identity: String): List<ByteArray> = taps[identity]?.take().orEmpty()
+
+    override fun streamVoice(identity: String, onPackets: ((List<ByteArray>) -> Unit)?): Boolean {
+        if (onPackets == null) {
+            taps[identity]?.stream(null)
+            return true
+        }
+        if (room == null) return false
+        val tap = taps.getOrPut(identity) { VoiceTap() }
+        room?.remoteParticipants?.values?.firstOrNull { it.identity?.value == identity }?.audioTrackPublications?.forEach { (_, t) ->
+            (t as? RemoteAudioTrack)?.let { tap.attach(it) }
+        }
+        tap.start()
+        tap.stream(onPackets)
+        return true
+    }
 
     override fun setKey(identity: String, key: ByteArray, index: Int) {
         val k = encode(key)
@@ -960,15 +976,27 @@ class LiveKitTalkTransport(
             beforeFull = false
         }
 
-        /** What was recorded, and recording stops. */
+        /** What was recorded, and recording stops (a stream gets its last packets, and ends). */
         fun take(): List<ByteArray> = synchronized(lock) {
-            val enc = encoder ?: return emptyList()
+            val enc = encoder ?: return emptyList<ByteArray>().also { listener = null }
             encoder = null
-            if (filled > 0 && encodedFrames < MAX_FRAMES) packets += enc.encode(frame, filled)
-            packets += enc.finish()
+            val tail = mutableListOf<ByteArray>()
+            if (filled > 0 && encodedFrames < MAX_FRAMES) tail += enc.encode(frame, filled)
+            tail += enc.finish()
             enc.release()
             filled = 0
+            packets += tail
+            if (tail.isNotEmpty()) listener?.invoke(tail)
+            listener = null
             packets.also { packets = mutableListOf() }
+        }
+
+        /** Each packet as it is made goes to [onPackets] too, those made since [start] first; null: no more. */
+        private var listener: ((List<ByteArray>) -> Unit)? = null
+
+        fun stream(onPackets: ((List<ByteArray>) -> Unit)?) = synchronized(lock) {
+            listener = onPackets
+            if (onPackets != null && packets.isNotEmpty()) onPackets(packets.toList())
         }
 
         private fun push(sample: Short) {
@@ -977,7 +1005,9 @@ class LiveKitTalkTransport(
                 filled = 0
                 if (encodedFrames >= MAX_FRAMES) return
                 encodedFrames++
-                packets += encoder?.encode(frame).orEmpty()
+                val made = encoder?.encode(frame).orEmpty()
+                packets += made
+                if (made.isNotEmpty()) listener?.invoke(made)
             }
         }
 

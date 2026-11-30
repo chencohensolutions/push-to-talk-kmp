@@ -83,6 +83,19 @@ interface TalkTransport {
     /** What was kept of [identity]'s voice since [recordVoice], and it stops; empty when nothing was. */
     fun takeVoice(identity: String): List<ByteArray> = emptyList()
 
+    /**
+     * [identity]'s incoming voice handed to [onPackets] as it comes, as Opus packets of the clip format, from the moment
+     * before (its first word; what [recordVoice] kept already comes first), until [takeVoice] ends it (its last packets
+     * still go) or null [onPackets] stops it. False when it can't (no room). Any thread.
+     */
+    fun streamVoice(identity: String, onPackets: ((List<ByteArray>) -> Unit)?): Boolean = false
+
+    /**
+     * The room's audio was joined as call audio (Android, no right to play media from the background): off screen
+     * Android mutes it, even in the talk session ("AudioHardening background playback muted").
+     */
+    val joinedAsCall: Boolean get() = false
+
     /** A sealed "still pushing" beat to the room's others (TalkBeat), over its data channel. */
     suspend fun sendBeat(bytes: ByteArray) {}
 
@@ -441,6 +454,7 @@ internal class LiveTalk(
             identity = token.identity
             if (!t.join(origin(serverUrl()), token.token, token.identity, key, ownIndex)) return
             keys.forEach { (who, k) -> t.setKey(who, k.first, k.second) }
+            keepSilenced(chat, t)
             _state.update { it.copy(room = chat) }
             joinedAt = now()
             lingerOff = false
@@ -519,6 +533,7 @@ internal class LiveTalk(
                 return
             }
             keys.forEach { (who, k) -> t.setKey(who, k.first, k.second) }
+            keepSilenced(chat, t)
             listening[chat] = l
         } catch (e: CancellationException) {
             throw e
@@ -797,6 +812,30 @@ internal class LiveTalk(
         if (audio) transportIn(chat)?.silence(identity)
     }
 
+    /**
+     * [identity]'s push plays from the server's copy here (a woken phone, WokenPush): silenced in [chat]'s room now and
+     * in a room joined there later, until [unsilence], so it is heard once.
+     */
+    fun silenceForCopy(chat: String, identity: String) {
+        silencedIn.getOrPut(chat) { mutableSetOf() } += identity
+        silence(chat, identity)
+    }
+
+    /** Talkers silenced per chat for a push played from the server's copy ([silenceForCopy]), until [unsilence]. */
+    private val silencedIn = mutableMapOf<String, MutableSet<String>>()
+
+    /** [chat]'s room was just joined on [t]: who is silenced there stays so. */
+    private fun keepSilenced(chat: String, t: TalkTransport) {
+        if (audio) silencedIn[chat]?.toList()?.forEach { runCatching { t.silence(it) } }
+    }
+
+    /** [chat]'s room was joined as call audio (TalkTransport.joinedAsCall): off screen its own playback is muted. */
+    fun roomAsCall(chat: String): Boolean = audio && transportIn(chat)?.joinedAsCall == true
+
+    /** [identity]'s voice in [chat]'s room handed on as it comes (TalkTransport.streamVoice); false when not in it. */
+    fun streamVoice(chat: String, identity: String, onPackets: ((List<ByteArray>) -> Unit)?): Boolean =
+        audio && transportIn(chat)?.streamVoice(identity, onPackets) == true
+
     /** [identity]'s voice in [chat]'s room is kept from its start (TalkTransport.recordVoice), while this phone is in it. */
     fun recordVoice(chat: String, identity: String) {
         if (audio) transportIn(chat)?.recordVoice(identity)
@@ -811,6 +850,7 @@ internal class LiveTalk(
      * (2026-11-27, hen: "audio not always working": a silenced talker stayed silent for every later push in the room).
      */
     fun unsilence(chat: String, identity: String) {
+        silencedIn[chat]?.let { it -= identity; if (it.isEmpty()) silencedIn -= chat }
         if (audio) transportIn(chat)?.unsilence(identity)
     }
 

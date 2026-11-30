@@ -1085,11 +1085,13 @@ internal class Talk(
         if (_state.value.talking[chat].orEmpty().none { it.clip != burstId }) live?.stopListening(chat)
         bursts[burstId]?.let { burst ->
             finishRecording(burst)
+            endRoomVoice(burst)
             burst.ended = true
             // Ended without its last segment here: the server's copy has the rest.
             // Heard live through the room: there may be no clip at all (the sender uploads it only when
             // someone can't hear it live), and nothing is missing.
-            if (burst.lastIndex == null && !burst.heardLive) scope.launch { delay(END_GRACE); if (burst.lastIndex == null) follow(burst) }
+            // Played from the server's copy or the room's voice: that source ends it, there is no clip to read.
+            if (burst.lastIndex == null && !burst.heardLive && !burst.fromBuffer && !burst.roomVoice) scope.launch { delay(END_GRACE); if (burst.lastIndex == null) follow(burst) }
             // Still playing once its floor ended with nothing more coming (its key never came, or no segment for
             // END_STUCK_MS, the server's copy not there either): its playback ends here, so it doesn't stay "live" on
             // screen for ever (2026-11-26: testbot showed "hen talking" for 6 minutes after a 2 s video push).
@@ -1294,8 +1296,13 @@ internal class Talk(
                 val self = me() ?: return
                 // Another phone of this user talking: shown, not played.
                 if (s.talkerUser == self.user) return
+                val inRoomAtStart = live?.inRoom(chat) == true
                 live?.burst(chat, s.talkerUser)
                 val burst = incoming(s.burstId, chat, s.talkerUser)
+                if (!burst.announced) {
+                    burst.roomAtStart = inRoomAtStart
+                    burst.roomAsCallAtStart = inRoomAtStart && live?.roomAsCall(chat) == true
+                }
                 burst.announced = true
                 burst.device = s.talkerDevice
                 // In its room already: its voice is kept from its first word (a mute partway through saves it whole).
@@ -1345,6 +1352,22 @@ internal class Talk(
         var device = 0
         /** Heard live through the room: the clip is only kept. */
         var heardLive = false
+        /** This phone was in its room when it learnt of it (its STARTED): the server keeps no copy for it then. */
+        var roomAtStart = false
+        /** Its room was joined as call audio when it began here (Android mutes that room off screen). */
+        var roomAsCallAtStart = false
+        /** Woken for it: played whole from the server's copy, at normal speed, its live audio silenced (WokenPush). */
+        var fromBuffer = false
+        /** Off screen in a room that can't sound: played whole from the room's own voice (WokenPush.Source.ROOM_VOICE). */
+        var roomVoice = false
+        /** Its voice from the room, as it comes ([roomVoice]); closed at its end. */
+        var voice: Channel<List<ByteArray>>? = null
+        /** Its voice from the room that came before it began to play (the talk session being readied). */
+        val voiceHeld = mutableListOf<ByteArray>()
+        /** Its voice from the room is all here. */
+        var voiceDone = false
+        /** The server told of its copy for this phone (BufferedTalk). */
+        var buffered = false
         /** Its voice is being kept as it comes through the room (LiveTalk.recordVoice), from its start. */
         var recording = false
         /**
@@ -1507,7 +1530,13 @@ internal class Talk(
         // Kept here whole already (told again on connecting, before the server noted it read): nothing to do.
         if (store.message(id)?.clip?.kept == true) return
         val burst = incoming(id, chat, talker)
+        // Played from the room's voice already: one source per push.
+        if (burst.roomVoice) return
+        burst.buffered = true
+        if (burst.device == 0) burst.device = com.chencohen.ptt.messaging.Identity.device(b.talker) ?: 0
         if (burst.heardLive) return
+        // Played from this copy (woken): what of it comes live through the room isn't played over it.
+        if (burst.fromBuffer) live?.silenceForCopy(chat, b.talker)
         val rebuild = rebuilds.getOrPut(id) { Rebuild(burst) }
         rebuild.readers++
         scope.launch {
@@ -1620,7 +1649,9 @@ internal class Talk(
         burst.segments[segment.index] = segment
         if (segment.last) burst.lastIndex = segment.index
         // A gap in what the server forwarded (a slow phone misses some): the server's copy fills it.
-        if (live && segment.index > burst.next + GAP && burst.fetch == null && burst.key != null) follow(burst)
+        // Not for one played from the server's copy or the room's voice: they are whole, and wait unplayed while the
+        // talk session is readied (there is no clip to read: its failure ended them at once).
+        if (live && segment.index > burst.next + GAP && burst.fetch == null && burst.key != null && !burst.fromBuffer && !burst.roomVoice) follow(burst)
         drain(burst)
     }
 
@@ -1906,12 +1937,27 @@ internal class Talk(
         val fresh = burst.announced || age < PLAY_IF_NEWER
         // Do Not Disturb, silent, a call (2026-11-25, hen): not out loud, saved, unless it is urgent and let through.
         if (fresh && saveIfCantHear(burst)) return
+        // Woken for it, not in its room when it began here: the whole push plays from the server's copy, from its first
+        // word, and its live audio is silenced (WokenPush; 2026-11-30, hen: "always heard from the first word").
+        // In its room joined as call audio, off screen: the room's own voice of it, through the player (Android mutes
+        // that room's playback in the background). One source per push.
+        if (fresh) when (WokenPush.source(awake(), burst.roomAtStart, live?.takesVoice == true, burst.roomAsCallAtStart)) {
+            WokenPush.Source.SERVER_COPY -> {
+                burst.fromBuffer = true
+                if (burst.device != 0) live?.silenceForCopy(burst.chat, "${burst.from}.${burst.device}")
+                host?.log("woken push ${burst.id.takeLast(6)} plays from the server's copy, from its first word")
+            }
+            WokenPush.Source.ROOM_VOICE -> if (burst.announced && playRoomVoice(burst)) {
+                host?.log("push ${burst.id.takeLast(6)} plays from the room's own voice, from its first word")
+            }
+            WokenPush.Source.AS_ALWAYS -> Unit
+        }
         // Readied to play off screen (the talk session or Talk ready) for the room's audio, if it was.
         var prepared: Boolean? = null
         // In the conversation's room the talker may be heard live already (their phone doesn't wait for the grant).
         // A second chat's room, being joined only to listen: a moment for it, so this push is heard live there.
         if (fresh && burst.announced) live?.awaitListening(burst.chat)
-        if (fresh && burst.announced && live?.audio == true && live?.inRoom(burst.chat) == true) {
+        if (fresh && burst.announced && !burst.fromBuffer && !burst.roomVoice && live?.audio == true && live?.inRoom(burst.chat) == true) {
             val identity = "${burst.from}.${burst.device}"
             // Their last burst may have been silenced (its clip played instead): this one is heard again.
             live?.unsilence(burst.chat, identity)
@@ -1976,9 +2022,73 @@ internal class Talk(
         }
         if (!burst.play) return drain(burst)
         if (burst.announced) ack(burst)
-        // Woken, or late: nothing forwarded comes, so read the server's copy from its start.
-        if (!burst.announced || burst.ended) follow(burst)
+        // Woken, or late: nothing forwarded comes, so read the server's copy from its start. Played from the talk
+        // buffer: its frames come by BufferedTalk (onBuffered); its clip is read only if no word of that comes.
+        if (burst.fromBuffer) awaitBuffer(burst) else if (!burst.roomVoice && (!burst.announced || burst.ended)) follow(burst)
         enqueue(burst)
+    }
+
+    /**
+     * [burst]'s voice taken from its room as it comes, from its first word, and played through the player as its clip
+     * (WokenPush.Source.ROOM_VOICE), its live audio there silenced. False when the room can't hand it on.
+     */
+    private fun playRoomVoice(burst: Incoming): Boolean {
+        val identity = "${burst.from}.${burst.device}"
+        val voice = Channel<List<ByteArray>>(Channel.UNLIMITED)
+        if (live?.streamVoice(burst.chat, identity) { voice.trySend(it) } != true) return false
+        burst.roomVoice = true
+        burst.voice = voice
+        live?.silenceForCopy(burst.chat, identity)
+        // Plain Opus as it comes (the room opened it already): straight to the player, or held until it plays. No
+        // clip segments, so nothing waits for the burst's key.
+        scope.launch {
+            for (packets in voice) {
+                // Muted partway: kept whole by its recording instead, not played.
+                if (burst.keepWhole) continue
+                burst.lastSign = now()
+                if (burst.playing) writeVoice(burst, packets) else burst.voiceHeld += packets
+            }
+            burst.voiceDone = true
+            if (burst.playing) burst.playback?.finish()
+        }
+        return true
+    }
+
+    private fun writeVoice(burst: Incoming, packets: List<ByteArray>) {
+        if (packets.isEmpty()) return
+        burst.frames += packets.size
+        burst.playback?.write(packets)
+    }
+
+    /** [burst]'s voice from the room is over (its floor ended): what is left of it plays, and its clip ends. */
+    private fun endRoomVoice(burst: Incoming) {
+        val voice = burst.voice ?: return
+        burst.voice = null
+        live?.streamVoice(burst.chat, "${burst.from}.${burst.device}", null)
+        voice.close()
+    }
+
+    /** [burst] plays from the server's copy: if the server says nothing of one in time, its clip is read instead. */
+    private fun awaitBuffer(burst: Incoming) {
+        scope.launch {
+            var waited = 0L
+            while (!burst.buffered && !WokenPush.giveUpOnBuffer(burst.buffered, waited)) {
+                delay(100)
+                waited += 100
+            }
+            if (WokenPush.giveUpOnBuffer(burst.buffered, waited)) {
+                host?.log("woken push ${burst.id.takeLast(6)}: no word of the server's copy in $waited ms, its clip is read")
+                follow(burst)
+                // Nothing of it from there either (a server keeping pushes only in its talk buffer may hold the read
+                // open): its playback ends rather than stay "playing" with nothing, holding the queue and the session.
+                delay(END_STUCK_MS)
+                if (burst.playing && burst.next == 0 && burst.segments.isEmpty() && !burst.buffered) {
+                    host?.log("woken push ${burst.id.takeLast(6)}: nothing of it came, its playback ends")
+                    burst.fetch?.cancel()
+                    burst.playback?.finish()
+                }
+            }
+        }
     }
 
     /** Tells the server this phone has [burst] (it plays or hears it): no FCM wake for it. Once. */
@@ -2030,10 +2140,16 @@ internal class Talk(
         if (burst.video && !beside) videoOut?.begin(burst.id)
         burst.playback = player.open(
             // With video, at its own pace: catching up would leave the pictures behind.
-            live = true, catchUp = if (burst.video) CatchUpMode.OFF else prefs.catchUp,
+            live = true, catchUp = WokenPush.catchUp(burst.fromBuffer || burst.roomVoice, burst.video, prefs.catchUp),
             onProgress = { played, behind -> scope.launch { progress(burst.id, played, behind) } },
             onDone = { scope.launch { done(burst.id) } },
         )
+        // From the room's own voice: what came while the talk session was readied plays first, from the first word.
+        if (burst.roomVoice) {
+            writeVoice(burst, burst.voiceHeld.toList())
+            burst.voiceHeld.clear()
+            if (burst.voiceDone) burst.playback?.finish()
+        }
         drain(burst)
         watchPlayback(burst)
     }
@@ -2250,6 +2366,8 @@ internal class Talk(
             it.playing = false
             it.playback = null
             it.beside = false
+            // Played from the server's copy: its talker's live audio is heard again for their next push.
+            if ((it.fromBuffer || it.roomVoice) && it.device != 0) live?.unsilence(it.chat, "${it.from}.${it.device}")
             store.message(id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(read = true, clip = c.copy(heard = true))) } }
             publish()
         }

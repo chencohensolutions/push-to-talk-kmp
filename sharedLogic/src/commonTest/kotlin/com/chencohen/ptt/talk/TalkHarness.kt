@@ -93,12 +93,15 @@ internal class FakeVideoOut : TalkVideoOut {
 internal class FakePlayer : TalkPlayer {
     val played = mutableListOf<List<ByteArray>>()
     val live = mutableListOf<Boolean>()
+    /** The catch-up each clip was opened with. */
+    val catchUps = mutableListOf<CatchUpMode>()
     /** How each clip ended: "finish" (played out) or "stop" (cut). */
     val ends = mutableListOf<String>()
     override fun open(live: Boolean, catchUp: CatchUpMode, onProgress: (Long, Long) -> Unit, onDone: () -> Unit): Playback {
         val clip = mutableListOf<ByteArray>()
         played += clip
         this.live += live
+        catchUps += catchUp
         return object : Playback {
             override fun write(packets: List<ByteArray>) {
                 clip += packets
@@ -174,6 +177,7 @@ internal class FakeRoom : TalkTransport {
     }
 
     override fun takeVoice(identity: String): List<ByteArray> {
+        streams -= identity
         recording -= identity
         return recorded.remove(identity).orEmpty()
     }
@@ -181,6 +185,24 @@ internal class FakeRoom : TalkTransport {
     /** [identity]'s voice comes through the room ([packets], as the transport would encode it). */
     fun says(identity: String, packets: List<ByteArray>) {
         if (identity in recording) recorded.getValue(identity) += packets
+        streams[identity]?.invoke(packets)
+    }
+
+    /** Joined as call audio (Android without background media rights). */
+    override var joinedAsCall = false
+
+    /** Whose voice is handed on as it comes (streamVoice). */
+    val streams = mutableMapOf<String, (List<ByteArray>) -> Unit>()
+
+    override fun streamVoice(identity: String, onPackets: ((List<ByteArray>) -> Unit)?): Boolean {
+        if (onPackets == null) {
+            streams -= identity
+            return true
+        }
+        if (!joined) return false
+        recorded[identity]?.let { if (it.isNotEmpty()) onPackets(it.toList()) }
+        streams[identity] = onPackets
+        return true
     }
 
     /** The room is lost under the phone (the network), as LiveKit says it. */
