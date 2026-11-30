@@ -399,7 +399,12 @@ what was shown (the server sends HIGH only to phones that registered notificatio
     "Pushed to you"). That part is
     Android's own (`AndroidTalkHost.prepareToPlay`): iOS has no such mute. Shared, for both: HEARING only when
     audible, the saved status, the notice's kind and the room plan's input. A burst being readied keeps the woken
-    connection (`Talk.busy`).
+    connection (`Talk.busy`). After a restart or an update (`BOOT_COMPLETED`, `MY_PACKAGE_REPLACED`), with the right to
+    draw over other apps (the floating bar's), Talk opens an invisible screen for an instant (`RightsOnBoot`,
+    `RightsActivity`, allowed from the background by that right): Talk is ready started from it has the rights, so
+    nothing waits for the app to be opened (2026-11-30, hen: "launch the app in background on boot or on update"; on
+    the emulator the rights came after both, and a warmed push then played live as media). A kill by the system sends
+    nothing, so the rest above still covers that.
   - **The call session** when Talk is ready isn't running (after a restart until the app is opened, or stopped) or focus is refused: a Telecom talk session (Core-Telecom `CallsManager.addCall`, an incoming audio
     call the app answers itself, "Talk · Family", run by `TalkSessionService` as a phone-call service), in which the
     burst plays as the call's voice (`TalkAudio.inCallSession`: Android mutes media during a call) on the loudspeaker
