@@ -335,6 +335,13 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     navigation bar is 42 px, the gesture area 90 px): when they say the area is taller than the bar was made for, it
     goes up above it ("bottom inset … the bar goes up" in the log; "bottom: navigation bar …, gesture area …" when it
     is made). Android doesn't let an app exclude the bottom gesture area, so going up is the only way.
+  - **Push the size of the other circles** (2026-11-30, hen: "red button is too big, it should be the same size as
+    the mute button, and smaller when the gray circle appears, the grey circle should be the same size as the mute
+    button"): in the chat's room the red Push is 48 dp, as the mute, face and Chat circles are; out of it the grey
+    dashed ring takes those 48 dp and the red sits inside it, 38 dp (the ring's 2 dp and a 3 dp gap each side).
+    Joining the room grows the red over the ring in the ring's one 300 ms move, leaving shrinks it back; it never
+    grows past 48 dp but with my voice while I talk (`PushRingView.redScale`). Push's 60 dp place in the bar, and the
+    bar's 76 dp, stay. The chat's own Push stays bigger than its other buttons (conversation.md).
   - **The chat's face:** Chat's button is the other person's picture (else the chat name's first letter; a group's
     letter), 2026-11-27, hen: "replace the chat icon with the recipient avatar".
   - **Through their own edge** (2026-11-27, hen: "if the video is docked to any edge it should exit and enter from

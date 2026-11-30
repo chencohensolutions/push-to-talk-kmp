@@ -249,6 +249,8 @@ internal object FloatingBar {
     internal var pushRing: PushRingView? = null
     private var pushRingNow: com.chencohen.ptt.talk.live.PushRing? = null
     private var pushGrey = false
+    /** The red Push's size now, as its ring has it ([PushRingView.redScale]): whole in the room, inside the ring out of it. */
+    private var pushScale = PushRingView.redScale(0f)
 
     /**
      * Push's ring as the chat's live view and the room say (PushRing): grey dashes out of the room, the red grown over
@@ -464,15 +466,22 @@ internal object FloatingBar {
         button = ImageView(context).apply {
             setImageResource(R.drawable.ic_bubble_mic)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setPadding(dp(15), dp(15), dp(15), dp(15))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            scaleX = pushScale
+            scaleY = pushScale
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PINK) }
             contentDescription = context.getString(R.string.bubble_talk_hint)
             setOnTouchListener { v, e -> touch(context, v, e) }
         }
         // Push's ring before it is pressed (PushRing, 2026-11-30, hen): grey dashes around it, the red growing over them
-        // once in the chat's room.
-        pushRing = PushRingView(context).also { push.addView(it, FrameLayout.LayoutParams(dp(60 + 2 * 5), dp(60 + 2 * 5), Gravity.CENTER)) }
-        push.addView(button, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER))
+        // once in the chat's room. Both the size of the bar's other circles (2026-11-30, hen: "red button is too big,
+        // it should be the same size as the mute button, and smaller when the gray circle appears"): the ring takes the
+        // 48 dp, the red sits inside it, and in the room the red is the whole 48 dp. Push's 60 dp place in the bar stays.
+        pushRing = PushRingView(context) { cover ->
+            pushScale = PushRingView.redScale(cover)
+            if (!talking) button?.let { it.scaleX = pushScale; it.scaleY = pushScale }
+        }.also { push.addView(it, FrameLayout.LayoutParams(dp(PushRingView.SIZE_DP), dp(PushRingView.SIZE_DP), Gravity.CENTER)) }
+        push.addView(button, FrameLayout.LayoutParams(dp(PushRingView.SIZE_DP), dp(PushRingView.SIZE_DP), Gravity.CENTER))
         pushBox = push
         // Hands-free: the push button's place shows a coral "■ Stop" (upright: "■" over "Stop"); a tap stops. No time
         // (2026-11-29, hen: "remove the timer from the stop button"): the pills at the top have it.
@@ -612,6 +621,7 @@ internal object FloatingBar {
         pushRing = null
         pushRingNow = null
         pushGrey = false
+        pushScale = PushRingView.redScale(0f)
         stopPill = null
         divider = null
         pillCard = 0f
@@ -1535,7 +1545,8 @@ internal object FloatingBar {
             // The voice's ring on the bar's face; at rest, its light rim.
             if (active) barFace?.setStroke((density * (1.5f + 4 * level)).toInt().coerceAtLeast(rimPx(context)), if (ringing != null) HERE else TEAL)
             else barFace?.setStroke(rimPx(context), RIM)
-            val scale = 1f + 0.15f * (if (talking) level else 0f)
+            // Whole while it rings (Answer) or is locked; else as its ring has it, and grown with my voice.
+            val scale = (if (ringing != null || locked) 1f else pushScale) * (1f + 0.15f * (if (talking) level else 0f))
             button?.scaleX = scale
             button?.scaleY = scale
             updateStop()
@@ -1660,15 +1671,18 @@ internal object FloatingBar {
     }
 }
 
-/** Push's ring on the floating bar (PushRing): a grey dashed ring, and the red growing outward over it by [cover]. */
-internal class PushRingView(context: Context) : View(context) {
+/**
+ * Push's ring on the floating bar (PushRing): a grey dashed ring [SIZE_DP] across, the size of the bar's other circles,
+ * and the red Push ([onCover] scales it, [redScale]) inside it, growing outward over it by [cover] until it is the
+ * whole [SIZE_DP] in the room.
+ */
+internal class PushRingView(context: Context, private val onCover: (Float) -> Unit) : View(context) {
     private val density = context.resources.displayMetrics.density
     private val dashes = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         style = android.graphics.Paint.Style.STROKE
         strokeWidth = 2 * density
         color = GREY
     }
-    private val red = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE9504F.toInt() }
     private var cover = 0f
     private var move: android.animation.ValueAnimator? = null
 
@@ -1681,7 +1695,7 @@ internal class PushRingView(context: Context) : View(context) {
         move?.cancel()
         move = android.animation.ValueAnimator.ofFloat(cover, to).apply {
             duration = 300
-            addUpdateListener { cover = it.animatedValue as Float; invalidate() }
+            addUpdateListener { cover = it.animatedValue as Float; onCover(cover); invalidate() }
             start()
         }
     }
@@ -1689,17 +1703,24 @@ internal class PushRingView(context: Context) : View(context) {
     override fun onDraw(canvas: android.graphics.Canvas) {
         val cx = width / 2f
         val cy = height / 2f
-        val base = 30 * density
-        val gap = 3 * density
-        val stroke = 2 * density
-        val r = base + gap + stroke / 2
+        val stroke = RING_DP * density
+        val r = minOf(cx, cy) - stroke / 2
         val period = (2 * Math.PI * r / 16).toFloat()
         dashes.pathEffect = android.graphics.DashPathEffect(floatArrayOf(period * 0.55f, period * 0.45f), 0f)
-        canvas.drawCircle(cx, cy, r, dashes)
-        if (cover > 0f) canvas.drawCircle(cx, cy, base + (gap + stroke) * cover, red)
+        // Under the red Push (the view above this one), which covers the dashes once it is whole.
+        if (cover < 1f) canvas.drawCircle(cx, cy, r, dashes)
     }
 
     companion object {
+        /** The ring's outer size, and the red's in the room: the bar's mute, face and Chat circles'. */
+        const val SIZE_DP = 48
+        const val RING_DP = 2
+        /** Out of the room, between the ring and the red. */
+        const val GAP_DP = 3
+
+        /** The red's size against [SIZE_DP] at [cover]: inside the ring and its gap at 0, whole at 1. */
+        fun redScale(cover: Float): Float =
+            (SIZE_DP - 2f * (RING_DP + GAP_DP) * (1f - cover.coerceIn(0f, 1f))) / SIZE_DP
         /** The ring's grey, and Push's while someone can't hear (the library's muted grey). */
         const val GREY = 0xFF8A8F98.toInt()
     }
