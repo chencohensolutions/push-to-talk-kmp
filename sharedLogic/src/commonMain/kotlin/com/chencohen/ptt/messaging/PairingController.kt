@@ -263,6 +263,10 @@ class PairingController internal constructor(
         _state.update { it.copy(invite = null, inviteError = null) }
     }
 
+    /** Where [link], opened from the camera, a mail or a chat, goes on this phone ([AppLinks.route]); [enrolled]: the connection's. */
+    fun route(link: String, enrolled: Boolean): com.chencohen.ptt.LinkRoute =
+        com.chencohen.ptt.AppLinks.route(link, enrolled, if (messaging.self() != null) messaging.serverPart() else null)
+
     /** Whether [link] is an invite from the server this phone is enrolled on (else it registers there with it). */
     fun isForThisServer(link: InviteLink): Boolean =
         messaging.self() != null && messaging.serverPart() == PairCode.serverOf(link.fingerprint)

@@ -1162,6 +1162,10 @@ faces and the floating row and pills `take(1).uppercase()`. The four differences
 way on iOS too: the unread badge says "99+" (`ChatList.badge`), a row's preview shows a deleted message's and media's
 body (`MessagePreview.row`, as Android's Chats list and Talk tab), a device seen over a day ago says the date, and an
 error that isn't the invite's is said under the code (`InviteFields.of`; `InviteField.OTHER` is gone).
+Where an opened link goes is `AppLinks.route` (`LinkRoute`, `PairingController.route`; `AppLinksTest`), Android's
+rules for both: an invite of this phone's server pairs with its inviter, any other invite enrolls with it (iOS
+ignored one from another server once enrolled), a Link a phone code and an enrollment link only while not enrolled; a
+contact code or a bare code in a link no longer opens iOS's wizard (it went through the paste reader).
 
 ## Next
 

@@ -24,7 +24,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.chencohen.ptt.enrollment.parseEnrollmentLink
-import com.chencohen.ptt.messaging.InviteLink
 import com.chencohen.ptt.ui.EnrollmentWizard
 import com.chencohen.ptt.ui.TalkTheme
 import com.chencohen.ptt.ui.home.HomeApp
@@ -530,29 +529,18 @@ class MainActivity : ComponentActivity() {
         }
         // A web-form link (https://chencohensolutions.github.io/talk/…#…) reads as its ptt:// link (AppLinks).
         val data = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString?.let(com.chencohen.ptt.AppLinks::toApp) ?: return
-        InviteLink.parse(data)?.let { invite ->
-            // Enrolled on that server: pair with the inviter. Not yet (or on another): enroll with it, then pair.
-            if (viewModel.connection.currentState.enrolled && viewModel.pairing.isForThisServer(invite)) {
+        // Where it goes is shared (AppLinks.route): pair on this server, else enroll with the invite, a Link a phone
+        // code or an enrollment link only while not enrolled (an old enrollment link handed back after an update).
+        when (val route = viewModel.pairing.route(data, viewModel.connection.currentState.enrolled)) {
+            is com.chencohen.ptt.LinkRoute.Pair -> {
                 openedInvite = data
-            } else {
-                viewModel.enrollment.openInvite(invite)
-                linkOpened = true
+                return
             }
-            return
+            is com.chencohen.ptt.LinkRoute.EnrollWithInvite -> viewModel.enrollment.openInvite(route.invite)
+            is com.chencohen.ptt.LinkRoute.LinkPhone -> viewModel.enrollment.openLinkCode(route.code)
+            is com.chencohen.ptt.LinkRoute.Enroll -> viewModel.enrollment.openLink(route.link)
+            com.chencohen.ptt.LinkRoute.Ignore -> return
         }
-        com.chencohen.ptt.messaging.LinkCode.parse(data)?.let { code ->
-            // A Link a phone code opened from the camera: on a phone that isn't enrolled, it enrolls and links.
-            if (!viewModel.connection.currentState.enrolled) {
-                viewModel.enrollment.openLinkCode(code)
-                linkOpened = true
-            }
-            return
-        }
-        val link = parseEnrollmentLink(data) ?: return
-        // Enrolled already: the task's old enrollment link, handed back when the app is opened again after an update
-        // (2026-11-24: it showed the enrollment screen, its code used, on an enrolled phone).
-        if (viewModel.connection.currentState.enrolled) return
-        viewModel.enrollment.openLink(link)
         linkOpened = true
     }
 
