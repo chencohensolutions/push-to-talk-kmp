@@ -351,7 +351,8 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   stays grey dashes, in a one-to-one chat. In a group (no chip, no words) my ring is solid once everyone who can hear is
   there, and each member who can't hear is a small face of their own, grey dashed ring and the crossed speaker at its
   bottom right, in a centred row below my face (below all the faces of a joined pill too). The floating window draws the
-  one-to-one badge; its group row isn't drawn yet. The "saved" comes through the room at once (`RoomHeard`) and again
+  same, in views: the badge on my face, and in a group the row of small faces (at most 4, then "+N") below my pill
+  (`FloatingPills.UnheardRow`). The "saved" comes through the room at once (`RoomHeard`) and again
   by chat message (the record) (`ChatLive.unheardBy`, `cantHearBuzz`, `LiveViewTest`).
   **Push's ring before it is pressed** (2026-11-30, hen): while this phone isn't in the chat's talk room, a grey dashed
   ring 3 dp round Push; once it is, the red Push grows outward over the ring until it covers it, one continuous move

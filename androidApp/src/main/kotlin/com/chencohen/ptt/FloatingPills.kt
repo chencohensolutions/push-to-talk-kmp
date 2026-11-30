@@ -34,6 +34,7 @@ import com.chencohen.ptt.FloatingLook.PILL_PAD_DP
 import com.chencohen.ptt.FloatingLook.PILL_TIMER_UP_DP
 import com.chencohen.ptt.FloatingLook.RAISED_DARK
 import com.chencohen.ptt.FloatingLook.RING_RADIUS_DP
+import com.chencohen.ptt.FloatingLook.UNHEARD_FACES
 import com.chencohen.ptt.FloatingLook.URGENT
 import com.chencohen.ptt.FloatingLook.dp
 import com.chencohen.ptt.FloatingLook.handsFreeMark
@@ -311,6 +312,9 @@ internal object FloatingPills {
         /** The face and (off) the handset, side by side; the timer under them. */
         private val faceRow = LinearLayout(context)
 
+        /** In a group, the members who can't hear my push, below the face and its timer (mine only). */
+        val unheard = UnheardRow(context)
+
         /**
          * Hands-free (2026-11-29, hen picked "A"): a timer just below the face, in the pill, from that person's own
          * hands-free start ([timerSince]; HandsFreeClock.single). It is in the pill's layout only while hands-free, so
@@ -420,6 +424,7 @@ internal object FloatingPills {
             faceRow.addView(mark, LinearLayout.LayoutParams(dp(MARK_DP), dp(MARK_DP)).apply { marginEnd = dp(MARK_END_DP) })
             view.addView(faceRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             view.addView(timer, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            view.addView(unheard.view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
 
         /** Shows [user]'s face ("" mine; null hides), titled [title] (theirs). */
@@ -442,6 +447,102 @@ internal object FloatingPills {
                 val t = com.chencohen.ptt.util.Elapsed.since(since, System.currentTimeMillis())
                 if (timer.text.toString() != t) timer.text = t
             }
+        }
+    }
+
+    /**
+     * In a group, who can't hear my push while I hold it (ChatLive.unheardBy; 2026-12-01, hen): a centred row of small
+     * faces, each in grey dashes with the crossed speaker at its bottom right, at most [UNHEARD_FACES] and then "+N",
+     * below my pill's face (and below all the faces of a joined pill). The chat's UnheardRow, in the same dp. Gone (no
+     * room in the pill) with nobody.
+     */
+    internal class UnheardRow(private val context: Context) {
+        val view = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            clipChildren = false
+            visibility = View.GONE
+        }
+        private var users = emptyList<String>()
+
+        private fun dp(v: Int) = dp(context, v)
+
+        /** Shows [now] (empty hides); true when it changed, so the pill's size did. */
+        fun set(now: List<String>): Boolean {
+            if (now == users) return false
+            users = now
+            view.removeAllViews()
+            view.visibility = if (now.isEmpty()) View.GONE else View.VISIBLE
+            now.take(UNHEARD_FACES).forEach { user ->
+                view.addView(face(user), LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginStart = dp(2); marginEnd = dp(2) })
+            }
+            if (now.size > UNHEARD_FACES) view.addView(
+                TextView(context).apply { text = "+${now.size - UNHEARD_FACES}"; setTextColor(DASH_INK); textSize = 11f; includeFontPadding = false },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(3) },
+            )
+            view.requestLayout()
+            return true
+        }
+
+        /** One small face: the grey dashed ring, the picture (the letter circle until it loads), the badge. */
+        private fun face(user: String): View {
+            val box = object : FrameLayout(context) {
+                private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+                override fun dispatchDraw(canvas: Canvas) {
+                    val d = resources.displayMetrics.density
+                    p.style = Paint.Style.STROKE
+                    p.strokeWidth = 1.5f * d
+                    p.color = DASH_INK
+                    val r = width / 2f - d
+                    val period = (2 * Math.PI * r / 10).toFloat()
+                    p.pathEffect = android.graphics.DashPathEffect(floatArrayOf(period * 0.55f, period * 0.45f), 0f)
+                    canvas.drawCircle(width / 2f, height / 2f, r, p)
+                    super.dispatchDraw(canvas)
+                    // The badge: a grey disc, the crossed speaker in white, at the bottom right.
+                    val br = 5.5f * d
+                    val x = width - br
+                    val y = height - br
+                    p.pathEffect = null
+                    p.style = Paint.Style.FILL
+                    p.color = Color.WHITE
+                    canvas.drawCircle(x, y, br + d, p)
+                    p.color = DASH_INK
+                    canvas.drawCircle(x, y, br, p)
+                    p.color = Color.WHITE
+                    val u = br / 8f
+                    canvas.drawPath(android.graphics.Path().apply {
+                        moveTo(x - 4.5f * u, y - 1.5f * u); lineTo(x - 2.5f * u, y - 1.5f * u); lineTo(x - 0.3f * u, y - 3.5f * u)
+                        lineTo(x - 0.3f * u, y + 3.5f * u); lineTo(x - 2.5f * u, y + 1.5f * u); lineTo(x - 4.5f * u, y + 1.5f * u); close()
+                    }, p)
+                    p.style = Paint.Style.STROKE
+                    p.strokeWidth = 1.2f * u
+                    p.strokeCap = Paint.Cap.ROUND
+                    canvas.drawLine(x + 1.5f * u, y - 2f * u, x + 4.5f * u, y + 2f * u, p)
+                    canvas.drawLine(x + 4.5f * u, y - 2f * u, x + 1.5f * u, y + 2f * u, p)
+                }
+            }.apply { clipChildren = false; setWillNotDraw(false) }
+            val letter = TextView(context).apply {
+                setTextColor(LETTER_INK)
+                textSize = 9f
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                text = com.chencohen.ptt.messaging.FaceLetter.of(user).orEmpty()
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PillRings.MINE_DEFAULT) }
+            }
+            val photo = ImageView(context).apply { visibility = View.GONE; scaleType = ImageView.ScaleType.FIT_CENTER }
+            box.addView(letter, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+            box.addView(photo, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+            val app = context.applicationContext as? TalkApp
+            app?.scope?.launch {
+                val id = kotlinx.coroutines.withTimeoutOrNull(1_000) { com.chencohen.ptt.ui.face.Faces.ids(app).first { it.containsKey(user) } }?.get(user) ?: "-"
+                val bitmap = runCatching { com.chencohen.ptt.ui.face.Faces.load(app, user, id) }.getOrNull() ?: return@launch
+                main.post {
+                    photo.setImageBitmap(bitmap.asAndroidBitmap())
+                    photo.visibility = View.VISIBLE
+                    letter.visibility = View.GONE
+                }
+            }
+            return box
         }
     }
 
@@ -525,6 +626,9 @@ internal object FloatingPills {
         val theirs = FaceRing(context)
         val mine = FaceRing(context)
         private val faces = LinearLayout(context)
+
+        /** The members who can't hear my push, below the faces and the clock (mine is one of the faces). */
+        val unheard = UnheardRow(context)
         private val time = TextView(context).apply {
             setTextColor(Color.WHITE)
             textSize = 11.5f
@@ -556,6 +660,7 @@ internal object FloatingPills {
             )
             view.addView(faces, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             view.addView(time, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            view.addView(unheard.view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             theirs.fill(if (HANDS_FREE_FILL) 1f else 0f)
             mine.fill(if (HANDS_FREE_FILL) 1f else 0f)
         }
