@@ -436,6 +436,8 @@ internal object FloatingWindows {
             statusBarHeight(context),
         )
         val (row, hints) = makeBar(context, edge)
+        // At the top dock the lock is drawn over the card: it hangs on its lower level (shapePill).
+        hints.translationZ = row.elevation + dp(1)
         val holder = LinearLayout(context).apply {
             orientation = if (upright) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             gravity = if (upright) Gravity.CENTER_VERTICAL else Gravity.CENTER_HORIZONTAL
@@ -460,10 +462,11 @@ internal object FloatingWindows {
             // from the screen's top edge over the status bar. The bar rests right above the gesture area
             // (FloatDock.bottomRoom: 4 dp; 2026-11-30, hen: "i think its too far", it was 24 dp).
             when (edge) {
-                DockEdge.BOTTOM -> setPadding(dp(8), dp(8), dp(8), bottomRoom(context, wm.currentWindowMetrics.windowInsets))
-                DockEdge.TOP -> setPadding(dp(8), statusTop + dp(12), dp(8), dp(8))
-                DockEdge.LEFT -> setPadding(bars.left + dp(8), 0, dp(8), 0)
-                DockEdge.RIGHT -> setPadding(dp(8), 0, bars.right + dp(8), 0)
+                // The side facing the screen's inside has the grip's whole strip (BarGrip.OUT_DP), which the window must hold.
+                DockEdge.BOTTOM -> setPadding(dp(8), dp(GRIP_OUT_DP), dp(8), bottomRoom(context, wm.currentWindowMetrics.windowInsets))
+                DockEdge.TOP -> setPadding(dp(8), statusTop + dp(12), dp(8), dp(GRIP_OUT_DP))
+                DockEdge.LEFT -> setPadding(bars.left + dp(8), 0, dp(GRIP_OUT_DP), 0)
+                DockEdge.RIGHT -> setPadding(dp(GRIP_OUT_DP), 0, bars.right + dp(8), 0)
             }
         }
         edgeInset = when (edge) {
@@ -536,7 +539,15 @@ internal object FloatingWindows {
             holder.setOnTouchListener { _, e -> edgeTouch(context, e) }
             // Only the pill takes touches (folded: the part of it that shows): the room kept for the lock beside it is
             // the app's beneath.
-            row.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (pill === row) { touchArea = null; touchBar() } }
+            row.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+                if (pill === row) {
+                    touchArea = null
+                    touchBar()
+                    // At the bottom the buttons sit at the row's laid-out bottom ([shapePill]): put them again when the
+                    // row's height has changed (the layout is a frame behind the card's own).
+                    if (dock.edge == DockEdge.BOTTOM && bottom - top != oldBottom - oldTop) shapePill()
+                }
+            }
             // And before every frame: the bar moves by its translation too (arriving, folding, settling after a drag),
             // and not every move ended by asking for its touch area again. A stale area left the bar showing where it
             // took no touches; a tap there went on to the app under it, which Android blocks under an overlay, with
@@ -591,6 +602,10 @@ internal object FloatingWindows {
             Log.i(TAG, "shown at ${dock.save()}")
             main.removeCallbacks(pulse)
             main.post(pulse)
+            // Android stacks windows of one type in the order they were added: the row's window goes over the new bar
+            // again, or the card's pills stay drawn under it (2026-11-30, hen: "I tried to move the floating bar up when I
+            // was in a call and it didn't merge"; the bar's window is new on every dock, and when it comes back).
+            restackTop(context.applicationContext)
             true
         } catch (e: Exception) {
             Log.w(TAG, "can't show the floating window", e)
@@ -847,6 +862,8 @@ internal object FloatingWindows {
         val params = pillParams ?: return
         if (!canLift() || moving) return
         moving = true
+        // The card closes at once: the bar alone is what is moved.
+        FloatingBar.closeCardNow()
         row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         // The window put by its top left where it is now, so it can follow the finger anywhere.
         val at = IntArray(2).also { holder.getLocationOnScreen(it) }
@@ -905,11 +922,7 @@ internal object FloatingWindows {
         runCatching { context.getSystemService(WindowManager::class.java).removeView(old) }
         if (!addPill(context.applicationContext, from)) remove()
         else {
-            // The bar's window is a new one now, and Android stacks windows of one type in the order they were added:
-            // the row's window goes over it again, or the card's pills stay drawn under the card's top level until
-            // the row is next made (2026-11-30, hen: "I tried to move the floating bar up when I was in a call and it
-            // didn't merge").
-            restackTop(context)
+            // (addPill put the row's window over the new bar's again.)
             // Moved while talking hands-free: Stop again as it was.
             if (stopShown) morphPill()
         }
@@ -968,7 +981,8 @@ internal object FloatingWindows {
             MotionEvent.ACTION_DOWN -> {
                 edgeX = e.rawX
                 edgeY = e.rawY
-                touch.down(e.eventTime, dock.edge, folded, onPush = false, grip = true, canLift = canLift())
+                touch.down(e.eventTime, dock.edge, folded, com.chencohen.ptt.talk.live.BarSpot.GRIP, grip = true, canLift = canLift())
+                Log.i(TAG, "touch down beside the bar: ${if (folded) "folded" else "GRIP"}")
                 emptyList()
             }
             MotionEvent.ACTION_MOVE -> touch.move(dx, dy, canLift() && !moving, false)
@@ -1080,13 +1094,26 @@ internal object FloatingWindows {
     /** The key of the cell the card's video is in (theirs or mine), while the card holds one. */
     internal fun videoCardKey(): String? = videoCard()?.video?.let { if (it.mine) LiveLayout.MINE else LiveLayout.THEIRS }
 
-    /** The card's top on the screen (the bar's own top, docked at the top); null when not docked there or not laid out. */
+    /**
+     * The card's top on the screen, where it will rest: the bar's own top at the top dock, and at the bottom (the card
+     * grows upward from the buttons) the row's bottom less the bar and the card's goal; null when there is no card there or
+     * the window isn't laid out.
+     */
     internal fun cardTop(): Float? {
-        if (dock.edge != DockEdge.TOP || moving) return null
+        if (FloatDock.card(dock, videoPlace) == com.chencohen.ptt.talk.live.CardSide.NONE || moving) return null
         val holder = pillWindow?.takeIf { it.isLaidOut } ?: return null
         val row = pill ?: return null
         val at = IntArray(2).also { holder.getLocationOnScreen(it) }
+        if (dock.edge == DockEdge.BOTTOM) return at[1] + row.bottom - dp(holder.context, BAR_DP) - FloatingBar.cardGoal
         return (at[1] + row.top).toFloat()
+    }
+
+    /** The card's centre across the screen (the bar is centred in its window). */
+    internal fun cardCentreX(): Float? {
+        val holder = pillWindow?.takeIf { it.isLaidOut } ?: return null
+        val row = pill ?: return null
+        val at = IntArray(2).also { holder.getLocationOnScreen(it) }
+        return at[0] + row.left + row.width / 2f
     }
 
     internal fun barRest(): ScreenRect? {

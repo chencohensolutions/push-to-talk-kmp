@@ -21,6 +21,12 @@ import com.chencohen.ptt.FloatingBar.Shown
 import com.chencohen.ptt.FloatingBar.app
 import com.chencohen.ptt.FloatingBar.cardGoal
 import com.chencohen.ptt.FloatingBar.cardOn
+import com.chencohen.ptt.FloatingBar.heldHere
+import com.chencohen.ptt.talk.live.BarCard
+import com.chencohen.ptt.talk.live.CardLevels
+import com.chencohen.ptt.talk.live.CardPlan
+import com.chencohen.ptt.talk.live.CardSide
+import com.chencohen.ptt.FloatingWindows.cardCentreX
 import com.chencohen.ptt.FloatingBar.cardVideo
 import com.chencohen.ptt.FloatingBar.cardWidthGoal
 import com.chencohen.ptt.FloatingBar.chat
@@ -44,7 +50,6 @@ import com.chencohen.ptt.FloatingBar.touch
 import com.chencohen.ptt.FloatingBar.urgent
 import com.chencohen.ptt.FloatingLook.BURST_HOLD_MS
 import com.chencohen.ptt.FloatingLook.CARD_CLOCK_DP
-import com.chencohen.ptt.FloatingLook.CARD_PAD_DP
 import com.chencohen.ptt.FloatingLook.DASH_INK
 import com.chencohen.ptt.FloatingLook.DASH_INK_LIGHT
 import com.chencohen.ptt.FloatingLook.IN_PLACE_MS
@@ -301,17 +306,27 @@ internal object FloatingRow {
     }
 
     /**
-     * Docked at the top, the row's voice pills go on the card's top level (2026-11-30, hen's "B"): its height and width
-     * for [targets] (the row's resting frames), or none (another dock, a video, the chip, nothing live). The bar's one
-     * move ([morphPill]) takes it there, beside the row's own move.
+     * The row's pills on the bar's card (BarCard; 2026-12-01, hen: "while I hold Push, nothing moves"). Docked at the top
+     * (the pills' place at the top too) the voice pills go on a level above the buttons, or, while my Push is held, on one
+     * under them (my face alone, under the side target, the lock under Push); docked at the bottom with the pills at the
+     * bottom, the levels are above the buttons, which stay the lowest. The card's goals for [targets] (the row's resting
+     * frames) are set and the bar's one move ([morphPill]) takes it there beside the row's own move; the frames come
+     * back, my face put on the hold level at the bottom. Another dock, a video box beyond the card's own, the chip, nothing
+     * live: no card.
      */
-    internal fun cardFor(context: Context, targets: Map<String, LiveRect>) {
+    internal fun cardFor(context: Context, targets: Map<String, LiveRect>): Map<String, LiveRect> {
+        val side = FloatDock.card(dock, videoPlace)
         val pills = targets.filterKeys { !topMotion.leaving(it) }.values
+        val held = heldHere()
         // One video on it (option A): the card widens to the video, the clock's line under it; else voice pills only.
         val withVideo = videoCard() != null && pills.isNotEmpty() && pills.count { it.video > 0f } == 1
-        val on = dock.edge == DockEdge.TOP && pillWindow != null && !moving && videoPlace.height == Height.TOP && floating.card != null &&
-            pills.isNotEmpty() && (withVideo || (!chipOn && pills.all { it.video == 0f }))
-        if (on != cardOn || withVideo != cardVideo) Log.i(TAG, "card: ${if (on) "on" else "off"}${if (withVideo) " with video" else ""} (dock ${dock.edge}, moving $moving, videos ${videoPlace.height}, chip $chipOn, pills ${pills.size})")
+        // Mine counts from the press, though the run isn't live yet: nothing that comes later moves the buttons.
+        // My hands-free push counts too, though the shared view may not have it yet: the card doesn't fold at the lock.
+        val live = floating.card != null || held || (FloatingBar.talking && FloatingBar.locked)
+        val on = side != CardSide.NONE && pillWindow != null && !moving && topTouch?.dragging != true && live && pills.isNotEmpty() &&
+            (withVideo || (!chipOn && pills.all { it.video == 0f }))
+        if (on != cardOn || withVideo != cardVideo) Log.i(TAG, "card: ${if (on) "on" else "off"}${if (withVideo) " with video" else ""} (dock ${dock.edge}, moving $moving, videos ${videoPlace.height}, chip $chipOn, pills ${pills.size}, held $held)")
+        val before = FloatingBar.cardLevels
         cardOn = on
         val wasVideo = cardVideo
         cardVideo = on && withVideo
@@ -321,12 +336,52 @@ internal object FloatingRow {
             showChip(chipWanted)
         }
         val clockRoom = if (cardVideo && (videoCard()?.clockSince ?: 0L) > 0L) dp(context, CARD_CLOCK_DP).toFloat() else 0f
-        val h = if (on) (pills.maxOf { it.bottom } - pills.minOf { it.y }) + clockRoom + 2 * dp(context, CARD_PAD_DP) else 0f
-        val w = if (on) (pills.maxOf { it.x + it.w } - pills.minOf { it.x }) + 2 * dp(context, 16) else 0f
-        if (h == cardGoal && w == cardWidthGoal) return
+        val sizes = FloatingBar.barSizes(context)
+        val levels = if (on) BarCard.levels(side, true, held, FloatingBar.cardAtDown) else CardLevels.NONE
+        var out = targets
+        var plan: CardPlan? = null
+        if (on && side == CardSide.TOP) {
+            val w = pills.maxOf { it.x + it.w } - pills.minOf { it.x }
+            val h = pills.maxOf { it.bottom } - pills.minOf { it.y }
+            plan = BarCard.plan(levels, w, h, clockRoom, sizes, held, FloatingBar.downAtDown)
+            FloatingBar.cardAnchorX = plan.pillsLeft
+            FloatingBar.cardAnchorY = plan.pillsTop
+        } else if (on && side == CardSide.BOTTOM) {
+            // Mine is on the hold level, over the side target, while it is held; the others' pills are the level above.
+            val mine = targets[LiveLayout.MINE]?.takeIf { held && !topMotion.leaving(LiveLayout.MINE) }
+            val others = pills.filter { mine == null || it !== mine }
+            val ow = if (others.isEmpty()) 0f else others.maxOf { it.x + it.w } - others.minOf { it.x }
+            val oh = if (others.isEmpty()) 0f else others.maxOf { it.bottom } - others.minOf { it.y }
+            plan = BarCard.stack(ow, oh, clockRoom, mine?.w ?: 0f, mine?.h ?: 0f, sizes, mine != null)
+            if (mine == null) {
+                FloatingBar.cardAnchorX = plan.pillsLeft
+                FloatingBar.cardAnchorY = plan.pillsTop
+            } else {
+                val mineLeft = sizes.chatCentre - mine.w / 2
+                if (others.isEmpty()) {
+                    FloatingBar.cardAnchorX = mineLeft
+                    FloatingBar.cardAnchorY = plan.holdTop
+                } else {
+                    FloatingBar.cardAnchorX = minOf(mineLeft, plan.pillsLeft)
+                    FloatingBar.cardAnchorY = plan.pillsTop
+                    val moved = mine.copy(x = others.minOf { it.x } + (mineLeft - plan.pillsLeft), y = others.minOf { it.y } + (plan.holdTop - plan.pillsTop))
+                    out = targets + (LiveLayout.MINE to moved)
+                }
+            }
+        }
+        FloatingBar.cardLevels = levels
+        FloatingBar.cardPlan = plan
+        FloatingBar.cardTuck = levels == CardLevels.PILLS_BELOW || before == CardLevels.PILLS_BELOW ||
+            (side == CardSide.BOTTOM && (levels != CardLevels.NONE || before != CardLevels.NONE))
+        val h = if (on && plan != null) plan.level else 0f
+        val w = if (on && plan != null) plan.width else 0f
+        val down = if (on && plan != null) plan.buttonsDown else 0f
+        if (h == cardGoal && w == cardWidthGoal && down == FloatingBar.downGoal) return out
         cardGoal = h
         cardWidthGoal = w
+        FloatingBar.downGoal = down
         morphPill()
+        return out
     }
 
     /**
@@ -345,8 +400,12 @@ internal object FloatingRow {
         val left0 = at[0] + minX
         val top0 = at[1] + restTop + minY
         val (x, y) = FloatDock.videosAt(videoPlace, maxX - minX, maxY - minY, floatScreen(context), pillWindow?.let { dock }, barRest(), dp(context, 8).toFloat())
-        // On the card's top level: at the card's top, centred on it (the bar is centred on the screen too).
-        cardTop()?.let { top -> if (cardOn) return (x - left0).toInt() to (top + dp(context, CARD_PAD_DP) - top0).toInt() }
+        // On the card's levels: where its plan has them from the card's centre and top (the bar is centred on the screen).
+        val cardAt = cardTop()
+        val cardCentre = cardCentreX()
+        if (cardOn && cardAt != null && cardCentre != null) {
+            return (cardCentre + FloatingBar.cardAnchorX - left0).toInt() to (cardAt + FloatingBar.cardAnchorY - top0).toInt()
+        }
         return (x - left0).toInt() to (y - top0).toInt()
     }
 
@@ -404,7 +463,8 @@ internal object FloatingRow {
         videoPlace = FloatDock.dropVideos(at, floatScreen(context))
         savePlaces(context)
         Log.i(TAG, "videos rest at ${videoPlace.lean.name.lowercase()}, ${videoPlace.height.name.lowercase()}")
-        anchorTop(context)
+        // Dropped where the card is (or was): the bar and the pills go there in one move, not the pills first.
+        placeTop(context)
     }
 
     /** The videos' frame on the screen now (with what a drag added). */
@@ -703,7 +763,8 @@ internal object FloatingRow {
         paintCard(context)
         myCell?.edgeColor(if (urgentNow) URGENT else myPill?.ringColor ?: PillRings.MINE_DEFAULT)
         // Full screen while both are live or a video shows.
-        showChip(bothLive(context) || theirCell?.let { it.on && it.video } == true || myCell?.let { it.on && it.video } == true)
+        // Not while my Push is held: the card, and the buttons in it, stay as they are under the finger.
+        showChip((bothLive(context) || theirCell?.let { it.on && it.video } == true || myCell?.let { it.on && it.video } == true) && !heldHere())
         placeTop(context)
         pickPreview()
         main.removeCallbacks(topTick)
@@ -814,8 +875,8 @@ internal object FloatingRow {
         // The screen's own left edge and width, as the window sees them.
         val placed = LiveLayout.place(items, screen, gap, topRtl, left = -window[0].toFloat())
         val targets = if (joinedSize != null && mine.on) placed + listOfNotNull(placed[LiveLayout.THEIRS]?.let { LiveLayout.MINE to it }) else placed
-        cardFor(context, targets)
-        val moved = moveTop(context, targets, window)
+        val placedTargets = cardFor(context, targets)
+        val moved = moveTop(context, placedTargets, window)
         if (moved) Log.i(TAG, "row: " + targets.entries.joinToString { (k, r) -> "$k ${if (r.video > 0f) "video" else "voice"}${if (r.mark > 0f) " hands-free" else ""} x=${r.x.toInt()} w=${r.w.toInt()} h=${r.h.toInt()}" } + " (screen ${screen.toInt()}, window at ${window[0]},${window[1]}, ${if (topRtl) "right to left" else "left to right"})")
     }
 
@@ -839,7 +900,8 @@ internal object FloatingRow {
         // From above the screen's top edge, the shadow too.
         val moved = topMotion.target(
             targets, topDrop(context, goal?.second ?: params?.y ?: 0), dp(context, 16).toFloat(),
-            inPlace = inPlace(), away = awayEdge(context, window), from = fromChat(window),
+            // On the card's lower level the items come out of the buttons' edge and go back into it: tucked, from no height.
+            inPlace = inPlace(), away = if (FloatingBar.cardTuck) { r -> r.copy(h = 0f) } else awayEdge(context, window), from = fromChat(window),
         )
         topRoom.intValue = if (targets.isEmpty()) 0 else window[1] + restTop + targets.values.maxOf { it.bottom }.toInt() + dp(context, 8)
         // The window's goal before its frame is asked for: the frame reaches the screen's top edge from wherever the
@@ -1624,6 +1686,8 @@ internal object FloatingRow {
                     if (!moved && kotlin.math.hypot(dx, dy) > slop) {
                         moved = true
                         dragging = true
+                        // The pills leave the card: it closes at once, the buttons where the bar alone has them.
+                        FloatingBar.closeCardNow()
                     }
                     if (moved) {
                         params.x = px + dx.toInt()
