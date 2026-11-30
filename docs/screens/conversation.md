@@ -432,7 +432,7 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   call"). The server ends a floor at 60 s, so at 55 s it is let go and taken again at once
   (each part a burst of its own), by my push's shared store (talk.md, "My push's run, in shared code"; refactor step
   2): the chat sends PushDown, PushUp, Lock and Stop and draws `ChatLive.mine`, with no flag, loop or timer of its
-  own. A hands-free run here pauses while I push in another chat and comes back after. Leaving the chat stops it. There is no Voice | Video switch any more, and no
+  own. A hands-free run here pauses while I push in another chat and comes back after. Leaving the chat keeps it going (2026-11-27, hen), drawn in the floating window; only when the window can't show (its setting or permission off, the screen off or locked) does closing the chat stop it, and the floating chat never stops it, closed or opened into this chat (2026-11-30: opening the full chat from the floating chat stopped hands-free). The rule is shared (`HandsFreeLeave`). There is no Voice | Video switch any more, and no
   hands-free voice (it went with this gesture). Without the camera allowed, reaching the target asks for it.
 - **Nothing waits** (2026-11-27, hen: "what is the waiting for? ... search all app and remove this logic"): there is
   no standby, no queued press and no "Waiting for …" anywhere. Every talker has a floor of their own, so a press is

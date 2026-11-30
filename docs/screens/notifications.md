@@ -255,6 +255,12 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     pictures arriving. Nobody calls the window by hand any more (`show`, `burstEnded`, `liveRow`, `takeOver`,
     `handBack`, `backFromFull`, `chatOpened`, `leftApp`, `leftChat`, `cameToFront`, `windowClosed` are gone), and
     nothing waits for "the next screen to say what it shows" (the 300 and 400 ms sleeps went).
+  - **My hands-free run going on from the floating chat** (2026-11-30: opening the full chat from the floating chat
+    stopped it): the floating chat is part of the floating window, so closing it or opening it into the app's chat never
+    ends my hands-free run (`HandsFreeLeave`, shared; `ConversationActions.floatingChat`). The bar's Chat hands my
+    press to the chat and lets a held press go if no chat has taken it after 5 s (`PENDING_BACK_MS`); the floating chat
+    showing it counts as taken, and a hands-free run is never let go by that wait: it goes on, drawn in the floating
+    window again until a chat shows it (a slow emulator took 6 s to open the chat and stopped it).
   - **Leaving a live chat in the app** keeps them floating: leaving a chat (Back to the list, another page) while
     someone is pushing voice or video in it shows the floating window for them, as leaving the app does, in the same
     step (the chat isn't on screen any more). Opening that chat again takes it away; the app coming to the front keeps

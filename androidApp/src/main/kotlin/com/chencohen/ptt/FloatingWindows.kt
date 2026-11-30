@@ -242,8 +242,9 @@ internal object FloatingWindows {
         val now = System.currentTimeMillis()
         // A chat that just left the app's screen: its items come over in place ([inPlace]).
         for (c in listOfNotNull(prevFront.chatScreen, prevFront.chatInFront)) if (!front.onScreen(c)) frontLeftAt[c] = now
-        // Chat tapped here while my press went on: the chat has it now that it is on screen.
-        pendingBack?.takeIf { front.onScreen(it.chat) }?.let { pendingBack = null }
+        // Chat tapped here while my press went on: the chat has it now that it is on screen, the app's or the floating
+        // chat (2026-11-30: the floating chat took the chat but not the press, which was let go 5 s later).
+        pendingBack?.takeIf { front.onScreen(it.chat) || front.floatingChat == it.chat }?.let { pendingBack = null }
         // The floating chat's row ([outside]): its chat's items, as the floating chat itself used to say them.
         val rowChat = next.rowChat
         if (rowChat != null) liveRow(app, rowChat, liveNowOf(next, rowChat, titles[ROW + rowChat].orEmpty()))

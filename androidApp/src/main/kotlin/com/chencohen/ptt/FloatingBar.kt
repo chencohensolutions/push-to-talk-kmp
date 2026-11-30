@@ -1592,15 +1592,23 @@ internal object FloatingBar {
         if (talking && this.chat == chat) {
             com.chencohen.ptt.ui.live.LiveHandoff.fromFloating(topOnScreen(), System.currentTimeMillis())
             val back = PendingBack(chat, sendingVideo, urgent, System.currentTimeMillis())
+            val handsFree = locked
             pendingBack = back
             letGoOfPress(context)
-            // Not taken by the chat after all (it didn't open): let go, so nothing goes on unseen.
+            // Not taken by the chat after all (it didn't open): a held press is let go, so nothing goes on unseen; a
+            // hands-free run goes on, the floating window drawing it again (2026-11-30: a chat slow to open stopped it;
+            // leaving a live chat keeps hands-free going, 2026-11-27, hen).
             val app = context.applicationContext as? TalkApp
             main.postDelayed({
                 if (pendingBack === back) {
                     pendingBack = null
-                    Log.i(TAG, "the chat didn't take my press back: let go")
-                    app?.scope?.launch { com.chencohen.ptt.endPush(app, chat, send = true) }
+                    if (handsFree) {
+                        Log.i(TAG, "the chat didn't take my hands-free run back yet: it goes on, drawn here")
+                        app?.let { refloat(it) }
+                    } else {
+                        Log.i(TAG, "the chat didn't take my press back: let go")
+                        app?.scope?.launch { com.chencohen.ptt.endPush(app, chat, send = true) }
+                    }
                 }
             }, PENDING_BACK_MS)
         } else if (talking) {
