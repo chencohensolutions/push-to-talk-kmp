@@ -236,6 +236,9 @@ internal object FloatingWindows {
         val prevFront = frontNow
         floating = next
         frontNow = front
+        if (next != prev || front != prevFront) {
+            Log.d(TAG, "view: bar ${next.bar?.chat}${if (next.bar?.live == true) " live" else ""}${if (next.barStays) " stays" else ""}, row ${next.row.size}, app ${if (front.appOn) "on" else "off"} ${front.shown}")
+        }
         val now = System.currentTimeMillis()
         // A chat that just left the app's screen: its items come over in place ([inPlace]).
         for (c in listOfNotNull(prevFront.chatScreen, prevFront.chatInFront)) if (!front.onScreen(c)) frontLeftAt[c] = now
@@ -649,7 +652,7 @@ internal object FloatingWindows {
             DockEdge.RIGHT -> holder.paddingRight
         }
         val peek = dp(context, if (dock.edge.upright) PEEK_SIDE_DP else PEEK_DP)
-        return FloatDock.foldReach(across.toFloat(), pad.toFloat(), edgeInset.toFloat(), peek.toFloat(), dp(context, PEEK_ABOVE_DP).toFloat())
+        return FloatDock.foldReach(across.toFloat(), pad.toFloat(), edgeInset.toFloat(), peek.toFloat(), dp(context, PEEK_ABOVE_DP).toFloat(), dock.edge)
     }
 
     /**
@@ -737,15 +740,39 @@ internal object FloatingWindows {
         val fromAlpha = row.alpha
         // Its content folds with it, as it is (2026-11-29: an emptied half bar was left showing).
         val toShown = 1f
+        // At the top it slides up under the status bar's lower edge, nothing of it drawn over the status bar, where a tap
+        // reaches the status bar (FloatDock.hidesUnderInset): only the handle below it shows, and takes the tap.
+        if (to > 0f) underInset(true)
         glide(
             row, ax * reach * to, ay * reach * to, 250, android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f),
+            // Only once it got there: an unfold taken over by a fold keeps the bar cut at the status bar.
+            always = false,
             frame = { f ->
                 barShown = fromShown + (toShown - fromShown) * f
                 row.alpha = fromAlpha + (1f - fromAlpha) * f
                 shapePill()
             },
-            end = { if (pill === row) touchBar() },
+            end = {
+                if (pill === row) {
+                    // Out: whole again, now that it is below the status bar (shown, nothing of it is above it anyway).
+                    if (!folded) underInset(false)
+                    touchBar()
+                }
+            },
         )
+    }
+
+    /**
+     * The bar's window cut at its system bar's inner edge ([on]) while the bar folds, is folded and unfolds, at an edge
+     * where FloatDock.hidesUnderInset says so (the top); else whole.
+     */
+    internal fun underInset(on: Boolean) {
+        val holder = pillWindow ?: return
+        holder.clipBounds = if (on && FloatDock.hidesUnderInset(dock.edge) && edgeInset > 0) {
+            android.graphics.Rect(0, edgeInset, Int.MAX_VALUE / 2, Int.MAX_VALUE / 2)
+        } else {
+            null
+        }
     }
 
     /**

@@ -131,6 +131,8 @@ data class FloatingView(
  *   two or more). The floating chat's chat shows in the row only.
  * - The bar's chat that goes quiet off screen keeps the bar for a reply, until it is swiped away, its chat comes on
  *   screen, a chat screen opens, or the app comes to the front with nothing live elsewhere.
+ * - A hands-free call off screen keeps its bar through its renewals' gaps, whatever showed before (leaving its open
+ *   chat in such a gap shows it), and a call swiped away stays away through them.
  * - Full screen left with nothing live: the bar again for its chat.
  */
 class FloatingStore {
@@ -167,8 +169,10 @@ class FloatingStore {
         stays?.let { if (front.onScreen(it)) stays = null }
         val theirs = live.live.keys
         val mineChats = live.chats.values.filter { it.mine != null }.map { it.chat }
-        // A chat swiped away comes back with its next push (once it is no longer live).
-        away.retainAll { it in theirs || it in mineChats }
+        // A hands-free call goes on through its renewals' gaps (TalkUiState.callSince, kept for a renewal's grace).
+        val calls = live.chats.values.filter { it.callSince != null }.map { it.chat }
+        // A chat swiped away comes back with its next push (once it is no longer live, nor in a call).
+        away.retainAll { it in theirs || it in mineChats || it in calls }
         val covered = front.chatScreen != null
         if (covered) stays = null
         val candidates = (theirs + mineChats).distinct().filter { !front.onScreen(it) && it !in away }
@@ -182,6 +186,11 @@ class FloatingStore {
         val (order, chosen) = LiveView.pick(starts, runs)
         if (chosen != null) stays = null
         else if (!covered) {
+            // A hands-free call off screen between two of its pushes (a renewal's gap): its bar all the same (2026-11-30,
+            // hen: back in the chat their run was handed to it, and going home while they were still hands-free showed
+            // no bar when the app left in such a gap: nothing was live that moment and nothing had shown before, the
+            // chat being open, so nothing stayed for a reply either, until their next push came, if it did).
+            calls.firstOrNull { !front.onScreen(it) && it !in away && it != floatingChat }?.let { stays = it }
             // Nothing live off screen: the bar that showed for a chat that just went quiet stays for a reply.
             prev.bar?.takeIf { it.live }?.chat?.let { was ->
                 if (!front.onScreen(was) && was !in away && was != floatingChat) stays = was

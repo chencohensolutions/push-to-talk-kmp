@@ -73,16 +73,41 @@ object FloatDock {
     }
 
     /**
-     * How far a folded bar goes into its edge, in pixels: all of its depth [across] and the window's room beyond it on
-     * that side ([pad], down to the screen's edge), but what still shows from the screen's edge (2026-11-29, hen: "when
-     * the call ended, the bar went half way out"): the slim [peek] (20 dp; 24 dp on the sides), counted from the
+     * How far a folded bar at [edge] goes into it, in pixels: all of its depth [across] and the window's room beyond it
+     * on that side ([pad], down to the screen's edge), but what still shows from the screen's edge (2026-11-29, hen:
+     * "when the call ended, the bar went half way out"): the slim [peek] (20 dp; 24 dp on the sides), counted from the
      * screen's own edge. The system bar's height [inset] used to be added to it, so over a gesture bar half the bar's
-     * body showed; only a system bar taller than the peek (three buttons) keeps the handle just above it.
+     * body showed; only a system bar taller than the peek (three buttons) keeps the handle [above] it.
+     *
+     * At the top the peek hangs below the status bar ([inset]), and nothing of the bar is drawn over it
+     * ([hidesUnderInset]; 2026-11-30, hen: "only the small tab should peek"): the handle was kept 8 dp below a status bar
+     * taller than the peek, so the bar's whole body (some 160 px) showed over the status bar, where a tap reaches the
+     * status bar, not the bar.
      */
-    fun foldReach(across: Float, pad: Float, inset: Float, peek: Float, above: Float): Float {
-        val shows = if (inset > peek) inset + above else peek
+    fun foldReach(across: Float, pad: Float, inset: Float, peek: Float, above: Float, edge: DockEdge): Float {
+        val shows = when {
+            hidesUnderInset(edge) -> inset + peek
+            inset > peek -> inset + above
+            else -> peek
+        }
         return (across + pad - shows).coerceAtLeast(0f)
     }
+
+    /**
+     * The bar at [edge] isn't drawn over that edge's system bar while it folds, is folded and unfolds: at the top only,
+     * where the status bar takes the touches that land on it (the bar's window is cut at the status bar's lower edge).
+     */
+    fun hidesUnderInset(edge: DockEdge): Boolean = edge == DockEdge.TOP
+
+    /**
+     * A finger down on the bar and moving now lifts it to be moved, at once, as a hold does (2026-11-30, hen: "a fast drag
+     * anywhere on the bar should move it"): it moved past the touch slop ([moved]), not toward the bar's edge
+     * ([towardEdge]: that swipe folds it or sends it away), the bar can be lifted now ([canLift]: not while Push is held
+     * or a call rings, not folded), and it didn't start on Push ([onPush]: a hold there talks and a slide locks it).
+     * A tap (no move) stays a tap on whatever button it was on.
+     */
+    fun dragLifts(onPush: Boolean, moved: Boolean, towardEdge: Boolean, canLift: Boolean): Boolean =
+        !onPush && moved && !towardEdge && canLift
 
     /** What a swipe of the bar toward its edge does when the finger lets go ([drop]). */
     enum class Drop { AWAY, FOLD, BACK }

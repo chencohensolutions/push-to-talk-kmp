@@ -40,9 +40,9 @@ internal object FloatingLook {
     internal const val PEEK_TOUCH_DP = 20
     /**
      * The grip (2026-11-27, hen: "make the gripper a little bigger, not visually, just to grip and drag more easily"):
-     * a finger this close to the bar's inside edge, or up to [GRIP_OUT_DP] beyond it, moves the bar at once, no hold.
+     * a finger up to [GRIP_OUT_DP] beyond the bar's inside edge moves the bar at once, no hold, as a drag from anywhere on
+     * the bar but Push does (FloatDock.dragLifts; the grip's 18 dp inside the bar went with it, 2026-11-30).
      */
-    internal const val GRIP_IN_DP = 18
     internal const val GRIP_OUT_DP = 18
 
     internal val main = Handler(Looper.getMainLooper())

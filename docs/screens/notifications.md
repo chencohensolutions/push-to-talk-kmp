@@ -208,7 +208,12 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   - **Folded, only the handle** (2026-11-29, hen: "when the call ended, the bar went half way out"): a fold leaves
     20 dp of the bar (24 dp on the sides) showing, counted from the screen's own edge (`FloatDock.foldReach`); the
     system bar's height had been added to it, so over a gesture bar half the bar's body showed. Only over a system bar
-    taller than that (three buttons) the handle shows 8 dp above it. Its content folds with it as it is (it had faded,
+    taller than that (three buttons) the handle shows 8 dp above it. **At the top only the handle** (2026-11-30, hen:
+    folded at the top, about 160 px of the bar showed over the status bar, the handle kept 8 dp below it, and a tap
+    there reached the status bar, not the bar): the bar goes up until its 20 dp handle hangs just below the status bar,
+    and its window is cut at the status bar's lower edge while it folds, is folded and unfolds (`FloatDock.hidesUnderInset`,
+    `underInset`), so nothing of it is drawn over the status bar and all that shows takes the tap that unfolds it (20 dp
+    further down too). The other docks fold as before. Its content folds with it as it is (it had faded,
     leaving an empty half bar). Every way out (Close, swiped or flung away, nothing left live) slides it all the way
     off in one move that nothing stops half way (`slideOff`), and the window goes.
   - **One pose, one move** (2026-11-30, refactor step 5): the bar is in one pose at a time (`BarPose`, shared, with
@@ -254,6 +259,12 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     someone is pushing voice or video in it shows the floating window for them, as leaving the app does, in the same
     step (the chat isn't on screen any more). Opening that chat again takes it away; the app coming to the front keeps
     it while someone is live in a chat that isn't the one on screen, and puts away what only stayed for a reply.
+    **A hands-free call between two pushes is still live** (2026-11-30, hen: back in the chat their run was handed to it,
+    and going home while they were still hands-free showed no bar): a call's renewals leave a moment with no push live
+    between them; leaving the chat (or the app) in that moment showed nothing, as nothing was live and nothing had shown
+    to stay for a reply, the chat having been open. A chat with a hands-free call on (`TalkUiState.callSince`, kept
+    through a renewal's grace) off screen has its bar through those gaps, and a call swiped away stays away through them
+    rather than coming back at the first gap (`FloatingStore`; `FloatingViewTest`).
   - **Nothing over an open chat** (2026-11-30, hen: with hands-free in one chat and another chat open, the bar sat over
     its Talk button and took its touches): while a chat's screen (or full screen, or the Talk tab: hen's "A") is in
     front, the floating window shows nothing, for any chat; the open chat's live row shows the other chats as small
@@ -304,11 +315,15 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   - **Through their own edge** (2026-11-27, hen: "if the video is docked to any edge it should exit and enter from
     that edge"): videos resting at the bottom come in and go out through the bottom edge, ones dropped against a side
     partway down through that side, the rest through the top (`FloatingRow.awayEdge`).
-  - **Moving the bar:** hold it (anywhere but Push) for 400 ms and it lifts, or drag it from its grip at once: the
-    strip along its inside edge, 18 dp into the bar and 18 dp past it, unseen (2026-11-27, hen: "make the gripper a
-    little bigger, not visually, just to grip and drag more easily"; `GRIP_IN_DP`, `GRIP_OUT_DP`, `edgeTouch`). It
-    moves while I talk hands-free too, Stop kept (hen: "when transmitting, I can't drag the bar"); not while Push is
-    held or a call rings. Drag it, and the four places light up,
+  - **Moving the bar:** hold it (anywhere but Push) for 400 ms and it lifts, or drag it from anywhere on it but Push at
+    once (2026-11-30, hen: a fast drag from the bar's empty middle did nothing; the bar had the touch itself there and
+    only checked its grip, an 18 dp strip along its inside edge, when a button had it): any move past the touch slop
+    but toward its edge (that swipe folds it or sends it away) lifts it, from its empty part or from a button (Chat, a
+    face, End call: the button gets a cancel, not a click), as a hold does (`FloatDock.dragLifts`). A tap stays a tap,
+    and Push keeps its own touches (a hold talks, a slide locks). Just past its inside edge, 18 dp, an unseen grip moves
+    it too (2026-11-27, hen: "make the gripper a little bigger, not visually, just to grip and drag more easily";
+    `GRIP_OUT_DP`, `edgeTouch`). It moves while I talk hands-free too, Stop kept (hen: "when transmitting, I can't drag
+    the bar"); not while Push is held or a call rings. Drag it, and the four places light up,
     dashed teal: the top, the bottom, and anywhere along the left or right edge (filled where it would go now). Let go
     and it glides from there into the nearest place (250 ms); it is kept for next time. On a side edge it stands
     upright, Chat above Push, and Stop is "■" over "0:42"; the lock (hands-free video) is then on the screen's inside
