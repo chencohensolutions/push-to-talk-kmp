@@ -306,6 +306,14 @@
 "settings_server_addresses" = "Knows %1$ld addresses to find it again";
 "settings_register_again" = "Register again";
 "settings_register_again_body" = "Enroll this phone again with a new code, at this server or another.";
+"settings_delete_account" = "Delete my account";
+"settings_delete_account_body" = "Delete your account and everything the server keeps of it, then everything on this phone.";
+"settings_delete_account_deleting" = "Deleting your account…";
+"settings_delete_account_failed" = "Not deleted: %1$@. Nothing was changed; tap to try again.";
+"settings_delete_account_unknown" = "the server didn’t answer";
+"settings_delete_account_confirm_title" = "Delete your account?";
+"settings_delete_account_confirm_body" = "Your account is removed from the server with everything it keeps of you: your encrypted files, voice clips and saved-call streams, your contacts and groups, and messages waiting for you. Then this phone forgets all your chats and closes. Your other linked phones are signed out too. This can’t be undone.";
+"settings_delete_account_confirm" = "Delete";
 "settings_app_version" = "Talk %1$@";
 "chats_request_title" = "%1$@ wants to pair";
 "chats_request_body" = "They scanned your QR code. Check it’s them before you pair.";

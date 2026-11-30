@@ -32,6 +32,7 @@ import com.chencohen.ptt.ui.style.SectionTitle
 import com.chencohen.ptt.ui.style.SettingsCard
 import com.chencohen.ptt.ui.style.SettingsScaffold
 import com.chencohen.ptt.ui.talk.ChoiceRow
+import kotlinx.coroutines.launch
 
 /**
  * Settings (docs/screens/settings.md), Signal's grouping as far as phase 2 goes: Account (this phone, Linked devices
@@ -112,6 +113,8 @@ internal fun SettingsScreen(
                 onClick = registerAgain,
                 destructive = true,
             )
+            RowDivider()
+            DeleteAccountRow()
         }
         SectionTitle(stringResource(R.string.settings_privacy_title))
         SettingsCard {
@@ -224,6 +227,55 @@ internal fun SettingsScreen(
         UpdatesSection(updates, checkUpdates, update, automaticUpdates, setAutomaticUpdates)
         ServerSection(state)
         AppVersionLine()
+    }
+}
+
+/**
+ * Delete my account (2026-11-30, hen; Google Play asks for it in the app): a confirmation, then the server deletes the
+ * account and everything it keeps, and the phone wipes itself (AccountDeletion). A failure leaves everything as it was.
+ */
+@Composable
+private fun DeleteAccountRow() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var asking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var deleting by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var failed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    InfoRow(
+        title = stringResource(R.string.settings_delete_account),
+        body = when {
+            deleting -> stringResource(R.string.settings_delete_account_deleting)
+            failed != null -> stringResource(R.string.settings_delete_account_failed, failed!!)
+            else -> stringResource(R.string.settings_delete_account_body)
+        },
+        onClick = { if (!deleting) asking = true },
+        destructive = true,
+    )
+    if (asking) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(stringResource(R.string.settings_delete_account_confirm_title)) },
+            text = { Text(stringResource(R.string.settings_delete_account_confirm_body)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    asking = false
+                    deleting = true
+                    failed = null
+                    scope.launch {
+                        try {
+                            com.chencohen.ptt.AccountDeletion.delete(context.applicationContext)
+                        } catch (e: Exception) {
+                            android.util.Log.w("AccountDeletion", "deleting the account", e)
+                            failed = e.message ?: context.getString(R.string.settings_delete_account_unknown)
+                            deleting = false
+                        }
+                    }
+                }) { Text(stringResource(R.string.settings_delete_account_confirm), color = LibraryColors.Error) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { asking = false }) { Text(stringResource(R.string.contact_rename_cancel)) }
+            },
+        )
     }
 }
 

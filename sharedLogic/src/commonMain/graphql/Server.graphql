@@ -22,3 +22,8 @@ query KeepsCalls {
 query ServerCa {
   serverInfo { caCertificate }
 }
+
+# Settings › Delete my account: the server removes the user and everything it keeps of them; the phone wipes itself after.
+mutation DeleteAccount {
+  deleteAccount
+}
