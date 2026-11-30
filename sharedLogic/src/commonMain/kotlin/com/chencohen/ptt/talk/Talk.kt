@@ -411,15 +411,6 @@ internal class Talk(
     /** The microphone is someone else's now (a phone call, another app recording): a press is refused, not taken. */
     var micBusy: () -> Boolean = { false }
 
-    /** The chat keeps its pushes ([video]: video ones) as messages: their clip is always uploaded (the kept copy). */
-    var keepsPush: (chat: String, video: Boolean) -> Boolean = { _, _ -> true }
-
-    /**
-     * Settings › Talk › Send through the server when they're away (off; 2026-11-25, hen: the server buffer): the old
-     * clip upload, for a server without the talk buffer. Off, a push goes into the room only, and the server's
-     * recorder keeps it for whoever is away.
-     */
-    var clipUpload: (chat: String) -> Boolean = { true }
     var player: TalkPlayer? = null
     var host: TalkHost? = null
 
@@ -592,13 +583,6 @@ internal class Talk(
         /** The button came up (or Stop): nothing of it may go live in the room after this. */
         var released = false
         /**
-         * Its clip isn't uploaded while everyone hears it live in the room (2026-11-25, hen: the clip copy only as a
-         * fallback); it is all kept here, and goes from its first segment the moment someone can't.
-         */
-        var holdClip = false
-        /** Into the room only: the server's recorder keeps it for whoever is away (no clip upload at all). */
-        var roomOnly = false
-        /**
          * [roomMode]: whether this press went live in the chat's room (LiveTalk.talking's answer). The floor is asked
          * for only once it did; one that didn't ends there, with nothing sent or kept (2026-11-27, hen: LiveKit only).
          */
@@ -662,10 +646,10 @@ internal class Talk(
         // In the conversation's room with its microphone track there (published, muted): this press can go live in
         // the room at once, by an unmute.
         val roomReady = !voiceOnly && live?.captureFor(chat) != null
-        // Into the room only (2026-11-27, hen: "livekit only"): the server's recorder keeps it for whoever is away,
-        // and nothing is uploaded. A press before the room is ready waits for it, shown as connecting ([connect]).
-        // Not with the old clip upload turned on, or a server without live talk.
-        val roomMode = !voiceOnly && live?.takesVoice == true && !clipUpload(chat)
+        // Into the room only (2026-11-27, hen: "livekit only"; the clip upload beside it removed, decision 9): the
+        // server's recorder keeps it for whoever is away, and nothing is uploaded. A press before the room is ready
+        // waits for it, shown as connecting ([connect]). Only a server without live talk takes a push by its clip.
+        val roomMode = !voiceOnly && live?.takesVoice == true
         if (roomMode && !roomReady) return if (waited) refuse(chat, OwnTalk.ROOM) else connect(chat, video, urgent)
         // In the conversation's room, the room's microphone feeds the clip too.
         val mic = captureOverride ?: (if (voiceOnly) null else live?.captureFor(chat)) ?: capture ?: return refuse(chat, OwnTalk.MIC)
@@ -709,17 +693,6 @@ internal class Talk(
                         false
                     }
                     out.room.complete(inRoom)
-                } else if (roomReady || out.video) {
-                    // The old clip upload: the clip goes from the moment before the press whatever the room does. A
-                    // room that can't take the press at once (not joined yet, no microphone track) doesn't get its
-                    // voice late: a listener who then heard it live would have missed what was said before. A video
-                    // burst's pictures still go through the room once it is joined.
-                    try {
-                        live?.talking(chat, true, out.video) { out.liveNow() }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                    }
                 }
             }
         }
@@ -876,12 +849,15 @@ internal class Talk(
         out.pendingBytes = 0
         out.pendingAudio = 0
         if (out.voiceOnly || out.phase == TalkPhase.OFFLINE || out.cancelled) return
+        if (out.roomMode) {
+            // Into the room only: no segment goes up. The room stopped taking it (lost, left): the press ends here;
+            // what went into the room is the push.
+            if (!out.released && live?.sendingLive(out.chat) != true) roomLost(out)
+            return
+        }
+        // A server without live talk: the clip goes up as it is said.
         out.unsent += segment
-        // The room stopped taking it (lost, left): the press ends here; what went into the room is the push.
-        if (out.roomOnly && !out.released && live?.sendingLive(out.chat) != true) return roomLost(out)
-        // Someone stopped hearing it live (left the room, the room failed): the clip goes now, from its start.
-        if (out.holdClip && !out.roomOnly && live?.allHearing(out.chat, out.video) != true) out.holdClip = false
-        if (out.granted && !out.holdClip) drain(out)
+        if (out.granted) drain(out)
     }
 
     /**
@@ -949,15 +925,9 @@ internal class Talk(
                 }
             }
             out.granted -> {
-                // Heard live by everyone to the end: no clip went up; the floor ends here instead of at its last
-                // segment.
-                if (out.holdClip && (out.roomOnly || live?.allHearing(out.chat, out.video) == true)) {
-                    out.unsent.clear()
-                    endFloor(out.id)
-                } else if (out.holdClip) {
-                    out.holdClip = false
-                    drain(out)
-                }
+                // Into the room only: no clip went up; the floor ends here instead of at its last segment.
+                if (out.roomMode) endFloor(out.id)
+                runCatching { host?.log("push ${out.id.takeLast(6)} ended: " + if (out.roomMode) "into the room only, no clip uploaded" else "clip uploaded (${out.index} segments)") }
                 clips.write(out.id, concat(out.records))
                 val kept = store.message(out.id)
                 if (kept != null) store.putMessage(kept.copy(clip = kept.clip?.copy(durationMs = duration, kept = true)))
@@ -1036,24 +1006,10 @@ internal class Talk(
         )
         publish()
         // Into the room only (the server buffer keeps it for whoever is away): its voice is live there already, and
-        // no clip goes up. The old clip upload, when on, goes as it did.
-        if (out.roomMode) {
-            out.holdClip = true
-            out.roomOnly = true
-        } else if (!keepsPush(out.chat, out.video) && live != null) out.holdClip = true
+        // no clip goes up. A server without live talk: what was recorded before the grant, then the rest as it comes
+        // (in order: drain).
         scope.launch {
-            // Everyone hears it in the room (one to one, subscribed), and the chat doesn't keep it: no clip upload.
-            // Asked for up to CLIP_DECIDE_MS (the other side's subscription may still be on its way).
-            if (out.holdClip && !out.roomOnly) {
-                var waited = 0L
-                while (live?.allHearing(out.chat, out.video) != true && waited < CLIP_DECIDE_MS && !out.finished) {
-                    delay(50)
-                    waited += 50
-                }
-                out.holdClip = live?.allHearing(out.chat, out.video) == true
-            }
-            // What was recorded before the grant, then the rest as it comes (in order: drain).
-            if (!out.holdClip) drain(out)
+            if (!out.roomMode) drain(out)
             if (out.finished) finish(out)
         }
         scope.launch {
@@ -1538,8 +1494,13 @@ internal class Talk(
         val reader = bufferReader ?: return
         val chat = if (b.group.isNotEmpty()) Group.chatOf(b.group) else b.peer
         val talker = b.talker.substringBeforeLast('.')
+        // Without its burst id, only a push going on now can be matched (the chat's newest); an older one told on
+        // connecting (kept before the server kept burst ids) can't be, and would land on the wrong push.
+        if (b.burstId.isEmpty() && now() - b.startedAt > UNNAMED_BUFFER_MS) return
         val id = b.burstId.ifEmpty { _state.value.newestIn(chat)?.clip.orEmpty() }
         if (!validId(id)) return
+        // Kept here whole already (told again on connecting, before the server noted it read): nothing to do.
+        if (store.message(id)?.clip?.kept == true) return
         val burst = incoming(id, chat, talker)
         if (burst.heardLive) return
         val rebuild = rebuilds.getOrPut(id) { Rebuild(burst) }
@@ -1550,6 +1511,13 @@ internal class Talk(
             while (burst.key == null && waited < BUFFER_KEY_WAIT) {
                 delay(100)
                 waited += 100
+            }
+            // And the talker's room key, which opens the server's copy (2026-11-30: a phone told on connecting read the
+            // buffer before the queued talkKey message came, found no key, and kept the push as nothing).
+            var roomWaited = 0
+            while (live != null && live?.keyOf(b.talker) == null && roomWaited < BUFFER_KEY_WAIT) {
+                delay(100)
+                roomWaited += 100
             }
             val key = burst.key ?: run {
                 // Its key is late (2026-11-26: testbot, just restarted, showed hen "talking" for minutes waiting on it):
@@ -1579,16 +1547,23 @@ internal class Talk(
                 }
                 return@launch
             }
+            // In order, and all of it before the last segment is made (2026-11-30: each frame was added on a coroutine
+            // of its own, so the last, empty segment was made before them and the push kept as nothing, never shown).
+            val frames = Channel<Pair<ByteArray, Boolean>>(Channel.UNLIMITED)
+            val adding = scope.launch { for ((packet, audio) in frames) rebuild.add(key, packet, audio) }
             try {
                 reader.read(b.blobId, b.talker, b.codec, onAudio = { opus ->
-                    scope.launch { rebuild.add(key, if (burst.video) TalkVideo.audio(opus) else opus, audio = true) }
+                    frames.trySend((if (burst.video) TalkVideo.audio(opus) else opus) to true)
                 }, onVideo = { frame ->
-                    scope.launch { TalkVideo.pieces(rebuild.pictures++ and 0xffff, frame).forEach { rebuild.add(key, it, audio = false) } }
+                    TalkVideo.pieces(rebuild.pictures++ and 0xffff, frame).forEach { frames.trySend(it to false) }
                 })
             } catch (e: CancellationException) {
+                frames.close()
                 throw e
             } catch (_: Exception) {
             }
+            frames.close()
+            adding.join()
             rebuild.lock.withLock {
                 rebuild.readers--
                 if (rebuild.readers == 0) {
@@ -2141,7 +2116,10 @@ internal class Talk(
         burst.fetch?.cancel()
         clips.write(burst.id, concat(segments.map { ClipRecords.record(it.index, it.last, it.ciphertext) }))
         store.message(burst.id)?.let { m ->
-            store.putMessage(m.copy(clip = m.clip?.let { c -> c.copy(durationMs = burst.frames.toLong() * TalkAudioFormat.FRAME_MS, kept = true, heard = c.heard || burst.heardLive) }, read = m.read || burst.play || burst.heardLive))
+            // Neither played nor heard live here: a missed push, shown in the chat as its bubble (docs/design.md, "Fresh
+            // pushes only play by themselves").
+            val missed = !burst.play && !burst.heardLive && !burst.playing
+            store.putMessage(m.copy(clip = m.clip?.let { c -> c.copy(durationMs = burst.frames.toLong() * TalkAudioFormat.FRAME_MS, kept = true, heard = c.heard || burst.heardLive, missed = c.missed || missed) }, read = m.read || burst.play || burst.heardLive))
         }
         publish()
     }
@@ -2349,8 +2327,8 @@ internal class Talk(
         const val PREVIOUS_END_WAIT = 3_000L
         /** How long a buffered push waits for its burst's key (its "clip start" message). */
         const val BUFFER_KEY_WAIT = 5_000
-        /** How long a grant waits to learn whether everyone hears it in the room (else the clip goes). */
-        const val CLIP_DECIDE_MS = 500L
+        /** A kept push told without its burst id is matched to the chat's newest only while it is this recent. */
+        const val UNNAMED_BUFFER_MS = 10_000L
 
         /** A clip shorter than this that never went live isn't sent (a tap, not a message). */
         const val MIN_CLIP_MS = 400L

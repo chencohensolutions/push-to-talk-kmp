@@ -186,6 +186,8 @@ data class Clip(
     val urgent: Boolean = false,
     /** A push this phone said: what became of it at each listener ("user" to HeardStatus), as they told it. */
     val heardBy: Map<String, Int> = emptyMap(),
+    /** An incoming push kept here that was neither played nor heard live when it came: a missed push, shown as its bubble. */
+    val missed: Boolean = false,
 )
 
 /** A member of a group as the owner's devices named them: the user and the identity key the owner trusts (base64). */

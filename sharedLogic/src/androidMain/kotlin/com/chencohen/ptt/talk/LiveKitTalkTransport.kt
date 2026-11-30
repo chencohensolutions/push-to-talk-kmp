@@ -168,8 +168,6 @@ class LiveKitTalkTransport(
         if (!onlyListening) MicGuard.roomClosed()
         sampleCapture.detach()
         mic = null
-        micHeard = false
-        cameraSeen = false
         muting?.cancel()
         stopping?.cancel()
         camera?.let { c -> runCatching { c.stop() } }
@@ -320,7 +318,6 @@ class LiveKitTalkTransport(
         if (talkingNow) return
         mic = null
         liveNow = false
-        micHeard = false
         MicGuard.roomClosed()
         sampleCapture.detach()
         runCatching { room.localParticipant.unpublishTrack(track, true) }
@@ -575,7 +572,6 @@ class LiveKitTalkTransport(
             mic?.let { track ->
                 mic = null
                 liveNow = false
-                micHeard = false
                 sampleCapture.detach()
                 runCatching { room?.localParticipant?.unpublishTrack(track, true) }
             }
@@ -585,7 +581,6 @@ class LiveKitTalkTransport(
                 runCatching { c.stop() }
             }
             camera = null
-            cameraSeen = false
             ready = false
             liveVideo = false
             videoWanted = false
@@ -720,19 +715,8 @@ class LiveKitTalkTransport(
         }
     }
 
-    /** The other side subscribed this phone's microphone / camera track (one to one: the clip copy can wait). */
-    @Volatile private var micHeard = false
-    @Volatile private var cameraSeen = false
-
-    override fun subscribed(video: Boolean): Boolean = if (video) cameraSeen else micHeard
-
     private fun onEvent(event: RoomEvent) {
         when (event) {
-            is RoomEvent.LocalTrackSubscribed -> when (event.publication.source) {
-                Track.Source.MICROPHONE -> micHeard = true
-                Track.Source.CAMERA -> cameraSeen = true
-                else -> {}
-            }
             is RoomEvent.ParticipantConnected -> event.participant.identity?.value?.let { listener?.joined(it) }
             is RoomEvent.TrackE2EEStateEvent -> {
                 val who = event.participant.identity?.value ?: return
@@ -792,8 +776,6 @@ class LiveKitTalkTransport(
                 event.participant?.identity?.value?.let { listener?.beat(it, event.data) }
             }
             is RoomEvent.ParticipantDisconnected -> event.participant.identity?.value?.let {
-                micHeard = false
-                cameraSeen = false
                 listener?.gone(it)
                 decrypting.remove(it)
                 LiveTalkVideo.gone(it)
