@@ -18,12 +18,24 @@ object TalkMuteWatch {
     private val logged = mutableSetOf<String>()
     private val mutedState = Regex("mutedState:(\\S+)")
     private val piid = Regex("piid:(\\d+)")
+    private val playerState = Regex("state:(\\S+)")
+
+    /** Android mutes one of this app's players that is playing now (any reason: hardening, the volume at 0). */
+    @Volatile
+    var mutedNow = false
+        private set
 
     fun start(context: Context) {
         val audio = context.getSystemService(AudioManager::class.java) ?: return
         runCatching {
             audio.registerAudioPlaybackCallback(object : AudioManager.AudioPlaybackCallback() {
                 override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) {
+                    // All of the app's players as they are now: one playing and muted counts (AndroidSoundRights).
+                    mutedNow = configs.any { c ->
+                        val text = c.toString()
+                        playerState.find(text)?.groupValues?.get(1) == "started" &&
+                            mutedState.find(text)?.groupValues?.get(1).let { it != null && it != "none" && it != "[]" }
+                    }
                     configs.forEach { c ->
                         // Only this app's own players come here; Android's muted state is in their description.
                         val text = c.toString()

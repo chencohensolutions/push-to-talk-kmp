@@ -575,6 +575,11 @@
 "talk_urgent" = "דחוף";
 "talk_hands_free" = "ללא ידיים";
 "talk_missed_body" = "להקיש כדי לפתוח את השיחה";
+"talk_pushed" = "דיבור מאת %1$@";
+"talk_pushed_m" = "%1$@ דיבר";
+"talk_pushed_f" = "%1$@ דיברה";
+"talk_pushed_group" = "דיבור מאת %1$@ ב%2$@";
+"talk_pushed_body" = "להקיש כדי לשמוע";
 "talk_notify_play" = "השמעה";
 "talk_notify_reply" = "תשובה";
 "talk_offline" = "אין חיבור: לא נשלח";
@@ -956,6 +961,8 @@
 "heard_saved_silent" = "נשמר: מושתק";
 "heard_saved_call" = "נשמר: בשיחה";
 "heard_saved_urgent" = "נשמר: דחוף לא מאושר";
+"heard_saved_asleep" = "נשמר: הטלפון ישן";
+"hear_asleep" = "הטלפון ישן";
 "heard_urgent" = "דחוף ✓ נשמע";
 "heard_urgent_dnd" = "דחוף ✓ נשמע דרך ״נא לא להפריע״";
 "heard_urgent_silent" = "דחוף ✓ נשמע למרות ההשתקה";

@@ -335,6 +335,7 @@ interface TalkHost {
     /** Nothing plays now; a talk session may end (20 s after, the plan says, so a reply can follow). */
     fun idle()
 
+
     /**
      * My push needs the microphone (and [camera]) while the app isn't on screen ([on]), or no more (refactor step 2,
      * decision 10): asked at the lock while still on screen, and when a press comes from outside the app (the floating
@@ -413,6 +414,13 @@ internal class Talk(
 
     var player: TalkPlayer? = null
     var host: TalkHost? = null
+
+    /** Whether Talk may sound from the background, and whether Android muted it (Messaging's; null: always may). */
+    var soundRights: SoundRights? = null
+
+    /** [path]'s sound plays now and Android hasn't muted it (HeardRules.audible). */
+    private fun audible(path: SoundPath): Boolean =
+        HeardRules.audible(path, awake(), soundRights?.granted() ?: true, soundRights?.mutedNow() == true)
 
     /** My pushes written out and sent as text; theirs kept to show on the pushes I missed (2026-11-30, hen). */
     internal val texts = PushTexts(scope, store, { id -> clipContents(id)?.audio }, sendContent, publish)
@@ -1360,6 +1368,10 @@ internal class Talk(
         var throughDnd = 0
         /** What this phone told the talker became of it (HeardStatus; 0 nothing yet). */
         var told = 0
+        /** Its clip plays off screen: HEARING waits until some of it played and Android didn't mute it ([progress]). */
+        var checkAudible = false
+        /** Couldn't be played out loud ([cantPlay]): its playback's end doesn't count it heard. */
+        var unheard = false
         val splitter = TalkVideo.Splitter()
         val createdAt = now()
         /** When its last segment came here (live or fetched); 0 before any. Beats count through [signs]. */
@@ -1706,6 +1718,23 @@ internal class Talk(
         enqueue(burst)
     }
 
+    /**
+     * [burst] reached this phone but Android won't let it sound (muted in the background, 2026-11-30): its playback
+     * stops, what the room brings of it is kept whole (the server keeps nothing for one in the room), the loud "pushed
+     * to you · tap to play" notice shows (Do Not Disturb, Notify only and NoticeRules as for any missed push), and its
+     * talker is told it was saved ([HeardStatus.SAVED_ASLEEP]), never HEARING.
+     */
+    private fun cantPlay(burst: Incoming) {
+        burst.unheard = true
+        burst.checkAudible = false
+        burst.playback?.stop()
+        if (burst.recording && !burst.ended) burst.keepWhole = true
+        if (burst.heardLive && live?.inRoom(burst.chat) == true) live?.silence(burst.chat, "${burst.from}.${burst.device}")
+        host?.log("${burst.id}: can't sound here (no rights, or Android muted it): saved, the loud notice")
+        host?.talkNotify(burst.chat, burst.from, burst.id, burst.video, HeardStatus.SAVED_ASLEEP)
+        tell(burst, HeardStatus.SAVED_ASLEEP)
+    }
+
     /** What to tell [burst]'s talker once it is heard here. */
     private fun heardStatus(burst: Incoming): Int = burst.throughDnd.takeIf { it != 0 } ?: HeardStatus.HEARING
 
@@ -1940,12 +1969,21 @@ internal class Talk(
                 // Kept as it comes, from its start, in case it is muted partway through (dropped at its end if not).
                 startRecording(burst)
                 live?.heard(waited)
-                tell(burst, heardStatus(burst))
-                // Others' music dims while it's heard (2026-11-25, hen).
-                dimmer.heard("live:${burst.id}")
                 // Heard through the room, the app off screen: the same as a burst that plays (the talk session or
                 // Talk ready for its sound, the floating window) (2026-11-25, hen: "i didn't see the testbot push").
                 if (!awake() && prepared == null) runCatching { host?.prepareToPlay(burst.chat, burst.from) }
+                // HEARING only while it really sounds (2026-11-30: a room joined without the right to play was muted by
+                // Android for the whole push, its talker told it was heard). Android's mute report comes a moment
+                // after the sound starts.
+                if (!awake()) delay(MUTE_SETTLE)
+                if (!audible(SoundPath.ROOM)) {
+                    ack(burst)
+                    cantPlay(burst)
+                    return drain(burst)
+                }
+                tell(burst, heardStatus(burst))
+                // Others' music dims while it's heard (2026-11-25, hen).
+                dimmer.heard("live:${burst.id}")
                 if (burst.video) videoOut?.begin(burst.id)
                 ack(burst)
                 return drain(burst)
@@ -1971,7 +2009,15 @@ internal class Talk(
                 } finally {
                     burst.deciding = false
                 }
-                if (ready) burst.play = true else host?.talkNotify(burst.chat, burst.from, burst.id, burst.video, 0)
+                when {
+                    ready -> burst.play = true
+                    // Nothing may sound (no rights, and the loud notice was the choice): saved, told so, and noticed.
+                    soundRights?.granted() == false -> {
+                        host?.talkNotify(burst.chat, burst.from, burst.id, burst.video, HeardStatus.SAVED_ASLEEP)
+                        tell(burst, HeardStatus.SAVED_ASLEEP)
+                    }
+                    else -> host?.talkNotify(burst.chat, burst.from, burst.id, burst.video, 0)
+                }
             }
         }
         if (!burst.play) return drain(burst)
@@ -2022,7 +2068,8 @@ internal class Talk(
         val player = player ?: return
         // Heard while it plays (a played burst's end is its playback's, not its floor's).
         dimmer.heard("play:${burst.id}")
-        tell(burst, heardStatus(burst))
+        // On screen it sounds; off screen HEARING waits for the first of it played, unmuted ([progress]; 2026-11-30).
+        if (awake()) tell(burst, heardStatus(burst)) else burst.checkAudible = true
         burst.playing = true
         burst.beside = beside
         val now = NowPlaying(burst.chat, burst.id, burst.from, live = true, video = burst.video)
@@ -2233,6 +2280,10 @@ internal class Talk(
     }
 
     private fun progress(id: String, played: Long, behind: Long) {
+        bursts[id]?.takeIf { it.checkAudible && played >= MUTE_SETTLE }?.let { burst ->
+            burst.checkAudible = false
+            if (audible(SoundPath.CLIP)) tell(burst, heardStatus(burst)) else cantPlay(burst)
+        }
         if (_state.value.playing?.let { it.clip == id && it.video } == true) videoOut?.position(id, played)
         _state.update { s ->
             when {
@@ -2250,7 +2301,12 @@ internal class Talk(
             it.playing = false
             it.playback = null
             it.beside = false
-            store.message(id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(read = true, clip = c.copy(heard = true))) } }
+            // Over before its check (a short one): told now, as it sounded.
+            if (it.checkAudible) {
+                it.checkAudible = false
+                if (audible(SoundPath.CLIP)) tell(it, heardStatus(it)) else cantPlay(it)
+            }
+            if (!it.unheard) store.message(id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(read = true, clip = c.copy(heard = true))) } }
             publish()
         }
         if (_state.value.playing?.clip == id) {
@@ -2280,7 +2336,7 @@ internal class Talk(
         get() {
             val s = _state.value
             return s.playing != null || s.alsoPlaying.isNotEmpty() || s.queued.isNotEmpty() || outgoing != null || connecting != null || s.talking.isNotEmpty() || runs.busy ||
-                bursts.values.any { it.play && !it.kept && now() - it.createdAt < KEEP_BURST }
+                bursts.values.any { (it.play || it.deciding) && !it.kept && now() - it.createdAt < KEEP_BURST }
         }
 
     private fun talkStart(chat: String, id: String, urgent: Boolean): TalkStart {
@@ -2352,6 +2408,9 @@ internal class Talk(
 
         /** How long a phone in the room waits at a STARTED for the talker's live audio before it plays the clip. */
         const val LIVE_WAIT = 400L
+
+        /** Android's mute report on a player comes a moment after its sound starts: HEARING waits this long (ms). */
+        const val MUTE_SETTLE = 300L
 
         /**
          * How long a burst whose talker is in the room, with neither their voice nor a clip segment here yet, is waited

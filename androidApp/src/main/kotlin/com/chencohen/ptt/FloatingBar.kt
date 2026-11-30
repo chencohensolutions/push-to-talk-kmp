@@ -253,6 +253,29 @@ internal object FloatingBar {
     /** The finger started sliding up: the camera opens, so the video starts fast at the lock. */
     internal var warming = false
     internal var pushBox: FrameLayout? = null
+    internal var pushRing: PushRingView? = null
+    private var pushRingNow: com.chencohen.ptt.talk.live.PushRing? = null
+    private var pushGrey = false
+
+    /**
+     * Push's ring as the chat's live view and the room say (PushRing): grey dashes out of the room, the red grown over
+     * them in it, grey with a bell while someone can't hear. Only a change moves it (one 300 ms move).
+     */
+    internal fun updatePushRing(context: Context) {
+        val ring = pushRing ?: return
+        val c = chat ?: return
+        val now = view(context).chat(c).pushRing
+        ring.visibility = if (locked || ringing != null) View.INVISIBLE else View.VISIBLE
+        val grey = now == com.chencohen.ptt.talk.live.PushRing.CANT_HEAR && !talking && !urgent && ringing == null
+        if (grey != pushGrey) {
+            pushGrey = grey
+            (button?.background as? GradientDrawable)?.setColor(if (grey) PushRingView.GREY else if (urgent) URGENT else PINK)
+            if (!urgent && ringing == null) button?.setImageResource(if (grey) R.drawable.ic_bubble_bell else R.drawable.ic_bubble_mic)
+        }
+        if (now == pushRingNow) return
+        pushRingNow = now
+        ring.coverTo(now.cover)
+    }
     /**
      * Stop sending in Push's place while I send hands-free (2026-11-30, hen: in place of Stop and Hang up; no red): grey
      * with a crossed microphone, a tap stops my sending. End call is beside Push after that (BarButtons, [hangButton]).
@@ -454,6 +477,9 @@ internal object FloatingBar {
             contentDescription = context.getString(R.string.bubble_talk_hint)
             setOnTouchListener { v, e -> touch(context, v, e) }
         }
+        // Push's ring before it is pressed (PushRing, 2026-11-30, hen): grey dashes around it, the red growing over them
+        // once in the chat's room.
+        pushRing = PushRingView(context).also { push.addView(it, FrameLayout.LayoutParams(dp(60 + 2 * 5), dp(60 + 2 * 5), Gravity.CENTER)) }
         push.addView(button, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER))
         pushBox = push
         // Hands-free: the push button's place shows a coral "■ Stop" (upright: "■" over "Stop"); a tap stops. No time
@@ -591,6 +617,9 @@ internal object FloatingBar {
         muteIcon = null
         speakerIcon = null
         pushBox = null
+        pushRing = null
+        pushRingNow = null
+        pushGrey = false
         stopPill = null
         divider = null
         pillCard = 0f
@@ -1538,6 +1567,7 @@ internal object FloatingBar {
             followHangUp(context)
             followRun(context)
             updateHang(context)
+            updatePushRing(context)
             main.postDelayed(this, 60)
         }
     }
@@ -1651,5 +1681,50 @@ internal object FloatingBar {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             )
         }
+    }
+}
+
+/** Push's ring on the floating bar (PushRing): a grey dashed ring, and the red growing outward over it by [cover]. */
+internal class PushRingView(context: Context) : View(context) {
+    private val density = context.resources.displayMetrics.density
+    private val dashes = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = 2 * density
+        color = GREY
+    }
+    private val red = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE9504F.toInt() }
+    private var cover = 0f
+    private var move: android.animation.ValueAnimator? = null
+
+    init {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    /** One continuous move to [to] (1: the red covers the ring; 0: the grey dashes show). */
+    fun coverTo(to: Float) {
+        move?.cancel()
+        move = android.animation.ValueAnimator.ofFloat(cover, to).apply {
+            duration = 300
+            addUpdateListener { cover = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val cx = width / 2f
+        val cy = height / 2f
+        val base = 30 * density
+        val gap = 3 * density
+        val stroke = 2 * density
+        val r = base + gap + stroke / 2
+        val period = (2 * Math.PI * r / 16).toFloat()
+        dashes.pathEffect = android.graphics.DashPathEffect(floatArrayOf(period * 0.55f, period * 0.45f), 0f)
+        canvas.drawCircle(cx, cy, r, dashes)
+        if (cover > 0f) canvas.drawCircle(cx, cy, base + (gap + stroke) * cover, red)
+    }
+
+    companion object {
+        /** The ring's grey, and Push's while someone can't hear (the library's muted grey). */
+        const val GREY = 0xFF8A8F98.toInt()
     }
 }

@@ -233,6 +233,11 @@ fun setMessageNotifier(context: Context, notifier: MessageNotifier) {
     hub(context).notifier = notifier
 }
 
+/** Whether Talk may sound from the background now (2026-11-30, Android 17's while-in-use rights; HeardRules). */
+fun setSoundRights(context: Context, rights: com.chencohen.ptt.talk.SoundRights) {
+    hub(context).soundRights = rights
+}
+
 /** Who plays talk when the app isn't on screen (a Telecom talk session) and shows talk notifications. */
 fun setTalkHost(context: Context, host: com.chencohen.ptt.talk.TalkHost) {
     hub(context).talk.host = host

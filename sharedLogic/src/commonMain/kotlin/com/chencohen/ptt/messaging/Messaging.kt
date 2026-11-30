@@ -617,6 +617,16 @@ internal class Messaging(
     var host: WarmHost? = null
 
     /**
+     * Whether Talk may sound from the background now (2026-11-30; Android: AndroidSoundRights). Null (iOS): always.
+     * Rooms for others' sake and the talker's HEARING follow it (HeardRules).
+     */
+    var soundRights: com.chencohen.ptt.talk.SoundRights? = null
+        set(value) {
+            field = value
+            talk.soundRights = value
+        }
+
+    /**
      * The quick-reply window's chat once its user has answered there (2026-11-24, hen): from then on what comes in is
      * read at once, as on the chat's screen, and they count as viewing it. Null: none.
      */
@@ -1202,6 +1212,7 @@ internal class Messaging(
     init {
         if (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO) talk.live = live
         live.held = { chat -> talk.isDismissed(chat) }
+        live.forOthers = { com.chencohen.ptt.talk.HeardRules.roomsForOthers(foreground, soundRights?.granted() ?: true) }
         live.mineIn = { talk.runs.activeChat }
         live.pausedIn = { talk.runs.pausedChats }
         // Live for exactly as long as they transmit (2026-11-25, hen): their beats, and their microphone going quiet.

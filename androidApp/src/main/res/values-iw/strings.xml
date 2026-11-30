@@ -614,6 +614,11 @@
     <string name="talk_urgent">דחוף</string>
     <string name="talk_hands_free">ללא ידיים</string>
     <string name="talk_missed_body">להקיש כדי לפתוח את השיחה</string>
+    <string name="talk_pushed">דיבור מאת %1$s</string>
+    <string name="talk_pushed_m">%1$s דיבר</string>
+    <string name="talk_pushed_f">%1$s דיברה</string>
+    <string name="talk_pushed_group">דיבור מאת %1$s ב%2$s</string>
+    <string name="talk_pushed_body">להקיש כדי לשמוע</string>
     <string name="talk_notify_play">השמעה</string>
     <string name="talk_notify_reply">תשובה</string>
     <string name="talk_offline">אין חיבור: לא נשלח</string>
@@ -1020,6 +1025,8 @@
     <string name="heard_saved_silent">נשמר: מושתק</string>
     <string name="heard_saved_call">נשמר: בשיחה</string>
     <string name="heard_saved_urgent">נשמר: דחוף לא מאושר</string>
+    <string name="heard_saved_asleep">נשמר: הטלפון ישן</string>
+    <string name="hear_asleep">הטלפון ישן</string>
     <string name="heard_urgent">דחוף ✓ נשמע</string>
     <string name="heard_urgent_dnd">דחוף ✓ נשמע דרך ״נא לא להפריע״</string>
     <string name="heard_urgent_silent">דחוף ✓ נשמע למרות ההשתקה</string>

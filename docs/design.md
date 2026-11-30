@@ -382,6 +382,24 @@ what was shown (the server sends HIGH only to phones that registered notificatio
     session, and the live room is joined with its audio as call audio (`TalkAudio.playAsCall`, LiveKit's
     `CallAudioType`), since a call session mutes media too. When its chat comes on screen, a room joined that way is
     joined again as media (`TalkTransport.stale`).
+    **Heard honestly** (2026-11-30, measured on Android 17 emulators: a room warmed in the background without rights
+    was muted by Android for the whole push, the server kept nothing for a phone in the room, and the talker was told
+    HEARING). One answer to "may Talk sound now" (`SoundRights`, Android's: Stay connected, or Talk is ready with its
+    rights, which a later start from the background no longer clears; Android's own mute reports on the app's players,
+    `TalkMuteWatch`), and the rules on it (`HeardRules`, tested): no room for others' sake off screen without rights
+    (no warm-up, no room for their push, no linger: `RoomInputs.forOthers`), so the server keeps the push for this phone
+    and it plays by its clip; HEARING goes to the talker only once the sound plays unmuted (the room: on screen or with
+    rights; a clip off screen: after its first 300 ms played, `MUTE_SETTLE`); a push that can't sound is saved
+    (`HeardStatus.SAVED_ASLEEP`, 10, "Saved: phone asleep"; older apps skip it) with the loud "pushed to you · tap to
+    play" notice. Off screen without rights a push opens Talk full screen with the screen off, the way a call does
+    (the Open Talk when someone talks path, whatever that setting says; Do Not Disturb, a muted chat and low battery
+    still stop it), which gives the rights, and it plays once they come (within 10 s); with the screen on (or Talk not
+    opening in time) the call session plays the saved push whole, late, by itself (2026-11-30, hen: "plays late by
+    itself"), and only a push that can't sound there gets the notice ([notifications.md](screens/notifications.md),
+    "Pushed to you"). That part is
+    Android's own (`AndroidTalkHost.prepareToPlay`): iOS has no such mute. Shared, for both: HEARING only when
+    audible, the saved status, the notice's kind and the room plan's input. A burst being readied keeps the woken
+    connection (`Talk.busy`).
   - **The call session** when Talk is ready isn't running (after a restart until the app is opened, or stopped) or focus is refused: a Telecom talk session (Core-Telecom `CallsManager.addCall`, an incoming audio
     call the app answers itself, "Talk · Family", run by `TalkSessionService` as a phone-call service), in which the
     burst plays as the call's voice (`TalkAudio.inCallSession`: Android mutes media during a call) on the loudspeaker

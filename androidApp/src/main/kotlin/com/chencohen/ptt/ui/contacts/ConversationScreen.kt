@@ -406,7 +406,10 @@ private fun ConversationScreenIn(
     val liveContext = androidx.compose.ui.platform.LocalContext.current
     val arriving by remember { com.chencohen.ptt.talk.LiveTalkVideo.arriving.map { it.keys }.distinctUntilChanged() }.collectAsState(emptySet())
     val hearHere = com.chencohen.ptt.ui.talk.LocalHear.current
-    val here = remember(user, talk, arriving, allMessages, pushVideo, hearHere, group?.members) {
+    // The room this phone is in (Push's ring reads it through the live view).
+    val roomHere by remember { com.chencohen.ptt.liveState(liveContext) }.collectAsState()
+    val roomNow = roomHere.room?.takeIf { !roomHere.joining }
+    val here = remember(user, talk, arriving, allMessages, pushVideo, hearHere, group?.members, roomNow) {
         val people = group?.members ?: listOf(user)
         com.chencohen.ptt.talk.live.ChatLive.of(
             user, talk,
@@ -415,6 +418,7 @@ private fun ConversationScreenIn(
                 clipIsVideo = { _, clip -> allMessages.lastOrNull { it.id == clip }?.clip?.video == true },
                 pushVideo = { pushVideo },
                 hears = { people.associateWith(hearHere) },
+                room = roomNow,
             ),
         )
     }
@@ -619,6 +623,13 @@ private fun ConversationScreenIn(
             androidx.compose.runtime.SideEffect { if (liveOnTop.value != liveHere) liveOnTop.value = liveHere }
 
             val faceRings = remember(here) { { u: String -> here.ringOf(u) } }
+            // While I hold Push: who would hear it beside my face, as the live view says (ChatLive.heardFaces); one short
+            // buzz under the finger when it names a new burst their phone plays (ChatLive.heardBuzz; 2026-11-30, hen).
+            val myListeners = here.heardFaces
+            val buzzView = androidx.compose.ui.platform.LocalView.current
+            LaunchedEffect(here.heardBuzz) {
+                if (here.heardBuzz != null) buzzView.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+            }
             if (liveElsewhere) {
                 // The floating chat (2026-11-25, hen: "the video and pills should appear from the top of the screen,
                 // not in the chat floating window"): nothing is drawn here; the floating window's row draws this chat's
@@ -637,11 +648,11 @@ private fun ConversationScreenIn(
                     pretendMine == LiveKind.Voice -> GroupTalker(com.chencohen.ptt.ui.live.LiveLayout.MINE, "", me, false, mySinceNow, mine = true)
                     else -> null
                 }
-                if (!inRows) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting, LocalFaceRings provides faceRings) {
+                if (!inRows) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting, LocalFaceRings provides faceRings, LocalMyListeners provides myListeners) {
                     GroupLivePanel(heldTalkers(user, others + listOfNotNull(mine)), myUrgent = myUrgent)
                 }
             } else {
-                if (!inRows) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting, LocalFaceRings provides faceRings) { LivePanel(
+                if (!inRows) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting, LocalFaceRings provides faceRings, LocalMyListeners provides myListeners) { LivePanel(
                     theirVideo, if (group != null) (theirs?.from ?: talker?.user) else null, theirSinceNow,
                     myPanel, mySinceNow,
                     handsFree,
@@ -1851,6 +1862,7 @@ private fun ConversationScreenIn(
                             oneLine = split != null,
                             urgent = here.mine?.urgent == true,
                             cantHear = someoneCantHear,
+                            ring = here.pushRing,
                             // The shared rule (ChatLive.bar, BarButtons): End call beside Push after I stop, while
                             // they are still on the call, in the bubble colour of the one on it.
                             endCall = actions.endCall?.takeIf { here.bar.endCallShown && !handsFree },

@@ -1,7 +1,7 @@
 package com.chencohen.ptt.talk
 
 /** What a missed push's notification is titled by ([NoticeRules.missed]); a group's says the group too. */
-enum class MissedKind { VOICE, VIDEO, URGENT }
+enum class MissedKind { VOICE, VIDEO, URGENT, PUSHED }
 
 /** How a message or a ring makes itself known ([NoticeRules.alert]). */
 enum class AlertMode { NONE, VIBRATE, SOUND }
@@ -20,12 +20,21 @@ object NoticeRules {
     /** A missed push saved with [status] (HeardStatus): urgent when its urgency wasn't let through, else video or voice. */
     fun missed(status: Int, video: Boolean): MissedKind = when {
         status == HeardStatus.SAVED_URGENT_NOT_ALLOWED -> MissedKind.URGENT
+        // Couldn't be played out loud (HeardStatus.SAVED_ASLEEP): "testbot pushed to you · tap to play".
+        status == HeardStatus.SAVED_ASLEEP -> MissedKind.PUSHED
         video -> MissedKind.VIDEO
         else -> MissedKind.VOICE
     }
 
-    /** A missed push saved because this phone couldn't hear it (Do Not Disturb, silent, a call) notifies quietly. */
-    fun missedQuietly(status: Int): Boolean = status != 0
+    /**
+     * A missed push saved because this phone couldn't hear it (Do Not Disturb, silent, a call) notifies quietly. One it
+     * couldn't play out loud ([HeardStatus.SAVED_ASLEEP]) is loud: the system sounds it on Talk's channel, under Do Not
+     * Disturb's and the channel's own rules (2026-11-30).
+     */
+    fun missedQuietly(status: Int): Boolean = status != 0 && status != HeardStatus.SAVED_ASLEEP
+
+    /** A tap on a missed push's notice plays it from its first word (one that couldn't play); else it opens the chat. */
+    fun missedTapPlays(status: Int): Boolean = status == HeardStatus.SAVED_ASLEEP
 
     /** Nothing in Do Not Disturb or silent mode, a vibration in vibrate mode, else the sound. */
     fun alert(dnd: Boolean, silent: Boolean, vibrate: Boolean): AlertMode = when {

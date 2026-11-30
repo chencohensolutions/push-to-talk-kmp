@@ -52,7 +52,8 @@ struct ConversationScreen: View {
                     push: push,
                     handsFree: IosViews.shared.handsFree(state: state, chat: chat),
                     cantHear: IosViews.shared.cantHear(state: state, chat: chat),
-                    urgent: IosViews.shared.pushUrgent(state: state, chat: chat)
+                    urgent: IosViews.shared.pushUrgent(state: state, chat: chat),
+                    ring: IosViews.shared.pushRing(state: state, chat: chat)
                 )
                     .padding(.vertical, 8)
                     .frame(maxWidth: .infinity)

@@ -611,6 +611,11 @@
     <string name="talk_urgent">Urgent</string>
     <string name="talk_hands_free">Hands-free</string>
     <string name="talk_missed_body">Tap to open the chat</string>
+    <string name="talk_pushed">%1$s pushed to you</string>
+    <string name="talk_pushed_m">%1$s pushed to you</string>
+    <string name="talk_pushed_f">%1$s pushed to you</string>
+    <string name="talk_pushed_group">%1$s pushed in %2$s</string>
+    <string name="talk_pushed_body">Tap to play</string>
     <string name="talk_notify_play">Play</string>
     <string name="talk_notify_reply">Reply</string>
     <string name="talk_offline">Not connected: nothing was sent</string>
@@ -1009,6 +1014,8 @@
     <string name="heard_saved_silent">Saved: silent</string>
     <string name="heard_saved_call">Saved: in a call</string>
     <string name="heard_saved_urgent">Saved: urgent not allowed</string>
+    <string name="heard_saved_asleep">Saved: phone asleep</string>
+    <string name="hear_asleep">Phone asleep</string>
     <string name="heard_urgent">URGENT ✓ Heard</string>
     <string name="heard_urgent_dnd">URGENT ✓ Heard through Do Not Disturb</string>
     <string name="heard_urgent_silent">URGENT ✓ Heard through silent</string>
