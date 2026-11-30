@@ -710,6 +710,8 @@
 "talk_volume_level" = "%1$ld%% of the media volume";
 "talk_boost" = "Boost voice";
 "talk_boost_body" = "Make incoming talk up to twice as loud inside the app, without clipping. The system volume isn't changed.";
+"talk_keep_mic" = "Keep the microphone ready while Push shows";
+"talk_keep_mic_body" = "Push goes live at once. The green microphone dot stays on while Push shows. Nothing is sent until you press.";
 "talk_lower_others" = "Lower other audio while someone talks";
 "talk_write_out" = "Write out my missed pushes";
 "talk_write_out_body" = "When someone doesn't hear a push of mine, they get its words as text too, with Play to hear it. Written out on this phone (Hebrew), sent encrypted like a message. The speech model (about 160 MB on phones with a Snapdragon 8 Elite, 76 MB on others) downloads once, on Wi-Fi.";

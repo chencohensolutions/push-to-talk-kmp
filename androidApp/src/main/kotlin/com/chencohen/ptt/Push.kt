@@ -64,6 +64,7 @@ class TalkApp : Application() {
             ) == com.chencohen.ptt.talk.TalkSound.Kind.Call
         }
         com.chencohen.ptt.talk.TalkAudio.boost = { messagingState(this).value.talkSettings.boostVoice }
+        com.chencohen.ptt.talk.TalkAudio.keepMicReady = { messagingState(this).value.talkSettings.keepMicReady }
         // The silent warm-up (2026-11-24, hen): someone opened a chat with this user; the room is joined quietly, the
         // process kept by Talk's quiet service (its notification is the least important and silent; nothing lights).
         setWarmHost(this, object : com.chencohen.ptt.messaging.WarmHost {

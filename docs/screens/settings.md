@@ -114,6 +114,13 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   else's push is heard, music and videos in other apps go quieter (transient audio focus, "may duck"; `TalkDuck`) and
   come back 2 s after the last one ends. Off: no audio focus is taken for talk, other apps play at full volume. Some
   music apps pause instead of dimming.
+- **Keep the microphone ready while Push shows** (wanted on by default, but off until the crash below is fixed; 2026-11-30, hen: "every time the button is visible,
+  open the mic to be able to push quickly"): on every surface (the chat, the Talk tab, the floating chat and bar,
+  idle after Stop too) the recorder is open and muted while a Push button shows, so a press is live at once; the
+  green microphone dot stays on, and nothing is sent until the press (`LiveKitTalkTransport.quietNow` and its
+  watchdog keep it so). On the bar it also keeps the microphone service type after a run (`PushRuns.holdMic`). Off:
+  the recorder opens only on a press, on every surface, and closes after the push; the ring still shows ready
+  (the track is published muted).
 - **In the background › Write out my missed pushes** (on by default; 2026-11-30, hen): my pushes are written out on
   this phone (Hebrew, ivrit.ai's Zipformer: on the S25's NPU, on the CPU on any other phone) and their words sent end
   to end, so whoever missed one reads it, with Play to hear it. The model (about 160 MB on the S25, 76 MB elsewhere)

@@ -44,6 +44,10 @@ object TalkAudio {
     @Volatile
     var roomHearing: () -> Boolean = { false }
 
+    /** Settings › Talk › Keep the microphone ready while Push shows (off for now). Set by the app. */
+    @Volatile
+    var keepMicReady: () -> Boolean = { false }
+
     /** Settings › Talk › Boost voice (VoiceBoost): incoming talk's own gain. Set by the app. */
     @Volatile
     var boost: () -> Boolean = { false }

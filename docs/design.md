@@ -492,6 +492,18 @@ through ptt-server's `/rtc` (mTLS, like `/ws`), and `serverInfo.liveTalk` says w
   no push of mine live (and none ended in the last 2.5 s: the 300 ms tail) is logged as a warning and made quiet again;
   debug builds log each quiet tick (`quiet: +0 packets, +0 bytes`). The transport tells LiveTalk when its microphone
   appears or goes (`TalkTransportListener.micChanged`), so `micReady` and Push's ring follow it.
+  **The recorder is held open** (Settings › Talk › Keep the microphone ready while Push shows, on by default; hen:
+  "every time the button is visible, open the mic to be able to push quickly"): at the end of `prepareMic` the device
+  module's `requestStartRecording()` keeps the AudioRecord running through mutes (samples reach the native side, and
+  so the encoder, only while native recording is on), and `releaseMic`, `leave` and `listenOnly(true)` call
+  `requestStopRecording()`. The floating bar's Push also keeps the microphone service type while it shows
+  (`PushRuns.holdMic`, from `Messaging.pushShowing`), so the recorder isn't silenced in the background. Off, the
+  recorder opens only on a press. **Off by default for now:** measured on the emulator with LiveKit 2.30.0, holding
+  the recorder (`requestStartRecording`) makes the native side send packets again (+15 to +34 packets in the first
+  seconds, caught by the watchdog), and a native stop while it runs (the release's second enabled edge, `quietNow`)
+  aborts the app in `WebRtcAudioRecord.nativeDataIsRecorded` (a null buffer span). The transport therefore stops the
+  recorder before such an edge and opens it again 100 ms later; that still leaked and aborted once on a release, so
+  the switch stays off until another way is found.
 - **Hearing.** A listener in the room with the talker waits up to 400 ms at STARTED for the talker's live audio to
   decrypt (`hearsLive`); if it does, the burst's clip is kept but not played (and acked). If the clip's segments have
   come by then, the clip plays, from its first segment, and that talker's live track for this burst is silenced, so

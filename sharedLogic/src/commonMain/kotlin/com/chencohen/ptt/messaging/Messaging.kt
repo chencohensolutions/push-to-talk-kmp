@@ -173,6 +173,8 @@ data class TalkSettings(
     val talkVolume: Double = com.chencohen.ptt.talk.TalkLoudness.DEFAULT_SHARE,
     /** Settings › Talk › Boost voice (off by default; VoiceBoost). */
     val boostVoice: Boolean = false,
+    /** Settings › Talk › Keep the microphone ready while Push shows (off for now, see PttSettings.keepMicReady). */
+    val keepMicReady: Boolean = false,
     /** Settings › Talk › Lower other audio while someone talks (on by default; TalkDuck). */
     val lowerOthersForTalk: Boolean = true,
     /** Settings › Talk › Write out my missed pushes (on by default; 2026-11-30, hen; PushTexts). */
@@ -1502,6 +1504,8 @@ internal class Messaging(
      */
     suspend fun pushShowing(chat: String?) {
         live.pushShowing(chat)
+        // The background microphone stays for it too, with no run going (Settings › Talk › Keep the microphone ready).
+        talk.runs.holdMic(chat != null && settings.keepMicReady)
         if (chat != null) {
             if (!foreground) open()
         } else if (idleInBack() && waking == 0) {
@@ -1591,6 +1595,7 @@ internal class Messaging(
         writeOutPushes = settings.writeOutPushes,
         talkVolume = settings.talkVolume,
         boostVoice = settings.boostVoice,
+        keepMicReady = settings.keepMicReady,
         softRing = settings.softRing,
         softMessage = settings.softMessage,
         video60 = settings.video60,
@@ -1646,6 +1651,7 @@ internal class Messaging(
         settings.writeOutPushes = talk.writeOutPushes
         settings.talkVolume = talk.talkVolume
         settings.boostVoice = talk.boostVoice
+        settings.keepMicReady = talk.keepMicReady
         settings.softRing = talk.softRing
         settings.softMessage = talk.softMessage
         settings.video60 = talk.video60

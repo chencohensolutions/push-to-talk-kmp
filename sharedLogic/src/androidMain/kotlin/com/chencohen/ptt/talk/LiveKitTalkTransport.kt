@@ -168,6 +168,8 @@ class LiveKitTalkTransport(
         silenced.clear()
         if (!onlyListening) MicGuard.roomClosed()
         sampleCapture.detach()
+        recorderHeld = false
+        if (mic != null) room?.let { deviceModule(it)?.requestStopRecording() }
         mic = null
         muting?.cancel()
         stopping?.cancel()
@@ -322,6 +324,8 @@ class LiveKitTalkTransport(
         MicGuard.roomClosed()
         sampleCapture.detach()
         liveEdge = android.os.SystemClock.elapsedRealtime()
+        recorderHeld = false
+        deviceModule(room)?.requestStopRecording()
         runCatching { room.localParticipant.unpublishTrack(track, true) }
         listener?.micChanged()
     }
@@ -329,6 +333,19 @@ class LiveKitTalkTransport(
     /** The room's audio device module (LiveKit 2.30.0: `Room.lkObjects`), when it is the Java one. */
     private fun deviceModule(room: Room): JavaAudioDeviceModule? =
         runCatching { room.lkObjects.audioDeviceModule as? JavaAudioDeviceModule }.getOrNull()
+
+    /** The recorder was asked to be held open ([TalkAudio.keepMicReady]) and has not been let go since. */
+    @Volatile private var recorderHeld = false
+
+    /** After the native side stopped ([quietNow], a release): the held recorder opens again, once nothing is pushed. */
+    private fun reopenRecorder(track: LocalAudioTrack) {
+        if (!recorderHeld) return
+        scope.launch {
+            kotlinx.coroutines.delay(RECORDER_REOPEN_MS)
+            val room = room ?: return@launch
+            if (mic === track && recorderHeld && !talkingNow) deviceModule(room)?.requestStartRecording()
+        }
+    }
 
     /** Taken by [quietNow]'s edges and by a press's enable, so neither lands in the middle of the other. */
     private val quietLock = Any()
@@ -348,6 +365,9 @@ class LiveKitTalkTransport(
         val adm = deviceModule(room)
         synchronized(quietLock) {
             if (talkingNow || liveNow) return
+            // A recorder held open must not run while the native side stops (WebRTC's AudioRecordJava thread then calls
+            // into a torn-down buffer and aborts the app: seen on the emulator): stopped first, opened again after.
+            if (recorderHeld) adm?.requestStopRecording()
             runCatching { adm?.setMicrophoneMute(true) }
             try {
                 track.enabled = true
@@ -356,6 +376,7 @@ class LiveKitTalkTransport(
                 runCatching { adm?.setMicrophoneMute(false) }
             }
         }
+        reopenRecorder(track)
         Log.i(TAG, "microphone made quiet (enabled edge, device module muted around it)")
     }
 
@@ -394,11 +415,21 @@ class LiveKitTalkTransport(
         local.getTrackPublication(Track.Source.MICROPHONE)?.muted = true
         mic = track
         Log.i(TAG, "microphone track ready in the room (muted)")
+        // Held open while Push shows (Settings › Talk › Keep the microphone ready), so a press goes live at once: the
+        // recorder runs, muted, and nothing reaches the encoder while the track is disabled (quietNow, the watchdog).
         listener?.micChanged()
         // The stream start opens the recorder after the mute above: closed again once it is up.
         scope.launch {
             kotlinx.coroutines.delay(QUIET_AFTER_PUBLISH_MS)
-            if (mic === track) quietNow()
+            if (mic !== track) return@launch
+            quietNow()
+            // Held open while Push shows (Settings › Talk › Keep the microphone ready), after the quiet edges: the
+            // recorder runs, muted, so a press goes live at once.
+            if (TalkAudio.keepMicReady() && mic === track) {
+                recorderHeld = true
+                val started = deviceModule(room)?.requestStartRecording()
+                Log.i(TAG, "recorder held open while Push shows (started: $started)")
+            }
         }
         track
     }
@@ -451,7 +482,13 @@ class LiveKitTalkTransport(
                 kotlinx.coroutines.delay(TAIL_MS)
                 if (talkingNow) return@launch
                 publication()?.muted = true
-                synchronized(quietLock) { if (!talkingNow) mic?.enabled = false }
+                synchronized(quietLock) {
+                    if (!talkingNow) {
+                        if (recorderHeld) this@LiveKitTalkTransport.room?.let { deviceModule(it)?.requestStopRecording() }
+                        mic?.enabled = false
+                    }
+                }
+                mic?.let { reopenRecorder(it) }
                 liveNow = false
                 liveEdge = android.os.SystemClock.elapsedRealtime()
                 synchronized(tuning) { if (!talkingNow) speakerphone.end() }
@@ -616,6 +653,8 @@ class LiveKitTalkTransport(
                 mic = null
                 liveNow = false
                 sampleCapture.detach()
+                recorderHeld = false
+                room?.let { deviceModule(it)?.requestStopRecording() }
                 runCatching { room?.localParticipant?.unpublishTrack(track, true) }
             }
             camera?.let { c ->
@@ -1081,6 +1120,9 @@ class LiveKitTalkTransport(
 
         /** How long after a publish the microphone is made quiet (the send stream's recorder opens by then). */
         const val QUIET_AFTER_PUBLISH_MS = 150L
+
+        /** How long after the native side stopped a held recorder waits to open again. */
+        const val RECORDER_REOPEN_MS = 100L
         /**
          * How long the camera keeps reading into the room after a release: none (2026-11-25, hen: the camera only while
          * the slide-up target shows or video is live). A quick press again opens it anew, one step at a time

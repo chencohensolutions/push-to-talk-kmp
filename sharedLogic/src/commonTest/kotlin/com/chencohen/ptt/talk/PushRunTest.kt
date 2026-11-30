@@ -169,6 +169,23 @@ class PushRunTest {
     }
 
     @Test
+    fun theBarHoldingTheMicrophoneKeepsItAfterARunEndsUntilItLetsGo() = withPhones("testbot") { (hen, _) ->
+        hen.messaging.talk.runs.holdMic(true)
+        hen.send(PushEvent.PushDown("testbot", false))
+        advanceTimeBy(500)
+        hen.clock += 500
+        hen.send(PushEvent.Lock(LockKind.VOICE))
+        advanceTimeBy(1_000)
+        hen.send(PushEvent.Stop("testbot"))
+        advanceUntilIdle()
+        assertNull(hen.mine("testbot"))
+        assertTrue(hen.host.micKept.any { it.first }, "kept for the run")
+        assertTrue(hen.host.micKept.none { !it.first }, "the bar's Push still shows: not let go after the run")
+        hen.messaging.talk.runs.holdMic(false)
+        assertEquals(false to false, hen.host.micKept.last(), "let go with the bar")
+    }
+
+    @Test
     fun twoSurfacesShowingTheSameChatChangeNothing() = withPhones("testbot") { (hen, bot) ->
         // 2026-11-29: the Talk tab composes the chat's screen again; one that wasn't hands-free cleared it.
         hen.send(PushEvent.PushDown("testbot", false))

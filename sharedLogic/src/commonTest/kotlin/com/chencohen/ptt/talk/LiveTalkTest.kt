@@ -65,6 +65,11 @@ class LiveTalkTest {
         /** The room has this phone's microphone track (published, muted until a press). */
         var micThere = true
         override val micReady get() = micThere
+        /** Each prepareAudio the room was asked, in order. */
+        val prepared = mutableListOf<Boolean>()
+        override suspend fun prepareAudio(on: Boolean) {
+            prepared += on
+        }
         override val talkingLive get() = talking
         override fun hears(identity: String) = identity in heard
         override fun silence(identity: String) { silenced += identity }
@@ -225,6 +230,29 @@ class LiveTalkTest {
         s.transport.listener!!.micChanged()
         runCurrent()
         assertEquals("testbot", s.live.state.value.pushReadyIn)
+    }
+
+    @Test
+    fun theMicrophoneStaysReadyThroughTheS25sLockAndTheBarsIdleUntilTheBarGoes() = runTest {
+        // The S25, 2026-11-30: hands-free in the chat, lock, the app goes to the back, the bar shows the same chat's
+        // Push, Stop. The microphone is never asked to go while Push shows, in the chat or on the bar; and once, when
+        // the bar goes.
+        val s = Setup(this)
+        s.live.show("testbot")
+        runCurrent()
+        assertTrue(s.live.talking("testbot", true))
+        s.live.background()
+        s.live.pushShowing("testbot")
+        runCurrent()
+        s.live.talking("testbot", false)
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertFalse(false in s.transport.prepared, "never released while Push shows")
+        assertTrue(s.live.state.value.micReady)
+        assertEquals("testbot", s.live.state.value.pushReadyIn)
+        s.live.pushShowing(null)
+        runCurrent()
+        assertEquals(1, s.transport.prepared.count { !it }, "released once, with the bar")
     }
 
     @Test
