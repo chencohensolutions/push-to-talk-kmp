@@ -190,6 +190,9 @@ data class ChatLive(
 
     private fun them(list: List<LiveTalker>): LiveTalker? = list.lastOrNull { it.user != myUser } ?: list.lastOrNull()
 
+    /** [user]'s face's one ring in this chat's pills ([FaceRing]): "" (mine) is always their own colour. */
+    fun ringOf(user: String): FaceRing = FaceRing.of(user in cantHear)
+
     companion object {
         /** [chat]'s live side in [talk], as [inputs] see it. */
         fun of(chat: String, talk: TalkUiState, inputs: LiveInputs): ChatLive {
@@ -243,6 +246,21 @@ data class ChatLive(
                 myUser = me.user,
             )
         }
+    }
+}
+
+/**
+ * A face's one ring in a live pill (the chat's row, the Talk tab's, the floating window's; 2026-11-30, hen): normally
+ * the person's own colour ([OWN_COLOUR], glowing while they talk, as the screen draws their voice); while they can't
+ * hear me ([CANT_HEAR]: Do Not Disturb, silent, in a call, or they muted this chat; [ChatLive.cantHear]) that same ring
+ * is dashed grey. The face isn't faded and there is no second ring; a screen morphs one into the other in place.
+ */
+enum class FaceRing {
+    OWN_COLOUR,
+    CANT_HEAR;
+
+    companion object {
+        fun of(cantHear: Boolean): FaceRing = if (cantHear) CANT_HEAR else OWN_COLOUR
     }
 }
 
@@ -334,7 +352,7 @@ object OtherChatPills {
             val c = heard.getValue(k)
             val faces = c.talkers.map { it.user }.distinct() + listOfNotNull("".takeIf { c.mine?.live == true })
             val since = c.callSince ?: c.talkers.minOfOrNull { it.since } ?: c.mine?.since?.takeIf { it > 0 } ?: 0L
-            OtherChatPill(k, faces, since, call = c.callSince != null, paused = c.paused)
+            OtherChatPill(k, faces, since, call = c.callSince != null, paused = c.paused, rings = faces.map { c.ringOf(it) })
         }
     }
 }
@@ -343,7 +361,15 @@ object OtherChatPills {
  * Another chat's small pill in a chat's live row ([OtherChatPills.inChat]): [chat], whose [faces] are live there ("" is
  * mine), the time shown from [since] (its call time when [call]), and whether my hands-free there waits ([paused]).
  */
-data class OtherChatPill(val chat: String, val faces: List<String>, val since: Long, val call: Boolean, val paused: Boolean)
+data class OtherChatPill(
+    val chat: String,
+    val faces: List<String>,
+    val since: Long,
+    val call: Boolean,
+    val paused: Boolean,
+    /** Each of [faces]' ring, in the same order ([ChatLive.ringOf]). */
+    val rings: List<FaceRing>,
+)
 
 /**
  * What the floating bar remembers of the live chats beside the state (TalkTarget, kept by the floating window's store,

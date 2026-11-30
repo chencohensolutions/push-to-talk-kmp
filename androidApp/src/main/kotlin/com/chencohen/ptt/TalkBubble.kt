@@ -2892,6 +2892,24 @@ object TalkBubble {
     }
 
     /**
+     * Each of their faces' one ring as the shared model says (ChatLive.ringOf; 2026-11-30, hen): their colour, or the
+     * same ring in grey dashes while they can't hear me. Mine is never: it is mine. Cheap: read on every tick.
+     */
+    private fun paintRings(context: Context) {
+        val chat = rowChat() ?: return
+        val view = view(context)
+        fun cant(c: String, user: String?) =
+            !user.isNullOrEmpty() && view.chat(c).ringOf(user) == com.chencohen.ptt.talk.live.FaceRing.CANT_HEAR
+        val theirs = cant(chat, rowFrom())
+        theirPill?.face?.ring?.cantHear = theirs
+        theirCell?.both?.theirs?.ring?.cantHear = theirs
+        groupCells.values.forEach { g ->
+            val other = g.member.key.removePrefix(OTHER_CHAT).takeIf { g.member.key.startsWith(OTHER_CHAT) }
+            g.cell.pill.face.ring.cantHear = cant(other ?: chat, g.member.user)
+        }
+    }
+
+    /**
      * Theirs in the row's chat now (ChatLive.them): never mine, though my push is the newer (2026-11-29, hen: both
      * hands-free, only mine came over), and them rather than my other phone.
      */
@@ -3021,6 +3039,7 @@ object TalkBubble {
         if (!group) groupCells.values.forEach { it.cell.fade = OTHER_CHAT_FADE }
         // Each ring in its person's bubble colour, the pills in the theme's own (the chat's look; 2026-11-29, hen).
         paintPills(context)
+        paintRings(context)
         myCell?.edgeColor(if (urgentNow) URGENT else myPill?.ringColor ?: PillRings.MINE_DEFAULT)
         // Full screen while both are live or a video shows.
         showChip(bothLive(context) || theirCell?.let { it.on && it.video } == true || myCell?.let { it.on && it.video } == true)
@@ -3473,6 +3492,8 @@ object TalkBubble {
         override fun run() {
             val window = topWindow ?: return
             if (topHiding) return
+            // Someone's "can hear" changed while they show: their ring follows.
+            paintRings(window.context)
             // Who only, at the box's top centre, no time (2026-11-25, hen).
             theirTag?.text = android.text.BidiFormatter.getInstance().unicodeWrap(rowTitle())
             useRoomVideo(window.context)
@@ -4958,6 +4979,17 @@ object TalkBubble {
                 field = value
                 postInvalidateOnAnimation()
             }
+
+        /**
+         * They can't hear me now (ChatLive.ringOf; 2026-11-30, hen): the same ring in still grey dashes with no glow, as
+         * a push that connects, morphing there and back in place (300 ms).
+         */
+        var cantHear = false
+            set(value) {
+                if (field == value) return
+                field = value
+                postInvalidateOnAnimation()
+            }
         private var joined = 1f
 
         fun level(v: Float) {
@@ -4969,7 +5001,7 @@ object TalkBubble {
             val now = android.os.SystemClock.uptimeMillis()
             val dt = if (last == 0L) 16f else (now - last).toFloat().coerceIn(1f, 100f)
             last = now
-            val to = if (connecting) 0f else 1f
+            val to = if (connecting || cantHear) 0f else 1f
             joined = if (joined < to) (joined + dt / 300f).coerceAtMost(to) else (joined - dt / 300f).coerceAtLeast(to)
             level = com.chencohen.ptt.talk.VoiceLevel.smooth(level, target * joined, dt)
             val ink = paint.color
