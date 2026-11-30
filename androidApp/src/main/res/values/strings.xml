@@ -756,6 +756,7 @@
     <string name="settings_live_typing_body">Your contact sees what you write as you write it, letter by letter, even what you delete, before you send. Off: they see only that you\'re typing.</string>
     <string name="chat_draft">Writing…</string>
     <string name="chat_draft_by">%1$s is writing…</string>
+    <string name="chat_writing_in_thread">%1$s is writing in a thread</string>
     <string name="live_typing_contact">Live typing to them</string>
     <string name="settings_live_typing_per_contact">Each contact\'s page has its own switch; turning this on doesn\'t switch on the contacts you have now.</string>
     <string name="chat_write_hint">Write a message…</string>
@@ -853,6 +854,8 @@
     <string name="chat_draft_f">Writing…</string>
     <string name="chat_draft_by_m">%1$s is writing…</string>
     <string name="chat_draft_by_f">%1$s is writing…</string>
+    <string name="chat_writing_in_thread_m">%1$s is writing in a thread</string>
+    <string name="chat_writing_in_thread_f">%1$s is writing in a thread</string>
     <string name="chat_read_up_to_here_m">%1$s read up to here</string>
     <string name="chat_read_up_to_here_f">%1$s read up to here</string>
     <string name="widget_incoming_m">%1$s is talking</string>

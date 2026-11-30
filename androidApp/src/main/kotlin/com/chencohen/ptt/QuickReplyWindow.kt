@@ -93,6 +93,7 @@ import com.chencohen.ptt.ui.contacts.ConversationScreen
 import com.chencohen.ptt.ui.contacts.GroupChat
 import com.chencohen.ptt.ui.home.liveDrafts
 import com.chencohen.ptt.ui.home.liveCarets
+import com.chencohen.ptt.ui.home.liveReplies
 import com.chencohen.ptt.ui.home.viewingIn
 import androidx.compose.ui.draw.clip
 import com.chencohen.ptt.ui.style.LibraryColors
@@ -1228,6 +1229,7 @@ object QuickReplyWindow {
                     liveElsewhere = !calm,
                 ),
                 draftCarets = liveCarets(state.drafts, current, Group.idOf(current) != null),
+                draftReplies = liveReplies(state.drafts, current, Group.idOf(current) != null),
                 warmCamera = { which -> preview(context, which) },
                 group = Group.idOf(current)?.let {
                     GroupChat(

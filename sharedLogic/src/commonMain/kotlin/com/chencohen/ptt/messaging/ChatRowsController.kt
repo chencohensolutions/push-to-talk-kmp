@@ -60,7 +60,7 @@ class ChatRowsController(
     // While a live draft shows, its time moves on as the clock's minute turns (2026-11-30, hen's option A: the draft
     // shows the time now, where its message's will be), with no change of the chat itself.
     private val ticking: Job = scope.launch(work) {
-        _state.map { it.drafts.isNotEmpty() }.distinctUntilChanged().collectLatest { showing ->
+        _state.map { it.drafts.isNotEmpty() || it.threadDrafts.isNotEmpty() }.distinctUntilChanged().collectLatest { showing ->
             while (showing) {
                 val at = clock()
                 delay(ChatRows.nextMinute(at) - at)

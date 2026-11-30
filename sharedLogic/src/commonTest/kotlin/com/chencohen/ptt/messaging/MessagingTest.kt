@@ -837,6 +837,35 @@ class MessagingTest {
     }
 
     @Test
+    fun aLiveDraftCarriesWhatItAnswers() = runTest {
+        // 2026-11-30, hen: "if someone live-types inside a thread, I want to see it live in the thread".
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        dana.messaging.setTalkSettings(dana.messaging.talkSettings().copy(liveTypingFor = mapOf("hen" to true)))
+        hen.messaging.sendText("dana", "Dinner?")
+        advanceUntilIdle()
+        val root = dana.state.conversations["hen"]!!.last()
+        // A plain draft answers nothing.
+        dana.messaging.draft("hen", "Su")
+        advanceTimeBy(500)
+        assertNull(hen.state.drafts["dana"]?.replyTo)
+        // Replying: the draft carries the message (and on, as the line changes).
+        dana.messaging.replyTo("hen", root.id, "")
+        dana.messaging.draft("hen", "Sure")
+        advanceTimeBy(500)
+        assertEquals("Sure", hen.state.drafts["dana"]?.text)
+        assertEquals(ReplyRef(root.id, ""), hen.state.drafts["dana"]?.replyTo)
+        // The reply given up while the line stays: the draft goes back to the chat with the next update.
+        dana.messaging.replyTo("hen", null, "")
+        advanceTimeBy(500)
+        assertNull(hen.state.drafts["dana"]?.replyTo)
+        dana.messaging.draftDone("hen")
+        listOf(hen, dana).forEach { it.stop() }
+    }
+
+    @Test
     fun typingAndALiveDraftGoWhenTheirSignalsStop() = runTest {
         // 2026-11-30, hen: Sharon showed as typing while she was asleep.
         val server = FakeServer()

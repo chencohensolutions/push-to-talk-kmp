@@ -62,6 +62,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -378,8 +380,10 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     closes: Boolean = true,
     /** The room at the replies' sides, inside the tray. */
     side: androidx.compose.ui.unit.Dp = 8.dp,
+    /** Their live drafts written in this thread, at its end (2026-11-30, hen): a tray of only them before its first reply. */
+    live: List<com.chencohen.ptt.messaging.ChatRow.LiveDraft> = emptyList(),
 ) {
-    if (replies.isEmpty()) return
+    if (replies.isEmpty() && live.isEmpty()) return
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
     // The tray is the bubble's own lower part, outlined like my bubble before it's received (2026-11-29, hen: "the
     // border width ... should be even, just like a real bubble that hasn't received yet"): one 1.5 dp line in the
@@ -438,6 +442,7 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
                 dividers[m.id]?.invoke()
                 androidx.compose.runtime.key(m.id) { Column { ReplyInMessage(m, times); faces(m) } }
             }
+            live.forEach { d -> androidx.compose.runtime.key(d.key) { LiveReplyInMessage(d, times) } }
             footer?.invoke()
         }
     }
@@ -512,6 +517,57 @@ private fun ReplyInMessage(m: TextMessage, showTime: Boolean = true) {
 }
 
 /**
+ * Their reply being written live, at the end of its thread's tray (2026-11-30, hen: "if someone live-types inside a
+ * thread, I want to see it live in the thread"): laid out as the reply chip it will be, on their side, their words with
+ * their caret and (with [showTime]) the clock's time now; outlined in their colour with a faint fill, as their live
+ * draft in the chat.
+ */
+@Composable
+private fun LiveReplyInMessage(d: com.chencohen.ptt.messaging.ChatRow.LiveDraft, showTime: Boolean) {
+    Box(Modifier.fillMaxWidth()) {
+        MemberHue(d.who) {
+            val shape = RoundedCornerShape(17.dp)
+            Row(
+                Modifier.align(androidx.compose.ui.AbsoluteAlignment.CenterRight)
+                    .widthUpTo(0.8f)
+                    .border(1.dp, LibraryColors.TheirLine.copy(alpha = 0.5f), shape)
+                    .background(LibraryColors.Theirs.copy(alpha = 0.5f), shape).padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val caret = d.caret?.takeIf { it.second >= 0 } ?: (d.text.length to d.text.length)
+                var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+                Text(
+                    d.text, style = LibraryType.Message, color = LibraryColors.OnTheirs.copy(alpha = 0.75f),
+                    onTextLayout = { layout = it },
+                    modifier = Modifier.weight(1f, fill = false).liveCaret(layout, caret.first, caret.second, LibraryColors.TheirLine.copy(alpha = 0.7f)),
+                )
+                if (showTime) Text(d.time, style = LibraryType.Tiny, color = LibraryColors.OnTheirs.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 2.dp))
+            }
+        }
+    }
+}
+
+/**
+ * Over the chat's bottom while someone writes in a thread whose place is out of view (2026-11-30, hen): their face and
+ * ↑; a tap glides to it.
+ */
+@Composable
+internal fun ThreadDraftHint(user: String, name: String, onClick: () -> Unit) {
+    val label = com.chencohen.ptt.genderedString(R.string.chat_writing_in_thread, user, name)
+    Row(
+        Modifier.clip(CircleShape).background(LibraryColors.Raised).clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label }
+            .padding(start = 6.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Avatar(user, 24.dp, name)
+        Icon(LibraryIcons.ArrowUp, null, tint = LibraryColors.Accent, modifier = Modifier.size(14.dp))
+    }
+}
+
+/**
  * A thread's page (2026-11-29, hen: "the sheet need to be the whole screen with the relevant image or bubble at the
  * top", picked "B · Picture scrolls away", then "on top only if there is space, otherwise it should scroll up", mockups/replies/thread-page.png): over the whole chat, under its header (which
  * is the thread's while it is up: its back closes it, "Replies" under the name) and above the writing bubble, which
@@ -531,6 +587,9 @@ internal fun ThreadPage(
     /** Room under its last reply for the writing bubble and the buttons floating over the page's bottom. */
     bottomRoom: androidx.compose.ui.unit.Dp = 0.dp,
     top: @Composable () -> Unit,
+    /** Their live drafts written in this thread, after its replies, each drawn by [liveRow]. */
+    live: List<com.chencohen.ptt.messaging.ChatRow.LiveDraft> = emptyList(),
+    liveRow: @Composable (com.chencohen.ptt.messaging.ChatRow.LiveDraft, Modifier) -> Unit = { _, _ -> },
     /** One reply as the chat shows it, given the list's item modifier (its fade and glide, as the chat's). */
     reply: @Composable (TextMessage, Modifier) -> Unit,
 ) {
@@ -541,7 +600,7 @@ internal fun ThreadPage(
     // stays there as replies come.
     val scroll = androidx.compose.foundation.rememberScrollState()
     LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; scroll.scrollTo(scroll.maxValue) }
-    LaunchedEffect(replies.size) {
+    LaunchedEffect(replies.size, live.size) {
         val atEnd = scroll.maxValue - scroll.value < 200
         androidx.compose.runtime.withFrameNanos { }
         if (atEnd) scroll.animateScrollTo(scroll.maxValue, tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing))
@@ -562,6 +621,7 @@ internal fun ThreadPage(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 replies.forEach { m -> androidx.compose.runtime.key(m.id) { reply(m, Modifier.padding(horizontal = 12.dp)) } }
+                live.forEach { d -> androidx.compose.runtime.key(d.key) { liveRow(d, Modifier.padding(horizontal = 12.dp)) } }
             }
         }
     }
@@ -577,6 +637,8 @@ internal fun ThreadPage(
 internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMessage>, latest: Boolean, before: Int, after: Int, nextAt: Long, preview: suspend (String, String) -> ByteArray?, up: () -> Unit, earlier: () -> Unit, later: () -> Unit, open: () -> Unit, look: (itemId: String) -> Unit, glow: () -> Float,
     /** A long part: these are its first replies, and the rest follow in rows of their own ([ThreadPieceMore]), which end it. */
     more: Boolean = false,
+    /** Their live drafts in the thread, at this part's end (the latest part's). */
+    live: List<com.chencohen.ptt.messaging.ChatRow.LiveDraft> = emptyList(),
 ) {
     val mine = root.outgoing
     val colour = if (mine) LibraryColors.Mine else LibraryColors.Theirs
@@ -629,12 +691,12 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     val header: (@Composable () -> Unit)? = if (before > 0) ({ ThreadLink(earlierLabel(before), earlier, top = true) }) else null
     val footer: (@Composable () -> Unit)? = if (after > 0 && !more) ({ ThreadLink(laterLabel(after, nextAt), later) }) else null
     val tray: @Composable () -> Unit = {
-        if (wide) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = !more, header = header, footer = footer, glow = glow, closes = !more)
+        if (wide) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = !more, header = header, footer = footer, glow = glow, closes = !more, live = live)
         // Its rest follows in rows of its own: a window in the bubble's colour here and there, its sides the bubble's
         // line and its replies where a whole part's are, open at the bottom.
         else if (more) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = false, header = header, glow = glow, closes = false, side = PIECE_SIDE)
         else Box(Modifier.padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
-            ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, flush = true, header = header, footer = footer, glow = glow)
+            ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, flush = true, header = header, footer = footer, glow = glow, live = live)
         }
     }
     // Placed as the chat's own bubbles are, as wide as the widest (hen: "placed as a bubble, there is too spacing on the
@@ -698,7 +760,10 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
  * sides. [closes]: the part's last row, which ends its bubble and has the link to the thread's later replies.
  */
 @Composable
-internal fun ThreadPieceMore(root: TextMessage, wide: Boolean, replies: List<TextMessage>, closes: Boolean, after: Int, nextAt: Long, later: () -> Unit, open: () -> Unit, glow: () -> Float) {
+internal fun ThreadPieceMore(root: TextMessage, wide: Boolean, replies: List<TextMessage>, closes: Boolean, after: Int, nextAt: Long, later: () -> Unit, open: () -> Unit, glow: () -> Float,
+    /** Their live drafts in the thread, at its end (the latest part's last row). */
+    live: List<com.chencohen.ptt.messaging.ChatRow.LiveDraft> = emptyList(),
+) {
     val mine = root.outgoing
     val colour = if (mine) LibraryColors.Mine else LibraryColors.Theirs
     val ink = if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs
@@ -709,7 +774,7 @@ internal fun ThreadPieceMore(root: TextMessage, wide: Boolean, replies: List<Tex
         Box(Modifier.width(bubbleMaxWidth()).then(if (wide) Modifier else ring).background(colour, shape)) {
             ReplyCard(
                 replies, mine, onPicture = true, ink = ink, colour = colour, open = open, end = closes, footer = footer, glow = glow,
-                opens = false, closes = closes, side = if (wide) 8.dp else PIECE_SIDE,
+                opens = false, closes = closes, side = if (wide) 8.dp else PIECE_SIDE, live = live,
             )
         }
     }

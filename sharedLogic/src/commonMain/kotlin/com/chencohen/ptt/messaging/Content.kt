@@ -726,6 +726,12 @@ internal data class TypingContent(
     /** Where the writer's caret is in [draft] (2026-11-24, hen), and the selection's end; -1: not said. */
     @ProtoNumber(3) val selStart: Int = -1,
     @ProtoNumber(4) val selEnd: Int = -1,
+    /**
+     * What the draft answers (2026-11-30, hen: "if someone live-types inside a thread, I want to see it live in the
+     * thread"): the message replied to and its picture ("" the whole message), as its reply's own [Content.replyTo] will
+     * be; null: a plain message. Older apps skip it and show the draft at the chat's end.
+     */
+    @ProtoNumber(5) val replyTo: ReplyToContent? = null,
 )
 
 /**

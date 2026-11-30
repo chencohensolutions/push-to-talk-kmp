@@ -78,6 +78,7 @@ sealed interface ChatRow {
     /**
      * A message of the chat's own flow. [marks]: the faces in the gap under it (mine). [threads]: its threads by item
      * ("" the whole message's). [keptReply]: my last reply that stayed under it, with the faces of its gap ([keptMarks]).
+     * [live]: their live drafts written in its thread, at its tray's end (a tray of their own while it has no replies).
      */
     data class Message(
         val bubble: Bubble,
@@ -85,6 +86,7 @@ sealed interface ChatRow {
         val threads: Map<String, Thread>,
         val keptReply: String?,
         val keptMarks: List<ReadMarks.Mark>,
+        val live: List<LiveDraft>,
     ) : ChatRow {
         override val key: String get() = bubble.message.id
         override val type: String get() = typeOf(bubble.message, threads.isNotEmpty())
@@ -121,8 +123,10 @@ sealed interface ChatRow {
     /**
      * Some of the replies to one item of a picture message, under it: row [chunk] of its tray, oldest first. [opens]:
      * the tray's first row; [closes]: its last. [parts]: the thread's later parts that start here (a divider each).
+     * [live]: their live drafts in the picture's thread, at the tray's end (its last row); a picture with no replies
+     * yet has a tray of only them while they write.
      */
-    data class MediaTray(override val bubble: Bubble, val item: String, val chunk: Int, val replies: List<TextMessage>, val opens: Boolean, val closes: Boolean, val parts: List<Part>) : MediaPart {
+    data class MediaTray(override val bubble: Bubble, val item: String, val chunk: Int, val replies: List<TextMessage>, val opens: Boolean, val closes: Boolean, val parts: List<Part>, val live: List<LiveDraft>) : MediaPart {
         override val key: String get() = trayKey(bubble.message.id, item, chunk)
         override val type: String get() = "media/tray"
         override val spaceAbove: Boolean get() = false
@@ -130,10 +134,10 @@ sealed interface ChatRow {
 
     /**
      * A picture message's bottom half bubble (its caption and time; nothing while it is mine and its caption is still
-     * being written), with the whole message's thread ([thread]) in its foot, the faces of its gap ([marks]) and my last
-     * reply that stayed under it. Its key is the message's id.
+     * being written), with the whole message's thread ([thread]) in its foot and their live drafts in it at its end
+     * ([live]), the faces of its gap ([marks]) and my last reply that stayed under it. Its key is the message's id.
      */
-    data class MediaBottom(override val bubble: Bubble, val marks: List<ReadMarks.Mark>, val thread: Thread?, val keptReply: String?, val keptMarks: List<ReadMarks.Mark>) : MediaPart {
+    data class MediaBottom(override val bubble: Bubble, val marks: List<ReadMarks.Mark>, val thread: Thread?, val keptReply: String?, val keptMarks: List<ReadMarks.Mark>, val live: List<LiveDraft>) : MediaPart {
         override val key: String get() = bubble.message.id
         override val type: String get() = if (thread != null) "media/bottom+tray" else "media/bottom"
         override val spaceAbove: Boolean get() = false
@@ -162,7 +166,7 @@ sealed interface ChatRow {
      * next part), whether it shows its picture across the screen ([wide]), and my last reply here with its gap's faces.
      * A long one is several rows: this one has its head and its first [ChatRows.TRAY_CHUNK] [replies], and [more] says
      * [PieceTray] rows follow with the rest (the faces are then under the last of them). [up]: the row of what it
-     * answers (the picture's, or the message's).
+     * answers (the picture's, or the message's). [live]: their live drafts in the thread, at the end of its latest part.
      */
     data class Piece(
         override val key: String,
@@ -180,6 +184,7 @@ sealed interface ChatRow {
         val marks: List<ReadMarks.Mark>,
         val more: Boolean,
         val up: String,
+        val live: List<LiveDraft>,
     ) : ChatRow {
         override val type: String get() = if (wide) "piece+picture" else "piece"
     }
@@ -187,7 +192,7 @@ sealed interface ChatRow {
     /**
      * More of a long [Piece]'s replies: row [chunk] (1 and on) of the part whose key is [piece], which is this row's
      * [group]. [closes]: the last row, with the link to the thread's later replies ([after], [nextAt], [later]) and
-     * the faces.
+     * the faces, and their live drafts in the thread when it is the latest part's ([live]).
      */
     data class PieceTray(
         val piece: String,
@@ -202,6 +207,7 @@ sealed interface ChatRow {
         val mineLast: String?,
         val marks: List<ReadMarks.Mark>,
         val wide: Boolean,
+        val live: List<LiveDraft>,
     ) : ChatRow {
         override val key: String get() = "$piece/$chunk"
         override val type: String get() = "piece/tray"
@@ -225,8 +231,19 @@ sealed interface ChatRow {
     }
 }
 
-/** Someone's live draft as it stands ([who]: null one to one), with their caret (start to end) when they said. */
-data class ChatDraftLine(val who: String?, val text: String, val caret: Pair<Int, Int>?)
+/**
+ * Someone's live draft as it stands ([who]: null one to one), with their caret (start to end) when they said, and what
+ * it answers ([replyTo]; null: a plain message, or an older app's).
+ */
+data class ChatDraftLine(val who: String?, val text: String, val caret: Pair<Int, Int>?, val replyTo: ReplyRef?)
+
+/**
+ * A live draft written in a thread (2026-11-30, hen: "if someone live-types inside a thread, I want to see it live in
+ * the thread"): the thread on message [root]'s [item] ("" the whole message), and the row it shows in ([row], the key
+ * of the thread's latest part's last row, or of what holds the replies under the message; null: that row isn't among
+ * the rows shown, so it is at the chat's end).
+ */
+data class ThreadDraft(val draft: ChatRow.LiveDraft, val root: String, val item: String, val row: String?)
 
 /** What a chat's rows are worked out from. */
 class ChatRowsInput(
@@ -287,8 +304,10 @@ class ChatRows private constructor(
     val more: Boolean,
     /** The chat as the faces see it: [messages] with what is taken as read (ChatRowsInput.predicted) read. */
     val readers: List<TextMessage>,
-    /** Their live drafts' rows (the first of [rows], after a suggested call). */
+    /** Their live drafts' rows at the chat's end (the first of [rows], after a suggested call). */
     val drafts: List<ChatRow.LiveDraft>,
+    /** Their live drafts written in a thread: in the thread's own row where it is shown, else at the chat's end too. */
+    val threadDrafts: List<ThreadDraft>,
     /** How far each message of mine got, by id. */
     val reaches: Map<String, ReadMarks.Reach>,
     /** Every face and the gap it is in, and the faces of each gap by its message's id. */
@@ -379,8 +398,11 @@ class ChatRows private constructor(
                 val from = if (newest.outgoing || newest.clip != null || newest.call != null) null else was.lastDrafts.firstOrNull { it.who == null || it.who == newest.author }
                 if (from != null) {
                     val who = from.who ?: ""
-                    landedKey = landedKey + (newest.id to draftKey(from.who))
-                    landedText = landedText + (newest.id to from.text)
+                    // A reply that goes into its thread lands there, not in the draft's row at the chat's end.
+                    if (newest.id !in replies.inThread) {
+                        landedKey = landedKey + (newest.id to draftKey(from.who))
+                        landedText = landedText + (newest.id to from.text)
+                    }
                     generation = generation + (who to (generation[who] ?: 0) + 1)
                     guard = guard + (who to setOf(from.text, newest.body))
                 }
@@ -407,11 +429,19 @@ class ChatRows private constructor(
             val rows = ArrayList<ChatRow>(flow.size + 8)
             if (input.suggestCall) rows += ChatRow.SuggestCall
             val clock = words.time(input.now)
-            if (members == null) {
-                shownDrafts.firstOrNull()?.let { rows += ChatRow.LiveDraft(draftKey(null), null, it.text, it.caret, clock) }
-            } else {
-                shownDrafts.forEach { rows += ChatRow.LiveDraft(draftKey(it.who), it.who, it.text, it.caret, clock) }
+            val draftRows = (if (members == null) shownDrafts.take(1) else shownDrafts).map { line ->
+                line to ChatRow.LiveDraft(draftKey(line.who), line.who, line.text, line.caret, clock)
             }
+            // A draft written in a thread (a reply being written) shows in the thread, where its reply will be: at the
+            // end of its latest later part, else under the message; at the chat's end when that row isn't shown.
+            val threadDrafts = draftRows.mapNotNull { (line, row) ->
+                val (root, item) = threadOf(line.replyTo, byId) ?: return@mapNotNull null
+                ThreadDraft(row, root.id, item, placeOf(root, item, replies, timeline))
+            }
+            val liveAt: Map<String, List<ChatRow.LiveDraft>> = threadDrafts.filter { it.row != null }.groupBy({ it.row!! }, { it.draft })
+            val placed = HashSet<String>()
+            fun liveFor(key: String): List<ChatRow.LiveDraft> = liveAt[key]?.also { placed += key }.orEmpty()
+            val draftsAt = rows.size
             var newerDay: Long? = null
             fun divider(day: Long) {
                 rows += ChatRow.Day(day, words.dayLabel(day))
@@ -444,6 +474,7 @@ class ChatRows private constructor(
                             mineLast = if (closes) mineLast?.id else null,
                             marks = if (closes) pieceMarks else emptyList(),
                             wide = wide,
+                            live = liveFor("${entry.key}/$n"),
                         )
                     }
                     val whole = chunks.size == 1
@@ -463,6 +494,7 @@ class ChatRows private constructor(
                         marks = if (whole) pieceMarks else emptyList(),
                         more = !whole,
                         up = up,
+                        live = if (whole) liveFor(entry.key) else emptyList(),
                     )
                     continue
                 }
@@ -497,17 +529,22 @@ class ChatRows private constructor(
                     // A picture message, newest first: its bottom half, each item from the last with its tray's rows
                     // under it (so before it here), its top half.
                     val b = bubble(message)
-                    rows += ChatRow.MediaBottom(b, own, threads[""], keptReply?.id, keptReply?.let { marks[it.id] }.orEmpty())
+                    rows += ChatRow.MediaBottom(b, own, threads[""], keptReply?.id, keptReply?.let { marks[it.id] }.orEmpty(), liveFor(message.id))
+                    // A picture with no replies whose first is being written: a tray of the draft alone.
+                    fun hasTray(i: Int) = threads[media.items[i].id] != null || ChatRow.trayKey(message.id, media.items[i].id, 0) in liveAt
                     for (i in media.items.indices.reversed()) {
-                        val thread = threads[media.items[i].id]
+                        val itemId = media.items[i].id
+                        val thread = threads[itemId]
                         if (thread != null) {
                             val chunks = thread.replies.chunked(TRAY_CHUNK)
                             for (n in chunks.indices.reversed()) {
                                 val ids = chunks[n].mapTo(HashSet()) { it.id }
-                                rows += ChatRow.MediaTray(b, thread.item, n, chunks[n], opens = n == 0, closes = n == chunks.lastIndex, parts = thread.parts.filter { it.first in ids })
+                                rows += ChatRow.MediaTray(b, thread.item, n, chunks[n], opens = n == 0, closes = n == chunks.lastIndex, parts = thread.parts.filter { it.first in ids }, live = liveFor(ChatRow.trayKey(message.id, itemId, n)))
                             }
+                        } else if (hasTray(i)) {
+                            rows += ChatRow.MediaTray(b, itemId, 0, emptyList(), opens = true, closes = true, parts = emptyList(), live = liveFor(ChatRow.trayKey(message.id, itemId, 0)))
                         }
-                        rows += ChatRow.MediaItem(b, i, trayBefore = i > 0 && threads[media.items[i - 1].id] != null)
+                        rows += ChatRow.MediaItem(b, i, trayBefore = i > 0 && hasTray(i - 1))
                     }
                     rows += ChatRow.MediaTop(b)
                     continue
@@ -518,9 +555,14 @@ class ChatRows private constructor(
                     threads = threads,
                     keptReply = keptReply?.id,
                     keptMarks = keptReply?.let { marks[it.id] }.orEmpty(),
+                    live = liveFor(message.id),
                 )
             }
             newerDay?.let { divider(it) }
+            // At the chat's end: the drafts of no thread, and those whose thread's row isn't shown.
+            val inThread = threadDrafts.filter { it.row in placed }.mapTo(HashSet()) { it.draft.key }
+            rows.addAll(draftsAt, draftRows.map { it.second }.filter { it.key !in inThread })
+            val shownThreadDrafts = threadDrafts.map { if (it.row != null && it.row !in placed) it.copy(row = null) else it }
 
             // The rows there were stay the ones they were, where nothing of theirs changed.
             val before = previous?.byKey
@@ -529,8 +571,40 @@ class ChatRows private constructor(
             kept.forEachIndexed { i, row -> index[row.key] = i }
             return ChatRows(
                 kept, index, messages = messages, window = input.window, more = start > 0, readers = readerMessages,
-                drafts = kept.filterIsInstance<ChatRow.LiveDraft>(), reaches = reaches, places = places, marks = marks, replies = replies, timeline = timeline, live = live,
+                drafts = kept.filterIsInstance<ChatRow.LiveDraft>(), threadDrafts = shownThreadDrafts, reaches = reaches, places = places, marks = marks, replies = replies, timeline = timeline, live = live,
             )
+        }
+
+        /**
+         * The thread a draft answering [ref] is written in: its message (a reply's own answers that reply's message, as
+         * Messaging.replyTo makes it) and the picture ("" the whole message, also for a picture taken out since); null
+         * when it answers nothing, or a message not in the chat or deleted.
+         */
+        private fun threadOf(ref: ReplyRef?, byId: Map<String, TextMessage>): Pair<TextMessage, String>? {
+            if (ref == null) return null
+            val target = byId[ref.id] ?: return null
+            val up = target.replyTo
+            val root = (if (up != null) byId[up.id] else target)?.takeIf { it.replyTo == null && !it.deleted } ?: return null
+            val wanted = if (up != null) up.item else ref.item
+            val item = wanted.takeIf { i -> i.isNotEmpty() && root.media?.items?.any { it.id == i } == true }.orEmpty()
+            return root to item
+        }
+
+        /**
+         * The row a draft in the thread on [root]'s [item] shows in, at its end: the last row of the thread's latest
+         * later part; with none, what holds its replies under the message (the picture's tray's last row, a picture
+         * message's bottom half, the message's own row).
+         */
+        private fun placeOf(root: TextMessage, item: String, replies: Replies, timeline: Replies.Timeline): String {
+            timeline.piecesOf(root.id, item).lastOrNull()?.let { part ->
+                val last = (part.replies.size - 1) / TRAY_CHUNK
+                return if (last > 0) "${part.key}/$last" else part.key
+            }
+            if (root.media != null && item.isNotEmpty()) {
+                val n = replies.of(root.id, item).size
+                return ChatRow.trayKey(root.id, item, ((n - 1).coerceAtLeast(0)) / TRAY_CHUNK)
+            }
+            return root.id
         }
 
         /**
@@ -573,6 +647,18 @@ class ChatRows private constructor(
 
     /** Where the row of message [id]'s [item] ("" the whole message) is in [rows]: the picture's own row, else the message's; null when it isn't shown. */
     fun place(id: String, item: String): Int? = (if (item.isEmpty()) null else index[ChatRow.itemKey(id, item)]) ?: index[id]
+
+    /**
+     * The drafts written in a thread whose row isn't in view ([inView]: the keys of the rows on screen), but for the
+     * thread whose page is open ([open]), which shows them itself: the chat's bottom hints at them ("writing in a
+     * thread", their face and ↑; a tap goes to [ThreadDraft.row]). One at the chat's end isn't hinted at.
+     */
+    fun threadHints(inView: Set<String>, open: ReplyRef?): List<ThreadDraft> = threadDrafts.filter { d ->
+        d.row != null && d.row !in inView && !(open != null && open.id == d.root && open.item == d.item)
+    }
+
+    /** The live drafts written in the thread on message [id]'s [item] ("" the whole message): its page shows them at its end. */
+    fun draftsIn(id: String, item: String): List<ChatRow.LiveDraft> = threadDrafts.filter { it.root == id && it.item == item }.map { it.draft }
 
     /** Whether message [id] was a live draft on screen and has the draft's row (a [ChatRow.Landed]). */
     fun landed(id: String): Boolean = id in live.landedKey
