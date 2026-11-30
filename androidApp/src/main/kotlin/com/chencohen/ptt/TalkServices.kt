@@ -822,9 +822,13 @@ object TalkNotifications {
      * Sharon" ("Missed video push", "… in Family"), a tap opens the chat, with Play and Reply; it goes when the chat is
      * read (Notifications.read).
      */
-    suspend fun show(context: Context, chat: String, from: String, clip: String, video: Boolean, status: Int = 0) {
+    suspend fun show(context: Context, chat: String, from: String, clip: String, video: Boolean, status: Int = 0, spoken: String? = null) {
+        // What they said, written out on their phone (2026-11-30, hen), when it came already.
+        val text = spoken ?: runCatching { pushTextOf(context, clip) }.getOrNull()
+        shownPush[chat] = ShownPush(clip, from, video, status)
         // Saved because this phone couldn't hear it (Do Not Disturb, silent, a call): a quiet one (2026-11-25, hen).
-        val quiet = com.chencohen.ptt.talk.NoticeRules.missedQuietly(status)
+        // The words coming later change it without a sound.
+        val quiet = com.chencohen.ptt.talk.NoticeRules.missedQuietly(status) || spoken != null
         val kind = com.chencohen.ptt.talk.NoticeRules.missed(status, video)
         if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val who = runCatching { chatName(context, from) }.getOrDefault(from)
@@ -854,12 +858,12 @@ object TalkNotifications {
         // A conversation's message, so Android Auto shows it with Reply and Mark as read.
         val sender = androidx.core.app.Person.Builder().setName(who).setKey(from).build()
         val style = NotificationCompat.MessagingStyle(androidx.core.app.Person.Builder().setName(context.getString(R.string.notify_you)).build())
-            .addMessage(context.getString(R.string.talk_missed_body), System.currentTimeMillis(), sender)
+            .addMessage(text ?: context.getString(R.string.talk_missed_body), System.currentTimeMillis(), sender)
         if (com.chencohen.ptt.messaging.Group.idOf(chat) != null) style.setConversationTitle(title).setGroupConversation(true)
         val notification: Notification = NotificationCompat.Builder(context, TALK_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText(context.getString(R.string.talk_missed_body))
+            .setContentText(text ?: context.getString(R.string.talk_missed_body))
             .setStyle(style)
             .setContentIntent(open(Notifications.ACTION_OPEN, id + 4))
             .addAction(0, context.getString(R.string.talk_notify_play), open(ACTION_PLAY, id))
@@ -872,5 +876,17 @@ object TalkNotifications {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
         NotificationManagerCompat.from(context).notify("talk", id, notification)
+    }
+
+    /** The missed push each chat's notification shows now, so its words can be put in when they come. */
+    private class ShownPush(val clip: String, val from: String, val video: Boolean, val status: Int)
+    private val shownPush = java.util.concurrent.ConcurrentHashMap<String, ShownPush>()
+
+    /** [clip]'s words came after its "Missed push" notification: it shows them, if it is still up for that push. */
+    suspend fun words(context: Context, chat: String, clip: String, text: String) {
+        val last = shownPush[chat]?.takeIf { it.clip == clip } ?: return
+        val id = com.chencohen.ptt.talk.NoticeRules.chatId(chat)
+        val up = context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.tag == "talk" && it.id == id }
+        if (up) show(context, chat, last.from, clip, last.video, last.status, spoken = text)
     }
 }

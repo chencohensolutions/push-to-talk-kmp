@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -313,6 +314,11 @@ internal fun ClipContent(message: TextMessage, playing: NowPlaying?, live: Boole
     val now = playing?.clip == message.id
     val ink = if (onInverse) LibraryColors.OnMine else LibraryColors.OnTheirs
     val muted = if (onInverse) LibraryColors.OnMineMuted else LibraryColors.Muted
+    // Written out by its talker's phone (2026-11-30, hen, mock A): the words, with a small Play line over them.
+    if (clip.text != null && !live) {
+        PushTextContent(message, clip.text!!, playing, play, stop, onInverse, save)
+        return
+    }
     Row(
         // A long press saves it as a file (2026-11-23, hen).
         Modifier.combinedClickable(role = Role.Button, onLongClick = save?.let { s -> { s(message.id) } }) { if (now) stop() else play(message.id) }.padding(vertical = 2.dp),
@@ -346,6 +352,55 @@ internal fun ClipContent(message: TextMessage, playing: NowPlaying?, live: Boole
                 }
             }
         }
+    }
+}
+
+/**
+ * A push written out (2026-11-30, hen: "ignored voices i send turn into a text message with ability to hear what i
+ * sent"; mock A, mockups/push-to-text): a small Play line (Play or Pause, its length, "Talk", the unheard dot) over its
+ * words. While it plays, the word being said is marked, those said are in ink and those to come muted; a tap on Play
+ * plays the voice itself. A long press saves the voice as a file, as for any clip.
+ */
+@Composable
+private fun PushTextContent(message: TextMessage, text: String, playing: NowPlaying?, play: (String) -> Unit, stop: () -> Unit, onInverse: Boolean, save: ((String) -> Unit)?) {
+    val clip = message.clip ?: return
+    val now = playing?.clip == message.id
+    val ink = if (onInverse) LibraryColors.OnMine else LibraryColors.OnTheirs
+    val muted = if (onInverse) LibraryColors.OnMineMuted else LibraryColors.Muted
+    Column(Modifier.combinedClickable(role = Role.Button, onLongClick = save?.let { s -> { s(message.id) } }) { if (now) stop() else play(message.id) }) {
+        Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(24.dp).background(if (onInverse) LibraryColors.OnMine.copy(alpha = 0.15f) else LibraryColors.Accent.copy(alpha = 0.15f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(if (now) LibraryIcons.Pause else LibraryIcons.Play, stringResource(if (now) R.string.clip_stop else R.string.clip_play), tint = if (onInverse) ink else LibraryColors.Accent, modifier = Modifier.size(12.dp))
+            }
+            val total = clip.durationMs.takeIf { it > 0 }
+            val length = when {
+                now && total != null -> clipLength(playing!!.playedMs) + " / " + clipLength(total)
+                now -> clipLength(playing!!.playedMs)
+                total != null -> clipLength(total)
+                else -> null
+            }
+            if (length != null) Text(length, color = muted, style = LibraryType.Tiny, modifier = Modifier.padding(start = 8.dp))
+            if (clip.kind == ClipKind.BURST) {
+                Text(" · " + stringResource(R.string.clip_burst), color = muted, style = LibraryType.Tiny)
+            }
+            if (!message.outgoing && !clip.heard && !now) {
+                Box(Modifier.padding(start = 6.dp).size(6.dp).background(LibraryColors.Accent, CircleShape))
+            }
+        }
+        val words = remember(text) { text.split(' ') }
+        val current = if (now && clip.textStarts.size == words.size) com.chencohen.ptt.talk.SpokenWords.at(clip.textStarts, playing!!.playedMs) else -2
+        val marked = if (current == -2) null else androidx.compose.ui.text.buildAnnotatedString {
+            words.forEachIndexed { i, w ->
+                if (i > 0) append(' ')
+                val style = when {
+                    i == current -> androidx.compose.ui.text.SpanStyle(color = ink, background = ink.copy(alpha = 0.22f))
+                    i < current -> androidx.compose.ui.text.SpanStyle(color = ink)
+                    else -> androidx.compose.ui.text.SpanStyle(color = muted)
+                }
+                withStyle(style) { append(w) }
+            }
+        }
+        if (marked != null) Text(marked, style = LibraryType.Message) else Text(text, color = ink, style = LibraryType.Message)
     }
 }
 

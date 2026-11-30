@@ -902,6 +902,51 @@ that answers an older ask leaves the newer crop showing). The editor works on th
 from this phone, or fetched to it, or a preview that shows all of it; otherwise it waits for the original.
 (`MediaSharingTest.anyoneInTheChatCropsAPictureAndTheSendersPhoneDrawsIt`.)
 
+## Pushes as text (2026-11-30, hen: "ignored voices i send turn into a text message with ability to hear what i sent")
+
+A push someone missed shows on their phone as its words, with a small Play line over them that plays the voice (mock A,
+`mockups/push-to-text/push-to-text.png` in the project files; [conversation.md](screens/conversation.md)).
+
+- **Written out by the talker's phone**, never the server's and never the listener's: when my push ends (a burst that
+  went live, or a voice message), `Talk.finish` hands its id to `PushTexts.ended`, which opens my own copy of the clip
+  (`clipContents`: the Opus packets, never the live microphone), has `SpeechToText` write it out, keeps the words on my
+  message (`Clip.text`, `Clip.textStarts`) and sends them to the chat in an encrypted message (`Content.pushText`,
+  `PushTextContent`: the clip's id, the text, each word's start in ms). The server sees ciphertext only, as always.
+  Every push of 1 s or more is written out and sent, since the talker doesn't always know who missed it (a listener
+  away, or muted without telling); the listener's phone shows the words only where the push shows as a bubble (a
+  missed or kept one). A push heard live stays the quiet line it was.
+- **The listener** keeps the words by clip id (`MessagingStore.putPushText`, space `push_texts`), from that talker
+  only; a clip's message made before or after them gets them (`putMessage`). A missed push's notification shows the
+  words (`TalkNotifications.words`, which re-posts it silently if it is still up).
+- **The model** (Android, `speech/PushSpeech.kt` in androidApp): ivrit.ai's Zipformer2 66M streaming Hebrew model
+  (CC-BY-4.0, Yakov Kolani), the one hen's Audio Logs app (`transcriptor-kmp`) runs. No onnxruntime and no sherpa-onnx
+  since 2026-11-30 (hen: "Qualcomm NPU directly", and "support cpu for phones without Qualcomm"): Talk does what
+  sherpa did itself, in sharedLogic (`talk/Fbank.kt`, `talk/Transducer.kt`, tested): Kaldi's 80-band fbank with
+  sherpa's settings (checked against kaldi-native-fbank), 1.5 s of quiet after the push, the encoder over chunks of
+  141 frames every 128 with its 98 state tensors fed back, and greedy search (blank 0, a context of 2 tokens, 40 ms a
+  frame). The graphs are behind `TransducerGraphs`:
+  - **NPU** on the Snapdragon 8 Elite (`Build.SOC_MODEL` SM8750, the S25): `QnnTransducer`, a small JNI bridge
+    (`src/main/cpp/qnn_transducer.cpp`, 0.2 MB) that loads the context binaries (QAIRT 2.40, 155 MB,
+    hencohen83/zipformer2-66m-streaming-he-qnn-sm8750) with Qualcomm's QNN 2.40 libraries (in the APK, 16 MB; they
+    must be files on the phone: useLegacyPackaging; `libcdsprpc.so` asked for in the manifest) and votes the HTP to
+    burst for the push (the default clock is about five times slower). The QNN headers are read at build time out of
+    Qualcomm's public SDK zip by HTTP ranges and checked against a pinned sha256 (`qnnHeaders`).
+  - **CPU** everywhere else, and on SM8750 once the NPU failed to load there: `LiteRtTransducer`, LiteRT from Google
+    Play services (the runtime Silero already uses: nothing added to the APK), with the graphs converted with
+    litert-torch (int8 weights for the encoder: 76 MB in all, hencohen83/zipformer2-66m-streaming-he-litert).
+  On the S25 a 30 s clip takes 0.44 s on the NPU (sherpa-onnx took 2.4 s) and 0.9 s on the CPU. The NPU path gives
+  the text sherpa's did (one word apart in 3 clips); the CPU's int8 weights move a few words. Downloaded once on Wi-Fi
+  from its publisher at a pinned commit, sha256-checked, into noBackupFiles/speech; kept loaded 2 minutes after a
+  push. The whole push is fed at once (48 kHz decoded with Android's Opus, low-passed and taken to 16 kHz by
+  `SpeechDownsample`); words and their starts come from the model's pieces (`SpokenWords`). Hebrew only for now, and
+  no punctuation of its own. Debug builds: `am broadcast -n com.chencohen.ptt/.DebugTriggers -a transcribe --es wav
+  <file in files/> --es engine npu|cpu` writes out a 16 kHz WAV (logcat PushSpeech).
+- **Settings › Talk › Write out my missed pushes**: on by default (`PttSettings.writeOutPushes`).
+- iOS: no `SpeechToText` yet (the shared fbank and search are ready for it; the graphs would need a runtime there);
+  it shows the words it is sent.
+- Not yet: Edit text on my bubble, Copy text, writing out again in another language, the listener writing out a push
+  from an older app, the words in the Chats list's preview.
+
 ## The live talk code's refactor (2026-11-30, hen: "clever layers sound good")
 
 Seven steps, each shipping alone, towards one shared live view per chat that every screen draws (the study:

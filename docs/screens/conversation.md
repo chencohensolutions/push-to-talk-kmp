@@ -18,6 +18,10 @@ Signal's conversation in the library's look. How texts, receipts, typing and pre
   and for ours how far it got: "Waiting to send" (the outbox), "Sent", "Delivered", "Read", or "Not sent · tap to try
   again" (orange; a tap retries). At the bottom, a new message scrolls into view; scrolled up, the list stays put.
 - **Bursts and voice messages** are bubbles with a Play button, a bar and their length ([talk.md](talk.md)).
+- **A push written out** (2026-11-30, hen, mock A): a push its talker's phone wrote out shows as its words, with a small
+  Play line over them (Play or Pause, the length, "Talk", the unheard dot). Playing, the line says "0:03 / 0:07", the
+  word being said is marked, the words said are in ink and those to come muted. A tap plays or stops the voice; a long
+  press saves it as a file. My own pushes show their words the same way (design.md, "Pushes as text").
 - **The line:** "Message", up to 5 lines, and **Send** (ink) once there is text; while it is empty, the microphone
   instead: hold it to record a voice message ([talk.md](talk.md)). Typing is told to them while the line has text.
   Instead of it: "You blocked <user>. Unblock them on their page to write again.", "Waiting for them to confirm the

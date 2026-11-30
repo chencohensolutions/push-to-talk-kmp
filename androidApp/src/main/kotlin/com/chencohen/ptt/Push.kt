@@ -39,6 +39,10 @@ class TalkApp : Application() {
         TalkPlaying.onQuietEnd = { notifications.postQuietly() }
         com.chencohen.ptt.talk.AndroidTalkVideoOut.onStep = { WakeTimeline.mark(it) }
         setTalkHost(this, AndroidTalkHost(this))
+        // Missed pushes as text (2026-11-30, hen): my pushes written out here; theirs' words put in their notification.
+        val speech = com.chencohen.ptt.speech.PushSpeech(this)
+        setPushSpeech(this, speech) { chat, _, clip, text -> scope.launch { TalkNotifications.words(this@TalkApp, chat, clip, text) } }
+        if (messagingState(this).value.talkSettings.writeOutPushes) speech.prepare()
         CallNotifications.createChannels(this)
         AppUpdates.createChannel(this)
         // LiteRT from Play services for the car's speech detector (Android Auto); Silero in Kotlin without it.

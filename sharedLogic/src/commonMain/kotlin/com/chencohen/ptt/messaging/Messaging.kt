@@ -175,6 +175,8 @@ data class TalkSettings(
     val boostVoice: Boolean = false,
     /** Settings › Talk › Lower other audio while someone talks (on by default; TalkDuck). */
     val lowerOthersForTalk: Boolean = true,
+    /** Settings › Talk › Write out my missed pushes (on by default; 2026-11-30, hen; PushTexts). */
+    val writeOutPushes: Boolean = true,
     /** Settings › Calls › Ringtone: Talk's soft chime (the default; 2026-11-22, hen), or the phone's own ringtone. */
     val softRing: Boolean = true,
     /** Settings › Notifications › Message sound: Talk's soft chime (the default; 2026-11-22, hen), or the phone's sound. */
@@ -858,6 +860,7 @@ internal class Messaging(
         onTalkHeard = { author, heard -> talk.takeHeard(author, heard) },
         onTalkDismissed = { group, author, dismiss -> talk.takeDismissed(group.chat, author, dismiss) },
         onTalkHungUp = { group, author -> talk.takeHungUp(group.chat, author) },
+        onPushText = { group, author, text -> talk.texts.take(group.chat, author, text) },
         onCall = { group, author, call, at -> calls.receive(group.chat, author, call, at, ownCopy = author == device()?.user) },
         onRead = { group, author, ids ->
             var changed = false
@@ -942,7 +945,10 @@ internal class Messaging(
         },
         publish = ::publish,
         awake = { foreground || stayConnected },
-    ).also { it.hearNow = { hearNow } }
+    ).also {
+        it.hearNow = { hearNow }
+        it.texts.enabled = { settings.writeOutPushes }
+    }
 
     /** This phone's screen, physical pixels, short side first (the platform sets it): told to contacts (AboutContent). */
     var screenWidthPx = 0
@@ -1495,6 +1501,7 @@ internal class Messaging(
         bubbleVideo = settings.bubbleVideo,
         unmuteForTalk = settings.unmuteForTalk,
         lowerOthersForTalk = settings.lowerOthersForTalk,
+        writeOutPushes = settings.writeOutPushes,
         talkVolume = settings.talkVolume,
         boostVoice = settings.boostVoice,
         softRing = settings.softRing,
@@ -1549,6 +1556,7 @@ internal class Messaging(
         settings.bubbleVideo = talk.bubbleVideo
         settings.unmuteForTalk = talk.unmuteForTalk
         settings.lowerOthersForTalk = talk.lowerOthersForTalk
+        settings.writeOutPushes = talk.writeOutPushes
         settings.talkVolume = talk.talkVolume
         settings.boostVoice = talk.boostVoice
         settings.softRing = talk.softRing
@@ -3307,6 +3315,7 @@ internal class Messaging(
         content.history?.let { takeHistory(contact, it, envelope.senderDevice) }
         content.talkKey?.let { live.takeKey("${contact.user}.${envelope.senderDevice}", it) }
         content.talkHeard?.let { talk.takeHeard(contact.user, it) }
+        content.pushText?.let { talk.texts.take(contact.user, contact.user, it) }
         content.talkDismissed?.let { talk.takeDismissed(contact.user, contact.user, it) }
         content.talkHungUp?.let { talk.takeHungUp(contact.user, contact.user) }
         content.call?.let { calls.receive(contact.user, contact.user, it, envelope.serverTimestamp, ownCopy = false) }
