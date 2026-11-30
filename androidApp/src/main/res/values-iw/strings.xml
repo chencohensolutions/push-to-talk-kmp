@@ -759,6 +759,7 @@
     <string name="settings_live_typing_body">איש הקשר רואה את מה שאת/ה כותב/ת בזמן הכתיבה, אות אחר אות, גם מה שנמחק, עוד לפני השליחה. כבוי: רואים רק שאת/ה מקליד/ה.</string>
     <string name="chat_draft">כותב/ת…</string>
     <string name="chat_draft_by">%1$s כותב/ת…</string>
+    <string name="chat_writing_in_thread">%1$s כותב/ת בשרשור</string>
     <string name="live_typing_contact">הקלדה חיה אליהם</string>
     <string name="settings_live_typing_per_contact">בדף של כל איש קשר יש מתג משלו; הפעלה כאן לא מפעילה את אנשי הקשר הקיימים.</string>
     <string name="chat_write_hint">כתיבת הודעה…</string>
@@ -864,6 +865,8 @@
     <string name="chat_draft_f">כותבת…</string>
     <string name="chat_draft_by_m">%1$s כותב…</string>
     <string name="chat_draft_by_f">%1$s כותבת…</string>
+    <string name="chat_writing_in_thread_m">%1$s כותב בשרשור</string>
+    <string name="chat_writing_in_thread_f">%1$s כותבת בשרשור</string>
     <string name="chat_read_up_to_here_m">%1$s קרא עד כאן</string>
     <string name="chat_read_up_to_here_f">%1$s קראה עד כאן</string>
     <string name="widget_incoming_m">%1$s מדבר</string>

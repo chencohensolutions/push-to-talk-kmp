@@ -244,6 +244,8 @@ internal fun ConversationScreen(
     embeddedHeader: (@Composable () -> Unit)? = null,
     seeThrough: Float = 1f,
     draftCarets: Map<String, Pair<Int, Int>> = emptyMap(),
+    /** What each live writer's draft answers (who, "" one-to-one): it shows in that thread. */
+    draftReplies: Map<String, com.chencohen.ptt.messaging.ReplyRef> = emptyMap(),
     liveEdits: Map<String, com.chencohen.ptt.messaging.LiveEdit> = emptyMap(),
     viewing: Set<String> = emptySet(),
     /** This chat's direction (ChatDirection). */
@@ -282,7 +284,7 @@ internal fun ConversationScreen(
     ) {
         com.chencohen.ptt.ui.style.ChatColors(colors.first, colors.second, bright) {
           androidx.compose.runtime.CompositionLocalProvider(LocalMemberHues provides memberHues) {
-            ConversationScreenIn(user, contact, messages, header, actions, group, talk, talkLine, drafts, pushVideo, warmCamera, presences, embeddedHeader, seeThrough, draftCarets, viewing, liveEdits, live, embeddedFull, embeddedCalm, stage, pushTo, writeHint, writeOpens, playing, split)
+            ConversationScreenIn(user, contact, messages, header, actions, group, talk, talkLine, drafts, pushVideo, warmCamera, presences, embeddedHeader, seeThrough, draftCarets, draftReplies, viewing, liveEdits, live, embeddedFull, embeddedCalm, stage, pushTo, writeHint, writeOpens, playing, split)
           }
         }
     }
@@ -315,6 +317,8 @@ private fun ConversationScreenIn(
     seeThrough: Float = 1f,
     /** Where each live writer's caret is (who, "" in a one-to-one chat; start to end). */
     draftCarets: Map<String, Pair<Int, Int>> = emptyMap(),
+    /** What each live writer's draft answers (who, "" in a one-to-one chat): it shows in that thread. */
+    draftReplies: Map<String, com.chencohen.ptt.messaging.ReplyRef> = emptyMap(),
     /** Who has this chat in view now (MessagingState.viewing): the contact, or a group's members. */
     viewing: Set<String> = emptySet(),
     /** Their texts being edited live (MessagingState.liveEdits). */
@@ -743,7 +747,13 @@ private fun ConversationScreenIn(
         // got, the faces' gaps (never inside a tray, hen: "remove the avatar from inside the thread"), video pairs,
         // push-to-talk runs and names are all in them. A very long history (2026-11-28, hen): only the newest messages
         // are rows, and older ones join well before the scroll reaches the oldest shown.
-        val draftLines = liveDrafts.map { (who, text) -> com.chencohen.ptt.messaging.ChatDraftLine(who, text, draftCarets[who.orEmpty()]) }
+        // What each draft answers, kept while a draft that ended is held, so it stays in its thread until its reply lands.
+        val heldReplies = remember(user) { HashMap<String, com.chencohen.ptt.messaging.ReplyRef?>() }
+        drafts.forEach { (w, _) -> heldReplies[w.orEmpty()] = draftReplies[w.orEmpty()] }
+        val draftLines = liveDrafts.map { (who, text) ->
+            val w = who.orEmpty()
+            com.chencohen.ptt.messaging.ChatDraftLine(who, text, draftCarets[w], if (drafts.any { it.first == who }) draftReplies[w] else heldReplies[w])
+        }
         val rowsInput = remember(
             allMessages, group?.members, hiddenReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
             here.onScreen?.clip, talk.playing?.clip, talk.playing?.live, chatLive.liveElsewhere, draftLines, talk.suggestCall == user,
@@ -1146,8 +1156,10 @@ private fun ConversationScreenIn(
             val timeNow = androidx.compose.runtime.rememberUpdatedState(time)
             // The whole message's replies in its foot (a text bubble's, a picture message's bottom half's); a tap opens
             // their page. (The replies to one picture are rows of their own: trayRow.)
-            val threadLine: @Composable (TextMessage, Color) -> Unit = remember(user, jump) {
-                { root, ink ->
+            // Their live drafts written in the thread go at its end (2026-11-30, hen: "if someone live-types inside a
+            // thread, I want to see it live in the thread"): [live], from the row.
+            val threadLine: @Composable (TextMessage, Color, List<ChatRow.LiveDraft>) -> Unit = remember(user, jump) {
+                { root, ink, live ->
                     val item = ""
                     // While its sheet is up they are there, not here (2026-11-29, hen: "hiding the replies because that
                     // information is already in the sheet").
@@ -1177,6 +1189,7 @@ private fun ConversationScreenIn(
                         dividers = dividers,
                         times = false,
                         glow = { if (litKey == root.id) glow.value else 0f },
+                        live = live,
                     )
                     }
                 }
@@ -1202,6 +1215,7 @@ private fun ConversationScreenIn(
                             times = false,
                             glow = { if (litKey == root.id) glow.value else 0f },
                             opens = row.opens, closes = row.closes,
+                            live = row.live,
                         )
                     }
                 }
@@ -1236,7 +1250,7 @@ private fun ConversationScreenIn(
                 // it in the same frame: no placement animation of their own trailing it (2026-11-24, hen: "don't make
                 // the surrounding objects move with delay"). Otherwise (one added or gone) they glide.
                 // (Send's flight is not one: its slot is kept unseen, so the others make room for it in one glide.)
-                val morphing = editing != null || edits.closing.isNotEmpty() || shownDrafts.isNotEmpty() || liveEdits.isNotEmpty() || gapsChanged || gapsMoving
+                val morphing = editing != null || edits.closing.isNotEmpty() || shownDrafts.isNotEmpty() || rows.threadDrafts.isNotEmpty() || liveEdits.isNotEmpty() || gapsChanged || gapsMoving
                 val move = if (morphing) null else androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)
                 // The chat's rows as ChatRows worked them out, newest first: each row only draws what it is given.
                 val shown = rows.rows
@@ -1294,6 +1308,7 @@ private fun ConversationScreenIn(
                                         glow = { if (litKey == row.group) glow.value else 0f },
                                         open = { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, row.item) },
                                         look = { item -> actions.openMedia(root.id, item) },
+                                        live = row.live,
                                     )
                                 }
                                 row.mineLast?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark) }
@@ -1310,6 +1325,7 @@ private fun ConversationScreenIn(
                                         later = { row.later?.let { jump(it, true) } },
                                         open = { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, row.item) },
                                         glow = { if (litKey == row.group) glow.value else 0f },
+                                        live = row.live,
                                     )
                                 }
                                 row.mineLast?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark) }
@@ -1403,7 +1419,7 @@ private fun ConversationScreenIn(
                                                                     editChange = { v -> edit?.let { e -> e.value = v; actions.editLive(message.id, v.text, v.selection.start, v.selection.end) } },
                                                                     editDone = { save -> if (save && edit != null) actions.edit(message.id, edit.value.text) else actions.editLive(message.id, null, -1, -1) },
                                                                     editGone = { edit?.let { edits.gone(it) } },
-                                                                    foot = if (row.thread != null) ({ ink -> threadLine(message, ink) }) else null,
+                                                                    foot = if (row.thread != null || row.live.isNotEmpty()) ({ ink -> threadLine(message, ink, row.live) }) else null,
                                                                 )
                                                             }
                                                         }
@@ -1495,7 +1511,7 @@ private fun ConversationScreenIn(
                                     selected = message.id in selected,
                                     select = { if (message.id in selected) selected.remove(message.id) else selected.add(message.id) },
                                     selecting = selected.isNotEmpty(),
-                                    foot = if (row.threads[""] != null) ({ ink -> threadLine(message, ink) }) else null,
+                                    foot = if (row.threads[""] != null || row.live.isNotEmpty()) ({ ink -> threadLine(message, ink, row.live) }) else null,
                                 )
                                 }
                             }
@@ -1555,6 +1571,32 @@ private fun ConversationScreenIn(
                     }
                 }
             }
+            // Writing in a thread out of view (2026-11-30, hen): their face and ↑ at the chat's bottom; a tap glides there.
+            // Which ones (ChatRows.threadHints) is looked at again as rows come on or leave the screen, only while a
+            // draft is written in a thread.
+            var threadHints by remember(user) { mutableStateOf(emptyList<com.chencohen.ptt.messaging.ThreadDraft>()) }
+            LaunchedEffect(list) {
+                androidx.compose.runtime.snapshotFlow {
+                    val shownNow = rowsNow.value
+                    if (shownNow.threadDrafts.isEmpty()) emptyList()
+                    else shownNow.threadHints(list.layoutInfo.visibleItemsInfo.mapNotNullTo(HashSet()) { it.key as? String }, threadSheet)
+                }.collect { threadHints = it }
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                threadHints.isNotEmpty(), Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = floatingRoom + 12.dp),
+                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
+                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)),
+            ) {
+                var shownHint by remember { mutableStateOf(threadHints.firstOrNull()) }
+                threadHints.firstOrNull()?.let { shownHint = it }
+                shownHint?.let { hint ->
+                    val who = hint.draft.who ?: user
+                    ThreadDraftHint(who, if (hint.draft.who != null) who else contact?.name ?: user) {
+                        val index = hint.row?.let { rowsNow.value.index[it] }
+                        if (index != null) scope.launch { list.animateScrollToItem(index) }
+                    }
+                }
+            }
             // Scrolled up more than a screen (2026-11-24, hen): a round ⌄ above the writing bubble, on their side (the
             // right in Hebrew), with how many came in meanwhile; a tap glides to the end.
             ScrollDownButton(list, unseen, unseenCount, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = floatingRoom + 12.dp)) {
@@ -1608,6 +1650,11 @@ private fun ConversationScreenIn(
                     val sheetMarks by remember(sheetHomes) { androidx.compose.runtime.derivedStateOf { sheetHomes.shown(sheetPlacesNow.value) } }
                     ThreadPage(
                         root, ref.item, thread, contact?.name ?: user, actions.mediaPreview, closeSheet, Modifier.fillMaxSize(), bottomRoom = floatingRoom,
+                        // Their drafts written in this thread, at its end, as in the chat.
+                        live = rows.draftsIn(root.id, ref.item),
+                        liveRow = { d, itemModifier ->
+                            Box(itemModifier) { MemberHue(d.who) { LiveBubble(LiveLine.Draft(d.who, d.text, d.caret, d.time), group != null) } }
+                        },
                         top = {
                             if (ref.item.isNotEmpty() && root.media?.items?.any { it.id == ref.item } == true) {
                                 com.chencohen.ptt.ui.media.ThreadPicture(root, ref.item, actions.mediaPreview, { actions.openMedia(root.id, ref.item) })

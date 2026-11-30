@@ -1699,6 +1699,14 @@ internal fun liveCarets(drafts: Map<String, com.chencohen.ptt.messaging.Draft>, 
         drafts[chat]?.takeIf { it.selEnd >= 0 }?.let { mapOf("" to (it.selStart to it.selEnd)) } ?: emptyMap()
     }
 
+/** What each live writer's draft answers in [chat] (who, "" one-to-one): only those writing a reply (Draft.replyTo). */
+internal fun liveReplies(drafts: Map<String, com.chencohen.ptt.messaging.Draft>, chat: String, group: Boolean): Map<String, com.chencohen.ptt.messaging.ReplyRef> =
+    if (group) {
+        drafts.filter { (k, d) -> k.startsWith("$chat/") && d.replyTo != null }.map { (k, d) -> k.substringAfter('/') to d.replyTo!! }.toMap()
+    } else {
+        drafts[chat]?.replyTo?.let { mapOf("" to it) } ?: emptyMap()
+    }
+
 internal fun liveDrafts(drafts: Map<String, com.chencohen.ptt.messaging.Draft>, chat: String, now: Long, group: Boolean): List<Pair<String?, String>> =
     if (group) {
         drafts.filter { (k, d) -> k.startsWith("$chat/") && now - d.at < com.chencohen.ptt.messaging.Draft.FRESH_MS }

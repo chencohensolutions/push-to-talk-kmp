@@ -40,7 +40,8 @@ at the bottom as an outlined bubble laid out exactly like the message it will be
 their phone doesn't say), and under it the time where a message's is, in its style: the clock's time now, which moves
 on as the minute turns while it shows (`ChatRow.LiveDraft.time`, from `ChatWords.time` like a message's; the chat's
 `ChatRowsController` works the rows out again at each `ChatRows.nextMinute` while a draft shows). With no letters yet it
-is a one-word message's size: the caret and the time. Updated as they write, deletions
+is a one-word message's size: the caret and the time. A reply being written shows in its thread instead (see
+Replies, "Writing in a thread, live"). Updated as they write, deletions
 too; the message replaces it, and it fades 20 s after their last change. Both "typing…" (8 s after their last
 signal) and the draft (20 s) end in the shared state itself, and at once when they go offline; neither is ever kept
 on the phone (2026-11-30, hen: Sharon showed as typing while asleep: the chat's own clock stopped when "typing…" ended,
@@ -855,6 +856,21 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   (`MessagingState.replying`, set again after each reply goes); opened by a tap, the keyboard waits for a tap on the
   writing bubble. A reply sent from it flies from the writing bubble into its place on the page and becomes the
   message, the chat's own Send flight (hen: "just like in chat"). Back closes it and ends the reply.
+- **Writing in a thread, live** (2026-11-30, hen: "if someone live-types inside a thread, I want to see it live in the
+  thread"). With Live typing on, a draft written while the composer answers a message (or one picture of it) carries
+  what it answers (TypingContent 5, `reply_to`: the message's id and the picture's, as its reply's own will be; set
+  again if the reply is given up or changed while the line stays; end to end like the rest, no server change). Their
+  live draft then shows in that thread, not at the chat's end (`ChatRows`: `ThreadDraft`, a row's `live`): at the end of
+  the thread's latest later part (its last row), or, with no later part, where the replies are under the message (the
+  bubble's foot, the picture's tray, a picture message's bottom half), a tray of only the draft before the first reply.
+  It is the reply chip it will be, on their side, outlined in their colour with a faint fill: their words with their
+  caret, and in a part's tray the clock's time now beside them (a message's own tray shows no times). With the thread's
+  page open it is at the page's end, after the replies, as the chat's live draft (`ChatRows.draftsIn`). Where its place
+  is out of view, a small pill at the chat's bottom end shows their face and ↑ (spoken: "Dana is writing in a thread" /
+  "דנה כותבת בשרשור"); a tap glides there (`ChatRows.threadHints`; not while its page is open). The reply, sent, goes
+  into its thread where the draft was (a later part of its own at the chat's end if other messages came after the
+  thread's latest part). A draft from an older app, or answering a message not in the chat (or not among its rows
+  shown), is at the chat's end as before.
 - **New replies out of view.** A calm pill over the bottom: "↑ Dana replied" / "↑ תשובה מדנה", or "↑ 3 new replies";
   a tap glides to the oldest one's message and opens its sheet. Replies go from the pill once their message is in view.
 - **Elsewhere.** A reply whose message isn't in the chat (not loaded yet, or from before an install) shows in the flow as

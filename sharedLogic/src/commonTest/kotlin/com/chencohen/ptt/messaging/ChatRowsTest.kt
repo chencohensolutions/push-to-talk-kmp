@@ -59,7 +59,7 @@ class ChatRowsTest {
             burst("v2", day + 3, outgoing = true, video = true, ms = 5_000),
             theirs("e", 2 * day + 1),
         )
-        val rows = build(input(chat, drafts = listOf(ChatDraftLine(null, "wri", null)), keepVideo = true, suggestCall = true))
+        val rows = build(input(chat, drafts = listOf(ChatDraftLine(null, "wri", null, null)), keepVideo = true, suggestCall = true))
         assertEquals(rows.keys().size, rows.keys().toSet().size, "keys: ${rows.keys()}")
         rows.rows.forEachIndexed { i, row -> assertEquals(i, rows.index[row.key]) }
         assertEquals(
@@ -150,12 +150,12 @@ class ChatRowsTest {
     @Test
     fun aDraftThatBecomesItsMessageKeepsOneKey() {
         val chat = listOf(mine("a", 1))
-        val writing = build(input(chat, drafts = listOf(ChatDraftLine(null, "hel", 3 to 3))))
+        val writing = build(input(chat, drafts = listOf(ChatDraftLine(null, "hel", 3 to 3, null))))
         val draft = assertIs<ChatRow.LiveDraft>(writing.rows.first())
         assertEquals("hel", draft.text)
         // The message comes while the draft is still said to be there: one row, the draft's, now the message.
         val sent = chat + theirs("b", 2).copy(body = "hello")
-        val landed = build(input(sent, drafts = listOf(ChatDraftLine(null, "hel", 3 to 3))), writing)
+        val landed = build(input(sent, drafts = listOf(ChatDraftLine(null, "hel", 3 to 3, null))), writing)
         assertEquals(listOf(draft.key, "a", "day@0"), landed.keys())
         val row = assertIs<ChatRow.Landed>(landed.row(draft.key))
         assertEquals("b", row.message.id)
@@ -164,7 +164,7 @@ class ChatRowsTest {
         val done = build(input(sent), landed)
         assertSame(row, done.row(draft.key))
         // What they write next is another row.
-        val next = build(input(sent, drafts = listOf(ChatDraftLine(null, "and", null))), done)
+        val next = build(input(sent, drafts = listOf(ChatDraftLine(null, "and", null, null))), done)
         assertEquals(listOf("draft//1", draft.key, "a", "day@0"), next.keys())
         // A message of mine, or one with no draft before it, is a plain row.
         val plain = build(input(sent + mine("c", 3) + theirs("d", 4)), done)
@@ -176,12 +176,12 @@ class ChatRowsTest {
     fun aLiveDraftShowsTheClockNowAndItsMessageItsOwnTime() {
         val chat = listOf(mine("a", 1))
         // As a message's time is written: the clock's now (the input's), under their text and caret.
-        val writing = build(input(chat, drafts = listOf(ChatDraftLine(null, "hel", 3 to 3))))
+        val writing = build(input(chat, drafts = listOf(ChatDraftLine(null, "hel", 3 to 3, null))))
         val draft = assertIs<ChatRow.LiveDraft>(writing.rows.first())
         assertEquals("t1000000", draft.time)
         assertEquals(3 to 3, draft.caret)
         // Landed, the same row shows the message's own time, written the same way.
-        val landed = build(input(chat + theirs("b", 2).copy(body = "hello"), drafts = listOf(ChatDraftLine(null, "hel", 3 to 3))), writing)
+        val landed = build(input(chat + theirs("b", 2).copy(body = "hello"), drafts = listOf(ChatDraftLine(null, "hel", 3 to 3, null))), writing)
         assertEquals("t2", assertIs<ChatRow.Landed>(landed.row(draft.key)).time)
     }
 
@@ -195,7 +195,7 @@ class ChatRowsTest {
     @Test
     fun aLiveDraftsTimeMovesOnAsTheMinuteTurns() = runTest {
         val chat = listOf(mine("a", 1))
-        val writing = input(chat, drafts = listOf(ChatDraftLine(null, "hel", null)))
+        val writing = input(chat, drafts = listOf(ChatDraftLine(null, "hel", null, null)))
         // The clock starts at the input's now, 1 000 000: the minute turns at 1 020 000.
         val controller = ChatRowsController(words, writing, backgroundScope, StandardTestDispatcher(testScheduler)) { 1_000_000 + testScheduler.currentTime }
         runCurrent()
@@ -214,7 +214,7 @@ class ChatRowsTest {
         assertEquals("t1020000", now.time)
         assertSame(first.row("a"), turned.row("a"))
         // A newer input whose now is older than the turn keeps the turned time.
-        controller.show(input(chat, drafts = listOf(ChatDraftLine(null, "hell", null))))
+        controller.show(input(chat, drafts = listOf(ChatDraftLine(null, "hell", null, null))))
         runCurrent()
         assertEquals("t1020000", assertIs<ChatRow.LiveDraft>(controller.currentState.rows.first()).time)
         // And a minute on again.
@@ -343,6 +343,103 @@ class ChatRowsTest {
         controller.show(input(chat + theirs("m501", 501)))
         runCurrent()
         assertEquals(502, controller.currentState.rows.size)
+    }
+
+    @Test
+    fun aDraftWrittenInAThreadShowsInItsThread() {
+        // Replies kept under the message: the draft at its tray's end, a tray of its own with no replies yet.
+        val chat = listOf(mine("a", 1), theirs("b", 2))
+        fun writing(to: String, item: String = "", who: String? = null) = listOf(ChatDraftLine(who, "su", null, ReplyRef(to, item)))
+        val first = build(input(chat, drafts = writing("a")))
+        assertEquals(listOf("b", "a", "day@0"), first.keys(), "not at the chat's end")
+        assertTrue(first.drafts.isEmpty())
+        val live = first.message("a").live.single()
+        assertEquals("su", live.text)
+        assertEquals(ThreadDraft(live, "a", "", "a"), first.threadDrafts.single())
+        assertTrue(first.message("b").live.isEmpty())
+        // With a later part: at the end of the latest part, not under the message; a reply's reply is the same thread.
+        val parts = chat + reply("r1", 3, "a") + theirs("c", 4) + reply("r2", 5, "a")
+        val later = build(input(parts, drafts = writing("r1")))
+        assertTrue(later.message("a").live.isEmpty())
+        assertEquals("su", assertIs<ChatRow.Piece>(later.row("more@r2")).live.single().text)
+        assertEquals("more@r2", later.threadDrafts.single().row)
+        // A long latest part: its last row.
+        val long = parts + (6..14).map { reply("x$it", it.toLong(), "a") }
+        val longRows = build(input(long, drafts = writing("a")))
+        assertTrue(assertIs<ChatRow.Piece>(longRows.row("more@r2")).live.isEmpty())
+        assertEquals(1, assertIs<ChatRow.PieceTray>(longRows.row("more@r2/1")).live.size)
+        // What it answers isn't in the chat, or its row isn't shown: at the chat's end, as before.
+        val away = build(input(chat, drafts = writing("gone")))
+        assertEquals("draft//0", away.rows.first().key)
+        assertTrue(away.threadDrafts.isEmpty())
+        val older = (1..5).map { theirs("o$it", it.toLong()) }
+        val unshown = build(input(older, window = 2, drafts = writing("o1")))
+        assertEquals("draft//0", unshown.rows.first().key)
+        assertNull(unshown.threadDrafts.single().row)
+        assertEquals(listOf("su"), unshown.draftsIn("o1", "").map { it.text }, "its page still shows it")
+        // A group: each in their own place.
+        val group = build(input(chat, members = listOf("dana", "noa"), drafts = writing("a", who = "dana") + ChatDraftLine("noa", "hi", null, null)))
+        assertEquals("draft/noa/0", group.rows.first().key)
+        assertEquals("dana", group.message("a").live.single().who)
+    }
+
+    @Test
+    fun aDraftOnAPictureShowsUnderThatPicture() {
+        val chat = listOf(pictures("m", 1, "p1", "p2"))
+        val rows = build(input(chat, drafts = listOf(ChatDraftLine(null, "nice", null, ReplyRef("m", "p1")))))
+        // No replies yet: a tray of the draft alone under the picture, which the next picture's top meets.
+        val tray = assertIs<ChatRow.MediaTray>(rows.row(ChatRow.trayKey("m", "p1", 0)))
+        assertTrue(tray.replies.isEmpty())
+        assertEquals("nice", tray.live.single().text)
+        assertTrue(assertIs<ChatRow.MediaItem>(rows.row(ChatRow.itemKey("m", "p2"))).trayBefore)
+        assertEquals(listOf("m", ChatRow.itemKey("m", "p2"), ChatRow.trayKey("m", "p1", 0), ChatRow.itemKey("m", "p1"), ChatRow.topKey("m"), "day@0"), rows.keys())
+        // The whole message's: in its bottom half.
+        val whole = build(input(chat, drafts = listOf(ChatDraftLine(null, "nice", null, ReplyRef("m", "")))))
+        assertEquals(1, assertIs<ChatRow.MediaBottom>(whole.row("m")).live.size)
+        // With replies: at the end of the tray's last row, which keeps its key as the reply comes.
+        val replied = chat + reply("r1", 2, "m", "p1")
+        val more = build(input(replied, drafts = listOf(ChatDraftLine(null, "and", null, ReplyRef("m", "p1")))))
+        assertEquals(1, assertIs<ChatRow.MediaTray>(more.row(ChatRow.trayKey("m", "p1", 0))).live.size)
+    }
+
+    @Test
+    fun aDraftInAThreadLandsInTheThread() {
+        val chat = listOf(mine("a", 1))
+        val writing = build(input(chat, drafts = listOf(ChatDraftLine(null, "sure", null, ReplyRef("a")))))
+        assertEquals(1, writing.message("a").live.size)
+        // The reply comes while the draft is still said: it is in the thread, the draft no more; no row at the chat's end.
+        val sent = chat + reply("r", 2, "a").copy(body = "sure")
+        val landed = build(input(sent, drafts = listOf(ChatDraftLine(null, "sure", null, ReplyRef("a")))), writing)
+        assertFalse(landed.landed("r"))
+        assertEquals(listOf("a", "day@0"), landed.keys())
+        assertTrue(landed.message("a").live.isEmpty())
+        assertEquals(listOf("r"), landed.message("a").threads.getValue("").replies.map { it.id })
+    }
+
+    @Test
+    fun theChatsBottomHintsAtADraftInAThreadOutOfView() {
+        val chat = listOf(mine("a", 1), theirs("b", 2))
+        val rows = build(input(chat, drafts = listOf(ChatDraftLine(null, "su", null, ReplyRef("a")))))
+        assertEquals(listOf("a"), rows.threadHints(setOf("b"), null).map { it.row })
+        assertTrue(rows.threadHints(setOf("a", "b"), null).isEmpty(), "in view: no hint")
+        assertTrue(rows.threadHints(emptySet(), ReplyRef("a", "")).isEmpty(), "its page is open: it is there")
+        assertEquals(1, rows.threadHints(emptySet(), ReplyRef("b", "")).size)
+        assertEquals(listOf("su"), rows.draftsIn("a", "").map { it.text })
+        assertTrue(rows.draftsIn("b", "").isEmpty())
+        // A plain draft is at the end: never hinted at.
+        assertTrue(build(input(chat, drafts = listOf(ChatDraftLine(null, "su", null, null)))).threadHints(emptySet(), null).isEmpty())
+    }
+
+    @Test
+    fun aDraftInAThreadKeepsTheMinuteTurning() = runTest {
+        val chat = listOf(mine("a", 1))
+        val controller = ChatRowsController(words, input(chat, drafts = listOf(ChatDraftLine(null, "su", null, ReplyRef("a")))), backgroundScope, StandardTestDispatcher(testScheduler)) { 1_000_000 + testScheduler.currentTime }
+        runCurrent()
+        assertEquals("t1000000", controller.currentState.message("a").live.single().time)
+        testScheduler.advanceTimeBy(20_000)
+        runCurrent()
+        assertEquals("t1020000", controller.currentState.message("a").live.single().time)
+        controller.close()
     }
 
     private fun pictures(id: String, at: Long, vararg items: String) =

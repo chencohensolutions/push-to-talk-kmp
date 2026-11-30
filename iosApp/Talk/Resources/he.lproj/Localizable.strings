@@ -720,6 +720,7 @@
 "settings_live_typing_body" = "איש הקשר רואה את מה שאת/ה כותב/ת בזמן הכתיבה, אות אחר אות, גם מה שנמחק, עוד לפני השליחה. כבוי: רואים רק שאת/ה מקליד/ה.";
 "chat_draft" = "כותב/ת…";
 "chat_draft_by" = "%1$@ כותב/ת…";
+"chat_writing_in_thread" = "%1$@ כותב/ת בשרשור";
 "live_typing_contact" = "הקלדה חיה אליהם";
 "settings_live_typing_per_contact" = "בדף של כל איש קשר יש מתג משלו; הפעלה כאן לא מפעילה את אנשי הקשר הקיימים.";
 "chat_write_hint" = "כתיבת הודעה…";
@@ -801,6 +802,8 @@
 "chat_draft_f" = "כותבת…";
 "chat_draft_by_m" = "%1$@ כותב…";
 "chat_draft_by_f" = "%1$@ כותבת…";
+"chat_writing_in_thread_m" = "%1$@ כותב בשרשור";
+"chat_writing_in_thread_f" = "%1$@ כותבת בשרשור";
 "chat_read_up_to_here_m" = "%1$@ קרא עד כאן";
 "chat_read_up_to_here_f" = "%1$@ קראה עד כאן";
 "widget_incoming_m" = "%1$@ מדבר";

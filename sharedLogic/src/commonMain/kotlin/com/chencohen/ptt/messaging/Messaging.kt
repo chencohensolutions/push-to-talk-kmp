@@ -418,10 +418,11 @@ object ChatDirection {
 /** A text being edited live: [text] as it stands (null: hidden), as of [at]; the editor's caret/selection (-1: none). */
 data class LiveEdit(val text: String?, val at: Long, val selStart: Int = -1, val selEnd: Int = -1)
 
-/** What is written live and where the caret is in it (-1: not said). */
-internal data class LiveText(val text: String, val start: Int = -1, val end: Int = -1)
+/** What is written live and where the caret is in it (-1: not said), and what it answers (null: a plain message). */
+internal data class LiveText(val text: String, val start: Int = -1, val end: Int = -1, val replyTo: ReplyRef? = null)
 
-data class Draft(val text: String, val at: Long, val selStart: Int = -1, val selEnd: Int = -1) {
+/** Someone's live draft as of [at], their caret (-1: not said), and what it answers ([replyTo]; null: a plain message). */
+data class Draft(val text: String, val at: Long, val selStart: Int = -1, val selEnd: Int = -1, val replyTo: ReplyRef? = null) {
     companion object {
         /** A live draft fades this long after its last word. */
         const val FRESH_MS = 20_000L
@@ -2460,6 +2461,8 @@ internal class Messaging(
         val target = id?.let { store.message(it) }?.takeIf { it.user == chat && !it.deleted }
         val ref = target?.let { it.replyTo ?: ReplyRef(it.id, item.takeIf { i -> it.media?.items?.any { a -> a.id == i } == true }.orEmpty()) }
         _state.update { it.copy(replying = if (ref == null) it.replying - chat else it.replying + (chat to ref)) }
+        // A live draft going out now moves with it, into the thread or out of it.
+        draftWanted[chat]?.let { draftWanted[chat] = it.copy(replyTo = ref) }
     }
 
     /** What [chat]'s composer answers, taken for the message being sent now. */
@@ -2682,7 +2685,7 @@ internal class Messaging(
      * ended, before the draft's freshness ran out, so her last draft stayed for good). Never kept on the phone.
      */
     private fun takeTyping(key: String, typing: TypingContent) {
-        _state.update { it.copy(typing = if (typing.typing) it.typing + (key to now() + TYPING_FOR) else it.typing - key, drafts = withDraft(it.drafts, key, typing.typing, typing.draft, typing.selStart, typing.selEnd)) }
+        _state.update { it.copy(typing = if (typing.typing) it.typing + (key to now() + TYPING_FOR) else it.typing - key, drafts = withDraft(it.drafts, key, typing.typing, typing.draft, typing.selStart, typing.selEnd, typing.replyTo?.toRef())) }
         if (!typing.typing) return
         val until = _state.value.typing[key]
         scope.launch {
@@ -2705,9 +2708,9 @@ internal class Messaging(
         _state.update { it.copy(typing = it.typing.filterKeys { k -> !theirs(k) }, drafts = it.drafts.filterKeys { k -> !theirs(k) }) }
     }
 
-    private fun withDraft(drafts: Map<String, Draft>, key: String, typing: Boolean, draft: String?, selStart: Int = -1, selEnd: Int = -1): Map<String, Draft> = when {
+    private fun withDraft(drafts: Map<String, Draft>, key: String, typing: Boolean, draft: String?, selStart: Int = -1, selEnd: Int = -1, replyTo: ReplyRef? = null): Map<String, Draft> = when {
         !typing || draft?.isEmpty() == true -> drafts - key
-        draft != null -> drafts + (key to Draft(draft.take(4_000), now(), selStart, selEnd))
+        draft != null -> drafts + (key to Draft(draft.take(4_000), now(), selStart, selEnd, replyTo))
         else -> drafts
     }
 
@@ -2721,7 +2724,8 @@ internal class Messaging(
      */
     fun draft(user: String, text: String, selStart: Int = -1, selEnd: Int = -1) {
         if (!talkSettings().liveTypingTo(user)) return
-        draftWanted[user] = LiveText(text, selStart, selEnd)
+        // What the composer answers goes with it, so a reply being written shows in its thread over there.
+        draftWanted[user] = LiveText(text, selStart, selEnd, _state.value.replying[user])
         if (!draftSending.add(user)) return
         scope.launch {
             var sent: LiveText? = null
@@ -2761,7 +2765,7 @@ internal class Messaging(
     private suspend fun sendDraft(user: String, live: LiveText) {
         if (socket.state.value !is SocketState.Live) return
         val text = live.text
-        val content = Content(typing = TypingContent(typing = text.isNotEmpty(), draft = text, selStart = live.start, selEnd = live.end))
+        val content = Content(typing = TypingContent(typing = text.isNotEmpty(), draft = text, selStart = live.start, selEnd = live.end, replyTo = live.replyTo?.toContent()))
         try {
             Group.idOf(user)?.let { id ->
                 groups.send(id, content, PushKind.NONE, ephemeral = true)
