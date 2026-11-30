@@ -1093,6 +1093,8 @@ class MediaOriginalTest {
         assertNull(hen.store.mediaSource(message, item), "read from the server from now on")
         val sent = hen.store.message(message)!!.media!!
         assertTrue(server.kept.keys.any { k -> sent.items.single().previews.none { it.blob == k } }, "the original is on the server")
+        assertEquals(1, server.onlyCopies.size, "the server is told it holds the only copy")
+        assertTrue(sent.items.single().previews.none { it.blob in server.onlyCopies }, "only the original is the only copy")
         // Both phones open it from the server.
         dana.messaging.media.openOriginal(message, item)
         hen.messaging.media.openOriginal(message, item)
@@ -1103,6 +1105,36 @@ class MediaOriginalTest {
         // An ordinary gallery item still waits for Wi-Fi.
         hen.work.async { hen.messaging.shareMedia("dana", listOf("b"), "") }.let { advanceUntilIdle(); it.await() }
         assertEquals(1, preparer.opened)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun onTheServerListsMyItemsByChatAndDeletesThem() = runTest {
+        val (server, hen, dana) = paired()
+        hen.messaging.unmetered = { false }
+        val (message, item) = hen.work.async { hen.messaging.shareMedia("dana", listOf("copy1"), "") }
+            .let { advanceUntilIdle(); it.await().single().let { m -> m.id to m.media!!.items.single().id } }
+        advanceUntilIdle()
+        val files = hen.messaging.media.serverFiles()
+        val chat = files.chats.single()
+        assertEquals("dana", chat.chat)
+        val row = chat.items.single()
+        assertEquals(message, row.messageId)
+        assertEquals(item, row.itemId)
+        assertEquals(ServerItem.PICTURE, row.kind)
+        assertTrue(row.only, "its original is the only copy")
+        assertTrue(row.blobs.size >= 2, "its previews and original are one row")
+        assertEquals(files.bytes, row.bytes)
+        assertTrue(dana.messaging.media.serverFiles().chats.isEmpty(), "only my own files")
+
+        hen.messaging.media.deleteFromServer(row)
+        assertTrue(row.blobs.none { it in server.files }, "deleted from the server")
+        assertTrue(hen.messaging.media.serverFiles().chats.isEmpty())
+        // Asked for again, the original is gone for good.
+        dana.messaging.media.openOriginal(message, item)
+        advanceUntilIdle()
+        assertTrue(dana.messaging.media.originals.value["$message/$item"] is OriginalState.Gone)
         hen.stop()
         dana.stop()
     }

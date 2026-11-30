@@ -231,6 +231,37 @@ object RequestResult {
  * and those kept as the only copy known ([only]); [shared] of its own items are read from where they were shared, and
  * [lost] items' originals are known to be nowhere.
  */
+/** What the server keeps of mine (Settings › Storage › On the server): in all, and by chat, the biggest first. */
+data class ServerFiles(val bytes: Long, val chats: List<ServerChat>)
+
+/** One chat's part of [ServerFiles] ([chat]: a user, "#group", or "" when not known), its items the biggest first. */
+data class ServerChat(val chat: String, val bytes: Long, val items: List<ServerItem>)
+
+/**
+ * One shared item on the server (its previews and original), or one file no message on this phone names. [only]: the
+ * server has the only copy of its original.
+ */
+data class ServerItem(
+    val key: String,
+    val blobs: List<String>,
+    val bytes: Long,
+    val createdAt: String,
+    val chat: String,
+    val messageId: String?,
+    val itemId: String?,
+    /** [PICTURE], [VIDEO], [FILE] or [OTHER]. */
+    val kind: Int,
+    val name: String,
+    val only: Boolean,
+) {
+    companion object {
+        const val PICTURE = 1
+        const val VIDEO = 2
+        const val FILE = 3
+        const val OTHER = 4
+    }
+}
+
 data class ChatStorage(
     val sent: Long, val sentCount: Int,
     val got: Long, val gotCount: Int,
@@ -283,6 +314,8 @@ internal class MediaSharing(
     private val streamVideos: () -> Boolean = { false },
     /** Whether the phone is on Wi-Fi (or another network that isn't metered): originals go up at once then. */
     private val unmetered: () -> Boolean = { true },
+    /** The server's myFiles: what of mine it keeps (Settings › Storage › On the server). */
+    private val myFiles: suspend () -> List<com.chencohen.ptt.messaging.StoredFile> = { emptyList() },
 ) {
     var preparer: MediaPreparer? = null
 
@@ -1198,7 +1231,7 @@ internal class MediaSharing(
         try {
             while (offset < sealed.size) {
                 val end = minOf(sealed.size.toLong(), offset + PREVIEW_PIECE).toInt()
-                val got = blobs.putMediaPiece(blob, peer, group, keepDays, sealed.size.toLong(), offset, sealed.copyOfRange(offset.toInt(), end))
+                val got = blobs.putMediaPiece(blob, peer, group, keepDays, false, sealed.size.toLong(), offset, sealed.copyOfRange(offset.toInt(), end))
                 stuck = if (got <= offset) stuck + 1 else 0
                 if (stuck > 2) throw BlobException(409, "The server keeps another part")
                 offset = got
@@ -1666,6 +1699,8 @@ internal class MediaSharing(
             val group = Group.idOf(chat)
             val peer = if (group == null) chat else null
             val total = MediaCrypto.sealedSize(item.size)
+            // A temporary copy is deleted once it is up: the server's is then the only one, and it keeps it.
+            val only = preparer?.temporaryCopy(source) == true
             val chunks = MediaCrypto.chunkCount(item.size)
             var offset = 0L
             var told = false
@@ -1679,7 +1714,7 @@ internal class MediaSharing(
                 while (at < piece.size) {
                     val bytes = piece.copyOfRange(at, piece.size)
                     val server = try {
-                        blobs.putMediaPiece(id, peer, group, message.media?.keepDays ?: 0, total = total, offset = offset + at, bytes = bytes)
+                        blobs.putMediaPiece(id, peer, group, message.media?.keepDays ?: 0, only, total = total, offset = offset + at, bytes = bytes)
                     } catch (e: BlobException) {
                         if (e.status in 400..499 && e.status != 408 && e.status != 429 || ++tries >= FETCH_TRIES) throw e
                         delay(RETRY_WAIT * tries)
@@ -1951,6 +1986,66 @@ internal class MediaSharing(
 
     /** What the cache takes now. */
     fun cacheBytes(): Long = files.cached().sumOf { it.bytes }
+
+    /**
+     * Settings › Storage › On the server (2026-11-30, hen: "media uploaded to the server encrypted forever, with ability
+     * to manage it from client"): what the server keeps of mine, by chat, the biggest first. Each shared item is one
+     * row (its previews and original together, named from this phone's messages); a file no message here names (a
+     * voice message, or one from before a reinstall) is a row of its own.
+     */
+    suspend fun serverFiles(): ServerFiles {
+        val stored = myFiles()
+        // Which message and item names each blob, from this phone's own messages.
+        val named = mutableMapOf<String, Pair<TextMessage, AttachmentContent>>()
+        for (message in mediaMessages().filter { it.outgoing }) {
+            for (item in message.media?.items.orEmpty()) {
+                for (part in item.parts) named[part.blob] = message to item
+                store.mediaSource(message.id, "${item.id}$ORIGINAL_BLOB")?.let { named[it] = message to item }
+            }
+        }
+        val rows = mutableMapOf<String, ServerItem>()
+        for (file in stored) {
+            val (message, item) = named[file.id] ?: (null to null)
+            val chat = message?.user ?: file.groups.firstOrNull()?.let { Group.chatOf(it) } ?: file.peers.firstOrNull() ?: ""
+            val key = if (message != null && item != null) "${message.id}/${item.id}" else file.id
+            val kind = when (item?.kind) {
+                MediaKind.IMAGE -> ServerItem.PICTURE
+                MediaKind.VIDEO -> ServerItem.VIDEO
+                MediaKind.FILE -> ServerItem.FILE
+                else -> if (file.media) ServerItem.FILE else ServerItem.OTHER
+            }
+            val was = rows[key]
+            rows[key] = ServerItem(
+                key = key,
+                blobs = (was?.blobs ?: emptyList()) + file.id,
+                bytes = (was?.bytes ?: 0) + file.size,
+                createdAt = minOf(was?.createdAt ?: file.createdAt, file.createdAt),
+                chat = chat,
+                messageId = message?.id,
+                itemId = item?.id,
+                kind = kind,
+                name = item?.name.orEmpty(),
+                only = (was?.only ?: false) || file.only,
+            )
+        }
+        val chats = rows.values.groupBy { it.chat }
+            .map { (chat, items) -> ServerChat(chat, items.sumOf { it.bytes }, items.sortedByDescending { it.bytes }) }
+            .sortedByDescending { it.bytes }
+        return ServerFiles(chats.sumOf { it.bytes }, chats)
+    }
+
+    /**
+     * Deletes [item] from the server (Settings › Storage › On the server). Its message stays: the previews this phone
+     * and others already have still show. An original this phone can still read goes up again when someone asks; the
+     * only copy is gone for good, and asking for it says so.
+     */
+    suspend fun deleteFromServer(item: ServerItem) {
+        for (blob in item.blobs) blobs.delete(blob)
+        val messageId = item.messageId ?: return
+        val itemId = item.itemId ?: return
+        store.removeMediaSource(messageId, "$itemId$ORIGINAL_BLOB")
+        store.removeMediaSource(messageId, "$itemId$ORIGINAL_UPLOADED")
+    }
 
     private var trimming: Job? = null
 
