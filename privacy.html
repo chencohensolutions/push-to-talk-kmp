@@ -10,9 +10,12 @@
 <h2>What is end-to-end encrypted</h2>
 <p>Messages, voice, video, pictures, files, voice clips and saved calls are encrypted on the sender’s phone with the Signal protocol and can only be decrypted on the recipients’ phones. The server stores and forwards only ciphertext and never holds the keys. Nobody, including the server operator and the app’s developer, can read or listen to them.</p>
 
+<h2>Signing in</h2>
+<p>Signing in is required, and only by email: the server operator adds your email address, and the server emails you a one-time link that enrolls your phone. There are no passwords; your phone gets its own certificate and keys instead. Without an invitation from the operator, the app cannot be used.</p>
+
 <h2>What the server keeps</h2>
 <ul>
-<li><b>Your account:</b> your email address (your identity on the server, used once to send your enrollment link) and the display name you choose.</li>
+<li><b>Your account:</b> your email address (your sign-in identity on the server, used to email you your enrollment link) and the display name you choose.</li>
 <li><b>Your devices:</b> each phone’s certificate, public keys and device number, the time it enrolled, and its push token.</li>
 <li><b>Contacts and groups:</b> who you paired with or blocked, and the members of your groups, so the server can route messages.</li>
 <li><b>Encrypted content in transit:</b> messages wait (encrypted) until each of your devices has received them, then they are deleted. Shared pictures and videos are kept encrypted on the server so they can be opened later, until the sender deletes them or the server runs out of its storage limit. Saved calls are kept encrypted for 7 days by default.</li>
