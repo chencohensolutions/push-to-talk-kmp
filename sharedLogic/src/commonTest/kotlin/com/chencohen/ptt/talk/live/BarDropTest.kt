@@ -1,7 +1,7 @@
-package com.chencohen.ptt.ui.live
+package com.chencohen.ptt.talk.live
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.Test
 
 /**
  * The floating bar let go after a swipe toward its edge (2026-11-29, hen: "when swiping down the floating bar it gets

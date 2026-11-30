@@ -92,10 +92,10 @@ import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.ui.contacts.LiveKind
 import com.chencohen.ptt.ui.contacts.LiveNow
 import com.chencohen.ptt.ui.contacts.LivePretend
-import com.chencohen.ptt.ui.live.DockEdge
-import com.chencohen.ptt.ui.live.FloatDock
-import com.chencohen.ptt.ui.live.Height
-import com.chencohen.ptt.ui.live.Lean
+import com.chencohen.ptt.talk.live.DockEdge
+import com.chencohen.ptt.talk.live.FloatDock
+import com.chencohen.ptt.talk.live.Height
+import com.chencohen.ptt.talk.live.Lean
 import com.chencohen.ptt.ui.live.LiveCast
 import com.chencohen.ptt.ui.live.LiveGlide
 import com.chencohen.ptt.ui.live.LiveGroupLayout
@@ -106,7 +106,7 @@ import com.chencohen.ptt.ui.live.LivePerson
 import com.chencohen.ptt.ui.live.LiveRect
 import com.chencohen.ptt.ui.live.LiveSlot
 import com.chencohen.ptt.ui.live.PillRings
-import com.chencohen.ptt.ui.live.ScreenRect
+import com.chencohen.ptt.talk.live.ScreenRect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch

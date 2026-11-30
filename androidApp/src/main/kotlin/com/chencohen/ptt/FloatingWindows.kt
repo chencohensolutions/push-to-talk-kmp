@@ -162,16 +162,17 @@ import com.chencohen.ptt.FloatingRow.topWindow
 import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.ui.contacts.LiveKind
 import com.chencohen.ptt.ui.contacts.LiveNow
-import com.chencohen.ptt.ui.live.Dock
-import com.chencohen.ptt.ui.live.DockEdge
-import com.chencohen.ptt.ui.live.FloatDock
-import com.chencohen.ptt.ui.live.FloatScreen
-import com.chencohen.ptt.ui.live.Height
-import com.chencohen.ptt.ui.live.Lean
+import com.chencohen.ptt.talk.live.BarPose
+import com.chencohen.ptt.talk.live.Dock
+import com.chencohen.ptt.talk.live.DockEdge
+import com.chencohen.ptt.talk.live.FloatDock
+import com.chencohen.ptt.talk.live.FloatScreen
+import com.chencohen.ptt.talk.live.Height
+import com.chencohen.ptt.talk.live.Lean
 import com.chencohen.ptt.ui.live.LiveLayout
 import com.chencohen.ptt.ui.live.PillRings
-import com.chencohen.ptt.ui.live.ScreenRect
-import com.chencohen.ptt.ui.live.VideoPlace
+import com.chencohen.ptt.talk.live.ScreenRect
+import com.chencohen.ptt.talk.live.VideoPlace
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -193,11 +194,19 @@ internal object FloatingWindows {
     internal var pillParams: WindowManager.LayoutParams? = null
     /** The system bar's room at the bar's edge (the navigation bar at the bottom, the status bar at the top). */
     internal var edgeInset = 0
+    /**
+     * Where the bar is (BarPose, shared and tested: shown, folded into its edge, on its way away, following a finger),
+     * and the one animator that takes it from one pose to the next ([glide]): nothing else moves the bar's place, so
+     * no move can stop another half way (P5, the half-out fold).
+     */
+    internal var pose = BarPose.SHOWN
+    internal var poseMove: android.animation.ValueAnimator? = null
     /** Folded into its edge: only a slim handle or tab shows, and a tap or a swipe in brings it back. */
-    internal var folded = false
+    internal val folded: Boolean get() = pose == BarPose.FOLDED
+    /** Sent away ([swipedAway], [slideOff]): nothing else moves the bar on its way out. */
+    internal val goingAway: Boolean get() = pose == BarPose.AWAY
     /** How much of the bar's buttons show (1; 0 while folded): the fold fades them as it slides. */
     internal var barShown = 1f
-    internal var foldMove: android.animation.ValueAnimator? = null
     /** When something last happened on the bar or in its chat (talk, a touch): it folds [FloatDock.QUIET_MS] after. */
     internal var lastActive = 0L
     internal var keyboardUp = false
@@ -368,8 +377,6 @@ internal object FloatingWindows {
     internal var dragSpeed = 0f
     /** The swipe's last moment of touches (time, position toward the edge): its speed as it lets go (FloatDock.swipeSpeed). */
     internal val dragSamples = ArrayList<Pair<Long, Float>>()
-    /** Sent away ([swipedAway]): nothing else moves the bar on its way out. */
-    internal var goingAway = false
     /** The bar's window's length along its edge now (fitted to the bar: [fitBar]). */
     internal var barLong = 0
     /** Their burst plays now; with video. */
@@ -825,7 +832,10 @@ internal object FloatingWindows {
             hintsOn = false
             hintsShown = 0f
             barDrag = false
-            folded = false
+            // A new window: the bar arrives, shown (BarPose.Ask.ARRIVE).
+            pose = BarPose.SHOWN
+            poseMove?.cancel()
+            poseMove = null
             barShown = 1f
             moving = false
             lastActive = System.currentTimeMillis()
@@ -868,8 +878,7 @@ internal object FloatingWindows {
                     val (ax, ay) = awayDir()
                     row.translationX = ax * off
                     row.translationY = ay * off
-                    row.animate().translationX(0f).translationY(0f).setDuration(OverlayArrival.ENTER_MS)
-                        .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f)).start()
+                    glide(row, 0f, 0f, OverlayArrival.ENTER_MS, android.view.animation.DecelerateInterpolator(1.5f), always = false)
                 }
             } else {
                 // Dragged here: from where it was let go into its place, in one move.
@@ -878,9 +887,7 @@ internal object FloatingWindows {
                     val at = IntArray(2).also { row.getLocationOnScreen(it) }
                     row.translationX = from[0] - (at[0] + row.width / 2f)
                     row.translationY = from[1] - (at[1] + row.height / 2f)
-                    row.animate().translationX(0f).translationY(0f).setDuration(250)
-                        .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f))
-                        .withEndAction { touchBar() }.start()
+                    glide(row, 0f, 0f, 250, android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f), always = false, end = { touchBar() })
                 }
             }
             // The videos may rest beside the bar ([anchorTop]).
@@ -1021,47 +1028,77 @@ internal object FloatingWindows {
      * (a tab at the sides) shows, its buttons fading in the same move, 250 ms. A tap or a swipe in brings it back.
      */
     internal fun fold() {
-        if (folded || pill == null || goingAway) return
-        folded = true
+        if (pill == null || !ask(BarPose.Ask.FOLD)) return
         foldTo(1f)
         Log.i(TAG, "folded into the ${dock.edge.name.lowercase()} edge")
     }
 
     /** Back out of its edge, the same move the other way. */
     internal fun unfold() {
-        if (!folded) return
-        folded = false
+        if (!ask(BarPose.Ask.UNFOLD)) return
         lastActive = System.currentTimeMillis()
         foldTo(0f)
         Log.i(TAG, "out of its edge")
+    }
+
+    /** The bar's pose to what [a] takes it to (BarPose.next): false when this pose doesn't move for it. */
+    internal fun ask(a: BarPose.Ask): Boolean {
+        val next = pose.next(a) ?: return false
+        pose = next
+        return true
     }
 
     internal fun foldTo(to: Float) {
         val row = pill ?: return
         val reach = foldReach()
         val (ax, ay) = awayDir()
-        foldMove?.cancel()
-        row.animate().cancel()
-        val fromX = row.translationX
-        val fromY = row.translationY
         val fromShown = barShown
         val fromAlpha = row.alpha
         // Its content folds with it, as it is (2026-11-29: an emptied half bar was left showing).
         val toShown = 1f
-        foldMove = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 250
-            interpolator = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
-            addUpdateListener {
-                val f = it.animatedValue as Float
-                row.translationX = fromX + (ax * reach * to - fromX) * f
-                row.translationY = fromY + (ay * reach * to - fromY) * f
+        glide(
+            row, ax * reach * to, ay * reach * to, 250, android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f),
+            frame = { f ->
                 barShown = fromShown + (toShown - fromShown) * f
                 row.alpha = fromAlpha + (1f - fromAlpha) * f
                 shapePill()
+            },
+            end = { if (pill === row) touchBar() },
+        )
+    }
+
+    /**
+     * The bar's ONE animator (refactor step 5, P5): every move of the bar's place (arriving, folding, settling after a
+     * swipe, gliding into a new edge, going away) goes from wherever it is now to ([x], [y]) in [ms] on [ease],
+     * [frame] told each step's share (0 to 1) for what changes with it (its alpha, its buttons). A new move takes over
+     * from the old one where it is; [end] runs once the move is done, or (with [always]) also when another took over.
+     */
+    internal fun glide(
+        row: View, x: Float, y: Float, ms: Long, ease: android.animation.TimeInterpolator, delay: Long = 0L,
+        always: Boolean = true, frame: ((Float) -> Unit)? = null, end: (() -> Unit)? = null,
+    ) {
+        poseMove?.cancel()
+        row.animate().cancel()
+        val fromX = row.translationX
+        val fromY = row.translationY
+        poseMove = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = ms
+            startDelay = delay
+            interpolator = ease
+            addUpdateListener {
+                val f = it.animatedValue as Float
+                row.translationX = fromX + (x - fromX) * f
+                row.translationY = fromY + (y - fromY) * f
+                frame?.invoke(f)
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    cancelled = true
+                }
+
                 override fun onAnimationEnd(animation: android.animation.Animator) {
-                    if (pill === row) touchBar()
+                    if (!cancelled || always) end?.invoke()
                 }
             })
             start()
@@ -1136,7 +1173,7 @@ internal object FloatingWindows {
         main.removeCallbacks(pulse)
         main.removeCallbacks(longPress)
         pillMorph?.cancel()
-        foldMove?.cancel()
+        poseMove?.cancel()
         pillWindow = null
         pill = null
         runCatching { context.getSystemService(WindowManager::class.java).removeView(old) }
@@ -1415,13 +1452,14 @@ internal object FloatingWindows {
 
     /** The bar follows a finger [d] pixels toward its edge, fading a little. */
     internal fun dragBar(d: Float) {
-        if (goingAway) return
         val row = pill ?: return
-        val far = d.coerceAtLeast(0f)
+        if (!ask(BarPose.Ask.DRAG)) return
+        val far = BarPose.offset(BarPose.DRAGGING, 0f, 0f, drag = d)
         val across = if (dock.edge.upright) row.width else row.height
         val (ax, ay) = awayDir()
+        // In the finger's hand: the pose's move stops where it is.
         row.animate().cancel()
-        foldMove?.cancel()
+        poseMove?.cancel()
         row.translationX = ax * far
         row.translationY = ay * far
         row.alpha = 1f - 0.45f * (far / across).coerceIn(0f, 1f)
@@ -1437,16 +1475,17 @@ internal object FloatingWindows {
         val across = if (dock.edge.upright) row.width else row.height
         when (FloatDock.drop(d, dragSpeed, across.toFloat(), context.resources.displayMetrics.density, cancelled)) {
             FloatDock.Drop.AWAY -> return swipedAway(context)
-            FloatDock.Drop.FOLD -> {
-                row.animate().alpha(1f).setDuration(200).start()
-                folded = false
-                fold()
-                return
-            }
+            // From the finger's place into its edge, its alpha back to whole on the way (foldTo).
+            FloatDock.Drop.FOLD -> return fold()
             FloatDock.Drop.BACK -> Unit
         }
-        val ease = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
-        row.animate().translationX(0f).translationY(0f).alpha(1f).setDuration(200).setInterpolator(ease).withEndAction { touchBar() }.start()
+        if (!ask(BarPose.Ask.SETTLE)) return
+        val fromAlpha = row.alpha
+        glide(
+            row, 0f, 0f, 200, android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f), always = false,
+            frame = { f -> row.alpha = fromAlpha + (1f - fromAlpha) * f },
+            end = { touchBar() },
+        )
     }
 
     /**
@@ -1489,33 +1528,30 @@ internal object FloatingWindows {
         val (ax, ay) = awayDir()
         val off = foldReach() + dp(context, if (dock.edge.upright) PEEK_SIDE_DP else PEEK_DP) + edgeInset + dp(context, 16) +
             (if (dock.edge.upright) row.width else row.height)
-        goingAway = true
-        foldMove?.cancel()
-        row.animate().cancel()
-        val fromX = row.translationX
-        val fromY = row.translationY
+        // Already on its way: that move goes on (nothing moves a bar on its way away, BarPose).
+        if (!ask(BarPose.Ask.AWAY)) return
         val fromAlpha = row.alpha
-        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = ms
-            interpolator = android.view.animation.AccelerateInterpolator()
-            addUpdateListener {
-                val f = it.animatedValue as Float
-                row.translationX = fromX + (ax * off - fromX) * f
-                row.translationY = fromY + (ay * off - fromY) * f
-                if (fade) row.alpha = fromAlpha * (1f - f)
-            }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    goingAway = false
-                    if (pill === row) remove()
-                }
-            })
-            start()
-        }
+        glide(
+            row, ax * off, ay * off, ms, android.view.animation.AccelerateInterpolator(),
+            frame = { f -> if (fade) row.alpha = fromAlpha * (1f - f) },
+            end = { if (pill === row) remove() },
+        )
+    }
+
+    /**
+     * Into the chat ([FloatingBar.intoChat]): the bar fades where it is ([delay], then [ms]) and the window goes, on the
+     * pose's one animator, so a fold meanwhile can't leave it half faded.
+     */
+    internal fun fadeOff(row: View, delay: Long, ms: Long) {
+        if (!ask(BarPose.Ask.AWAY)) return
+        val fromAlpha = row.alpha
+        glide(
+            row, row.translationX, row.translationY, ms, android.view.animation.AccelerateDecelerateInterpolator(), delay = delay,
+            always = false, frame = { f -> row.alpha = fromAlpha * (1f - f) }, end = { remove() },
+        )
     }
 
     internal fun remove() {
-        goingAway = false
         val window = pillWindow
         val context = window?.context
         // The floating chat's row outlives the bottom pill.
@@ -1525,9 +1561,9 @@ internal object FloatingWindows {
         pill = null
         pillParams = null
         main.removeCallbacks(longPress)
-        foldMove?.cancel()
-        foldMove = null
-        folded = false
+        poseMove?.cancel()
+        poseMove = null
+        pose = BarPose.SHOWN
         barShown = 1f
         moving = false
         guide?.remove()

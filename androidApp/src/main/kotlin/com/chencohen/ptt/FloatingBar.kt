@@ -64,7 +64,9 @@ import com.chencohen.ptt.FloatingWindows.dropBar
 import com.chencohen.ptt.FloatingWindows.fitBar
 import com.chencohen.ptt.FloatingWindows.floating
 import com.chencohen.ptt.FloatingWindows.fold
-import com.chencohen.ptt.FloatingWindows.foldMove
+import com.chencohen.ptt.FloatingWindows.fadeOff
+import com.chencohen.ptt.FloatingWindows.pose
+import com.chencohen.ptt.FloatingWindows.poseMove
 import com.chencohen.ptt.FloatingWindows.folded
 import com.chencohen.ptt.FloatingWindows.fullScreen
 import com.chencohen.ptt.FloatingWindows.inwardDir
@@ -81,8 +83,9 @@ import com.chencohen.ptt.FloatingWindows.unfold
 import com.chencohen.ptt.FloatingWindows.wasBusy
 import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.ui.contacts.LiveKind
-import com.chencohen.ptt.ui.live.DockEdge
-import com.chencohen.ptt.ui.live.FloatDock
+import com.chencohen.ptt.talk.live.DockEdge
+import com.chencohen.ptt.talk.live.BarPose
+import com.chencohen.ptt.talk.live.FloatDock
 import com.chencohen.ptt.ui.live.PillRings
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -1184,10 +1187,12 @@ internal object FloatingBar {
             // Out when talk starts (folded by hand while someone talks, it stays in until the next).
             val started = busy && !wasBusy
             wasBusy = busy
-            if (folded && started) unfold()
-            else if (!folded && !moving && !barDrag && foldMove?.isRunning != true &&
-                FloatDock.folds(now - lastActive, keyboard = false, fullScreen = false, holding = busy, liveVideo = liveVideo(), ringing = ringing != null)
-            ) fold()
+            val folds = FloatDock.folds(now - lastActive, keyboard = false, fullScreen = false, holding = busy, liveVideo = liveVideo(), ringing = ringing != null)
+            when (BarPose.beat(pose, started, folds, held = moving || barDrag || poseMove?.isRunning == true)) {
+                BarPose.Ask.UNFOLD -> unfold()
+                BarPose.Ask.FOLD -> fold()
+                else -> Unit
+            }
             // The voice's ring on the bar's face; at rest, its light rim.
             if (active) barFace?.setStroke((density * (1.5f + 4 * level)).toInt().coerceAtLeast(rimPx(context)), if (ringing != null) HERE else TEAL)
             else barFace?.setStroke(rimPx(context), RIM)
@@ -1266,7 +1271,7 @@ internal object FloatingBar {
                 openChat(context, chat)
                 QuickReplyWindow.close(context)
             }
-            row?.animate()?.alpha(0f)?.setDuration(200)?.withEndAction { remove() }?.start() ?: remove()
+            row?.let { fadeOff(it, delay = 0L, ms = 200L) } ?: remove()
             return
         }
         // The pill itself grows into the chat (2026-11-26, hen: "an expanding transformation"): a window in its exact
@@ -1287,7 +1292,7 @@ internal object FloatingBar {
             card.pivotY = restTop + (topMotion.rects.values.maxOfOrNull { it.bottom } ?: 0f) / 2
             card.animate().scaleX(1.1f).scaleY(1.1f).alpha(0f).setDuration(200).start()
         }
-        row?.animate()?.alpha(0f)?.setStartDelay(if (grows) 80 else 0)?.setDuration(if (grows) 120 else 200)?.withEndAction { remove() }?.start() ?: remove()
+        row?.let { fadeOff(it, delay = if (grows) 80L else 0L, ms = if (grows) 120L else 200L) } ?: remove()
     }
 
     internal fun openChat(context: Context, chat: String) = runCatching {
