@@ -2685,7 +2685,36 @@ internal class Messaging(
      * itself (2026-11-30, hen: Sharon showed as typing while asleep: the chat screen's clock stopped when "typing…"
      * ended, before the draft's freshness ran out, so her last draft stayed for good). Never kept on the phone.
      */
+    /** Their draft's text unchanged for [STALE_DRAFT_MS]: its keep-alives no longer keep it (or "typing…") showing. */
+    private val staleDrafts = HashSet<String>()
+    private val staleTimers = HashMap<String, Job>()
+    /** The last words heard from each writer (shown or faded): what "the same words again" is measured against. */
+    private val lastWords = HashMap<String, String>()
+
+    /** Tests: their typing signal for [key] as if it came. */
+    internal fun takeTypingForTest(key: String, typing: TypingContent) = takeTyping(key, typing)
+
     private fun takeTyping(key: String, typing: TypingContent) {
+        // A phone that left words in the line (asleep, the app in the back) went on saying them every few seconds,
+        // and showed as typing for good (2026-11-30, hen: "Sharon typing" while asleep). Their keep-alives of the same
+        // words stop counting after [STALE_DRAFT_MS]: the draft and "typing…" fade as with any silence. Older apps
+        // keep sending them, so this is decided here, on the phone that shows it.
+        val words = typing.draft
+        val before = lastWords[key]
+        if (typing.typing && words != null && words.isNotEmpty() && words == before && key in staleDrafts) return
+        if (words != null) {
+            if (words.isEmpty() || !typing.typing) lastWords.remove(key) else lastWords[key] = words
+        }
+        if (words != null && words != before) {
+            staleDrafts.remove(key)
+            staleTimers.remove(key)?.cancel()
+            if (typing.typing && !words.isNullOrEmpty()) {
+                staleTimers[key] = scope.launch {
+                    delay(STALE_DRAFT_MS)
+                    staleDrafts += key
+                }
+            }
+        }
         _state.update { it.copy(typing = if (typing.typing) it.typing + (key to now() + TYPING_FOR) else it.typing - key, drafts = withDraft(it.drafts, key, typing.typing, typing.draft, typing.selStart, typing.selEnd, typing.replyTo?.toRef())) }
         if (!typing.typing) return
         val until = _state.value.typing[key]
@@ -2731,13 +2760,19 @@ internal class Messaging(
         scope.launch {
             var sent: LiveText? = null
             var sentAt = 0L
+            // Keep-alives of the same words: only while the app is in front, and only for [STALE_DRAFT_MS].
+            var kept = 0
             // Read before the draft shows (as for typing).
             if (text.isNotEmpty()) markRead(user)
             try {
                 while (true) {
                     val want = draftWanted[user] ?: break
-                    if (want != sent || (want.text.isNotEmpty() && now() - sentAt > DRAFT_FOR / 2)) {
+                    val changed = want != sent
+                    val keepAlive = !changed && want.text.isNotEmpty() && now() - sentAt > DRAFT_FOR / 2 &&
+                        foreground && kept < STALE_DRAFT_MS / (DRAFT_FOR / 2)
+                    if (changed || keepAlive) {
                         sendDraft(user, want)
+                        kept = if (changed) 0 else kept + 1
                         sent = want
                         sentAt = now()
                     }
@@ -3365,6 +3400,9 @@ internal class Messaging(
 
         /** Live typing: at most one draft this often (about ten a second), the newest text. */
         const val DRAFT_EVERY = 100L
+
+        /** Words left in the line this long unchanged: no longer kept showing on the other phone (nor sent again). */
+        const val STALE_DRAFT_MS = 2 * 60_000L
 
         /** A live draft fades this long after its last word. */
         const val DRAFT_FOR = Draft.FRESH_MS
