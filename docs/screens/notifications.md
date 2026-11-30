@@ -189,9 +189,19 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   - **Docked at the top, one card** (2026-11-30, hen picked "B: card with two levels"): the bar and the voice pills
     are one card: the live pills on its top level (drawn by the row's own window, over the card), a thin divider, the
     bar's buttons below. Idle, only the buttons. The card grows and shrinks in the bar's one 300 ms move, as wide as
-    the pills need, the row's window placed on its top level (`cardFor`, `cardTop`). Videos, the "Full screen" chip, or
-    the videos' own place moved away from the top: the card stays the buttons only and the row is where it was. Other
-    docks as before; dragging the bar away splits them. Dropped at the top mid-call, the bar's window is a new one
+    the pills need, the row's window placed on its top level (`cardFor`, `cardTop`). What the card holds is the shared
+    `FloatingView.card` (`TopCard`; `FloatingViewTest`): the voice pills, or one video.
+    **With a video, still one card** (2026-11-30, hen picked option A of `mockups/top-dock/video-card.png`): the card
+    widens to the video, which fills its top level, rounded inside it; the talker's face pill sits on the video's
+    bottom corner at the start side (left whatever the language); the call clock under the video (the chat's call
+    time, else from the hands-free starts: joined, the first of them; one, its own; a held push has none); then the
+    thin line and the buttons row, the chat button and the one button (Push; the grey crossed microphone while I'm
+    sending, my voice push there having no pill of its own on the card; Push with End call in her colour). The video
+    grows out of her face and shrinks back into it in the row's one move; a plain held push with video is the same
+    card, Push below. The "Full screen" chip isn't on it. Two videos (hers and mine), or a video beside another live
+    chat: no card, the videos in their own place as before. The videos' own place moved away from the top, or the
+    "Full screen" chip with voice: the card stays the buttons only and the row is where it was. Only the top dock:
+    other docks as before; dragging the bar away splits them. Dropped at the top mid-call, the bar's window is a new one
     and Android stacks it over the row's: the row's window is put back over it (`restackTop`), or the pills stayed
     under the card until the row was next made (2026-11-30, hen: "I tried to move the floating bar up when I was in a
     call and it didn't merge").

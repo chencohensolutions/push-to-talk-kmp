@@ -485,6 +485,9 @@ object TalkBubble {
     private var cardWidthGoal = 0f
     /** The row is on the card's top level now (docked at the top, voice pills only). */
     private var cardOn = false
+
+    /** The card holds a video now (option A): its clock under it, the face pill on its corner. */
+    private var cardVideo = false
     private var divider: View? = null
     /** What the bar shows now (ChatLive.bar), decided in [updateHang]. */
     private var barMain = com.chencohen.ptt.talk.live.BarButtons.Main.PUSH
@@ -542,6 +545,9 @@ object TalkBubble {
     private var myTag: TextView? = null
     private var myFace: ImageView? = null
     private var bothChip: TextView? = null
+
+    /** The call clock under the card's video (option A); placed under the video's cell ([showTop]). */
+    private var cardClock: TextView? = null
     private var topHiding = false
     // Several talking at once in a group (2026-11-25, hen): in a group chat's row, a cell for each member live, by their
     // "user.device" (their pictures through the room, else their face; the clip path's one decoder can't show
@@ -2088,6 +2094,17 @@ object TalkBubble {
     }
 
     /** The bar's resting frame on the screen with the room its lock takes beside it (null: no bar). */
+    /**
+     * The card holds a video now (2026-11-30, hen's option A of mockups/top-dock/video-card.png; the shared
+     * FloatingView.card decides what it holds): docked at the top with the videos resting there, the bar showing.
+     * Only the top dock: elsewhere the videos keep their own place.
+     */
+    private fun videoCard(): com.chencohen.ptt.talk.live.TopCard? =
+        floating.card?.takeIf { it.video != null && dock.edge == DockEdge.TOP && videoPlace.height == Height.TOP && pillWindow != null && !moving }
+
+    /** The key of the cell the card's video is in (theirs or mine), while the card holds one. */
+    private fun videoCardKey(): String? = videoCard()?.video?.let { if (it.mine) LiveLayout.MINE else LiveLayout.THEIRS }
+
     /** The card's top on the screen (the bar's own top, docked at the top); null when not docked there or not laid out. */
     private fun cardTop(): Float? {
         if (dock.edge != DockEdge.TOP || moving) return null
@@ -2104,11 +2121,21 @@ object TalkBubble {
      */
     private fun cardFor(context: Context, targets: Map<String, LiveRect>) {
         val pills = targets.filterKeys { !topMotion.leaving(it) }.values
-        val on = dock.edge == DockEdge.TOP && pillWindow != null && !moving && videoPlace.height == Height.TOP && !chipOn &&
-            pills.isNotEmpty() && pills.all { it.video == 0f }
-        if (on != cardOn) Log.i(TAG, "card: ${if (on) "on" else "off"} (dock ${dock.edge}, moving $moving, videos ${videoPlace.height}, chip $chipOn, pills ${pills.size})")
+        // One video on it (option A): the card widens to the video, the clock's line under it; else voice pills only.
+        val withVideo = videoCard() != null && pills.isNotEmpty() && pills.count { it.video > 0f } == 1
+        val on = dock.edge == DockEdge.TOP && pillWindow != null && !moving && videoPlace.height == Height.TOP && floating.card != null &&
+            pills.isNotEmpty() && (withVideo || (!chipOn && pills.all { it.video == 0f }))
+        if (on != cardOn || withVideo != cardVideo) Log.i(TAG, "card: ${if (on) "on" else "off"}${if (withVideo) " with video" else ""} (dock ${dock.edge}, moving $moving, videos ${videoPlace.height}, chip $chipOn, pills ${pills.size})")
         cardOn = on
-        val h = if (on) (pills.maxOf { it.bottom } - pills.minOf { it.y }) + 2 * dp(context, CARD_PAD_DP) else 0f
+        val wasVideo = cardVideo
+        cardVideo = on && withVideo
+        if (cardVideo != wasVideo) {
+            paintCard(context)
+            // The chip goes as the card takes the video, and comes back when it lets it go.
+            showChip(chipWanted)
+        }
+        val clockRoom = if (cardVideo && (videoCard()?.clockSince ?: 0L) > 0L) dp(context, CARD_CLOCK_DP).toFloat() else 0f
+        val h = if (on) (pills.maxOf { it.bottom } - pills.minOf { it.y }) + clockRoom + 2 * dp(context, CARD_PAD_DP) else 0f
         val w = if (on) (pills.maxOf { it.x + it.w } - pills.minOf { it.x }) + 2 * dp(context, 16) else 0f
         if (h == cardGoal && w == cardWidthGoal) return
         cardGoal = h
@@ -3040,6 +3067,7 @@ object TalkBubble {
         // Each ring in its person's bubble colour, the pills in the theme's own (the chat's look; 2026-11-29, hen).
         paintPills(context)
         paintRings(context)
+        paintCard(context)
         myCell?.edgeColor(if (urgentNow) URGENT else myPill?.ringColor ?: PillRings.MINE_DEFAULT)
         // Full screen while both are live or a video shows.
         showChip(bothLive(context) || theirCell?.let { it.on && it.video } == true || myCell?.let { it.on && it.video } == true)
@@ -3111,8 +3139,10 @@ object TalkBubble {
         val theirShape = roomLive?.aspect ?: said ?: pretendShape ?: if (turned) 1f / aspect else aspect
         val myShape = com.chencohen.ptt.talk.AndroidTalkVideoCapture.HEIGHT.toFloat() / com.chencohen.ptt.talk.AndroidTalkVideoCapture.WIDTH
         fun shape(cell: LiveCell) = if (cell === theirs) theirShape else myShape
-        // Reading order: theirs, then mine.
-        val cells = listOf(theirs, mine).filter { it.on }
+        // Reading order: theirs, then mine. On the video card (option A) only the video: my voice push there is said by
+        // the one button (the grey crossed microphone).
+        val cardKey = videoCardKey()
+        val cells = listOf(theirs, mine).filter { it.on && (cardKey == null || it.key == cardKey) }
         val pills = cells.filter { !it.video }.associateWith { it.pillSize(screen.toInt()) }
         // 23.6% of the screen high, all shrunk together only if side by side they'd be wider than the screen
         // (2026-11-25, hen: testbot's box was cut at the edge).
@@ -3252,10 +3282,55 @@ object TalkBubble {
             }
         }
         bothChip?.takeIf { it.visibility == View.VISIBLE }?.translationY = restTop + (rects.values.maxOfOrNull { it.bottom } ?: 0f) + dp(topCard?.context ?: return, 8)
+        // The card's clock under its video, centred on it, as far as the video is there.
+        cardClock?.let { clock ->
+            val r = videoCardKey()?.let { rects[it] }?.takeIf { cardVideo && (videoCard()?.clockSince ?: 0L) > 0L }
+            if (r == null) {
+                if (clock.visibility != View.GONE) clock.visibility = View.GONE
+            } else {
+                if (clock.visibility != View.VISIBLE) clock.visibility = View.VISIBLE
+                clock.translationX = r.centreX - clock.width / 2f
+                clock.translationY = restTop + r.bottom + dp(clock.context, 4)
+                clock.alpha = r.video.coerceIn(0f, 1f)
+            }
+        }
+    }
+
+    /**
+     * What the card holds beside the row's own (option A; FloatingView.card): the talker's face pill on the video's
+     * corner, in their ring's colour, and the clock's time. Read on each change and each tick.
+     */
+    private fun paintCard(context: Context) {
+        val card = videoCard()?.takeIf { cardVideo }
+        val key = card?.video?.let { if (it.mine) LiveLayout.MINE else LiveLayout.THEIRS }
+        val light = lightPage(context)
+        for (cell in listOfNotNull(theirCell, myCell)) {
+            val on = cell.key == key && card?.face != null
+            cell.cornerOn = on
+            if (!on) continue
+            val voice = if (cell === myCell) myPill else theirPill
+            cell.corner.show(context, card!!.face!!, if (card.face!!.isEmpty()) context.getString(R.string.talk_panel_you) else rowTitle())
+            cell.corner.ring.color = voice?.ringColor ?: if (cell === myCell) PillRings.MINE_DEFAULT else PillRings.THEIRS_DEFAULT
+            cell.corner.ring.cantHear = voice?.face?.ring?.cantHear == true
+            cell.cornerRaised(if (light) RAISED_LIGHT else RAISED_DARK)
+        }
+        cardClock?.let { clock ->
+            val since = card?.clockSince ?: 0L
+            if (since > 0L) {
+                // On the bar's own dark card (BAR) in either theme: white, as the bar's own words.
+                clock.setTextColor(Color.WHITE)
+                val s = ((System.currentTimeMillis() - since) / 1000).coerceAtLeast(0)
+                val t = "%d:%02d".format(s / 60, s % 60)
+                if (clock.text.toString() != t) clock.text = t
+            }
+        }
     }
 
     /** "Full screen" under the row belongs there now ([showChip]); how far it shows, 0 to 1. */
     private var chipOn = false
+
+    /** The chip is wanted by the row (both live, or a video), whether or not the video card keeps it off. */
+    private var chipWanted = false
     private var chipShown = 0f
     private var chipFade: android.animation.ValueAnimator? = null
 
@@ -3265,7 +3340,10 @@ object TalkBubble {
      * in under the pill at once, before the pill grew into the box). Where it counts for the row's place and touches
      * is [chipOn], from the move's first frame.
      */
-    private fun showChip(on: Boolean) {
+    private fun showChip(want: Boolean) {
+        chipWanted = want
+        // Not on the card with a video (option A): the card is the whole of it there.
+        val on = want && !cardVideo
         if (chipOn == on) return
         chipOn = on
         val chip = bothChip ?: return
@@ -3492,8 +3570,9 @@ object TalkBubble {
         override fun run() {
             val window = topWindow ?: return
             if (topHiding) return
-            // Someone's "can hear" changed while they show: their ring follows.
+            // Someone's "can hear" changed while they show: their ring follows; the card's clock ticks.
             paintRings(window.context)
+            paintCard(window.context)
             // Who only, at the box's top centre, no time (2026-11-25, hen).
             theirTag?.text = android.text.BidiFormatter.getInstance().unicodeWrap(rowTitle())
             useRoomVideo(window.context)
@@ -3825,6 +3904,7 @@ object TalkBubble {
         topGlide.jump(0f, 0f)
         chipFade?.cancel()
         chipOn = false
+        chipWanted = false
         chipShown = 0f
         topWindow = holder
         topCard = stage
@@ -3836,6 +3916,16 @@ object TalkBubble {
         myBox = mine
         bothChip = chip
         moreChip = more
+        // The card's call clock (option A): under the video, the pills' timer type, the page's text.
+        cardClock = TextView(context).apply {
+            visibility = View.GONE
+            setTextColor(Color.WHITE)
+            textSize = 11.5f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 600, false)
+            fontFeatureSettings = "tnum"
+            includeFontPadding = false
+            maxLines = 1
+        }.also { stage.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.LEFT)) }
         topHiding = false
         // Wherever the system put the window (the S25 drew it at the screen's very top, under the status bar;
         // 2026-11-25), the items rest just below the status bar and are centred on the screen: at the window's first
@@ -4095,6 +4185,7 @@ object TalkBubble {
         chipFade?.cancel()
         chipFade = null
         chipOn = false
+        chipWanted = false
         chipShown = 0f
         touchable = null
         topRoom.intValue = 0
@@ -4153,6 +4244,22 @@ object TalkBubble {
         var slides = false
         /** The box's tag (who): it keeps under the frame's top edge while the frame is smaller than the box. */
         var tag: View? = null
+
+        /**
+         * On the top-docked card's video (option A): the talker's face pill on the video's bottom corner at the start
+         * side, left whatever the language (the row is laid out left to right). It shows as far as the frame is a box.
+         */
+        val corner = FaceRing(context)
+        private val cornerPill = FrameLayout(context).apply {
+            visibility = View.GONE
+            alpha = 0f
+            elevation = 4 * context.resources.displayMetrics.density
+            background = GradientDrawable().apply { cornerRadius = PILL_CORNER_DP * context.resources.displayMetrics.density; setColor(RAISED_DARK) }
+        }
+
+        /** The card's face pill is on (and its pill's grey, the theme's raised colour). */
+        var cornerOn = false
+        fun cornerRaised(color: Int) = (cornerPill.background as? GradientDrawable)?.setColor(color)
         /** The pill's own width now (with its handset only when it has one), and with the handset's room, last measured. */
         private var pillW = 0
         private var pillFull = 0
@@ -4238,6 +4345,13 @@ object TalkBubble {
             // At the frame's top (its top edge stays put in every move): a pill growing down for its timer keeps its face.
             view.addView(pill.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
             both?.let { view.addView(it.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)) }
+            val pad = (PILL_PAD_DP * density).toInt()
+            cornerPill.setPadding(pad, pad, pad, pad)
+            cornerPill.addView(corner.view, FrameLayout.LayoutParams((FACE_BOX_DP * density).toInt(), (FACE_BOX_DP * density).toInt()))
+            view.addView(cornerPill, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.LEFT).apply {
+                val m = (6 * density).toInt()
+                setMargins(m, m, m, m)
+            })
         }
 
         /** The pill's own size, whatever the cell's is now ([most]: the screen's width). */
@@ -4310,6 +4424,12 @@ object TalkBubble {
             tag?.translationY = ((box.layoutParams.height - rect.h) / 2f).coerceAtLeast(0f)
             val boxShows = if (p > 0f) View.VISIBLE else View.GONE
             if (box.visibility != boxShows) box.visibility = boxShows
+            // The face pill on the card's video: as far as the frame is a box (the video grows out of the face and back).
+            val c = if (cornerOn) p else 0f
+            cornerPill.alpha = c
+            val cornerShows = if (c > 0f) View.VISIBLE else View.GONE
+            if (cornerPill.visibility != cornerShows) cornerPill.visibility = cornerShows
+            tag?.alpha = if (cornerOn) 0f else 1f
             pill.view.alpha = (1f - p) * (1f - merge)
             val pillShows = if (p < 1f) View.VISIBLE else View.GONE
             if (pill.view.visibility != pillShows) pill.view.visibility = pillShows
@@ -4573,6 +4693,8 @@ object TalkBubble {
         cardWidth = 0f
         cardWidthGoal = 0f
         cardOn = false
+        cardVideo = false
+        cardClock = null
         stopIcon = null
         lockHint = null
         bellHint = null
@@ -5101,6 +5223,9 @@ object TalkBubble {
     /** The card's divider between the pills and the buttons, and the room round its pills. */
     private const val CARD_DIVIDER = 0x33FFFFFF
     private const val CARD_PAD_DP = 6
+
+    /** The call clock's line under the card's video (option A). */
+    private const val CARD_CLOCK_DP = 22
     /** The one button while I send hands-free: the bar's calm grey (2026-11-30, hen: "the red button is alarming"). */
     /** Another chat's pill in the row (two or more talking to me): its key's prefix, and how faint beside the chosen chat's. */
     private const val OTHER_CHAT = "chat:"

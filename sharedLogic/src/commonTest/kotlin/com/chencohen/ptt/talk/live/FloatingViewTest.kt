@@ -224,4 +224,76 @@ class FloatingViewTest {
         quiet.update(view(talk, 2_000), tab, 2_000)
         assertFalse(quiet.update(view(TalkUiState(), 9_000), tab.with(FrontEvent.Showing(Surface.TALK_TAB, null)), 9_000).showing)
     }
+
+    // The top-docked card (2026-11-30, hen's option A of mockups/top-dock/video-card.png).
+    private fun videoView(talk: TalkUiState, now: Long, arriving: Set<String>) = LiveView.of(talk, LiveInputs(me, now, arriving))
+
+    @Test
+    fun aHandsFreeVideoPushIsOneCardWithTheVideoHerFaceAndTheClock() {
+        val talk = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))))
+        val card = FloatingStore().update(videoView(talk, 2_000, setOf("testbot.1")), Front(), 2_000).card
+        assertNotNull(card)
+        assertEquals("testbot|testbot.1", card.video?.key, "her video fills the top level")
+        assertEquals("testbot", card.face, "her face pill on its bottom corner")
+        assertEquals(1_000L, card.clockSince, "her hands-free clock under the video")
+        assertTrue(card.pills.isEmpty())
+        assertEquals(BarButtons.Main.PUSH, card.buttons.main, "the one button: Push")
+        // The chat's call time wins (one call time per chat).
+        val call = talk.copy(callSince = mapOf("testbot" to 500L))
+        assertEquals(500L, FloatingStore().update(videoView(call, 2_000, setOf("testbot.1")), Front(), 2_000).card?.clockSince)
+    }
+
+    @Test
+    fun aHeldVideoPushIsTheSameCardWithoutAClock() {
+        val talk = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000))))
+        val card = FloatingStore().update(videoView(talk, 2_000, setOf("testbot.1")), Front(), 2_000).card
+        assertNotNull(card)
+        assertEquals("testbot", card.face)
+        assertEquals(0L, card.clockSince, "a held push has no clock")
+        assertEquals(BarButtons.Main.PUSH, card.buttons.main)
+    }
+
+    @Test
+    fun herVideoWithMyHandsFreeVoiceKeepsTheVideoAndTheButtonSaysImSending() {
+        val talk = TalkUiState(
+            talking = mapOf("testbot" to listOf(bot("b1", 3_000, handsFree = true))),
+            runs = mapOf("testbot" to MyRun("testbot", PushState.LIVE, PushMode.HANDS_FREE_VOICE, false, 1_000, 1_000, false)),
+            myHandsFreeSince = mapOf("testbot" to 1_000L),
+        )
+        val card = FloatingStore().update(videoView(talk, 4_000, setOf("testbot.1")), Front(), 4_000).card
+        assertNotNull(card)
+        assertEquals("testbot", card.face)
+        assertEquals(1_000L, card.clockSince, "the first of the two hands-free starts")
+        assertEquals(BarButtons.Main.STOP_MINE, card.buttons.main, "the grey crossed microphone while I send")
+    }
+
+    @Test
+    fun voiceOnlyIsTheCardOfPillsAndMoreThanOneVideoIsNoCard() {
+        val voice = FloatingStore().update(view(theyTalk, 2_000), Front(), 2_000).card
+        assertNotNull(voice)
+        assertNull(voice.video)
+        assertEquals(listOf("testbot|testbot.1"), voice.pills.map { it.key })
+        // Hers and mine both on video: two videos, they keep their own place.
+        val two = TalkUiState(
+            talking = mapOf("testbot" to listOf(bot("b1", 3_000, handsFree = true))),
+            runs = mapOf("testbot" to MyRun("testbot", PushState.LIVE, PushMode.HANDS_FREE_VIDEO, false, 1_000, 1_000, true)),
+            myHandsFreeSince = mapOf("testbot" to 1_000L),
+        )
+        assertNull(FloatingStore().update(LiveView.of(two, LiveInputs(me, 4_000, setOf("testbot.1"), pushVideo = { true })), Front(), 4_000).card)
+        // A video and another chat live beside it: no card either.
+        val beside = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000)), group to listOf(bot("g1", 1_500, user = "testbot2"))))
+        assertNull(FloatingStore().update(videoView(beside, 2_000, setOf("testbot.1")), Front(), 2_000).card)
+        // My own hands-free video alone: my camera on top, my face on it.
+        val mine = TalkUiState(
+            runs = mapOf("testbot" to MyRun("testbot", PushState.LIVE, PushMode.HANDS_FREE_VIDEO, false, 1_000, 1_000, true)),
+            myHandsFreeSince = mapOf("testbot" to 1_000L),
+        )
+        val myCard = FloatingStore().update(LiveView.of(mine, LiveInputs(me, 2_000, pushVideo = { true })), Front(), 2_000).card
+        assertEquals("", myCard?.face)
+        assertEquals(true, myCard?.video?.mine)
+        // Nothing live, the bar only staying for a reply: no card.
+        val store = FloatingStore()
+        store.update(view(theyTalk, 2_000), Front(), 2_000)
+        assertNull(store.update(view(TalkUiState(), 9_000), Front(), 9_000).card)
+    }
 }

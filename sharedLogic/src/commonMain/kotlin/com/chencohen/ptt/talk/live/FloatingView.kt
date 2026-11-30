@@ -1,5 +1,6 @@
 package com.chencohen.ptt.talk.live
 
+import com.chencohen.ptt.talk.HandsFreeClock
 import com.chencohen.ptt.talk.HungUp
 
 // The floating window's content in shared code (2026-11-30, refactor step 3, the report's 3.4): what the floating
@@ -49,7 +50,52 @@ data class BarView(
  * a push or a call ended ([barStays]: for a reply, until it is swiped away or its chat comes on screen), and the
  * floating chat's chat whose live row the window draws ([rowChat]; that chat has its own buttons, so no bar for it).
  */
-data class FloatingView(val bar: BarView?, val row: List<RowItem>, val barStays: Boolean, val rowChat: String?) {
+/**
+ * The floating bar as one card, when it is docked at the top (2026-11-30, hen's "B", and option A of
+ * mockups/top-dock/video-card.png for video): its top level is either the row's voice pills ([pills]) or ONE video
+ * ([video], theirs or mine), the card widened to it, with [face]'s pill on the video's bottom corner at the start side
+ * ("" mine) and the call clock under the video from [clockSince] (0: none, a held push); then the thin line and the
+ * bar's buttons ([buttons]: the chat button and the one button, BarButtons). Where the bar is docked is the window's
+ * own matter: this is what the card holds if it is at the top.
+ */
+data class TopCard(
+    val video: RowItem?,
+    val face: String?,
+    val clockSince: Long,
+    val pills: List<RowItem>,
+    val buttons: BarButtons.Shown,
+) {
+    companion object {
+        /**
+         * The card for [bar] over [row] (FloatingView.row) in [live] at [now]; null: no card (nothing live on the bar,
+         * or more than the one video option A holds: two videos, or another chat beside a video, which keep their own
+         * place as before).
+         */
+        fun of(bar: BarView, row: List<RowItem>, live: LiveView): TopCard? {
+            if (row.isEmpty()) return null
+            val videos = row.filter { it.video }
+            if (videos.isEmpty()) return TopCard(null, null, 0L, row, bar.buttons)
+            val v = videos.singleOrNull() ?: return null
+            // Only the video's chat, and nothing else of theirs: my voice push there is said by the one button.
+            if (row.any { it.chat != v.chat } || row.any { !it.video && !it.mine }) return null
+            // The call clock, as today's pills: the chat's call time, else from the hands-free starts (joined: the
+            // first of them; one: its own); a held push has none.
+            val handsFree = row.filter { it.handsFree }
+            val clock = live.chat(v.chat).callSince
+                ?: if (handsFree.isEmpty()) 0L else HandsFreeClock.joined(handsFree.map { it.handsFreeSince to it.since })
+            return TopCard(v, if (v.mine) "" else v.user, clock, emptyList(), bar.buttons)
+        }
+    }
+}
+
+data class FloatingView(
+    val bar: BarView?,
+    val row: List<RowItem>,
+    val barStays: Boolean,
+    val rowChat: String?,
+    /** What the bar holds as one card if it is docked at the top ([TopCard]); null: no card. */
+    val card: TopCard?,
+) {
     /** Anything shows. */
     val showing: Boolean get() = bar != null || row.isNotEmpty()
 
@@ -57,7 +103,7 @@ data class FloatingView(val bar: BarView?, val row: List<RowItem>, val barStays:
     fun rowOf(chat: String): List<RowItem> = row.filter { it.chat == chat }
 
     companion object {
-        val NONE = FloatingView(null, emptyList(), barStays = false, rowChat = null)
+        val NONE = FloatingView(null, emptyList(), barStays = false, rowChat = null, card = null)
 
         /** How long a call's end by someone else shows on the bar ("Dana hung up"). */
         const val HUNG_UP_MS = 5_000L
@@ -159,7 +205,9 @@ class FloatingStore {
         val rowChat = floatingChat?.takeIf { it in candidates }
         val row = (if (covered) emptyList() else order).flatMap { FloatingView.itemsOf(live, it) } +
             (rowChat?.let { FloatingView.itemsOf(live, it) } ?: emptyList())
-        view = FloatingView(bar, row, barStays = bar != null && chosen == null, rowChat = rowChat)
+        // The card's top level: the bar's own items (the floating chat's row isn't on it).
+        val card = bar?.let { b -> TopCard.of(b, (if (covered) emptyList() else order).flatMap { FloatingView.itemsOf(live, it) }, live) }
+        view = FloatingView(bar, row, barStays = bar != null && chosen == null, rowChat = rowChat, card = card)
         return view
     }
 }
