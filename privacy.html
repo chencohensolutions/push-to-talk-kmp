@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Talk – Privacy policy</title></head>
+<body style="font:16px/1.55 system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px">
+<h1>Talk – Privacy policy</h1>
+<p><i>Last updated: 30 November 2026</i></p>
+
+<p>Talk (Android package <code>com.chencohen.ptt</code>) is an app for push-to-talk, messages and calls between people who know each other. It is open source (<a href="https://github.com/chencohensolutions/push-to-talk-kmp">app</a>, <a href="https://github.com/chencohensolutions/push-to-talk-server-go">server</a>). Talk has no central service: every phone connects to a private Talk server run by a person or family (the “server operator”), and only people the operator invites can use it.</p>
+
+<h2>What is end-to-end encrypted</h2>
+<p>Messages, voice, video, pictures, files, voice clips and saved calls are encrypted on the sender’s phone with the Signal protocol and can only be decrypted on the recipients’ phones. The server stores and forwards only ciphertext and never holds the keys. Nobody, including the server operator and the app’s developer, can read or listen to them.</p>
+
+<h2>What the server keeps</h2>
+<ul>
+<li><b>Your account:</b> your email address (your identity on the server, used once to send your enrollment link) and the display name you choose.</li>
+<li><b>Your devices:</b> each phone’s certificate, public keys and device number, the time it enrolled, and its push token.</li>
+<li><b>Contacts and groups:</b> who you paired with or blocked, and the members of your groups, so the server can route messages.</li>
+<li><b>Encrypted content in transit:</b> messages wait (encrypted) until each of your devices has received them, then they are deleted. Shared pictures and videos are kept encrypted for the number of days the sender chose. Saved calls are kept encrypted for 7 days by default.</li>
+<li><b>Presence:</b> whether you are online and when you were last seen; you can hide this in Settings.</li>
+<li><b>Technical logs</b> on the operator’s computer (connection times and errors), used only to keep the server working.</li>
+</ul>
+
+<h2>What stays on your phone</h2>
+<p>Your private keys, your message history, your contacts’ names and pictures, and your settings are stored on the phone in an encrypted database. If you turn on “Show in Android Contacts”, Talk adds your Talk contacts to the phone’s contact list; it does not upload your phone’s address book.</p>
+
+<h2>Permissions</h2>
+<ul>
+<li><b>Microphone and camera:</b> only while you talk, record or are in a call, and only while the app shows you as live.</li>
+<li><b>Photos and videos:</b> only the items you choose to share. If a picture has a location in its data (EXIF), it is shared with the picture, encrypted.</li>
+<li><b>Notifications, phone calls (Telecom), display over other apps, full-screen alerts:</b> to show incoming talk, messages and calls.</li>
+<li><b>Contacts:</b> only if you turn on “Show in Android Contacts”.</li>
+<li><b>Install apps:</b> to install Talk’s own updates, checked against the published SHA-256 and signing key.</li>
+</ul>
+
+<h2>Third parties</h2>
+<ul>
+<li><b>Google Firebase Cloud Messaging</b> wakes your phone when something arrives. The notification Google carries contains no message content, only a type such as “message” or “call”. See <a href="https://policies.google.com/privacy">Google’s privacy policy</a>.</li>
+<li><b>GitHub</b> hosts the app’s releases; the phone downloads updates from there.</li>
+<li>The BitTorrent DHT is used to find the server when its address changes; the record there is sealed so only enrolled phones can read it.</li>
+</ul>
+<p>Talk has no ads, no analytics and no tracking, and sells or shares no data.</p>
+
+<h2>Deleting your data</h2>
+<p>You can delete messages and shared media in the app; deleting a picture you sent removes it from the server and from others’ access. To delete your account and everything the server keeps about you, ask your server operator to remove your user; uninstalling the app deletes everything on the phone.</p>
+
+<h2>Children</h2>
+<p>Talk is meant for families and teams invited by the server operator. It is not directed at children and does not knowingly collect data from children without their parent’s involvement.</p>
+
+<h2>Changes and contact</h2>
+<p>Changes to this policy are published on this page. Questions: <a href="https://github.com/chencohensolutions/push-to-talk-kmp/issues">open an issue on GitHub</a>, or contact your server operator.</p>
+</body></html>
