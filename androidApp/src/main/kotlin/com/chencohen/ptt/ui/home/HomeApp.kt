@@ -1,6 +1,7 @@
 package com.chencohen.ptt.ui.home
 
 import kotlinx.coroutines.launch
+import com.chencohen.ptt.talk.live.hearOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -386,10 +387,17 @@ fun HomeApp(
         call(user, video)
     }
     // Who can hear now (2026-11-25, hen): each contact's Do Not Disturb, silent or call, from their presence.
-    // As shown: a change only once it held 2 s (hearShown), so a phone reconnecting doesn't flash the badges.
+    // As shown: a change only once it held 2 s (hearShown), so a phone reconnecting doesn't flash the badges; a mute
+    // of theirs on my pushes in a chat is Dismissed there (the shared MessagingState.hearOf, as the chat's slice).
     val presence = messagingState.presence
     val hearShown = messagingState.hearShown
-    val hearOf = remember(presence, hearShown) { { u: String -> hearShown[u] ?: presence[u]?.let { com.chencohen.ptt.talk.Hear.of(it.online, it.hear) } ?: com.chencohen.ptt.talk.Hear.UNKNOWN } }
+    val dismissedBy = messagingState.talk.dismissedBy
+    val hearIn = remember(presence, hearShown, dismissedBy) {
+        val s = messagingState
+        { chat: String, u: String -> s.hearOf(chat, u) }
+    }
+    // Outside a chat (a Chats row, a one-to-one face on the Talk tab): the person in their own chat with me.
+    val hearOf = remember(hearIn) { { u: String -> hearIn(u, u) } }
     // A chat's own screen: the chat page, and the Talk tab's stage (2026-11-26, hen) with its faces row as [header].
     // Home as the chat holds it (ChatHost): made once, so the chat isn't built again because home was (2026-11-29, hen:
     // "I think it's architecture"); what it asks for reaches home as it is then.
@@ -414,7 +422,7 @@ fun HomeApp(
     }
     // The bubbles' strength in each theme (Settings › chat colours).
     androidx.compose.runtime.SideEffect { com.chencohen.ptt.ui.style.ChatShade.take(messagingState.talkSettings.colorsFor[com.chencohen.ptt.ui.style.ChatShade.KEY]) }
-    CompositionLocalProvider(LocalMessages provides messages, com.chencohen.ptt.ui.talk.LocalHear provides hearOf) {
+    CompositionLocalProvider(LocalMessages provides messages, com.chencohen.ptt.ui.talk.LocalHear provides hearOf, com.chencohen.ptt.ui.talk.LocalHearIn provides hearIn) {
         Box(Modifier.fillMaxSize()) {
             @Composable
             fun Viewer(name: String) {
@@ -1256,23 +1264,6 @@ internal fun HomeScreen(state: HomeState, tab: HomeTab, selectTab: (HomeTab) -> 
             val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
             Column(Modifier.fillMaxSize().padding(top = insets.calculateTopPadding() + 8.dp, bottom = insets.calculateBottomPadding() + if (landscape) 60.dp else 80.dp)) {
             state.update?.let { release -> UpdateCard(release, actions.update) }
-            // Once, for those who never said how the app should refer to them (2026-11-23, hen).
-            val homeContext = androidx.compose.ui.platform.LocalContext.current
-            var genderAsked by remember { mutableStateOf(com.chencohen.ptt.ui.settings.GenderAsked.asked(homeContext)) }
-            if (!genderAsked && tab == HomeTab.CHATS) {
-                com.chencohen.ptt.ui.settings.GenderCard(
-                    choose = { g ->
-                        actions.setMyGender(g)
-                        com.chencohen.ptt.ui.settings.GenderAsked.mark(homeContext)
-                        com.chencohen.ptt.Gendered.applyMine(homeContext, g)
-                        genderAsked = true
-                    },
-                    dismiss = {
-                        com.chencohen.ptt.ui.settings.GenderAsked.mark(homeContext)
-                        genderAsked = true
-                    },
-                )
-            }
             val nowMs = System.currentTimeMillis()
             com.chencohen.ptt.ui.talk.QuickTalkHome(
                 items = items,
@@ -1312,6 +1303,24 @@ internal fun HomeScreen(state: HomeState, tab: HomeTab, selectTab: (HomeTab) -> 
             when (tab) {
                 HomeTab.TALK -> {}
                 HomeTab.CHATS -> {
+                    // Once, for those who never said how the app should refer to them (2026-11-23, hen; docs/screens/
+                    // settings.md: a card on Chats). It sat in the Talk tab's branch asking for Chats, so it never showed.
+                    val homeContext = androidx.compose.ui.platform.LocalContext.current
+                    var genderAsked by remember { mutableStateOf(com.chencohen.ptt.ui.settings.GenderAsked.asked(homeContext)) }
+                    if (!genderAsked) {
+                        com.chencohen.ptt.ui.settings.GenderCard(
+                            choose = { g ->
+                                actions.setMyGender(g)
+                                com.chencohen.ptt.ui.settings.GenderAsked.mark(homeContext)
+                                com.chencohen.ptt.Gendered.applyMine(homeContext, g)
+                                genderAsked = true
+                            },
+                            dismiss = {
+                                com.chencohen.ptt.ui.settings.GenderAsked.mark(homeContext)
+                                genderAsked = true
+                            },
+                        )
+                    }
                     (chats.keys as? KeysState.Linking)?.let { linking ->
                         HomeCard(
                             title = stringResource(R.string.chats_linking_title),
