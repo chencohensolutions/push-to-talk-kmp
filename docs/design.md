@@ -1170,6 +1170,10 @@ The Talk tab's chosen row and its faces' ring are `talk/live/TalkTabChoice` (`Ta
 The call screen's layout (group, normal, solo or plain; when the controls hide; a picture's shape before its frames
 say it) is `calls/CallLayout`, and full screen's "microphone off turns the camera off, the camera on turns the
 microphone on" `MicCamera` (`CallLayoutTest`).
+The playing notification's rules are `talk/PlayingNotice` (`PlayingNoticeTest`): why a push doesn't wake the screen
+(Open Talk off, the screen on, Do Not Disturb, muted, the battery low), only video waking it once per push, a quiet
+record or a heads-up, and when a volume key mutes the push playing; TalkNotices keeps the notification itself and the
+waking (Android's windows and intents).
 
 ## Next
 

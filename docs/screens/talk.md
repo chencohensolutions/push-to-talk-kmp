@@ -49,6 +49,7 @@ notifications on Android 14+). When a burst wakes the phone with the screen **of
 full-screen intent turns the screen on with that conversation's Talk screen over the lock screen; it plays there, and
 a press asks to unlock first. With the screen on (another app, or just the lock screen) only the heads-up notification
 shows. With Talk in front, someone's burst switches to their Talk screen. Never in Do Not Disturb or for a muted chat.
+These rules, and the notification's quiet record or heads-up, are shared (`PlayingNotice`).
 If nobody touched or unlocked the phone, 3 s after the bursts end the screen leaves the lock screen and closes; Android
 then turns the screen off after its own short lock-screen timeout (a few seconds).
 
