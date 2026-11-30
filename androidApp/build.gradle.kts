@@ -76,17 +76,26 @@ fun qnnHeaders(): File {
     val dir = file("libs/qnn-include-2.40.0.251030")
     val done = File(dir, ".sha256")
     if (done.exists() && done.readText() == sha256) return dir
-    fun range(from: Long, to: Long): ByteArray {
+    // Qualcomm's server often answers 502: retry each request (IOException, which includes 5xx) after 2, 4 and 8 s.
+    fun <T> retry(request: () -> T): T {
+        for (delay in longArrayOf(2_000, 4_000, 8_000)) {
+            try { return request() } catch (e: java.io.IOException) { Thread.sleep(delay) }
+        }
+        return request()
+    }
+    fun range(from: Long, to: Long): ByteArray = retry {
         val c = uri(url).toURL().openConnection() as java.net.HttpURLConnection
         c.instanceFollowRedirects = true
         c.setRequestProperty("Range", "bytes=$from-$to")
-        return c.inputStream.use { it.readBytes() }.also { check(c.responseCode == 206) { "no range from the QAIRT zip" } }
+        c.inputStream.use { it.readBytes() }.also { check(c.responseCode == 206) { "no range from the QAIRT zip" } }
     }
     fun le(b: ByteArray, at: Int, n: Int): Long = (0 until n).fold(0L) { acc, i -> acc or ((b[at + i].toLong() and 0xff) shl (8 * i)) }
-    val probe = uri(url).toURL().openConnection() as java.net.HttpURLConnection
-    probe.setRequestProperty("Range", "bytes=0-0")
-    val total = probe.getHeaderField("Content-Range").substringAfter('/').toLong()
-    probe.inputStream.close()
+    val total = retry {
+        val probe = uri(url).toURL().openConnection() as java.net.HttpURLConnection
+        probe.setRequestProperty("Range", "bytes=0-0")
+        probe.inputStream.close()
+        probe.getHeaderField("Content-Range").substringAfter('/').toLong()
+    }
     val tail = range(total - 65_536, total - 1)
     val end = (tail.size - 22 downTo 0).first { le(tail, it, 4) == 0x06054b50L }
     val cdSize = le(tail, end + 12, 4)
