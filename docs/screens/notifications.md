@@ -188,7 +188,10 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     bar's buttons below. Idle, only the buttons. The card grows and shrinks in the bar's one 300 ms move, as wide as
     the pills need, the row's window placed on its top level (`cardFor`, `cardTop`). Videos, the "Full screen" chip, or
     the videos' own place moved away from the top: the card stays the buttons only and the row is where it was. Other
-    docks as before; dragging the bar away splits them.
+    docks as before; dragging the bar away splits them. Dropped at the top mid-call, the bar's window is a new one
+    and Android stacks it over the row's: the row's window is put back over it (`restackTop`), or the pills stayed
+    under the card until the row was next made (2026-11-30, hen: "I tried to move the floating bar up when I was in a
+    call and it didn't merge").
   - **Folded, only the handle** (2026-11-29, hen: "when the call ended, the bar went half way out"): a fold leaves
     20 dp of the bar (24 dp on the sides) showing, counted from the screen's own edge (`FloatDock.foldReach`); the
     system bar's height had been added to it, so over a gesture bar half the bar's body showed. Only over a system bar

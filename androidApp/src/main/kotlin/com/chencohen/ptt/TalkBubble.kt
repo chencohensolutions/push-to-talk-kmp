@@ -1799,8 +1799,27 @@ object TalkBubble {
         pill = null
         runCatching { context.getSystemService(WindowManager::class.java).removeView(old) }
         if (!addPill(context.applicationContext, from)) remove()
-        // Moved while talking hands-free: Stop again as it was.
-        else if (stopShown) morphPill()
+        else {
+            // The bar's window is a new one now, and Android stacks windows of one type in the order they were added:
+            // the row's window goes over it again, or the card's pills stay drawn under the card's top level until
+            // the row is next made (2026-11-30, hen: "I tried to move the floating bar up when I was in a call and it
+            // didn't merge").
+            restackTop(context)
+            // Moved while talking hands-free: Stop again as it was.
+            if (stopShown) morphPill()
+        }
+    }
+
+    /** The row's window taken out and put back with what it holds, so it is above the bar's window again. */
+    private fun restackTop(context: Context) {
+        val holder = topWindow ?: return
+        val real = topReal ?: return
+        val wm = context.getSystemService(WindowManager::class.java)
+        runCatching {
+            wm.removeViewImmediate(holder)
+            wm.addView(holder, real)
+        }.onFailure { Log.w(TAG, "the row's window couldn't go over the bar", it) }
+        Log.i(TAG, "row's window over the bar again")
     }
 
     /**
@@ -1930,6 +1949,7 @@ object TalkBubble {
         val pills = targets.filterKeys { !topMotion.leaving(it) }.values
         val on = dock.edge == DockEdge.TOP && pillWindow != null && !moving && videoPlace.height == Height.TOP && !chipOn &&
             pills.isNotEmpty() && pills.all { it.video == 0f }
+        if (on != cardOn) Log.i(TAG, "card: ${if (on) "on" else "off"} (dock ${dock.edge}, moving $moving, videos ${videoPlace.height}, chip $chipOn, pills ${pills.size})")
         cardOn = on
         val h = if (on) (pills.maxOf { it.bottom } - pills.minOf { it.y }) + 2 * dp(context, CARD_PAD_DP) else 0f
         val w = if (on) (pills.maxOf { it.x + it.w } - pills.minOf { it.x }) + 2 * dp(context, 16) else 0f
