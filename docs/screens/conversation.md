@@ -343,7 +343,17 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   ring 3 dp round Push; once it is, the red Push grows outward over the ring until it covers it, one continuous move
   (300 ms, not a crossfade), and leaving the room shrinks it back. While someone here can't hear a push now, Push is
   grey with a bell. One rule (`ChatLive.pushRing`, `PushRing`, from the live view's `LiveInputs.room`), drawn by the
-  chat (the Talk tab and the floating chat with it), the floating bar (`PushRingView`) and iOS's Push.
+  chat (the Talk tab and the floating chat with it), the floating bar (`PushRingView`) and iOS's Push. "In the room"
+  is one answer (2026-11-30, hen: "every chat should be a room"; `LiveState.pushReadyIn`, `LiveTalkTest`): the chat's
+  room joined and my microphone ready in it, so a press goes live at once, whoever holds Push (this screen or the
+  floating bar). Joined with no microphone ready (off screen, no Push showing) is out of the room for the ring.
+  **Push the size of +** (2026-11-30, hen: "make it smaller as in the floating bar"): the ring is no longer outside
+  Push but + 's size (48 dp; 40 dp compact), with the red inside it, 10 dp smaller (the ring's 2 dp and a 3 dp gap
+  each side); in the room the red is the whole 48 dp and the ring is gone under it (`PushRing.red`, `LiveViewTest`,
+  the floating bar's rule too). Push's 64 dp place stays and all of it takes the press, so the side target and lock
+  (their 72 dp) and the strip's height don't move. **Above the gesture area**: the buttons' row keeps clear of the
+  navigation bar and Android's bottom gesture area, whichever is taller (`mandatorySystemGestures`; the S25's is 90
+  px, its navigation bar 42 px, and a touch on Push's lower part went to the home swipe).
   **The day chip over a live pill** (2026-11-30, hen: "the pill is blending with the day pill behind it"; "only when
   scrolling, the day appears above the chat pill"): while a live pill or box (or a row of them) is at the top of the
   chat, the floating day chip is hidden. **Nothing overlaps** (2026-11-30, hen: "the day pill is on top of the chat
@@ -483,7 +493,8 @@ only while scrolled under" below).
 Push-to-talk sits in the middle of the screen, and the voice message button just to its left, the same in Hebrew and
 English (not mirrored). No call buttons in the chat. With + at the start of the row, an empty space as wide as it at
 the end keeps Push in the middle (2026-11-28, hen: "make the push to talk centered when possible").
-Since 2026-11-26 they are smaller and rest on a solid strip (below): Push 64 dp, Voice message 48 dp.
+Since 2026-11-26 they are smaller and rest on a solid strip (below): Push 64 dp, Voice message 48 dp (Push's red is
+48 dp since 2026-11-30, in its 64 dp place: "Push the size of +").
 When hands-free gets no floor for 2.5 s it ends, and a press still on its way is let go too, so a late floor
 never goes on with no Stop (2026-11-26).
 While a hands-free voice or video push runs (until Stop), the voice message button shrinks and fades away in its
@@ -635,7 +646,11 @@ the buttons only", and "make the banner smaller, the red button smaller".
   the strip (the newest message has passed the writing bubble on its way down); it fades in and out over 200 ms. At the
   chat's end there is no line.
 - **The writing bubble** has a solid fill in the page's colour (it was 92%), and floats above the strip with my face,
-  as before; messages pass beside them, never readable through the bubble.
+  as before; messages pass beside them, never readable through the bubble. **Behind Push's controls** (2026-11-30,
+  hen: "make the textbox behind the push button interface"; the lock pill above a held Push was drawn under the
+  bubble, only its edge showing): Push, the lock pill, the side target and their slides are drawn over the bubble,
+  and where they meet it the touches are theirs (the buttons' row is above it, zIndex 2). The strip behind the
+  buttons is drawn by the line itself, under the bubble, so the bubble's shadow still falls on it. Nothing moved.
 - **The header's line** shows only while messages are scrolled under the header (the list isn't at its oldest end),
   fading in and out over 200 ms; none at the chat's oldest end. The header itself is solid as it was, and the list
   stops exactly at its bottom edge. The line is drawn at the top of the list, so it is the same under the header, the

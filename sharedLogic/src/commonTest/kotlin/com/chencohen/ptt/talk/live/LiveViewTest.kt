@@ -306,6 +306,11 @@ class LiveViewTest {
         assertEquals(PushRing.CANT_HEAR, live(TalkUiState(), Hear.DND, room = "testbot").pushRing)
         assertEquals(1f, PushRing.IN_ROOM.cover)
         assertEquals(0f, PushRing.OUT_OF_ROOM.cover)
+        // The red Push: the round buttons' size in the room, inside the ring (2 dp) and its gap (3 dp) out of it.
+        assertEquals(48f, PushRing.red(48f, PushRing.IN_ROOM.cover))
+        assertEquals(38f, PushRing.red(48f, PushRing.OUT_OF_ROOM.cover))
+        assertEquals(43f, PushRing.red(48f, 0.5f))
+        assertEquals(48f, PushRing.red(48f, 2f), "never past the round buttons' size")
         // While I hold Push: their face waits until their phone says it plays my voice; then the buzz, for this burst.
         val pushing = TalkUiState(own = OwnTalk("testbot", "m1", TalkPhase.TALKING, 1_500))
         assertEquals(listOf("testbot" to HeardFace.WAITING), live(pushing).heardFaces)

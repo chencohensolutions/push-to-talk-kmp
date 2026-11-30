@@ -6,6 +6,14 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.mandatorySystemGestures
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import com.chencohen.ptt.talk.live.PushRing
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -386,7 +394,11 @@ internal fun ChatButtons(
     // its left").
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
         Row(
-            (if (oneLine) Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 10.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)).navigationBarsPadding(),
+            // Above the navigation bar and Android's bottom gesture area, whichever is taller (2026-11-30, hen: "make
+            // sure the button is above the system navigation"; on the S25 the gesture area is 90 px, its navigation bar
+            // 42 px, and a touch on Push's lower part went to the home swipe). FloatDock.bottomInset's rule, as the bar's.
+            (if (oneLine) Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 10.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp))
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Held: -1 not held, else how far up the finger is.
@@ -541,28 +553,22 @@ internal fun ChatButtons(
             val cantHearLook = ring == com.chencohen.ptt.talk.live.PushRing.CANT_HEAR && !talking && !urgent && !urgentNow
             val grey by androidx.compose.animation.core.animateFloatAsState(if (cantHearLook) 1f else 0f, tween(250), label = "push grey")
             val dashInk = LibraryColors.Muted
+            // The size of + beside it (2026-11-30, hen: "make it smaller as in the floating bar"): the dashed ring is
+            // + 's size and the red sits inside it out of the room, the red is the whole of it in the room
+            // (PushRing.red, the bar's rule). Push's place stays [big], so the targets' distances and the row's
+            // height don't change, and all of it takes the press.
+            val red = PushRing.red(small.value, cover).dp
             Box(Modifier.size(big).drawBehind {
-                if (handsFree) return@drawBehind
-                val base = size.minDimension / 2
-                val gap = PUSH_RING_GAP.toPx()
-                val stroke = PUSH_RING_STROKE.toPx()
-                val r = base + gap + stroke / 2
+                if (handsFree || cover >= 1f) return@drawBehind
+                val stroke = PushRing.RING_DP.dp.toPx()
+                val r = small.toPx() / 2 - stroke / 2
                 val period = (2 * Math.PI * r / PUSH_RING_DASHES).toFloat()
                 drawCircle(dashInk, radius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(period * 0.55f, period * 0.45f))))
-                if (cover > 0f) drawCircle(com.chencohen.ptt.ui.style.Pink, radius = base + (gap + stroke) * cover)
             }) {
                 if (handsFree) {
                     StopSending(big, stopLive)
                 } else Box(
                     Modifier.fillMaxSize()
-                        .shadow(10.dp, CircleShape)
-                        .background(
-                            androidx.compose.ui.graphics.lerp(
-                                if (urgent || urgentNow) LibraryColors.Error else if (talking) com.chencohen.ptt.ui.style.Pink else com.chencohen.ptt.ui.style.Pink.copy(alpha = 0.9f),
-                                dashInk, grey,
-                            ),
-                            CircleShape,
-                        )
                         .semantics { contentDescription = talkLabel }
                         .pushGesture(
                             onDown = { at -> follow(gesture.down(at, cantHearNow, cameraAllowed())) },
@@ -575,7 +581,20 @@ internal fun ChatButtons(
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    com.chencohen.ptt.ui.style.IconsOnAccent { Icon(if (urgent || urgentNow || cantHearLook) LibraryIcons.Bell else LibraryIcons.Mic, null, tint = Color.White, modifier = Modifier.size(big * 0.42f)) }
+                    Box(
+                        Modifier.size(red)
+                            .shadow(10.dp, CircleShape)
+                            .background(
+                                androidx.compose.ui.graphics.lerp(
+                                    if (urgent || urgentNow) LibraryColors.Error else if (talking) com.chencohen.ptt.ui.style.Pink else com.chencohen.ptt.ui.style.Pink.copy(alpha = 0.9f),
+                                    dashInk, grey,
+                                ),
+                                CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        com.chencohen.ptt.ui.style.IconsOnAccent { Icon(if (urgent || urgentNow || cantHearLook) LibraryIcons.Bell else LibraryIcons.Mic, null, tint = Color.White, modifier = Modifier.size(small * 0.5f)) }
+                    }
                 }
                 // The side target, left of Push while it is held: it fills as the thumb nears it. The microphone
                 // turns into the bell (and back) in one move when someone stops hearing while it is held.
@@ -653,9 +672,7 @@ internal fun ChatButtons(
     }
 }
 
-/** The ring around Push before it is pressed: 3 dp out from the button, 2 dp thick, in 16 dashes (PushRing). */
-private val PUSH_RING_GAP = 3.dp
-private val PUSH_RING_STROKE = 2.dp
+/** The ring around Push before it is pressed: + 's size, in 16 dashes (PushRing.red). */
 private const val PUSH_RING_DASHES = 16
 
 @Composable

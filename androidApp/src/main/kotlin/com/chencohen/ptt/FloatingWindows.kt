@@ -151,8 +151,6 @@ internal object FloatingWindows {
     internal val goingAway: Boolean get() = pose == BarPose.AWAY
     /** How much of the bar's buttons show (1; 0 while folded): the fold fades them as it slides. */
     internal var barShown = 1f
-    /** When something last happened on the bar or in its chat (talk, a touch): it folds [FloatDock.QUIET_MS] after. */
-    internal var lastActive = 0L
     internal var keyboardUp = false
     internal var fullScreen = false
     /** Lifted by a long press: the bar follows the finger, and the edges it can go to show. */
@@ -162,7 +160,6 @@ internal object FloatingWindows {
     /** Where the videos rest, on their own (2026-11-27, hen: "stay at the top in original position"). */
     internal var videoPlace = VideoPlace.DEFAULT
     internal var placesRead = false
-    internal var wasBusy = false
 
     // The bottom pill (its own window).
     internal var pillWindow: LinearLayout? = null
@@ -430,6 +427,8 @@ internal object FloatingWindows {
         val edge = dock.edge
         val upright = edge.upright
         val bars = navGestureInsets(wm.currentWindowMetrics.windowInsets)
+        Log.i(TAG, "bottom: navigation bar ${wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.navigationBars()).bottom} px, " +
+            "gesture area ${wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom} px")
         val statusTop = maxOf(
             wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()).top,
             statusBarHeight(context),
@@ -523,7 +522,6 @@ internal object FloatingWindows {
             poseMove = null
             barShown = 1f
             moving = false
-            lastActive = System.currentTimeMillis()
             shapePill()
             applySheet()
             // A new Chat button (the bar moved to another edge, or shown again): the chat's face on it again (2026-11-27,
@@ -543,6 +541,15 @@ internal object FloatingWindows {
             holder.viewTreeObserver.addOnPreDrawListener { if (pill === row) touchBar(); true }
             // The keyboard coming up, or an app going full screen, folds the bar (when nothing is going on in it).
             holder.setOnApplyWindowInsetsListener { _, insets ->
+                // At the bottom, the gesture area as the bar's own window gets it: the app's window metrics read when
+                // the bar was made can come short of it (2026-11-30, the S25's lower Push took the home swipe), and
+                // the bar goes up above it.
+                val below = navGestureInsets(insets).bottom
+                if (dock.edge == DockEdge.BOTTOM && pill === row && below > edgeInset) {
+                    Log.i(TAG, "bottom inset $edgeInset -> $below px: the bar goes up")
+                    edgeInset = below
+                    holder.setPadding(holder.paddingLeft, holder.paddingTop, holder.paddingRight, below + dp(24))
+                }
                 val ime = insets.isVisible(WindowInsets.Type.ime())
                 val full = !insets.isVisible(WindowInsets.Type.statusBars())
                 if (ime != keyboardUp || full != fullScreen) {
@@ -550,7 +557,7 @@ internal object FloatingWindows {
                     val fold = (ime && !keyboardUp) || (full && !fullScreen)
                     keyboardUp = ime
                     fullScreen = full
-                    if (fold && pill === row && !folded && FloatDock.folds(0, ime, full, busy(), liveVideo(), ringing != null)) fold()
+                    if (fold && pill === row && !folded && FloatDock.folds(ime, full, busy(), liveVideo(), ringing != null)) fold()
                 }
                 insets
             }
@@ -721,7 +728,6 @@ internal object FloatingWindows {
     /** Back out of its edge, the same move the other way. */
     internal fun unfold() {
         if (!ask(BarPose.Ask.UNFOLD)) return
-        lastActive = System.currentTimeMillis()
         foldTo(0f)
         Log.i(TAG, "out of its edge")
     }
@@ -837,7 +843,6 @@ internal object FloatingWindows {
         val params = pillParams ?: return
         if (!canLift() || moving) return
         moving = true
-        lastActive = System.currentTimeMillis()
         row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         // The window put by its top left where it is now, so it can follow the finger anywhere.
         val at = IntArray(2).also { holder.getLocationOnScreen(it) }
@@ -959,7 +964,6 @@ internal object FloatingWindows {
             MotionEvent.ACTION_DOWN -> {
                 edgeX = e.rawX
                 edgeY = e.rawY
-                lastActive = System.currentTimeMillis()
                 touch.down(e.eventTime, dock.edge, folded, onPush = false, grip = true, canLift = canLift())
                 emptyList()
             }
@@ -984,10 +988,11 @@ internal object FloatingWindows {
      * back swipe's area goes to the system, not the bar (2026-11-27, hen: "when floating layout on bottom it is hard to
      * drag it or to close it"), so the bar rests above both.
      */
-    internal fun navGestureInsets(insets: WindowInsets): android.graphics.Insets = android.graphics.Insets.max(
-        insets.getInsets(WindowInsets.Type.navigationBars()),
-        android.graphics.Insets.of(0, 0, 0, insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom),
-    )
+    internal fun navGestureInsets(insets: WindowInsets): android.graphics.Insets {
+        val nav = insets.getInsets(WindowInsets.Type.navigationBars())
+        val gestures = insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom
+        return android.graphics.Insets.of(nav.left, nav.top, nav.right, FloatDock.bottomInset(nav.bottom.toFloat(), gestures.toFloat()).toInt())
+    }
 
     internal fun floatScreen(context: Context): FloatScreen {
         val wm = context.getSystemService(WindowManager::class.java)

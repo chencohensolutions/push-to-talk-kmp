@@ -41,19 +41,6 @@ class BarPoseTest {
     }
 
     @Test
-    fun theBeatUnfoldsWhenTalkStartsAndFoldsWhenQuiet() {
-        assertEquals(Ask.UNFOLD, BarPose.beat(BarPose.FOLDED, started = true, folds = false, held = false))
-        assertNull(BarPose.beat(BarPose.FOLDED, started = false, folds = true, held = false))
-        assertEquals(Ask.FOLD, BarPose.beat(BarPose.SHOWN, started = false, folds = true, held = false))
-        // In a hand, or already moving: not now.
-        assertNull(BarPose.beat(BarPose.SHOWN, started = false, folds = true, held = true))
-        assertNull(BarPose.beat(BarPose.SHOWN, started = true, folds = false, held = false))
-        // Quiet long enough, nothing live (FloatDock.folds): it folds.
-        assertEquals(Ask.FOLD, BarPose.beat(BarPose.SHOWN, started = false, folds = FloatDock.folds(FloatDock.QUIET_MS, false, false, false, false, false), held = false))
-        assertNull(BarPose.beat(BarPose.SHOWN, started = false, folds = FloatDock.folds(FloatDock.QUIET_MS, false, false, holding = true, liveVideo = false, ringing = false), held = false))
-    }
-
-    @Test
     fun eachPoseRestsAtItsOwnOffset() {
         assertEquals(0f, BarPose.offset(BarPose.SHOWN, reach = 150f, off = 400f))
         assertEquals(150f, BarPose.offset(BarPose.FOLDED, reach = 150f, off = 400f))

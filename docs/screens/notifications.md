@@ -234,11 +234,10 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     `BarPoseTest`: shown, folded, away, or following a finger's swipe), and one animator moves its place from one
     pose to the next (`FloatingWindows.glide`): arriving, folding and unfolding, settling back after a swipe, gliding
     into a new edge, going away, fading into the chat. A new move takes over from wherever the last one is; nothing
-    moves a bar on its way away. The bar's beat asks the pose to unfold when talk starts and to fold when quiet
-    (`BarPose.beat`).
+    moves a bar on its way away.
   - **A hands-free call ending keeps the bar** (2026-11-29, hen: "if there was a hands-free call and it ended, keep the
     bar on"): my Stop, their stop or Hang up morph the bar back to its idle state (the chat's face and Push, and the
-    Mute toggle while someone is muted) in one move, ready to push again; it folds when quiet as always.
+    Mute toggle while someone is muted) in one move, ready to push again.
   - **Swiped away, it goes** (2026-11-29, hen: "when swiping down the floating bar it gets stuck half out of the
     screen, it shouldn't, it should go away"): let go after a swipe toward its edge, a fling (its speed over the
     swipe's last 100 ms, not only the last two touches, which a finger slowing as it lifts kept under the fling's) or a
@@ -329,7 +328,20 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     (`FloatingRow.cropTop`): it only grows while they move and shrinks to them once they rest.
   - **Above Android's gestures** (2026-11-27, hen: "when floating layout on bottom it is hard to drag it or to close
     it"): at the bottom the bar rests above the navigation bar and Android's own home and back swipe area together
-    (`navGestureInsets`, `mandatorySystemGestures`), since a touch starting there goes to the system.
+    (`navGestureInsets`, `mandatorySystemGestures`), since a touch starting there goes to the system. The rule is
+    shared (`FloatDock.bottomInset`, `bottomEdge`: the taller of the two, then the bar 24 dp above it;
+    `FloatDockTest.aBottomBarRestsAboveTheGestureArea`). The bar's own window checks it again with the insets it
+    gets (2026-11-30, hen on the S25, gesture navigation: touches on Push's lower part went to the home swipe; its
+    navigation bar is 42 px, the gesture area 90 px): when they say the area is taller than the bar was made for, it
+    goes up above it ("bottom inset … the bar goes up" in the log; "bottom: navigation bar …, gesture area …" when it
+    is made). Android doesn't let an app exclude the bottom gesture area, so going up is the only way.
+  - **Push the size of the other circles** (2026-11-30, hen: "red button is too big, it should be the same size as
+    the mute button, and smaller when the gray circle appears, the grey circle should be the same size as the mute
+    button"): in the chat's room the red Push is 48 dp, as the mute, face and Chat circles are; out of it the grey
+    dashed ring takes those 48 dp and the red sits inside it, 38 dp (the ring's 2 dp and a 3 dp gap each side).
+    Joining the room grows the red over the ring in the ring's one 300 ms move, leaving shrinks it back; it never
+    grows past 48 dp but with my voice while I talk (`PushRingView.redScale`). Push's 60 dp place in the bar, and the
+    bar's 76 dp, stay. The chat's own Push stays bigger than its other buttons (conversation.md).
   - **The chat's face:** Chat's button is the other person's picture (else the chat name's first letter; a group's
     letter), 2026-11-27, hen: "replace the chat icon with the recipient avatar".
   - **Through their own edge** (2026-11-27, hen: "if the video is docked to any edge it should exit and enter from
@@ -350,11 +362,13 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     and it glides from there into the nearest place (250 ms); it is kept for next time. On a side edge it stands
     upright, Chat above Push, and Stop is "■" over "0:42"; the lock (hands-free video) is then on the screen's inside
     of Push (slide toward the middle), the side target is Chat's place (slide up). At the top the lock is below Push.
-  - **Folding:** with nobody talking for 8 s (`FloatDock.QUIET_MS`), when the keyboard comes up, or when an app goes
-    full screen, the bar slides into its edge until only a slim handle (20 dp; a tab of 24 dp on the sides; either takes touches 20 dp further in than it shows, and a side tab is kept from Android's back gesture, `systemGestureExclusionRects`: 2026-11-27, hen, "hard to interact with because of the Android gesture") with its
+  - **No folding when quiet** (2026-11-30, hen: "remove this auto hide feature"; it sat half hidden at the bottom):
+    the bar no longer folds after 8 s with nobody talking, and no longer comes out by itself when talk starts. It
+    stays whole where it was docked (`FloatDockTest.theBarStaysShownAfterALongQuietSpell`).
+  - **Folding:** when the keyboard comes up, or when an app goes full screen, the bar slides into its edge until only a slim handle (20 dp; a tab of 24 dp on the sides; either takes touches 20 dp further in than it shows, and a side tab is kept from Android's back gesture, `systemGestureExclusionRects`: 2026-11-27, hen, "hard to interact with because of the Android gesture") with its
     grab line shows, its buttons fading in the same move (250 ms). Never while Push is held or hands-free, video is
-    live, or a call rings. It comes out by itself the moment anyone starts talking (the tab's rim glows with their
-    voice as before); a tap on the handle or tab, or a swipe in from the edge, brings it out too. A slow swipe toward
+    live, or a call rings. A tap on the handle or tab, or a swipe in from the edge, brings it out (the tab's rim
+    glows with a voice as before). A slow swipe toward
     its edge (past a third of its depth) folds it by hand. Whether an overlay is told about the keyboard and full
     screen depends on the phone: the log says "keyboard up/down, full screen/status bar shows" when it is.
   - **Sending it away:** a fast fling toward its edge sends the bar off the screen (and the videos up), nothing left
