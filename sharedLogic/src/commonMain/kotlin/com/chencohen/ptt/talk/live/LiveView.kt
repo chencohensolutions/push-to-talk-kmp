@@ -30,6 +30,8 @@ class LiveInputs(
     val clipIsVideo: (chat: String, clip: String) -> Boolean = { _, _ -> false },
     val pushVideo: (chat: String) -> Boolean = { false },
     val hears: (chat: String) -> Map<String, Hear> = { emptyMap() },
+    /** The chat whose talk room this phone is in now, joined (LiveState.room, not while joining); null: none. */
+    val room: String? = null,
 ) {
     /**
      * [t]'s push in [chat] is video: its pictures are arriving in the room, or its message says so (2026-11-25, hen: a
@@ -151,7 +153,27 @@ data class ChatLive(
      */
     val call: RoomCall?,
     private val myUser: String,
+    /**
+     * What each listener's phone told of my push here now ("user" to HeardStatus; empty with no push of mine): the
+     * per-burst "their phone confirms playing" (2026-11-30, hen; HEARING is sent only when it really sounds).
+     */
+    val told: Map<String, Int> = emptyMap(),
+    /** Push before it is pressed (2026-11-30, hen; [PushRing]): in this chat's room or not yet, or someone can't hear. */
+    val pushRing: PushRing = PushRing.OUT_OF_ROOM,
+    /**
+     * While I hold Push here (not hands-free), who would hear it, each as their phone told ([HeardFace]): their faces
+     * beside mine in my pill. Empty otherwise.
+     */
+    val heardFaces: List<Pair<String, HeardFace>> = emptyList(),
+    /**
+     * My held push here once its first listener's phone plays it (one short buzz under the finger, once per burst: a
+     * screen buzzes when this turns to a new burst); null before, and with no held push.
+     */
+    val heardBuzz: String? = null,
 ) {
+    /** [user]'s face beside my push now: waiting for their phone, or playing it ([HeardFace]). */
+    fun heardFace(user: String): HeardFace = HeardFace.of(told[user] ?: 0)
+
     val muted: Boolean get() = mutedUntil != null
     val meHandsFree: Boolean get() = myHandsFreeSince != null
 
@@ -225,6 +247,8 @@ data class ChatLive(
                 u.takeIf { CanHearRules.cantHear(if (u in mutedBy) Hear.DISMISSED else hear, told[u] ?: 0) }
             }
             val playing = talk.playing?.takeIf { it.chat == chat } ?: talk.alsoPlaying.firstOrNull { it.chat == chat }
+            // My push held here (not hands-free), going out: whose faces show beside mine, and the buzz.
+            val heldClip = mine?.clip?.takeIf { it.isNotEmpty() && myHandsFree == null }
             val theirHandsFree = talkers.any { it.handsFree }
             val othersLive = talkers.isNotEmpty() || playing?.let { it.live && it.from != me.user } == true
             return ChatLive(
@@ -250,6 +274,10 @@ data class ChatLive(
                 ),
                 call = talk.roomCall?.takeIf { it.chat == chat },
                 myUser = me.user,
+                told = told,
+                pushRing = PushRing.of(inputs.room == chat, cantHear.isNotEmpty()),
+                heardFaces = heldClip?.let { inputs.hears(chat).keys.filter { it != me.user }.map { it to HeardFace.of(told[it] ?: 0) } }.orEmpty(),
+                heardBuzz = heldClip?.takeIf { HeardFace.buzz(it, told, buzzedFor = null) },
             )
         }
     }

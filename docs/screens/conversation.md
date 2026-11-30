@@ -332,6 +332,18 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   row, the Talk tab's chosen row (`TalkRowLive.theirRing`), the other chats' pills and the floating window's pills (`GlowRing.cantHear`) only
   draw it. The grey chip under my pill ("Sharon can't hear now · Do Not Disturb · saved") stays: it says why, and
   says it for those not talking too, whose faces aren't in the row.
+  **Their face beside mine while I hold Push** (2026-11-30, hen: the thumb covers Push, so the sign is in my pill):
+  each one who would hear my push (a group's first three) shows beside my face, faded in a dotted grey ring while
+  their phone wakes or opens its sound; the moment it says it plays my voice (their HEARING for this burst, sent only
+  when it really sounds) the dots grow until they meet into a solid ring of their bubble colour and the face comes up
+  to full (300 ms, the header rings' move), with one short buzz under the finger, once per burst. No words in the pill.
+  Hands-free, my face alone as before. The state is the live view's (`ChatLive.heardFaces`, `heardBuzz`, `HeardFace`;
+  `LiveViewTest`); the pill only draws it. Not yet in the floating window's row nor on iOS.
+  **Push's ring before it is pressed** (2026-11-30, hen): while this phone isn't in the chat's talk room, a grey dashed
+  ring 3 dp round Push; once it is, the red Push grows outward over the ring until it covers it, one continuous move
+  (300 ms, not a crossfade), and leaving the room shrinks it back. While someone here can't hear a push now, Push is
+  grey with a bell. One rule (`ChatLive.pushRing`, `PushRing`, from the live view's `LiveInputs.room`), drawn by the
+  chat (the Talk tab and the floating chat with it), the floating bar (`PushRingView`) and iOS's Push.
   **The day chip over a live pill** (2026-11-30, hen: "the pill is blending with the day pill behind it"; "only when
   scrolling, the day appears above the chat pill"): while a live pill or box (or a row of them) is at the top of the
   chat, the floating day chip is hidden. **Nothing overlaps** (2026-11-30, hen: "the day pill is on top of the chat

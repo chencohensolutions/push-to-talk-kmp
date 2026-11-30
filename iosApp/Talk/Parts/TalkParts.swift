@@ -32,6 +32,9 @@ struct PushButton: View {
     let cantHear: Bool
     /// My push is urgent (the button red with a bell).
     let urgent: Bool
+    /// Push before it is pressed (PushRing, shared): grey dashes out of the room, the red grown over them in it, grey
+    /// with a bell while someone can't hear.
+    let ring: PushRing
     @EnvironmentObject var model: TalkModel
     @EnvironmentObject var messages: Messages
     /// The shared gesture for this chat (made at the first touch).
@@ -70,14 +73,25 @@ struct PushButton: View {
     }
 
     private var red: Bool { urgent || urgentNow }
+    /// Someone can't hear, nothing pressed: Push grey with a bell (PushRing.cantHear).
+    private var greyBell: Bool { ring == PushRing.cantHear && !down && !red }
 
     private var button: some View {
         ZStack {
+            // The ring around Push: grey dashes 3 pt out, and the red growing outward over them as I come into the
+            // room, one continuous move (0.3 s); leaving shrinks it back.
             Circle()
-                .fill(red ? Palette.error : (live ? Palette.accent : Palette.inverse))
+                .strokeBorder(Palette.muted, style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
+                .padding(-5)
+            Circle()
+                .fill(Palette.inverse)
+                .scaleEffect(1 + CGFloat(ring.cover) * 5 / 32)
+                .animation(.easeInOut(duration: 0.3), value: ring.cover)
+            Circle()
+                .fill(greyBell ? Palette.muted : (red ? Palette.error : (live ? Palette.accent : Palette.inverse)))
                 .opacity(connecting ? 0.55 : 1)
             // The soft fill around white icons on a strong colour (style.md, "Soft fill").
-            Image(systemName: red ? "bell.fill" : "mic.fill")
+            Image(systemName: red || greyBell ? "bell.fill" : "mic.fill")
                 .font(.system(size: 26, weight: .semibold))
                 .foregroundStyle(Palette.onInverse)
                 .padding(10)

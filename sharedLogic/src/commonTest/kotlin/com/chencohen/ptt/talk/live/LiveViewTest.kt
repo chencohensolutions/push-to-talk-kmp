@@ -296,6 +296,32 @@ class LiveViewTest {
     }
 
     @Test
+    fun pushsRingAndTheListenersFacesFollowTheRoomAndWhatTheirPhonesTold() {
+        // 2026-11-30, hen: before pressing, a grey dashed ring until I'm in the room; the grey bell when someone can't hear.
+        fun live(talk: TalkUiState, hear: Hear = Hear.OK, room: String? = null) =
+            ChatLive.of("testbot", talk, LiveInputs(LiveMe("hen", 1), 2_000, hears = { mapOf("testbot" to hear) }, room = room))
+        assertEquals(PushRing.OUT_OF_ROOM, live(TalkUiState()).pushRing)
+        assertEquals(PushRing.OUT_OF_ROOM, live(TalkUiState(), room = "dana").pushRing, "another chat's room")
+        assertEquals(PushRing.IN_ROOM, live(TalkUiState(), room = "testbot").pushRing)
+        assertEquals(PushRing.CANT_HEAR, live(TalkUiState(), Hear.DND, room = "testbot").pushRing)
+        assertEquals(1f, PushRing.IN_ROOM.cover)
+        assertEquals(0f, PushRing.OUT_OF_ROOM.cover)
+        // While I hold Push: their face waits until their phone says it plays my voice; then the buzz, for this burst.
+        val pushing = TalkUiState(own = OwnTalk("testbot", "m1", TalkPhase.TALKING, 1_500))
+        assertEquals(listOf("testbot" to HeardFace.WAITING), live(pushing).heardFaces)
+        assertNull(live(pushing).heardBuzz)
+        val playing = live(pushing.copy(heard = mapOf("m1" to mapOf("testbot" to HeardStatus.HEARING))))
+        assertEquals(listOf("testbot" to HeardFace.PLAYING), playing.heardFaces)
+        assertEquals("m1", playing.heardBuzz)
+        val saved = live(pushing.copy(heard = mapOf("m1" to mapOf("testbot" to HeardStatus.SAVED_ASLEEP))))
+        assertEquals(listOf("testbot" to HeardFace.WAITING), saved.heardFaces, "saved is never playing")
+        assertNull(saved.heardBuzz)
+        // Nothing of it with no push of mine.
+        assertTrue(live(TalkUiState()).heardFaces.isEmpty())
+        assertFalse(HeardFace.buzz("m1", playing.told, buzzedFor = "m1"))
+    }
+
+    @Test
     fun anotherChatsPillCarriesEachFacesRing() {
         val talk = TalkUiState(
             talking = mapOf(
