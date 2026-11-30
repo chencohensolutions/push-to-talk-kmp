@@ -26,7 +26,7 @@ exists there, copy it and adapt it rather than invent a new one, and keep journa
   for the screens; `ApolloMessagingApi`). `talk/` (phase 5a): `Talk` (floor, bursts out and in, voice messages,
   playback queue), `ClipCrypto` and `ClipRecords` (segments and clip files), `Blobs.kt` (`/blob`, `ClipFiles`),
   `TalkAudio.kt` (`TalkCapture`, `TalkPlayer`, `CatchUp`); phase 5b's `LiveTalk` (the live room, talk keys,
-  `TalkTransport`). `calls/Calls.kt` (phase 6): call signalling, the call log, `CallTransport`, `CallHost`. GraphQL schema and operations in `commonMain/graphql/` (the schema and the
+  `TalkTransport`); `NoticeRules` (a chat's notification id, a missed push's kind, sound or vibrate or nothing). `calls/Calls.kt` (phase 6): call signalling, the call log, `CallTransport`, `CallHost`. GraphQL schema and operations in `commonMain/graphql/` (the schema and the
   .proto are the server's: `./gradlew :sharedLogic:syncServerSchema`).
   `androidMain`: Keystore keys (`AndroidDeviceKeyStore`), the OkHttp mTLS client with the pinned key and the
   server's CA (`AndroidMtlsHttpClientFactory`, with Ktor's WebSockets), Opus capture and playback (`talk/OpusCodec.kt`, `AndroidTalkCapture`, `AndroidTalkPlayer`), LiveKit (`talk/LiveKitTalkTransport.kt`, `calls/LiveKitCallTransport.kt`, `calls/CallRecorder.kt` for Save calls),

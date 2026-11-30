@@ -41,9 +41,10 @@ object CallRinger {
         val dnd = app.getSystemService(NotificationManager::class.java).currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
         val mode = audio.ringerMode
         Log.i(TAG, "ring: ${if (soft) "soft chime" else "phone's ringtone"}, ringer mode $mode, dnd $dnd")
-        if (dnd || mode == AudioManager.RINGER_MODE_SILENT) return@post
+        val alert = com.chencohen.ptt.talk.NoticeRules.alert(dnd, mode == AudioManager.RINGER_MODE_SILENT, mode == AudioManager.RINGER_MODE_VIBRATE)
+        if (alert == com.chencohen.ptt.talk.AlertMode.NONE) return@post
         main.postDelayed(timeout, LONGEST_MS)
-        if (mode == AudioManager.RINGER_MODE_VIBRATE) {
+        if (alert == com.chencohen.ptt.talk.AlertMode.VIBRATE) {
             vibrate(app)
             return@post
         }
