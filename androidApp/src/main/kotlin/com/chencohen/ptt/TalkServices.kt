@@ -80,6 +80,10 @@ class AndroidTalkHost(private val app: TalkApp) : TalkHost {
         app.scope.launch { TalkNotifications.show(app, chat, from, clip, video, status) }
     }
 
+    override fun log(line: String) {
+        android.util.Log.i("PushRuns", line)
+    }
+
     override fun keepMic(on: Boolean, camera: Boolean) {
         if (on && checkMic()) TalkReadyService.keepMic(app, true, camera) else if (!on) TalkReadyService.keepMic(app, false, false)
     }

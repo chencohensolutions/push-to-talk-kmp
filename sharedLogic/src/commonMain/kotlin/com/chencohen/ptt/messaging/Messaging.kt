@@ -1071,6 +1071,7 @@ internal class Messaging(
     init {
         if (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO) talk.live = live
         live.held = { chat -> talk.isDismissed(chat) }
+        live.mineIn = { talk.runs.activeChat }
         // Live for exactly as long as they transmit (2026-11-25, hen): their beats, and their microphone going quiet.
         live.onBeat = { identity, burst, handsFree -> talk.onBeat(identity, burst, handsFree) }
         talk.tellsMuted = { chat -> _state.value.talkSettings.tellsMuted(chat) }

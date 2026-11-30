@@ -187,6 +187,29 @@ class LiveTalkTest {
     }
 
     @Test
+    fun anotherChatOnScreenWhileMyPushIsLiveElsewhereIsOnlyListenedInAndTheRoomStays() = runTest {
+        // 2026-11-30: hands-free in a group, another chat opened: the group's room was left and the run ended there.
+        val s = Setup(this)
+        val second = mutableListOf<FakeTransport>()
+        s.live.listenTransport = { FakeTransport().also { second += it } }
+        var mine: String? = null
+        s.live.mineIn = { mine }
+        s.live.show("#bots")
+        runCurrent()
+        mine = "#bots"
+        s.live.show("dana")
+        runCurrent()
+        assertEquals("#bots", s.live.state.value.room, "the room my push is live in stays")
+        assertEquals(0, s.transport.leaves)
+        assertEquals(setOf("dana"), s.live.listeningIn)
+        // A press of mine there (mine = true) moves the room as before.
+        s.live.burst("dana", null)
+        runCurrent()
+        assertEquals("dana", s.live.state.value.room)
+        assertTrue(s.live.listeningIn.isEmpty())
+    }
+
+    @Test
     fun aMutedChatIsNeverListenedInAndAMuteLeavesItsListeningRoomAtOnce() = runTest {
         val s = Setup(this)
         val second = mutableListOf<FakeTransport>()

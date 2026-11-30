@@ -101,6 +101,9 @@ internal interface PushEngine {
     /** The microphone (and [camera]) kept for my push while the app isn't on screen (TalkHost.keepMic). */
     fun keepMic(on: Boolean, camera: Boolean)
 
+    /** A line for the log: what the runs did and why. */
+    fun log(line: String) {}
+
     /** The runs now (by chat) and my hands-free starts (by chat) into the state. */
     fun publish(runs: Map<String, MyRun>, handsFree: Map<String, Long>)
 }
@@ -156,7 +159,12 @@ internal class PushRuns(
     /** A run is going on (a woken phone stays connected for its renewals). */
     val busy: Boolean get() = active != null || paused.isNotEmpty()
 
+    private fun say(what: String) = engine.log(what)
+
+    private fun Run.tag(): String = "${chat.takeLast(6)} $mode $state clip ${clip.takeLast(6)}"
+
     fun send(event: PushEvent) {
+        say("event $event (active ${active?.tag()}, paused ${paused.size})")
         when (event) {
             is PushEvent.PushDown -> down(event.chat, event.video)
             is PushEvent.PushUp -> up(event.send)
@@ -309,6 +317,7 @@ internal class PushRuns(
     /** Hands-free at its 55 s (or switching voice and video, or resuming): this burst goes, the next follows. */
     private fun renew(run: Run) {
         if (active !== run) return
+        say("renew ${run.tag()}")
         run.renewal?.cancel()
         run.renewal = null
         run.starting = true
@@ -325,6 +334,7 @@ internal class PushRuns(
         run.renewalFor = run.clip
         run.renewal?.cancel()
         val wait = (RENEW_AT_MS - (now() - own.startedAt)).coerceIn(1_000L, RENEW_AT_MS)
+        say("renewal in ${wait / 1000} s ${run.tag()}")
         run.renewal = scope.launch {
             delay(wait)
             if (active === run && run.mode != PushMode.HELD) {
@@ -336,6 +346,7 @@ internal class PushRuns(
 
     /** [run] (the active one) waits: its burst goes, my microphone is free for the newer push. */
     private fun pause(run: Run) {
+        say("pause ${run.tag()}")
         cancel(run)
         val going = run.clip.isNotEmpty() || engine.own?.chat == run.chat
         run.gone = run.clip
@@ -352,6 +363,7 @@ internal class PushRuns(
     private fun resume() {
         if (active != null || engine.inCall()) return
         val run = paused.removeLastOrNull() ?: return
+        say("resume ${run.tag()}")
         active = run
         run.starting = true
         run.state = if (run.since > 0) PushState.RENEWING else PushState.CONNECTING
@@ -361,6 +373,7 @@ internal class PushRuns(
 
     /** [run] (the active one) ends: its burst let go ([send] false: unsent, nothing kept). */
     private fun finish(run: Run, send: Boolean) {
+        say("finish ${run.tag()} send $send")
         val going = run.clip.isNotEmpty() || engine.own?.chat == run.chat
         cancel(run)
         if (active === run) active = null
@@ -420,6 +433,7 @@ internal class PushRuns(
             }
             TalkPhase.BUSY, TalkPhase.REFUSED, TalkPhase.OFFLINE -> {
                 // The room or the floor refused it (Talk shows why): the run is over.
+                say("over (${own.phase}) ${run.tag()}")
                 cancel(run)
                 active = null
                 resume()
@@ -429,6 +443,7 @@ internal class PushRuns(
                 // Its burst ended under it (the server's limit, the connection, the room lost, another press let go):
                 // the run is over. A run between two bursts is still going.
                 if (run.clip.isEmpty() && run.state == PushState.CONNECTING && engine.pressing) return
+                say("over (burst ended: ${own?.phase ?: "none"}, own ${engine.own?.let { "${it.chat.takeLast(6)} ${it.phase} ${it.clip.takeLast(6)}" }}) ${run.tag()}")
                 cancel(run)
                 active = null
                 resume()

@@ -568,6 +568,14 @@ internal class LiveTalk(
     var held: (chat: String) -> Boolean = { false }
 
     /**
+     * The chat my own push's run has the microphone in now (PushRuns.activeChat), or null. Its room is never left for
+     * another chat coming on screen or warmed: that chat is only listened in, beside it (2026-11-30: opening another
+     * chat while hands-free in a group left the group's room, and the hands-free run ended there). Only a press of
+     * mine elsewhere moves it.
+     */
+    var mineIn: () -> String? = { null }
+
+    /**
      * [chat] was just dismissed: off screen and not in a call, its room is left now, so the next pushes come through
      * the server's buffer (saved, with what was said) instead of the room (silenced, with nothing kept).
      */
@@ -633,6 +641,12 @@ internal class LiveTalk(
         // Another ask got here first while the server was being asked (two joins at once left one room orphaned).
         if (_state.value.joining) return
         if (_state.value.room == chat && !t.stale()) return
+        // My push is live in the room this phone is in: it stays, and [chat] is only listened in beside it.
+        val keep = mineIn()
+        if (!mine && keep != null && keep != chat && _state.value.room == keep) {
+            listen(chat)
+            return
+        }
         _state.update { it.copy(joining = true) }
         // Its own room now (on screen, or a press of mine): one only listened in for it goes.
         stopListening(chat, now = true)
