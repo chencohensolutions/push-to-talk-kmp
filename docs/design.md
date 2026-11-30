@@ -583,6 +583,11 @@ the states and what comes next (a check's answer, the background work's step, th
   `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, `ENFORCE_UPDATE_OWNERSHIP` and the install receiver; `R.bool.self_update`
   is false, so `AppUpdates` does nothing and Settings has no App updates. Play updates it. It is signed with the
   release key, which Play keeps as the app signing key, so it installs over the GitHub build with everything kept.
+  Its updates go through Play (`PlayUpdates`, Play's in-app updates): the server's `app_update` push asks Play
+  whether it has a newer build for this phone and, if so, shows "Talk 1.5.0 is available. Tap to update."; the tap
+  opens Talk on Play's own update screen (immediate: one tap, Play installs and restarts Talk). Opening Talk offers
+  that screen too, once per version and only when nothing is going on, and resumes an update Play was installing.
+  Play has a build a few minutes after it is uploaded to a testing track.
 
 ## Android Auto (1.3.0)
 

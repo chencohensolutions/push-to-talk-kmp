@@ -648,6 +648,7 @@
 "update_checked" = "נבדק ב־%1$@";
 "update_checking" = "מחפשים עדכון…";
 "update_available" = "יש גרסה חדשה של Talk: %1$@";
+"update_available_play" = "יש גרסה חדשה של Talk";
 "update_tap" = "הקשה לעדכון";
 "update_tap_again" = "הקשה לניסיון נוסף";
 "update_card_body" = "לעדכן עכשיו: אנדרואיד יבקש אישור. הצ׳אטים ואנשי הקשר נשארים.";
