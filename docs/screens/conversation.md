@@ -346,7 +346,10 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   chat (the Talk tab and the floating chat with it), the floating bar (`PushRingView`) and iOS's Push. "In the room"
   is one answer (2026-11-30, hen: "every chat should be a room"; `LiveState.pushReadyIn`, `LiveTalkTest`): the chat's
   room joined and my microphone ready in it, so a press goes live at once, whoever holds Push (this screen or the
-  floating bar). Joined with no microphone ready (off screen, no Push showing) is out of the room for the ring.
+  floating bar). Joined with no microphone ready (off screen, no Push showing) is out of the room for the ring. The
+  floating bar's Push holds its chat's room while it shows, as this screen does, so its ring is grey only when a press
+  there wouldn't go out at once (a muted or hung-up chat, no right to sound in the back, the moment after unlocking:
+  talk.md, "The floating bar's Push holds its chat's room").
   **Push the size of Mute** (2026-11-30, hen on the S25: "the push button should be the size as the mute button,
   across all app"): Push is 60 dp, the one size it has on every surface (`PushRing.SIZE_DP`: the floating bar, this
   screen, the Talk tab, the floating chat, iOS), and Mute (Stop sending, the grey crossed microphone in its place

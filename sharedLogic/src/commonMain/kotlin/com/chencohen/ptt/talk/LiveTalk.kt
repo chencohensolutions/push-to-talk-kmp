@@ -332,7 +332,7 @@ internal class LiveTalk(
         val t = now()
         live.entries.removeAll { it.value <= t }
         val room = _state.value.room
-        val named = listOfNotNull(room, onScreen, warmChat, myPress) + live.keys + listening.keys
+        val named = listOfNotNull(room, onScreen, pushShowing, warmChat, myPress) + live.keys + listening.keys
         return RoomInputs(
             call = room?.takeIf { inCall },
             mine = mineIn() ?: myPress,
@@ -346,6 +346,7 @@ internal class LiveTalk(
             hungUp = hungUp.toSet(),
             phoneCall = phoneCall(),
             forOthers = forOthers(),
+            pushShown = pushShowing,
         )
     }
 
@@ -757,13 +758,27 @@ internal class LiveTalk(
         }
     }
 
-    /** The floating window's Push for [chat] is showing (null: none): the microphone is ready for it too. */
+    /** The floating window's Push for [chat] is showing (null: none): [pushShowing]. */
     private var pushShowing: String? = null
 
+    /** The chat the floating bar's Push shows for now (null: none). */
+    val pushShown: String? get() = pushShowing
+
+    /**
+     * The floating bar's Push shows for [chat] (null: the bar went, or the screen turned off or locked under it): its
+     * room is held as a chat on screen's is (RoomPlan, [RoomInputs.pushShown]), joined now if this phone isn't in it,
+     * with the microphone ready, so a press there goes out at once and its ring says so ([LiveState.pushReadyIn]). When
+     * it no longer shows, the room goes as the plan says: at once in the back, after its linger in the app.
+     *
+     * 2026-11-30, hen's S25: hands-free from the chat, Home, Stop on the bar; 0.4 s later the room was left (the app in
+     * the back: no linger, and the bar's Push was no reason to stay), the ring went grey, and the next press had to
+     * join the room again.
+     */
     fun pushShowing(chat: String?) {
         pushShowing = chat
-        if (!audio) return
         scope.launch {
+            reconcile(joins = chat != null)
+            if (!audio) return@launch
             val room = _state.value.room
             if (chat != null && room == chat) prepareMic(transport, true)
             else if (onScreen == null || onScreen != room) prepareMic(transport, false)

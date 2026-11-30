@@ -1480,11 +1480,33 @@ internal class Messaging(
             scope.launch {
                 for (id in empty) commitCaption(id, "")
                 if (warm != null) delay(1_500)
-                if (!foreground && !stayConnected && !talk.busy && live.warmFor() <= now()) socket.stop()
+                if (idleInBack()) socket.stop()
             }
             return
         }
-        if (!stayConnected && !talk.busy && live.warmFor() <= now()) socket.stop()
+        if (idleInBack()) socket.stop()
+    }
+
+    /**
+     * In the back with nothing that needs /ws: no Stay connected, no burst going on, no warm room, and no floating
+     * bar whose Push shows ([pushShowing]). Only then is the connection closed.
+     */
+    private fun idleInBack() = !foreground && !stayConnected && !talk.busy && live.warmFor() <= now() && live.pushShown == null
+
+    /**
+     * The floating bar's Push shows for [chat] (null: the bar went, or the screen turned off or locked under it). While
+     * it shows, its chat's room is held with the microphone ready (LiveTalk.pushShowing, RoomPlan) and /ws stays open
+     * in the back, so a press on the bar goes out at once, as in the chat, and Push's ring says so (2026-11-30, hen's
+     * S25: seconds after his hands-free on the bar its ring was grey, "why the grey circle, im in the room": the room
+     * had been left, then a wake-up closed /ws, and his next press was refused as offline).
+     */
+    suspend fun pushShowing(chat: String?) {
+        live.pushShowing(chat)
+        if (chat != null) {
+            if (!foreground) open()
+        } else if (idleInBack() && waking == 0) {
+            socket.stop()
+        }
     }
 
     /**
@@ -1539,7 +1561,8 @@ internal class Messaging(
         // Another wake-up still holds the connection: it closes it when it is done.
         if (waking > 1) return
         host?.warm(null, false)
-        if (!foreground && !stayConnected) socket.stop()
+        // Not under the floating bar's Push: a press there goes out at once ([pushShowing]).
+        if (!foreground && !stayConnected && live.pushShown == null) socket.stop()
     }
 
     fun talkSettings(): TalkSettings = TalkSettings(
@@ -1723,7 +1746,7 @@ internal class Messaging(
     /** Stay connected's service started ([on]) or stopped: /ws stays open in the background while it runs. */
     suspend fun keepConnected(on: Boolean) {
         stayConnected = on
-        if (on) open() else if (!foreground) socket.stop()
+        if (on) open() else if (!foreground && live.pushShown == null) socket.stop()
     }
 
     /** Uploads the keys if needed and opens /ws. */

@@ -2,6 +2,7 @@ package com.chencohen.ptt
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PixelFormat
@@ -503,6 +504,7 @@ internal object FloatingWindows {
         return try {
             wm.addView(holder, params)
             pillWindow = holder
+            watchScreen(context.applicationContext)
             pillParams = params
             pill = row
             pillStop = 0f
@@ -984,6 +986,39 @@ internal object FloatingWindows {
         return true
     }
 
+    private var screenWatch: android.content.BroadcastReceiver? = null
+
+    /**
+     * While the bar is there, its Push holds its chat's talk room and the connection (pushShowing: a press goes out at
+     * once, and the ring says so). Only while it can be pressed: with the screen off or locked under it, it lets go of
+     * them, so a bar left there doesn't keep the phone in a room all night; unlocked again, it has them back (the ring
+     * is grey for the moment the room takes).
+     */
+    private fun watchScreen(app: Context) {
+        if (screenWatch != null) return
+        val watch = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                if (pillWindow == null) return
+                val chat = FloatingBar.chat ?: return
+                val usable = i.action != Intent.ACTION_SCREEN_OFF &&
+                    !c.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+                Log.i(TAG, "screen ${if (usable) "on and unlocked: Push holds its room again" else "off or locked: Push lets go of its room"}")
+                pushShowing(c.applicationContext, if (usable) chat else null)
+            }
+        }
+        val filter = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        runCatching { app.registerReceiver(watch, filter) }.onSuccess { screenWatch = watch }
+    }
+
+    private fun unwatchScreen(app: Context) {
+        screenWatch?.let { runCatching { app.unregisterReceiver(it) } }
+        screenWatch = null
+    }
+
     /** The screen as the bar and the videos see it. */
     /**
      * The navigation bar and Android's own gesture area together: at the bottom, a touch that starts in the home and
@@ -1305,6 +1340,7 @@ internal object FloatingWindows {
         burstSince = 0L
         topPutAway = false
         runCatching { context.getSystemService(WindowManager::class.java).removeView(window) }
+        unwatchScreen(context.applicationContext)
         Log.i(TAG, "gone")
         if (outside != null) refreshTop(context.applicationContext)
         // What shows now, after it went (a chat that came back on the bar while it slid away shows again; one put

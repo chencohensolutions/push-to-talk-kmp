@@ -1081,7 +1081,10 @@ chat, Main (may publish), Listening or None. Main is a call's chat, else my push
 waiting for its room), else the chat on screen, else a warm one, else the room this phone is in while it lingers, else
 the newest chat with a live talker. Listening is my paused hands-free runs' chats (`PushRuns.pausedChats`, so I keep
 hearing A while my push is in B, hen 2026-11-30), every other chat with a live talker that isn't muted or hung up, the
-chat on screen beside my push elsewhere, and a warm chat beside the main one. Android holds four rooms, iOS one (only
+chat on screen beside my push elsewhere, and a warm chat beside the main one. Since 2026-11-30 the chat the floating
+bar's Push shows for is an input too (`RoomInputs.pushShown`): Main after the chat on screen, so a press on the bar
+goes out at once and its ring isn't grey (hen's S25: the room was left 0.4 s after a hands-free Stop on the bar;
+docs/screens/talk.md, "The floating bar's Push holds its chat's room"). Android holds four rooms, iOS one (only
 Main). `LiveTalk`'s reconciler compares the plan with its rooms after each event (show, warm, cool, a burst, a push's
 end, my runs changing, mute, Hang up, a linger running out) and joins, leaves, promotes or demotes: when the main room
 moves from A to B with A still live, A's transport is kept and demoted (`TalkTransport.listenOnly(true)`: microphone

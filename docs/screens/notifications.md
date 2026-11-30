@@ -351,6 +351,15 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     (`PushRing.red`, `redShare`; `LiveViewTest`). It never grows past Mute's size but with my voice while I talk: that
     pulse (up to 15%) stays, inside the bar's 76 dp. (Earlier that day "the same size as the mute button" was read as
     the 48 dp toggle: the red was 48 dp, and 38 dp in the ring.)
+  - **Push holds its chat's room** (2026-11-30, hen on the S25, a grey ring on the bar seconds after his hands-free
+    there: "why the grey circle, im in the room"): the phone had left the room 0.4 s after his Stop, as it does when
+    the app goes to the back, and then closed its connection, so the ring was right and his next press was refused.
+    While the bar's Push shows for a chat, the phone now stays in that chat's room with the microphone ready and the
+    connection open, as while the chat is on screen: a press goes out at once and the ring is red. The ring is grey
+    only when a press wouldn't go out at once: a chat muted here, one I hung up, Talk without the right to sound from
+    the background, a call on, or the moment after the phone is unlocked (with the screen off or locked the bar lets
+    go of the room, so a bar left there doesn't keep the phone in a room all night). The rule is shared (`RoomPlan`,
+    `RoomInputs.pushShown`; talk.md, "The floating bar's Push holds its chat's room").
   - **The chat's face:** Chat's button is the other person's picture (else the chat name's first letter; a group's
     letter), 2026-11-27, hen: "replace the chat icon with the recipient avatar".
   - **Through their own edge** (2026-11-27, hen: "if the video is docked to any edge it should exit and enter from
