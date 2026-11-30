@@ -1143,6 +1143,7 @@ internal class Messaging(
         talk.foreground = { foreground }
         talk.clipUpload = { _ -> talkSettings().clipUpload }
         talk.saveBattery = { chat -> savesBattery(chat) }
+        talk.ownBatteryLow = { chat -> ownBatteryLowFor(chat) }
         talk.keepsPush = { chat, video -> talkSettings().let { if (video) chat in it.keepVideo else chat in it.keepVoice } }
         scope.launchCollect(calls.state) { c ->
             val was = _state.value.call != null
