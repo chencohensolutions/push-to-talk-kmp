@@ -51,7 +51,8 @@ class Replies(messages: List<TextMessage>) {
 
     /**
      * How [messages]' threads fall in time: the replies that came before the next message of the chat stay under the
-     * message they answer ([kept]); each later run, between two messages of the chat, is a [Piece] of its own. The
+     * message they answer ([kept]); each later run, between two messages of the chat, is a [Piece] of its own. Talk
+     * ([isTalk]) between them doesn't count as a message here: it shows after the piece it fell in. The
      * chat then reads in real time, and nothing moves.
      */
     class Timeline(
@@ -77,7 +78,9 @@ class Replies(messages: List<TextMessage>) {
             for ((item, all) in items) {
                 // Everything else after the root, by time (the chat's messages and other messages' threads; not this
                 // message's other threads, which show with it): each starts a new run, so all pieces read in real time.
-                val after = messages.filter { it.id != rootId && rootOf(it) != rootId && it.at > root.at }.map { it.at }
+                // Talk (pushes, hands-free runs, calls) doesn't cut a thread: its row shows after the piece it fell in
+                // (2026-11-30, hen: "I want somehow that voice calls will not split threads").
+                val after = messages.filter { it.id != rootId && rootOf(it) != rootId && it.at > root.at && !isTalk(it) }.map { it.at }
                 val runs = all.groupBy { r -> after.count { it <= r.at } }.entries.sortedBy { it.key }.associate { it.key to it.value }
                 for ((run, list) in runs) {
                     list.lastOrNull { it.outgoing }?.let { gaps += it.id }
@@ -98,5 +101,8 @@ class Replies(messages: List<TextMessage>) {
 
         /** What a sub-thread shows: all of [replies] when [open], else its last [SHOWN]. */
         fun shown(replies: List<TextMessage>, open: Boolean): List<TextMessage> = if (open) replies else replies.takeLast(SHOWN)
+
+        /** A push (live talk, kept or traced) or a call: never splits a thread into pieces. A voice message does. */
+        fun isTalk(m: TextMessage): Boolean = m.call != null || m.clip?.kind == ClipKind.BURST
     }
 }

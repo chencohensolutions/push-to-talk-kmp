@@ -148,6 +148,30 @@ class ChatRowsTest {
     }
 
     @Test
+    fun pushesInsideAThreadShowAfterItsPieceAsOneRow() {
+        // 2026-11-30, hen: "I want somehow that voice calls will not split threads".
+        val chat = listOf(
+            theirs("pic", 1),
+            theirs("x", 2),
+            mine("r1", 3).copy(replyTo = ReplyRef("pic")),
+            burst("b1", 4, outgoing = true),
+            theirs("r2", 5).copy(replyTo = ReplyRef("pic")),
+            burst("b2", 6, outgoing = false),
+            mine("r3", 7).copy(replyTo = ReplyRef("pic")),
+        )
+        val rows = build(input(chat))
+        val pieces = rows.timeline.pieces
+        assertEquals(listOf(listOf("r1", "r2", "r3")), pieces.map { p -> p.replies.map { it.id } })
+        // One run of both pushes, its row right after (below) the piece: newest first, so before it in the list.
+        val trace = rows.keys().indexOf("trace@b1")
+        assertEquals(listOf("b1", "b2"), assertIs<ChatRow.Trace>(rows.row("trace@b1")).run.map { it.id })
+        val piece = rows.keys().indexOf(pieces.single().key)
+        assertTrue(piece >= 0, "the piece shows: " + rows.keys())
+        assertTrue(trace in 0 until piece, "the pushes' row comes after the piece: " + rows.keys())
+        assertTrue(rows.keys().none { it == "trace@b2" })
+    }
+
+    @Test
     fun aDraftThatBecomesItsMessageKeepsOneKey() {
         val chat = listOf(mine("a", 1))
         val writing = build(input(chat, drafts = listOf(ChatDraftLine(null, "hel", 3 to 3, null))))

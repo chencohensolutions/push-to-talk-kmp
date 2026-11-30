@@ -375,7 +375,7 @@ class ChatRows private constructor(
             val marks = ReadMarks.gaps(places)
             val pairs = ReadMarks.overlappingVideos(messages.filter { keeps(it) }, input.now)
             val pairedEarlier = pairs.values.toSet()
-            val runs = traceRuns(messages, ::keeps, input.ownClip, input.talkerClip)
+            val runs = traceRuns(messages, ::keeps, input.ownClip, input.talkerClip, replies.inThread)
             val named = if (members == null) emptySet() else buildSet {
                 var prev: TextMessage? = null
                 for (m in messages) {
@@ -611,7 +611,7 @@ class ChatRows private constructor(
          * Push-to-talk runs (both sides, nothing else between, ten minutes apart at most): by the last burst of each
          * run the whole run, and the bursts folded into another's line. A burst still live isn't in one yet.
          */
-        private fun traceRuns(messages: List<TextMessage>, keeps: (TextMessage) -> Boolean, ownClip: String?, talkerClip: String?): Pair<Map<String, List<TextMessage>>, Set<String>> {
+        private fun traceRuns(messages: List<TextMessage>, keeps: (TextMessage) -> Boolean, ownClip: String?, talkerClip: String?, inThread: Set<String>): Pair<Map<String, List<TextMessage>>, Set<String>> {
             val shownAt = HashMap<String, List<TextMessage>>()
             val hidden = HashSet<String>()
             var run = ArrayList<TextMessage>()
@@ -622,6 +622,9 @@ class ChatRows private constructor(
                 run = ArrayList()
             }
             for (m in messages) {
+                // A thread's reply shows in its thread, not between the pushes: the run goes on over it (the run's row
+                // shows after the thread's piece, which pushes don't split).
+                if (m.id in inThread) continue
                 val c = m.clip
                 val trace = c != null && !m.deleted && !keeps(m) && c.durationMs >= SHORT_MS && ownClip != m.id && talkerClip != m.id
                 if (!trace) {
