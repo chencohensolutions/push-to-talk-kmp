@@ -539,7 +539,15 @@ internal object FloatingWindows {
             holder.setOnTouchListener { _, e -> edgeTouch(context, e) }
             // Only the pill takes touches (folded: the part of it that shows): the room kept for the lock beside it is
             // the app's beneath.
-            row.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (pill === row) { touchArea = null; touchBar() } }
+            row.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+                if (pill === row) {
+                    touchArea = null
+                    touchBar()
+                    // At the bottom the buttons sit at the row's laid-out bottom ([shapePill]): put them again when the
+                    // row's height has changed (the layout is a frame behind the card's own).
+                    if (dock.edge == DockEdge.BOTTOM && bottom - top != oldBottom - oldTop) shapePill()
+                }
+            }
             // And before every frame: the bar moves by its translation too (arriving, folding, settling after a drag),
             // and not every move ended by asking for its touch area again. A stale area left the bar showing where it
             // took no touches; a tap there went on to the app under it, which Android blocks under an overlay, with

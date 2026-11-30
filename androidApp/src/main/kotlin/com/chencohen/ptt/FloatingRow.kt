@@ -321,7 +321,8 @@ internal object FloatingRow {
         // One video on it (option A): the card widens to the video, the clock's line under it; else voice pills only.
         val withVideo = videoCard() != null && pills.isNotEmpty() && pills.count { it.video > 0f } == 1
         // Mine counts from the press, though the run isn't live yet: nothing that comes later moves the buttons.
-        val live = floating.card != null || held
+        // My hands-free push counts too, though the shared view may not have it yet: the card doesn't fold at the lock.
+        val live = floating.card != null || held || (FloatingBar.talking && FloatingBar.locked)
         val on = side != CardSide.NONE && pillWindow != null && !moving && topTouch?.dragging != true && live && pills.isNotEmpty() &&
             (withVideo || (!chipOn && pills.all { it.video == 0f }))
         if (on != cardOn || withVideo != cardVideo) Log.i(TAG, "card: ${if (on) "on" else "off"}${if (withVideo) " with video" else ""} (dock ${dock.edge}, moving $moving, videos ${videoPlace.height}, chip $chipOn, pills ${pills.size}, held $held)")
