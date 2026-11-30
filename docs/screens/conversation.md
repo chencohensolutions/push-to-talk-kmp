@@ -92,7 +92,8 @@ chat, sends this same text. Send fills it in place into the sent message (250 ms
 and a new empty draft comes under it with the keyboard still up. With the keyboard up nothing else shows under the
 chat; Back or a tap on the chat puts the keyboard away. Under the chat, a row of round buttons, icons only (each with
 its name for TalkBack): Video call, Push-to-talk (big, hold to talk), Voice call, Voice message. Voice message: a tap
-starts recording; a strip at the end of the chat shows a red dot, the time, the voice's level and ✕ to throw it away,
+starts recording; a strip at the end of the chat shows a red dot, the time (a running clock, `Elapsed.since`, as every
+other: whole seconds gone), the voice's level and ✕ to throw it away,
 and the button is Send meanwhile. The header keeps the name, presence and Talk mode; the call buttons moved down. The
 old line had no attachments, so nothing else needed a new place.
 

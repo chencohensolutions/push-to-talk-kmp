@@ -19,7 +19,7 @@ object MessageAlert {
     fun play(context: Context) {
         val app = context.applicationContext
         val audio = app.getSystemService(AudioManager::class.java)
-        val dnd = app.getSystemService(NotificationManager::class.java).currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+        val dnd = com.chencohen.ptt.talk.NoticeRules.doNotDisturb(app.getSystemService(NotificationManager::class.java).currentInterruptionFilter)
         val mode = audio.ringerMode
         when (com.chencohen.ptt.talk.NoticeRules.alert(dnd, mode == AudioManager.RINGER_MODE_SILENT, mode == AudioManager.RINGER_MODE_VIBRATE)) {
             com.chencohen.ptt.talk.AlertMode.NONE -> Log.i("MessageAlert", "quiet (do not disturb or silent)")

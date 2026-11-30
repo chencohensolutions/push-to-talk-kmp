@@ -21,7 +21,7 @@ import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.messaging.MessagingController
 import com.chencohen.ptt.messaging.TalkSettings
 import com.chencohen.ptt.messaging.TextMessage
-import com.chencohen.ptt.talk.Hear
+import com.chencohen.ptt.talk.live.hearOf
 import com.chencohen.ptt.ui.contacts.ConversationActions
 import com.chencohen.ptt.ui.contacts.ConversationHeader
 import com.chencohen.ptt.ui.contacts.ConversationScreen
@@ -273,14 +273,15 @@ internal fun ChatRoute(
             camera = if (writable) camera else null,
         )
     }
-    // Who can hear in this chat, from its own people only (the chat page; the Talk tab's faces row is home's and
-    // shows other chats' people, so there home's answer stays).
+    // Who can hear in this chat, from its own people (the slice: the shared MessagingState.hearOf, a mute of theirs on
+    // my pushes here as Dismissed); anyone else by the same rule. On the Talk tab, its faces row shows other chats'
+    // people, so for them home's answer stays.
     val hears = same(slice.hears)
-    val hearOf = remember(hears, messaging) {
-        { u: String ->
-            hears[u] ?: messaging.currentState.let { s -> s.hearShown[u] ?: s.presence[u]?.let { Hear.of(it.online, it.hear) } ?: Hear.UNKNOWN }
-        }
+    val hearOf = remember(hears, messaging, chat) {
+        { u: String -> hears[u] ?: messaging.currentState.hearOf(chat, u) }
     }
+    val homeHear = com.chencohen.ptt.ui.talk.LocalHear.current
+    val tabHear = remember(hears, homeHear) { { u: String -> hears[u] ?: homeHear(u) } }
     // The Talk tab's own parts and what its writing bubble opens, as they are now, behind ones that stay.
     val headerNow = rememberUpdatedState(header)
     val stageNow = rememberUpdatedState(stage)
@@ -290,7 +291,7 @@ internal fun ChatRoute(
     val steadyWriteOpens: (() -> Unit)? = if (writeOpens == null) null else remember { { writeOpensNow.value?.invoke(); Unit } }
     val talkNames = slice.talkNames
     val warmCamera = remember(messaging) { { chat: String? -> messaging.warmCamera(chat) } }
-    val hear = if (header == null) hearOf else com.chencohen.ptt.ui.talk.LocalHear.current
+    val hear = if (header == null) hearOf else tabHear
     // Who dismissed my pushes here, until when (2026-11-29, hen): the header and the chip count it down.
     val dismissedBy = same(slice.talk.dismissedBy[chat].orEmpty())
     val dismissedUntil = remember(dismissedBy) { { u: String -> dismissedBy[u] } }

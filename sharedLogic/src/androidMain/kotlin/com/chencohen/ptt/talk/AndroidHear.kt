@@ -21,8 +21,7 @@ class AndroidHear(context: Context, private val talkVolumeOn: () -> Boolean, pri
 
     fun now(): Hear = Hear.of(
         inCall = audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_CALL_SCREENING,
-        dnd = notifications.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL &&
-            notifications.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN,
+        dnd = NoticeRules.doNotDisturb(notifications.currentInterruptionFilter),
         ringerSilent = audio.ringerMode != AudioManager.RINGER_MODE_NORMAL,
         mediaMuted = !talkVolumeOn() && audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0,
     )

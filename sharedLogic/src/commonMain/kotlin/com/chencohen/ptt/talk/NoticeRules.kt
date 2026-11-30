@@ -33,4 +33,24 @@ object NoticeRules {
         vibrate -> AlertMode.VIBRATE
         else -> AlertMode.SOUND
     }
+
+    /** Android's interruption filter values (NotificationManager.INTERRUPTION_FILTER_UNKNOWN and _ALL). */
+    const val FILTER_UNKNOWN = 0
+    const val FILTER_ALL = 1
+
+    /**
+     * Do Not Disturb, from the phone's interruption filter: any filter but "all", and not "unknown" (the filter can't
+     * be read: not taken as Do Not Disturb). The one definition for who can hear (AndroidHear), the message sound, the
+     * ringer, the woken screen and Talk volume; the app's own had "anything but all".
+     */
+    fun doNotDisturb(filter: Int): Boolean = filter != FILTER_ALL && filter != FILTER_UNKNOWN
+
+    /**
+     * The screen a push woke (Open Talk when someone talks) stays while anything of talk goes on: a push plays (or one
+     * beside it, or one waits its turn), someone talks to me, or my own push runs or connects (Talk.busy's part the
+     * state shows). It closes at once when nothing does (2026-11-23, hen: "close and turn off the screen immediately").
+     */
+    fun wokenScreenStays(talk: TalkUiState): Boolean =
+        talk.playing != null || talk.alsoPlaying.isNotEmpty() || talk.queued.isNotEmpty() || talk.talking.isNotEmpty() ||
+            talk.runs.isNotEmpty() || talk.own?.phase.let { it == TalkPhase.REQUESTING || it == TalkPhase.TALKING || it == TalkPhase.VOICE }
 }

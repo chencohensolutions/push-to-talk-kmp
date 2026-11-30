@@ -151,15 +151,15 @@ internal fun QuickTalkHome(
     // Who talks to me in each chat, and my push (the live view: refactor step 1).
     val context = LocalContext.current
     val arriving by com.chencohen.ptt.talk.LiveTalkVideo.arriving.collectAsState()
-    // Each chat's people's "can hear" (home's), for their faces' one ring (ChatLive.ringOf).
-    val hearOf = LocalHear.current
-    val view = remember(talk, arriving.keys, me, items, hearOf) {
+    // Each chat's people's "can hear" in that chat (home's, the shared rule), for their faces' one ring (ChatLive.ringOf).
+    val hearIn = LocalHearIn.current
+    val view = remember(talk, arriving.keys, me, items, hearIn) {
         val people = items.associate { it.chat to if (it.group) it.members else listOf(it.chat) }
         com.chencohen.ptt.talk.live.LiveView.of(
             talk,
             com.chencohen.ptt.talk.live.LiveInputs(
                 com.chencohen.ptt.talk.live.LiveMe(me, com.chencohen.ptt.myDevice(context)), System.currentTimeMillis(), arriving.keys,
-                hears = { c -> people[c].orEmpty().associateWith(hearOf) },
+                hears = { c -> people[c].orEmpty().associateWith { u -> hearIn(c, u) } },
             ),
         )
     }
@@ -364,9 +364,9 @@ private fun TalkRow(
                 }
                 // Who can't hear my push now, under the name (the chat's own chip).
                 if (chosen && own != null) {
-                    val hearOf = LocalHear.current
+                    val hearIn = LocalHearIn.current
                     val told = talk.heard[own.clip].orEmpty()
-                    val listeners = (if (item.group) item.members else listOf(item.chat)).map { u -> PushListener(u, nameOf(u), hearOf(u), told[u] ?: 0) }
+                    val listeners = (if (item.group) item.members else listOf(item.chat)).map { u -> PushListener(u, nameOf(u), hearIn(item.chat, u), told[u] ?: 0) }
                     PushHearChip(own.clip, listeners, item.group)
                 }
             }

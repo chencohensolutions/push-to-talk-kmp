@@ -358,24 +358,15 @@ internal fun VoiceButton(recording: OwnTalk?, start: () -> Unit, finish: (send: 
     val microphone = rememberMicrophone(micDenied)
     val density = LocalDensity.current
     val cancelAt = with(density) { 100.dp.toPx() }
-    var since by remember { mutableLongStateOf(0L) }
-    var elapsed by remember { mutableLongStateOf(0L) }
     var sliding by remember { mutableStateOf(false) }
     // Talking in the chat (push-to-talk) or recording a voice message.
     val active = recording?.phase == TalkPhase.VOICE || recording?.phase == TalkPhase.REQUESTING || recording?.phase == TalkPhase.TALKING
-    LaunchedEffect(active) {
-        if (active) {
-            since = System.currentTimeMillis()
-            while (true) {
-                elapsed = System.currentTimeMillis() - since
-                delay(200)
-            }
-        }
-    }
+    // A running clock from when it began (the one clock, Elapsed.since: it was a length, rounded, in a loop of its own).
+    val since = remember(active) { System.currentTimeMillis() }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         if (active) {
             Text(
-                if (sliding) stringResource(R.string.voice_release_cancel) else stringResource(R.string.voice_slide_cancel, clipLength(elapsed)),
+                if (sliding) stringResource(R.string.voice_release_cancel) else stringResource(R.string.voice_slide_cancel, ticking(since)),
                 color = if (sliding) LibraryColors.Error else LibraryColors.Muted,
                 style = LibraryType.Caption,
                 modifier = Modifier.padding(end = 8.dp),

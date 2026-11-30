@@ -1059,6 +1059,7 @@
     <string name="media_info_original_copy">Original: a copy fetched to this phone (%1$s)</string>
     <string name="media_info_original_not_here">Original: not on this phone</string>
     <string name="media_info_on_server">The server keeps the original until %1$s</string>
+    <string name="media_info_on_server_kept">The server keeps the original</string>
     <string name="media_info_who">Who has what</string>
     <string name="media_info_peer_original">%1$s: the original</string>
     <string name="media_info_peer_has">%1$s: preview %2$d wide, received</string>
