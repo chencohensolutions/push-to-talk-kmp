@@ -328,7 +328,13 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     (`FloatingRow.cropTop`): it only grows while they move and shrinks to them once they rest.
   - **Above Android's gestures** (2026-11-27, hen: "when floating layout on bottom it is hard to drag it or to close
     it"): at the bottom the bar rests above the navigation bar and Android's own home and back swipe area together
-    (`navGestureInsets`, `mandatorySystemGestures`), since a touch starting there goes to the system.
+    (`navGestureInsets`, `mandatorySystemGestures`), since a touch starting there goes to the system. The rule is
+    shared (`FloatDock.bottomInset`, `bottomEdge`: the taller of the two, then the bar 24 dp above it;
+    `FloatDockTest.aBottomBarRestsAboveTheGestureArea`). The bar's own window checks it again with the insets it
+    gets (2026-11-30, hen on the S25, gesture navigation: touches on Push's lower part went to the home swipe; its
+    navigation bar is 42 px, the gesture area 90 px): when they say the area is taller than the bar was made for, it
+    goes up above it ("bottom inset … the bar goes up" in the log; "bottom: navigation bar …, gesture area …" when it
+    is made). Android doesn't let an app exclude the bottom gesture area, so going up is the only way.
   - **The chat's face:** Chat's button is the other person's picture (else the chat name's first letter; a group's
     letter), 2026-11-27, hen: "replace the chat icon with the recipient avatar".
   - **Through their own edge** (2026-11-27, hen: "if the video is docked to any edge it should exit and enter from

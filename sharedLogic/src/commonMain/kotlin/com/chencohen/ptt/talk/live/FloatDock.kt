@@ -71,6 +71,18 @@ object FloatDock {
     }
 
     /**
+     * The room kept below a bar docked at the bottom: the navigation bar or Android's bottom gesture area
+     * (mandatorySystemGestures), whichever is taller. A touch that starts in the gesture area goes to the home swipe,
+     * whatever is drawn there, and Android doesn't let an app exclude it (2026-11-30, hen on the S25, gesture
+     * navigation: touches on Push's lower part went to the system; its navigation bar is 42 px, the gesture area 90 px).
+     */
+    fun bottomInset(navBar: Float, gestures: Float): Float = maxOf(navBar, gestures)
+
+    /** Where a bar docked at the bottom of a screen [screenH] tall has its bottom edge: [gap] above [bottomInset]. */
+    fun bottomEdge(screenH: Float, navBar: Float, gestures: Float, gap: Float): Float =
+        screenH - bottomInset(navBar, gestures) - gap
+
+    /**
      * How far a folded bar at [edge] goes into it, in pixels: all of its depth [across] and the window's room beyond it
      * on that side ([pad], down to the screen's edge), but what still shows from the screen's edge (2026-11-29, hen:
      * "when the call ended, the bar went half way out"): the slim [peek] (20 dp; 24 dp on the sides), counted from the

@@ -92,4 +92,16 @@ class FloatDockTest {
         assertFalse(FloatDock.dragLifts(onPush = false, moved = true, towardEdge = true, canLift = true), "toward the edge: it folds or goes")
         assertFalse(FloatDock.dragLifts(onPush = false, moved = true, towardEdge = false, canLift = false), "Push held, a call ringing, folded")
     }
+
+    @Test
+    fun aBottomBarRestsAboveTheGestureArea() {
+        // A 48 px gesture area over a 24 px navigation bar: the bar's bottom edge is at or above the gesture area.
+        val bottom = FloatDock.bottomEdge(screenH = 2340f, navBar = 24f, gestures = 48f, gap = 0f)
+        assertTrue(bottom <= 2340f - 48f)
+        // The S25's real numbers (2026-11-30): navigation bar 42 px, gesture area 90 px; Push clears y = 2250.
+        assertEquals(90f, FloatDock.bottomInset(navBar = 42f, gestures = 90f))
+        assertTrue(FloatDock.bottomEdge(2340f, navBar = 42f, gestures = 90f, gap = 67f) <= 2250f)
+        // Three-button navigation, no gesture area: the navigation bar.
+        assertEquals(126f, FloatDock.bottomInset(navBar = 126f, gestures = 0f))
+    }
 }
