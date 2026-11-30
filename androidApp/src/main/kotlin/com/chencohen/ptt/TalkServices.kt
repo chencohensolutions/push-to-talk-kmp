@@ -57,21 +57,21 @@ class AndroidTalkHost(private val app: TalkApp) : TalkHost {
         if (!(TalkReadyService.running && TalkReadyService.withRights)) {
             // No right to sound (after a restart, an update or the app closed; Android 17 only, so here and not
             // shared; 2026-11-30, hen): the screen off opens Talk full screen as a call does, which gives the rights,
-            // and it plays once they come; otherwise, or if they don't come in time, the loud notice (false).
+            // and it plays once they come. The screen on (or Talk not opening in time): the call session below plays
+            // the saved push whole, late, by itself (2026-11-30, hen); the loud notice only if that can't play.
             val screenOn = app.getSystemService(android.os.PowerManager::class.java).isInteractive
-            if (screenOn || !TalkPlaying.canOpen(app, chat)) {
-                Log.i(TAG, "no rights${if (screenOn) ", the screen on" else ", Talk can't open"}: the loud notice")
-                return false
+            if (!screenOn && TalkPlaying.canOpen(app, chat)) {
+                Log.i(TAG, "no rights, the screen off: Talk opens full screen for them")
+                TalkPlaying.openFor(app, chat, from)
+                withTimeoutOrNull(OPEN_WAIT) { while (!(TalkReadyService.running && TalkReadyService.withRights)) delay(100) }
+                if (TalkReady.play(app)) {
+                    TalkPlaying.watch(app)
+                    return true
+                }
+                Log.i(TAG, "Talk didn't open in time: the call session instead")
+            } else {
+                Log.i(TAG, "no rights${if (screenOn) ", the screen on" else ", Talk can't open"}: the call session plays it late")
             }
-            Log.i(TAG, "no rights, the screen off: Talk opens full screen for them")
-            TalkPlaying.openFor(app, chat, from)
-            withTimeoutOrNull(OPEN_WAIT) { while (!(TalkReadyService.running && TalkReadyService.withRights)) delay(100) }
-            if (TalkReady.play(app)) {
-                TalkPlaying.watch(app)
-                return true
-            }
-            Log.i(TAG, "Talk didn't open in time: the notice instead")
-            return false
         }
         val ok = TalkSession.begin(app, chat, from)
         if (ok) TalkPlaying.watch(app)

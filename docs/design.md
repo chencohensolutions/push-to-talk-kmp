@@ -393,8 +393,10 @@ what was shown (the server sends HIGH only to phones that registered notificatio
     (`HeardStatus.SAVED_ASLEEP`, 10, "Saved: phone asleep"; older apps skip it) with the loud "pushed to you · tap to
     play" notice. Off screen without rights a push opens Talk full screen with the screen off, the way a call does
     (the Open Talk when someone talks path, whatever that setting says; Do Not Disturb, a muted chat and low battery
-    still stop it), which gives the rights, and it plays once they come (within 10 s; else the notice); with the
-    screen on it gets the notice ([notifications.md](screens/notifications.md), "Pushed to you"). That part is
+    still stop it), which gives the rights, and it plays once they come (within 10 s); with the screen on (or Talk not
+    opening in time) the call session plays the saved push whole, late, by itself (2026-11-30, hen: "plays late by
+    itself"), and only a push that can't sound there gets the notice ([notifications.md](screens/notifications.md),
+    "Pushed to you"). That part is
     Android's own (`AndroidTalkHost.prepareToPlay`): iOS has no such mute. Shared, for both: HEARING only when
     audible, the saved status, the notice's kind and the room plan's input. A burst being readied keeps the woken
     connection (`Talk.busy`).

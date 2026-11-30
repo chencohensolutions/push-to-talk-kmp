@@ -46,8 +46,9 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   When the talker's phone wrote the push out (2026-11-30, hen), its words are the text instead of "Tap to open the
   chat"; words that come after the notification change it without a sound (design.md, "Pushes as text").
 - **Pushed to you** (the Talk channel, its sound; 2026-11-30, hen): a push that reached the phone but couldn't sound,
-  because Talk has no right to play from the background (after a restart, an update or the app closed, the screen on;
-  or Android muted it): "testbot pushed to you" ("… in Family"; Hebrew "testbot דיבר", "דיבור מאת testbot" with no
+  because Android muted it (Talk with no right to play from the background, after a restart, an update or the app
+  closed; with the screen on such a push first plays late, by itself, in the call session, and this notice comes only
+  if that is muted too): "testbot pushed to you" ("… in Family"; Hebrew "testbot דיבר", "דיבור מאת testbot" with no
   gender set), "Tap to play". A tap opens Talk and plays the push from its first word; Play, Reply, a typed reply and
   Mark as read as the missed push. The system sounds it, under Do Not Disturb's and the channel's own rules; a
   Notify only chat gets the plain missed push, as before. Its talker is told "Saved: phone asleep".
