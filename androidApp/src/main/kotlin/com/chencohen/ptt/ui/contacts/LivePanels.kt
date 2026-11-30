@@ -862,6 +862,70 @@ internal val LocalMyPushConnecting = androidx.compose.runtime.compositionLocalOf
  */
 internal val LocalMyHeard = androidx.compose.runtime.compositionLocalOf<com.chencohen.ptt.talk.live.HeardFace?> { null }
 
+/**
+ * While I hold Push, whether someone can't hear it and it shows (ChatLive.unheardBy; 2026-12-01, hen: "i want to be
+ * able to know if she is not hearing me"): my face gets a small crossed speaker at its bottom right. False elsewhere.
+ */
+internal val LocalMyUnheard = androidx.compose.runtime.compositionLocalOf { false }
+
+/**
+ * In a group, who can't hear my push while I hold it (ChatLive.unheardBy; 2026-12-01, hen: no chip with words, each
+ * member's own small face): drawn in a centred row below my face, and below the faces of a joined pill. Empty elsewhere.
+ */
+internal val LocalMyUnheardFaces = androidx.compose.runtime.compositionLocalOf<List<String>> { emptyList() }
+
+/** The row of the members who can't hear me ([LocalMyUnheardFaces]): small faces, grey dashed rings, the crossed speaker at their bottom right. */
+@Composable
+private fun UnheardRow() {
+    val users = LocalMyUnheardFaces.current
+    // Kept as they go, so the row fades out rather than snapping.
+    val last = remember { arrayOf(users) }
+    if (users.isNotEmpty()) last[0] = users
+    androidx.compose.animation.AnimatedVisibility(
+        users.isNotEmpty(),
+        enter = androidx.compose.animation.fadeIn(tween(220)) + androidx.compose.animation.expandVertically(tween(220)),
+        exit = androidx.compose.animation.fadeOut(tween(220)) + androidx.compose.animation.shrinkVertically(tween(220)),
+    ) {
+        Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            last[0].take(UNHEARD_FACES).forEach { UnheardFace(it) }
+            if (last[0].size > UNHEARD_FACES) Text("+${last[0].size - UNHEARD_FACES}", color = LibraryColors.Muted, style = LibraryType.Small)
+        }
+    }
+}
+
+private const val UNHEARD_FACES = 4
+
+@Composable
+private fun UnheardFace(user: String) {
+    val face = com.chencohen.ptt.ui.face.faceOf(user)
+    val dash = LibraryColors.Muted
+    Box(
+        Modifier.size(26.dp).drawBehind {
+            val r = size.minDimension / 2 - 1.dp.toPx()
+            val period = (2 * Math.PI * r / 10).toFloat()
+            drawCircle(
+                dash, radius = r,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(period * 0.55f, period * 0.45f))),
+            )
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (face != null) {
+            androidx.compose.foundation.Image(face, user, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(20.dp))
+        } else {
+            Box(Modifier.size(20.dp).background(LibraryColors.Mine, CircleShape), contentAlignment = Alignment.Center) {
+                Text(com.chencohen.ptt.messaging.FaceLetter.of(user).orEmpty(), color = LibraryColors.OnMine, style = LibraryType.Small)
+            }
+        }
+        Box(
+            Modifier.align(Alignment.BottomEnd).size(11.dp).background(LibraryColors.Background, CircleShape).padding(1.dp).background(LibraryColors.Muted, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.SpeakerOff, null, tint = Color.White, modifier = Modifier.size(7.dp))
+        }
+    }
+}
+
 /** How far my pill's dashes have joined into its solid line: 0 while my push connects, 1 once live, in one 300 ms move. */
 @Composable
 internal fun myPillJoined(): Float =
@@ -961,6 +1025,7 @@ private fun VoicePillRow(
             )
         }
         if (HANDS_FREE_TIMER && handsFree) androidx.compose.foundation.layout.Spacer(Modifier.height(room))
+        if (side.mine) UnheardRow()
     }
 }
 
@@ -1029,6 +1094,8 @@ internal fun JoinedPillRow(sides: List<VoiceSide>, ring: (VoiceSide) -> Color) {
             com.chencohen.ptt.ui.talk.ticking(joinedSince(sides)), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER,
             modifier = Modifier.offset(y = PILL_TIMER_UP),
         )
+        // Mine is one of its faces (mine = ""): the members who can't hear me, below all of them.
+        if (sides.any { it.mine }) UnheardRow()
     }
 }
 
@@ -1086,6 +1153,18 @@ private fun TalkingFace(side: VoiceSide, color: Color, fill: Float = 0f) {
         } else {
             Box(Modifier.size(FACE_LETTER).graphicsLayer { faceScale(fill).let { scaleX = it; scaleY = it } }.background(LibraryColors.Mine, CircleShape), contentAlignment = Alignment.Center) {
                 Text(com.chencohen.ptt.messaging.FaceLetter.of(side.name).orEmpty(), color = LibraryColors.OnMine, style = LibraryType.Small)
+            }
+        }
+        // Someone can't hear my push (LocalMyUnheard): a small crossed speaker at the face's bottom right, in and out
+        // with a scale and a fade (the same move as the hear badges).
+        androidx.compose.animation.AnimatedVisibility(
+            side.mine && LocalMyUnheard.current,
+            Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 5.dp),
+            enter = androidx.compose.animation.scaleIn(tween(220)) + androidx.compose.animation.fadeIn(tween(220)),
+            exit = androidx.compose.animation.scaleOut(tween(220)) + androidx.compose.animation.fadeOut(tween(220)),
+        ) {
+            Box(Modifier.size(16.dp).background(LibraryColors.Background, CircleShape).padding(1.5.dp).background(LibraryColors.Muted, CircleShape), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.SpeakerOff, null, tint = Color.White, modifier = Modifier.size(10.dp))
             }
         }
     }

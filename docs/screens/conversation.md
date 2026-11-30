@@ -343,6 +343,16 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   `heardBuzz`, `HeardFace`; `LiveViewTest`); the pill only draws it: the chat and the floating chat (`LocalMyHeard`),
   and the floating bar's live row (`paintRings`, the same `GlowRing.cantHear` morph). In a group the ring turns solid
   only when every member who can hear has played it; no row of member faces yet. Not yet iOS.
+  **Solid when they are in the room** (2026-12-01, hen: "if i see her in room, she can hear me"): the ring turns solid as
+  soon as every one here who can hear is in the talk room (the header avatar's "in room"), or told it plays; no buzz for
+  presence alone. **Not hearing me** (same day, hen: "i want to be able to know if she is not hearing me"): someone in
+  the room who can't hear, or whose phone told my push was saved (Do Not Disturb, silent, in a call, dismissed, asleep),
+  puts a small crossed speaker at my face's bottom right (scale and fade) with one rejecting buzz per burst, and the ring
+  stays grey dashes, in a one-to-one chat. In a group (no chip, no words) my ring is solid once everyone who can hear is
+  there, and each member who can't hear is a small face of their own, grey dashed ring and the crossed speaker at its
+  bottom right, in a centred row below my face (below all the faces of a joined pill too). The floating window draws the
+  one-to-one badge; its group row isn't drawn yet. The "saved" comes through the room at once (`RoomHeard`) and again
+  by chat message (the record) (`ChatLive.unheardBy`, `cantHearBuzz`, `LiveViewTest`).
   **Push's ring before it is pressed** (2026-11-30, hen): while this phone isn't in the chat's talk room, a grey dashed
   ring 3 dp round Push; once it is, the red Push grows outward over the ring until it covers it, one continuous move
   (300 ms, not a crossfade), and leaving the room shrinks it back. While someone here can't hear a push now, Push is

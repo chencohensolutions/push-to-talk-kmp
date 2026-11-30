@@ -409,7 +409,7 @@ private fun ConversationScreenIn(
     // The room this phone is in (Push's ring reads it through the live view).
     val roomHere by remember { com.chencohen.ptt.liveState(liveContext) }.collectAsState()
     val roomNow = roomHere.room?.takeIf { !roomHere.joining }
-    val here = remember(user, talk, arriving, allMessages, pushVideo, hearHere, group?.members, roomNow) {
+    val here = remember(user, talk, arriving, allMessages, pushVideo, hearHere, group?.members, roomNow, roomHere.present) {
         val people = group?.members ?: listOf(user)
         com.chencohen.ptt.talk.live.ChatLive.of(
             user, talk,
@@ -419,6 +419,7 @@ private fun ConversationScreenIn(
                 pushVideo = { pushVideo },
                 hears = { people.associateWith(hearHere) },
                 room = roomNow,
+                present = if (roomNow == user) roomHere.present else emptySet(),
             ),
         )
     }
@@ -631,6 +632,11 @@ private fun ConversationScreenIn(
             LaunchedEffect(here.heardBuzz) {
                 if (here.heardBuzz != null) buzzView.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
             }
+            // Someone can't hear it (ChatLive.cantHearBuzz): one short rejecting buzz, once per burst.
+            val myUnheard = here.unheardBy.isNotEmpty()
+            LaunchedEffect(here.cantHearBuzz) {
+                if (here.cantHearBuzz != null) buzzView.performHapticFeedback(android.view.HapticFeedbackConstants.REJECT)
+            }
             if (liveElsewhere) {
                 // The floating chat (2026-11-25, hen: "the video and pills should appear from the top of the screen,
                 // not in the chat floating window"): nothing is drawn here; the floating window's row draws this chat's
@@ -649,11 +655,11 @@ private fun ConversationScreenIn(
                     pretendMine == LiveKind.Voice -> GroupTalker(com.chencohen.ptt.ui.live.LiveLayout.MINE, "", me, false, mySinceNow, mine = true)
                     else -> null
                 }
-                if (!inRows) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting, LocalFaceRings provides faceRings, LocalMyHeard provides myHeard) {
+                if (!inRows) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting, LocalFaceRings provides faceRings, LocalMyHeard provides myHeard, LocalMyUnheard provides (myUnheard && group == null), LocalMyUnheardFaces provides (if (group != null) here.unheardBy.toList() else emptyList())) {
                     GroupLivePanel(heldTalkers(user, others + listOfNotNull(mine)), myUrgent = myUrgent)
                 }
             } else {
-                if (!inRows) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting, LocalFaceRings provides faceRings, LocalMyHeard provides myHeard) { LivePanel(
+                if (!inRows) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting, LocalFaceRings provides faceRings, LocalMyHeard provides myHeard, LocalMyUnheard provides (myUnheard && group == null), LocalMyUnheardFaces provides (if (group != null) here.unheardBy.toList() else emptyList())) { LivePanel(
                     theirVideo, if (group != null) (theirs?.from ?: talker?.user) else null, theirSinceNow,
                     myPanel, mySinceNow,
                     handsFree,

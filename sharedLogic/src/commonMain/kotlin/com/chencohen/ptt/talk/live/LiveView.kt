@@ -1,6 +1,7 @@
 package com.chencohen.ptt.talk.live
 
 import com.chencohen.ptt.talk.CanHearRules
+import com.chencohen.ptt.talk.HeardStatus
 import com.chencohen.ptt.talk.Hear
 import com.chencohen.ptt.talk.HungUp
 import com.chencohen.ptt.talk.NowPlaying
@@ -35,6 +36,8 @@ class LiveInputs(
      * (LiveState.pushReadyIn, the one answer); null: none. Push's ring reads it.
      */
     val room: String? = null,
+    /** The users in the room named by [room] now (LiveState.present): who is there with me. Nothing outside it. */
+    val present: Set<String> = emptySet(),
 ) {
     /**
      * [t]'s push in [chat] is video: its pictures are arriving in the room, or its message says so (2026-11-25, hen: a
@@ -173,6 +176,15 @@ data class ChatLive(
      * burst: a screen buzzes when this turns to a new burst); null before, and with no held push.
      */
     val heardBuzz: String? = null,
+    /**
+     * While I hold Push here: who can't hear it and it shows (2026-12-01, hen: "i want to be able to know if she is not
+     * hearing me"): they who can't hear and are in the room with me (I'd otherwise take it that they hear), or told
+     * me their phone saved the push (HeardStatus, through the room or by chat message). Empty otherwise; a screen
+     * draws a small crossed speaker on my face.
+     */
+    val unheardBy: Set<String> = emptySet(),
+    /** My held push's clip once [unheardBy] has someone: one short rejecting buzz under the finger, once per burst. */
+    val cantHearBuzz: String? = null,
 ) {
 
     val muted: Boolean get() = mutedUntil != null
@@ -252,7 +264,10 @@ data class ChatLive(
             // While it still connects (REQUESTING) the clip id may be empty: the ring is already waiting, grey dashes.
             val heldPush = mine?.takeIf { myHandsFree == null && !it.handsFree }
             val heldClip = heldPush?.clip?.takeIf { it.isNotEmpty() }
-            val heardMe = heldPush?.let { HeardFace.of(inputs.hears(chat).keys.filter { it != me.user && it !in cantHear }, told) }
+            val present = if (inputs.room == chat) inputs.present else emptySet()
+            val listeners = inputs.hears(chat).keys.filter { it != me.user && it !in cantHear }
+            val heardMe = heldPush?.let { HeardFace.of(listeners, told, present) }
+            val unheardBy = if (heldPush == null) emptySet() else cantHear.filter { it in present || (told[it] ?: 0) in CanHearRules.SAVED }.toSet()
             val theirHandsFree = talkers.any { it.handsFree }
             val othersLive = talkers.isNotEmpty() || playing?.let { it.live && it.from != me.user } == true
             return ChatLive(
@@ -281,7 +296,10 @@ data class ChatLive(
                 told = told,
                 pushRing = PushRing.of(inputs.room == chat, cantHear.isNotEmpty()),
                 heardMe = heardMe,
-                heardBuzz = heldClip?.takeIf { HeardFace.buzz(it, heardMe, buzzedFor = null) },
+                // Solid by presence alone is no news: the buzz is for a phone that said it plays.
+                heardBuzz = heldClip?.takeIf { HeardFace.buzz(it, heardMe.takeIf { listeners.all { u -> HeardStatus.heard(told[u] ?: 0) } }, buzzedFor = null) },
+                unheardBy = unheardBy,
+                cantHearBuzz = heldClip?.takeIf { unheardBy.isNotEmpty() },
             )
         }
     }

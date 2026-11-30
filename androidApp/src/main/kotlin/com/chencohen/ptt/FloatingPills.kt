@@ -647,11 +647,42 @@ internal object FloatingPills {
                 field = value
                 postInvalidateOnAnimation()
             }
+        /**
+         * Someone can't hear my push (ChatLive.unheardBy; 2026-12-01, hen): a small crossed speaker at the face's bottom
+         * right, in and out with a scale (220 ms).
+         */
+        var unheard = false
+            set(value) {
+                if (field == value) return
+                field = value
+                postInvalidateOnAnimation()
+            }
+        private var badge = 0f
+        private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var joined = 1f
 
         fun level(v: Float) {
             target = v.coerceIn(0f, 1f)
             postInvalidateOnAnimation()
+        }
+
+        /** A grey disc with a white crossed speaker, [r] its radius, at ([x], [y]). */
+        private fun drawUnheard(canvas: Canvas, x: Float, y: Float, r: Float) {
+            badgePaint.style = Paint.Style.FILL
+            badgePaint.color = dashInk
+            canvas.drawCircle(x, y, r, badgePaint)
+            badgePaint.color = android.graphics.Color.WHITE
+            val u = r / 8f
+            val speaker = android.graphics.Path().apply {
+                moveTo(x - 4.5f * u, y - 1.5f * u); lineTo(x - 2.5f * u, y - 1.5f * u); lineTo(x - 0.3f * u, y - 3.5f * u)
+                lineTo(x - 0.3f * u, y + 3.5f * u); lineTo(x - 2.5f * u, y + 1.5f * u); lineTo(x - 4.5f * u, y + 1.5f * u); close()
+            }
+            canvas.drawPath(speaker, badgePaint)
+            badgePaint.style = Paint.Style.STROKE
+            badgePaint.strokeWidth = 1.2f * u
+            badgePaint.strokeCap = Paint.Cap.ROUND
+            canvas.drawLine(x + 1.5f * u, y - 2f * u, x + 4.5f * u, y + 2f * u, badgePaint)
+            canvas.drawLine(x + 4.5f * u, y - 2f * u, x + 1.5f * u, y + 2f * u, badgePaint)
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -693,7 +724,10 @@ internal object FloatingPills {
             canvas.drawCircle(cx, cy, r, paint)
             paint.pathEffect = null
             paint.color = ink
-            if (kotlin.math.abs(level - target * joined) > 0.005f || joined != to) postInvalidateOnAnimation()
+            val badgeTo = if (unheard) 1f else 0f
+            badge = if (badge < badgeTo) (badge + dt / 220f).coerceAtMost(badgeTo) else (badge - dt / 220f).coerceAtLeast(badgeTo)
+            if (badge > 0f) drawUnheard(canvas, cx + 13f * density, cy + 13f * density, 8f * density * badge)
+            if (kotlin.math.abs(level - target * joined) > 0.005f || joined != to || badge != badgeTo) postInvalidateOnAnimation()
         }
     }
 }

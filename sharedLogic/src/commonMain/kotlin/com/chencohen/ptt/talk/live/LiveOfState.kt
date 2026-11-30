@@ -29,6 +29,7 @@ fun MessagingState.liveInputs(me: LiveMe, now: Long, arriving: Set<String>): Liv
     pushVideo = { chat -> talkSettings.pushVideoFor(chat) },
     hears = { chat -> peopleOf(chat, me.user).associateWith { hearOf(chat, it) } },
     room = live.pushReadyIn,
+    present = if (live.room != null && live.room == live.pushReadyIn) live.present else emptySet(),
 )
 
 /** The live view of the whole state ([liveInputs]). */

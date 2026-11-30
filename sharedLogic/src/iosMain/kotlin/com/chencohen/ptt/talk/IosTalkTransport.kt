@@ -83,7 +83,10 @@ internal class IosTalkTransport(private val room: IosTalkRoom) : TalkTransport {
             }
 
             override fun data(identity: String, topic: String, bytes: NSData) {
-                if (topic == TalkBeat.TOPIC) listener?.beat(identity, bytes.toByteArray())
+                when (topic) {
+                    TalkBeat.TOPIC -> listener?.beat(identity, bytes.toByteArray())
+                    RoomHeard.TOPIC -> listener?.heard(identity, bytes.toByteArray())
+                }
             }
 
             override fun lost() {
@@ -225,6 +228,10 @@ internal class IosTalkTransport(private val room: IosTalkRoom) : TalkTransport {
 
     override suspend fun sendBeat(bytes: ByteArray) {
         if (joined) room.sendData(bytes.toNSData(), TalkBeat.TOPIC)
+    }
+
+    override suspend fun sendHeard(bytes: ByteArray) {
+        if (joined) room.sendData(bytes.toNSData(), RoomHeard.TOPIC)
     }
 
     /**

@@ -75,7 +75,8 @@ Live talk, voice, in the foreground (push-to-talk in LiveKit rooms, through Live
   gives, frames without a key dropped), the room's events told to the shared code as Android's transport tells them
   (joined, gone, their audio decrypting, their microphone muted or gone, data with its topic, my microphone heard,
   the room lost). The media frames are encrypted as on Android (`E2EEOptions`; data messages aren't, as on Android:
-  the beats are sealed by the app itself).
+  the beats are sealed by the app itself). `IosTalkTransport` routes the topics `beat` and `heard` (`RoomHeard`, "playing
+  the news that a push was saved or then played, sealed with the talker's key) from the room's data to the listener, and `sendHeard` sends the latter.
 - **Sound** (`TalkAudioSession`, in place of LiveKit's own session handling). Listening only, the session is
   playback mixed with others; with the microphone, play-and-record in the default mode on the loudspeaker, still
   mixed with others: media loudness, never a call's (hen: a push is always loud like the speaker). Apple's voice

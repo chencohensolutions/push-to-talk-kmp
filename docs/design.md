@@ -1451,3 +1451,20 @@ comes while it can't hear is saved (CanHearRules), the talker told end to end (T
 pushes through Do Not Disturb with the contact's switch and Do Not Disturb access (AndroidDndGate). Screens:
 docs/screens/talk.md, "Who can hear you". The listener's live state follows the talker's room beats (TalkBeat,
 LiveSigns): docs/screens/talk.md, "Live for exactly as long as they transmit".
+**Heard through the room** (2026-12-01, hen: "i want to be able to know if she is not hearing me, and make this through the
+room if she is in the room. but i can assume that if i see her in room, she can hear me"): seeing someone in the talk
+room (`LiveState.present`, the header avatar's "in room") already says they hear me, so while I hold Push my face's ring
+goes solid by presence alone (`HeardFace.of(listeners, told, present)`, `LiveInputs.present`: PLAYING when each listener who
+can hear is there or told a heard status; no buzz on that, the buzz is for a told status). What the room carries is the
+exception, `RoomHeard`: a tiny data message on the room's reliable channel (topic `heard`, plaintext "burst|status", any
+`HeardStatus` 1..10, AES-GCM with a 12-byte nonce, aad "talk heard v1|" + the sender's "user.device"), sealed with the
+TALKER's room key for that chat (one copy per distinct key of theirs, normally one), which the listener holds. `Talk.tell`
+sends it (`LiveTalk.tellHeard`, from the Main room or a room only listened in) once per status change of a burst, only
+the news: a push saved there (Do Not Disturb, silent, in a call, dismissed, asleep, urgent not allowed), or a played one
+after a saved one (an urgent push let through), which clears it; the first HEARING goes by the chat message only.
+With "tell when I mute" off a silent mute sends nothing. The talker opens it with its own key and the true sender
+(`LiveTalk.onHeard`, `Talk.onRoomHeard`) and applies it in the order it comes, for a burst of mine in that chat, never
+for my other device, in memory only (never `clip.heardBy`). The chat message (`takeHeard`) is unchanged, always applies,
+and is the stored record. Who can't hear (`ChatLive.unheardBy`: can't hear and in the room, or told saved) gets a small
+crossed speaker on my face (a group: a row of their own small faces below mine) and one rejecting buzz per burst (`cantHearBuzz`). Android-only: the badge drawing
+(`LocalMyUnheard`, `LocalMyUnheardFaces`, `GlowRing.unheard`), the haptic, and `LiveKitTalkTransport`.
