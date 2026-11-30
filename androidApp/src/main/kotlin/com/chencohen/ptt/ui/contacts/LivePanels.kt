@@ -463,7 +463,7 @@ private fun OtherChatPillView(pill: com.chencohen.ptt.talk.live.OtherChatPill, n
         val picture = if (com.chencohen.ptt.messaging.Group.idOf(pill.chat) == null) com.chencohen.ptt.ui.face.faceOf(pill.chat) else null
         Box(Modifier.size(OTHER_PICTURE).clip(CircleShape).background(LibraryColors.Mine), contentAlignment = Alignment.Center) {
             if (picture != null) androidx.compose.foundation.Image(picture, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(OTHER_PICTURE))
-            else Text(name.take(1).uppercase(), color = LibraryColors.OnMine, style = LibraryType.Small)
+            else Text(com.chencohen.ptt.messaging.FaceLetter.of(name).orEmpty(), color = LibraryColors.OnMine, style = LibraryType.Small)
         }
         pill.faces.forEachIndexed { i, user ->
             val cant = pill.rings.getOrNull(i) == com.chencohen.ptt.talk.live.FaceRing.CANT_HEAR
@@ -503,7 +503,7 @@ private fun OtherFace(user: String, ring: Color, cantHear: Boolean) {
             androidx.compose.foundation.Image(face, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(OTHER_FACE - 2.dp))
         } else {
             Box(Modifier.size(OTHER_FACE - 2.dp).background(LibraryColors.Mine, CircleShape), contentAlignment = Alignment.Center) {
-                Text(user.take(1).uppercase().ifEmpty { "·" }, color = LibraryColors.OnMine, style = LibraryType.Small)
+                Text(com.chencohen.ptt.messaging.FaceLetter.of(user) ?: "·", color = LibraryColors.OnMine, style = LibraryType.Small)
             }
         }
     }
@@ -833,7 +833,7 @@ private fun BigFace(side: VoiceSide) {
         androidx.compose.foundation.Image(face, side.name, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(96.dp))
     } else {
         Box(Modifier.size(72.dp).background(LibraryColors.Mine, CircleShape), contentAlignment = Alignment.Center) {
-            Text(side.name.take(1).uppercase(), color = LibraryColors.OnMine, style = LibraryType.RowTitle)
+            Text(com.chencohen.ptt.messaging.FaceLetter.of(side.name).orEmpty(), color = LibraryColors.OnMine, style = LibraryType.RowTitle)
         }
     }
 }
@@ -1067,7 +1067,7 @@ private fun TalkingFace(side: VoiceSide, color: Color, fill: Float = 0f) {
             androidx.compose.foundation.Image(face, side.name, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(FACE_PHOTO).graphicsLayer { faceScale(fill).let { scaleX = it; scaleY = it } })
         } else {
             Box(Modifier.size(FACE_LETTER).graphicsLayer { faceScale(fill).let { scaleX = it; scaleY = it } }.background(LibraryColors.Mine, CircleShape), contentAlignment = Alignment.Center) {
-                Text(side.name.take(1).uppercase(), color = LibraryColors.OnMine, style = LibraryType.Small)
+                Text(com.chencohen.ptt.messaging.FaceLetter.of(side.name).orEmpty(), color = LibraryColors.OnMine, style = LibraryType.Small)
             }
         }
     }

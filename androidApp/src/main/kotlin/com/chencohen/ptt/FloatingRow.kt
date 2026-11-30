@@ -1720,7 +1720,7 @@ internal object FloatingRow {
             // is read, or if they have none.
             addView(TextView(context).apply {
                 setTag("letter")
-                text = m.user.take(1).uppercase()
+                text = com.chencohen.ptt.messaging.FaceLetter.of(m.user).orEmpty()
                 setTextColor(Color.WHITE)
                 textSize = 28f
                 gravity = Gravity.CENTER

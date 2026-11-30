@@ -80,6 +80,8 @@ class ChatListTest {
         assertEquals(PreviewKind.BURST, burst.kind)
         assertEquals(4_000, burst.lengthMs)
         assertEquals(PreviewKind.VOICE, MessagePreview.of(m.copy(body = "", clip = Clip("c", "k", ClipKind.VOICE))).kind)
+        assertEquals(PreviewKind.TEXT, MessagePreview.row(m.copy(deleted = true, body = "")).kind, "a row shows a deleted message's body")
+        assertEquals(PreviewKind.BURST, MessagePreview.row(m.copy(body = "", clip = Clip("c", "k", ClipKind.BURST, durationMs = 4_000))).kind)
         val video = MediaContent(items = listOf(AttachmentContent(kind = MediaKind.VIDEO)))
         assertEquals(PreviewKind.VIDEO, MessagePreview.of(m.copy(body = "", media = video)).kind)
         val captioned = MessagePreview.of(m.copy(body = "", media = video.copy(caption = "the sea")))

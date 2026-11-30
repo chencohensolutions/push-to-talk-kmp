@@ -5,17 +5,17 @@ enum class InviteField {
     CODE,
     EMAIL,
     DISPLAY_NAME,
-
-    /** Not an invite's problem (unreachable, a key store failure...): Android says it under the code, iOS below the fields. */
-    OTHER,
 }
 
 /** The invite screen's rules (refactor step 8: Android's and iOS's wizards each had them). */
 object InviteFields {
-    /** Where [error] is said; null: no error. */
+    /**
+     * Where [error] is said; null: no error. An error that isn't the invite's (unreachable, a key store failure...) is
+     * said under the code (both apps since the second sweep; iOS said it below the fields).
+     */
     fun of(error: EnrollmentError?): InviteField? {
         if (error == null) return null
-        val invite = error as? EnrollmentError.Invite ?: return InviteField.OTHER
+        val invite = error as? EnrollmentError.Invite ?: return InviteField.CODE
         return when (invite.problem) {
             InviteProblem.INVALID_EMAIL, InviteProblem.EMAIL_MISMATCH, InviteProblem.EMAIL_TAKEN -> InviteField.EMAIL
             InviteProblem.MISSING_NAME -> InviteField.DISPLAY_NAME

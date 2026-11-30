@@ -48,7 +48,7 @@ internal fun Avatar(user: String, size: Dp = 48.dp, name: String = user) {
     // Their colour in a chat with one chosen (2026-11-27, hen: "respect colors also in the avatar in the header"); the
     // raised page colour otherwise.
     Box(Modifier.size(size).clip(CircleShape).background(LibraryColors.Theirs), contentAlignment = Alignment.Center) {
-        val letter = name.firstOrNull()?.uppercaseChar()
+        val letter = com.chencohen.ptt.messaging.FaceLetter.of(name)
         if (letter != null) {
             Text(letter.toString(), color = LibraryColors.OnTheirs, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Bold)
         } else {
@@ -126,12 +126,12 @@ internal fun pairingErrorText(error: PairingError): String = stringResource(
 )
 
 /**
- * The preview line of a message in Chats (MessagePreview, shared): a call's line, what kind of clip it is, else its
- * text. Android still shows the body for a deleted message and for media without words (iOS names them).
+ * The preview line of a message in Chats (MessagePreview.row, shared): a call's line, what kind of clip it is, else its
+ * body (a deleted message's and media's too, both apps).
  */
 @Composable
 internal fun previewOf(message: com.chencohen.ptt.messaging.TextMessage): String {
-    val preview = com.chencohen.ptt.messaging.MessagePreview.of(message)
+    val preview = com.chencohen.ptt.messaging.MessagePreview.row(message)
     val length = preview.lengthMs.takeIf { it > 0 }?.let { com.chencohen.ptt.ui.talk.clipLength(it) }
     return when (preview.kind) {
         com.chencohen.ptt.messaging.PreviewKind.CALL -> com.chencohen.ptt.ui.calls.callLine(message)

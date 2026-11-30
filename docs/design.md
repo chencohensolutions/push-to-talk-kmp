@@ -1122,7 +1122,8 @@ chat's own switches in TalkSettings (`ChatSwitches`), a chat's notification id (
 the missed push's kind, sound or vibrate or nothing (twice), and the live overlay's whole layout (`LiveLayout`, pure
 and tested but in the app; ConversationScreen reaches it through a typealias in `ui/live` until the caption-box work
 lands). Differences kept on purpose, each platform's own: iOS shows the plain unread count, names deleted messages
-and media in a preview, and says a device's last time relatively at any age. Next, from the inventory: the subtitle
+and media in a preview, and says a device's last time relatively at any age (Android's way for both since the second
+sweep). Next, from the inventory: the subtitle
 and auto-call timer in the chat and the rest of ChatRoute/ConversationScreen after the caption-box PR; the Push
 gesture (three implementations: the floating bar, the Talk tab, the chat), the floating row's pill-or-box rules, the
 update state machine, the playing notification's wake rules, the quick reply window's `answered`, the link routing
@@ -1154,6 +1155,13 @@ fitted boxes and the kept call's tile, `CallGrid.cropShare` for the crop outline
 tile's jitter rule; `CallGrid.Face.of`, a head's width; `FaceHintTest`, `CallGridTest`) and "user.device"
 (`messaging/Identity`, the call screens', the kept call's, Calls', LiveTalk's, Talk's and Groups' own parsing;
 `IdentityTest`).
+The face letter is one rule (`messaging/FaceLetter`, `FaceLetterTest`): the Chats list's on Android (the first
+character upper-cased, none for a blank name), now in every circle of both apps; before, the floating bar and iOS took
+the trimmed name's first code point or character (an emoji whole), the live panels, the read marks, the composer's
+faces and the floating row and pills `take(1).uppercase()`. The four differences kept in the first sweep are Android's
+way on iOS too: the unread badge says "99+" (`ChatList.badge`), a row's preview shows a deleted message's and media's
+body (`MessagePreview.row`, as Android's Chats list and Talk tab), a device seen over a day ago says the date, and an
+error that isn't the invite's is said under the code (`InviteFields.of`; `InviteField.OTHER` is gone).
 
 ## Next
 

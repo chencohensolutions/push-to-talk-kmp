@@ -531,7 +531,7 @@ private fun MarkPicture(who: String, read: Boolean) {
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    who.take(1).uppercase(), color = if (read) (if (theirs) LibraryColors.OnTheirs else LibraryColors.OnMine) else if (theirs) LibraryColors.TheirLine else LibraryColors.Muted,
+                    com.chencohen.ptt.messaging.FaceLetter.of(who).orEmpty(), color = if (read) (if (theirs) LibraryColors.OnTheirs else LibraryColors.OnMine) else if (theirs) LibraryColors.TheirLine else LibraryColors.Muted,
                     style = LibraryType.Tiny.copy(fontSize = androidx.compose.ui.unit.TextUnit(9f, androidx.compose.ui.unit.TextUnitType.Sp)), maxLines = 1,
                 )
             }

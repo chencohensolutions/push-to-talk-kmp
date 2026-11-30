@@ -22,18 +22,15 @@ enum Lines {
         }
     }
 
-    /// What kind of message it is comes from the shared MessagePreview; only the words are here.
+    /// What kind of message it is comes from the shared MessagePreview.row (Android's rule: a deleted message and media
+    /// show their body); only the words are here.
     static func preview(_ message: TextMessage) -> String {
-        let preview = MessagePreview.companion.of(message: message)
+        let preview = MessagePreview.companion.row(message: message)
         let length = preview.lengthMs > 0 ? Self.length(preview.lengthMs) : nil
         switch preview.kind {
-        case .deleted: return L("chat_deleted")
         case .call: return call(message)
         case .burst: return length.map { L("chats_burst_length", $0) } ?? L("chats_burst")
         case .voice: return length.map { L("chats_voice_length", $0) } ?? L("chats_voice")
-        case .picture: return L("media_picture")
-        case .video: return L("media_video")
-        case .file: return L("media_file")
         default: return preview.text
         }
     }

@@ -1477,7 +1477,7 @@ private fun ProfileCircle(user: String?, onClick: () -> Unit) {
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        val letter = user?.firstOrNull()?.uppercaseChar()
+        val letter = user?.let { com.chencohen.ptt.messaging.FaceLetter.of(it) }
         if (letter != null) {
             Text(letter.toString(), color = LibraryColors.OnInverse, style = LibraryType.RowTitle, fontWeight = FontWeight.Bold)
         } else {

@@ -118,5 +118,18 @@ class MessagePreview(val kind: PreviewKind, val lengthMs: Long, val text: String
             }
             return MessagePreview(PreviewKind.TEXT, 0, message.body)
         }
+
+        /**
+         * A chat row's and the Talk tab's preview, both apps (refactor step 8, second sweep: Android's way): a call, a
+         * burst or a voice message by its kind; anything else, a deleted message and media too, as its body (iOS named
+         * deleted messages and media before).
+         */
+        fun row(message: TextMessage): MessagePreview {
+            val preview = of(message)
+            return when (preview.kind) {
+                PreviewKind.CALL, PreviewKind.BURST, PreviewKind.VOICE -> preview
+                else -> MessagePreview(PreviewKind.TEXT, 0, message.body)
+            }
+        }
     }
 }

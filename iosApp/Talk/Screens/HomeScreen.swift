@@ -163,7 +163,7 @@ struct ChatRowView: View {
                     Text(line.text).font(.bodyText).foregroundStyle(line.warning ? Palette.warning : Palette.muted).lineLimit(1)
                     Spacer(minLength: 4)
                     if row.unread > 0 {
-                        Text(String(row.unread))
+                        Text(ChatList.shared.badge(unread: row.unread))
                             .font(.small.weight(.semibold))
                             .foregroundStyle(Palette.onInverse)
                             .padding(.horizontal, 7)

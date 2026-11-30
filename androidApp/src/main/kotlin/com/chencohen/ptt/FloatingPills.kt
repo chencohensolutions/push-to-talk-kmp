@@ -493,7 +493,7 @@ internal object FloatingPills {
         }
 
         fun show(context: Context, user: String, title: String) {
-            letter.text = title.take(1).uppercase()
+            letter.text = com.chencohen.ptt.messaging.FaceLetter.of(title).orEmpty()
             if (shown == user) return
             shown = user
             letter.visibility = View.VISIBLE
