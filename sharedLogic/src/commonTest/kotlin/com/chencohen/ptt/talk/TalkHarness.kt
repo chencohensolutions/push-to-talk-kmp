@@ -132,17 +132,29 @@ internal class FakeRoom : TalkTransport {
     override suspend fun join(url: String, token: String, identity: String, ownKey: ByteArray, ownIndex: Int): Boolean {
         if (joinTakes > 0) kotlinx.coroutines.delay(joinTakes)
         joined = true
+        joins++
         return true
     }
 
+    var joins = 0
+    var leaves = 0
+
+    /** Demoted to a room only listened in (LiveTalk's reconciler): nothing of mine goes out there. */
+    var onlyListening = false
+    override suspend fun listenOnly(on: Boolean) {
+        onlyListening = on
+        if (on) live = false
+    }
+
     override fun leave() {
+        if (joined) leaves++
         joined = false
         live = false
     }
 
     override fun setKey(identity: String, key: ByteArray, index: Int) {}
     override suspend fun setTalking(on: Boolean) {
-        live = on && joined
+        live = on && joined && !onlyListening
     }
 
     override val talkingLive get() = live

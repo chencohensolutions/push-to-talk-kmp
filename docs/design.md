@@ -969,6 +969,27 @@ RoomPlan reads the front), the other "on screen" checks (`MainActivity.onScreen`
 `QuickReplyWindow`'s `chatInFront`), the bar's own drawing flags and burst hold (step 5), iOS's floating view (none
 yet).
 
+**Step 4, rooms by plan, done** (`talk/live/RoomPlan.kt`, `RoomPlanTest`, `LiveTalkTest`; docs/screens/talk.md, "Rooms
+by plan"). Which talk rooms this phone is in is one pure rule, `RoomPlan.of(RoomInputs, RoomCapabilities)`: a role per
+chat, Main (may publish), Listening or None. Main is a call's chat, else my push's (PushRuns' active run, or a press
+waiting for its room), else the chat on screen, else a warm one, else the room this phone is in while it lingers, else
+the newest chat with a live talker. Listening is my paused hands-free runs' chats (`PushRuns.pausedChats`, so I keep
+hearing A while my push is in B, hen 2026-11-30), every other chat with a live talker that isn't muted or hung up, the
+chat on screen beside my push elsewhere, and a warm chat beside the main one. Android holds four rooms, iOS one (only
+Main). `LiveTalk`'s reconciler compares the plan with its rooms after each event (show, warm, cool, a burst, a push's
+end, my runs changing, mute, Hang up, a linger running out) and joins, leaves, promotes or demotes: when the main room
+moves from A to B with A still live, A's transport is kept and demoted (`TalkTransport.listenOnly(true)`: microphone
+and camera unpublished, LiveKit's room still joined) and a spare transport joins B, so A is never left (the S25,
+2026-11-30: ~20 s of nothing from testbot2 until its next renewal, P7); when A is Main again (B's run ended, A
+resumed) the same transport is promoted, with no new join. Nothing is published in a Listening room; a call's room is
+never demoted or left. The checks scattered over `enter`, `warm`, `burst`, `show`, `leaveLater`, `holdOff` and
+`hangUp` (`onScreen`, `warmChat`, `lastBurst`, `held`, `mineIn`, P6) are now inputs of the plan; the mute that rejoined
+can't, since a muted chat is None unless it is on screen or I talk in it. Left outside the plan: the microphone's
+readiness (`micWanted`: the chat or the floating bar's Push on screen, hen's 2026-11-25 rule), going to the back
+(`background`'s wait for a burst to end, then no linger), the press's own waiting (`readyForPress`), the stale
+call-audio rejoin, `leaveNow` (a call, the connection stopped), and the room lost under the phone; `onScreen` is still
+told by `show` rather than read from `Front`. Next: step 5, splitting `TalkBubble`.
+
 ## Next
 
 iOS's next milestones ([ios.md](ios.md), "What is next"): live talk, calls, media, notifications, TestFlight.

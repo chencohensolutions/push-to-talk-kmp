@@ -515,6 +515,8 @@ internal class Talk(
         }
         override fun publish(runs: Map<String, MyRun>, handsFree: Map<String, Long>) {
             _state.update { if (it.runs == runs && it.myHandsFreeSince == handsFree) it else it.copy(runs = runs, myHandsFreeSince = handsFree) }
+            // My push moved, paused or resumed: the rooms follow (RoomPlan: my push's chat Main, a paused one Listening).
+            live?.replan()
         }
     }, now)
 
