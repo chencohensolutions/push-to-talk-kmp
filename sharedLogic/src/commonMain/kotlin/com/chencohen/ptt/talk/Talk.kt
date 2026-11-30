@@ -1129,8 +1129,13 @@ internal class Talk(
     private val cleared = mutableMapOf<String, Pair<String, Talker>>()
     private var watchdog: Job? = null
 
-    /** [identity]'s beat for [burstId] came through the room; [handsFree]: its hands-free beat (TalkBeat). */
-    fun onBeat(identity: String, burstId: String, handsFree: Boolean = false) {
+    /**
+     * [identity]'s beat for [burstId] came through the room; [handsFree]: its hands-free beat (TalkBeat); [handsFreeAgeMs]:
+     * the newer one saying how long ago their run went hands-free on their phone, which is then their hands-free start
+     * here (2026-11-30, refactor step 3: a run paused for a push in another chat keeps its start, and with it the call
+     * time; before, a gap longer than LiveRun.GAP_MS started a new one).
+     */
+    fun onBeat(identity: String, burstId: String, handsFree: Boolean = false, handsFreeAgeMs: Long? = null) {
         if (!validId(burstId)) return
         val known = _state.value.talking.values.any { list -> list.any { it.clip == burstId && "${it.user}.${it.device}" == identity } } ||
             cleared[burstId]?.second?.let { "${it.user}.${it.device}" == identity } == true
@@ -1140,11 +1145,12 @@ internal class Talk(
             val at = now()
             // A new run of hands-free unless their last hands-free beat was a moment ago (a renewal).
             val last = handsFreeSeen[identity]
-            if (last == null || at - last >= LiveRun.GAP_MS || identity !in handsFreeFrom) handsFreeFrom[identity] = at
+            if (handsFreeAgeMs != null) handsFreeFrom[identity] = at - handsFreeAgeMs
+            else if (last == null || at - last >= LiveRun.GAP_MS || identity !in handsFreeFrom) handsFreeFrom[identity] = at
             handsFreeSeen[identity] = at
             val since = handsFreeFrom.getValue(identity)
             _state.update { st ->
-                val hit = st.talking.entries.firstOrNull { (_, list) -> list.any { it.clip == burstId && !it.handsFree } } ?: return@update st
+                val hit = st.talking.entries.firstOrNull { (_, list) -> list.any { it.clip == burstId && (!it.handsFree || it.handsFreeSince != since) } } ?: return@update st
                 val t = hit.value.first { it.clip == burstId }
                 st.withTalker(hit.key, t.copy(handsFree = true, handsFreeSince = since))
             }
@@ -1235,7 +1241,7 @@ internal class Talk(
             while (outgoing === out && out.granted && !out.released && !out.finished) {
                 // No room path at all (no transport, or the server has no live talk): nothing to keep trying for.
                 if (live?.takesVoice != true) break
-                runCatching { live?.beat(out.chat, out.id, handsFree = runs.handsFreeIn(out.chat)) }
+                runCatching { live?.beat(out.chat, out.id, handsFree = runs.handsFreeIn(out.chat), handsFreeAgeMs = runs.handsFreeSinceIn(out.chat)?.let { now() - it }) }
                 delay(TalkBeat.EVERY_MS)
             }
         }

@@ -283,8 +283,9 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         started = true
         onScreen = true
-        // On screen: the reply bubble isn't needed, unless someone is live in another chat than the one on screen.
-        TalkPlaying.cameToFront(application as TalkApp)
+        // On screen: the floating window shows only what isn't on screen (FloatingStore, from AppFront: messaging.start
+        // below). Its collector runs from here on (once).
+        TalkBubble.follow(application as TalkApp)
         // On screen talk is media on the loudspeaker: a talk session still open from a woken push (its 20 s for a
         // reply) would keep the phone in a call, and what plays here would sound like one (TalkSound).
         // A clip playing in it now ends first (AndroidTalkHost.idle ends the session then).
@@ -448,8 +449,7 @@ class MainActivity : ComponentActivity() {
         fromWindow = null
         // The floating chat covering this app (Back to floating) may shrink now: the app is off the screen.
         com.chencohen.ptt.ui.contacts.ChatHandover.onLeft?.invoke()
-        // Their live video goes on in the floating window.
-        if (!afterTalk && !isChangingConfigurations) TalkPlaying.leftApp(application as TalkApp)
+        // Their live video goes on in the floating window: AppFront(false) (messaging.stop above), FloatingStore.
     }
 
     override fun onNewIntent(intent: Intent) {

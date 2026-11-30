@@ -167,7 +167,8 @@ the floating layout when it came from there (the app goes to the back and the fl
 else back to the chat (my press ends first there). **Back to the floating window with the call still on**
 (2026-11-29, hen: "when entering full screen and exiting, the floating window should appear with the call staying
 on"): leaving full screen that came from the floating window (Back, the chevron, or Home) brings the floating window
-back for the same chat (`TalkBubble.backFromFull`), its row coming over in place (`takingOverRow`): my press, if my
+back for the same chat (full screen said `Showing(FULL_SCREEN)` and leaving it is seen by the shared `FloatingStore`:
+the bar for that chat, refactor step 3), its row coming over in place: my press, if my
 microphone was on, goes on there as it is, locked as hands-free (my video box with the camera), the room never left;
 muted, it stays muted and the bar and row show with nothing pressed. Its time is the chat's call time while a hands-free call is on
 (talk.md, "One call time per chat"), the same as the pills', else from when it opened. Only Hang up ends it. Before, shrinking let go

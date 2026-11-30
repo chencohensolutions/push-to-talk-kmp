@@ -1472,6 +1472,73 @@ class TalkTest {
     }
 
     @Test
+    fun theHandsFreeSinceBeatCarriesItsAgeAndOlderBeatsStillOpen() {
+        val key = ByteArray(32) { it.toByte() }
+        val since = TalkBeat.sealSince(key, burstX, 23_456L, Random(5))
+        assertEquals(TalkBeat.Beat(burstX, true, 23_456L), TalkBeat.read(key, since))
+        // An older app (open, openAny) sees nothing in it; the older kinds read as before, with no age.
+        assertNull(TalkBeat.open(key, since))
+        assertNull(TalkBeat.openAny(key, since))
+        assertEquals(TalkBeat.Beat(burstX, false), TalkBeat.read(key, TalkBeat.seal(key, burstX, Random(6))))
+        assertEquals(TalkBeat.Beat(burstX, true), TalkBeat.read(key, TalkBeat.seal(key, burstX, Random(7), handsFree = true)))
+        assertNull(TalkBeat.read(ByteArray(32) { 9 }, since))
+    }
+
+    @Test
+    fun aTalkerWhoPausesAndResumesKeepsTheirFirstHandsFreeStartAndTheCallTime() = runTest {
+        // testbot hands-free in our chat, paused ~23 s for a push of theirs elsewhere, then back (2026-11-30, hen: the
+        // call time counts from the first hands-free start, the same everywhere).
+        val (_, hen, bot) = paired("testbot")
+        theyStart(hen)
+        val first = hen.clock
+        hen.talk.onBeat("testbot.1", burstX, handsFree = true, handsFreeAgeMs = 0L)
+        runCurrent()
+        assertEquals(first, hen.state.talk.newestIn("testbot")!!.handsFreeSince)
+        assertEquals(first, hen.state.talk.callSince["testbot"])
+        hen.clock += 10_000
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.ENDED, burstX, "testbot", 1, peer = "testbot")))
+        runCurrent()
+        // Away for 23 s: longer than the run gap, so their call ends here meanwhile.
+        hen.clock += 23_000
+        advanceTimeBy(23_000)
+        runCurrent()
+        val back = "cd".repeat(16)
+        theyStart(hen, back)
+        // Their beats say how long ago their run went hands-free: 33 s.
+        hen.talk.onBeat("testbot.1", back, handsFree = true, handsFreeAgeMs = hen.clock - first)
+        hen.talk.onBeat("testbot.1", back, handsFree = true)
+        runCurrent()
+        assertEquals(first, hen.state.talk.newestIn("testbot")!!.handsFreeSince, "their first hands-free start, not their return")
+        assertEquals(first, hen.state.talk.callSince["testbot"], "the call time from the first start")
+        hen.clock += 1_000
+        hen.talk.onBeat("testbot.1", back, handsFree = true, handsFreeAgeMs = hen.clock - first)
+        runCurrent()
+        assertEquals(first, hen.state.talk.callSince["testbot"])
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun anOlderTalkersHandsFreeBeatsStillStartTheirOwnTimeAfterAGap() = runTest {
+        // No age in their beats (an older app): as before, a return after the gap is a new start.
+        val (_, hen, bot) = paired("testbot")
+        theyStart(hen)
+        hen.talk.onBeat("testbot.1", burstX, handsFree = true)
+        runCurrent()
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.ENDED, burstX, "testbot", 1, peer = "testbot")))
+        hen.clock += 23_000
+        advanceTimeBy(23_000)
+        runCurrent()
+        val back = "cd".repeat(16)
+        theyStart(hen, back)
+        hen.talk.onBeat("testbot.1", back, handsFree = true)
+        runCurrent()
+        assertEquals(hen.clock, hen.state.talk.newestIn("testbot")!!.handsFreeSince)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
     fun aBufferedPushWhoseKeyIsLateStopsBeingLiveAndBecomesAMissedPushWhenTheKeyComes() = runTest {
         val (_, hen, bot) = paired("testbot")
         val id = "cd".repeat(16)

@@ -19,6 +19,15 @@ object TalkBeat {
      */
     private const val HANDS_FREE_AAD = "talk beat v1 hands-free"
 
+    /**
+     * The hands-free beat with how long ago the sender's run went hands-free (2026-11-30, refactor step 3, hen: "the
+     * call time counts from the first hands-free start and is the same in the chat, the floating window and full
+     * screen"): "burst|age in ms", an age and not a time, so the two phones' clocks needn't agree. A run paused for a
+     * push in another chat and resumed keeps its start on the other phones (they used to start a new one after their
+     * gap). Sent beside the other two, never in their place: an older app opens only those and goes on as before.
+     */
+    private const val SINCE_AAD = "talk beat v1 hands-free since"
+
     /** The data channel's topic for beats. */
     const val TOPIC = "beat"
 
@@ -33,6 +42,24 @@ object TalkBeat {
         return nonce + Aes256Gcm.seal(key, nonce, (if (handsFree) HANDS_FREE_AAD else AAD).encodeToByteArray(), burstId.encodeToByteArray())
     }
 
+    /** The beat saying [burstId]'s run went hands-free [ageMs] ago on the sender's clock ([SINCE_AAD]). */
+    fun sealSince(key: ByteArray, burstId: String, ageMs: Long, random: Random = Random.Default): ByteArray {
+        val nonce = random.nextBytes(12)
+        return nonce + Aes256Gcm.seal(key, nonce, SINCE_AAD.encodeToByteArray(), "$burstId|${ageMs.coerceAtLeast(0L)}".encodeToByteArray())
+    }
+
+    /** What a beat says: its burst, whether hands-free, and (the newer kind) how long ago its run went hands-free. */
+    data class Beat(val burstId: String, val handsFree: Boolean, val handsFreeAgeMs: Long? = null)
+
+    /** Any kind of beat in [bytes], or null when it doesn't open with [key]. */
+    fun read(key: ByteArray, bytes: ByteArray): Beat? {
+        openAny(key, bytes)?.let { (burst, handsFree) -> return Beat(burst, handsFree) }
+        val plain = opened(key, bytes, SINCE_AAD, 96) ?: return null
+        val burst = plain.substringBefore('|').takeIf { it.isNotEmpty() && it.length <= 64 } ?: return null
+        val age = plain.substringAfter('|', "").toLongOrNull()?.takeIf { it >= 0 } ?: return null
+        return Beat(burst, true, age)
+    }
+
     /** The burst id in [bytes] (a plain beat), or null when it doesn't open with [key]. */
     fun open(key: ByteArray, bytes: ByteArray): String? = opened(key, bytes, AAD)
 
@@ -40,10 +67,10 @@ object TalkBeat {
     fun openAny(key: ByteArray, bytes: ByteArray): Pair<String, Boolean>? =
         opened(key, bytes, AAD)?.let { it to false } ?: opened(key, bytes, HANDS_FREE_AAD)?.let { it to true }
 
-    private fun opened(key: ByteArray, bytes: ByteArray, aad: String): String? {
+    private fun opened(key: ByteArray, bytes: ByteArray, aad: String, longest: Int = 64): String? {
         if (bytes.size < 12 + 16) return null
         val plain = Aes256Gcm.open(key, bytes.copyOfRange(0, 12), aad.encodeToByteArray(), bytes.copyOfRange(12, bytes.size)) ?: return null
-        return plain.decodeToString().takeIf { it.isNotEmpty() && it.length <= 64 }
+        return plain.decodeToString().takeIf { it.isNotEmpty() && it.length <= longest }
     }
 }
 

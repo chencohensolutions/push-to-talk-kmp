@@ -179,8 +179,8 @@ data class ChatLive(
             callSince == null && mutedUntil == null && mutedBy.isEmpty()
 
     /**
-     * [bar] with what the floating window still holds itself beside the state (its burst held over a renewal's gap,
-     * the floating chat's row; step 3 moves them in): someone else live, hands-free, there too.
+     * [bar] with what the floating window still holds itself beside the state (its burst held a moment over a
+     * renewal's gap, a drawing matter left for step 5): someone else live, hands-free, there too.
      */
     fun barWith(alsoLive: Boolean, alsoHandsFree: Boolean): BarButtons.Shown =
         if (!alsoLive && !alsoHandsFree) bar
@@ -316,11 +316,38 @@ object BarButtons {
 object OtherChatPills {
     fun of(live: Collection<String>, rowChat: String?, theirShown: String?): List<String> =
         live.filter { it != rowChat && it != theirShown }.distinct().sorted()
+
+    /**
+     * The other chats' small pills in [chat]'s own live row (2026-11-30, hen, "C as drawn"): one per other chat I'm
+     * still hearing (someone live to me there, or my push live or paused there), beside this chat's pill and centred
+     * with it, or alone at the top centre when this chat has nothing live. Each: the chat (its picture), the faces
+     * of who's live there ([OtherChatPill.faces]: theirs by start, "" mine last while my push there is live) and that
+     * chat's call time ([OtherChatPill.since]). A tap opens that chat. In the order they started ([LiveView.order]),
+     * then the others by name, so a pill never jumps.
+     */
+    fun inChat(view: LiveView, chat: String): List<OtherChatPill> {
+        val heard = view.chats.values.filter { c ->
+            c.chat != chat && (c.talkers.isNotEmpty() || c.mine?.live == true || c.paused)
+        }.associateBy { it.chat }
+        val keys = view.order.filter { it in heard } + heard.keys.filter { it !in view.order }.sorted()
+        return keys.map { k ->
+            val c = heard.getValue(k)
+            val faces = c.talkers.map { it.user }.distinct() + listOfNotNull("".takeIf { c.mine?.live == true })
+            val since = c.callSince ?: c.talkers.minOfOrNull { it.since } ?: c.mine?.since?.takeIf { it > 0 } ?: 0L
+            OtherChatPill(k, faces, since, call = c.callSince != null, paused = c.paused)
+        }
+    }
 }
 
 /**
- * What the floating bar remembers of the live chats beside the state (TalkTarget, until step 3 moves it into the
- * store): each live chat's run start as first seen ([starts], kept through renewals), the face tapped ([tapped]), and
+ * Another chat's small pill in a chat's live row ([OtherChatPills.inChat]): [chat], whose [faces] are live there ("" is
+ * mine), the time shown from [since] (its call time when [call]), and whether my hands-free there waits ([paused]).
+ */
+data class OtherChatPill(val chat: String, val faces: List<String>, val since: Long, val call: Boolean, val paused: Boolean)
+
+/**
+ * What the floating bar remembers of the live chats beside the state (TalkTarget, kept by the floating window's store,
+ * FloatingStore, since refactor step 3): each live chat's run start as first seen ([starts], kept through renewals), the face tapped ([tapped]), and
  * the chat I talk to there ([pinned], since [pinnedSince]: live there too, though Talk may not know it yet).
  */
 data class LiveRuns(val starts: Map<String, Long>, val tapped: String?, val pinned: String?, val pinnedSince: Long) {
