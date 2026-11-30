@@ -834,7 +834,7 @@ internal fun HereFace(user: String, here: Boolean, modifier: Modifier) {
             Box(
                 Modifier.size(size - 4.dp).background(if (here) LibraryColors.Mine else LibraryColors.Raised, CircleShape),
                 contentAlignment = Alignment.Center,
-            ) { Text(user.take(1).uppercase(), color = if (here) LibraryColors.OnMine else LibraryColors.Muted, style = LibraryType.Tiny) }
+            ) { Text(com.chencohen.ptt.messaging.FaceLetter.of(user).orEmpty(), color = if (here) LibraryColors.OnMine else LibraryColors.Muted, style = LibraryType.Tiny) }
         }
     }
 }

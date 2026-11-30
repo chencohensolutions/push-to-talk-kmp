@@ -503,7 +503,7 @@ fun HomeApp(
             val pageUser = page?.substringAfter('/', "")?.takeIf { it.isNotEmpty() }
             when {
                 page == null -> HomeScreen(
-                    state = HomeState(state.health, state.device?.user, messagingState, (updates as? com.chencohen.ptt.UpdateState.Available)?.release),
+                    state = HomeState(state.health, state.device?.user, messagingState, (updates as? com.chencohen.ptt.update.UpdateState.Available)?.release),
                     tab = tab,
                     selectTab = { tab = it },
                     actions = HomeActions(
@@ -1477,7 +1477,7 @@ private fun ProfileCircle(user: String?, onClick: () -> Unit) {
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        val letter = user?.firstOrNull()?.uppercaseChar()
+        val letter = user?.let { com.chencohen.ptt.messaging.FaceLetter.of(it) }
         if (letter != null) {
             Text(letter.toString(), color = LibraryColors.OnInverse, style = LibraryType.RowTitle, fontWeight = FontWeight.Bold)
         } else {

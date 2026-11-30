@@ -550,7 +550,9 @@ The release app updates itself from this repo's GitHub releases (2026-11-22, hen
 ptt-server reads GitHub's latest release every hour (pre-releases skipped) and, on a tag it hadn't seen, sends every
 device an `app_update` data push (normal priority, kept 7 days). The phone never asks GitHub for releases and never
 looks on a timer. `AppUpdate` (sharedLogic) decides what is offered (`offer`: a newer version, an https APK, a real
-SHA-256) and whether a push notifies (`notify`: once per version). `AppUpdates` (androidApp):
+SHA-256) and whether a push notifies (`notify`: once per version); `UpdateMachine` (sharedLogic, step 8's second sweep)
+the states and what comes next (a check's answer, the background work's step, the installer's answer). `AppUpdates`
+(androidApp) downloads, checks the file and installs:
 
 - **When it looks:** on an `app_update` push (`TalkMessagingService`), each time the app comes to the screen
   (`MainActivity.onStart`), and on Settings › App updates › **Check now**: the server's `appRelease` query (version,
@@ -1122,7 +1124,8 @@ chat's own switches in TalkSettings (`ChatSwitches`), a chat's notification id (
 the missed push's kind, sound or vibrate or nothing (twice), and the live overlay's whole layout (`LiveLayout`, pure
 and tested but in the app; ConversationScreen reaches it through a typealias in `ui/live` until the caption-box work
 lands). Differences kept on purpose, each platform's own: iOS shows the plain unread count, names deleted messages
-and media in a preview, and says a device's last time relatively at any age. Next, from the inventory: the subtitle
+and media in a preview, and says a device's last time relatively at any age (Android's way for both since the second
+sweep). Next, from the inventory: the subtitle
 and auto-call timer in the chat and the rest of ChatRoute/ConversationScreen after the caption-box PR; the Push
 gesture (three implementations: the floating bar, the Talk tab, the chat), the floating row's pill-or-box rules, the
 update state machine, the playing notification's wake rules, the quick reply window's `answered`, the link routing
@@ -1143,6 +1146,44 @@ left out a push beside, my run and my press connecting; its "3 quiet seconds" ha
 comment is what changed); the car's clock reads my push's start in the store (`CarTalkClock`); Do Not Disturb is one
 definition, any filter but "all" and not "unknown" (`NoticeRules.doNotDisturb`), for who can hear, the message sound,
 the ringer, the woken screen and Talk volume.
+
+**Step 8, second sweep** (the inventory's "later" items, moved with both apps reading them; where Android and iOS did
+something differently, Android's way for both, 2026-11-30). Small and pure: byte sizes (`util/ByteSizes`: the chat's
+storage card, the viewer's Info and its "Get the original (N MB)", Storage's cache in GiB, each its own rule as
+before; `ByteSizesTest`), a picture's upright shape (`talk/VideoShape`, four copies in the floating row, the Talk video
+view, the viewer and a kept call's player; `VideoShapeTest`), fit and cover (`CallGrid.content` read by the cover and
+fitted boxes and the kept call's tile, `CallGrid.cropShare` for the crop outlines), face hints (`FaceHints.lost`, the
+1.5 s the call tile and the Talk view wrote beside `EXPIRES_MS`; `ease`, the following's smoothing; `moved`, the call
+tile's jitter rule; `CallGrid.Face.of`, a head's width; `FaceHintTest`, `CallGridTest`) and "user.device"
+(`messaging/Identity`, the call screens', the kept call's, Calls', LiveTalk's, Talk's and Groups' own parsing;
+`IdentityTest`).
+The face letter is one rule (`messaging/FaceLetter`, `FaceLetterTest`): the Chats list's on Android (the first
+character upper-cased, none for a blank name), now in every circle of both apps; before, the floating bar and iOS took
+the trimmed name's first code point or character (an emoji whole), the live panels, the read marks, the composer's
+faces and the floating row and pills `take(1).uppercase()`. The four differences kept in the first sweep are Android's
+way on iOS too: the unread badge says "99+" (`ChatList.badge`), a row's preview shows a deleted message's and media's
+body (`MessagePreview.row`, as Android's Chats list and Talk tab), a device seen over a day ago says the date, and an
+error that isn't the invite's is said under the code (`InviteFields.of`; `InviteField.OTHER` is gone).
+Where an opened link goes is `AppLinks.route` (`LinkRoute`, `PairingController.route`; `AppLinksTest`), Android's
+rules for both: an invite of this phone's server pairs with its inviter, any other invite enrolls with it (iOS
+ignored one from another server once enrolled), a Link a phone code and an enrollment link only while not enrolled; a
+contact code or a bare code in a link no longer opens iOS's wizard (it went through the paste reader).
+The Talk tab's chosen row and its faces' ring are `talk/live/TalkTabChoice` (`TalkTabChoiceTest`).
+The call screen's layout (group, normal, solo or plain; when the controls hide; a picture's shape before its frames
+say it) is `calls/CallLayout`, and full screen's "microphone off turns the camera off, the camera on turns the
+microphone on" `MicCamera` (`CallLayoutTest`).
+The playing notification's rules are `talk/PlayingNotice` (`PlayingNoticeTest`): why a push doesn't wake the screen
+(Open Talk off, the screen on, Do Not Disturb, muted, the battery low), only video waking it once per push, a quiet
+record or a heads-up, and when a volume key mutes the push playing; TalkNotices keeps the notification itself and the
+waking (Android's windows and intents).
+The update state machine is `update/UpdateMachine` with `UpdateState` (moved from AppUpdates; `UpdateMachineTest`):
+busy, a check's answer or failure, Update with or without Install unknown apps, the background work's step (nothing,
+notify once, later, download) and the installer's answer (confirm on screen or by notification, offered again when
+cancelled, failed).
+The quick reply window's holding is `messaging/QuickReplyHold` (a message held while a woken push plays, held by the
+window with its sound only when it opens it, or the shade; posted silently when left unanswered or the woken push is
+over) and its `answered` flag `QuickReplyAnswer` (answered, more came, switching away or closing on a chat left
+unanswered; `QuickReplyHoldTest`).
 
 ## Next
 

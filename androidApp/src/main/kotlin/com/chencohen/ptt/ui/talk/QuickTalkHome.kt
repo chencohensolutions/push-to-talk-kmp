@@ -163,21 +163,17 @@ internal fun QuickTalkHome(
             ),
         )
     }
-    val busy = view.chats.values.any { it.mine != null }
-    // A chat someone starts talking to me in comes up (not a muted one's, nor my other phone's).
-    val talkingTo = view.live.keys.filter { c -> view.chat(c).talkers.any { it.user != me } }.toSet()
+    // Which row is chosen is shared (TalkTabChoice): who just started talking to me, unless my push runs; else the
+    // one asked for; else the first.
+    val busy = com.chencohen.ptt.talk.live.TalkTabChoice.busy(view)
+    val talkingTo = com.chencohen.ptt.talk.live.TalkTabChoice.talkingTo(view, me)
     var heardTalkers by remember { mutableStateOf(talkingTo) }
     var started by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(talkingTo) {
-        started = talkingTo.firstOrNull { it !in heardTalkers }
+        started = com.chencohen.ptt.talk.live.TalkTabChoice.started(talkingTo, heardTalkers)
         heardTalkers = talkingTo
     }
-    val chats = items.map { it.chat }
-    val chosen = when {
-        !busy && started != null && started in chats -> started!!
-        asked != null && asked in chats -> asked!!
-        else -> chats.first()
-    }
+    val chosen = com.chencohen.ptt.talk.live.TalkTabChoice.chosen(items.map { it.chat }, busy, started, asked) ?: return
     LaunchedEffect(chosen) {
         asked = chosen
         started = null
@@ -185,11 +181,8 @@ internal fun QuickTalkHome(
     }
     Here(chosen, setHere)
     val live by remember { com.chencohen.ptt.liveState(context) }.collectAsState()
-    fun ringOf(c: String): Int = when {
-        viewing(c) -> 2
-        live.room == c && (items.firstOrNull { it.chat == c }?.group == true && live.present.isNotEmpty() || c in live.present) -> 1
-        else -> 0
-    }
+    fun ringOf(c: String): Int =
+        com.chencohen.ptt.talk.live.TalkTabChoice.ring(c, items.firstOrNull { it.chat == c }?.group == true, viewing(c), live.room, live.present)
     val list = rememberLazyListState()
     // What the rows show, read where they are drawn: they are drawn inside the chat's screen, which may hold on to an
     // older copy of the lambda that draws them.
@@ -209,7 +202,7 @@ internal fun QuickTalkHome(
                                 items(u.items, key = { it.chat }) { item ->
                                     TalkRow(
                                         item, item.chat == u.chosen, u.busy, u.talk, u.view.chat(item.chat), me, nameOf, u.rings[item.chat] ?: 0,
-                                        choose = { if (!ui.value.busy) asked = item.chat },
+                                        choose = { com.chencohen.ptt.talk.live.TalkTabChoice.tap(item.chat, ui.value.busy)?.let { asked = it } },
                                         open = {
                                             com.chencohen.ptt.ui.contacts.TalkTabMove.go(item.chat)
                                             write(item.chat)

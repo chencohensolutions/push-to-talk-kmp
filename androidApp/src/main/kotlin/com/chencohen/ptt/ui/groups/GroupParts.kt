@@ -54,7 +54,7 @@ internal fun GroupAvatar(name: String, picture: String?, size: Dp = 48.dp) {
     Box(Modifier.size(size).clip(CircleShape).background(LibraryColors.Theirs), contentAlignment = Alignment.Center) {
         when {
             bitmap != null -> Image(bitmap.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
-            name.isNotBlank() -> Text(name.first().uppercaseChar().toString(), color = LibraryColors.OnTheirs, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Bold)
+            com.chencohen.ptt.messaging.FaceLetter.of(name) != null -> Text(com.chencohen.ptt.messaging.FaceLetter.of(name)!!, color = LibraryColors.OnTheirs, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Bold)
             else -> Icon(LibraryIcons.Group, null, tint = LibraryColors.Muted, modifier = Modifier.size(size / 2))
         }
     }

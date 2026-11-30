@@ -227,14 +227,13 @@ struct DevicesScreen: View {
     }
 
     private func seen(_ device: OwnDevice) -> String {
-        // When it counts as active (the shared OwnDevices.seen); iOS says how long ago at any age.
+        // The shared OwnDevices.seen: how long ago within a day, else the date (Android's way, both apps).
+        let at = device.lastSeenAt?.int64Value ?? 0
         switch OwnDevices.shared.seen(device: device, now: Dates.nowMillis) {
         case .activeNow: return L("devices_active_now")
         case .unknown: return L("devices_seen_unknown")
-        default:
-            let at = device.lastSeenAt?.int64Value ?? 0
-            let relative = RelativeDateTimeFormatter().localizedString(for: Dates.date(at), relativeTo: Date())
-            return L("devices_seen", relative)
+        case .today: return L("devices_seen", RelativeDateTimeFormatter().localizedString(for: Dates.date(at), relativeTo: Date()))
+        default: return L("devices_seen", Dates.full(at))
         }
     }
 

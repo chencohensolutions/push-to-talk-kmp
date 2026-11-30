@@ -24,4 +24,37 @@ object AppLinks {
 
     /** The web form of a `ptt://` link ([link] itself when it has none). */
     fun web(link: String): String = APP_LINK.find(link)?.let { m -> WEB + m.groupValues[1] + "#" + link.substring(m.range.last + 1) } ?: link
+
+    /** Where a link opened from the camera, a mail or a chat goes (refactor step 8, second sweep: Android's rules, iOS's too). */
+    fun route(link: String, enrolled: Boolean, thisServer: String?): LinkRoute {
+        val text = toApp(link)
+        com.chencohen.ptt.messaging.InviteLink.parse(text)?.let { invite ->
+            val forThisServer = thisServer != null && thisServer == com.chencohen.ptt.messaging.PairCode.serverOf(invite.fingerprint)
+            return if (enrolled && forThisServer) LinkRoute.Pair(invite) else LinkRoute.EnrollWithInvite(invite)
+        }
+        com.chencohen.ptt.messaging.LinkCode.parse(text)?.let { code -> return if (enrolled) LinkRoute.Ignore else LinkRoute.LinkPhone(code) }
+        val enroll = com.chencohen.ptt.enrollment.parseEnrollmentLink(text) ?: return LinkRoute.Ignore
+        return if (enrolled) LinkRoute.Ignore else LinkRoute.Enroll(enroll)
+    }
+}
+
+/** Where an opened link goes ([AppLinks.route]). */
+sealed interface LinkRoute {
+    /** An invite of the server this phone is enrolled on: "Pair with <inviter>?" (PairingController.openInvite). */
+    class Pair(val invite: com.chencohen.ptt.messaging.InviteLink) : LinkRoute
+
+    /** An invite on a phone not enrolled, or enrolled on another server: enroll with it, then pair (the wizard). */
+    class EnrollWithInvite(val invite: com.chencohen.ptt.messaging.InviteLink) : LinkRoute
+
+    /** A Link a phone code on a phone not enrolled: enroll and link (the wizard). */
+    class LinkPhone(val code: com.chencohen.ptt.messaging.LinkCode) : LinkRoute
+
+    /** An enrollment link on a phone not enrolled (the wizard). */
+    class Enroll(val link: com.chencohen.ptt.enrollment.EnrollmentLink) : LinkRoute
+
+    /**
+     * Nothing: not a Talk link, a Link a phone code on an enrolled phone, or an enrollment link on an enrolled phone
+     * (the task's old link, handed back when the app opens again after an update: its code is used).
+     */
+    data object Ignore : LinkRoute
 }

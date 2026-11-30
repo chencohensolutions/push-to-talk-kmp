@@ -466,9 +466,7 @@ private fun Player(key: String, shape: Float, build: (ExoPlayer.Builder) -> ExoP
         val listener = object : androidx.media3.common.Player.Listener {
             override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) {
                 if (size.width <= 0 || size.height <= 0) return
-                val turned = size.unappliedRotationDegrees == 90 || size.unappliedRotationDegrees == 270
-                val own = size.width * size.pixelWidthHeightRatio / size.height
-                ratio = if (turned) 1f / own else own
+                ratio = com.chencohen.ptt.talk.VideoShape.upright(size.width * size.pixelWidthHeightRatio / size.height, size.unappliedRotationDegrees)
             }
         }
         player.addListener(listener)
@@ -571,7 +569,7 @@ private fun clipFile(context: Context, messageId: String, item: AttachmentConten
     return path
 }
 
-private fun mb(bytes: Long): String = if (bytes < 1_000_000) "%.1f".format(bytes / 1_000_000.0) else (bytes / 1_000_000).toString()
+private fun mb(bytes: Long): String = com.chencohen.ptt.util.ByteSizes.mb(bytes)
 
 private fun uriOf(path: String): Uri = if (path.startsWith("content:") || path.startsWith("file:")) Uri.parse(path) else Uri.fromFile(File(path))
 
