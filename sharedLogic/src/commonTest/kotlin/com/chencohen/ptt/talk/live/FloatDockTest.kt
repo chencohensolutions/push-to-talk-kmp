@@ -94,14 +94,25 @@ class FloatDockTest {
     }
 
     @Test
-    fun aBottomBarRestsAboveTheGestureArea() {
-        // A 48 px gesture area over a 24 px navigation bar: the bar's bottom edge is at or above the gesture area.
-        val bottom = FloatDock.bottomEdge(screenH = 2340f, navBar = 24f, gestures = 48f, gap = 0f)
-        assertTrue(bottom <= 2340f - 48f)
-        // The S25's real numbers (2026-11-30): navigation bar 42 px, gesture area 90 px; Push clears y = 2250.
-        assertEquals(90f, FloatDock.bottomInset(navBar = 42f, gestures = 90f))
-        assertTrue(FloatDock.bottomEdge(2340f, navBar = 42f, gestures = 90f, gap = 67f) <= 2250f)
+    fun aBottomBarRestsRightAboveTheGestureArea() {
+        // A 48 px gesture area over a 24 px navigation bar: the taller of the two, never both.
+        assertEquals(48f, FloatDock.bottomInset(navBar = 24f, gestures = 48f))
+        assertTrue(FloatDock.bottomEdge(screenH = 2340f, navBar = 24f, gestures = 48f, density = 1f) <= 2340f - 48f)
         // Three-button navigation, no gesture area: the navigation bar.
         assertEquals(126f, FloatDock.bottomInset(navBar = 126f, gestures = 0f))
+        // The S25's real numbers (2026-11-30): a screen 2340 px tall, navigation bar 42 px, gesture area 90 px,
+        // 2.8125 px to the dp. The gesture area's top is y = 2250; the bar's bottom edge rests 4 dp (11.25 px) above it
+        // (2026-11-30, hen: "make the button right above the gesture area, i think its too far": it was 24 dp, 67.5 px).
+        val density = 2.8125f
+        assertEquals(90f, FloatDock.bottomInset(navBar = 42f, gestures = 90f))
+        assertEquals(101.25f, FloatDock.bottomRoom(navBar = 42f, gestures = 90f, density = density))
+        val edge = FloatDock.bottomEdge(2340f, navBar = 42f, gestures = 90f, density = density)
+        assertEquals(2238.75f, edge)
+        assertTrue(edge <= 2250f, "all of the bar is above the gesture area: every touch on it is its own")
+        assertTrue(2250f - edge <= 12f, "and right above it")
+        // Push, 8 dp inside the bar (76 dp, Push 60): its lower edge 12 dp above the gesture area (it was 38 dp, 107 px:
+        // the bar 24 dp above the area, and the 48 dp Push 14 dp inside the bar).
+        val push = edge - (76 - PushRing.SIZE_DP) / 2 * density
+        assertEquals(33.75f, 2250f - push)
     }
 }

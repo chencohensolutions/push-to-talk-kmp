@@ -26,6 +26,7 @@ import com.chencohen.ptt.FloatingLook.MUTED_FILL
 import com.chencohen.ptt.FloatingLook.MUTE_FILL
 import com.chencohen.ptt.FloatingLook.PENDING_BACK_MS
 import com.chencohen.ptt.FloatingLook.PINK
+import com.chencohen.ptt.FloatingLook.PUSH_DP
 import com.chencohen.ptt.FloatingLook.RIM
 import com.chencohen.ptt.FloatingLook.TAG
 import com.chencohen.ptt.FloatingLook.TEAL
@@ -84,6 +85,7 @@ import com.chencohen.ptt.FloatingWindows.swipedAway
 import com.chencohen.ptt.FloatingWindows.unfold
 import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.talk.live.DockEdge
+import com.chencohen.ptt.talk.live.PushRing
 import com.chencohen.ptt.ui.contacts.LiveKind
 import com.chencohen.ptt.ui.live.PillRings
 import kotlinx.coroutines.flow.first
@@ -249,8 +251,8 @@ internal object FloatingBar {
     internal var pushRing: PushRingView? = null
     private var pushRingNow: com.chencohen.ptt.talk.live.PushRing? = null
     private var pushGrey = false
-    /** The red Push's size now, as its ring has it ([PushRingView.redScale]): whole in the room, inside the ring out of it. */
-    private var pushScale = PushRingView.redScale(0f)
+    /** The red Push's size now, as its ring has it (PushRing.redShare): whole in the room, inside the ring out of it. */
+    private var pushScale = PushRing.redShare(0f)
 
     /**
      * Push's ring as the chat's live view and the room say (PushRing): grey dashes out of the room, the red grown over
@@ -466,7 +468,7 @@ internal object FloatingBar {
         button = ImageView(context).apply {
             setImageResource(R.drawable.ic_bubble_mic)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setPadding(dp(15), dp(15), dp(15), dp(15))
             scaleX = pushScale
             scaleY = pushScale
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PINK) }
@@ -474,18 +476,18 @@ internal object FloatingBar {
             setOnTouchListener { v, e -> touch(context, v, e) }
         }
         // Push's ring before it is pressed (PushRing, 2026-11-30, hen): grey dashes around it, the red growing over them
-        // once in the chat's room. Both the size of the bar's other circles (2026-11-30, hen: "red button is too big,
-        // it should be the same size as the mute button, and smaller when the gray circle appears"): the ring takes the
-        // 48 dp, the red sits inside it, and in the room the red is the whole 48 dp. Push's 60 dp place in the bar stays.
+        // once in the chat's room. Push is its one size everywhere (PushRing.SIZE_DP, the Mute button's: hen on the
+        // S25, "the push button should be the size as the mute button, across all app"): the ring takes all of it, the
+        // red sits inside the ring out of the room, and in the room the red is the whole of it.
         pushRing = PushRingView(context) { cover ->
-            pushScale = PushRingView.redScale(cover)
+            pushScale = PushRing.redShare(cover)
             if (!talking) button?.let { it.scaleX = pushScale; it.scaleY = pushScale }
-        }.also { push.addView(it, FrameLayout.LayoutParams(dp(PushRingView.SIZE_DP), dp(PushRingView.SIZE_DP), Gravity.CENTER)) }
-        push.addView(button, FrameLayout.LayoutParams(dp(PushRingView.SIZE_DP), dp(PushRingView.SIZE_DP), Gravity.CENTER))
+        }.also { push.addView(it, FrameLayout.LayoutParams(dp(PUSH_DP), dp(PUSH_DP), Gravity.CENTER)) }
+        push.addView(button, FrameLayout.LayoutParams(dp(PUSH_DP), dp(PUSH_DP), Gravity.CENTER))
         pushBox = push
         // Hands-free: the push button's place shows a coral "■ Stop" (upright: "■" over "Stop"); a tap stops. No time
         // (2026-11-29, hen: "remove the timer from the stop button"): the pills at the top have it.
-        stopWidth = dp(60)
+        stopWidth = dp(PUSH_DP)
         fun white(res: Int) = ImageView(context).apply {
             setImageResource(res)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
@@ -567,8 +569,9 @@ internal object FloatingBar {
         row.addView(chatButton, FrameLayout.LayoutParams(dp(48), dp(48), corner))
         row.addView(micHint, FrameLayout.LayoutParams(dp(48), dp(48), corner))
         row.addView(bellHint, FrameLayout.LayoutParams(dp(48), dp(48), corner))
-        row.addView(push, FrameLayout.LayoutParams(dp(60), dp(60), corner))
-        row.addView(stopPill, FrameLayout.LayoutParams(dp(60), dp(60), corner))
+        // Push and Mute (Stop sending, in its place): the one size.
+        row.addView(push, FrameLayout.LayoutParams(dp(PUSH_DP), dp(PUSH_DP), corner))
+        row.addView(stopPill, FrameLayout.LayoutParams(dp(PUSH_DP), dp(PUSH_DP), corner))
         row.addView(closeButton, FrameLayout.LayoutParams(dp(48), dp(48), corner))
         row.addView(hangButton, FrameLayout.LayoutParams(dp(48), dp(48), corner))
         // Beside the target (the window's own room around the bar).
@@ -621,7 +624,7 @@ internal object FloatingBar {
         pushRing = null
         pushRingNow = null
         pushGrey = false
-        pushScale = PushRingView.redScale(0f)
+        pushScale = PushRing.redShare(0f)
         stopPill = null
         divider = null
         pillCard = 0f
@@ -1040,8 +1043,8 @@ internal object FloatingBar {
         val gap = dp(context, 12)
         val side = dp(context, 48)
         val bar = dp(context, BAR_DP)
-        val stopLength = dp(context, 60)
-        val middle = dp(context, 60) + (stopLength - dp(context, 60)) * pillStop
+        val stopLength = dp(context, PUSH_DP)
+        val middle = dp(context, PUSH_DP) + (stopLength - dp(context, PUSH_DP)) * pillStop
         // The faces when several chats talk to me: one per chat, 6 dp apart, where the one chat button was.
         val faceGap = dp(context, 6)
         val faces = (side + faceGap) * (facesCount - 1).coerceAtLeast(0) * pillFaces * pillChat
@@ -1112,12 +1115,12 @@ internal object FloatingBar {
         // two had cross-faded in the move's first third, each half gone at its middle: the button went dark for a
         // moment and Stop was there before its shape had grown).
         pushBox?.let {
-            put(it, centre - dp(context, 30), dp(context, 60))
+            put(it, centre - dp(context, PUSH_DP) / 2f, dp(context, PUSH_DP))
             it.alpha = barShown
             it.visibility = if (pillStop < 1f) View.VISIBLE else View.INVISIBLE
         }
         stopPill?.let {
-            put(it, centre - stopLength / 2f, dp(context, 60))
+            put(it, centre - stopLength / 2f, dp(context, PUSH_DP))
             it.alpha = pillStop * barShown
             it.visibility = if (pillStop > 0f) View.VISIBLE else View.INVISIBLE
         }
@@ -1395,8 +1398,8 @@ internal object FloatingBar {
         val pad = dp(context, 8)
         val gap = dp(context, 12)
         val side = dp(context, 48)
-        val stopLength = dp(context, 60)
-        val middle = dp(context, 60) + (stopLength - dp(context, 60)) * stop
+        val stopLength = dp(context, PUSH_DP)
+        val middle = dp(context, PUSH_DP) + (stopLength - dp(context, PUSH_DP)) * stop
         val faceRoom = (side + dp(context, 6)) * (facesCount - 1).coerceAtLeast(0) * faces * chatShown
         val chat = (side + gap) * chatShown + faceRoom
         return ((pad + chat + middle + (gap + side) * hang + (gap + side) * decline + pad) / 2).toInt() * 2
@@ -1672,9 +1675,9 @@ internal object FloatingBar {
 }
 
 /**
- * Push's ring on the floating bar (PushRing): a grey dashed ring [SIZE_DP] across, the size of the bar's other circles,
- * and the red Push ([onCover] scales it, [redScale]) inside it, growing outward over it by [cover] until it is the
- * whole [SIZE_DP] in the room.
+ * Push's ring on the floating bar (PushRing): a grey dashed ring the whole of its view, Push's one size
+ * (PushRing.SIZE_DP, the Mute button's), and the red Push ([onCover] scales it, PushRing.redShare) inside it, growing
+ * outward over it by [cover] until it is the whole of it in the room.
  */
 internal class PushRingView(context: Context, private val onCover: (Float) -> Unit) : View(context) {
     private val density = context.resources.displayMetrics.density
@@ -1712,11 +1715,6 @@ internal class PushRingView(context: Context, private val onCover: (Float) -> Un
     }
 
     companion object {
-        /** The ring's outer size, and the red's in the room: the bar's mute, face and Chat circles'. */
-        const val SIZE_DP = 48
-
-        /** The red's size against [SIZE_DP] at [cover] (the shared PushRing.red). */
-        fun redScale(cover: Float): Float = com.chencohen.ptt.talk.live.PushRing.red(SIZE_DP.toFloat(), cover) / SIZE_DP
         /** The ring's grey, and Push's while someone can't hear (the library's muted grey). */
         const val GREY = 0xFF8A8F98.toInt()
     }

@@ -257,6 +257,15 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_TALK_VOLUME)?.toDoubleOrNull()?.coerceIn(0.0, 1.0) ?: com.chencohen.ptt.talk.TalkLoudness.DEFAULT_SHARE
         set(value) = store.putString(KEY_TALK_VOLUME, value.coerceIn(0.0, 1.0).toString())
 
+    /**
+     * Settings › Talk › Keep the microphone ready while Push shows (2026-11-30, hen asked for on by default). Off unless
+     * turned on, for now: with LiveKit 2.30.0's audio device a held recorder sends packets again and aborts the app
+     * when the native side stops (see docs/design.md, "The recorder is held open").
+     */
+    var keepMicReady: Boolean
+        get() = store.getString(KEY_KEEP_MIC_READY) == "true"
+        set(value) = store.putString(KEY_KEEP_MIC_READY, value.toString())
+
     /** Settings › Talk › Boost voice: off unless turned on (2026-11-25, hen; VoiceBoost). */
     var boostVoice: Boolean
         get() = store.getString(KEY_BOOST_VOICE) == "true"
@@ -434,6 +443,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_DISMISSALS = "talk_dismissals"
         private const val KEY_HEAR_VISIBLE = "hear_visible"
         private const val KEY_BOOST_VOICE = "boost_voice"
+        private const val KEY_KEEP_MIC_READY = "keep_mic_ready"
         private const val KEY_SOFT_RING = "call_soft_ring"
         private const val KEY_SOFT_MESSAGE = "message_soft_sound"
         private const val KEY_VIDEO_60 = "video_60fps"

@@ -439,7 +439,22 @@ internal class PushRuns(
 
     /** Nothing of mine goes on any more: the background microphone goes. */
     private fun quietMic() {
-        if (active == null && paused.isEmpty()) engine.keepMic(false, false)
+        if (active == null && paused.isEmpty() && !barHolds) engine.keepMic(false, false)
+    }
+
+    /**
+     * The floating bar's Push shows and the microphone is kept ready for it (Settings › Talk › Keep the microphone
+     * ready): the background microphone stays after a run ends, for as long as it shows, so a press there goes live
+     * at once. Off, it goes with the run (and Android's microphone service type with it).
+     */
+    var barHolds = false
+        private set
+
+    fun holdMic(on: Boolean) {
+        barHolds = on
+        if (on) {
+            if (engine.inBackground() && active == null && paused.isEmpty()) engine.keepMic(true, false)
+        } else quietMic()
     }
 
     // --- Talk's news ----------------------------------------------------------------------------------------------

@@ -336,4 +336,25 @@ class FloatingViewTest {
         assertNull(store.update(view(TalkUiState(), 20_000), Front(), 20_000).bar)
         assertEquals("testbot", store.update(view(theyTalk.copy(talking = mapOf("testbot" to listOf(bot("b3", 21_000)))), 21_100), Front(), 21_100).bar?.chat)
     }
+
+    @Test
+    fun aChatSwipedAwayFloatsAgainAfterItWasOpenedAndIGoHandsFreeThere() {
+        // 2026-11-30, hen's phone: hands-free, left, Stop on the bar, swiped it away, back in the chat within the call's
+        // 5 s grace, hands-free again, left: no bar, as the chat never left "away". Opening it ends being away.
+        fun mine(since: Long) = TalkUiState(
+            runs = mapOf("testbot" to MyRun("testbot", PushState.LIVE, PushMode.HANDS_FREE_VOICE, false, since, since, false)),
+            myHandsFreeSince = mapOf("testbot" to since),
+            callSince = mapOf("testbot" to 1_000L),
+        )
+        val store = FloatingStore()
+        assertEquals("testbot", store.update(view(mine(1_000), 2_000), Front(), 2_000).bar?.chat)
+        val grace = TalkUiState(callSince = mapOf("testbot" to 1_000L))
+        assertTrue(store.update(view(grace, 3_000), Front(), 3_000).barStays)
+        store.swipedAway()
+        assertNull(store.update(view(grace, 3_100), Front(), 3_100).bar)
+        assertFalse(store.update(view(mine(4_000), 4_500), open("testbot"), 4_500).showing)
+        val home = store.update(view(mine(4_000), 5_000), open("testbot").with(FrontEvent.AppFront(false)), 5_000)
+        assertEquals("testbot", home.bar?.chat)
+        assertTrue(home.bar!!.mine!!.handsFree)
+    }
 }

@@ -136,6 +136,9 @@ interface TalkTransportListener {
 
     /** The room was lost (the server took this device out, or the network). */
     fun left()
+
+    /** My microphone's track was published, or let go ([TalkTransport.micReady] changed): read again. */
+    fun micChanged() {}
 }
 
 /** Where the live path stands, for the debug readout and the Talk screen. */
@@ -332,7 +335,7 @@ internal class LiveTalk(
         val t = now()
         live.entries.removeAll { it.value <= t }
         val room = _state.value.room
-        val named = listOfNotNull(room, onScreen, warmChat, myPress) + live.keys + listening.keys
+        val named = listOfNotNull(room, onScreen, pushShowing, warmChat, myPress) + live.keys + listening.keys
         return RoomInputs(
             call = room?.takeIf { inCall },
             mine = mineIn() ?: myPress,
@@ -346,6 +349,7 @@ internal class LiveTalk(
             hungUp = hungUp.toSet(),
             phoneCall = phoneCall(),
             forOthers = forOthers(),
+            pushShown = pushShowing,
         )
     }
 
@@ -742,10 +746,18 @@ internal class LiveTalk(
      * The app went to the back: the chat on screen is left. Its room goes now (a burst going on finishes first), unless
      * this phone is warm in it for someone else's open chat, or my push's run is in it (RoomPlan).
      */
+    private var micLetGo: Job? = null
+
     fun background() {
         val room = _state.value.room
         onScreen = null
-        if (audio && !micWanted(_state.value.room)) scope.launch { prepareMic(transport, false) }
+        // Not at once (2026-11-30, hen's S25: lock, background(), and the bar's pushShowing 20 ms later: the recorder was
+        // closed and opened again): the floating bar's Push may follow.
+        micLetGo?.cancel()
+        micLetGo = scope.launch {
+            delay(MIC_LET_GO_MS)
+            if (audio && !micWanted(_state.value.room)) prepareMic(transport, false)
+        }
         if (room == null || (warmChat == room && now() < warmFor())) return
         leaving?.cancel()
         leaving = scope.launch {
@@ -757,13 +769,27 @@ internal class LiveTalk(
         }
     }
 
-    /** The floating window's Push for [chat] is showing (null: none): the microphone is ready for it too. */
+    /** The floating window's Push for [chat] is showing (null: none): [pushShowing]. */
     private var pushShowing: String? = null
 
+    /** The chat the floating bar's Push shows for now (null: none). */
+    val pushShown: String? get() = pushShowing
+
+    /**
+     * The floating bar's Push shows for [chat] (null: the bar went, or the screen turned off or locked under it): its
+     * room is held as a chat on screen's is (RoomPlan, [RoomInputs.pushShown]), joined now if this phone isn't in it,
+     * with the microphone ready, so a press there goes out at once and its ring says so ([LiveState.pushReadyIn]). When
+     * it no longer shows, the room goes as the plan says: at once in the back, after its linger in the app.
+     *
+     * 2026-11-30, hen's S25: hands-free from the chat, Home, Stop on the bar; 0.4 s later the room was left (the app in
+     * the back: no linger, and the bar's Push was no reason to stay), the ring went grey, and the next press had to
+     * join the room again.
+     */
     fun pushShowing(chat: String?) {
         pushShowing = chat
-        if (!audio) return
         scope.launch {
+            reconcile(joins = chat != null)
+            if (!audio) return@launch
             val room = _state.value.room
             if (chat != null && room == chat) prepareMic(transport, true)
             else if (onScreen == null || onScreen != room) prepareMic(transport, false)
@@ -1041,6 +1067,10 @@ internal class LiveTalk(
             scope.launch { onStopped?.invoke(identity) }
         }
 
+        override fun micChanged() {
+            scope.launch { micTold() }
+        }
+
         override fun left() {
             scope.launch {
                 val room = _state.value.room
@@ -1064,6 +1094,9 @@ internal class LiveTalk(
 
         /** Going to the back, the room is left once this long has passed since the last burst. */
         const val BACKGROUND_GRACE = 3_000L
+
+        /** How long after the app goes to the back its microphone waits for the floating bar's Push before it goes. */
+        const val MIC_LET_GO_MS = 1_000L
 
         /** A warm-up lasts this long after each refresh (the sender refreshes it every 5 min while the chat is open). */
         const val WARM_FOR = 6 * 60_000L

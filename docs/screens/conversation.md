@@ -346,14 +346,22 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   chat (the Talk tab and the floating chat with it), the floating bar (`PushRingView`) and iOS's Push. "In the room"
   is one answer (2026-11-30, hen: "every chat should be a room"; `LiveState.pushReadyIn`, `LiveTalkTest`): the chat's
   room joined and my microphone ready in it, so a press goes live at once, whoever holds Push (this screen or the
-  floating bar). Joined with no microphone ready (off screen, no Push showing) is out of the room for the ring.
-  **Push the size of +** (2026-11-30, hen: "make it smaller as in the floating bar"): the ring is no longer outside
-  Push but + 's size (48 dp; 40 dp compact), with the red inside it, 10 dp smaller (the ring's 2 dp and a 3 dp gap
-  each side); in the room the red is the whole 48 dp and the ring is gone under it (`PushRing.red`, `LiveViewTest`,
-  the floating bar's rule too). Push's 64 dp place stays and all of it takes the press, so the side target and lock
-  (their 72 dp) and the strip's height don't move. **Above the gesture area**: the buttons' row keeps clear of the
-  navigation bar and Android's bottom gesture area, whichever is taller (`mandatorySystemGestures`; the S25's is 90
-  px, its navigation bar 42 px, and a touch on Push's lower part went to the home swipe).
+  floating bar). Joined with no microphone ready (off screen, no Push showing) is out of the room for the ring. The
+  floating bar's Push holds its chat's room while it shows, as this screen does, so its ring is grey only when a press
+  there wouldn't go out at once (a muted or hung-up chat, no right to sound in the back, the moment after unlocking:
+  talk.md, "The floating bar's Push holds its chat's room").
+  **Push the size of Mute** (2026-11-30, hen on the S25: "the push button should be the size as the mute button,
+  across all app"): Push is 60 dp, the one size it has on every surface (`PushRing.SIZE_DP`: the floating bar, this
+  screen, the Talk tab, the floating chat, iOS), and Mute (Stop sending, the grey crossed microphone in its place
+  while I send hands-free) reads the same number. The dashed ring is those 60 dp, with the red inside it, 10 dp
+  smaller (the ring's 2 dp and a 3 dp gap each side); in the room the red is the whole 60 dp and the ring is gone
+  under it (`PushRing.red`, `LiveViewTest`, the floating bar's rule too). Never bigger; + and End call stay 48 dp.
+  (Earlier that day it was + 's size, 48 dp in a 64 dp place.) **Right above the gesture area**: the buttons' row
+  keeps clear of the navigation bar or Android's bottom gesture area, whichever is taller (`mandatorySystemGestures`;
+  the S25's is 90 px, its navigation bar 42 px, and a touch on Push's lower part went to the home swipe), and Push's
+  lower edge is 4 dp above it, the floating bar's own gap (`FloatDock.BOTTOM_GAP_DP`; 2026-11-30, hen: "make the
+  button right above the gesture area, i think its too far"; it was 6 dp under a 64 dp place with the 48 dp red in
+  its middle, 14 dp in all).
   **The day chip over a live pill** (2026-11-30, hen: "the pill is blending with the day pill behind it"; "only when
   scrolling, the day appears above the chat pill"): while a live pill or box (or a row of them) is at the top of the
   chat, the floating day chip is hidden. **Nothing overlaps** (2026-11-30, hen: "the day pill is on top of the chat
@@ -493,8 +501,8 @@ only while scrolled under" below).
 Push-to-talk sits in the middle of the screen, and the voice message button just to its left, the same in Hebrew and
 English (not mirrored). No call buttons in the chat. With + at the start of the row, an empty space as wide as it at
 the end keeps Push in the middle (2026-11-28, hen: "make the push to talk centered when possible").
-Since 2026-11-26 they are smaller and rest on a solid strip (below): Push 64 dp, Voice message 48 dp (Push's red is
-48 dp since 2026-11-30, in its 64 dp place: "Push the size of +").
+Since 2026-11-26 they are smaller and rest on a solid strip (below): Push 64 dp, Voice message 48 dp (Push is 60 dp
+since 2026-11-30, the size it has everywhere: "Push the size of Mute").
 When hands-free gets no floor for 2.5 s it ends, and a press still on its way is let go too, so a late floor
 never goes on with no Stop (2026-11-26).
 While a hands-free voice or video push runs (until Stop), the voice message button shrinks and fades away in its
@@ -655,8 +663,9 @@ the buttons only", and "make the banner smaller, the red button smaller".
   fading in and out over 200 ms; none at the chat's oldest end. The header itself is solid as it was, and the list
   stops exactly at its bottom edge. The line is drawn at the top of the list, so it is the same under the header, the
   selection bar and the floating chat's header.
-- **Smaller buttons**: Push 64 dp (it was 84), Voice message 48 dp (it was 52), 6 dp above and below them (it was 12),
-  so the strip is 76 dp tall above the system's navigation bar (the row was 108). Touch targets stay 48 dp or more. The
+- **Smaller buttons**: Push 64 dp (it was 84; 60 dp since 2026-11-30, "Push the size of Mute"), Voice message 48 dp
+  (it was 52), 6 dp above and below them (it was 12; 4 dp below since 2026-11-30),
+  so the strip is 76 dp tall above the system's navigation bar (the row was 108; 70 dp now). Touch targets stay 48 dp or more. The
   hands-free and video targets keep their places beside and above Push.
 - Still floating, as they were: the live pills and video boxes, the day pill, the faces in the gaps, the ⌄ button, the
   Undo pill.
@@ -1015,14 +1024,18 @@ Nothing about how the chat looks or behaves; only what work a change costs.
 
 The iPhone's conversation has push-to-talk, voice only, in the foreground:
 
-- **Push** (64 pt, coral, a white microphone) sits in the middle of a strip of its own under the line to write, the
+- **Push** (60 pt, Android's size: the shared `PushRing.SIZE_DP`, which Stop sending in its place reads too; coral, a
+  white microphone) sits in the middle of a strip of its own under the line to write, the
   same in Hebrew and English. Hold it to talk, let go to stop; a quick tap is nothing. The gesture is Android's, shared
   (`PushGesture` through `IosPush`; 2026-11-30): slide left onto the side target (72 pt, "Hands-free", or the red bell,
   "Urgent", while someone can't hear now; on it the push turns urgent and Push red with a bell) and let go, and the
   push goes on hands-free until **Stop sending**, a calm grey round button with the crossed microphone in Push's
   place. No slide up to video on iPhone yet. While my voice really goes out (`IosViews.push` says
   live) it turns teal with a teal ring; pressed before the chat's room is ready it is paler with still grey dashes
-  round it, no words, nothing turning. A refused press (the microphone is a call's or another app's, or the room
+  round it, no words, nothing turning. Before it is pressed, Push's ring is Android's (`PushRing`): grey dashes the
+  whole 60 pt with the button inside them, 50 pt, out of the chat's room, the button growing over them to the whole
+  60 pt in it (`PushRing.redShare`), never bigger than Stop sending; only the pressed look goes past it (a little
+  bigger under the finger, and the teal ring or the connecting dashes round it). A refused press (the microphone is a call's or another app's, or the room
   can't be reached) gives one short buzz and no words.
 - **Read at once**: a message that comes while the conversation is on screen is read then (the chat is opened again
   whenever it has unread messages, as on Android), so they see it read.

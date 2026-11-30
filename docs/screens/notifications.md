@@ -59,7 +59,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   Android's "Display over other apps", asked for when it's turned on). While the phone is in use and unlocked and the
   app isn't on screen, someone talking shows two small floating pieces; the app beneath stays usable, and a touch
   outside closes nothing (only Close, or a swipe up on the top box).
-  - **At the bottom**, about 24 dp above the navigation bar, one pill: Chat (34 dp) · Push-to-talk (46 dp) · Close
+  - **At the bottom**, right above the navigation bar or Android's gesture area (4 dp; "Above Android's gestures" below), one pill: Chat (34 dp) · Push-to-talk (46 dp) · Close
     (34 dp). Hold Push for voice push-to-talk and let go to send (a quick tap is nothing since 2026-11-29: talk.md); it glows while
     held. A camera-and-lock target shows above it while held: sliding up to it (72 dp, the chat's, from the shared `PushGesture` since 2026-11-30; it was 56 dp) sends the voice so far and
     switches to hands-free video (2026-11-24, hen: "sliding the button up open hands free video"; the camera opens as
@@ -290,7 +290,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     pills instead (conversation.md, "The other chats' pills"; on the Talk tab, the rows: quick-talk.md). Back on the chat list (or another tab), the bar comes back for them.
   - **The bar stays for a reply** after a push or a hands-free call ended off screen (`FloatingView.barStays`), until it
     is swiped away or closed, its chat comes on screen, a chat screen opens, or the app comes to the front with nothing
-    live elsewhere. Swiped away, nothing of its chats shows until their next push.
+    live elsewhere. Swiped away, nothing of its chats shows until their next push or until its chat is opened in the app.
   - **"Dana hung up"** (2026-11-30, hen: the floating window shows the call's end as the chat does): when they end the
     call, the bar (staying for a reply) says it for a moment (a short word over the screen, `FloatingView.bar.hungUp`,
     5 s).
@@ -329,19 +329,37 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   - **Above Android's gestures** (2026-11-27, hen: "when floating layout on bottom it is hard to drag it or to close
     it"): at the bottom the bar rests above the navigation bar and Android's own home and back swipe area together
     (`navGestureInsets`, `mandatorySystemGestures`), since a touch starting there goes to the system. The rule is
-    shared (`FloatDock.bottomInset`, `bottomEdge`: the taller of the two, then the bar 24 dp above it;
-    `FloatDockTest.aBottomBarRestsAboveTheGestureArea`). The bar's own window checks it again with the insets it
+    shared (`FloatDock.bottomInset`, `bottomRoom`, `bottomEdge`: the taller of the two, then the bar
+    `BOTTOM_GAP_DP`, 4 dp, above it; `FloatDockTest.aBottomBarRestsRightAboveTheGestureArea`). **Right above it**
+    (2026-11-30, hen on the S25: "make the button right above the gesture area, i think its too far"): the gap was
+    24 dp, the old room above a navigation bar, kept on top of the taller gesture area; it is 4 dp now and nothing
+    else is under the bar. On the S25 (gesture area 90 px, 2.8125 px to the dp) the bar's bottom edge is 11 px above
+    the gesture area (it was 67 px) and Push's lower edge, 8 dp inside the bar, 34 px above it (it was 107 px: the
+    48 dp Push sat 14 dp inside the bar). The bar's own window checks it again with the insets it
     gets (2026-11-30, hen on the S25, gesture navigation: touches on Push's lower part went to the home swipe; its
     navigation bar is 42 px, the gesture area 90 px): when they say the area is taller than the bar was made for, it
     goes up above it ("bottom inset … the bar goes up" in the log; "bottom: navigation bar …, gesture area …" when it
     is made). Android doesn't let an app exclude the bottom gesture area, so going up is the only way.
-  - **Push the size of the other circles** (2026-11-30, hen: "red button is too big, it should be the same size as
-    the mute button, and smaller when the gray circle appears, the grey circle should be the same size as the mute
-    button"): in the chat's room the red Push is 48 dp, as the mute, face and Chat circles are; out of it the grey
-    dashed ring takes those 48 dp and the red sits inside it, 38 dp (the ring's 2 dp and a 3 dp gap each side).
-    Joining the room grows the red over the ring in the ring's one 300 ms move, leaving shrinks it back; it never
-    grows past 48 dp but with my voice while I talk (`PushRingView.redScale`). Push's 60 dp place in the bar, and the
-    bar's 76 dp, stay. The chat's own Push stays bigger than its other buttons (conversation.md).
+  - **Push the size of Mute** (2026-11-30, hen on the S25: "the mute button is ok size. the push button is much
+    smaller, fix it, the push button should be the size as the mute button, across all app"): Mute is the grey
+    crossed microphone in Push's place while I send hands-free (Stop sending), 60 dp, and Push is exactly that
+    everywhere it shows: here, in the chat, on the Talk tab, in the floating chat and on iOS. One shared size,
+    `PushRing.SIZE_DP`, which Push, its ring and Mute all read (`FloatingLook.PUSH_DP` on the bar), so they can't
+    drift apart; End call, the Mute toggle, Chat and the faces stay 48 dp. Out of the chat's room the grey dashed ring
+    is those 60 dp and the red sits inside it, 50 dp (the ring's 2 dp and a 3 dp gap each side); joining the room
+    grows the red over the ring in the ring's one 300 ms move until it is the whole 60 dp, leaving shrinks it back
+    (`PushRing.red`, `redShare`; `LiveViewTest`). It never grows past Mute's size but with my voice while I talk: that
+    pulse (up to 15%) stays, inside the bar's 76 dp. (Earlier that day "the same size as the mute button" was read as
+    the 48 dp toggle: the red was 48 dp, and 38 dp in the ring.)
+  - **Push holds its chat's room** (2026-11-30, hen on the S25, a grey ring on the bar seconds after his hands-free
+    there: "why the grey circle, im in the room"): the phone had left the room 0.4 s after his Stop, as it does when
+    the app goes to the back, and then closed its connection, so the ring was right and his next press was refused.
+    While the bar's Push shows for a chat, the phone now stays in that chat's room with the microphone ready and the
+    connection open, as while the chat is on screen: a press goes out at once and the ring is red. The ring is grey
+    only when a press wouldn't go out at once: a chat muted here, one I hung up, Talk without the right to sound from
+    the background, a call on, or the moment after the phone is unlocked (with the screen off or locked the bar lets
+    go of the room, so a bar left there doesn't keep the phone in a room all night). The rule is shared (`RoomPlan`,
+    `RoomInputs.pushShown`; talk.md, "The floating bar's Push holds its chat's room").
   - **The chat's face:** Chat's button is the other person's picture (else the chat name's first letter; a group's
     letter), 2026-11-27, hen: "replace the chat icon with the recipient avatar".
   - **Through their own edge** (2026-11-27, hen: "if the video is docked to any edge it should exit and enter from

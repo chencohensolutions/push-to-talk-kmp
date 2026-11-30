@@ -65,6 +65,11 @@ class LiveTalkTest {
         /** The room has this phone's microphone track (published, muted until a press). */
         var micThere = true
         override val micReady get() = micThere
+        /** Each prepareAudio the room was asked, in order. */
+        val prepared = mutableListOf<Boolean>()
+        override suspend fun prepareAudio(on: Boolean) {
+            prepared += on
+        }
         override val talkingLive get() = talking
         override fun hears(identity: String) = identity in heard
         override fun silence(identity: String) { silenced += identity }
@@ -208,6 +213,135 @@ class LiveTalkTest {
         runCurrent()
         assertNull(s.live.state.value.pushReadyIn)
         assertEquals(false, s.live.state.value.micReady)
+    }
+
+    @Test
+    fun theMicrophoneBeingTakenOrBackIsToldAndPushReadyFollowsIt() = runTest {
+        // The transport says its microphone changed (published, let go, or taken by another app): micReady is read again.
+        val s = Setup(this)
+        s.live.show("testbot")
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.pushReadyIn)
+        s.transport.micThere = false
+        s.transport.listener!!.micChanged()
+        runCurrent()
+        assertNull(s.live.state.value.pushReadyIn, "the microphone is gone: the ring says so")
+        s.transport.micThere = true
+        s.transport.listener!!.micChanged()
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.pushReadyIn)
+    }
+
+    @Test
+    fun theMicrophoneStaysReadyThroughTheS25sLockAndTheBarsIdleUntilTheBarGoes() = runTest {
+        // The S25, 2026-11-30: hands-free in the chat, lock, the app goes to the back, the bar shows the same chat's
+        // Push, Stop. The microphone is never asked to go while Push shows, in the chat or on the bar; and once, when
+        // the bar goes.
+        val s = Setup(this)
+        s.live.show("testbot")
+        runCurrent()
+        assertTrue(s.live.talking("testbot", true))
+        s.live.background()
+        s.live.pushShowing("testbot")
+        runCurrent()
+        s.live.talking("testbot", false)
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertFalse(false in s.transport.prepared, "never released while Push shows")
+        assertTrue(s.live.state.value.micReady)
+        assertEquals("testbot", s.live.state.value.pushReadyIn)
+        s.live.pushShowing(null)
+        runCurrent()
+        assertEquals(1, s.transport.prepared.count { !it }, "released once, with the bar")
+    }
+
+    @Test
+    fun nothingIsTransmittedUnlessAPushOfMineIsLive() = runTest {
+        // hen's rule: the transport sends only while the UI shows me live. At every step of the script, the room's
+        // microphone is live exactly when a push of mine is.
+        val s = Setup(this)
+        var pushLive = false
+        fun check(step: String) {
+            runCurrent()
+            assertEquals(pushLive, s.transport.talking, step)
+        }
+        s.live.show("testbot")
+        check("chat shown")
+        assertTrue(s.live.talking("testbot", true))
+        pushLive = true
+        check("press")
+        s.live.talking("testbot", false)
+        pushLive = false
+        check("release")
+        s.live.background()
+        check("background")
+        s.live.pushShowing("testbot")
+        check("bar shows Push")
+        advanceTimeBy(30_000)
+        check("bar idle")
+        s.live.pushShowing(null)
+        check("bar gone")
+    }
+
+    @Test
+    fun theFloatingBarsPushHoldsItsChatsRoomAfterMyHandsFreeStopsThere() = runTest {
+        // The S25, 2026-11-30 22:23 (hen: "why the grey circle, im in the room"): hands-free from the chat, Home, Stop
+        // on the floating bar. 0.4 s later the room was left (the app in the back: no linger, and the bar's Push was
+        // no reason to stay), so the bar's ring was grey and the next press there had to join the room again.
+        val s = Setup(this)
+        var mine: String? = null
+        s.live.mineIn = { mine }
+        s.live.show("testbot")
+        runCurrent()
+        // My press in the chat, slid to hands-free.
+        s.live.burst("testbot", null)
+        mine = "testbot"
+        assertTrue(s.live.talking("testbot", true))
+        // Home: the app goes to the back, the bar shows the same run.
+        s.live.background()
+        s.live.pushShowing("testbot")
+        advanceTimeBy(4_000)
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.room, "my run keeps its room")
+        // Stop on the bar: my run is over, the bar stays for a reply with its Push.
+        s.live.talking("testbot", false)
+        mine = null
+        s.live.replan()
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.room, "the bar's Push holds the room")
+        assertEquals("testbot", s.live.state.value.pushReadyIn, "a press goes out at once: the ring isn't grey")
+        assertEquals(0, s.transport.leaves)
+        // For as long as the bar shows it, with nobody talking.
+        advanceTimeBy(10 * 60_000L)
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.pushReadyIn)
+        // The screen turned off under the bar (or the bar went): nothing holds the room in the back.
+        s.live.pushShowing(null)
+        runCurrent()
+        assertNull(s.live.state.value.room)
+        assertNull(s.live.state.value.pushReadyIn)
+        assertEquals(1, s.transport.leaves)
+        // Unlocked again, the bar still there: joined again for its Push, ready once the microphone is.
+        s.live.pushShowing("testbot")
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.pushReadyIn)
+        assertEquals(2, s.transport.joins.size)
+    }
+
+    @Test
+    fun theFloatingBarsPushHoldsNoRoomWithoutTheRightToSound() = runTest {
+        // Off screen without the right to play (Android 17): a room there would be muted by Android, so the bar's Push
+        // holds none, its ring stays grey, and only my own press joins.
+        val s = Setup(this)
+        s.live.forOthers = { false }
+        s.live.pushShowing("testbot")
+        runCurrent()
+        assertNull(s.live.state.value.room)
+        assertNull(s.live.state.value.pushReadyIn)
+        s.live.burst("testbot", null)
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.room, "my press joins for itself")
     }
 
     @Test

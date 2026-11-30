@@ -2,6 +2,7 @@ package com.chencohen.ptt
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PixelFormat
@@ -428,7 +429,8 @@ internal object FloatingWindows {
         val upright = edge.upright
         val bars = navGestureInsets(wm.currentWindowMetrics.windowInsets)
         Log.i(TAG, "bottom: navigation bar ${wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.navigationBars()).bottom} px, " +
-            "gesture area ${wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom} px")
+            "gesture area ${wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom} px, " +
+            "the bar's bottom edge ${bottomRoom(context, wm.currentWindowMetrics.windowInsets)} px above the screen's")
         val statusTop = maxOf(
             wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()).top,
             statusBarHeight(context),
@@ -455,9 +457,10 @@ internal object FloatingWindows {
             }
             // Room for the shadow; at the bottom, down to the screen's own bottom edge over the navigation bar, so the
             // pill comes in from the very bottom and leaves there, never cut at the bar (2026-11-25, hen). At the top,
-            // from the screen's top edge over the status bar.
+            // from the screen's top edge over the status bar. The bar rests right above the gesture area
+            // (FloatDock.bottomRoom: 4 dp; 2026-11-30, hen: "i think its too far", it was 24 dp).
             when (edge) {
-                DockEdge.BOTTOM -> setPadding(dp(8), dp(8), dp(8), bars.bottom + dp(24))
+                DockEdge.BOTTOM -> setPadding(dp(8), dp(8), dp(8), bottomRoom(context, wm.currentWindowMetrics.windowInsets))
                 DockEdge.TOP -> setPadding(dp(8), statusTop + dp(12), dp(8), dp(8))
                 DockEdge.LEFT -> setPadding(bars.left + dp(8), 0, dp(8), 0)
                 DockEdge.RIGHT -> setPadding(dp(8), 0, bars.right + dp(8), 0)
@@ -501,6 +504,7 @@ internal object FloatingWindows {
         return try {
             wm.addView(holder, params)
             pillWindow = holder
+            watchScreen(context.applicationContext)
             pillParams = params
             pill = row
             pillStop = 0f
@@ -548,7 +552,7 @@ internal object FloatingWindows {
                 if (dock.edge == DockEdge.BOTTOM && pill === row && below > edgeInset) {
                     Log.i(TAG, "bottom inset $edgeInset -> $below px: the bar goes up")
                     edgeInset = below
-                    holder.setPadding(holder.paddingLeft, holder.paddingTop, holder.paddingRight, below + dp(24))
+                    holder.setPadding(holder.paddingLeft, holder.paddingTop, holder.paddingRight, bottomRoom(context, insets))
                 }
                 val ime = insets.isVisible(WindowInsets.Type.ime())
                 val full = !insets.isVisible(WindowInsets.Type.statusBars())
@@ -982,6 +986,39 @@ internal object FloatingWindows {
         return true
     }
 
+    private var screenWatch: android.content.BroadcastReceiver? = null
+
+    /**
+     * While the bar is there, its Push holds its chat's talk room and the connection (pushShowing: a press goes out at
+     * once, and the ring says so). Only while it can be pressed: with the screen off or locked under it, it lets go of
+     * them, so a bar left there doesn't keep the phone in a room all night; unlocked again, it has them back (the ring
+     * is grey for the moment the room takes).
+     */
+    private fun watchScreen(app: Context) {
+        if (screenWatch != null) return
+        val watch = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                if (pillWindow == null) return
+                val chat = FloatingBar.chat ?: return
+                val usable = i.action != Intent.ACTION_SCREEN_OFF &&
+                    !c.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+                Log.i(TAG, "screen ${if (usable) "on and unlocked: Push holds its room again" else "off or locked: Push lets go of its room"}")
+                pushShowing(c.applicationContext, if (usable) chat else null)
+            }
+        }
+        val filter = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        runCatching { app.registerReceiver(watch, filter) }.onSuccess { screenWatch = watch }
+    }
+
+    private fun unwatchScreen(app: Context) {
+        screenWatch?.let { runCatching { app.unregisterReceiver(it) } }
+        screenWatch = null
+    }
+
     /** The screen as the bar and the videos see it. */
     /**
      * The navigation bar and Android's own gesture area together: at the bottom, a touch that starts in the home and
@@ -993,6 +1030,16 @@ internal object FloatingWindows {
         val gestures = insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom
         return android.graphics.Insets.of(nav.left, nav.top, nav.right, FloatDock.bottomInset(nav.bottom.toFloat(), gestures.toFloat()).toInt())
     }
+
+    /**
+     * The room under a bar docked at the bottom, from the screen's bottom edge: the navigation bar or the gesture area,
+     * the taller ([navGestureInsets]), and the shared rule's small gap above it (FloatDock.bottomRoom), nothing more.
+     */
+    internal fun bottomRoom(context: Context, insets: WindowInsets): Int = FloatDock.bottomRoom(
+        insets.getInsets(WindowInsets.Type.navigationBars()).bottom.toFloat(),
+        insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom.toFloat(),
+        context.resources.displayMetrics.density,
+    ).toInt()
 
     internal fun floatScreen(context: Context): FloatScreen {
         val wm = context.getSystemService(WindowManager::class.java)
@@ -1293,6 +1340,7 @@ internal object FloatingWindows {
         burstSince = 0L
         topPutAway = false
         runCatching { context.getSystemService(WindowManager::class.java).removeView(window) }
+        unwatchScreen(context.applicationContext)
         Log.i(TAG, "gone")
         if (outside != null) refreshTop(context.applicationContext)
         // What shows now, after it went (a chat that came back on the bar while it slid away shows again; one put

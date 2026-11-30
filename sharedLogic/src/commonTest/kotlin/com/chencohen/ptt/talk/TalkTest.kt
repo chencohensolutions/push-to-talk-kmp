@@ -972,6 +972,54 @@ class TalkTest {
     }
 
     @Test
+    fun theFloatingBarsPushKeepsTheConnectionOpenInTheBack() = runTest {
+        // The S25, 2026-11-30 22:23: the bar showed its Push after my hands-free; a wake-up that ended closed /ws under
+        // it, and my next press on the bar was refused as offline.
+        val (_, hen, dana) = paired()
+        dana.controller.stop()
+        advanceUntilIdle()
+        assertEquals(com.chencohen.ptt.relay.SocketState.Stopped, dana.state.socket)
+        dana.work.launch { dana.messaging.pushShowing("hen") }
+        advanceUntilIdle()
+        assertEquals(com.chencohen.ptt.relay.SocketState.Live, dana.state.socket, "open under the bar's Push")
+        // A wake-up that is done leaves it open.
+        dana.work.launch { dana.messaging.wake() }
+        advanceUntilIdle()
+        assertEquals(com.chencohen.ptt.relay.SocketState.Live, dana.state.socket, "a press on the bar isn't offline")
+        // The bar went, or the screen turned off under it: nothing needs the connection in the back.
+        dana.work.launch { dana.messaging.pushShowing(null) }
+        advanceUntilIdle()
+        assertEquals(com.chencohen.ptt.relay.SocketState.Stopped, dana.state.socket)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun theFloatingBarsPushKeepsTheMicrophoneServiceOnlyWhileTheSettingIsOn() = runTest {
+        // Settings › Talk › Keep the microphone ready while Push shows: off, the bar's Push holds nothing of the
+        // microphone service; on (the default), it holds it from the first moment and lets go with the bar.
+        val (_, hen, dana) = paired()
+        dana.controller.stop()
+        advanceUntilIdle()
+        dana.settings.keepMicReady = false
+        dana.work.launch { dana.messaging.pushShowing("hen") }
+        advanceUntilIdle()
+        assertTrue(dana.host.micKept.none { it.first }, "off: the recorder and the service type wait for a press")
+        dana.work.launch { dana.messaging.pushShowing(null) }
+        advanceUntilIdle()
+        dana.host.micKept.clear()
+        dana.settings.keepMicReady = true
+        dana.work.launch { dana.messaging.pushShowing("hen") }
+        advanceUntilIdle()
+        assertEquals(listOf(true to false), dana.host.micKept, "on: kept while the bar shows")
+        dana.work.launch { dana.messaging.pushShowing(null) }
+        advanceUntilIdle()
+        assertEquals(listOf(true to false, false to false), dana.host.micKept)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
     fun aWokenPushIsToldHeardOnlyOnceItSoundsUnmuted() = runTest {
         val (_, hen, dana) = paired()
         dana.controller.stop()

@@ -443,9 +443,19 @@ fun setHere(context: Context, chat: String?) {
     val messaging = hub(context)
     background.launch {
         messaging.setHere(chat, com.chencohen.ptt.messaging.Messaging.HERE_BUBBLE)
-        // The floating window's Push shows for [chat]: the microphone is ready for it (and only then, 2026-11-25, hen).
-        messaging.live.pushShowing(chat)
+        // The floating window's Push shows for [chat]: its room is held, the microphone ready for it (and only then,
+        // 2026-11-25, hen), and /ws open under it (Messaging.pushShowing).
+        messaging.pushShowing(chat)
     }
+}
+
+/**
+ * The floating bar's Push for [chat] can be pressed now, or can't (null: the screen turned off or locked, the bar still
+ * there): only while it can does it hold its chat's room and the connection (Messaging.pushShowing).
+ */
+fun pushShowing(context: Context, chat: String?) {
+    val messaging = hub(context)
+    background.launch { messaging.pushShowing(chat) }
 }
 
 /**
