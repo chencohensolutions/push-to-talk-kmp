@@ -756,7 +756,7 @@ private fun ConversationScreenIn(
             )
         }
         val resources = androidx.compose.ui.platform.LocalContext.current.resources
-        val rowsController = remember(user) { ChatRowsController(PhoneWords(resources), rowsInput, scope, kotlinx.coroutines.Dispatchers.Default) }
+        val rowsController = remember(user) { ChatRowsController(PhoneWords(resources), rowsInput, scope, kotlinx.coroutines.Dispatchers.Default) { System.currentTimeMillis() } }
         androidx.compose.runtime.DisposableEffect(rowsController) { onDispose { rowsController.close() } }
         androidx.compose.runtime.SideEffect { rowsController.show(rowsInput) }
         val rows by rowsController.state.collectAsState()
@@ -1259,14 +1259,14 @@ private fun ConversationScreenIn(
                         // Their draft and the message it became: one row, so the draft fills into the message in place.
                         row is ChatRow.LiveDraft || row is ChatRow.Landed -> Isolated {
                             val line = when (row) {
-                                is ChatRow.LiveDraft -> LiveLine.Draft(row.who, row.text, row.caret)
-                                is ChatRow.Landed -> LiveLine.Message(row.message, row.who, row.lastDraft)
+                                is ChatRow.LiveDraft -> LiveLine.Draft(row.who, row.text, row.caret, row.time)
+                                is ChatRow.Landed -> LiveLine.Message(row.message, row.who, row.lastDraft, row.time)
                             }
                             // A draft that comes grows in from nothing as it fades in, so the messages above slide up by its height
                             // in the same 200 ms (2026-11-26, hen: "calm, one move"); the list stays pinned to its end.
                             // (Only a draft grows in: the message it became, scrolled away and back, comes whole.)
                             val who = (line as? LiveLine.Draft)?.who ?: (line as? LiveLine.Message)?.who
-                            Box(Modifier.animateItem(ease, move, ease).rowSpace(row).growIn(line is LiveLine.Draft).seeThrough(seeThrough)) { MemberHue(who) { LiveBubble(line, if (group == null) user else null) } }
+                            Box(Modifier.animateItem(ease, move, ease).rowSpace(row).growIn(line is LiveLine.Draft).seeThrough(seeThrough)) { MemberHue(who) { LiveBubble(line, group != null) } }
                         }
                         // A quiet divider where the day changes (2026-11-24, hen), above each day's first message.
                         row is ChatRow.Day -> Isolated {
@@ -2477,144 +2477,79 @@ private fun Note(text: String) {
 }
 
 
+/** What their live item shows: their draft, or the message the draft became; [time] as ChatRows wrote it. */
+internal sealed interface LiveLine {
+    data class Draft(val who: String?, val text: String, val caret: Pair<Int, Int>?, val time: String) : LiveLine
+    data class Message(val message: TextMessage, val who: String?, val lastDraft: String?, val time: String) : LiveLine
+}
+
 /**
- * A draft someone is writing live (their Live typing; 2026-11-23, hen): their side, dimmed and outlined, the text as
- * it is now with a caret, "Writing…" above it. [settled] 0 is the draft; towards 1 it becomes the message where it is
- * (hen: "a nice transition"): the outline fills with the bubble's colour, "Writing…" fades and folds away, the time
- * fades in; the text stays put.
+ * Their draft written live, laid out as the message it becomes (2026-11-30, hen picked option A: no "Writing…"): in a
+ * group their name on top, their text with their caret blinking where it is (at the end when not said), and under it
+ * the time as a message's, the clock's now (ChatRows moves it on as the minute turns). Outlined in their colour with a
+ * faint fill; with no letters yet only the caret and the time, a one-word message's size. On send the caret goes and
+ * the fill turns solid in one move ([MORPH_MS]); the text and the time stay where they are (only the time's digits
+ * change if the minute did).
  */
 @Composable
-internal fun DraftBubble(
-    who: String?,
-    text: String,
-    modifier: Modifier = Modifier,
-    /** In a one-to-one chat: whose draft it is (their form of "Writing…"). */
-    draftUser: String? = null,
-    settled: Float = 0f,
-    time: String? = null,
-    shape: androidx.compose.ui.graphics.Shape = LibraryShapes.Card,
-    padding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-) {
-    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-        Column(
-            Modifier.widthIn(max = bubbleMaxWidth())
-                .then(if (settled > 0f) Modifier.animateContentSize(androidx.compose.animation.core.tween(250)) else Modifier)
-                .border(1.dp, LibraryColors.TheirLine.copy(alpha = 0.5f * (1f - settled)), shape)
-                .background(LibraryColors.Theirs.copy(alpha = 0.5f + 0.5f * settled), shape)
-                .padding(padding),
-        ) {
-            if (settled < 1f) {
-                Text(
-                    if (who != null) com.chencohen.ptt.genderedString(R.string.chat_draft_by, who, who) else com.chencohen.ptt.genderedString(R.string.chat_draft, draftUser),
-                    color = LibraryColors.TheirLine.copy(alpha = 1f - settled), style = LibraryType.Small,
-                    modifier = Modifier.padding(bottom = 2.dp),
-                )
-            }
-            Text(
-                if (settled > 0f) text else "$text\u258F",
-                color = LibraryColors.OnTheirs.copy(alpha = 0.75f + 0.25f * settled), style = LibraryType.Message,
-            )
-            if (time != null && settled > 0f) {
-                Text(time, color = LibraryColors.OnTheirsMuted.copy(alpha = 0.6f * settled), style = LibraryType.Tiny, modifier = Modifier.align(Alignment.End).padding(top = 2.dp))
-            }
-        }
-    }
-}
-
-/** What their live item shows: their draft, or the message the draft became. */
-internal sealed interface LiveLine {
-    data class Draft(val who: String?, val text: String, val caret: Pair<Int, Int>? = null) : LiveLine
-    data class Message(val message: TextMessage, val who: String?, val lastDraft: String?) : LiveLine
-}
-
-/** A draft written live, filling into the message it becomes: outline to fill, label out, time in, size eased. */
-@Composable
-private fun LiveBubble(line: LiveLine, draftUser: String?) {
+private fun LiveBubble(line: LiveLine, group: Boolean) {
     val message = (line as? LiveLine.Message)?.message
     val settled = remember { androidx.compose.animation.core.Animatable(if (message != null) 1f else 0f) }
     LaunchedEffect(message != null) { settled.animateTo(if (message != null) 1f else 0f, androidx.compose.animation.core.tween(MORPH_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
     val s = settled.value
     val who = (line as? LiveLine.Draft)?.who ?: (line as? LiveLine.Message)?.who
     val text = message?.body ?: (line as? LiveLine.Draft)?.text.orEmpty()
+    val time = (line as? LiveLine.Draft)?.time ?: (line as LiveLine.Message).time
     val shape = LibraryShapes.Card
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         Column(
-            // Their writing follows the text at once; only the turn into the message eases its size.
+            // Their writing follows the text at once; only the turn into the message eases its size (a message that
+            // differs from the last draft).
             Modifier.widthIn(max = bubbleMaxWidth())
                 .then(if (message != null) Modifier.animateContentSize(androidx.compose.animation.core.tween(MORPH_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) else Modifier)
                 .border(1.dp, LibraryColors.TheirLine.copy(alpha = 0.5f * (1f - s)), shape)
                 .background(LibraryColors.Theirs.copy(alpha = 0.5f + 0.5f * s), shape)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
         ) {
-            // In a group the author's line stays on top ("Dana is writing…", then "Dana"): the same row, its words change.
-            // One to one, "Writing…" is in the footer, where the time comes (2026-11-26, hen: "it's jumping, it's
-            // supposed to feel calm"): it was a line on top that went as the time's line came, so the bubble grew, then
-            // shrank, and the list moved up and back.
+            // In a group the author's name on top, as on their messages: the same line before and after.
             if (who != null) {
-                Text(
-                    when {
-                        message != null && who != null -> who
-                        who != null -> com.chencohen.ptt.genderedString(R.string.chat_draft_by, who, who)
-                        else -> com.chencohen.ptt.genderedString(R.string.chat_draft, draftUser)
-                    },
-                    color = LibraryColors.TheirLine.copy(alpha = if (message != null && who != null) 1f else 1f - s), style = LibraryType.Small,
-                    modifier = Modifier.padding(bottom = 2.dp),
-                )
+                Text(who, color = if (LocalMemberHues.current.isEmpty()) LibraryColors.Accent else LibraryColors.OnTheirs, style = LibraryType.Small, modifier = Modifier.padding(bottom = 2.dp))
             }
             // While they write: the text itself, nothing around it that measures, eases or clips (2026-11-24, hen: the
-            // first Hebrew letter flashed at the edge on every keystroke). Then the message: if it differs from the last
-            // draft, it crossfades.
-            // Their caret where it is, or, not said (or the draft ended and waits for its message), at the end: always
-            // drawn over the text, never a character in it (2026-11-26, hen's recording at 23.35 s: the bar added at the
-            // draft's end pushed a full line's last word onto a second line for three frames as the message landed).
-            val caretNow = (line as? LiveLine.Draft)?.caret?.takeIf { it.second >= 0 } ?: (text.length to text.length)
+            // first Hebrew letter flashed at the edge on every keystroke). Their caret where it is, or, not said (or the
+            // draft ended and waits for its message), at the end: always drawn over the text, never a character in it
+            // (2026-11-26, hen's recording at 23.35 s: a bar added at the draft's end pushed a full line's last word onto
+            // a second line as the message landed). Then the message: if it differs from the last draft, it crossfades.
             if (message == null) {
+                val caretNow = (line as LiveLine.Draft).caret?.takeIf { it.second >= 0 } ?: (text.length to text.length)
                 var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
                 Text(
                     text,
                     color = LibraryColors.OnTheirs.copy(alpha = 0.75f + 0.25f * s), style = LibraryType.Message,
                     onTextLayout = { layout = it },
-                    modifier = Modifier.smoothHeight().liveCaret(layout, caretNow.first, caretNow.second),
+                    modifier = Modifier.smoothHeight().liveCaret(layout, caretNow.first, caretNow.second, LibraryColors.TheirLine.copy(alpha = 0.7f)),
                 )
             } else {
-            val differs = message.body != (line as LiveLine.Message).lastDraft
-            androidx.compose.animation.AnimatedContent(
-                differs to text,
-                contentKey = { it.first },
-                // Its size follows the text at once, never eased and never clipped (2026-11-24, hen: with Hebrew the
-                // bubble's eased width cut the first letter as each new one came): the first letter stays put, the
-                // bubble's end grows where the new letter is.
-                transitionSpec = {
-                    androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)).togetherWith(androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)))
-                        .using(androidx.compose.animation.SizeTransform(clip = false) { _, _ -> androidx.compose.animation.core.snap() })
-                },
-                label = "draft text",
-            ) { (_, t) ->
-                // Their caret where it is (2026-11-24, hen), or, not said, a bar at the end.
-                val caret = (line as? LiveLine.Draft)?.caret?.takeIf { it.second >= 0 }
-                var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
-                Text(
-                    if (message == null && caret == null) "$t\u258F" else t,
-                    color = LibraryColors.OnTheirs.copy(alpha = 0.75f + 0.25f * s), style = LibraryType.Message,
-                    onTextLayout = { layout = it },
-                    modifier = if (message == null && caret != null) Modifier.liveCaret(layout, caret.first, caret.second) else Modifier,
-                )
-            }
-            }
-            // The footer, from the first letter: one to one "Writing…" fading out as the time fades in, in the same place;
-            // both are always laid out, so the bubble's size doesn't change when the draft becomes the message.
-            Box(Modifier.align(Alignment.End).padding(top = 2.dp)) {
-                Text(
-                    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message?.at ?: System.currentTimeMillis())),
-                    color = LibraryColors.OnTheirsMuted.copy(alpha = 0.6f * s), style = LibraryType.Tiny,
-                )
-                if (who == null) {
-                    Text(
-                        com.chencohen.ptt.genderedString(R.string.chat_draft, draftUser),
-                        color = LibraryColors.TheirLine.copy(alpha = 1f - s), style = LibraryType.Tiny, maxLines = 1,
-                    )
+                val differs = message.body != (line as LiveLine.Message).lastDraft
+                androidx.compose.animation.AnimatedContent(
+                    differs to text,
+                    contentKey = { it.first },
+                    // Its size follows the text at once, never eased and never clipped (2026-11-24, hen).
+                    transitionSpec = {
+                        androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)).togetherWith(androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)))
+                            .using(androidx.compose.animation.SizeTransform(clip = false) { _, _ -> androidx.compose.animation.core.snap() })
+                    },
+                    label = "draft text",
+                ) { (_, t) ->
+                    Text(t, color = LibraryColors.OnTheirs.copy(alpha = 0.75f + 0.25f * s), style = LibraryType.Message)
                 }
             }
+            // The time, from the start, where and as a message's (in a group the name's colour, 2026-11-27, hen).
+            Text(
+                time,
+                color = if (group) LibraryColors.OnTheirs else LibraryColors.OnTheirsMuted, style = LibraryType.Tiny, maxLines = 1,
+                modifier = Modifier.align(Alignment.End).padding(top = 2.dp),
+            )
         }
     }
 }
@@ -2644,15 +2579,6 @@ internal suspend fun androidx.compose.foundation.lazy.LazyListState.glideToEnd()
 }
 
 internal const val MORPH_MS = 250
-
-/** A message turning from its draft: [settled] goes 0 to 1 in [MORPH_MS]. */
-@Composable
-internal fun MorphingBubble(message: TextMessage, who: String?, modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = LibraryShapes.Card, padding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
-    val settled = remember(message.id) { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(message.id) { settled.animateTo(1f, androidx.compose.animation.core.tween(MORPH_MS)) }
-    val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at))
-    DraftBubble(who, message.body, modifier, null, settled.value, time, shape, padding)
-}
 
 @Preview
 @Composable
@@ -2761,7 +2687,7 @@ internal class PhoneWords(private val resources: android.content.res.Resources) 
  * so right to left and mixed text land right), gliding between places; [start]..[end] selected: a soft highlight.
  */
 @Composable
-internal fun Modifier.liveCaret(layout: androidx.compose.ui.text.TextLayoutResult?, start: Int, end: Int): Modifier {
+internal fun Modifier.liveCaret(layout: androidx.compose.ui.text.TextLayoutResult?, start: Int, end: Int, color: androidx.compose.ui.graphics.Color = LibraryColors.Accent): Modifier {
     if (layout == null || end < 0) return this
     val length = layout.layoutInput.text.length
     val at = end.coerceIn(0, length)
@@ -2774,7 +2700,6 @@ internal fun Modifier.liveCaret(layout: androidx.compose.ui.text.TextLayoutResul
     )
     val from = start.coerceIn(0, length)
     val selection = if (start >= 0 && from != at) layout.getPathForRange(minOf(from, at), maxOf(from, at)) else null
-    val color = LibraryColors.Accent
     return this.drawWithContent {
         if (selection != null) drawPath(selection, color.copy(alpha = 0.25f))
         drawContent()

@@ -6,8 +6,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.coroutines.CoroutineContext
 
@@ -25,25 +29,43 @@ class ChatRowsController(
     first: ChatRowsInput,
     private val scope: CoroutineScope,
     work: CoroutineContext,
+    /** The clock now (ms since 1970): a live draft's time moves on by it as the minute turns. */
+    private val clock: () -> Long,
 ) {
     private val input = MutableStateFlow(first)
     private val window = MutableStateFlow(WINDOW)
+    /** The clock as the minute last turned while a draft showed (0: not yet). */
+    private val minute = MutableStateFlow(0L)
     private val _state = MutableStateFlow(ChatRows.build(first.showing(WINDOW), words, null))
     private var built = first
+    private var builtMinute = 0L
 
     /** The chat's rows as last worked out. */
     val state: StateFlow<ChatRows> = _state.asStateFlow()
     val currentState: ChatRows get() = _state.value
 
     private val job: Job = scope.launch(work) {
-        input.combine(window) { now, shown -> now to shown }.conflate().collect { (now, shown) ->
+        combine(input, window, minute) { now, shown, turned -> Triple(now, shown, turned) }.conflate().collect { (now, shown, turned) ->
             val was = _state.value
-            if (now === built && shown == was.window) return@collect
+            if (now === built && shown == was.window && turned == builtMinute) return@collect
             // New messages came: the oldest one shown stays shown, so no row leaves at the far end as the chat grows.
             val came = if (was.more) (now.messages.size - built.messages.size).coerceAtLeast(0) else 0
             built = now
-            _state.value = ChatRows.build(now.showing(shown + came), words, was)
+            builtMinute = turned
+            _state.value = ChatRows.build(now.showing(shown + came).at(maxOf(now.now, turned)), words, was)
             if (came > 0) window.value = shown + came
+        }
+    }
+
+    // While a live draft shows, its time moves on as the clock's minute turns (2026-11-30, hen's option A: the draft
+    // shows the time now, where its message's will be), with no change of the chat itself.
+    private val ticking: Job = scope.launch(work) {
+        _state.map { it.drafts.isNotEmpty() }.distinctUntilChanged().collectLatest { showing ->
+            while (showing) {
+                val at = clock()
+                delay(ChatRows.nextMinute(at) - at)
+                minute.value = clock()
+            }
         }
     }
 
@@ -71,6 +93,7 @@ class ChatRowsController(
     /** The chat closed: nothing is worked out any more. */
     fun close() {
         job.cancel()
+        ticking.cancel()
     }
 
     companion object {

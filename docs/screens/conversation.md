@@ -35,13 +35,20 @@ A group's chat uses this screen with a group header and authors on the bubbles: 
   screen (the floor, the burst in the chat); slide away to cancel. It no longer records a voice message.
 
 **Live drafts** (2026-11-23, hen): when the contact uses Live typing (Settings › Privacy), what they are writing shows
-at the bottom as an outlined "Writing…" bubble (in a group, "Dana is writing…"), updated as they write, deletions
+at the bottom as an outlined bubble laid out exactly like the message it will be (2026-11-30, hen picked option A; no
+"Writing…" any more): in a group their name on top, their text with their caret blinking where it is (at the end when
+their phone doesn't say), and under it the time where a message's is, in its style: the clock's time now, which moves
+on as the minute turns while it shows (`ChatRow.LiveDraft.time`, from `ChatWords.time` like a message's; the chat's
+`ChatRowsController` works the rows out again at each `ChatRows.nextMinute` while a draft shows). With no letters yet it
+is a one-word message's size: the caret and the time. Updated as they write, deletions
 too; the message replaces it, and it fades 20 s after their last change. Both "typing…" (8 s after their last
 signal) and the draft (20 s) end in the shared state itself, and at once when they go offline; neither is ever kept
 on the phone (2026-11-30, hen: Sharon showed as typing while asleep: the chat's own clock stopped when "typing…" ended,
 before the draft's 20 s, so her last draft stayed).
 A growing draft stays in view when the list is at the bottom; when the message comes, the draft turns into it in place
-(250 ms: the outline fills, "Writing…" folds away, the time fades in), in the chat and the quick-reply window alike.
+(250 ms: the caret goes and the faint fill turns solid in one move; the text and the time stay exactly where they are,
+the time now the message's own, written the same way, so at most its digits change), in the chat and the quick-reply
+window alike.
 2026-11-24 (hen): the draft and its message are one list item (one key, `LiveKeys`), so nothing is removed and added:
 no jump, and nothing scrolls when it turns (it is in place already); if the message differs from the last draft its
 text crossfades. Their draft counts as a new message for scrolling: appearing or growing at the bottom, the list glides
@@ -91,7 +98,7 @@ each message of mine they haven't read, one small circle (hen picked "filling ci
 while sending, an empty ring once the server has it, a solid dot once it is on their phone, nothing once read; each
 change eases (the ring closes, then fills). Their small letter circle sits right after the last message of mine they
 read, gliding down as they read; a tap shows when they read it ("read 20:44"). When they read everything it sits at the
-very end, and when they start Live typing that circle grows into their "Writing…" bubble (and back if they clear it).
+very end, and when they start Live typing that circle grows into their live draft (and back if they clear it).
 No circle when they hide their presence (their marks stop at the dot). In a group (2026-11-23, hen) each member's
 phone sends one read receipt to the group (end to end, through the group Send, no push), and each member's circle
 sits under the last message of mine they read: at most 3 in one place, then "+N"; a tap lists who read and when. A
@@ -213,8 +220,8 @@ scrolled up leaves the list where it is; the ⌄ shows that something new is bel
 
 **Their caret** (2026-11-24, hen): with Live typing on, the writer's caret (and selection) goes with the live text, a
 caret move alone too, at most 10 a second (TypingContent and EditContent `selStart`/`selEnd`, optional, -1 when not
-said; older apps skip them). In their live draft and in a message they are editing, a thin blinking caret in the accent
-colour at that place, placed by the text's own layout (right to left and mixed text land right), gliding between
+said; older apps skip them). In their live draft (a lighter shade of their bubble's outline colour) and in a message they are
+editing (the accent colour), a thin blinking caret at that place, placed by the text's own layout (right to left and mixed text land right), gliding between
 places; a selection gets a soft highlight. Gone with the draft or the edit (save, cancel, timeout). Without a caret said
 (an older app), the draft shows a bar at its end as before (MessagingTest).
 

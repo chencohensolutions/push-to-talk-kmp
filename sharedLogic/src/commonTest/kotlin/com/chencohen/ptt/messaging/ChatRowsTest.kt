@@ -197,6 +197,65 @@ class ChatRowsTest {
     }
 
     @Test
+    fun aLiveDraftShowsTheClockNowAndItsMessageItsOwnTime() {
+        val chat = listOf(mine("a", 1))
+        // As a message's time is written: the clock's now (the input's), under their text and caret.
+        val writing = build(input(chat, drafts = listOf(ChatDraftLine(null, "hel", 3 to 3))))
+        val draft = assertIs<ChatRow.LiveDraft>(writing.rows.first())
+        assertEquals("t1000000", draft.time)
+        assertEquals(3 to 3, draft.caret)
+        // Landed, the same row shows the message's own time, written the same way.
+        val landed = build(input(chat + theirs("b", 2).copy(body = "hello"), drafts = listOf(ChatDraftLine(null, "hel", 3 to 3))), writing)
+        assertEquals("t2", assertIs<ChatRow.Landed>(landed.row(draft.key)).time)
+    }
+
+    @Test
+    fun theNextMinuteIsWhenTheClockTurns() {
+        assertEquals(60_000L, ChatRows.nextMinute(0))
+        assertEquals(60_000L, ChatRows.nextMinute(59_999))
+        assertEquals(120_000L, ChatRows.nextMinute(60_000))
+    }
+
+    @Test
+    fun aLiveDraftsTimeMovesOnAsTheMinuteTurns() = runTest {
+        val chat = listOf(mine("a", 1))
+        val writing = input(chat, drafts = listOf(ChatDraftLine(null, "hel", null)))
+        // The clock starts at the input's now, 1 000 000: the minute turns at 1 020 000.
+        val controller = ChatRowsController(words, writing, backgroundScope, StandardTestDispatcher(testScheduler)) { 1_000_000 + testScheduler.currentTime }
+        runCurrent()
+        val first = controller.currentState
+        val draft = assertIs<ChatRow.LiveDraft>(first.rows.first())
+        assertEquals("t1000000", draft.time)
+        testScheduler.advanceTimeBy(19_999)
+        runCurrent()
+        assertSame(first, controller.currentState)
+        testScheduler.advanceTimeBy(1)
+        runCurrent()
+        // Worked out again with nothing else changed: the same row (its key), the new minute; the message rows the very ones.
+        val turned = controller.currentState
+        val now = assertIs<ChatRow.LiveDraft>(turned.rows.first())
+        assertEquals(draft.key, now.key)
+        assertEquals("t1020000", now.time)
+        assertSame(first.row("a"), turned.row("a"))
+        // A newer input whose now is older than the turn keeps the turned time.
+        controller.show(input(chat, drafts = listOf(ChatDraftLine(null, "hell", null))))
+        runCurrent()
+        assertEquals("t1020000", assertIs<ChatRow.LiveDraft>(controller.currentState.rows.first()).time)
+        // And a minute on again.
+        testScheduler.advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals("t1080000", assertIs<ChatRow.LiveDraft>(controller.currentState.rows.first()).time)
+        // No draft: no more turns are worked out.
+        controller.show(input(chat))
+        runCurrent()
+        val still = controller.currentState
+        testScheduler.advanceTimeBy(120_000)
+        runCurrent()
+        assertSame(still, controller.currentState)
+        controller.close()
+    }
+
+    @Test
     fun aDividerStandsAboveEachDaysFirstRow() {
         val chat = listOf(theirs("a", 10), mine("b", 20), theirs("c", day + 5), mine("d", 3 * day + 1), theirs("e", 3 * day + 2))
         val rows = build(input(chat))
@@ -249,7 +308,7 @@ class ChatRowsTest {
     @Test
     fun theControllerOpensWithRowsAndWorksTheNextOutAway() = runTest {
         val chat = (1..500).map { theirs("m$it", it.toLong()) }
-        val controller = ChatRowsController(words, input(chat), backgroundScope, StandardTestDispatcher(testScheduler))
+        val controller = ChatRowsController(words, input(chat), backgroundScope, StandardTestDispatcher(testScheduler)) { 1_000_000 + testScheduler.currentTime }
         // At once, where it is made: the newest 200 and their day.
         val first = controller.currentState
         assertEquals(ChatRowsController.WINDOW + 1, first.rows.size)
@@ -283,7 +342,7 @@ class ChatRowsTest {
     @Test
     fun showingOlderAddsRowsAboveAndKeepsEveryKey() = runTest {
         val chat = (1..500).map { theirs("m$it", it.toLong()) }
-        val controller = ChatRowsController(words, input(chat), backgroundScope, StandardTestDispatcher(testScheduler))
+        val controller = ChatRowsController(words, input(chat), backgroundScope, StandardTestDispatcher(testScheduler)) { 1_000_000 + testScheduler.currentTime }
         val first = controller.currentState
         // Asked twice before the rows are in: one step.
         controller.showOlder()
@@ -471,7 +530,7 @@ class ChatRowsTest {
     @Test
     fun theOldestRowShownStaysAsNewMessagesCome() = runTest {
         val chat = (1..500).map { theirs("m$it", it.toLong()) }
-        val controller = ChatRowsController(words, input(chat), backgroundScope, StandardTestDispatcher(testScheduler))
+        val controller = ChatRowsController(words, input(chat), backgroundScope, StandardTestDispatcher(testScheduler)) { 1_000_000 + testScheduler.currentTime }
         val first = controller.currentState
         val oldest = first.keys().dropLast(1).last()
         var all = chat

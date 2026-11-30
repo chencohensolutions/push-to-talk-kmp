@@ -46,13 +46,20 @@ sealed interface ChatRow {
         override val type: String get() = "suggest"
     }
 
-    /** What someone is writing now, live ([who]: null one to one), and where their caret is. */
-    data class LiveDraft(override val key: String, val who: String?, val text: String, val caret: Pair<Int, Int>?) : ChatRow {
+    /**
+     * What someone is writing now, live ([who]: null one to one), and where their caret is. Laid out as the message it
+     * will be (2026-11-30, hen picked option A: no "Writing…"): their text, the caret, and under it [time], the clock's
+     * time now as a message's time is written, which moves on as the minute turns while it shows ([ChatRows.nextMinute]).
+     */
+    data class LiveDraft(override val key: String, val who: String?, val text: String, val caret: Pair<Int, Int>?, val time: String) : ChatRow {
         override val type: String get() = "live"
     }
 
-    /** The message a live draft became, in the draft's own row ([key] is the draft's): [lastDraft] is what the draft said last. */
-    data class Landed(override val key: String, val message: TextMessage, val who: String?, val lastDraft: String?) : ChatRow {
+    /**
+     * The message a live draft became, in the draft's own row ([key] is the draft's): [lastDraft] is what the draft said
+     * last, [time] the message's own, written as the draft's was (only its digits change if the minute did).
+     */
+    data class Landed(override val key: String, val message: TextMessage, val who: String?, val lastDraft: String?, val time: String) : ChatRow {
         override val type: String get() = "live"
     }
 
@@ -250,7 +257,12 @@ class ChatRowsInput(
     val now: Long,
 ) {
     /** The same, showing the newest [window] messages. */
-    fun showing(window: Int): ChatRowsInput = if (window == this.window) this else ChatRowsInput(
+    fun showing(window: Int): ChatRowsInput = if (window == this.window) this else with(window, now)
+
+    /** The same, at [now] (a later clock: the minute turned while a draft shows). */
+    fun at(now: Long): ChatRowsInput = if (now == this.now) this else with(window, now)
+
+    private fun with(window: Int, now: Long) = ChatRowsInput(
         messages, window, members, hiddenReaders, predicted, keepVoice, keepVideo, ownClip, ownStartedAt, talkerClip, playingClip, playingLive,
         liveElsewhere, drafts, suggestCall, now,
     )
@@ -304,6 +316,13 @@ class ChatRows private constructor(
         const val TRAY_CHUNK = 6
         private const val RUN_GAP_MS = 10 * 60_000L
         private const val SHORT_MS = 500L
+        private const val MINUTE_MS = 60_000L
+
+        /**
+         * When the clock's minute turns next after [at] (every time zone is whole minutes off UTC): a live draft's
+         * time is worked out again then, while one shows.
+         */
+        fun nextMinute(at: Long): Long = (at / MINUTE_MS + 1) * MINUTE_MS
 
         /**
          * The rows of [input]. [previous]: the rows there were (null: none yet): a row equal to the one there was under
@@ -387,10 +406,11 @@ class ChatRows private constructor(
 
             val rows = ArrayList<ChatRow>(flow.size + 8)
             if (input.suggestCall) rows += ChatRow.SuggestCall
+            val clock = words.time(input.now)
             if (members == null) {
-                shownDrafts.firstOrNull()?.let { rows += ChatRow.LiveDraft(draftKey(null), null, it.text, it.caret) }
+                shownDrafts.firstOrNull()?.let { rows += ChatRow.LiveDraft(draftKey(null), null, it.text, it.caret, clock) }
             } else {
-                shownDrafts.forEach { rows += ChatRow.LiveDraft(draftKey(it.who), it.who, it.text, it.caret) }
+                shownDrafts.forEach { rows += ChatRow.LiveDraft(draftKey(it.who), it.who, it.text, it.caret, clock) }
             }
             var newerDay: Long? = null
             fun divider(day: Long) {
@@ -464,7 +484,7 @@ class ChatRows private constructor(
                 if (input.liveElsewhere && clip != null && !message.deleted && liveNow(message)) continue
                 val landed = landedKey[message.id]
                 if (landed != null) {
-                    rows += ChatRow.Landed(landed, message, if (members != null) message.author else null, landedText[message.id])
+                    rows += ChatRow.Landed(landed, message, if (members != null) message.author else null, landedText[message.id], words.time(message.at))
                     continue
                 }
                 val keptReply = replies.threads[message.id]?.values?.flatten()?.filter { it.id in timeline.kept && it.outgoing }?.maxByOrNull { it.at }
