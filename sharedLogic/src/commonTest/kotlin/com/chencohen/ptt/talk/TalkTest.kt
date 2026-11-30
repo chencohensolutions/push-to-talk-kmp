@@ -1168,6 +1168,36 @@ class TalkTest {
     }
 
     @Test
+    fun aPushWithTheOtherSideAwayUploadsNoClipEvenWhereTheOldClipUploadWasOn() = runTest {
+        // Decision 9 (2026-11-27, hen: "push = LiveKit only, no upload fallback"): "Send through the server when
+        // they're away" is gone. A phone that had it on (its old saved value still there) pushes into the room only,
+        // and a chat that keeps its voice uploads no copy either: the server's buffer keeps it for whoever is away.
+        val old = TalkPrefsStore().apply { putString("talk_clip_upload", "true") }
+        val (server, hen, bot) = pairedPhones("testbot", henPrefs = old)
+        hen.messaging.setTalkSettings(hen.state.talkSettings.copy(keepVoice = setOf("testbot")))
+        advanceTimeBy(100)
+        // testbot's app is stopped: not connected, not in the room.
+        bot.stop()
+        val room = room(server, hen)
+        hen.messaging.live.show("testbot")
+        advanceTimeBy(100)
+        hen.work.launch { hen.talk.press("testbot") }
+        advanceTimeBy(200)
+        assertEquals(TalkPhase.TALKING, hen.state.talk.own?.phase)
+        assertTrue(room.live, "into the room")
+        val id = hen.state.talk.own!!.clip
+        room.mic.say(0, 20)
+        hen.work.launch { hen.talk.release() }
+        advanceTimeBy(2_000)
+        assertNull(hen.state.talk.own)
+        assertFalse(id in server.completeClips, "no clip upload")
+        assertTrue(server.clips[id].isNullOrEmpty(), "not one segment went up")
+        assertNotNull(hen.files.read(id), "kept on the talker's own phone")
+        assertEquals("true", old.getString("talk_clip_upload"), "the old value is left, unread")
+        hen.stop()
+    }
+
+    @Test
     fun aRoomLostDuringAPushEndsThePressWithNothingUploaded() = runTest {
         val (server, hen, bot) = paired("testbot")
         val room = room(server, hen)

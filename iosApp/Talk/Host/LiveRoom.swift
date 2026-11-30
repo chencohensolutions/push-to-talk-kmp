@@ -310,11 +310,6 @@ final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
         events?.data(identity: who, topic: topic, bytes: data)
     }
 
-    func room(_ room: Room, participant: LocalParticipant, remoteDidSubscribeTrack publication: LocalTrackPublication) {
-        guard current(room), publication.source == .microphone else { return }
-        events?.micSubscribed()
-    }
-
     func room(_ room: Room, didDisconnectWithError error: LiveKitError?) {
         // Only the room this phone is in: an older one's late end says nothing about the one joined since.
         guard current(room) else { return }

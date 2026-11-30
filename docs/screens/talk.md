@@ -144,8 +144,8 @@ sliding (a quick press again reuses it). Off, the camera opens when the slide up
 
 **Voice through the room again, and the silent warm-up** (2026-11-25, hen). The voice goes through the chat's talk room
 while it is said (the microphone's track waits there muted while the chat is on screen, so a press only unmutes it),
-and the clip still records every burst (with the 300 ms before the press) for phones that sleep and for "Keep voice in
-chat". Opening a chat quietly gets the other phone into the room (nothing on its screen), so the first words reach it
+and the clip still records every burst on the talker's phone (its own copy in the chat; nothing of it is uploaded since
+"LiveKit only": phones that weren't in the room get it from the server's buffer). Opening a chat quietly gets the other phone into the room (nothing on its screen), so the first words reach it
 at once. See [design.md](../design.md), "Voice back in the talk room, and the silent warm-up".
 
 
@@ -255,7 +255,9 @@ error), it stops saying so for good (remembered), so everyone sends it VP8 from 
 A push goes through the chat's talk room and nowhere else ("livekit only"). Pressed before the room is ready, it waits
 for the room: my pill shows it in still grey dashes with no time and no words, and turns solid coral, glowing, with
 its time, the moment my voice is really going out (conversation.md, "Voice pills"). What is said before that isn't
-sent. The Push button itself doesn't change. A room that can't be reached in 10 s, or is lost during a push, ends it
+sent. The Push button itself doesn't change. There is no upload beside the room, and no setting for one (decision 9:
+"Send through the server when they're away" is gone); whoever isn't in the room gets the push from the server's
+buffer. A room that can't be reached in 10 s, or is lost during a push, ends it
 with one short buzz (`TalkApp`), no words.
 
 ## The floating bar (2026-11-26, hen: the floating-bar mock, "option A + button layout 1")

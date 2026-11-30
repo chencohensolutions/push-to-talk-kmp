@@ -217,10 +217,11 @@ internal class FakeHost(var allow: Boolean) : TalkHost {
     }
 }
 
-internal class TalkPhone(val server: FakeServer, val user: String, scope: TestScope, seed: Int) {
+/** [prefs]: what the phone kept, from an older app too (a saved value of a setting since removed). */
+internal class TalkPhone(val server: FakeServer, val user: String, scope: TestScope, seed: Int, prefs: TalkPrefsStore = TalkPrefsStore()) {
     /** The phone's clock (ms). */
     var clock = 1_000_000L
-    val settings = PttSettings(TalkPrefsStore()).apply {
+    val settings = PttSettings(prefs).apply {
         serverUrl = "https://203.0.113.7:56400/query"
         identityAlias = "ptt-device-$user-1"
         serverDiscovery = KeptDiscovery(fingerprint = "ab".repeat(32), id = "ID")
@@ -261,9 +262,9 @@ internal class TalkPhone(val server: FakeServer, val user: String, scope: TestSc
 }
 
 /** hen and [other], paired through one fake server, both started. */
-internal suspend fun TestScope.pairedPhones(other: String = "dana"): Triple<FakeServer, TalkPhone, TalkPhone> {
+internal suspend fun TestScope.pairedPhones(other: String = "dana", henPrefs: TalkPrefsStore = TalkPrefsStore()): Triple<FakeServer, TalkPhone, TalkPhone> {
     val server = FakeServer()
-    val hen = TalkPhone(server, "hen", this, 1)
+    val hen = TalkPhone(server, "hen", this, 1, henPrefs)
     val dana = TalkPhone(server, other, this, 2)
     hen.controller.start()
     dana.controller.start()

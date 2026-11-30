@@ -158,8 +158,6 @@ data class TalkSettings(
     val replyBubble: Boolean = true,
     /** Settings › Talk › Get camera ready while talking (on by default; 2026-11-24, hen). */
     val cameraReady: Boolean = true,
-    /** Settings › Talk › Send through the server when they're away (off; 2026-11-25, hen: the server buffer). */
-    val clipUpload: Boolean = false,
     /**
      * Settings › Calls › Video: VP8 (standard) or H.265 (smaller and sharper; 2026-11-22, hen), offered only on a phone
      * with a hardware H.265 encoder. Phones that can't take H.265 get VP8 from the same sender (a backup codec).
@@ -1176,8 +1174,6 @@ internal class Messaging(
         // A call carries the media (a call placed or on, or the talk room turned into one): no push touches it.
         talk.inCall = { com.chencohen.ptt.calls.CallStage.of(calls.state.value, talk.state.value.roomCall).carriesMedia }
         talk.foreground = { foreground }
-        talk.clipUpload = { _ -> talkSettings().clipUpload }
-        talk.keepsPush = { chat, video -> talkSettings().let { if (video) chat in it.keepVideo else chat in it.keepVoice } }
         // No talk room while a call has the media (P9): the plan joins none, and looks again when it ends.
         live.phoneCall = { com.chencohen.ptt.calls.CallStage.of(calls.state.value, null).carriesMedia }
         scope.launchCollect(calls.state) { c ->
@@ -1494,7 +1490,6 @@ internal class Messaging(
         openOnTalk = settings.openOnTalk,
         replyBubble = settings.replyBubble,
         cameraReady = settings.cameraReady,
-        clipUpload = settings.clipUpload,
         callVideo = com.chencohen.ptt.calls.CallVideo.entries.firstOrNull { it.name == settings.callVideo } ?: com.chencohen.ptt.calls.CallVideo.H265,
         pushVideo = settings.pushVideo,
         bubbleVideo = settings.bubbleVideo,
@@ -1549,7 +1544,6 @@ internal class Messaging(
         val before = _state.value.talkSettings
         if (talk.replyBubble != before.replyBubble) settings.replyBubble = talk.replyBubble
         if (talk.cameraReady != before.cameraReady) settings.cameraReady = talk.cameraReady
-        if (talk.clipUpload != before.clipUpload) settings.clipUpload = talk.clipUpload
         if (talk.callVideo != before.callVideo) settings.callVideo = talk.callVideo.name
         settings.pushVideo = talk.pushVideo
         settings.bubbleVideo = talk.bubbleVideo
