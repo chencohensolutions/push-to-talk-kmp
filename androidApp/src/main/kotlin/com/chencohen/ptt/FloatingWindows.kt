@@ -428,7 +428,8 @@ internal object FloatingWindows {
         val upright = edge.upright
         val bars = navGestureInsets(wm.currentWindowMetrics.windowInsets)
         Log.i(TAG, "bottom: navigation bar ${wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.navigationBars()).bottom} px, " +
-            "gesture area ${wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom} px")
+            "gesture area ${wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom} px, " +
+            "the bar's bottom edge ${bottomRoom(context, wm.currentWindowMetrics.windowInsets)} px above the screen's")
         val statusTop = maxOf(
             wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()).top,
             statusBarHeight(context),
@@ -455,9 +456,10 @@ internal object FloatingWindows {
             }
             // Room for the shadow; at the bottom, down to the screen's own bottom edge over the navigation bar, so the
             // pill comes in from the very bottom and leaves there, never cut at the bar (2026-11-25, hen). At the top,
-            // from the screen's top edge over the status bar.
+            // from the screen's top edge over the status bar. The bar rests right above the gesture area
+            // (FloatDock.bottomRoom: 4 dp; 2026-11-30, hen: "i think its too far", it was 24 dp).
             when (edge) {
-                DockEdge.BOTTOM -> setPadding(dp(8), dp(8), dp(8), bars.bottom + dp(24))
+                DockEdge.BOTTOM -> setPadding(dp(8), dp(8), dp(8), bottomRoom(context, wm.currentWindowMetrics.windowInsets))
                 DockEdge.TOP -> setPadding(dp(8), statusTop + dp(12), dp(8), dp(8))
                 DockEdge.LEFT -> setPadding(bars.left + dp(8), 0, dp(8), 0)
                 DockEdge.RIGHT -> setPadding(dp(8), 0, bars.right + dp(8), 0)
@@ -548,7 +550,7 @@ internal object FloatingWindows {
                 if (dock.edge == DockEdge.BOTTOM && pill === row && below > edgeInset) {
                     Log.i(TAG, "bottom inset $edgeInset -> $below px: the bar goes up")
                     edgeInset = below
-                    holder.setPadding(holder.paddingLeft, holder.paddingTop, holder.paddingRight, below + dp(24))
+                    holder.setPadding(holder.paddingLeft, holder.paddingTop, holder.paddingRight, bottomRoom(context, insets))
                 }
                 val ime = insets.isVisible(WindowInsets.Type.ime())
                 val full = !insets.isVisible(WindowInsets.Type.statusBars())
@@ -993,6 +995,16 @@ internal object FloatingWindows {
         val gestures = insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom
         return android.graphics.Insets.of(nav.left, nav.top, nav.right, FloatDock.bottomInset(nav.bottom.toFloat(), gestures.toFloat()).toInt())
     }
+
+    /**
+     * The room under a bar docked at the bottom, from the screen's bottom edge: the navigation bar or the gesture area,
+     * the taller ([navGestureInsets]), and the shared rule's small gap above it (FloatDock.bottomRoom), nothing more.
+     */
+    internal fun bottomRoom(context: Context, insets: WindowInsets): Int = FloatDock.bottomRoom(
+        insets.getInsets(WindowInsets.Type.navigationBars()).bottom.toFloat(),
+        insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom.toFloat(),
+        context.resources.displayMetrics.density,
+    ).toInt()
 
     internal fun floatScreen(context: Context): FloatScreen {
         val wm = context.getSystemService(WindowManager::class.java)

@@ -119,6 +119,11 @@ internal object FloatingLook {
     internal const val BAR = 0xFF191D1C.toInt()
     internal const val RIM = 0x59FFFFFF
     internal const val BAR_DP = 76
+    /**
+     * Push on the bar, and Mute (Stop sending) in its place: the one size Push has everywhere (PushRing.SIZE_DP), 8 dp
+     * inside the bar all round.
+     */
+    internal const val PUSH_DP = com.chencohen.ptt.talk.live.PushRing.SIZE_DP
     /** Mute's fill: the bar's neutral round button (Chat's). */
     internal const val MUTE_FILL = 0x33FFFFFF
     /** The card's divider between the pills and the buttons, and the room round its pills. */

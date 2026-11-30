@@ -78,9 +78,24 @@ object FloatDock {
      */
     fun bottomInset(navBar: Float, gestures: Float): Float = maxOf(navBar, gestures)
 
-    /** Where a bar docked at the bottom of a screen [screenH] tall has its bottom edge: [gap] above [bottomInset]. */
-    fun bottomEdge(screenH: Float, navBar: Float, gestures: Float, gap: Float): Float =
-        screenH - bottomInset(navBar, gestures) - gap
+    /**
+     * How far above [bottomInset] a bar docked at the bottom rests, and the chat's Push row (dp): right above the
+     * gesture area, with only this breathing room (2026-11-30, hen on the S25: "make the button right above the
+     * gesture area, i think its too far"; it was 24 dp on the bar, 6 dp in the chat). Nothing else is stacked under
+     * it: not the navigation bar beside the gesture area, no padding of the bar's own.
+     */
+    const val BOTTOM_GAP_DP = 4f
+
+    /**
+     * The room below a bar docked at the bottom, from the screen's bottom edge, in pixels at [density]:
+     * [bottomInset] and [BOTTOM_GAP_DP] above it. The bar's window keeps exactly this under the bar.
+     */
+    fun bottomRoom(navBar: Float, gestures: Float, density: Float): Float =
+        bottomInset(navBar, gestures) + BOTTOM_GAP_DP * density
+
+    /** Where a bar docked at the bottom of a screen [screenH] tall has its bottom edge: [bottomRoom] above the screen's. */
+    fun bottomEdge(screenH: Float, navBar: Float, gestures: Float, density: Float): Float =
+        screenH - bottomRoom(navBar, gestures, density)
 
     /**
      * How far a folded bar at [edge] goes into it, in pixels: all of its depth [across] and the window's room beyond it

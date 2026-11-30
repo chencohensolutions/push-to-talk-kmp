@@ -17,7 +17,7 @@ talk). It is `ui/talk/QuickTalkHome.kt`; the list and its order are `talk/QuickT
   nothing); else the one tapped or opened on; else the first. The ring too (`TalkTabChoice.ring`).
 - **The bottom is the chosen chat's own** (its screen is under the tab): its writing bubble, resting, reading "Message
   to testbot", which is the only "to whom" sign; a touch opens that chat with the bubble already writing. Under it
-  the strip as in the chat: Push 64 dp and its slides, Voice message beside it, Stop while hands-free.
+  the strip as in the chat: Push 60 dp and its slides, Voice message beside it, Stop while hands-free.
 - **Live in the rows, not over them:** someone talking: their face's ring is whole and glows, their name and line turn
   teal ("testbot2 is talking"); nothing moves. Their video grows out of their face inside their row, top edge still,
   the rows under it moving down (one move, 300 ms), and the row scrolls whole into view; it shrinks back the same

@@ -306,11 +306,16 @@ class LiveViewTest {
         assertEquals(PushRing.CANT_HEAR, live(TalkUiState(), Hear.DND, room = "testbot").pushRing)
         assertEquals(1f, PushRing.IN_ROOM.cover)
         assertEquals(0f, PushRing.OUT_OF_ROOM.cover)
-        // The red Push: the round buttons' size in the room, inside the ring (2 dp) and its gap (3 dp) out of it.
-        assertEquals(48f, PushRing.red(48f, PushRing.IN_ROOM.cover))
-        assertEquals(38f, PushRing.red(48f, PushRing.OUT_OF_ROOM.cover))
-        assertEquals(43f, PushRing.red(48f, 0.5f))
-        assertEquals(48f, PushRing.red(48f, 2f), "never past the round buttons' size")
+        // Push's one size, the Mute button's (Stop sending, in its place), on every surface: 60 dp (2026-11-30, hen
+        // on the S25: "the push button should be the size as the mute button, across all app"). The red is the whole
+        // of it in the room, inside the ring (2 dp) and its gap (3 dp) out of it, and never bigger.
+        assertEquals(60, PushRing.SIZE_DP)
+        assertEquals(60f, PushRing.red(PushRing.IN_ROOM.cover))
+        assertEquals(50f, PushRing.red(PushRing.OUT_OF_ROOM.cover))
+        assertEquals(55f, PushRing.red(0.5f))
+        assertEquals(60f, PushRing.red(2f), "never past Mute's size")
+        assertEquals(1f, PushRing.redShare(PushRing.IN_ROOM.cover))
+        assertEquals(50f / 60f, PushRing.redShare(PushRing.OUT_OF_ROOM.cover))
         // While I hold Push: their face waits until their phone says it plays my voice; then the buzz, for this burst.
         val pushing = TalkUiState(own = OwnTalk("testbot", "m1", TalkPhase.TALKING, 1_500))
         assertEquals(listOf("testbot" to HeardFace.WAITING), live(pushing).heardFaces)

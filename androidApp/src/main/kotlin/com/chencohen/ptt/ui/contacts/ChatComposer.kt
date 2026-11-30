@@ -383,10 +383,11 @@ internal fun ChatButtons(
     ring: com.chencohen.ptt.talk.live.PushRing = com.chencohen.ptt.talk.live.PushRing.IN_ROOM,
 ) {
     val microphone = rememberMicrophone(actions.micDenied)
-    // Smaller (2026-11-26, hen: "make the banner smaller, the red button smaller"): Push 64 dp (it was 84), Voice
-    // message 48 dp (it was 52), 6 dp above and below them (it was 12): the strip behind them is 76 dp tall (it was 108).
+    // Push's one size everywhere (PushRing.SIZE_DP, 60 dp: the Mute button's, which stands in its place while I send
+    // hands-free; 2026-11-30, hen on the S25: "the push button should be the size as the mute button, across all
+    // app"). The buttons beside it (+, End call) are 48 dp.
     val small by animateDpAsState(if (compact) 40.dp else 48.dp, label = "small buttons")
-    val big by animateDpAsState(if (compact) 48.dp else 64.dp, label = "talk button")
+    val big = PushRing.SIZE_DP.dp
     // The language's own direction, for words in the row (the row itself is laid out left to right).
     val reading = androidx.compose.ui.platform.LocalLayoutDirection.current
     // Laid out on the screen itself, the same in Hebrew and English: the big button in the middle of the screen and
@@ -394,10 +395,12 @@ internal fun ChatButtons(
     // its left").
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
         Row(
-            // Above the navigation bar and Android's bottom gesture area, whichever is taller (2026-11-30, hen: "make
-            // sure the button is above the system navigation"; on the S25 the gesture area is 90 px, its navigation bar
-            // 42 px, and a touch on Push's lower part went to the home swipe). FloatDock.bottomInset's rule, as the bar's.
-            (if (oneLine) Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 10.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp))
+            // Right above the navigation bar or Android's bottom gesture area, whichever is taller (2026-11-30, hen:
+            // "make sure the button is above the system navigation", then "make the button right above the gesture
+            // area, i think its too far"; on the S25 the gesture area is 90 px, its navigation bar 42 px, and a touch
+            // on Push's lower part went to the home swipe). The floating bar's rule: FloatDock.bottomInset, and
+            // BOTTOM_GAP_DP above it, nothing else under Push.
+            (if (oneLine) Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 10.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp))
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -553,15 +556,13 @@ internal fun ChatButtons(
             val cantHearLook = ring == com.chencohen.ptt.talk.live.PushRing.CANT_HEAR && !talking && !urgent && !urgentNow
             val grey by androidx.compose.animation.core.animateFloatAsState(if (cantHearLook) 1f else 0f, tween(250), label = "push grey")
             val dashInk = LibraryColors.Muted
-            // The size of + beside it (2026-11-30, hen: "make it smaller as in the floating bar"): the dashed ring is
-            // + 's size and the red sits inside it out of the room, the red is the whole of it in the room
-            // (PushRing.red, the bar's rule). Push's place stays [big], so the targets' distances and the row's
-            // height don't change, and all of it takes the press.
-            val red = PushRing.red(small.value, cover).dp
+            // The dashed ring is Push's whole size and the red sits inside it out of the room; in the room the red is
+            // the whole of it, the Mute button's size (PushRing.red, the bar's rule), never bigger.
+            val red = PushRing.red(cover).dp
             Box(Modifier.size(big).drawBehind {
                 if (handsFree || cover >= 1f) return@drawBehind
                 val stroke = PushRing.RING_DP.dp.toPx()
-                val r = small.toPx() / 2 - stroke / 2
+                val r = size.minDimension / 2 - stroke / 2
                 val period = (2 * Math.PI * r / PUSH_RING_DASHES).toFloat()
                 drawCircle(dashInk, radius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(period * 0.55f, period * 0.45f))))
             }) {
@@ -593,7 +594,7 @@ internal fun ChatButtons(
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        com.chencohen.ptt.ui.style.IconsOnAccent { Icon(if (urgent || urgentNow || cantHearLook) LibraryIcons.Bell else LibraryIcons.Mic, null, tint = Color.White, modifier = Modifier.size(small * 0.5f)) }
+                        com.chencohen.ptt.ui.style.IconsOnAccent { Icon(if (urgent || urgentNow || cantHearLook) LibraryIcons.Bell else LibraryIcons.Mic, null, tint = Color.White, modifier = Modifier.size(big * 0.42f)) }
                     }
                 }
                 // The side target, left of Push while it is held: it fills as the thumb nears it. The microphone
@@ -672,7 +673,7 @@ internal fun ChatButtons(
     }
 }
 
-/** The ring around Push before it is pressed: + 's size, in 16 dashes (PushRing.red). */
+/** The ring around Push before it is pressed: Push's own size, in 16 dashes (PushRing.red). */
 private const val PUSH_RING_DASHES = 16
 
 @Composable

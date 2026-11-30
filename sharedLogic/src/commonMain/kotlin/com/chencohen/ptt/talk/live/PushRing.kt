@@ -20,17 +20,28 @@ enum class PushRing {
     val cover: Float get() = if (this == IN_ROOM) 1f else 0f
 
     companion object {
+        /**
+         * Push's one size (dp; points on iOS), on every surface it shows: the floating bar, the chat, the Talk tab and
+         * the floating chat, iOS's Push. It is the Mute button's size, the grey crossed microphone that stands in
+         * Push's place while I send hands-free (2026-11-30, hen on the S25: "the push button should be the size as the
+         * mute button, across all app"), and both read this, so they can't drift apart. The dashed ring out of the
+         * room is this size too, with the red inside it ([red]).
+         */
+        const val SIZE_DP = 60
+
         /** The dashed ring's width, and out of the room the gap between it and the red (dp). */
         const val RING_DP = 2f
         const val GAP_DP = 3f
 
         /**
-         * The red Push's diameter on a surface whose round buttons are [size] across (2026-11-30, hen: "red button is
-         * too big, it should be the same size as the mute button, and smaller when the gray circle appears"): the
-         * dashed ring is [size] across, and the red sits inside it and its gap ([cover] 0), growing over it until it
-         * is the whole [size] in the room (1). Never bigger. The floating bar's and the chat's.
+         * The red Push's diameter at [cover] (dp): the dashed ring is [SIZE_DP] across, and the red sits inside it and
+         * its gap ([cover] 0), growing over it until it is the whole [SIZE_DP] in the room (1). Never bigger. The
+         * floating bar's, the chat's and iOS's.
          */
-        fun red(size: Float, cover: Float): Float = size - 2f * (RING_DP + GAP_DP) * (1f - cover.coerceIn(0f, 1f))
+        fun red(cover: Float): Float = SIZE_DP - 2f * (RING_DP + GAP_DP) * (1f - cover.coerceIn(0f, 1f))
+
+        /** [red] as a share of [SIZE_DP], for a surface that scales its whole Push: 1 in the room. */
+        fun redShare(cover: Float): Float = red(cover) / SIZE_DP
 
         fun of(inRoom: Boolean, cantHear: Boolean): PushRing = when {
             cantHear -> CANT_HEAR

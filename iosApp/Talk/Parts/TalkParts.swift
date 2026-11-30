@@ -61,7 +61,7 @@ struct PushButton: View {
                 if held { sideTarget.offset(x: -(80 + 12 * CGFloat(toSide))) }
             }
         }
-        .frame(width: 64, height: 64)
+        .frame(width: size, height: size)
         .onChange(of: cantHear) { _, now in
             if pusher?.hearing(cantHear: now) == true { buzz() }
             look()
@@ -72,30 +72,38 @@ struct PushButton: View {
         }
     }
 
+    /// Push's one size on every surface, Android's too, and the Mute button's (Stop sending, in its place): the shared
+    /// PushRing.SIZE_DP.
+    private var size: CGFloat { CGFloat(PushRing.companion.SIZE_DP) }
+
     private var red: Bool { urgent || urgentNow }
     /// Someone can't hear, nothing pressed: Push grey with a bell (PushRing.cantHear).
     private var greyBell: Bool { ring == PushRing.cantHear && !down && !red }
 
     private var button: some View {
         ZStack {
-            // The ring around Push: grey dashes 3 pt out, and the red growing outward over them as I come into the
-            // room, one continuous move (0.3 s); leaving shrinks it back.
+            // The ring around Push: grey dashes Push's whole size, the button inside them out of the room, growing
+            // outward over them as I come into the room until it is the whole of it, one continuous move (0.3 s);
+            // leaving shrinks it back (the shared PushRing.redShare, as Android's). Never bigger than Stop sending.
             Circle()
-                .strokeBorder(Palette.muted, style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
-                .padding(-5)
-            Circle()
-                .fill(Palette.inverse)
-                .scaleEffect(1 + CGFloat(ring.cover) * 5 / 32)
-                .animation(.easeInOut(duration: 0.3), value: ring.cover)
-            Circle()
-                .fill(greyBell ? Palette.muted : (red ? Palette.error : (live ? Palette.accent : Palette.inverse)))
-                .opacity(connecting ? 0.55 : 1)
-            // The soft fill around white icons on a strong colour (style.md, "Soft fill").
-            Image(systemName: red || greyBell ? "bell.fill" : "mic.fill")
-                .font(.system(size: 26, weight: .semibold))
-                .foregroundStyle(Palette.onInverse)
-                .padding(10)
-                .background(Color.white.opacity(0.14), in: Circle())
+                .strokeBorder(Palette.muted, style: StrokeStyle(lineWidth: CGFloat(PushRing.companion.RING_DP), dash: [7, 5]))
+                // Gone under the button once it is whole (after its move), back at once when it shrinks.
+                .opacity(ring.cover >= 1 ? 0 : 1)
+                .animation(.linear(duration: 0.05).delay(ring.cover >= 1 ? 0.28 : 0), value: ring.cover)
+            ZStack {
+                Circle()
+                    .fill(greyBell ? Palette.muted : (red ? Palette.error : (live ? Palette.accent : Palette.inverse)))
+                    .opacity(connecting ? 0.55 : 1)
+                // The soft fill around white icons on a strong colour (style.md, "Soft fill").
+                Image(systemName: red || greyBell ? "bell.fill" : "mic.fill")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(Palette.onInverse)
+                    .padding(10)
+                    .background(Color.white.opacity(0.14), in: Circle())
+            }
+            .scaleEffect(CGFloat(PushRing.companion.redShare(cover: ring.cover)))
+            .animation(.easeInOut(duration: 0.3), value: ring.cover)
+            // While it is pressed only: dashes while it connects, the accent ring while my voice is live.
             Circle()
                 .strokeBorder(
                     connecting ? Palette.muted : (live ? Palette.accent : Color.clear),
