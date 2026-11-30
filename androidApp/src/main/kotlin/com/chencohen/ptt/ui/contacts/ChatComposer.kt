@@ -72,7 +72,7 @@ import com.chencohen.ptt.ui.style.LibraryIcons
 import com.chencohen.ptt.ui.style.LibraryShapes
 import com.chencohen.ptt.ui.style.LibraryType
 import com.chencohen.ptt.ui.talk.clipLength
-import com.chencohen.ptt.ui.talk.holdOrLock
+import com.chencohen.ptt.ui.talk.pushGesture
 import com.chencohen.ptt.ui.talk.holdToTalk
 import com.chencohen.ptt.ui.talk.rememberMicrophone
 import com.chencohen.ptt.ui.talk.rememberVoiceLevel
@@ -449,25 +449,21 @@ internal fun ChatButtons(
                 }
             }
             val talkLabel = stringResource(R.string.talk_button)
-            // Hold: voice push-to-talk. Slide up while holding, to the camera-and-lock target above the button: it
-            // turns into hands-free video until Stop (2026-11-24, hen: "holding the button transmitting audio, sliding
-            // the button up open hands free video"). The camera warms as the finger starts to slide.
-            var lockedNow by remember { androidx.compose.runtime.mutableStateOf(false) }
-            var slidingNow by remember { androidx.compose.runtime.mutableStateOf(false) }
-            // Sideways, to the left on the screen in either language (2026-11-26, hen: a right thumb hides what is on
-            // the right): the hands-free target. A microphone, "Hands-free": let go on it and the voice push goes on
-            // until Stop. Only when someone can't hear now it is the red bell, Urgent: on it the push is urgent, and
-            // let go there it goes on hands-free, urgent.
-            var side by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+            // The gesture itself is the shared one (PushGesture, the floating bar's and iOS's too; docs/design.md, "One
+            // Push gesture"): the thresholds, the side target (hands-free voice, or the urgent bell while someone
+            // can't hear), the slide up to the lock (hands-free video; the camera warms as it starts) and the tap
+            // rule are decided there; this draws what it says and turns its steps into the chat's events.
+            val gesture = remember { com.chencohen.ptt.talk.live.PushGesture(com.chencohen.ptt.talk.live.PushOffer.CHAT) }
+            // What the gesture says, for drawing: how near each target the finger is, on the target, urgent now.
+            var toSide by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+            var toLock by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+            // pressed(true) was told: pressed(false) follows once the press is over.
+            val told = remember { booleanArrayOf(false) }
             var onTarget by remember { androidx.compose.runtime.mutableStateOf(false) }
             var urgentNow by remember { androidx.compose.runtime.mutableStateOf(false) }
             val cantHearNow by androidx.compose.runtime.rememberUpdatedState(cantHear)
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            val lockAt = with(density) { 72.dp.toPx() }
-            val sideAt = with(density) { 72.dp.toPx() }
             val onUrgent by androidx.compose.runtime.rememberUpdatedState(actions.markUrgent)
             val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-            val warmFrom = with(density) { 16.dp.toPx() }
             val context = androidx.compose.ui.platform.LocalContext.current
             val canAsk = androidx.activity.compose.LocalActivityResultRegistryOwner.current != null
             val askCamera = if (canAsk) androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {} else null
@@ -480,13 +476,55 @@ internal fun ChatButtons(
             // Held (not hands-free) and the screen turns off or locks: let go at once (2026-11-27: a press left open
             // stayed live until the server's 60 s limit). Hands-free goes on, as it does over the lock screen.
             var heldNow by remember { androidx.compose.runtime.mutableStateOf(false) }
-            if (heldNow && !handsFree) androidx.compose.runtime.DisposableEffect(Unit) {
-                val receiver = object : android.content.BroadcastReceiver() {
-                    override fun onReceive(c: android.content.Context, i: android.content.Intent) {
-                        if (!heldNow) return
+            fun follow(steps: List<com.chencohen.ptt.talk.live.PushGesture.Step>) {
+                for (step in steps) when (step) {
+                    com.chencohen.ptt.talk.live.PushGesture.Step.Down -> {
+                        heldNow = true
+                        told[0] = true
+                        onPressed(true)
+                        microphone(onPress)
+                    }
+                    com.chencohen.ptt.talk.live.PushGesture.Step.Target -> haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    com.chencohen.ptt.talk.live.PushGesture.Step.Urgent -> onUrgent()
+                    is com.chencohen.ptt.talk.live.PushGesture.Step.Warm -> onSliding(step.on)
+                    com.chencohen.ptt.talk.live.PushGesture.Step.AskCamera -> askCamera?.launch(android.Manifest.permission.CAMERA) ?: actions.micDenied()
+                    is com.chencohen.ptt.talk.live.PushGesture.Step.Lock -> {
+                        if (step.kind == com.chencohen.ptt.talk.live.LockKind.VIDEO) {
+                            // Hands-free video at the lock; the finger lifting later changes nothing.
+                            heldNow = false
+                            onLock()
+                        } else {
+                            // Let go on the side target: the push goes on hands-free until Stop (2026-11-26, hen):
+                            // voice on the microphone, urgent voice on the bell.
+                            heldNow = false
+                            val r = onRelease
+                            if (r != null) r(if (step.kind == com.chencohen.ptt.talk.live.LockKind.URGENT) PushLock.URGENT else PushLock.VOICE)
+                        }
+                    }
+                    is com.chencohen.ptt.talk.live.PushGesture.Step.Up -> {
                         heldNow = false
                         val r = onRelease
                         if (r != null) r(PushLock.NONE) else actions.finishVoice(true)
+                    }
+                    // No edge in the chat.
+                    is com.chencohen.ptt.talk.live.PushGesture.Step.Swipe, is com.chencohen.ptt.talk.live.PushGesture.Step.SwipeEnd -> Unit
+                }
+                if (gesture.phase == com.chencohen.ptt.talk.live.PushGesture.Phase.IDLE && told[0]) {
+                    told[0] = false
+                    onPressed(false)
+                }
+                lifting = if (gesture.phase != com.chencohen.ptt.talk.live.PushGesture.Phase.IDLE) gesture.lift else -1f
+                toSide = gesture.toSide
+                toLock = gesture.toLock
+                onTarget = gesture.onTarget
+                urgentNow = gesture.urgent
+            }
+            // Someone stops hearing while it is held: the target turns into the bell, and with the thumb on it, urgent.
+            LaunchedEffect(cantHear) { follow(gesture.hearing(cantHear)) }
+            if (heldNow && !handsFree) androidx.compose.runtime.DisposableEffect(Unit) {
+                val receiver = object : android.content.BroadcastReceiver() {
+                    override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+                        if (heldNow) follow(gesture.lost())
                     }
                 }
                 context.registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF))
@@ -500,71 +538,14 @@ internal fun ChatButtons(
                         .shadow(10.dp, CircleShape)
                         .background(if (urgent || urgentNow) LibraryColors.Error else if (talking) com.chencohen.ptt.ui.style.Pink else com.chencohen.ptt.ui.style.Pink.copy(alpha = 0.9f), CircleShape)
                         .semantics { contentDescription = talkLabel }
-                        .holdOrLock(
-                            lockAt = lockAt,
-                            onPress = { lifting = 0f; side = 0f; onTarget = false; urgentNow = false; lockedNow = false; slidingNow = false; heldNow = true; onPressed(true); microphone(onPress) },
-                            onSide = { left ->
-                                side = left
-                                if (left >= sideAt && !onTarget && !lockedNow) {
-                                    onTarget = true
-                                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                }
-                                // On the bell (reached as the bell, or it turned into one under the thumb): urgent now.
-                                if (onTarget && cantHearNow && !urgentNow && !lockedNow) {
-                                    urgentNow = true
-                                    onUrgent()
-                                }
+                        .pushGesture(
+                            onDown = { at -> follow(gesture.down(at, cantHearNow, cameraAllowed())) },
+                            onMove = { dx, dy, at ->
+                                gesture.camera(cameraAllowed())
+                                follow(gesture.move(dx, dy, at))
                             },
-                            onLift = { up ->
-                                lifting = up
-                                // Heading for the side target (more sideways than up), or already on it: the same push goes
-                                // on, never the lock's video (2026-11-26, hen: "when swiping to urgent stay the
-                                // transmission on until pushing stop"; a thumb's arc to the target reached the lock).
-                                val towardsBell = onTarget || side > up
-                                val slide = up > warmFrom && !lockedNow && !towardsBell
-                                if (slide != slidingNow) {
-                                    slidingNow = slide
-                                    onSliding(slide)
-                                }
-                                if (up >= lockAt && !lockedNow && !towardsBell) {
-                                    if (cameraAllowed()) {
-                                        lockedNow = true
-                                        onLock()
-                                    } else {
-                                        askCamera?.launch(android.Manifest.permission.CAMERA) ?: actions.micDenied()
-                                    }
-                                }
-                            },
-                            onRelease = { locked ->
-                                // Already let go (the screen went off while it was held).
-                                if (!heldNow && !lockedNow) {
-                                    lifting = -1f
-                                    onPressed(false)
-                                    return@holdOrLock
-                                }
-                                heldNow = false
-                                lifting = -1f
-                                side = 0f
-                                // Let go on the side target: the push goes on hands-free until Stop (2026-11-26, hen):
-                                // voice on the microphone, urgent voice on the bell (as the target is at that moment).
-                                val lock = when {
-                                    !onTarget -> PushLock.NONE
-                                    urgentNow || cantHearNow -> PushLock.URGENT
-                                    else -> PushLock.VOICE
-                                }
-                                onTarget = false
-                                urgentNow = false
-                                onPressed(false)
-                                if (slidingNow) {
-                                    slidingNow = false
-                                    onSliding(false)
-                                }
-                                // Already switched to hands-free video at the lock.
-                                if (lockedNow) return@holdOrLock
-                                val r = onRelease
-                                if (r != null) r(lock) else if (lock == PushLock.NONE) actions.finishVoice(true)
-                                @Suppress("UNUSED_EXPRESSION") locked
-                            },
+                            onUp = { at -> follow(gesture.up(at)) },
+                            onCancel = { at -> follow(gesture.cancel(at)) },
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -573,7 +554,7 @@ internal fun ChatButtons(
                 // The side target, left of Push while it is held: it fills as the thumb nears it. The microphone
                 // turns into the bell (and back) in one move when someone stops hearing while it is held.
                 if (lifting >= 0f && !handsFree) {
-                    val near = if (onTarget) 1f else (side / sideAt).coerceIn(0f, 1f)
+                    val near = toSide
                     val bell by androidx.compose.animation.core.animateFloatAsState(if (cantHear || urgentNow) 1f else 0f, tween(250), label = "side target")
                     val targetLabel = stringResource(if (cantHear || urgentNow) R.string.talk_urgent else R.string.talk_hands_free)
                     val full = androidx.compose.ui.graphics.lerp(com.chencohen.ptt.ui.style.Pink, LibraryColors.Error, bell)
@@ -598,7 +579,7 @@ internal fun ChatButtons(
                 }
                 // The target, over the button while it is held: a camera over a lock; it fills as the thumb nears it.
                 if (lifting >= 0f && !handsFree) {
-                    val near = (lifting / lockAt).coerceIn(0f, 1f)
+                    val near = toLock
                     androidx.compose.foundation.layout.Column(
                         Modifier.align(Alignment.TopCenter).offset(y = -(72.dp + 16.dp * near)).size(44.dp, 72.dp)
                             .shadow(4.dp, androidx.compose.foundation.shape.RoundedCornerShape(22.dp))

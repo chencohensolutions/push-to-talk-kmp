@@ -821,7 +821,15 @@ internal object FloatingWindows {
     internal fun canLift(): Boolean = (!talking || locked) && ringing == null && !folded && pill != null
 
     /** Held on the bar: it lifts, and follows the finger to another edge ([moveBar], [dropMove]). */
-    internal val longPress = Runnable { liftBar() }
+    internal val longPress = Runnable {
+        if (rowTouch?.time(android.os.SystemClock.uptimeMillis(), canLift() && !moving)?.isNotEmpty() == true) liftBar()
+    }
+
+    /** The bar's own touches, the shared rule (BarTouch; [FloatingBar.makeBar] makes it with the bar). */
+    internal var rowTouch: com.chencohen.ptt.talk.live.BarTouch? = null
+
+    /** The grip's and a folded tab's touches beside the bar ([edgeTouch]), the same rule. */
+    internal var gripTouch: com.chencohen.ptt.talk.live.BarTouch? = null
 
     internal fun liftBar() {
         val row = pill ?: return
@@ -936,7 +944,6 @@ internal object FloatingWindows {
 
     internal var edgeX = 0f
     internal var edgeY = 0f
-    internal var edgeFar = false
 
     /**
      * A finger on the bar's window beside the bar itself: in the grip's room past its inside edge, or past a folded
@@ -944,38 +951,29 @@ internal object FloatingWindows {
      * folded bar out.
      */
     internal fun edgeTouch(context: Context, e: MotionEvent): Boolean {
-        val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
-        when (e.actionMasked) {
+        val density = context.resources.displayMetrics.density
+        val touch = gripTouch ?: com.chencohen.ptt.talk.live.BarTouch(android.view.ViewConfiguration.get(context).scaledTouchSlop / density).also { gripTouch = it }
+        val dx = (e.rawX - edgeX) / density
+        val dy = (e.rawY - edgeY) / density
+        val steps = when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 edgeX = e.rawX
                 edgeY = e.rawY
-                edgeFar = false
                 lastActive = System.currentTimeMillis()
+                touch.down(e.eventTime, dock.edge, folded, onPush = false, grip = true, canLift = canLift())
+                emptyList()
             }
-            MotionEvent.ACTION_MOVE -> {
-                val dx = e.rawX - edgeX
-                val dy = e.rawY - edgeY
-                if (moving) {
-                    moveBar(dx, dy)
-                    return true
-                }
-                if (kotlin.math.hypot(dx, dy) <= slop) return true
-                edgeFar = true
-                if (folded) {
-                    if (-along(dx, dy, awayDir()) > slop) unfold()
-                } else if (canLift()) {
-                    liftBar()
-                    edgeX = e.rawX
-                    edgeY = e.rawY
-                }
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                val cancelled = e.actionMasked == MotionEvent.ACTION_CANCEL
-                when {
-                    moving -> dropMove(context, cancelled)
-                    folded && !edgeFar && !cancelled -> unfold()
-                }
-            }
+            MotionEvent.ACTION_MOVE -> touch.move(dx, dy, canLift() && !moving, false)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> touch.up(dx, dy, e.actionMasked == MotionEvent.ACTION_CANCEL)
+            else -> emptyList()
+        }
+        for (step in steps) when (step) {
+            com.chencohen.ptt.talk.live.BarTouch.Step.Lift -> liftBar()
+            is com.chencohen.ptt.talk.live.BarTouch.Step.Move -> if (moving) moveBar(step.dx * density, step.dy * density)
+            is com.chencohen.ptt.talk.live.BarTouch.Step.DropMove -> if (moving) dropMove(context, step.cancelled)
+            com.chencohen.ptt.talk.live.BarTouch.Step.Unfold -> unfold()
+            // The grip has no swipe of its own.
+            is com.chencohen.ptt.talk.live.BarTouch.Step.Swipe, is com.chencohen.ptt.talk.live.BarTouch.Step.DropSwipe -> Unit
         }
         return true
     }

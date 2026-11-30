@@ -19,10 +19,6 @@ internal object FloatingLook {
     internal const val BURST_HOLD_MS = 1_000L
     /** The pill window's fixed width. */
     internal const val PILL_WINDOW_DP = 300
-    /** Slid up this far while holding: hands-free. */
-    internal const val LOCK_DP = 56
-    /** Held this long on the bar (not on Push): it lifts and can be dragged to another edge. */
-    internal const val LONG_PRESS_MS = 400L
     /** How long after its chat leaves the app's screen the top row takes its items over in place ([inPlace]). */
     internal const val IN_PLACE_MS = 1_500L
     /** How long a press handed to the chat by Chat waits for the chat to take it. */
@@ -146,8 +142,6 @@ internal object FloatingLook {
     internal fun rimPx(context: Context) = (1.5f * context.resources.displayMetrics.density).toInt().coerceAtLeast(2)
     /** An urgent push's red (2026-11-25, hen). */
     internal const val URGENT = 0xFFD93025.toInt()
-    /** How far sideways from Push the bell is, and the slide that reaches it. */
-    internal const val URGENT_DP = 56
     internal const val TEAL = 0xFF2BB3A3.toInt()
     /** Where the bar and the videos rest (SharedPreferences). */
     internal const val PLACES = "talk_bubble_places"

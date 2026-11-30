@@ -88,6 +88,15 @@ object IosViews {
     /** "1:05": a length (a clip, an ended call), to the nearest second (Elapsed.length). */
     fun length(ms: Long): String = com.chencohen.ptt.util.Elapsed.length(ms)
 
+    /** My push in [chat] goes on hands-free (until Stop): Push is Stop sending then. */
+    fun handsFree(state: MessagingState, chat: String): Boolean = live(state, chat, "").mine?.handsFree == true
+
+    /** Someone in [chat] can't hear a push now: Push's side target is the red Urgent bell (ChatLive.cantHear). */
+    fun cantHear(state: MessagingState, chat: String): Boolean = live(state, chat, "").cantHear.isNotEmpty()
+
+    /** My push in [chat] is urgent: Push red with a bell. */
+    fun pushUrgent(state: MessagingState, chat: String): Boolean = live(state, chat, "").mine?.urgent == true
+
     const val PUSH_IDLE = 0
     const val PUSH_CONNECTING = 1
     const val PUSH_LIVE = 2

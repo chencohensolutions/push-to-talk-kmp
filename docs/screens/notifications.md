@@ -54,7 +54,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   outside closes nothing (only Close, or a swipe up on the top box).
   - **At the bottom**, about 24 dp above the navigation bar, one pill: Chat (34 dp) · Push-to-talk (46 dp) · Close
     (34 dp). Hold Push for voice push-to-talk and let go to send (a quick tap is nothing since 2026-11-29: talk.md); it glows while
-    held. A camera-and-lock target shows above it while held: sliding up to it (56 dp) sends the voice so far and
+    held. A camera-and-lock target shows above it while held: sliding up to it (72 dp, the chat's, from the shared `PushGesture` since 2026-11-30; it was 56 dp) sends the voice so far and
     switches to hands-free video (2026-11-24, hen: "sliding the button up open hands free video"; the camera opens as
     the finger starts to slide), and the button becomes a coral "■ Stop", no time (2026-11-29, hen: the pills at the top have it) (renewed at 55 s by my push's
     shared store, PushRuns, as the server ends a floor at 60 s; the bar's own renewal and tap timers went in refactor
@@ -333,7 +333,9 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     only checked its grip, an 18 dp strip along its inside edge, when a button had it): any move past the touch slop
     but toward its edge (that swipe folds it or sends it away) lifts it, from its empty part or from a button (Chat, a
     face, End call: the button gets a cancel, not a click), as a hold does (`FloatDock.dragLifts`). A tap stays a tap,
-    and Push keeps its own touches (a hold talks, a slide locks). Just past its inside edge, 18 dp, an unseen grip moves
+    and Push keeps its own touches (a hold talks, a slide locks). These touches are one shared rule, `BarTouch` (beside
+    Push's `PushGesture`; docs/design.md, "One Push gesture"); lifted by a hold and let go without moving, the bar now
+    settles where it is (before, it could stay lifted until the next touch). Just past its inside edge, 18 dp, an unseen grip moves
     it too (2026-11-27, hen: "make the gripper a little bigger, not visually, just to grip and drag more easily";
     `GRIP_OUT_DP`, `edgeTouch`). It moves while I talk hands-free too, Stop kept (hen: "when transmitting, I can't drag
     the bar"); not while Push is held or a call rings. Drag it, and the four places light up,

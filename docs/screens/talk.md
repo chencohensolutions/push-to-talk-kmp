@@ -275,8 +275,11 @@ The floating window's bottom pill is a bar that stands out over any app, and is 
   microphone, "Hands-free": slid onto it and let go, the push goes on as hands-free **voice** until Stop sending (the
   grey crossed microphone since 2026-11-30, notifications.md; renewed as voice; no time on it since 2026-11-29). Only while someone in the chat can't hear now (their phone says Do Not Disturb,
   silent or in a call, or this push was saved there) it is the red bell, "Urgent", and the lock is the urgent one, as
-  before. The two change places in one cross-fade (220 ms) if that changes while Push is held; once slid onto, it stays
-  what it was. The lock for hands-free video is above Push as before; sliding left never opens the camera.
+  before. The two change places in one cross-fade (220 ms) if that changes while Push is held; with the thumb already
+  on the microphone when someone stops hearing, it turns into the bell under it and the push turns urgent, as in the
+  chat (since 2026-11-30, the shared gesture; it had stayed the microphone). The lock for hands-free video is above
+  Push as before; sliding left never opens the camera. The side target and the lock are 72 dp away, as the chat's (the
+  shared gesture, `PushGesture`, docs/design.md "One Push gesture"; they were 48 and 56 dp on the bar).
 - **Swipe the bar down** to send it away, from anywhere on it (a small grab line at its top hints at it). It follows the
   finger, fading a little, and the live row at the top goes up with it. Let go past a third of the bar's height, or
   fling it down: the bar and the row leave together, one move of 200 ms. Let go earlier: both settle back. Started on

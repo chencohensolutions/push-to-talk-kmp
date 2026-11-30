@@ -1144,6 +1144,22 @@ comment is what changed); the car's clock reads my push's start in the store (`C
 definition, any filter but "all" and not "unknown" (`NoticeRules.doNotDisturb`), for who can hear, the message sound,
 the ringer, the woken screen and Talk volume.
 
+**One Push gesture** (2026-11-30, step 8's B13; `talk/live/PushGesture.kt`, `PushGestureTest`, `BarTouchTest`;
+recordings `oneclock-video/tests/gesture-before`, `gesture-after`). Push's gesture was written three times (the chat's
+`holdOrLock` with its `PushLock` decision, also drawn by the Talk tab and the floating chat; the floating bar's `touch`;
+iOS's hold only). It is one pure state machine now, `PushGesture(PushOffer)`, fed the finger (`down`, `move(dx, dy)`
+in dp from where it went down, `up`, `cancel`; `hearing` when someone stops hearing, `lost` when the screen goes off)
+and saying what to do (`Down`, `Up(tap)`, `Lock(kind)`, `Urgent`, `Target`, `Warm`, `AskCamera`, and on the bar
+`Swipe`/`SwipeEnd`), which each surface turns into PushRuns' events (PushDown, PushUp, Lock, MarkUrgent) and draws
+(`toSide`, `toLock`, `bell`, `urgent`). `PushOffer` says where the targets lie (`PushAxes`: the screen's lock above,
+side target left; the bar's from its edge, with a swipe toward the edge) and what is offered (iOS: no video yet). The
+chat's feel is the reference: thresholds 72 dp to the side target and to the lock (`SIDE_DP`, `LOCK_DP`; the bar had 48
+and 56), 16 dp for the camera's warm-up and the bar's swipe from Push (`WARM_DP`, `EDGE_DP`), a target once reached
+kept, the bell turning the press urgent under the thumb (the bar kept the microphone), the camera asked once per
+press. The floating bar's own touches (a 400 ms hold or a drag lifting it, a swipe toward its edge, folded tap or
+swipe in, the grip) are the shared `BarTouch` beside it. iOS feeds `IosPush` (the gesture with the controller's
+events) and gains the side target and Stop sending.
+
 ## Next
 
 iOS's next milestones ([ios.md](ios.md), "What is next"): live talk, calls, media, notifications, TestFlight.

@@ -438,7 +438,13 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   (each part a burst of its own), by my push's shared store (talk.md, "My push's run, in shared code"; refactor step
   2): the chat sends PushDown, PushUp, Lock and Stop and draws `ChatLive.mine`, with no flag, loop or timer of its
   own. A hands-free run here pauses while I push in another chat and comes back after. Leaving the chat keeps it going (2026-11-27, hen), drawn in the floating window; only when the window can't show (its setting or permission off, the screen off or locked) does closing the chat stop it, and the floating chat never stops it, closed or opened into this chat (2026-11-30: opening the full chat from the floating chat stopped hands-free). The rule is shared (`HandsFreeLeave`). There is no Voice | Video switch any more, and no
-  hands-free voice (it went with this gesture). Without the camera allowed, reaching the target asks for it.
+  hands-free voice (it went with this gesture). Without the camera allowed, reaching the target asks for it (once per
+  press since 2026-11-30; it asked again at every move past it).
+- **One gesture everywhere** (2026-11-30, refactor step 8's B13): the chat's Push, the Talk tab's (the chat's own
+  screen) and the floating chat's draw the shared `PushGesture` (`talk/live/PushGesture.kt`, `PushGestureTest`): the
+  side target and the lock at 72 dp, the camera warming past 16 dp up, a thumb more sideways than up never reaching the
+  lock, the side target kept once reached, the bell turning the press urgent as soon as the thumb is on it, the tap
+  rule (`PushRuns.TAP_MS`). The floating bar and iOS feed the same machine (notifications.md, ios.md).
 - **Nothing waits** (2026-11-27, hen: "what is the waiting for? ... search all app and remove this logic"): there is
   no standby, no queued press and no "Waiting for …" anywhere. Every talker has a floor of their own, so a press is
   live at once. A Busy with my own floor (my last burst's end not yet taken) lets go of my recent bursts and asks
@@ -969,7 +975,11 @@ Nothing about how the chat looks or behaves; only what work a change costs.
 The iPhone's conversation has push-to-talk, voice only, in the foreground:
 
 - **Push** (64 pt, coral, a white microphone) sits in the middle of a strip of its own under the line to write, the
-  same in Hebrew and English. Hold it to talk, let go to stop. While my voice really goes out (`IosViews.push` says
+  same in Hebrew and English. Hold it to talk, let go to stop; a quick tap is nothing. The gesture is Android's, shared
+  (`PushGesture` through `IosPush`; 2026-11-30): slide left onto the side target (72 pt, "Hands-free", or the red bell,
+  "Urgent", while someone can't hear now; on it the push turns urgent and Push red with a bell) and let go, and the
+  push goes on hands-free until **Stop sending**, a calm grey round button with the crossed microphone in Push's
+  place. No slide up to video on iPhone yet. While my voice really goes out (`IosViews.push` says
   live) it turns teal with a teal ring; pressed before the chat's room is ready it is paler with still grey dashes
   round it, no words, nothing turning. A refused press (the microphone is a call's or another app's, or the room
   can't be reached) gives one short buzz and no words.
@@ -981,6 +991,6 @@ The iPhone's conversation has push-to-talk, voice only, in the foreground:
   in a teal ring and "Dana is talking" (in their form in Hebrew), mine with a coral ring and "You · 0:03", counted
   from when my voice really started going out (my push's run's start, kept through renewals: `IosViews.pushSince`,
   and the one clock helper, `Elapsed`, as on Android; refactor step 7); while it connects, grey dashes and "You" without a time. Theirs
-  first, mine after, centred. Not yet on iOS: the glow with the voice, the hands-free and video targets, the voice
+  first, mine after, centred. Not yet on iOS: the glow with the voice, the video target (slide up), the voice
   message button, the live panel's videos.
 
