@@ -643,7 +643,11 @@ the buttons only", and "make the banner smaller, the red button smaller".
   the strip (the newest message has passed the writing bubble on its way down); it fades in and out over 200 ms. At the
   chat's end there is no line.
 - **The writing bubble** has a solid fill in the page's colour (it was 92%), and floats above the strip with my face,
-  as before; messages pass beside them, never readable through the bubble.
+  as before; messages pass beside them, never readable through the bubble. **Behind Push's controls** (2026-11-30,
+  hen: "make the textbox behind the push button interface"; the lock pill above a held Push was drawn under the
+  bubble, only its edge showing): Push, the lock pill, the side target and their slides are drawn over the bubble,
+  and where they meet it the touches are theirs (the buttons' row is above it, zIndex 2). The strip behind the
+  buttons is drawn by the line itself, under the bubble, so the bubble's shadow still falls on it. Nothing moved.
 - **The header's line** shows only while messages are scrolled under the header (the list isn't at its oldest end),
   fading in and out over 200 ms; none at the chat's oldest end. The header itself is solid as it was, and the list
   stops exactly at its bottom edge. The line is drawn at the top of the list, so it is the same under the header, the

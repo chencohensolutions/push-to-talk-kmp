@@ -1801,7 +1801,28 @@ private fun ConversationScreenIn(
                 }
                 // A new reply: writing at once.
                 LaunchedEffect(actions.replying) { if (actions.replying != null && canWrite && !sheetQuiet) draft.editing = true }
-                DraftLine(oneLine = split != null) {
+                val page = LibraryColors.Background
+                val stripLine = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant
+                val stripLineShown = fadeWith { underStrip }
+                // Split (the floating chat): the buttons float over the app in use, with no strip behind them.
+                val strip = if (split != null) Modifier else Modifier.fillMaxWidth().drawBehind {
+                    drawRect(page)
+                    drawRect(stripLine.copy(alpha = stripLine.alpha * stripLineShown.value), size = androidx.compose.ui.geometry.Size(size.width, 1f))
+                }
+                // Push and its targets go over the writing bubble, and take the touches where they meet it (2026-11-30,
+                // hen: "make the textbox behind the push button interface"; the lock pill above Push was under the
+                // bubble): the buttons are drawn above it (zIndex 2), and the strip behind them is drawn by the line
+                // itself, under the bubble, so the bubble's shadow still falls on the strip (2026-11-29).
+                val stripUnder = if (split != null) Modifier else Modifier.drawBehind {
+                    if (stripHeight <= 0) return@drawBehind
+                    val top = size.height - stripHeight
+                    drawRect(page, topLeft = androidx.compose.ui.geometry.Offset(0f, top), alpha = rowShown)
+                    drawRect(
+                        stripLine.copy(alpha = stripLine.alpha * stripLineShown.value), topLeft = androidx.compose.ui.geometry.Offset(0f, top),
+                        size = androidx.compose.ui.geometry.Size(size.width, 1f), alpha = rowShown,
+                    )
+                }
+                DraftLine(oneLine = split != null, under = stripUnder) {
                 if (canWrite) {
                     // Its place comes straight from the keyboard's animated insets (the column's imePadding): no size or
                     // position animation of its own, so it rises and sinks with the keyboard, frame by frame.
@@ -1827,16 +1848,8 @@ private fun ConversationScreenIn(
                 // Behind the buttons only, a solid strip in the page's colour (2026-11-26, hen picked "D · Strip for
                 // the buttons only"): as tall as the row, with a 1-px line on its top edge only while messages are
                 // scrolled under it (200 ms). The writing bubble and my face float above it; messages pass beside them.
-                val page = LibraryColors.Background
-                val stripLine = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant
-                val stripLineShown = fadeWith { underStrip }
-                // Split (the floating chat): the buttons float over the app in use, with no strip behind them.
-                val strip = if (split != null) Modifier else Modifier.fillMaxWidth().drawBehind {
-                    drawRect(page)
-                    drawRect(stripLine.copy(alpha = stripLine.alpha * stripLineShown.value), size = androidx.compose.ui.geometry.Size(size.width, 1f))
-                }
                 // Split, over the bubble beside it: Push's side target comes out over it while held.
-                Box(Modifier.zIndex(if (split != null) 2f else 1f).onSizeChanged { stripHeight = it.height }) {
+                Box(Modifier.zIndex(2f).onSizeChanged { stripHeight = it.height }) {
                 when {
                     group != null && group.note != null -> Box(strip) { Note(group.note) }
                     group == null && contact == null -> Box(strip) { Note(stringResource(R.string.contact_gone)) }
@@ -1849,7 +1862,7 @@ private fun ConversationScreenIn(
                             val row = measurable.measure(constraints)
                             val height = (row.height * rowShown).toInt()
                             layout(row.width, height) { row.placeWithLayer(0, 0) { alpha = rowShown } }
-                        }.then(strip),
+                        },
                     ) {
                         // Someone here can't hear a push now (as the grey chip under my pill says it): Push's side
                         // target is then the Urgent bell instead of the hands-free microphone.
@@ -3387,8 +3400,8 @@ internal class SplitKeyboard(private val now: () -> androidx.compose.ui.platform
  * both centred on the line. [content] gives the bubble first (none when it can't be written in), then the buttons.
  */
 @Composable
-private fun DraftLine(oneLine: Boolean, content: @Composable () -> Unit) {
-    if (!oneLine) return androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) { content() }
+private fun DraftLine(oneLine: Boolean, under: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (!oneLine) return androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().then(under)) { content() }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalDraftFills provides true,
         LocalDraftBorder provides LibraryColors.Muted,
