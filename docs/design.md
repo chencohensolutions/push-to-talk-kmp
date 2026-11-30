@@ -486,7 +486,8 @@ The server's side is its docs/messaging.md, "Calls": `callToken(call, peer | gro
   routes it and keeps the process; `CallService` is its phone-call foreground service (with the microphone and camera
   types when allowed) and ongoing notification; an incoming call has a full-screen notification; a push that wakes
   the phone for a call keeps the process while it rings. Telecom's own answer and disconnect (a headset, the car) act
-  on the call.
+  on the call. The one registration (`Telecom.kt`) is shared with the talk session; the audio mode's owner
+  (`AudioOwner`) and the host callbacks' order (`CallHostOrder`): docs/screens/calls.md, "Ringing outside the app".
 
 - **Save calls** (6b; Settings › Calls: Off, Ask each time, Always; `TalkSettings.saveCalls`): with Always, saving
   starts once someone else is in the call; with Ask each time the call screen asks then. `Calls.setRecording` starts
@@ -643,8 +644,8 @@ voice), so the picture arrives as the voice does instead of in clip segments ove
 - **Server.** Nothing changed: the talk token already lets a device publish any track.
 - **Make it a call** (2026-11-25, hen: "instant"): while both are live in the chat, the talk room itself becomes the
   call (`Messaging.startRoomCall`, `Content.roomCall` field 25): floor bursts stop, both microphones (and cameras, if
-  live) stay unmuted in the room, no reconnect, no new room; the chat shows the call in place (`RoomCallTop`,
-  `RoomCallBottom`: time, End, microphone, camera), and the call log gets a line when it ends. Not yet: a Telecom
+  live) stay unmuted in the room, no reconnect, no new room; the call screen shows it (`RoomCallScreen`; the in-chat `RoomCallTop` and
+  `RoomCallBottom` are gone, refactor step 6), and the call log gets a line when it ends. Not yet: a Telecom
   call session for it, Save calls (the server's `recordCall` knows call rooms only), and the floating window's chip
   (it still starts the usual call). Not in the room: the usual video call starts, as before.
 
@@ -687,8 +688,9 @@ whether the phone was in the room before a push.
 - Hands-free is the app's: the Talk button's lock keeps pressing, letting go at 55 s and pressing again as soon as the
   last burst is let go (the server's floor limit is 60 s). `Content.liveWaiting` (field 23, a `ViewingContent`, live
   only) tells the chat this user is hands-free and waiting for the floor; with it both sides know they are both live.
-- "Make it a call" starts an ordinary video call (phase 6) and marks it shown inside the chat; the other phone, both
-  live in that chat, accepts a call from it at once and shows it inside the chat too. Nothing changes on the server.
+- "Make it a call" (since 2026-11-25 the talk room itself, below) first started an ordinary video call; the other
+  phone, both live in that chat, still accepts a video call from it at once, on the call screen (the call shown inside
+  the chat is gone, refactor step 6). Nothing changes on the server.
 
 ## Sharing media (2026-11-28, hen; being built)
 
@@ -1005,6 +1007,31 @@ speed, the fold rule, where the videos rest) moved to sharedLogic with its tests
 testbots: `oneclock-video/tests/step5-before`, `step5-after`. Left: the bar's own drawing flags (`burstLive`, `talking`,
 `locked`, `outside`) beside the shared view, `pillMorph` (the bar's shape) and `joinAnim` (the row's joined pill), which
 move other things than the bar's place. Next: step 6, calls and Telecom.
+
+**Step 6, calls and Telecom, done** (`calls/InCall.kt`, `calls/AudioOwner.kt`, `calls/CallHostOrder.kt`,
+`talk/live/RoomCall.kt`, `talk/live/FullScreen.kt`, `androidApp/.../Telecom.kt`; `CallStageTest`, `AudioOwnerTest`,
+`CallHostOrderTest`, `FullScreenTest`, cases in `LiveViewTest`, `RoomPlanTest`, `LiveTalkTest`, `PushRunTest`;
+docs/screens/calls.md, "Ringing outside the app" and "Live talk full screen"). `Calls` itself is unchanged. The talk
+room's call (`roomCall`) moved from Messaging into Talk's state (`TalkUiState.roomCall`) and is read as
+`ChatLive.call` (`LiveView.call`). One "in a call" (D15): `CallStage` (none, ringing, placing, on, ended, from Calls'
+call and the room call) with `carriesMedia` (Talk.inCall), `going` (the chat's warm camera, the floating bar's video)
+and `screen` (over the lock screen). One audio owner (P9): `AudioOwner` (CALL from a call's ring to its end, TALK while
+talk is in use, else NONE; `Messaging.audioOwner`, followed on Android by `TalkAudio`): while a call has it,
+`SpeakerphoneMic` and the room's call speaker leave the mode and the communication device alone and no Telecom talk
+session starts (a running one ends at the ring), and no talk room is joined (`RoomInputs.phoneCall`, the plan looks
+again when the call ends). The host callbacks in order (P9): `AndroidCallHost` takes ring, ongoing, ended and missed one
+at a time as they came, none for a call already ended (`CallHostOrder`). One Telecom adapter (D17): `Telecom.kt`
+registers once with video calling, for both the talk session and calls. Full screen is a view of my hands-free run:
+`MessagingState.fullScreen` (`FullScreenOpen`) instead of the app's `LiveFull`, the call it draws worked out in shared
+code (`FullScreen.view`, no `CallUi` made up in the screen), opening (a held press goes on hands-free), its microphone
+and camera, leaving (the run kept only for the floating window) and Hang up decided there. Hang up's meanings (D16):
+the call screen's is `Calls.hangUp`, the room call's `endRoomCall`, and full screen's is now the floating bar's End
+call (`Talk.endCall`, nobody muted, hen's decision 7 as 2026-11-30 left it), going back to where it came from (the app
+to the back when it came from the floating window; before, it always opened the chat); the bar keeps End call and
+Mute. The dead in-chat call code is gone (D18, decision 9: `BothLiveChip`, `RoomCallTop`/`RoomCallBottom`,
+`InChatCall`, `ChatCallTop`/`ChatCallBottom`, `inChatCallFor`). Left: the 10 s auto-call timer
+(`ConversationScreen`'s `LaunchedEffect`) and the auto-accept of a video call while both live (`HomeApp`) still sit in
+the UI; `CallSession.ringing` (keeping the process for a ringing call) is still Telecom's own. Next: step 7.
 
 ## Next
 

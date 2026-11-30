@@ -941,8 +941,6 @@
     <string name="talk_panel_hands_free">live, hands-free</string>
     <string name="talk_hands_free_mark">Hands-free</string>
     <string name="talk_more_talking">+%1$d talking · %2$s</string>
-    <string name="talk_both_live">You\u2019re both live</string>
-    <string name="talk_make_call">Make it a call</string>
     <string name="talk_full_screen">Full screen</string>
     <string name="talk_minimize">Back to the small view</string>
     <string name="talk_call_no_room">Can\u2019t make this a call right now</string>
@@ -974,9 +972,7 @@
     <string name="contact_keep_video_body">Push-to-video stays as a video message. Off: it shows live at the top and leaves only a line.</string>
     <string name="contact_both_live_call">Both live becomes a call</string>
     <string name="contact_both_live_call_body">When you\u2019re both live hands-free, it turns into a video call in the chat after 10 seconds, without asking.</string>
-    <string name="call_in_chat">Video call · %1$s</string>
     <string name="call_end">End</string>
-    <string name="call_full_screen">Full screen</string>
     <!-- Who can hear you, urgent pushes (2026-11-25, hen) -->
     <string name="urgent_dnd_section">Urgent pushes</string>
     <string name="urgent_dnd_title">Let urgent pushes through Do Not Disturb</string>

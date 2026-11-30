@@ -1441,13 +1441,13 @@ internal object FloatingRow {
                 // Live now: the same press goes on in full screen, my microphone (and camera) still on (2026-11-27,
                 // hen); this window only stops holding it.
                 val mic = talking && FloatingBar.chat == chat
-                val camera = mic && sendingVideo
                 if (mic) letGoOfPress(context)
                 else if (talking) {
                     locked = false
                     endTalk(context, send = true)
                 }
-                com.chencohen.ptt.ui.calls.LiveFull.open(chat, fromFloating = true, mic = mic, camera = camera)
+                // The store's (Messaging.openFullScreen): a press still held goes on there hands-free (FullScreen.lockAtOpen).
+                com.chencohen.ptt.openFullScreen(context, chat, fromFloating = true)
                 openChat(context, chat)
                 if (outside != null) QuickReplyWindow.close(context)
                 dismissNow()

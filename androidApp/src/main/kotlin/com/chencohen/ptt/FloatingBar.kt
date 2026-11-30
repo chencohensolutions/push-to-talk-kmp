@@ -1,6 +1,7 @@
 package com.chencohen.ptt
 
 import android.annotation.SuppressLint
+import com.chencohen.ptt.calls.callStage
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
@@ -826,7 +827,7 @@ internal object FloatingBar {
                     showLockHint(false)
                     showLocked(true)
                     // The voice so far goes as it is and the video burst follows, one run (the store's: it renews it).
-                    sendingVideo = messagingState(context).value.call == null
+                    sendingVideo = !messagingState(context).value.callStage.going
                     goingLive = false
                     com.chencohen.ptt.lockPush(context, com.chencohen.ptt.talk.live.LockKind.VIDEO)
                     showMode(context)
@@ -1421,7 +1422,7 @@ internal object FloatingBar {
         app = context.applicationContext
         // Video (hands-free): the camera too, unless a call has it (then voice only).
         val wantVideo = video && cameraAllowed(context)
-        val callOn = messagingState(context).value.call != null
+        val callOn = messagingState(context).value.callStage.going
         sendingVideo = wantVideo && !callOn
         if (sendingVideo) goingLive = false
         talking = true

@@ -890,8 +890,6 @@
 "talk_panel_hands_free" = "live, hands-free";
 "talk_hands_free_mark" = "Hands-free";
 "talk_more_talking" = "+%1$ld talking · %2$@";
-"talk_both_live" = "You’re both live";
-"talk_make_call" = "Make it a call";
 "talk_full_screen" = "Full screen";
 "talk_minimize" = "Back to the small view";
 "talk_call_no_room" = "Can’t make this a call right now";
@@ -923,9 +921,7 @@
 "contact_keep_video_body" = "Push-to-video stays as a video message. Off: it shows live at the top and leaves only a line.";
 "contact_both_live_call" = "Both live becomes a call";
 "contact_both_live_call_body" = "When you’re both live hands-free, it turns into a video call in the chat after 10 seconds, without asking.";
-"call_in_chat" = "Video call · %1$@";
 "call_end" = "End";
-"call_full_screen" = "Full screen";
 "urgent_dnd_section" = "Urgent pushes";
 "urgent_dnd_title" = "Let urgent pushes through Do Not Disturb";
 "urgent_dnd_body" = "Their urgent pushes play out loud even when your phone is on Do Not Disturb or silent.";

@@ -22,7 +22,8 @@ class RoomPlanTest {
         roomLingers: Boolean = false,
         muted: Set<String> = emptySet(),
         hungUp: Set<String> = emptySet(),
-    ) = RoomInputs(call, mine, paused, onScreen, warm, live, room, roomLingers, muted, hungUp)
+        phoneCall: Boolean = false,
+    ) = RoomInputs(call, mine, paused, onScreen, warm, live, room, roomLingers, muted, hungUp, phoneCall)
 
     private fun Map<String, RoomRole>.of(chat: String) = this[chat] ?: NONE
 
@@ -130,5 +131,15 @@ class RoomPlanTest {
         assertEquals(2, plan.count { it.value == LISTENING })
         assertEquals(LISTENING, plan.of("p"))
         assertEquals(LISTENING, plan.of("c"), "the newest talker next")
+    }
+
+    @Test
+    fun aCallLeavesEveryTalkRoomAndJoinsNone() {
+        // Refactor step 6, P9: a call of Calls' has the audio; nothing asks a room back meanwhile.
+        val plan = RoomPlan.of(inputs(mine = "dana", paused = listOf("#bots"), onScreen = "sharon", warm = "testbot", live = listOf("testbot2"), room = "sharon", roomLingers = true, phoneCall = true), android)
+        assertTrue(plan.values.all { it == NONE }, plan.toString())
+        assertTrue(RoomPlan.of(inputs(onScreen = "sharon", phoneCall = true), ios).values.all { it == NONE })
+        // A talk room's own call is not one of those: its room stays Main.
+        assertEquals(MAIN, RoomPlan.of(inputs(call = "sharon", room = "sharon", phoneCall = false), android).of("sharon"))
     }
 }

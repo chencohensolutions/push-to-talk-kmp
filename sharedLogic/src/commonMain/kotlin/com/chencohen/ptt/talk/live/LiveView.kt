@@ -145,6 +145,11 @@ data class ChatLive(
     val hungUp: HungUp?,
     /** The floating bar's buttons for this chat ([BarButtons]). */
     val bar: BarButtons.Shown,
+    /**
+     * This chat's talk room turned into a call (both live became one), or null (refactor step 6: TalkUiState.roomCall,
+     * Messaging's own before). Its screen is the call screen (RoomCallScreen); a room call is "on" (CallStage.ON).
+     */
+    val call: RoomCall?,
     private val myUser: String,
 ) {
     val muted: Boolean get() = mutedUntil != null
@@ -176,7 +181,7 @@ data class ChatLive(
     /** Nothing live, muted or remembered here: the view leaves it out. */
     val quiet: Boolean
         get() = talkers.isEmpty() && silenced.isEmpty() && playing == null && mine == null && !paused && myHandsFreeSince == null &&
-            callSince == null && mutedUntil == null && mutedBy.isEmpty()
+            callSince == null && mutedUntil == null && mutedBy.isEmpty() && call == null
 
     /**
      * [bar] with what the floating window still holds itself beside the state (its burst held a moment over a
@@ -243,6 +248,7 @@ data class ChatLive(
                     myHandsFree != null, othersLive, theirHandsFree, mutedUntil != null,
                     call = callSince != null || myHandsFree != null || theirHandsFree,
                 ),
+                call = talk.roomCall?.takeIf { it.chat == chat },
                 myUser = me.user,
             )
         }
@@ -399,6 +405,9 @@ class LiveView private constructor(
     /** [chat]'s live side, quiet or not. */
     fun chat(chat: String): ChatLive = chats[chat] ?: ChatLive.of(chat, talk, inputs)
 
+    /** The chat whose talk room is a call now ([ChatLive.call]), or null: at most one. */
+    val call: ChatLive? get() = chats.values.firstOrNull { it.call != null }
+
     /**
      * Someone talking to me through the room now, as what plays (2026-11-25, hen: a push heard in the room never
      * "plays"): the first chat live to me, its newest talker. What the notification and the floating window follow.
@@ -428,6 +437,7 @@ class LiveView private constructor(
             keys += talk.dismissedBy.keys
             talk.playing?.chat?.let { keys += it }
             talk.alsoPlaying.forEach { keys += it.chat }
+            talk.roomCall?.chat?.let { keys += it }
             val chats = LinkedHashMap<String, ChatLive>()
             for (c in keys) ChatLive.of(c, talk, inputs).takeIf { !it.quiet }?.let { chats[c] = it }
             val live = LinkedHashMap<String, Long>()

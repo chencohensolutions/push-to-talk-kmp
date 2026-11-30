@@ -357,6 +357,58 @@ class PushRunTest {
     }
 
     @Test
+    fun fullScreenIsAViewOfMyHandsFreeRun() = withPhones("testbot") { (hen, bot) ->
+        // Refactor step 6: full screen opened over a held press keeps it, hands-free; its microphone button stops and
+        // starts my run; its Hang up is the bar's End call; nothing of it is the screen's own.
+        hen.server.liveTalk = true
+        FakeRoom().also { hen.messaging.live.transport = it }
+        hen.send(PushEvent.PushDown("testbot", false))
+        advanceTimeBy(1_000)
+        hen.work.launch { hen.messaging.openFullScreen("testbot", fromFloating = true) }
+        advanceTimeBy(500)
+        assertEquals("testbot", hen.state.fullScreen?.chat)
+        assertEquals("testbot", hen.state.front.shown[com.chencohen.ptt.talk.live.Surface.FULL_SCREEN])
+        assertEquals(PushMode.HANDS_FREE_VOICE, hen.state.talk.runs["testbot"]?.mode, "the held press goes on hands-free")
+        assertTrue(com.chencohen.ptt.talk.live.FullScreen.microphone(hen.live("testbot")))
+        // Microphone off there: my sending stops; on again: a new hands-free run.
+        hen.work.launch { hen.messaging.fullScreenMedia(false, false) }
+        advanceTimeBy(500)
+        assertNull(hen.state.talk.runs["testbot"])
+        hen.work.launch { hen.messaging.fullScreenMedia(true, false) }
+        advanceTimeBy(1_000)
+        assertEquals(PushMode.HANDS_FREE_VOICE, hen.state.talk.runs["testbot"]?.mode)
+        // Hang up: End call (mine ends, hung up by me, nobody muted) and full screen closes.
+        hen.work.launch { hen.messaging.hangUpFullScreen() }
+        advanceTimeBy(500)
+        assertNull(hen.state.fullScreen)
+        assertNull(hen.state.front.shown[com.chencohen.ptt.talk.live.Surface.FULL_SCREEN])
+        assertNull(hen.state.talk.runs["testbot"])
+        assertEquals("", hen.state.talk.hungUp["testbot"]?.by)
+        assertTrue(hen.state.talk.dismissed.isEmpty(), "nobody muted")
+    }
+
+    @Test
+    fun leavingFullScreenKeepsTheRunOnlyForTheFloatingWindow() = withPhones("testbot") { (hen, bot) ->
+        hen.server.liveTalk = true
+        FakeRoom().also { hen.messaging.live.transport = it }
+        hen.send(PushEvent.PushDown("testbot", false))
+        advanceTimeBy(1_000)
+        hen.send(PushEvent.Lock(LockKind.VOICE))
+        advanceTimeBy(500)
+        hen.work.launch { hen.messaging.openFullScreen("testbot", fromFloating = true) }
+        advanceTimeBy(500)
+        hen.work.launch { hen.messaging.closeFullScreen(keepRun = true) }
+        advanceTimeBy(500)
+        assertNull(hen.state.fullScreen)
+        assertTrue(hen.state.talk.runs["testbot"]?.handsFree == true, "back to the floating window, still on")
+        hen.work.launch { hen.messaging.openFullScreen("testbot", fromFloating = false) }
+        advanceTimeBy(500)
+        hen.work.launch { hen.messaging.closeFullScreen(keepRun = false) }
+        advanceTimeBy(500)
+        assertNull(hen.state.talk.runs["testbot"], "back to the chat: my sending there ended")
+    }
+
+    @Test
     fun aCallsRoomIsNeverTouched() = withPhones("testbot") { (hen, bot) ->
         // Steps 2-4 (refactor-decisions): pause/resume never makes a call's room listen-only or stops its publishing.
         val server = hen.server
@@ -370,7 +422,7 @@ class PushRunTest {
         // The talk room becomes the call: my run ends there, nothing renews into it.
         hen.work.launch { hen.messaging.startRoomCall("testbot", video = false) }
         advanceTimeBy(1_000)
-        assertNotNull(hen.state.roomCall)
+        assertNotNull(hen.state.talk.roomCall)
         assertTrue(hen.state.talk.runs.isEmpty())
         assertTrue(room.live, "the call's microphone")
         // A press now (here or in another chat) does nothing to it, and no renewal comes.
@@ -380,10 +432,11 @@ class PushRunTest {
         hen.send(PushEvent.Stop("testbot"))
         advanceTimeBy(PushRuns.RENEW_AT_MS + 5_000)
         assertTrue(room.live, "still publishing")
-        assertNotNull(hen.state.roomCall)
+        assertNotNull(hen.state.talk.roomCall)
         assertTrue(hen.state.talk.runs.isEmpty())
         assertNull(hen.state.talk.own)
         hen.work.launch { hen.messaging.endRoomCall() }
         advanceTimeBy(1_000)
+        assertNull(hen.state.talk.roomCall, "the store's room call ends with it (ChatLive.call)")
     }
 }

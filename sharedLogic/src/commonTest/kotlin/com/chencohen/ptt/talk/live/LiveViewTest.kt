@@ -312,4 +312,16 @@ class LiveViewTest {
         assertEquals(listOf("testbot2", "testbot3"), pill.faces)
         assertEquals(listOf(FaceRing.CANT_HEAR, FaceRing.OWN_COLOUR), pill.rings)
     }
+
+    @Test
+    fun aRoomCallIsItsChatsCall() {
+        // Refactor step 6: the talk room's call is in Talk's state and read as ChatLive.call, never quiet.
+        val call = RoomCall("testbot", since = 4_000, video = true, microphone = true, camera = false)
+        val v = view(TalkUiState(roomCall = call), now = 10_000)
+        assertEquals(call, v.chat("testbot").call)
+        assertEquals("testbot", v.call?.chat)
+        assertTrue("testbot" in v.chats, "a call alone keeps its chat in the view")
+        assertNull(v.chat("dana").call)
+        assertNull(view(TalkUiState(), now = 10_000).call)
+    }
 }

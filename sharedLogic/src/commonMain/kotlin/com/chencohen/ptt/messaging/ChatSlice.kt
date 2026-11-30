@@ -1,6 +1,5 @@
 package com.chencohen.ptt.messaging
 
-import com.chencohen.ptt.calls.CallPhase
 import com.chencohen.ptt.calls.CallUi
 import com.chencohen.ptt.talk.Hear
 import com.chencohen.ptt.talk.live.hearOf
@@ -39,7 +38,7 @@ data class ChatSlice(
     val roomCallCamera: Boolean,
     /** The call on this phone when it is this chat's; null otherwise. */
     val call: CallUi?,
-    /** A call is on (any chat). */
+    /** A call of Calls' is going on, ringing too (any chat): it has the camera (CallStage.going). */
     val anyCall: Boolean,
     /** What the writing bubble answers here now. */
     val replying: ReplyRef?,
@@ -147,9 +146,10 @@ class ChatSlicer(private val chat: String, private val me: String) {
             liveEdits = liveEdits,
             viewing = mine(state.viewing),
             liveWaiting = mine(state.liveWaiting),
-            roomCallCamera = state.roomCall?.takeIf { it.chat == chat }?.camera == true,
+            roomCallCamera = state.talk.roomCall?.takeIf { it.chat == chat }?.camera == true,
             call = state.call?.takeIf { it.chat == chat },
-            anyCall = state.call?.let { it.phase != CallPhase.ENDED } == true,
+            // Calls' call only: a call in a talk room keeps the talk camera (roomCallCamera).
+            anyCall = com.chencohen.ptt.calls.CallStage.of(state.call, null).going,
             replying = state.replying[chat],
             // The whole talk state, narrowed only where it is by chat or changes on its own (2026-11-30, refactor step 0):
             // a field added to TalkUiState comes through as it is, so the chat can't be handed a copy without it again.
@@ -158,6 +158,7 @@ class ChatSlicer(private val chat: String, private val me: String) {
                 myHandsFreeSince = only(talk.myHandsFreeSince),
                 runs = only(talk.runs),
                 callSince = only(talk.callSince),
+                roomCall = talk.roomCall?.takeIf { it.chat == chat },
                 hungUp = only(talk.hungUp),
                 playing = talk.playing?.let(::stillPlaying),
                 alsoPlaying = talk.alsoPlaying.map(::stillPlaying),

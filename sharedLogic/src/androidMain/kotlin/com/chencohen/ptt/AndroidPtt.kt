@@ -156,6 +156,8 @@ private fun hub(context: Context): Messaging {
         val micHub = it
         it.talk.micBusy = { micHub.live.transport?.micBusy() ?: com.chencohen.ptt.talk.MicGuard.busy() }
         com.chencohen.ptt.talk.TalkAudio.appContext = context.applicationContext
+        // One side sets the audio mode at a time (refactor step 6, P9): talk's audio follows the shared owner.
+        it.onAudioOwner = { owner -> com.chencohen.ptt.talk.TalkAudio.follow(owner) }
         it.talk.player = com.chencohen.ptt.talk.AndroidTalkPlayer()
         it.talk.volume = com.chencohen.ptt.talk.AndroidTalkVolume(context)
         // Other apps dimmed while a push is heard in the live room (TalkDuck; the focus shared with TalkReady).
@@ -327,6 +329,15 @@ suspend fun talkBack(context: Context, chat: String?, down: Boolean, send: Boole
 fun lockPush(context: Context, kind: com.chencohen.ptt.talk.live.LockKind) {
     val messaging = hub(context)
     background.launch { messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.Lock(kind)) }
+}
+
+/**
+ * The live talk full screen opens on [chat] from outside the screens (the floating window's Full screen; refactor step
+ * 6): the store's (Messaging.openFullScreen), on its thread, before the app comes up to draw it.
+ */
+fun openFullScreen(context: Context, chat: String, fromFloating: Boolean) {
+    val messaging = hub(context)
+    background.launch { messaging.openFullScreen(chat, fromFloating) }
 }
 
 /** Stop sending in [chat] from outside the screens (the floating bar's Stop): final. */
