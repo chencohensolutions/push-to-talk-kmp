@@ -1,9 +1,9 @@
-package com.chencohen.ptt.ui.live
+package com.chencohen.ptt.talk.live
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /** The floating bar's edges, its folding, and the videos' own place (2026-11-27, hen). */
 class FloatDockTest {

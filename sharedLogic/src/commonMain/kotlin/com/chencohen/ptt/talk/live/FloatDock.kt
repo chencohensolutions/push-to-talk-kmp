@@ -1,4 +1,4 @@
-package com.chencohen.ptt.ui.live
+package com.chencohen.ptt.talk.live
 
 // Where the floating window's pieces rest (2026-11-27, hen: "drag the floating bar ... along the edges", "auto hide in
 // a smart way", "make the videos stay at the top in original position, not attached to the bar unless they are at

@@ -211,6 +211,12 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     taller than that (three buttons) the handle shows 8 dp above it. Its content folds with it as it is (it had faded,
     leaving an empty half bar). Every way out (Close, swiped or flung away, nothing left live) slides it all the way
     off in one move that nothing stops half way (`slideOff`), and the window goes.
+  - **One pose, one move** (2026-11-30, refactor step 5): the bar is in one pose at a time (`BarPose`, shared, with
+    `BarPoseTest`: shown, folded, away, or following a finger's swipe), and one animator moves its place from one
+    pose to the next (`FloatingWindows.glide`): arriving, folding and unfolding, settling back after a swipe, gliding
+    into a new edge, going away, fading into the chat. A new move takes over from wherever the last one is; nothing
+    moves a bar on its way away. The bar's beat asks the pose to unfold when talk starts and to fold when quiet
+    (`BarPose.beat`).
   - **A hands-free call ending keeps the bar** (2026-11-29, hen: "if there was a hands-free call and it ended, keep the
     bar on"): my Stop, their stop or Hang up morph the bar back to its idle state (the chat's face and Push, and the
     Mute toggle while someone is muted) in one move, ready to push again; it folds when quiet as always.
@@ -218,7 +224,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     screen, it shouldn't, it should go away"): let go after a swipe toward its edge, a fling (its speed over the
     swipe's last 100 ms, not only the last two touches, which a finger slowing as it lifts kept under the fling's) or a
     push most of the way out (two thirds of its depth) sends it all the way past the screen's edge in one 200 ms move,
-    on its own animator that nothing else can stop half way, and the window goes; a slower push past a third folds it
+    on the pose's one animator, which nothing else takes over while the bar is away, and the window goes; a slower push past a third folds it
     into its edge as before (`FloatDock.drop`, `swipeSpeed`).
   - **Who talks to me comes over** (2026-11-29, hen: "when both are hands-free in the chat and I exit the app to the
     home screen, I see only me in the floating pill"; "also when she sends voice without hands-free"): leaving the chat
@@ -236,10 +242,10 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
 - **Where it rests, folding, and the videos' own place** (2026-11-27, hen: "drag the floating bar ... along the
   edges", "auto hide in a smart way", "make the videos stay at the top in original position, not attached to the bar
   unless they are at the same place; make the video also to be dragged"; mocks in the project's
-  `mockups/floating-bar/`). Geometry in `FloatDock` (`ui/live/FloatDock.kt`, with `FloatDockTest`), plain screen
+  `mockups/floating-bar/`). Geometry in `FloatDock` (sharedLogic `talk/live/FloatDock.kt`, with `FloatDockTest` and `BarDropTest`), plain screen
   pixels, nothing mirrored in Hebrew.
   - **What shows is the shared FloatingView** (2026-11-30, refactor step 3): `FloatingStore.update(liveView, front)`
-    (sharedLogic, `FloatingViewTest`) says what the floating window shows, and `TalkBubble.follow` draws it on every
+    (sharedLogic, `FloatingViewTest`) says what the floating window shows, and `FloatingWindows.follow` draws it on every
     change of the talk state, the front (`MessagingState.front`: the app in front, the chat each surface shows) or the
     pictures arriving. Nobody calls the window by hand any more (`show`, `burstEnded`, `liveRow`, `takeOver`,
     `handBack`, `backFromFull`, `chatOpened`, `leftApp`, `leftChat`, `cameToFront`, `windowClosed` are gone), and
@@ -273,7 +279,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     press waits for the chat's last one to let go of its floor first (each talker has one floor per chat: asked
     sooner, the server answered BUSY with my own floor and the bar said "Waiting for testbot…"; 2026-11-27).
   - **Stays put** (2026-11-27, hen: "when moving out to home screen the videos or voices should stay put, not exit
-    and enter"): for 1.5 s after its chat left the app's screen (a drawing matter keyed by the chat, `TalkBubble.inPlace`:
+    and enter"): for 1.5 s after its chat left the app's screen (a drawing matter keyed by the chat, `FloatingRow.inPlace`:
     the window sees the chat leave the front; no call says so), what comes into the top row is
     simply there in its place instead of dropping in from the screen's top edge (`LiveMotion.target`'s `inPlace`); an
     item the chat's row showed glides from where it was there to its floating place, never leaving the screen
@@ -284,12 +290,12 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     at once (the floating view has nothing for it); its items are handed to the chat's row from where they were
     (`LiveHandoff.floating`), and my hands-free run goes on in the chat as it is (it is the store's: nothing is handed).
   - **Out of the floating chat's way** (2026-11-27, hen: "when using the floating chat, don't show the bar"): while the
-    floating chat (`QuickReplyWindow`) is open the bar is out of sight and takes no touches (`TalkBubble.sheetOpen`);
+    floating chat (`QuickReplyWindow`) is open the bar is out of sight and takes no touches (`FloatingWindows.sheetOpen`);
     it comes back as it closes. The chat has its own Push.
   - **Touches around it reach the screen** (2026-11-27, hen: "on floating layout I can't touch anywhere the same
     height on the screen"): Android drops a touch that reaches another app through an overlay window's frame, even
     outside the part that takes touches, so the videos' window is cut down to its items with room for their shadows
-    (`TalkBubble.cropTop`): it only grows while they move and shrinks to them once they rest.
+    (`FloatingRow.cropTop`): it only grows while they move and shrinks to them once they rest.
   - **Above Android's gestures** (2026-11-27, hen: "when floating layout on bottom it is hard to drag it or to close
     it"): at the bottom the bar rests above the navigation bar and Android's own home and back swipe area together
     (`navGestureInsets`, `mandatorySystemGestures`), since a touch starting there goes to the system.
@@ -297,7 +303,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     letter), 2026-11-27, hen: "replace the chat icon with the recipient avatar".
   - **Through their own edge** (2026-11-27, hen: "if the video is docked to any edge it should exit and enter from
     that edge"): videos resting at the bottom come in and go out through the bottom edge, ones dropped against a side
-    partway down through that side, the rest through the top (`TalkBubble.awayEdge`).
+    partway down through that side, the rest through the top (`FloatingRow.awayEdge`).
   - **Moving the bar:** hold it (anywhere but Push) for 400 ms and it lifts, or drag it from its grip at once: the
     strip along its inside edge, 18 dp into the bar and 18 dp past it, unseen (2026-11-27, hen: "make the gripper a
     little bigger, not visually, just to grip and drag more easily"; `GRIP_IN_DP`, `GRIP_OUT_DP`, `edgeTouch`). It
@@ -407,7 +413,7 @@ hen picked "A. Card from the top" (project files `mockups/floating-chat/split-op
 
 - **The card, at the top**: the header (the face and the name; a tap opens the chat) and the messages, in a card 8 dp in
   from the sides, rounded, with a shadow and a 2 dp border in their colour (their bubbles' hue; 2026-11-29, hen: "add
-  border around the floating window, the color is the recipient color"), under the status bar and the live row (`TalkBubble.topRoom`). At most 36% of
+  border around the floating window, the color is the recipient color"), under the status bar and the live row (`FloatingRow.topRoom`). At most 36% of
   the screen's height, shorter when the bottom part and the keyboard leave less. It comes down from the top edge as the
   bottom part comes up from the bottom one, in the same move; it goes up and away as that goes down. Pulled up (its
   header, or the grab bar at its bottom edge) past a third of its height it goes, as ×.
