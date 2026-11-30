@@ -28,7 +28,7 @@ fun MessagingState.liveInputs(me: LiveMe, now: Long, arriving: Set<String>): Liv
     clipIsVideo = { chat, clip -> conversations[chat]?.lastOrNull { it.id == clip }?.clip?.video == true },
     pushVideo = { chat -> talkSettings.pushVideoFor(chat) },
     hears = { chat -> peopleOf(chat, me.user).associateWith { hearOf(chat, it) } },
-    room = live.room?.takeIf { !live.joining },
+    room = live.pushReadyIn,
 )
 
 /** The live view of the whole state ([liveInputs]). */

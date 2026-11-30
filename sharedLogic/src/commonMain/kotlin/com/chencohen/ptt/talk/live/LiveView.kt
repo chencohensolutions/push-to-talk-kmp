@@ -30,7 +30,10 @@ class LiveInputs(
     val clipIsVideo: (chat: String, clip: String) -> Boolean = { _, _ -> false },
     val pushVideo: (chat: String) -> Boolean = { false },
     val hears: (chat: String) -> Map<String, Hear> = { emptyMap() },
-    /** The chat whose talk room this phone is in now, joined (LiveState.room, not while joining); null: none. */
+    /**
+     * The chat whose talk room this phone is in now, joined, with my microphone ready in it: a press goes live at once
+     * (LiveState.pushReadyIn, the one answer); null: none. Push's ring reads it.
+     */
     val room: String? = null,
 ) {
     /**

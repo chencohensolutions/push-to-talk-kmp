@@ -184,6 +184,33 @@ class LiveTalkTest {
     }
 
     @Test
+    fun pushIsReadyInAChatsRoomWhenJoinedWithMyMicrophoneWhoeverHoldsPush() = runTest {
+        // 2026-11-30, hen: "every chat should be a room". Push's ring says "in the room" from one answer
+        // (LiveState.pushReadyIn): the room joined and my microphone ready in it, the chat's Push or the bar's.
+        val s = Setup(this)
+        s.transport.micThere = false
+        s.live.show("testbot")
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.room)
+        assertNull(s.live.state.value.pushReadyIn, "joined, the microphone not there yet")
+        s.transport.micThere = true
+        s.live.show("testbot")
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.pushReadyIn)
+        // Off screen with the floating bar's Push for it (my hands-free run stopped there): still ready.
+        s.live.pushShowing("testbot")
+        s.live.show(null)
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.room)
+        assertEquals("testbot", s.live.state.value.pushReadyIn)
+        // The room left: not ready, whatever the microphone was.
+        s.live.hangUp("testbot")
+        runCurrent()
+        assertNull(s.live.state.value.pushReadyIn)
+        assertEquals(false, s.live.state.value.micReady)
+    }
+
+    @Test
     fun hangUpLeavesTheRoomThoughItsPushShows() = runTest {
         val s = Setup(this)
         s.live.warm("sharon")

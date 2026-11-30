@@ -343,7 +343,10 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   ring 3 dp round Push; once it is, the red Push grows outward over the ring until it covers it, one continuous move
   (300 ms, not a crossfade), and leaving the room shrinks it back. While someone here can't hear a push now, Push is
   grey with a bell. One rule (`ChatLive.pushRing`, `PushRing`, from the live view's `LiveInputs.room`), drawn by the
-  chat (the Talk tab and the floating chat with it), the floating bar (`PushRingView`) and iOS's Push.
+  chat (the Talk tab and the floating chat with it), the floating bar (`PushRingView`) and iOS's Push. "In the room"
+  is one answer (2026-11-30, hen: "every chat should be a room"; `LiveState.pushReadyIn`, `LiveTalkTest`): the chat's
+  room joined and my microphone ready in it, so a press goes live at once, whoever holds Push (this screen or the
+  floating bar). Joined with no microphone ready (off screen, no Push showing) is out of the room for the ring.
   **Push the size of +** (2026-11-30, hen: "make it smaller as in the floating bar"): the ring is no longer outside
   Push but + 's size (48 dp; 40 dp compact), with the red inside it, 10 dp smaller (the ring's 2 dp and a 3 dp gap
   each side); in the room the red is the whole 48 dp and the ring is gone under it (`PushRing.red`, `LiveViewTest`,

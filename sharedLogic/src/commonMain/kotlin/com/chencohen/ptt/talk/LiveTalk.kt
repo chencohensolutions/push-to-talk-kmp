@@ -149,7 +149,16 @@ data class LiveState(
     val joining: Boolean = false,
     /** Who else is in this phone's room now (users): the chat header's dashed ring (2026-11-25, hen). */
     val present: Set<String> = emptySet(),
-)
+    /** My microphone is published in [room] (muted), so a press goes live at once (TalkTransport.micReady). */
+    val micReady: Boolean = false,
+) {
+    /**
+     * The one answer to "a press here goes live at once" (2026-11-30, hen: "every chat should be a room"): the chat
+     * whose room this phone is in, joined, with my microphone ready in it, whoever holds its Push (the chat screen or
+     * the floating bar). Push's ring reads it (PushRing, LiveInputs.room); null: none.
+     */
+    val pushReadyIn: String? get() = room?.takeIf { !joining && micReady }
+}
 
 /**
  * Live talk (docs/design.md, "Phase 5b"; the server's docs/messaging.md, "Live talk"): one LiveKit room per
@@ -470,7 +479,7 @@ internal class LiveTalk(
             lingerOff = false
             mainKeepUntil = now() + STAY_AFTER_BURST
             // Only listening unless its Push is on screen (2026-11-25, hen).
-            if (audio && micWanted(chat)) scope.launch { runCatching { t.prepareAudio(true) } }
+            if (audio && micWanted(chat)) scope.launch { prepareMic(t, true) } else micTold()
             if (!told) sendKey(chat)
         } catch (e: CancellationException) {
             throw e
@@ -484,7 +493,19 @@ internal class LiveTalk(
 
     private fun leaveMain() {
         runCatching { transport?.leave() }
-        _state.update { it.copy(room = null, present = emptySet()) }
+        _state.update { it.copy(room = null, present = emptySet(), micReady = false) }
+    }
+
+    /** My microphone in [t]'s room on or off ([TalkTransport.prepareAudio]), and whether it is ready now told. */
+    private suspend fun prepareMic(t: TalkTransport?, on: Boolean) {
+        runCatching { t?.prepareAudio(on) }
+        micTold()
+    }
+
+    /** Whether my microphone is ready in the Main room now, into the state ([LiveState.pushReadyIn]). */
+    private fun micTold() {
+        val ready = _state.value.room != null && transport?.micReady == true
+        if (ready != _state.value.micReady) _state.update { it.copy(micReady = ready) }
     }
 
     /**
@@ -501,7 +522,7 @@ internal class LiveTalk(
         old.listener = listenEvents(l)
         listening[chat] = l
         transport = spare.removeFirstOrNull() ?: make()
-        _state.update { it.copy(room = null, present = emptySet()) }
+        _state.update { it.copy(room = null, present = emptySet(), micReady = false) }
     }
 
     /** A room only listened in becomes Main (my paused run's chat again, the chat opened): no new join, no gap. */
@@ -520,7 +541,7 @@ internal class LiveTalk(
         joinedAt = now()
         lingerOff = false
         mainKeepUntil = now() + STAY_AFTER_BURST
-        if (audio && micWanted(l.chat)) scope.launch { runCatching { l.transport.prepareAudio(true) } }
+        if (audio && micWanted(l.chat)) scope.launch { prepareMic(l.transport, true) } else micTold()
         sendKey(l.chat)
     }
 
@@ -724,7 +745,7 @@ internal class LiveTalk(
     fun background() {
         val room = _state.value.room
         onScreen = null
-        if (audio && !micWanted(_state.value.room)) scope.launch { runCatching { transport?.prepareAudio(false) } }
+        if (audio && !micWanted(_state.value.room)) scope.launch { prepareMic(transport, false) }
         if (room == null || (warmChat == room && now() < warmFor())) return
         leaving?.cancel()
         leaving = scope.launch {
@@ -744,8 +765,8 @@ internal class LiveTalk(
         if (!audio) return
         scope.launch {
             val room = _state.value.room
-            if (chat != null && room == chat) runCatching { transport?.prepareAudio(true) }
-            else if (onScreen == null || onScreen != room) runCatching { transport?.prepareAudio(false) }
+            if (chat != null && room == chat) prepareMic(transport, true)
+            else if (onScreen == null || onScreen != room) prepareMic(transport, false)
         }
     }
 
@@ -762,12 +783,12 @@ internal class LiveTalk(
             freshen = chat
             scope.launch {
                 reconcile()
-                if (audio && _state.value.room == chat) runCatching { transport?.prepareAudio(true) }
+                if (audio && _state.value.room == chat) prepareMic(transport, true)
             }
         } else {
             scope.launch { reconcile() }
             // Off screen (a warm room too): the microphone isn't kept open, unless the floating window's Push shows.
-            if (audio && !micWanted(_state.value.room)) scope.launch { runCatching { transport?.prepareAudio(false) } }
+            if (audio && !micWanted(_state.value.room)) scope.launch { prepareMic(transport, false) }
         }
     }
 
@@ -849,7 +870,7 @@ internal class LiveTalk(
             if (liveOn == false) break
             if (waited % PRESS_ASK == 0L) {
                 // On their own, so that a press let go of doesn't cut a join or a publish half way.
-                if (_state.value.room == chat && identity != null) scope.launch { runCatching { transport?.readyMic() } }
+                if (_state.value.room == chat && identity != null) scope.launch { runCatching { transport?.readyMic() }; micTold() }
                 else scope.launch { reconcile() }
             }
             delay(PRESS_POLL)
@@ -985,7 +1006,7 @@ internal class LiveTalk(
         myPress = null
         lingerOff = true
         transport?.leave()
-        _state.update { it.copy(room = null, present = emptySet()) }
+        _state.update { it.copy(room = null, present = emptySet(), micReady = false) }
     }
 
     private val events = object : TalkTransportListener {
@@ -1023,7 +1044,7 @@ internal class LiveTalk(
         override fun left() {
             scope.launch {
                 val room = _state.value.room
-                _state.update { it.copy(room = null, present = emptySet()) }
+                _state.update { it.copy(room = null, present = emptySet(), micReady = false) }
                 if (room != null) onLost?.invoke(room)
             }
         }
