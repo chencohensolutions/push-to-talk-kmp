@@ -1,0 +1,56 @@
+package com.chencohen.ptt.messaging
+
+/** A chat's own on/off switch in TalkSettings, a set of the chats it is on for ([ChatSwitches]). */
+enum class ChatSwitch {
+    /** Notify only (TalkSettings.notifyOnly). */
+    NOTIFY_ONLY,
+
+    /** A contact's urgent pushes play through Do Not Disturb (urgentThroughDnd). */
+    URGENT_THROUGH_DND,
+
+    /** Its shared videos are fetched as they come (videosAtOnce). */
+    VIDEOS_AT_ONCE,
+
+    /** Push-to-talk voice stays as messages (keepVoice). */
+    KEEP_VOICE,
+
+    /** Push-to-video stays as messages (keepVideo). */
+    KEEP_VIDEO,
+
+    /** Both live becomes a call by itself (bothLiveCall). */
+    BOTH_LIVE_CALL,
+}
+
+/**
+ * A chat's switches read and set (refactor step 8: each contact and group page wrote `copy(x = if (on) x + chat else
+ * x - chat)` itself; iOS's pages will set the same).
+ */
+object ChatSwitches {
+    fun isOn(settings: TalkSettings, switch: ChatSwitch, chat: String): Boolean = chat in setOf(settings, switch)
+
+    /** [settings] with [switch] [on] for [chat]. */
+    fun with(settings: TalkSettings, switch: ChatSwitch, chat: String, on: Boolean): TalkSettings {
+        val now = setOf(settings, switch).let { if (on) it + chat else it - chat }
+        return when (switch) {
+            ChatSwitch.NOTIFY_ONLY -> settings.copy(notifyOnly = now)
+            ChatSwitch.URGENT_THROUGH_DND -> settings.copy(urgentThroughDnd = now)
+            ChatSwitch.VIDEOS_AT_ONCE -> settings.copy(videosAtOnce = now)
+            ChatSwitch.KEEP_VOICE -> settings.copy(keepVoice = now)
+            ChatSwitch.KEEP_VIDEO -> settings.copy(keepVideo = now)
+            ChatSwitch.BOTH_LIVE_CALL -> settings.copy(bothLiveCall = now)
+        }
+    }
+
+    /** [settings] with [chat]'s own Live typing switch [on] (it then no longer follows Settings › Privacy's). */
+    fun withLiveTyping(settings: TalkSettings, chat: String, on: Boolean): TalkSettings =
+        settings.copy(liveTypingFor = settings.liveTypingFor + (chat to on))
+
+    private fun setOf(settings: TalkSettings, switch: ChatSwitch): Set<String> = when (switch) {
+        ChatSwitch.NOTIFY_ONLY -> settings.notifyOnly
+        ChatSwitch.URGENT_THROUGH_DND -> settings.urgentThroughDnd
+        ChatSwitch.VIDEOS_AT_ONCE -> settings.videosAtOnce
+        ChatSwitch.KEEP_VOICE -> settings.keepVoice
+        ChatSwitch.KEEP_VIDEO -> settings.keepVideo
+        ChatSwitch.BOTH_LIVE_CALL -> settings.bothLiveCall
+    }
+}

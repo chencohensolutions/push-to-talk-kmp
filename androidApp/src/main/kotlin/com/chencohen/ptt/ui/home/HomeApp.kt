@@ -364,11 +364,11 @@ fun HomeApp(
     // A contact's name as the user sees it: the name they gave, or their user name.
     fun setNotifyOnly(chat: String, on: Boolean) {
         val talk = messagingState.talkSettings
-        messaging.setTalkSettings(talk.copy(notifyOnly = if (on) talk.notifyOnly + chat else talk.notifyOnly - chat))
+        messaging.setTalkSettings(com.chencohen.ptt.messaging.ChatSwitches.with(talk, com.chencohen.ptt.messaging.ChatSwitch.NOTIFY_ONLY, chat, on))
     }
     fun setLiveTyping(chat: String, on: Boolean) {
         val talk = messagingState.talkSettings
-        messaging.setTalkSettings(talk.copy(liveTypingFor = talk.liveTypingFor + (chat to on)))
+        messaging.setTalkSettings(com.chencohen.ptt.messaging.ChatSwitches.withLiveTyping(talk, chat, on))
     }
     fun setQuickTalk(chat: String, on: Boolean) {
         val talk = messagingState.talkSettings
@@ -930,7 +930,7 @@ fun HomeApp(
                             setNotifyOnly = { on -> setNotifyOnly(user, on) },
                             setUrgentThroughDnd = { on ->
                                 val talk = messagingState.talkSettings
-                                messaging.setTalkSettings(talk.copy(urgentThroughDnd = if (on) talk.urgentThroughDnd + user else talk.urgentThroughDnd - user))
+                                messaging.setTalkSettings(com.chencohen.ptt.messaging.ChatSwitches.with(talk, com.chencohen.ptt.messaging.ChatSwitch.URGENT_THROUGH_DND, user, on))
                             },
                             setQuickTalk = { on -> setQuickTalk(user, on) },
                             setLiveTyping = { on -> setLiveTyping(user, on) },
