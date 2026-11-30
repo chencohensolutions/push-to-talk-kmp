@@ -1157,8 +1157,11 @@ fitted boxes and the kept call's tile, `CallGrid.cropShare` for the crop outline
 tile's jitter rule; `CallGrid.Face.of`, a head's width; `FaceHintTest`, `CallGridTest`) and "user.device"
 (`messaging/Identity`, the call screens', the kept call's, Calls', LiveTalk's, Talk's and Groups' own parsing;
 `IdentityTest`).
-The face letter is one rule (`messaging/FaceLetter`, `FaceLetterTest`): the Chats list's on Android (the first
-character upper-cased, none for a blank name), now in every circle of both apps; before, the floating bar and iOS took
+The face letter is one rule (`messaging/FaceLetter`, `FaceLetterTest`), in every circle of both apps: the name's first
+character as a person sees it, after leading spaces (`util/Graphemes.first`, 2026-11-30, hen: a whole emoji with its
+skin tone, a family's ZWJ sequence, a flag's pair, a keycap, a letter with its marks; Kotlin/Native has no
+BreakIterator), upper-cased only when it is a letter ("ß" stays one), none for a blank name. The sweep first took the
+Chats list's Android rule (one UTF-16 character, an emoji cut in half); before, the floating bar and iOS took
 the trimmed name's first code point or character (an emoji whole), the live panels, the read marks, the composer's
 faces and the floating row and pills `take(1).uppercase()`. The four differences kept in the first sweep are Android's
 way on iOS too: the unread badge says "99+" (`ChatList.badge`), a row's preview is `MessagePreview.of` (2026-11-30, hen:
