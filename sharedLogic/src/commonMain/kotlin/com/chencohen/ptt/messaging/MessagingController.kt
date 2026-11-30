@@ -256,6 +256,12 @@ class MessagingController internal constructor(
     /** What the cache of pictures and videos got takes now (Settings › Storage). */
     suspend fun cacheBytes(): Long = withContext(work) { messaging.media.cacheBytes() }
 
+    /** Settings › Storage › On the server: what the server keeps of mine, by chat, the biggest first. */
+    suspend fun serverFiles(): com.chencohen.ptt.media.ServerFiles = withContext(work) { messaging.media.serverFiles() }
+
+    /** Deletes [item] from the server (Settings › Storage › On the server). */
+    suspend fun deleteFromServer(item: com.chencohen.ptt.media.ServerItem) = withContext(work) { messaging.media.deleteFromServer(item) }
+
     suspend fun clearChatStorage(chat: String): com.chencohen.ptt.media.ChatStorage = withContext(work) { messaging.media.clearChat(chat) }
 
     /** Every request for an original this phone got in [chat], oldest first (logged, refused ones too). */
