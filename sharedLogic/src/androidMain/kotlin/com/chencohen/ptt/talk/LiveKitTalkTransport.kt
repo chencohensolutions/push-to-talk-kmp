@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import livekit.org.webrtc.AudioTrackSink
+import livekit.org.webrtc.audio.JavaAudioDeviceModule
 import okhttp3.OkHttpClient
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -320,7 +321,42 @@ class LiveKitTalkTransport(
         liveNow = false
         MicGuard.roomClosed()
         sampleCapture.detach()
+        liveEdge = android.os.SystemClock.elapsedRealtime()
         runCatching { room.localParticipant.unpublishTrack(track, true) }
+        listener?.micChanged()
+    }
+
+    /** The room's audio device module (LiveKit 2.30.0: `Room.lkObjects`), when it is the Java one. */
+    private fun deviceModule(room: Room): JavaAudioDeviceModule? =
+        runCatching { room.lkObjects.audioDeviceModule as? JavaAudioDeviceModule }.getOrNull()
+
+    /** Taken by [quietNow]'s edges and by a press's enable, so neither lands in the middle of the other. */
+    private val quietLock = Any()
+
+    /** When this phone last was, or could have been, live (a press, its tail, the microphone's release), for the watchdog. */
+    @Volatile private var liveEdge = 0L
+
+    /**
+     * Makes the microphone's track silent for good while nothing is pushed (hen's rule, 2026-11-30: no audio packet,
+     * not even Opus silence, unless the UI shows me live). The engine opens its recorder and sends when the send stream
+     * starts, even for a track that was disabled before the publish; a second enabled edge makes it stop the native
+     * recording. The device module's mute keeps the samples that pass in between zeros. Never while a press is on.
+     */
+    private fun quietNow() {
+        val room = room ?: return
+        val track = mic ?: return
+        val adm = deviceModule(room)
+        synchronized(quietLock) {
+            if (talkingNow || liveNow) return
+            runCatching { adm?.setMicrophoneMute(true) }
+            try {
+                track.enabled = true
+                track.enabled = false
+            } finally {
+                runCatching { adm?.setMicrophoneMute(false) }
+            }
+        }
+        Log.i(TAG, "microphone made quiet (enabled edge, device module muted around it)")
     }
 
     private suspend fun prepareMic(room: Room, press: Boolean = false): LocalAudioTrack? = preparingMic.withLock {
@@ -358,6 +394,12 @@ class LiveKitTalkTransport(
         local.getTrackPublication(Track.Source.MICROPHONE)?.muted = true
         mic = track
         Log.i(TAG, "microphone track ready in the room (muted)")
+        listener?.micChanged()
+        // The stream start opens the recorder after the mute above: closed again once it is up.
+        scope.launch {
+            kotlinx.coroutines.delay(QUIET_AFTER_PUBLISH_MS)
+            if (mic === track) quietNow()
+        }
         track
     }
 
@@ -394,7 +436,7 @@ class LiveKitTalkTransport(
             val pub = publication() ?: return
             pub.muted = false
             // The publication enables its track only when its own mute changes: said outright, whatever it believed.
-            track.enabled = true
+            synchronized(quietLock) { track.enabled = true }
             liveNow = true
             Log.i(TAG, "microphone live in the room, ${android.os.SystemClock.elapsedRealtime() - pressed} ms after the press reached it${if (ready) "" else " (its track was published for this press)"}")
             // Not while someone else is live here: communication mode makes what the room plays sound like a phone
@@ -409,8 +451,9 @@ class LiveKitTalkTransport(
                 kotlinx.coroutines.delay(TAIL_MS)
                 if (talkingNow) return@launch
                 publication()?.muted = true
-                mic?.enabled = false
+                synchronized(quietLock) { if (!talkingNow) mic?.enabled = false }
                 liveNow = false
+                liveEdge = android.os.SystemClock.elapsedRealtime()
                 synchronized(tuning) { if (!talkingNow) speakerphone.end() }
                 // Its clearing took the call audio's speaker too.
                 if (joinedAsCall && this@LiveKitTalkTransport.room != null) callSpeaker(true)
@@ -635,8 +678,10 @@ class LiveKitTalkTransport(
      */
     private suspend fun probeAudio(room: io.livekit.android.room.Room) {
         val last = mutableMapOf<String, Double>()
+        val debug = appContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
         while (true) {
             kotlinx.coroutines.delay(2_000)
+            if (talkingNow || liveNow) liveEdge = android.os.SystemClock.elapsedRealtime()
             fun num(s: livekit.org.webrtc.RTCStats, k: String) = (s.members[k] as? Number)?.toDouble()
             room.remoteParticipants.values.forEach { p ->
                 val who = p.identity?.value ?: return@forEach
@@ -658,8 +703,18 @@ class LiveKitTalkTransport(
                 val out = report.statsMap.values.firstOrNull { it.type == "outbound-rtp" } ?: return@forEach
                 val source = report.statsMap.values.firstOrNull { it.type == "media-source" }
                 val packets = num(out, "packetsSent") ?: 0.0
+                val bytes = num(out, "bytesSent") ?: 0.0
                 val delta = packets - (last.put("out", packets) ?: packets)
+                val bytesDelta = bytes - (last.put("outBytes", bytes) ?: bytes)
                 if (delta > 0 && !pub.muted) Log.i(PROBE, "out: +${delta.toInt()} packets, microphone level ${source?.let { num(it, "audioLevel") }}")
+                // Nothing may leave while nothing is pushed: more than a tick since the last live moment and still it grew.
+                val quiet = !talkingNow && !liveNow && android.os.SystemClock.elapsedRealtime() - liveEdge > 2_500
+                if (quiet && (delta > 0 || bytesDelta > 0)) {
+                    Log.w(TAG, "audio left while nothing is pushed: +${delta.toInt()} packets, +${bytesDelta.toInt()} bytes (muted ${pub.muted}); made quiet")
+                    quietNow()
+                } else if (quiet && debug) {
+                    Log.i(PROBE, "quiet: +${delta.toInt()} packets, +${bytesDelta.toInt()} bytes")
+                }
             }
         }
     }
@@ -1023,6 +1078,9 @@ class LiveKitTalkTransport(
 
         /** The microphone stays unmuted this long after the release, so the last words still on their way leave. */
         const val TAIL_MS = 300L
+
+        /** How long after a publish the microphone is made quiet (the send stream's recorder opens by then). */
+        const val QUIET_AFTER_PUBLISH_MS = 150L
         /**
          * How long the camera keeps reading into the room after a release: none (2026-11-25, hen: the camera only while
          * the slide-up target shows or video is live). A quick press again opens it anew, one step at a time

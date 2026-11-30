@@ -211,6 +211,51 @@ class LiveTalkTest {
     }
 
     @Test
+    fun theMicrophoneBeingTakenOrBackIsToldAndPushReadyFollowsIt() = runTest {
+        // The transport says its microphone changed (published, let go, or taken by another app): micReady is read again.
+        val s = Setup(this)
+        s.live.show("testbot")
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.pushReadyIn)
+        s.transport.micThere = false
+        s.transport.listener!!.micChanged()
+        runCurrent()
+        assertNull(s.live.state.value.pushReadyIn, "the microphone is gone: the ring says so")
+        s.transport.micThere = true
+        s.transport.listener!!.micChanged()
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.pushReadyIn)
+    }
+
+    @Test
+    fun nothingIsTransmittedUnlessAPushOfMineIsLive() = runTest {
+        // hen's rule: the transport sends only while the UI shows me live. At every step of the script, the room's
+        // microphone is live exactly when a push of mine is.
+        val s = Setup(this)
+        var pushLive = false
+        fun check(step: String) {
+            runCurrent()
+            assertEquals(pushLive, s.transport.talking, step)
+        }
+        s.live.show("testbot")
+        check("chat shown")
+        assertTrue(s.live.talking("testbot", true))
+        pushLive = true
+        check("press")
+        s.live.talking("testbot", false)
+        pushLive = false
+        check("release")
+        s.live.background()
+        check("background")
+        s.live.pushShowing("testbot")
+        check("bar shows Push")
+        advanceTimeBy(30_000)
+        check("bar idle")
+        s.live.pushShowing(null)
+        check("bar gone")
+    }
+
+    @Test
     fun theFloatingBarsPushHoldsItsChatsRoomAfterMyHandsFreeStopsThere() = runTest {
         // The S25, 2026-11-30 22:23 (hen: "why the grey circle, im in the room"): hands-free from the chat, Home, Stop
         // on the floating bar. 0.4 s later the room was left (the app in the back: no linger, and the bar's Push was

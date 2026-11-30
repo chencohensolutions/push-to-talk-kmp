@@ -484,6 +484,14 @@ through ptt-server's `/rtc` (mTLS, like `/ws`), and `serverInfo.liveTalk` says w
   unmute, on the thread that also asks for the floor. The log says how long each took ("microphone live in the
   room, N ms after the press reached it", "speakerphone tuning took N ms"). The track is disabled before it is
   published, so nothing of the microphone leaves the phone between the publish and its mute.
+  **Nothing but a push is sent** (2026-11-30, hen: no audio packet, not even silence, unless the UI shows me live). The
+  engine opens its recorder when the send stream starts, after the pre-publish disable, and Opus DTX sent a silence
+  packet about every 400 ms until the first press. `LiveKitTalkTransport.quietNow` ends it 150 ms after each publish:
+  the device module's microphone mute around two enabled edges (the second makes the engine stop native recording).
+  `probeAudio` is the watchdog: every 2 s it reads the outbound `packetsSent` and `bytesSent`, muted or not; growth with
+  no push of mine live (and none ended in the last 2.5 s: the 300 ms tail) is logged as a warning and made quiet again;
+  debug builds log each quiet tick (`quiet: +0 packets, +0 bytes`). The transport tells LiveTalk when its microphone
+  appears or goes (`TalkTransportListener.micChanged`), so `micReady` and Push's ring follow it.
 - **Hearing.** A listener in the room with the talker waits up to 400 ms at STARTED for the talker's live audio to
   decrypt (`hearsLive`); if it does, the burst's clip is kept but not played (and acked). If the clip's segments have
   come by then, the clip plays, from its first segment, and that talker's live track for this burst is silenced, so

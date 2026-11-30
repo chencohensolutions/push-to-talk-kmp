@@ -136,6 +136,9 @@ interface TalkTransportListener {
 
     /** The room was lost (the server took this device out, or the network). */
     fun left()
+
+    /** My microphone's track was published, or let go ([TalkTransport.micReady] changed): read again. */
+    fun micChanged() {}
 }
 
 /** Where the live path stands, for the debug readout and the Talk screen. */
@@ -1054,6 +1057,10 @@ internal class LiveTalk(
 
         override fun stopped(identity: String) {
             scope.launch { onStopped?.invoke(identity) }
+        }
+
+        override fun micChanged() {
+            scope.launch { micTold() }
         }
 
         override fun left() {
