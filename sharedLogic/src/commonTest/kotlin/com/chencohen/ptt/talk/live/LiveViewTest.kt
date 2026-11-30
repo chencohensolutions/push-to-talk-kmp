@@ -296,7 +296,7 @@ class LiveViewTest {
     }
 
     @Test
-    fun pushsRingAndTheListenersFacesFollowTheRoomAndWhatTheirPhonesTold() {
+    fun pushsRingAndMyFacesHeardRingFollowTheRoomAndWhatTheirPhonesTold() {
         // 2026-11-30, hen: before pressing, a grey dashed ring until I'm in the room; the grey bell when someone can't hear.
         fun live(talk: TalkUiState, hear: Hear = Hear.OK, room: String? = null) =
             ChatLive.of("testbot", talk, LiveInputs(LiveMe("hen", 1), 2_000, hears = { mapOf("testbot" to hear) }, room = room))
@@ -316,19 +316,40 @@ class LiveViewTest {
         assertEquals(60f, PushRing.red(2f), "never past Mute's size")
         assertEquals(1f, PushRing.redShare(PushRing.IN_ROOM.cover))
         assertEquals(50f / 60f, PushRing.redShare(PushRing.OUT_OF_ROOM.cover))
-        // While I hold Push: their face waits until their phone says it plays my voice; then the buzz, for this burst.
+        // While I hold Push: my face waits (grey dashes) until their phone says it plays my voice; then the buzz, once.
         val pushing = TalkUiState(own = OwnTalk("testbot", "m1", TalkPhase.TALKING, 1_500))
-        assertEquals(listOf("testbot" to HeardFace.WAITING), live(pushing).heardFaces)
+        assertEquals(HeardFace.WAITING, live(pushing).heardMe)
         assertNull(live(pushing).heardBuzz)
         val playing = live(pushing.copy(heard = mapOf("m1" to mapOf("testbot" to HeardStatus.HEARING))))
-        assertEquals(listOf("testbot" to HeardFace.PLAYING), playing.heardFaces)
+        assertEquals(HeardFace.PLAYING, playing.heardMe)
         assertEquals("m1", playing.heardBuzz)
         val saved = live(pushing.copy(heard = mapOf("m1" to mapOf("testbot" to HeardStatus.SAVED_ASLEEP))))
-        assertEquals(listOf("testbot" to HeardFace.WAITING), saved.heardFaces, "saved is never playing")
+        assertEquals(HeardFace.WAITING, saved.heardMe, "saved is never playing")
         assertNull(saved.heardBuzz)
+        // Still connecting (REQUESTING, no clip id yet): already waiting, grey dashes, and no buzz.
+        val requesting = live(TalkUiState(own = OwnTalk("testbot", "", TalkPhase.REQUESTING, 1_500)))
+        assertEquals(HeardFace.WAITING, requesting.heardMe)
+        assertNull(requesting.heardBuzz)
         // Nothing of it with no push of mine.
-        assertTrue(live(TalkUiState()).heardFaces.isEmpty())
-        assertFalse(HeardFace.buzz("m1", playing.told, buzzedFor = "m1"))
+        assertNull(live(TalkUiState()).heardMe)
+        assertFalse(HeardFace.buzz("m1", playing.heardMe, buzzedFor = "m1"))
+    }
+
+    @Test
+    fun inAGroupMyFaceIsHeardOnceEveryoneWhoCanHearPlaysIt() {
+        val hears = mapOf("dana" to Hear.OK, "avi" to Hear.OK, "noa" to Hear.DND, "hen" to Hear.OK)
+        fun live(told: Map<String, Int>) = ChatLive.of(
+            "group:g", TalkUiState(own = OwnTalk("group:g", "m1", TalkPhase.TALKING, 1_500), heard = mapOf("m1" to told)),
+            LiveInputs(LiveMe("hen", 1), 2_000, hears = { hears }),
+        )
+        assertEquals(HeardFace.WAITING, live(emptyMap()).heardMe)
+        val one = live(mapOf("dana" to HeardStatus.HEARING))
+        assertEquals(HeardFace.WAITING, one.heardMe, "one of the two who can hear")
+        assertNull(one.heardBuzz)
+        // Noa can't hear (Do Not Disturb): not waited for.
+        val both = live(mapOf("dana" to HeardStatus.HEARING, "avi" to HeardStatus.HEARING))
+        assertEquals(HeardFace.PLAYING, both.heardMe)
+        assertEquals("m1", both.heardBuzz)
     }
 
     @Test

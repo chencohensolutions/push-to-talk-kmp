@@ -548,7 +548,9 @@ internal object FloatingRow {
 
     /**
      * Each of their faces' one ring as the shared model says (ChatLive.ringOf; 2026-11-30, hen): their colour, or the
-     * same ring in grey dashes while they can't hear me. Mine is never: it is mine. Cheap: read on every tick.
+     * same ring in grey dashes while they can't hear me. Mine is my colour, in the same grey dashes only while I hold
+     * Push and the other end doesn't play it yet (ChatLive.heardMe; 2026-11-30, hen: only my face until heard). Cheap:
+     * read on every tick.
      */
     internal fun paintRings(context: Context) {
         val chat = rowChat() ?: return
@@ -556,6 +558,9 @@ internal object FloatingRow {
         fun cant(c: String, user: String?) =
             !user.isNullOrEmpty() && view.chat(c).ringOf(user) == com.chencohen.ptt.talk.live.FaceRing.CANT_HEAR
         val theirs = cant(chat, rowFrom())
+        val waiting = view.chat(chat).heardMe == com.chencohen.ptt.talk.live.HeardFace.WAITING
+        myPill?.face?.ring?.cantHear = waiting
+        theirCell?.both?.mine?.ring?.cantHear = waiting
         theirPill?.face?.ring?.cantHear = theirs
         theirCell?.both?.theirs?.ring?.cantHear = theirs
         groupCells.values.forEach { g ->

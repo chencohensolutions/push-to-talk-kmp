@@ -623,9 +623,10 @@ private fun ConversationScreenIn(
             androidx.compose.runtime.SideEffect { if (liveOnTop.value != liveHere) liveOnTop.value = liveHere }
 
             val faceRings = remember(here) { { u: String -> here.ringOf(u) } }
-            // While I hold Push: who would hear it beside my face, as the live view says (ChatLive.heardFaces); one short
-            // buzz under the finger when it names a new burst their phone plays (ChatLive.heardBuzz; 2026-11-30, hen).
-            val myListeners = here.heardFaces
+            // While I hold Push: my face's ring grey dashed until the other end plays it, as the live view says
+            // (ChatLive.heardMe); one short buzz under the finger when it names a new burst played (ChatLive.heardBuzz;
+            // 2026-11-30, hen).
+            val myHeard = here.heardMe
             val buzzView = androidx.compose.ui.platform.LocalView.current
             LaunchedEffect(here.heardBuzz) {
                 if (here.heardBuzz != null) buzzView.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
@@ -648,11 +649,11 @@ private fun ConversationScreenIn(
                     pretendMine == LiveKind.Voice -> GroupTalker(com.chencohen.ptt.ui.live.LiveLayout.MINE, "", me, false, mySinceNow, mine = true)
                     else -> null
                 }
-                if (!inRows) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting, LocalFaceRings provides faceRings, LocalMyListeners provides myListeners) {
+                if (!inRows) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting, LocalFaceRings provides faceRings, LocalMyHeard provides myHeard) {
                     GroupLivePanel(heldTalkers(user, others + listOfNotNull(mine)), myUrgent = myUrgent)
                 }
             } else {
-                if (!inRows) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting, LocalFaceRings provides faceRings, LocalMyListeners provides myListeners) { LivePanel(
+                if (!inRows) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting, LocalFaceRings provides faceRings, LocalMyHeard provides myHeard) { LivePanel(
                     theirVideo, if (group != null) (theirs?.from ?: talker?.user) else null, theirSinceNow,
                     myPanel, mySinceNow,
                     handsFree,

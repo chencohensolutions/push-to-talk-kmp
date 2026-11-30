@@ -188,7 +188,7 @@ internal val LocalFaceRings = androidx.compose.runtime.compositionLocalOf<(Strin
  */
 @Composable
 private fun ringJoined(mine: Boolean, cantHear: Boolean): Float =
-    if (mine) myPillJoined()
+    if (mine) myFaceJoined()
     else androidx.compose.animation.core.animateFloatAsState(if (cantHear) 0f else 1f, tween(300), label = "can't hear ring").value
 
 /** The Talk tab's stage (2026-11-26, hen): a video box as tall as the stage gives, in place of a share of the screen. */
@@ -856,15 +856,26 @@ internal data class VoiceSide(
 internal val LocalMyPushConnecting = androidx.compose.runtime.compositionLocalOf { false }
 
 /**
- * Who would hear my push, beside my face in my pill while I push (2026-11-30, hen: "the listener's face in the live
- * pill"): each with what their phone told of it now (ChatLive.heardFace). Empty: my face alone, as before.
+ * While I hold Push, whether the other end plays it yet (ChatLive.heardMe; 2026-11-30, hen: "show only my avatar with
+ * grey dashed circle until the other end hear me"): WAITING keeps my face's ring in grey dashes, PLAYING joins them.
+ * Null (no held push, hands-free, or a surface without it): my face's ring as always.
  */
-internal val LocalMyListeners = androidx.compose.runtime.compositionLocalOf<List<Pair<String, com.chencohen.ptt.talk.live.HeardFace>>> { emptyList() }
+internal val LocalMyHeard = androidx.compose.runtime.compositionLocalOf<com.chencohen.ptt.talk.live.HeardFace?> { null }
 
 /** How far my pill's dashes have joined into its solid line: 0 while my push connects, 1 once live, in one 300 ms move. */
 @Composable
 internal fun myPillJoined(): Float =
     androidx.compose.animation.core.animateFloatAsState(if (LocalMyPushConnecting.current) 0f else 1f, tween(300), label = "my pill joins").value
+
+/**
+ * How far my face's ring has joined: 0 (grey dashes) while my push connects or the other end doesn't play it yet
+ * (LocalMyHeard WAITING), 1 (my live colour) once it does, the dashes growing until they meet in one 300 ms move.
+ */
+@Composable
+private fun myFaceJoined(): Float {
+    val waiting = LocalMyPushConnecting.current || LocalMyHeard.current == com.chencohen.ptt.talk.live.HeardFace.WAITING
+    return androidx.compose.animation.core.animateFloatAsState(if (waiting) 0f else 1f, tween(300), label = "my face joins").value
+}
 
 /**
  * A frame's 1 dp outline in [color], its corners [corner] round. [joined] below 1 draws it in dashes, 6 dp of every
@@ -941,13 +952,7 @@ private fun VoicePillRow(
         Modifier.padding(start = PILL_PAD, top = PILL_PAD, end = PILL_PAD, bottom = if (handsFree && HANDS_FREE_TIMER) JOINED_CLOCK_BOTTOM else PILL_PAD),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val listeners = if (side.mine && !handsFree) LocalMyListeners.current.take(MAX_LISTENER_FACES) else emptyList()
-        if (listeners.isEmpty()) TalkingFace(side, ring, if (HANDS_FREE_FILL) fill else 0f)
-        else Row(verticalAlignment = Alignment.CenterVertically) {
-            TalkingFace(side, ring, if (HANDS_FREE_FILL) fill else 0f)
-            val rings = bubbleRings()
-            listeners.forEach { (user, heard) -> ListenerFace(user, rings(false, user), heard) }
-        }
+        TalkingFace(side, ring, if (HANDS_FREE_FILL) fill else 0f)
         if (HANDS_FREE_TIMER && (handsFree || fill > 0f)) {
             Text(
                 com.chencohen.ptt.ui.talk.ticking(com.chencohen.ptt.talk.HandsFreeClock.single(side.handsFreeSince, side.since)),
@@ -1045,8 +1050,9 @@ private val JOINED_CLOCK_BOTTOM = 2.dp
 private fun TalkingFace(side: VoiceSide, color: Color, fill: Float = 0f) {
     val face = com.chencohen.ptt.ui.face.faceOf(if (side.mine) "" else side.user)
     val voice by voiceLevel(side.mine)
-    // Mine while my push connects, theirs while they can't hear me (2026-11-30, hen: the same ring, dashed grey): twelve
-    // still grey dashes and no glow; they join into the ring in its colour when it is live, or they hear again.
+    // Mine while my push connects or the other end doesn't play it yet (LocalMyHeard), theirs while they can't hear me
+    // (2026-11-30, hen: the same ring, dashed grey): twelve still grey dashes and no glow; they join into the ring in its
+    // colour when it is live and heard, or they hear again.
     val joined = ringJoined(side.mine, !side.mine && LocalFaceRings.current(side.user) == com.chencohen.ptt.talk.live.FaceRing.CANT_HEAR)
     val dashInk = LibraryColors.Muted
     Box(
@@ -1084,48 +1090,6 @@ private fun TalkingFace(side: VoiceSide, color: Color, fill: Float = 0f) {
         }
     }
 }
-
-/**
- * A listener's face beside mine in my pill (2026-11-30, hen): faded in a dotted grey ring while their phone wakes or
- * opens its sound; the dots grow until they meet into a solid ring of their bubble [colour] the moment their phone says
- * it plays my voice (HeardFace.PLAYING), and the face comes up to full. One 300 ms move, as the header's rings.
- */
-@Composable
-private fun ListenerFace(user: String, colour: Color, heard: com.chencohen.ptt.talk.live.HeardFace) {
-    val face = com.chencohen.ptt.ui.face.faceOf(user)
-    val joined by androidx.compose.animation.core.animateFloatAsState(
-        if (heard == com.chencohen.ptt.talk.live.HeardFace.PLAYING) 1f else 0f, tween(300), label = "listener ring",
-    )
-    val dashInk = LibraryColors.Muted
-    Box(
-        Modifier.size(FACE_BOX).drawBehind {
-            val r = RING_RADIUS.toPx()
-            val period = (2 * Math.PI * r / 16).toFloat()
-            // Dots (a quarter of each period) at first, lengthening until they meet.
-            val on = period * (0.25f + 0.75f * joined)
-            drawCircle(
-                androidx.compose.ui.graphics.lerp(dashInk, colour, joined), radius = r,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(
-                    width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                    pathEffect = if (joined < 1f) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(on, period - on)) else null,
-                ),
-            )
-        },
-        contentAlignment = Alignment.Center,
-    ) {
-        val faded = Modifier.graphicsLayer { alpha = 0.45f + 0.55f * joined }
-        if (face != null) {
-            androidx.compose.foundation.Image(face, user, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = faded.size(FACE_PHOTO).graphicsLayer { faceScale(0f).let { scaleX = it; scaleY = it } })
-        } else {
-            Box(faded.size(FACE_LETTER).graphicsLayer { faceScale(0f).let { scaleX = it; scaleY = it } }.background(LibraryColors.Raised, CircleShape), contentAlignment = Alignment.Center) {
-                Text(com.chencohen.ptt.messaging.FaceLetter.of(user).orEmpty(), color = LibraryColors.OnBackground, style = LibraryType.Small)
-            }
-        }
-    }
-}
-
-/** How many listeners' faces my pill shows beside mine (a group's first ones). */
-private const val MAX_LISTENER_FACES = 3
 
 /** A voice pill's face: its box, the ring's radius, the photo and the letter circle (the floating window's are the same). */
 private val FACE_BOX = 52.dp
