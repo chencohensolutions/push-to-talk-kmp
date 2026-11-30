@@ -2278,10 +2278,19 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
                 } else {
                     // Can't hear now (2026-11-25, hen): "Do Not Disturb", "Silent · hears it later", "In a call".
                     val hearNow = com.chencohen.ptt.ui.talk.hearLine(com.chencohen.ptt.ui.talk.LocalHear.current(user), com.chencohen.ptt.ui.talk.LocalDismissedUntil.current(user))
-                    androidx.compose.animation.AnimatedVisibility(hearNow != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
-                        val shown = remember { arrayOf("") }
-                        if (hearNow != null) shown[0] = hearNow
-                        Text(shown[0], color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1)
+                    // Their shared battery at 10% or less (2026-11-30, hen: "show indicator in chat screen"), beside it.
+                    val lowBattery = com.chencohen.ptt.ui.talk.LocalLowBattery.current(user)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.animation.AnimatedVisibility(hearNow != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
+                            val shown = remember { arrayOf("") }
+                            if (hearNow != null) shown[0] = hearNow
+                            Text(shown[0], color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1)
+                        }
+                        androidx.compose.animation.AnimatedVisibility(lowBattery != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
+                            val shown = remember { arrayOf<com.chencohen.ptt.messaging.PeerBattery?>(null) }
+                            if (lowBattery != null) shown[0] = lowBattery
+                            shown[0]?.let { com.chencohen.ptt.ui.talk.BatteryLine(it) }
+                        }
                     }
                 }
             }

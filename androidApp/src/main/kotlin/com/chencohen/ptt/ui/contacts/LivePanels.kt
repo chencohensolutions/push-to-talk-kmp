@@ -1049,6 +1049,13 @@ private fun TalkingFace(side: VoiceSide, color: Color, fill: Float = 0f) {
             Box(Modifier.size(FACE_LETTER).graphicsLayer { faceScale(fill).let { scaleX = it; scaleY = it } }.background(LibraryColors.Mine, CircleShape), contentAlignment = Alignment.Center) {
                 Text(side.name.take(1).uppercase(), color = LibraryColors.OnMine, style = LibraryType.Small)
             }
+        }        // Their shared battery at 10% or less (2026-11-30, hen: "only on low battery, not faded"): a small battery at
+        // the face's bottom right; the pill stays as it is.
+        if (!side.mine) {
+            com.chencohen.ptt.ui.talk.BatteryBadge(
+                com.chencohen.ptt.ui.talk.LocalLowBattery.current(side.user), 11.dp,
+                Modifier.align(androidx.compose.ui.AbsoluteAlignment.BottomRight).offset(x = (-4).dp, y = (-6).dp),
+            )
         }
     }
 }

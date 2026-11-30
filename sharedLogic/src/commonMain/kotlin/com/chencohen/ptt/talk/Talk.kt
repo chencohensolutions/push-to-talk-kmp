@@ -404,6 +404,13 @@ internal class Talk(
      * recorder keeps it for whoever is away.
      */
     var clipUpload: (chat: String) -> Boolean = { true }
+
+    /**
+     * Save the listener's battery in [chat] (2026-11-30, hen): their shared battery is low and this user's "Save her
+     * battery when it's low" is on. A push there doesn't bring them into the room: it goes as a message (no talk
+     * wake-up) marked [ClipContent.saveBattery], and their phone keeps it for them.
+     */
+    var saveBattery: (chat: String) -> Boolean = { false }
     var player: TalkPlayer? = null
     var host: TalkHost? = null
 
@@ -1035,7 +1042,12 @@ internal class Talk(
         }
         scope.launch {
             try {
-                sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = out.urgent)), PushKind.TALK)
+                val save = saveBattery(out.chat) && !out.urgent
+                sendContent(
+                    out.chat,
+                    Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = out.urgent, saveBattery = save)),
+                    if (save) PushKind.MESSAGE else PushKind.TALK,
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -1372,6 +1384,8 @@ internal class Talk(
         var video = false
         /** An urgent push (STARTED, or its clip start). */
         var urgent = false
+        /** Its talker saves this phone's battery ([ClipContent.saveBattery]): kept for later unless in the room. */
+        var saveBattery = false
         /** Played through Do Not Disturb or silence (an urgent push let through): its HeardStatus; 0 not. */
         var throughDnd = 0
         /** What this phone told the talker became of it (HeardStatus; 0 nothing yet). */
@@ -1643,6 +1657,7 @@ internal class Talk(
         burst.key = clip.key
         burst.sentAt = clip.sentAt
         burst.video = clip.video
+        burst.saveBattery = clip.saveBattery
         // A buffered push read before this key came: its clip now.
         keyCame(burst)
         if (clip.urgent && !burst.urgent) {
@@ -1670,7 +1685,11 @@ internal class Talk(
     private fun saveIfCantHear(burst: Incoming): Boolean {
         val allowed = prefs.urgentThroughDnd(burst.from)
         val dismissed = dismissedNow(burst.chat)
-        when (val d = CanHearRules.decide(hearNow(), burst.urgent, allowed, dndGate?.canOpen() == true, dismissed)) {
+        // Their battery saved by the talker (2026-11-30, hen): kept for later, unless urgent or this phone is in the
+        // chat's room already (the chat open here: "if she opens the chat herself, she joins as usual").
+        val lowBattery = burst.saveBattery && !burst.urgent && live?.inRoom(burst.chat) != true
+        val decision = if (lowBattery) HearDecision.Save(HeardStatus.SAVED_LOW_BATTERY) else CanHearRules.decide(hearNow(), burst.urgent, allowed, dndGate?.canOpen() == true, dismissed)
+        when (val d = decision) {
             HearDecision.Play -> {
                 if (dismissed) burst.throughDnd = HeardStatus.HEARD_URGENT_DISMISSED
                 return false

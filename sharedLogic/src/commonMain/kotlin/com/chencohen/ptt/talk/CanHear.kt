@@ -90,9 +90,11 @@ object HeardStatus {
     const val SAVED_DISMISSED = 8
     /** An urgent push, heard though they had dismissed this chat's pushes. */
     const val HEARD_URGENT_DISMISSED = 9
+    /** Saved: their battery is low, and the talker's phone saves it (2026-11-30, hen: the room isn't joined for it). */
+    const val SAVED_LOW_BATTERY = 10
 
     /** The highest known. */
-    const val LAST = HEARD_URGENT_DISMISSED
+    const val LAST = SAVED_LOW_BATTERY
 
     /** It reached their ears. */
     fun heard(status: Int): Boolean =
@@ -143,7 +145,7 @@ object CanHearRules {
     /** What a listener told of a push that was saved for later, not heard ([HeardStatus]). */
     val SAVED = setOf(
         HeardStatus.SAVED_DND, HeardStatus.SAVED_SILENT, HeardStatus.SAVED_IN_CALL, HeardStatus.SAVED_URGENT_NOT_ALLOWED,
-        HeardStatus.SAVED_DISMISSED,
+        HeardStatus.SAVED_DISMISSED, HeardStatus.SAVED_LOW_BATTERY,
     )
 
     /**

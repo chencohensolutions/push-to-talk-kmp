@@ -123,6 +123,11 @@ internal data class Content(
      * the receiver's own hands-free there ends too, and it shows who hung up. Nothing is muted. Older apps skip it.
      */
     @ProtoNumber(38) val talkHungUp: TalkHungUpContent? = null,
+    /**
+     * The sender's battery, to a chat they share it with (2026-11-30, hen; Battery.kt), or that they stopped sharing it.
+     * Older apps skip it.
+     */
+    @ProtoNumber(39) val battery: BatteryContent? = null,
 )
 
 /** The call in this chat was ended by the sender. */
@@ -646,10 +651,16 @@ internal data class ClipContent(
     @ProtoNumber(6) val video: Boolean = false,
     /** An urgent push (2026-11-25, hen): may play through Do Not Disturb where the listener allows it. */
     @ProtoNumber(7) val urgent: Boolean = false,
+    /**
+     * Save the listener's battery (2026-11-30, hen: "stop inviting her to room to save her battery"): the talker's
+     * phone saw the listener's shared battery at 10% or less, so this push isn't to bring them into the room; it is
+     * kept for them as a saved push (HeardStatus.SAVED_LOW_BATTERY), unless urgent or they are in the room already.
+     */
+    @ProtoNumber(8) val saveBattery: Boolean = false,
 ) {
     override fun equals(other: Any?): Boolean = other is ClipContent && id == other.id && key.contentEquals(other.key) &&
         kind == other.kind && sentAt == other.sentAt && durationMs == other.durationMs && video == other.video &&
-        urgent == other.urgent
+        urgent == other.urgent && saveBattery == other.saveBattery
 
     override fun hashCode(): Int = id.hashCode()
 

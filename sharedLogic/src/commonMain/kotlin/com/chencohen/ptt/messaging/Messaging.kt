@@ -112,6 +112,8 @@ data class MessagingState(
      * start and stop). The floating window's content (FloatingStore) and "is this chat in front" read it.
      */
     val front: com.chencohen.ptt.talk.live.Front = com.chencohen.ptt.talk.live.Front(),
+    /** Each contact's battery as they last shared it (BatteryContent; 2026-11-30, hen), by user. */
+    val battery: Map<String, PeerBattery> = emptyMap(),
 )
 
 /** Settings › Talk, and each chat's When I'm away. */
@@ -254,7 +256,21 @@ data class TalkSettings(
     val keepVideo: Set<String> = emptySet(),
     /** Both sides hands-free in the chat becomes a video call after 10 s, without asking (off by default). */
     val bothLiveCall: Set<String> = emptySet(),
+    /**
+     * Share my battery (2026-11-30, hen: "set in chat settings to allow share my battery"): the contacts this user's
+     * battery goes to, each turned on on its own page; off by default.
+     */
+    val batteryShare: Set<String> = emptySet(),
+    /**
+     * Save her battery when it's low (2026-11-30, hen: "add settings to stop inviting her to room to save her battery",
+     * on by default): the contacts it is turned off for. On, while their shared battery is 10% or less, my phone
+     * doesn't bring theirs into the talk room (no warm-up, a push kept for them) and live typing stops both ways.
+     */
+    val saveBatteryOff: Set<String> = emptySet(),
 ) {
+    /** Whether [chat]'s "Save her battery when it's low" is on (one to one only). */
+    fun savesBatteryOf(chat: String): Boolean = Group.idOf(chat) == null && chat !in saveBatteryOff
+
     /** Whether [clip]'s burst in [chat] stays as a message (voice messages always do). */
     fun keeps(chat: String, clip: Clip): Boolean = clip.kind == ClipKind.VOICE || (if (clip.video) chat in keepVideo else chat in keepVoice)
 
@@ -523,6 +539,8 @@ internal class Messaging(
                 return
             }
             val contact = store.contact(chat)?.takeIf { it.paired && !it.blocked } ?: return
+            // Their battery is being saved: their phone isn't brought into the room (2026-11-30, hen).
+            if (open && savesBattery(chat)) return
             sender.send(contact.user, content, pushKind = if (open) PushKind.WARM else PushKind.NONE)
         } catch (e: CancellationException) {
             throw e
@@ -747,6 +765,7 @@ internal class Messaging(
     init {
         // The contacts' app versions as last told (AboutContent).
         _state.update { it.copy(versions = runCatching { versionsOf(settings.contactVersions) }.getOrDefault(emptyMap())) }
+        _state.update { it.copy(battery = runCatching { batteriesOf(settings.peerBatteries) }.getOrDefault(emptyMap())) }
     }
     val state: StateFlow<MessagingState> = _state.asStateFlow()
 
@@ -1123,6 +1142,7 @@ internal class Messaging(
         }
         talk.foreground = { foreground }
         talk.clipUpload = { _ -> talkSettings().clipUpload }
+        talk.saveBattery = { chat -> savesBattery(chat) }
         talk.keepsPush = { chat, video -> talkSettings().let { if (video) chat in it.keepVideo else chat in it.keepVoice } }
         scope.launchCollect(calls.state) { c ->
             val was = _state.value.call != null
@@ -1165,6 +1185,11 @@ internal class Messaging(
                 socket.state.first { it is SocketState.Live }
                 shareAbout()
             }
+        }
+        // The battery's step, if it changed while the app was away.
+        scope.launch {
+            kotlinx.coroutines.withTimeoutOrNull(30_000) { socket.state.first { it is SocketState.Live } } ?: return@launch
+            shareBattery()
         }
         // Coming to the front at most once a day: the files this phone shared are checked to be where they were (who
         // holds what).
@@ -1316,6 +1341,90 @@ internal class Messaging(
         }
     }
 
+    /** This phone's battery as the platform last said it ([setBattery]); -1: not said. */
+    private var ownPercent = -1
+    private var batteryWaking = false
+    private var ownCharging = false
+
+    /**
+     * This phone's battery now (the platform tells it as it changes): told to the chats it is shared with when its
+     * step changes (BatteryRules.step).
+     */
+    fun setBattery(percent: Int, charging: Boolean) {
+        val p = percent.coerceIn(0, 100)
+        // On Messaging's own thread (the platform tells it from wherever its news comes).
+        scope.launch {
+            if (p == ownPercent && charging == ownCharging) return@launch
+            ownPercent = p
+            ownCharging = charging
+            shareBattery()
+        }
+    }
+
+    /** This phone's battery is low and shared with [chat]: its live typing there stops too (2026-11-30, hen). */
+    private fun ownBatteryLowFor(chat: String): Boolean =
+        ownPercent >= 0 && BatteryRules.ownLow(ownPercent, ownCharging) && chat in talkSettings().batteryShare
+
+    /** [chat]'s battery is being saved: their shared battery is low and its "Save her battery" is on. */
+    fun savesBattery(chat: String): Boolean =
+        talkSettings().savesBatteryOf(chat) && _state.value.battery[chat]?.low(now()) == true
+
+    /**
+     * Tells each chat this user shares their battery with its step, when it isn't the one last told; and those it was
+     * turned off for that it stopped. Sent as a message (queued, never a wake-up), so the latest reaches a phone that
+     * was away.
+     */
+    internal fun shareBattery() {
+        val shared = talkSettings().batteryShare.filter { Group.idOf(it) == null }.toSet()
+        val told = settings.batteryTold
+        val step = if (ownPercent >= 0) BatteryRules.step(ownPercent, ownCharging) else null
+        val tell = shared.filter { step != null && told[it] != step }.map { it to BatteryContent(ownPercent, ownCharging) } +
+            told.keys.filter { it !in shared && told[it] != OFF }.map { it to BatteryContent(-1) }
+        if (tell.isEmpty()) return
+        if (socket.state.value !is SocketState.Live) {
+            // In the background with the connection closed: it opens for this (a step is rare: 10%, 5%, charging),
+            // as a push would open it, and closes again.
+            if (!foreground && !batteryWaking && device() != null) {
+                batteryWaking = true
+                scope.launch {
+                    try {
+                        kotlinx.coroutines.coroutineScope {
+                            launch { wake(15_000) }
+                            if (kotlinx.coroutines.withTimeoutOrNull(15_000) { socket.state.first { it is SocketState.Live } } != null) shareBattery()
+                        }
+                    } finally {
+                        batteryWaking = false
+                    }
+                }
+            }
+            return
+        }
+        scope.launch {
+            for ((chat, content) in tell) {
+                val contact = store.contact(chat)?.takeIf { it.paired && !it.blocked }
+                try {
+                    if (contact != null) sender.send(contact.user, Content(battery = content), pushKind = PushKind.NONE)
+                    val said = if (content.percent < 0) OFF else BatteryRules.step(content.percent, content.charging)
+                    settings.batteryTold = settings.batteryTold + (chat to said)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    /** [user] shared their battery ([BatteryContent]), or stopped sharing it. */
+    internal fun takeBattery(user: String, battery: BatteryContent) {
+        val all = settings.peerBatteries
+        settings.peerBatteries = if (battery.percent < 0) all - user
+        else all + (user to listOf(battery.percent.coerceIn(0, 100).toLong(), if (battery.charging) 1L else 0L, now()))
+        _state.update { it.copy(battery = batteriesOf(settings.peerBatteries)) }
+    }
+
+    private fun batteriesOf(all: Map<String, List<Long>>): Map<String, PeerBattery> =
+        all.filterValues { it.size >= 3 }.mapValues { (_, v) -> PeerBattery(v[0].toInt(), v[1] == 1L, v[2]) }
+
     /** [user]'s phone [device] runs [version] (it said so now). */
     internal fun takeAbout(user: String, device: Int, version: String, screenWidth: Int = 0) {
         if (screenWidth in 240..8192 && settings.contactScreens[user] != screenWidth) settings.contactScreens = settings.contactScreens + (user to screenWidth)
@@ -1442,6 +1551,8 @@ internal class Messaging(
         keepVoice = settings.keepVoiceChats,
         keepVideo = settings.keepVideoChats,
         bothLiveCall = settings.bothLiveCallChats,
+        batteryShare = settings.batteryShareChats,
+        saveBatteryOff = settings.saveBatteryOffChats,
         liveTyping = settings.liveTyping,
         liveTypingFor = settings.liveTypingFor,
         liveTypingKnown = settings.liveTypingKnown,
@@ -1499,6 +1610,13 @@ internal class Messaging(
         settings.keepVoiceChats = talk.keepVoice
         settings.keepVideoChats = talk.keepVideo
         settings.bothLiveCallChats = talk.bothLiveCall
+        if (talk.saveBatteryOff != before.saveBatteryOff) settings.saveBatteryOffChats = talk.saveBatteryOff
+        if (talk.batteryShare != before.batteryShare) {
+            settings.batteryShareChats = talk.batteryShare
+            // Turned on: told now; turned off: told it stopped (shareBattery reads the new set).
+            _state.update { it.copy(talkSettings = it.talkSettings.copy(batteryShare = talk.batteryShare)) }
+            shareBattery()
+        }
         settings.liveTyping = talk.liveTyping
         if (talk.liveTypingFor != before.liveTypingFor) settings.liveTypingFor = talk.liveTypingFor
         // The default turned on: the chats there are now keep theirs (off unless set), only new ones follow it.
@@ -2753,6 +2871,9 @@ internal class Messaging(
      */
     fun draft(user: String, text: String, selStart: Int = -1, selEnd: Int = -1) {
         if (!talkSettings().liveTypingTo(user)) return
+        // A battery being saved (2026-11-30, hen: "both stop livetype when she low on battery"): theirs, or mine that
+        // I share with them.
+        if (savesBattery(user) || ownBatteryLowFor(user)) return
         // What the composer answers goes with it, so a reply being written shows in its thread over there.
         draftWanted[user] = LiveText(text, selStart, selEnd, _state.value.replying[user])
         if (!draftSending.add(user)) return
@@ -3273,6 +3394,7 @@ internal class Messaging(
         content.reaction?.let { takeReaction(contact.user, contact.user, it) }
         content.about?.let { takeAbout(contact.user, envelope.senderDevice, it.version, it.screenWidthPx) }
         content.colors?.let { takeColors(contact.user, it) }
+        content.battery?.let { takeBattery(contact.user, it) }
         if (content.mediaRequest != null || content.mediaReply != null || content.holdings != null) media.took(contact.user, contact.user, envelope.senderDevice, content)
         content.profile?.let { profile ->
             if (profile.needPicture) {
@@ -3368,6 +3490,9 @@ internal class Messaging(
     }
 
     companion object {
+        /** BatteryTold's mark for a chat told the sharing stopped. */
+        private const val OFF = "off"
+
         /** A history's pictures from these last days have their previews fetched as it comes; older ones on scroll. */
         const val HISTORY_PREVIEW_DAYS = 30
 

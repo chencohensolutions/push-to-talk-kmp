@@ -82,6 +82,30 @@ and what came of it; a count of the refused ones in red.
 - No shield for a verified contact anywhere; an amber shield shows only while a contact's safety number isn't verified,
   in Chats and the chat header, a tap opening the safety number.
 
+## Battery (2026-11-30, hen: "show the other peer what are my battery status")
+
+A card on the contact's page, first in its chat settings (`ui/talk/BatteryParts.kt`, mocks in the project's
+`mockups/battery/`):
+
+- **Their battery**, when they share it with me: a drawn battery (it fills from the left in Hebrew too, as the
+  system's), "Battery 62%", and "4 minutes ago · not charging". Red at 10% or less, green while charging.
+- **Share my battery**, off by default for every chat: on, this phone tells this contact its battery end to end
+  (`BatteryContent`, a message with `PushKind.NONE`: queued for a phone that is away, never a wake-up; the server sees
+  nothing). Only when its step changes (`BatteryRules.step`: tens above 10%, then 10, 5 and each below 5) or charging
+  starts or stops; in the background the connection opens for it, as a push would. Off, it is told I stopped, and the
+  card goes from their phone. One-to-one chats only for now.
+- **Save her battery when it's low** (his, theirs by their gender), on by default: while their shared battery is 10%
+  or less, not charging, and was told in the last 2 hours (`PeerBattery.low`), my phone doesn't bring theirs into the
+  talk room: opening our chat sends no warm-up, and a push goes as a message (no talk wake-up) marked
+  `save_battery`, which their phone keeps as a saved push ("Saved: battery low" under my bubble, a silent Missed push
+  for them) unless it is urgent or they are in the chat's room already. Live typing stops both ways: mine to them,
+  and theirs to every chat they share a low battery with.
+
+In the chat, only at 10% or less: the red battery and its percent in the header's line (beside "Do Not Disturb" if
+that shows; not on the header's face: hen, "without the small icon on the avatar in the header"), and a small red
+battery at the bottom of their face in the voice pill (hen: "only on low battery, not faded"). Both come and go in
+one move, a fade with the line's growth or the badge's scale. The floating window's pills don't show it yet.
+
 ## Their app (2026-11-27, hen: "see what version the contact uses")
 
 Under their name: "Talk 1.4.29" for each of their phones (with "Phone 2" when they have several) and when it was
