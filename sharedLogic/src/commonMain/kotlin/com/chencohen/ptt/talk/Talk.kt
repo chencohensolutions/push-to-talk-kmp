@@ -1494,8 +1494,13 @@ internal class Talk(
         val reader = bufferReader ?: return
         val chat = if (b.group.isNotEmpty()) Group.chatOf(b.group) else b.peer
         val talker = b.talker.substringBeforeLast('.')
+        // Without its burst id, only a push going on now can be matched (the chat's newest); an older one told on
+        // connecting (kept before the server kept burst ids) can't be, and would land on the wrong push.
+        if (b.burstId.isEmpty() && now() - b.startedAt > UNNAMED_BUFFER_MS) return
         val id = b.burstId.ifEmpty { _state.value.newestIn(chat)?.clip.orEmpty() }
         if (!validId(id)) return
+        // Kept here whole already (told again on connecting, before the server noted it read): nothing to do.
+        if (store.message(id)?.clip?.kept == true) return
         val burst = incoming(id, chat, talker)
         if (burst.heardLive) return
         val rebuild = rebuilds.getOrPut(id) { Rebuild(burst) }
@@ -1506,6 +1511,13 @@ internal class Talk(
             while (burst.key == null && waited < BUFFER_KEY_WAIT) {
                 delay(100)
                 waited += 100
+            }
+            // And the talker's room key, which opens the server's copy (2026-11-30: a phone told on connecting read the
+            // buffer before the queued talkKey message came, found no key, and kept the push as nothing).
+            var roomWaited = 0
+            while (live != null && live?.keyOf(b.talker) == null && roomWaited < BUFFER_KEY_WAIT) {
+                delay(100)
+                roomWaited += 100
             }
             val key = burst.key ?: run {
                 // Its key is late (2026-11-26: testbot, just restarted, showed hen "talking" for minutes waiting on it):
@@ -1535,16 +1547,23 @@ internal class Talk(
                 }
                 return@launch
             }
+            // In order, and all of it before the last segment is made (2026-11-30: each frame was added on a coroutine
+            // of its own, so the last, empty segment was made before them and the push kept as nothing, never shown).
+            val frames = Channel<Pair<ByteArray, Boolean>>(Channel.UNLIMITED)
+            val adding = scope.launch { for ((packet, audio) in frames) rebuild.add(key, packet, audio) }
             try {
                 reader.read(b.blobId, b.talker, b.codec, onAudio = { opus ->
-                    scope.launch { rebuild.add(key, if (burst.video) TalkVideo.audio(opus) else opus, audio = true) }
+                    frames.trySend((if (burst.video) TalkVideo.audio(opus) else opus) to true)
                 }, onVideo = { frame ->
-                    scope.launch { TalkVideo.pieces(rebuild.pictures++ and 0xffff, frame).forEach { rebuild.add(key, it, audio = false) } }
+                    TalkVideo.pieces(rebuild.pictures++ and 0xffff, frame).forEach { frames.trySend(it to false) }
                 })
             } catch (e: CancellationException) {
+                frames.close()
                 throw e
             } catch (_: Exception) {
             }
+            frames.close()
+            adding.join()
             rebuild.lock.withLock {
                 rebuild.readers--
                 if (rebuild.readers == 0) {
@@ -2097,7 +2116,10 @@ internal class Talk(
         burst.fetch?.cancel()
         clips.write(burst.id, concat(segments.map { ClipRecords.record(it.index, it.last, it.ciphertext) }))
         store.message(burst.id)?.let { m ->
-            store.putMessage(m.copy(clip = m.clip?.let { c -> c.copy(durationMs = burst.frames.toLong() * TalkAudioFormat.FRAME_MS, kept = true, heard = c.heard || burst.heardLive) }, read = m.read || burst.play || burst.heardLive))
+            // Neither played nor heard live here: a missed push, shown in the chat as its bubble (docs/design.md, "Fresh
+            // pushes only play by themselves").
+            val missed = !burst.play && !burst.heardLive && !burst.playing
+            store.putMessage(m.copy(clip = m.clip?.let { c -> c.copy(durationMs = burst.frames.toLong() * TalkAudioFormat.FRAME_MS, kept = true, heard = c.heard || burst.heardLive, missed = c.missed || missed) }, read = m.read || burst.play || burst.heardLive))
         }
         publish()
     }
@@ -2305,6 +2327,8 @@ internal class Talk(
         const val PREVIOUS_END_WAIT = 3_000L
         /** How long a buffered push waits for its burst's key (its "clip start" message). */
         const val BUFFER_KEY_WAIT = 5_000
+        /** A kept push told without its burst id is matched to the chat's newest only while it is this recent. */
+        const val UNNAMED_BUFFER_MS = 10_000L
 
         /** A clip shorter than this that never went live isn't sent (a tap, not a message). */
         const val MIN_CLIP_MS = 400L

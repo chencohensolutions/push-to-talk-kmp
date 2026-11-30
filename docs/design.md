@@ -1178,7 +1178,14 @@ never both, and the picture never flips between the two (the last frame stays un
 **Fresh pushes only play by themselves.** A phone that learns of a buffered push plays it with catch-up only if the push
 is still live or ended at most 5 s ago. Older than that (a phone that was offline for hours), it never plays by itself:
 it downloads in the background and shows in the chat as a voice or video message bubble, a missed push at its own
-time, with a usual message notification; it plays on a tap. The same for audio and video, one to one and in groups.
+time, with a usual message notification; it plays on a tap. The same for audio and video, one to one and in groups. Such a push is kept with
+`Clip.missed` (neither played nor heard live here), and the chat shows a missed push as its bubble whatever the
+chat's Keep voice / Keep video say (`ChatRows`; 2026-11-30: it showed no row at all). A phone that was away is told
+of each kept push when it connects (the server's `TellUnread`, 2026-11-30: before, it was told only if connected at
+that moment). The server's copy is read only once the talker's room key is here (it comes in a queued message,
+after the server's word; waited for up to 5 s), its frames are added in order and all before the last segment is
+made (2026-11-30: added each on a coroutine of its own, the push was kept as nothing), and a kept push told without
+its burst id more than 10 s after it began is left alone (it can't be matched; kept before the server noted ids).
 
 **The sender's bubble, and taking a push back.** A push someone didn't hear live shows on the sender's phone too, as a
 voice or video message bubble made from its own recording, with its state (waiting, delivered, played; per member in
