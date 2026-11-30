@@ -1005,8 +1005,7 @@ private fun ConversationScreenIn(
         }
         // Both talking at once (2026-11-25: one to one, both can): I'm live and so are they, so the room can become the
         // call (hen: "how to make it a video call?").
-        val theyTalkToo = group == null && here.onScreen != null
-        val bothLive = (handsFree || talkingHere) && (theyTalkToo || chatLive.liveWaiting.isNotEmpty())
+        val bothLive = com.chencohen.ptt.talk.live.BothLive.of(here, group != null, chatLive.liveWaiting)
         // The room becomes the call: my push's runs end there (Talk.callStarted), the call carries the media.
         val makeCall: () -> Unit = {
             lockedHere[0] = false
@@ -1038,11 +1037,11 @@ private fun ConversationScreenIn(
                 hungUpMessages.post(com.chencohen.ptt.Gendered.string(hungUpContext, R.string.talk_hung_up, hungUp.by, name))
             }
         }
-        // Home takes a video call from this chat at once while I'm live here (either side tapped Make it a call).
-        LaunchedEffect(handsFree) { chatLive.onBothLive(handsFree) }
+        // Home takes a video call from this chat at once while I'm hands-free here (BothLive.takesAtOnce). Both live
+        // becomes a call (the setting) after BothLive.AUTO_CALL_MS both live on this screen.
         LaunchedEffect(bothLive, chatLive.autoCall) {
             if (bothLive && chatLive.autoCall && actions.callInChat != null) {
-                delay(10_000)
+                delay(com.chencohen.ptt.talk.live.BothLive.AUTO_CALL_MS)
                 makeCall()
             }
         }
@@ -3309,7 +3308,6 @@ class ChatLive(
     val keepVideo: Boolean = true,
     val liveWaiting: Set<String> = emptySet(),
     val autoCall: Boolean = false,
-    val onBothLive: (Boolean) -> Unit = {},
     /** A call is on (any chat): the camera is the call's; push-to-video takes it back when it ends. */
     val anyCall: Boolean = false,
     /** Settings › Talk › Get camera ready while talking: the camera opens, unseen, at finger-down on Push. */

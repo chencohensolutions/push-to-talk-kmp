@@ -143,7 +143,7 @@ object TalkPlaying {
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(
-                if (live) Gendered.string(app, R.string.playing_now, from, "%d:%02d".format(seconds / 60, seconds % 60))
+                if (live) Gendered.string(app, R.string.playing_now, from, com.chencohen.ptt.util.Elapsed.clock(seconds))
                 else Gendered.string(app, R.string.playing_done, from),
             )
             .setSubText(app.getString(R.string.playing_reply_hint))
@@ -276,7 +276,7 @@ object TalkPlaying {
             // Only when the screen was off: in use (even on the lock screen) the heads-up is enough (hen, 17:07).
             app.getSystemService(android.os.PowerManager::class.java).isInteractive -> "the screen is on"
             app.getSystemService(android.app.NotificationManager::class.java).currentInterruptionFilter != android.app.NotificationManager.INTERRUPTION_FILTER_ALL -> "Do Not Disturb"
-            muted(app, chat) -> "muted"
+            messagingState(app).value.talk.muted(chat, System.currentTimeMillis()) -> "muted"
             messagingState(app).value.talkSettings.lowBatteryNoWake && lowBattery(app) -> "battery under 20% and not charging"
             else -> null
         }
@@ -309,17 +309,9 @@ object TalkPlaying {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    /** Mute 1 h: bursts from [chat] show a notification instead of playing until then. */
-    fun mute(context: Context, chat: String, until: Long = System.currentTimeMillis() + 60 * 60 * 1000L) {
-        context.getSharedPreferences("talk_mute", Context.MODE_PRIVATE).edit().putLong(chat, until).apply()
-        Log.i(TAG, "muted $chat for an hour")
-    }
-
-    fun muted(context: Context, chat: String, now: Long = System.currentTimeMillis()): Boolean =
-        context.getSharedPreferences("talk_mute", Context.MODE_PRIVATE).getLong(chat, 0) > now
 }
 
-/** Stop, Mute 1 h and Play again from the "Talk playing" notification. */
+/** Stop, Dismiss · 5 min, Mute 1 h (the same mute for an hour: MuteLength) and Play again from "Talk playing". */
 class TalkActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as TalkApp
@@ -331,11 +323,7 @@ class TalkActionReceiver : BroadcastReceiver() {
                     ACTION_STOP -> stopTalkPlayback(app)
                     ACTION_DISMISS -> TalkDismiss.dismiss(app, chat, "notification")
                     ACTION_UNDISMISS -> TalkDismiss.undo(app, chat)
-                    ACTION_MUTE -> {
-                        TalkPlaying.mute(app, chat)
-                        stopTalkPlayback(app)
-                        TalkPlaying.cancel(app)
-                    }
+                    ACTION_MUTE -> TalkDismiss.dismiss(app, chat, "notification", com.chencohen.ptt.talk.MuteLength.HOUR)
                     ACTION_PLAY_AGAIN -> intent.getStringExtra(TalkNotifications.EXTRA_CLIP)?.let { clip ->
                         // A tap: the ready service may play (while-in-use from the notification).
                         if (TalkReady.play(app)) {

@@ -72,18 +72,6 @@ import kotlinx.coroutines.launch
 // Push-to-video out of the chat's flow (2026-11-24, hen): theirs drops down under the header, mine rises above the
 // buttons; the chat stays between them, still usable. docs/screens/conversation.md, "Live panels".
 
-/** m:ss since [since], ticking. */
-@Composable
-private fun elapsedSince(since: Long): String {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(since) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(250)
-        }
-    }
-    return clipLength((now - since).coerceAtLeast(0L))
-}
 
 /** A red dot and words over the video, on a dark pill. */
 @Composable
@@ -481,7 +469,7 @@ private fun OtherChatPillView(pill: com.chencohen.ptt.talk.live.OtherChatPill, n
             val cant = pill.rings.getOrNull(i) == com.chencohen.ptt.talk.live.FaceRing.CANT_HEAR
             OtherFace(user, rings(user.isEmpty(), user.takeIf { it.isNotEmpty() }), cant)
         }
-        Text(elapsedSince(pill.since), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER)
+        Text(com.chencohen.ptt.ui.talk.ticking(pill.since), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER)
     }
     }
 }
@@ -950,7 +938,7 @@ private fun VoicePillRow(
         TalkingFace(side, ring, if (HANDS_FREE_FILL) fill else 0f)
         if (HANDS_FREE_TIMER && (handsFree || fill > 0f)) {
             Text(
-                elapsedSince(com.chencohen.ptt.talk.HandsFreeClock.single(side.handsFreeSince, side.since)),
+                com.chencohen.ptt.ui.talk.ticking(com.chencohen.ptt.talk.HandsFreeClock.single(side.handsFreeSince, side.since)),
                 color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER,
                 modifier = Modifier.notCounted().offset(y = PILL_TIMER_UP).graphicsLayer { alpha = fill },
             )
@@ -1021,7 +1009,7 @@ internal fun JoinedPillRow(sides: List<VoiceSide>, ring: (VoiceSide) -> Color) {
             }
         }
         Text(
-            elapsedSince(joinedSince(sides)), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER,
+            com.chencohen.ptt.ui.talk.ticking(joinedSince(sides)), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER,
             modifier = Modifier.offset(y = PILL_TIMER_UP),
         )
     }

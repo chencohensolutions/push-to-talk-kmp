@@ -73,10 +73,23 @@ import java.text.DateFormat
 import java.util.Date
 import kotlin.math.abs
 
-/** "0:04", "1:20". */
-internal fun clipLength(ms: Long): String {
-    val s = (ms + 500) / 1000
-    return "%d:%02d".format(s / 60, s % 60)
+/** "0:04", "1:20": a length, to the nearest second (the one clock helper, Elapsed.length). */
+internal fun clipLength(ms: Long): String = com.chencohen.ptt.util.Elapsed.length(ms)
+
+/**
+ * "0:04" since [since], ticking as its second turns (the one clock helper, refactor step 7: Elapsed.since, the same
+ * second as the floating bar, the notifications and iOS). The chat's pills, the Talk tab's and the call screens' times.
+ */
+@Composable
+internal fun ticking(since: Long): String {
+    var now by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(since) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(com.chencohen.ptt.util.Elapsed.nextTick(since, now))
+        }
+    }
+    return com.chencohen.ptt.util.Elapsed.since(since, now)
 }
 
 /**

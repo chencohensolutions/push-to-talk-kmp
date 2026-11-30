@@ -620,7 +620,7 @@
     <string name="talk_someone">%1$s בדיבור</string>
     <string name="talk_stay_connected">חיבור קבוע</string>
     <string name="talk_tell_muted">להודיע כשאני משתיק</string>
-    <string name="talk_tell_muted_body">השתקה, ניתוק ודחייה משתיקים כאן את הדיבור שלהם ל־5 דקות. כשזה פעיל רואים את זה שם; כשלא, לא מקבלים הודעה.</string>
+    <string name="talk_tell_muted_body">השתקה ודחייה משתיקות כאן את הדיבור שלהם ל־5 דקות, והשתקה מההתראה – לשעה. כשזה פעיל רואים את זה שם; כשלא, לא מקבלים הודעה.</string>
     <string name="talk_stay_connected_body">החיבור נשאר פתוח, כך שהדיבור מושמע מיד והכפתורים עובדים גם כשהמסך כבוי</string>
     <string name="talk_stay_connected_note">צורך מעט יותר סוללה. כשכבוי, השרת מעיר את הטלפון כשמישהו מדבר.</string>
     <string name="talk_you">אני</string>
@@ -711,6 +711,7 @@
     <string name="dismissed_title">הפושים של %1$s נדחו ל-5 דקות</string>
     <string name="dismissed_body">הפושים ממתינים לך. עד %1$s</string>
     <string name="dismissed_undo">ביטול</string>
+    <string name="muted_hour_title">הפושים של %1$s מושתקים לשעה</string>
     <string name="playing_mute">השתקת %1$s לשעה</string>
     <string name="playing_again">להשמיע שוב</string>
     <string name="playing_talk_back">לענות בדיבור</string>

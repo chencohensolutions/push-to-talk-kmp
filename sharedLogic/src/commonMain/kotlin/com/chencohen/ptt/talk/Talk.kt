@@ -195,7 +195,7 @@ data class TalkUiState(
      */
     val roomCall: com.chencohen.ptt.talk.live.RoomCall? = null,
 ) {
-    /** [chat] is muted here now ([dismissed], until its 5 minutes are up). */
+    /** [chat] is muted here now ([dismissed], until its [MuteLength] is up). */
     fun muted(chat: String, now: Long): Boolean = (dismissed[chat] ?: 0L) > now
 
     /**
@@ -281,14 +281,25 @@ class CallStarts(private val graceMs: Long = GRACE_MS) {
 }
 
 /** A call ended in a chat: by [by] ("" this user), [at] this phone's clock. */
-data class HungUp(val by: String, val at: Long)
+data class HungUp(val by: String, val at: Long) {
+    companion object {
+        /** A call end older than this when first seen is history, not news (the floating bar's first look). */
+        const val STALE_MS = 5_000L
+
+        /**
+         * The floating bar follows [latest], its chat's last call end, given [seen], the last one it saw (null: none
+         * yet): only a new one, and not one already over [STALE_MS] old at its first look ([now]), so a bar that comes
+         * up after an old End call doesn't drop a run of mine begun since (refactor step 7: the bar's own rule before).
+         */
+        fun follows(seen: HungUp?, latest: HungUp?, now: Long): Boolean =
+            latest != null && latest != seen && !(seen == null && now - latest.at > STALE_MS)
+    }
+}
 
 /** [user] (or anyone, null) has dismissed this user's pushes in [chat] at [now]. */
 fun TalkUiState.dismissedIn(chat: String, now: Long, user: String? = null): Boolean =
     dismissedBy[chat].orEmpty().any { (u, until) -> until > now && (user == null || u == user) }
 
-/** This user dismissed [chat]'s pushes at [now]: until when, else null. */
-fun TalkUiState.dismissing(chat: String, now: Long): Long? = dismissed[chat]?.takeIf { it > now }
 
 /** [talker] started in [chat]: one more of its talkers (the same burst again replaces itself). */
 internal fun TalkUiState.withTalker(chat: String, talker: Talker): TalkUiState {
@@ -1761,8 +1772,9 @@ internal class Talk(
     /**
      * The user dismissed [chat]'s pushes (2026-11-29, hen: "it should be able to dismiss the incoming voice just like
      * muting incoming phone calls"; from the notification, a volume key while one plays, or the chat): what of it plays
-     * now stops, plain pushes from it are saved for [forMs] (5 minutes), and its members are told so their phones show
-     * it. Urgent pushes still play.
+     * now stops, plain pushes from it are saved for [forMs] (5 minutes; the notification's Mute 1 h an hour: one mute
+     * with a duration, [MuteLength], refactor step 7), and its members are told so their phones show it. Urgent pushes
+     * still play.
      */
     fun dismiss(chat: String, forMs: Long = CanHearRules.DISMISS_MS) {
         val until = now() + forMs
@@ -1873,7 +1885,7 @@ internal class Talk(
     /** [from] dismissed this user's pushes in [chat] for [dismiss]'s seconds, or ended that (0). */
     internal fun takeDismissed(chat: String, from: String, dismiss: TalkDismissContent) {
         if (from == me()?.user) return
-        val seconds = dismiss.seconds.coerceIn(0, (CanHearRules.DISMISS_MS / 1000).toInt() * 2)
+        val seconds = MuteLength.heard(dismiss.seconds)
         _state.update { s ->
             val mine = s.dismissedBy[chat].orEmpty().filterValues { it > now() }
             val next = if (seconds == 0) mine - from else mine + (from to now() + seconds * 1000L)

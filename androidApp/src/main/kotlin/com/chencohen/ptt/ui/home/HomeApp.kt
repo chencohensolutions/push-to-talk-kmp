@@ -382,8 +382,6 @@ fun HomeApp(
     // Calls (phase 6): the microphone, and the camera for video, are asked for first.
     val callPermissions = com.chencohen.ptt.ui.calls.rememberCallPermissions { messages.post(resources.getString(R.string.call_mic_denied)) }
     fun call(chat: String, video: Boolean) = callPermissions(video) { v -> messaging.startCall(chat, v) }
-    // Both live in a chat (2026-11-24, hen): the chat where both are live now (a call coming from there is taken at once).
-    var bothLiveIn by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(openedCall) {
         val (user, video) = openedCall ?: return@LaunchedEffect
         onCallTaken()
@@ -409,7 +407,6 @@ fun HomeApp(
             playKept = ::playKept,
             onTalkSettings = onTalkSettings,
             pressOrUnlock = ::pressOrUnlock,
-            bothLive = { chat, on -> bothLiveIn = if (on) chat else bothLiveIn?.takeIf { it != chat } },
         ),
     )
     val chatHost = remember { ChatHost(chatCalls, messages, mediaDrafts, mediaCaptions, uploads, transfers, encoding) }
@@ -1120,7 +1117,7 @@ fun HomeApp(
             val callHere = messagingState.call
             LaunchedEffect(callHere?.id, callHere?.phase) {
                 val c = callHere ?: return@LaunchedEffect
-                if (c.incoming && c.video && c.phase == com.chencohen.ptt.calls.CallPhase.RINGING && c.chat == bothLiveIn) {
+                if (com.chencohen.ptt.talk.live.BothLive.takesAtOnce(c, com.chencohen.ptt.liveView(context, messagingState))) {
                     // Taken at once, on the call screen (2026-11-26, hen: a push turned into a call opens the call screen).
                     callPermissions(true) { messaging.acceptCall() }
                 }
