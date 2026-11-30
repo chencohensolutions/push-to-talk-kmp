@@ -383,7 +383,8 @@ apps, sliding up from the bottom edge (250 ms) and down off it when it closes; a
 shows a message there is no notification, only the message sound (`MessageAlert`); if it closes unanswered (×, swipe,
 Back, by itself, or switching away) the notification is posted then, silently, so the message stays unread. Not for
 the conversation open in the app while it is in front; skipped (off, not allowed, screen off) the notification shows as
-always. Every decision is logged (QuickReply). 2026-11-23: it crashed the app as it attached (Compose found no
+always. What is held and when a chat counts as answered are shared (`QuickReplyHold`, `QuickReplyAnswer`). Every
+decision is logged (QuickReply). 2026-11-23: it crashed the app as it attached (Compose found no
 lifecycle on the window's root view), so it never showed; fixed.
 
 - **2026-11-25 (hen): live pills and videos are not in this window** ("the video and pills should appear from the

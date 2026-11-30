@@ -1180,6 +1180,10 @@ The update state machine is `update/UpdateMachine` with `UpdateState` (moved fro
 busy, a check's answer or failure, Update with or without Install unknown apps, the background work's step (nothing,
 notify once, later, download) and the installer's answer (confirm on screen or by notification, offered again when
 cancelled, failed).
+The quick reply window's holding is `messaging/QuickReplyHold` (a message held while a woken push plays, held by the
+window with its sound only when it opens it, or the shade; posted silently when left unanswered or the woken push is
+over) and its `answered` flag `QuickReplyAnswer` (answered, more came, switching away or closing on a chat left
+unanswered; `QuickReplyHoldTest`).
 
 ## Next
 
