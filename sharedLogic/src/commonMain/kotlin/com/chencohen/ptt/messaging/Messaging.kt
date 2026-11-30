@@ -82,8 +82,6 @@ data class MessagingState(
     val viewing: Map<String, Long> = emptyMap(),
     /** Contacts (a group's members: "chat/author") live and waiting for this user's floor in the chat now: until when. */
     val liveWaiting: Map<String, Long> = emptyMap(),
-    /** A call in a chat's talk room (both live became one; 2026-11-25, hen): which chat, since when, with video. */
-    val roomCall: RoomCall? = null,
     /** How many texts from each contact aren't read yet. */
     val unread: Map<String, Int> = emptyMap(),
     /** Each conversation's texts, oldest first, by user (a group's by [Group.chat]). */
@@ -547,19 +545,20 @@ internal class Messaging(
      * (Content.roomCall) and do the same. False when this phone isn't in that room (the usual call starts instead).
      */
     suspend fun startRoomCall(chat: String, video: Boolean, tell: Boolean = true): Boolean {
-        if (!LIVE_TALK_AUDIO || _state.value.roomCall?.chat == chat) return _state.value.roomCall?.chat == chat
+        val current = talk.state.value.roomCall
+        if (!LIVE_TALK_AUDIO || current?.chat == chat) return current?.chat == chat
         // My push and its runs end here: nothing renews into the call (PushRuns).
         talk.callStarted()
         if (!live.call(chat, true, video)) return false
-        _state.update { it.copy(roomCall = RoomCall(chat, now(), video, microphone = true, camera = video)) }
+        talk.setRoomCall(com.chencohen.ptt.talk.live.RoomCall(chat, now(), video, microphone = true, camera = video))
         if (tell) sendRoomCall(chat, true)
         return true
     }
 
     /** The room call ends ([tell]: the others are told): the media mute, and the call log gets its line. */
     suspend fun endRoomCall(tell: Boolean = true) {
-        val c = _state.value.roomCall ?: return
-        _state.update { it.copy(roomCall = null) }
+        val c = talk.state.value.roomCall ?: return
+        talk.setRoomCall(null)
         live.call(c.chat, false, false)
         if (tell) sendRoomCall(c.chat, false)
         store.putMessage(
@@ -573,12 +572,12 @@ internal class Messaging(
 
     /** In a room call: this phone's microphone and camera on or off. */
     suspend fun setRoomCallMedia(microphone: Boolean, camera: Boolean) {
-        val c = _state.value.roomCall ?: return
+        val c = talk.state.value.roomCall ?: return
         live.transport?.let { t ->
             runCatching { t.setTalking(microphone) }
             runCatching { t.setVideo(camera) }
         }
-        _state.update { it.copy(roomCall = c.copy(microphone = microphone, camera = camera)) }
+        talk.setRoomCall(c.copy(microphone = microphone, camera = camera))
     }
 
     private suspend fun sendRoomCall(chat: String, open: Boolean) {
@@ -601,7 +600,7 @@ internal class Messaging(
         scope.launch {
             if (open) {
                 startRoomCall(chat, video = talk.sendVideo(chat), tell = false)
-            } else if (_state.value.roomCall?.chat == chat) {
+            } else if (talk.state.value.roomCall?.chat == chat) {
                 endRoomCall(tell = false)
             }
         }
@@ -1117,11 +1116,7 @@ internal class Messaging(
         live.onLost = { chat -> talk.onRoomLost(chat) }
         talk.sendVideo = { chat -> talkSettings().pushVideoFor(chat) }
         // A call carries the media (a call placed or on, or the talk room turned into one): no push touches it.
-        talk.inCall = {
-            _state.value.roomCall != null || calls.state.value?.phase.let {
-                it == com.chencohen.ptt.calls.CallPhase.CALLING || it == com.chencohen.ptt.calls.CallPhase.CONNECTING || it == com.chencohen.ptt.calls.CallPhase.ACTIVE
-            }
-        }
+        talk.inCall = { com.chencohen.ptt.calls.CallStage.of(calls.state.value, talk.state.value.roomCall).carriesMedia }
         talk.foreground = { foreground }
         talk.clipUpload = { _ -> talkSettings().clipUpload }
         talk.keepsPush = { chat, video -> talkSettings().let { if (video) chat in it.keepVideo else chat in it.keepVoice } }
@@ -3467,5 +3462,4 @@ interface WarmHost {
     fun warm(chat: String?, on: Boolean)
 }
 
-/** A call in a chat's talk room (both live became one): [since] when, [video] whether cameras were live. */
-data class RoomCall(val chat: String, val since: Long, val video: Boolean, val microphone: Boolean = true, val camera: Boolean = video)
+

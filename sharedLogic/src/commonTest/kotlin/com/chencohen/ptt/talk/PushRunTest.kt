@@ -370,7 +370,7 @@ class PushRunTest {
         // The talk room becomes the call: my run ends there, nothing renews into it.
         hen.work.launch { hen.messaging.startRoomCall("testbot", video = false) }
         advanceTimeBy(1_000)
-        assertNotNull(hen.state.roomCall)
+        assertNotNull(hen.state.talk.roomCall)
         assertTrue(hen.state.talk.runs.isEmpty())
         assertTrue(room.live, "the call's microphone")
         // A press now (here or in another chat) does nothing to it, and no renewal comes.
@@ -380,10 +380,11 @@ class PushRunTest {
         hen.send(PushEvent.Stop("testbot"))
         advanceTimeBy(PushRuns.RENEW_AT_MS + 5_000)
         assertTrue(room.live, "still publishing")
-        assertNotNull(hen.state.roomCall)
+        assertNotNull(hen.state.talk.roomCall)
         assertTrue(hen.state.talk.runs.isEmpty())
         assertNull(hen.state.talk.own)
         hen.work.launch { hen.messaging.endRoomCall() }
         advanceTimeBy(1_000)
+        assertNull(hen.state.talk.roomCall, "the store's room call ends with it (ChatLive.call)")
     }
 }

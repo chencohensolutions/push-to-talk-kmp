@@ -1199,8 +1199,8 @@ fun HomeApp(
                     },
                 )
             }
-            // A push turned into a call (the talk room's own), over everything like any call.
-            messagingState.roomCall?.let { rc ->
+            // A push turned into a call (the talk room's own, ChatLive.call), over everything like any call.
+            messagingState.talk.roomCall?.let { rc ->
                 BackHandler { }
                 com.chencohen.ptt.ui.calls.RoomCallScreen(
                     rc, chatName(rc.chat), state.device?.user.orEmpty(),

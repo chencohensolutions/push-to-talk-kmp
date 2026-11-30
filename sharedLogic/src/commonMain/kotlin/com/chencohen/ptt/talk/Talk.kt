@@ -189,6 +189,11 @@ data class TalkUiState(
     val dismissedBy: Map<String, Map<String, Long>> = emptyMap(),
     /** Pushes not played here because their chat was dismissed: not shown as someone talking (no notification, no window). */
     val dismissedClips: Set<String> = emptySet(),
+    /**
+     * A chat's talk room turned into a call (both live became one), or null (refactor step 6: Messaging kept it beside
+     * the talk state; read as ChatLive.call).
+     */
+    val roomCall: com.chencohen.ptt.talk.live.RoomCall? = null,
 ) {
     /** [chat] is muted here now ([dismissed], until its 5 minutes are up). */
     fun muted(chat: String, now: Long): Boolean = (dismissed[chat] ?: 0L) > now
@@ -526,6 +531,11 @@ internal class Talk(
     /** The Talk button came up (PushUp), or, with no push of mine going on, the composer's voice message ended. */
     fun letGo(send: Boolean) {
         if (runs.activeChat != null) runs.send(PushEvent.PushUp(send)) else release(send)
+    }
+
+    /** The talk room's call ([call]: on, its media changed, or null: over), on Messaging's thread (Messaging.startRoomCall). */
+    internal fun setRoomCall(call: com.chencohen.ptt.talk.live.RoomCall?) {
+        _state.update { if (it.roomCall == call) it else it.copy(roomCall = call) }
     }
 
     /** A call starts (Calls, or the talk room turned into one): my push and its runs end, nothing renews into it. */

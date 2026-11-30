@@ -1,6 +1,7 @@
 package com.chencohen.ptt
 
 import android.Manifest
+import com.chencohen.ptt.calls.callStage
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -198,7 +199,8 @@ class MainActivity : ComponentActivity() {
                 // A call rings or runs: the app shows over the lock screen and wakes the screen for it.
                 // Only whether a call is on is read here: the whole state changing would rebuild the whole app.
                 val callNow = { m: com.chencohen.ptt.messaging.MessagingState ->
-                    (m.call != null) to (m.call?.let { it.video && it.phase == com.chencohen.ptt.calls.CallPhase.ACTIVE } == true)
+                    // The one "in a call" (CallStage, refactor step 6): the call screen shows (ringing, on, ended, a room call).
+                    m.callStage.screen to (m.call?.let { it.video && it.phase == com.chencohen.ptt.calls.CallPhase.ACTIVE } == true)
                 }
                 val callFlow = androidx.compose.runtime.remember { viewModel.messaging.state.map(callNow).distinctUntilChanged() }
                 val callState by callFlow.collectAsStateWithLifecycle(androidx.compose.runtime.remember { callNow(viewModel.messaging.currentState) })

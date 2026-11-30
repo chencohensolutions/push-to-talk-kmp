@@ -1055,7 +1055,7 @@ private fun CompactCall(call: CallUi, title: String, transport: LiveKitCallTrans
  */
 @Composable
 internal fun RoomCallScreen(
-    call: com.chencohen.ptt.messaging.RoomCall,
+    call: com.chencohen.ptt.talk.live.RoomCall,
     title: String,
     me: String,
     end: () -> Unit,
