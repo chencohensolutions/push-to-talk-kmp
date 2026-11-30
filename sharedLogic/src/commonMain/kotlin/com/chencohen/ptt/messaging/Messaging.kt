@@ -1156,7 +1156,23 @@ internal class Messaging(
         audio = LIVE_TALK_AUDIO,
         busy = { talk.busy },
         cameraShape = { talk.videoCapture?.uprightShape ?: 0 },
+        audience = { chat -> talkAudience(chat) },
+        keyStore = store.store,
     )
+
+    /**
+     * Who reads what this phone sends to [chat], for its talk key (LiveTalk): a group's readers and the devices its
+     * Send goes to; a pair's devices with a session, theirs and my other ones (registration ids: a device replaced).
+     */
+    internal fun talkAudience(chat: String): String {
+        Group.idOf(chat)?.let { id ->
+            val group = store.group(id) ?: return ""
+            return (group.readers.map { it.user }.sorted() + group.devices.entries.sortedBy { it.key }.map { "${it.key}:${it.value}" }).joinToString(",")
+        }
+        return listOfNotNull(chat, device()?.user).distinct().flatMap { user ->
+            engine.sessionDevices(user).sorted().map { d -> "$user.$d:${engine.remoteRegistrationId(DeviceAddress(user, d)) ?: 0}" }
+        }.joinToString(",")
+    }
 
     val calls: com.chencohen.ptt.calls.Calls = com.chencohen.ptt.calls.Calls(
         scope = scope,
