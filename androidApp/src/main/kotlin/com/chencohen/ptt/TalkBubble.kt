@@ -2129,7 +2129,11 @@ object TalkBubble {
         cardOn = on
         val wasVideo = cardVideo
         cardVideo = on && withVideo
-        if (cardVideo != wasVideo) paintCard(context)
+        if (cardVideo != wasVideo) {
+            paintCard(context)
+            // The chip goes as the card takes the video, and comes back when it lets it go.
+            showChip(chipWanted)
+        }
         val clockRoom = if (cardVideo && (videoCard()?.clockSince ?: 0L) > 0L) dp(context, CARD_CLOCK_DP).toFloat() else 0f
         val h = if (on) (pills.maxOf { it.bottom } - pills.minOf { it.y }) + clockRoom + 2 * dp(context, CARD_PAD_DP) else 0f
         val w = if (on) (pills.maxOf { it.x + it.w } - pills.minOf { it.x }) + 2 * dp(context, 16) else 0f
@@ -3066,7 +3070,7 @@ object TalkBubble {
         paintCard(context)
         myCell?.edgeColor(if (urgentNow) URGENT else myPill?.ringColor ?: PillRings.MINE_DEFAULT)
         // Full screen while both are live or a video shows.
-        showChip(videoCard() == null && (bothLive(context) || theirCell?.let { it.on && it.video } == true || myCell?.let { it.on && it.video } == true))
+        showChip(bothLive(context) || theirCell?.let { it.on && it.video } == true || myCell?.let { it.on && it.video } == true)
         placeTop(context)
         pickPreview()
         main.removeCallbacks(topTick)
@@ -3313,7 +3317,8 @@ object TalkBubble {
         cardClock?.let { clock ->
             val since = card?.clockSince ?: 0L
             if (since > 0L) {
-                clock.setTextColor(if (light) ON_RAISED_LIGHT else ON_RAISED_DARK)
+                // On the bar's own dark card (BAR) in either theme: white, as the bar's own words.
+                clock.setTextColor(Color.WHITE)
                 val s = ((System.currentTimeMillis() - since) / 1000).coerceAtLeast(0)
                 val t = "%d:%02d".format(s / 60, s % 60)
                 if (clock.text.toString() != t) clock.text = t
@@ -3323,6 +3328,9 @@ object TalkBubble {
 
     /** "Full screen" under the row belongs there now ([showChip]); how far it shows, 0 to 1. */
     private var chipOn = false
+
+    /** The chip is wanted by the row (both live, or a video), whether or not the video card keeps it off. */
+    private var chipWanted = false
     private var chipShown = 0f
     private var chipFade: android.animation.ValueAnimator? = null
 
@@ -3332,7 +3340,10 @@ object TalkBubble {
      * in under the pill at once, before the pill grew into the box). Where it counts for the row's place and touches
      * is [chipOn], from the move's first frame.
      */
-    private fun showChip(on: Boolean) {
+    private fun showChip(want: Boolean) {
+        chipWanted = want
+        // Not on the card with a video (option A): the card is the whole of it there.
+        val on = want && !cardVideo
         if (chipOn == on) return
         chipOn = on
         val chip = bothChip ?: return
@@ -3893,6 +3904,7 @@ object TalkBubble {
         topGlide.jump(0f, 0f)
         chipFade?.cancel()
         chipOn = false
+        chipWanted = false
         chipShown = 0f
         topWindow = holder
         topCard = stage
@@ -4173,6 +4185,7 @@ object TalkBubble {
         chipFade?.cancel()
         chipFade = null
         chipOn = false
+        chipWanted = false
         chipShown = 0f
         touchable = null
         topRoom.intValue = 0
