@@ -968,6 +968,7 @@ internal class Messaging(
         clearWhenLow = { _state.value.talkSettings.clearCacheWhenLow },
         streamVideos = { _state.value.talkSettings.streamVideos },
         unmetered = { unmetered() },
+        myFiles = { api.myFiles() },
     )
 
     /** Whether the phone is on Wi-Fi or another network that isn't metered (the platform sets it): originals go up at once. */
