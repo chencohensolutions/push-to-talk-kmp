@@ -122,7 +122,7 @@ data class FloatingView(
  * The floating window's store (one per app, on one thread): [update] works out the [FloatingView] from the live view
  * and the front, with what it remembers between two changes: each live chat's first start (TalkTarget, so a renewal
  * doesn't move the target), the face tapped ([tap]), the chats swiped away ([swipedAway]: nothing of theirs until
- * their next push), and the chat the bar stays for after its push ended.
+ * their next push, or until their chat is opened in the app), and the chat the bar stays for after its push ended.
  *
  * The rules (FloatingViewTest):
  * - A chat on the app's screen, and every chat while a chat screen, the Talk tab or full screen is in front, shows nothing here: its
@@ -132,7 +132,7 @@ data class FloatingView(
  * - The bar's chat that goes quiet off screen keeps the bar for a reply, until it is swiped away, its chat comes on
  *   screen, a chat screen opens, or the app comes to the front with nothing live elsewhere.
  * - A hands-free call off screen keeps its bar through its renewals' gaps, whatever showed before (leaving its open
- *   chat in such a gap shows it), and a call swiped away stays away through them.
+ *   chat in such a gap shows it), and a call swiped away stays away through them (until its chat is opened in the app).
  * - Full screen left with nothing live: the bar again for its chat.
  */
 class FloatingStore {
@@ -150,7 +150,7 @@ class FloatingStore {
         target.tap(chat)
     }
 
-    /** The bar was swiped away: nothing of its chats shows until their next push. */
+    /** The bar was swiped away: nothing of its chats shows until their next push, or until its chat is opened in the app. */
     fun swipedAway() {
         view.bar?.let { bar ->
             away += bar.faces.ifEmpty { listOf(bar.chat) }
@@ -171,8 +171,10 @@ class FloatingStore {
         val mineChats = live.chats.values.filter { it.mine != null }.map { it.chat }
         // A hands-free call goes on through its renewals' gaps (TalkUiState.callSince, kept for a renewal's grace).
         val calls = live.chats.values.filter { it.callSince != null }.map { it.chat }
-        // A chat swiped away comes back with its next push (once it is no longer live, nor in a call).
+        // A chat swiped away comes back with its next push (once it is no longer live, nor in a call), or once it was opened in the app.
         away.retainAll { it in theirs || it in mineChats || it in calls }
+        // Opened in the app since: no longer away. Leaving it again is a new exit, and its run floats as any other.
+        away.removeAll { front.onScreen(it) }
         val covered = front.chatScreen != null
         if (covered) stays = null
         val candidates = (theirs + mineChats).distinct().filter { !front.onScreen(it) && it !in away }

@@ -290,7 +290,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     pills instead (conversation.md, "The other chats' pills"; on the Talk tab, the rows: quick-talk.md). Back on the chat list (or another tab), the bar comes back for them.
   - **The bar stays for a reply** after a push or a hands-free call ended off screen (`FloatingView.barStays`), until it
     is swiped away or closed, its chat comes on screen, a chat screen opens, or the app comes to the front with nothing
-    live elsewhere. Swiped away, nothing of its chats shows until their next push.
+    live elsewhere. Swiped away, nothing of its chats shows until their next push or until its chat is opened in the app.
   - **"Dana hung up"** (2026-11-30, hen: the floating window shows the call's end as the chat does): when they end the
     call, the bar (staying for a reply) says it for a moment (a short word over the screen, `FloatingView.bar.hungUp`,
     5 s).
