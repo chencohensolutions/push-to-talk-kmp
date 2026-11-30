@@ -324,6 +324,12 @@
     <string name="settings_delete_account_confirm_title">למחוק את החשבון שלך?</string>
     <string name="settings_delete_account_confirm_body">החשבון שלך יוסר מהשרת עם כל מה שהוא שומר עליך: הקבצים המוצפנים, קטעי הקול וההקלטות של שיחות שמורות, אנשי הקשר והקבוצות, והודעות שמחכות לך. אחר כך הטלפון הזה ישכח את כל הצ׳אטים וייסגר. גם הטלפונים המקושרים האחרים שלך ינותקו. אי אפשר לבטל את זה.</string>
     <string name="settings_delete_account_confirm">מחיקה</string>
+    <string name="media_access_title">לאפשר ל־Talk לקרוא את התמונות שלך?</string>
+    <string name="media_access_body">‏Talk לא שומר עותק נוסף של מה שמשותף ממנו. כשמישהו פותח תמונה או סרטון שנשלחו מהטלפון הזה, Talk קורא את המקור מהגלריה ושולח אותו, מוצפן מקצה לקצה, גם מאוחר יותר וברקע. לשם כך נדרשת גישה לתמונות ולסרטונים.
+
+בלי הגישה, Talk ישמור עותק משלו של הפריטים האלה, והוא תופס מקום בטלפון.</string>
+    <string name="media_access_allow">לאפשר גישה</string>
+    <string name="media_access_copy">לשמור עותק</string>
     <string name="settings_app_version">Talk ⁨%1$s⁩</string>
 
     <!-- Chats list -->

@@ -71,6 +71,7 @@ exists there, copy it and adapt it rather than invent a new one, and keep journa
 ./gradlew :sharedLogic:testAndroidHostTest   # shared tests on the JVM
 ./gradlew :androidApp:assembleDebug
 ./gradlew :androidApp:assembleRelease          # signed with ~/.talk-release/keystore.properties when it's there
+./gradlew :androidApp:bundlePlay               # the Google Play bundle: the release without self-update (src/play)
 ./gradlew :sharedLogic:syncServerSchema      # copy the GraphQL schema and ptt.proto from ../push-to-talk-server-go
 ./gradlew :sharedLogic:compileKotlinIosSimulatorArm64   # the shared logic for iOS (works on Linux too)
 python3 tools/ios-strings.py                 # the iOS app's words, from strings.xml

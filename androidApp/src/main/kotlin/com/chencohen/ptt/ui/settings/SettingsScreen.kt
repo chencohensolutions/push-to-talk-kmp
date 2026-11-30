@@ -224,7 +224,10 @@ internal fun SettingsScreen(
         SettingsCard {
             InfoRow(stringResource(R.string.settings_storage_title), stringResource(R.string.settings_storage_body), onClick = openStorage)
         }
-        UpdatesSection(updates, checkUpdates, update, automaticUpdates, setAutomaticUpdates)
+        // The Play build has no App updates: Play updates it.
+        if (androidx.compose.ui.res.booleanResource(R.bool.self_update)) {
+            UpdatesSection(updates, checkUpdates, update, automaticUpdates, setAutomaticUpdates)
+        }
         ServerSection(state)
         AppVersionLine()
     }

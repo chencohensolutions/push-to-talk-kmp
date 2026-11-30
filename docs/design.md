@@ -577,6 +577,12 @@ the states and what comes next (a check's answer, the background work's step, th
   installs it; when Android asks, its confirm screen shows. The app restarts on the new version with its data and
   enrollment.
 - **Debug builds** don't update (another key): Settings says "This is a test build", and a push shows nothing.
+- **The Play build** (build type `play`, 2026-11-30, hen: Google Play's internal testing; `./gradlew
+  :androidApp:bundlePlay`, and each release attaches `talk-<version>-play.aab`): the release build without updating
+  itself, as Play's rules ask. `src/play/AndroidManifest.xml` removes `REQUEST_INSTALL_PACKAGES`,
+  `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, `ENFORCE_UPDATE_OWNERSHIP` and the install receiver; `R.bool.self_update`
+  is false, so `AppUpdates` does nothing and Settings has no App updates. Play updates it. It is signed with the
+  release key, which Play keeps as the app signing key, so it installs over the GitHub build with everything kept.
 
 ## Android Auto (1.3.0)
 
@@ -788,10 +794,15 @@ is told. A copy of an original opened on this phone that is then the only one kn
 else has one, nor a Journal) is moved out of the cache (`MediaFiles.keepOriginal`, `media-originals-kept` in the app's
 no-backup files), so neither Android nor Clear deletes it; once another holder is known it goes back to the cache.
 
-Talk keeps no copy of what it shares, so it needs access to all photos and videos (2026-11-28, hen chose it over
-copies): with only selected photos, a picked picture's pass ends when Talk restarts. Sharing asks for it (again at most
-once a day while it isn't given) and the viewer offers Allow all photos; a shared file found unreadable counts as
-gone until it can be read again (`sourceBack`).
+Talk keeps no copy of what it shares, so it reads each original again from where it was picked (2026-11-28, hen
+chose it over copies). What is shared is checked first (`SharedSources`, 2026-11-30, hen: "make this request only
+when actually needed"): an item whose pass Talk can keep (the photo picker's, Open document's) needs nothing more. Only
+when a gallery item's pass can't be kept (Samsung's Gallery, a Share from another app) and Talk lacks access to all
+photos does it explain why ("Let Talk read your photos?") before Android's prompt; **Keep a copy** (or a refusal)
+copies those items into `files/media-copies` and sends from there, and is asked again after 30 days. An item from
+another app's own provider, which no permission covers, is copied without asking. The viewer offers Allow all photos
+too; a shared file found unreadable counts as gone until it can be read again (`sourceBack`). Google Play's policy
+prefers the picker for messengers, so the Play build may lose the permission: everything still works, with copies.
 
 A chat's settings show its Storage (`ChatStorage`: previews sent and got, originals opened here, only copies kept,
 how many of mine are read from where I shared them, and how many originals are known to be nowhere), and Clear cache
