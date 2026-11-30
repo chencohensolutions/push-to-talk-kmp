@@ -1926,7 +1926,7 @@ internal class Messaging(
 
     private fun applyWarmCamera() {
         val camera = talk.videoCapture ?: return
-        // The screen asks for it (pressing Push with Get camera ready on, sliding up, live video): no Voice | Video
+        // The screen asks for it (sliding up toward the video target, live video): no Voice | Video
         // setting to check any more (2026-11-24, hen).
         val chat = warmWanted?.takeIf { _state.value.call == null }
         cooling?.cancel()

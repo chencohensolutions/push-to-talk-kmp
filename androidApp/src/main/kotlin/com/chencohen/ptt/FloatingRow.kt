@@ -694,8 +694,12 @@ internal object FloatingRow {
         // says it's transmitting, then transmit"): no pill or box of mine until its turn comes.
         // A lock from the side target is voice: my pill, staying through its renewals, never a box.
         val voiceLock = locked && (urgent || sideVoice)
-        val mine = (sendingVideo || goingLive || (locked && !voiceLock)) || out?.mine == LiveKind.Video
-        val myVoice = !mine && !topPutAway && ((talking || voiceLock) || out?.mine == LiveKind.Voice)
+        // The box grows open only once the camera's first picture is there (2026-12-01, hen); until then my pill stays
+        // (topTick asks again), and a camera that fails never grows it.
+        val mineWanted = (sendingVideo || goingLive || (locked && !voiceLock)) || out?.mine == LiveKind.Video
+        val cameraFrame = com.chencohen.ptt.talkVideoCapture?.firstFrame?.value == true
+        val mine = mineWanted && cameraFrame
+        val myVoice = !mine && !topPutAway && ((talking || voiceLock || mineWanted) || out?.mine == LiveKind.Voice)
         main.removeCallbacks(hideSoon)
         val groupOn = members.isNotEmpty() || groupCells.values.any { it.cell.on }
         if (!theirOn && !mine && !myVoice && !groupOn) {
@@ -1277,6 +1281,10 @@ internal object FloatingRow {
             // The other chats talking to me changed (one started or stopped): the row follows.
             // As sets: their order isn't a change (it had refreshed the row every 250 ms, its pills flipping).
             else if (!groupRow() && otherChatsLive(window.context).map { it.key }.toSet() != groupCells.filterValues { it.cell.on && it.goneAt == 0L }.keys) refreshTop(window.context)
+            // My camera's first picture came while my pill waited for it: now the pill grows into the box.
+            if (myCell?.let { it.on && !it.video } == true && !topPutAway && com.chencohen.ptt.talkVideoCapture?.firstFrame?.value == true &&
+                (sendingVideo || goingLive || (locked && !(urgent || sideVoice)) || outside?.mine == LiveKind.Video)
+            ) refreshTop(window.context)
             // Their picture's shape came while their pill waited for it: now the pill grows into the box.
             if (theirVideoWanted() && theirCell?.let { it.on && !it.video } == true && theirPictureReady(window.context)) refreshTop(window.context)
             pickPreview()

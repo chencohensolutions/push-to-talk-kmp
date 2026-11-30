@@ -526,18 +526,18 @@ private fun ConversationScreenIn(
         // Hands-free (paused for a push elsewhere too): my push's run, the shared store's (PushRuns, refactor step 2).
         val handsFree = here.meHandsFree
         var sliding by remember(user) { mutableStateOf(false) }
-        // Get camera ready while talking (2026-11-24, hen, on by default): the camera opens, unseen, as the finger goes
-        // down on Push (the slide-up-to-video target shows then), and closes as soon as it lifts without sliding up
-        // (2026-11-25, hen: "the camera should open only when the slide-to-video is appearing on screen").
-        var pressing by remember(user) { mutableStateOf(false) }
-        val cameraHeld = pressing && chatLive.cameraReady
+        // The camera opens only as the finger starts sliding up toward the video target (`sliding`, the shared
+        // PushGesture's Warm); a plain push never opens it (2026-12-01, hen).
         // Both live, and the call it can become: worked out further down, shown here under the panel.
         var bothLiveNow by remember(user) { mutableStateOf(false) }
         val fullScreenNow = remember(user) { arrayOf<() -> Unit>({}) }
         // Slid up to the lock: the voice burst ends and the video one follows, and the pill is already the box (2026-11-25,
         // hen: "the voice pill should transition to video, not leave the screen and enter again"): the run is video
         // from the lock (MyPush.video), through the moment between the two. Nothing waits for anyone's floor.
-        val myPanel = sendingVideo != null
+        // The box grows open only once the camera's first picture is there (2026-12-01, hen: "start the expanding
+        // animation only when camera is ready"): until then my pill stays; a camera that fails never grows it.
+        val cameraFrame by (com.chencohen.ptt.talkVideoCapture?.firstFrame ?: kotlinx.coroutines.flow.MutableStateFlow(false)).collectAsState()
+        val myPanel = sendingVideo != null && cameraFrame
         /**
          * Something live shows at the top of the chat now (a pill or a box): the floating day chip hides, and shows over
          * the pill only while the chat is scrolled (DayPill; 2026-11-30, hen).
@@ -579,7 +579,7 @@ private fun ConversationScreenIn(
                     VoiceSide(theirTalker.user, if (group != null) theirTalker.user else contact?.name ?: user, false, theirRun[0].takeIf { it > 0 } ?: theirTalker.since, handsFree = theirTalker.handsFree, handsFreeSince = here.callSince ?: theirTalker.handsFreeSince)
                 else -> null
             }
-            val myVoice = here.mine?.takeIf { !it.video || it.connecting }
+            val myVoice = here.mine?.takeIf { !it.video || it.connecting || !cameraFrame }
                 ?.let { VoiceSide("", youLabel(it.urgent), true, runSince.takeIf { r -> r > 0 } ?: it.startedAt, handsFree = it.handsFree && !it.connecting, handsFreeSince = here.callSince ?: here.myHandsFreeSince ?: 0L) }
             // My push still connects (its room isn't ready; 2026-11-27, hen): my pill in still dashes, no time.
             val myConnecting = here.mine?.connecting == true
@@ -1013,7 +1013,7 @@ private fun ConversationScreenIn(
         // Hands-free video (2026-11-24, hen): the camera opens as the finger starts sliding up from the Talk button, so the
         // video starts fast at the lock.
         val myVideo = here.mine?.video == true || (pushVideo && talkingHere)
-        com.chencohen.ptt.ui.talk.WarmCamera(user, canWrite && !chatLive.anyCall && (sliding || cameraHeld || chatLive.roomCallCamera || myVideo), warmCamera)
+        com.chencohen.ptt.ui.talk.WarmCamera(user, canWrite && !chatLive.anyCall && (sliding || chatLive.roomCallCamera || myVideo), warmCamera)
         }
         // Both talking at once (2026-11-25: one to one, both can): I'm live and so are they, so the room can become the
         // call (hen: "how to make it a video call?").
@@ -1893,7 +1893,6 @@ private fun ConversationScreenIn(
                                 actions.lockPush(com.chencohen.ptt.talk.live.LockKind.VIDEO)
                             },
                             sliding = { sliding = it },
-                            pressed = { pressing = it },
                             // One preview at a time: while the panel shows my camera, the button's corner doesn't.
                             thumb = !myPanel,
                             // Stop is final (the store's): nothing of the run starts after it.

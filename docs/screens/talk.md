@@ -138,11 +138,17 @@ before. The clips still go with every burst (a sleeping phone, "Keep videos in c
 builds show a small readout on the received video: the path and how late the first picture came. See
 [design.md](../design.md), "Push-to-video through LiveKit".
 
-**Camera ready at finger-down** (2026-11-24, hen: "when i tap push to talk, open the camera in hidden window"; Settings ›
-Talk › Get camera ready while talking, on by default): the camera opens unseen as the finger goes down on Push, and the
-talk room's camera track reads it muted, so sliding up to hands-free video only unmutes it. Nothing is sent or shown
-until the slide up; Android's camera dot shows while Push is held. It is let go 2 s after the finger lifts without
-sliding (a quick press again reuses it). Off, the camera opens when the slide up starts.
+**Camera opens when the slide up starts** (2026-12-01, hen; it opened at finger-down before, "Get camera ready while
+talking"): a plain push (hold and release, or slide to hands-free voice) never opens the camera. It opens, unseen, when
+the finger has slid more than 16 dp up toward the video target without heading sideways (`PushGesture`'s `Warm(true)`),
+and the talk room's camera track reads it muted, so reaching the lock only unmutes it. Nothing is sent or shown until
+the lock. Sliding back under 16 dp, turning to the hands-free target, letting go or swiping away closes it (`Warm(false)`):
+the bar at once, the chat after 1.5 s (`COOL_AFTER_MS`). Reaching the video lock keeps it open. Settings › Talk › Get camera
+ready while talking no longer changes this (the switch stays for now).
+The box grows open only once the camera has delivered its first picture (`AndroidTalkVideoCapture.firstFrame`, the first
+completed capture; 2026-12-01, hen: "start the expanding animation only when camera is ready"): at the lock, my pill
+(the chat's live panel and the floating row's) stays as it is until then, and then grows into the box in one move. A
+camera that fails or is another app's never delivers one, so nothing grows and the push goes on as voice.
 
 **Voice through the room again, and the silent warm-up** (2026-11-25, hen). The voice goes through the chat's talk room
 while it is said (the microphone's track waits there muted while the chat is on screen, so a press only unmutes it),

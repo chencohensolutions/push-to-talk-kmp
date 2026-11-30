@@ -1149,8 +1149,8 @@ class LiveKitTalkTransport(
         /** How long after a publish the microphone is made quiet (the send stream's recorder opens by then). */
         const val QUIET_AFTER_PUBLISH_MS = 150L
         /**
-         * How long the camera keeps reading into the room after a release: none (2026-11-25, hen: the camera only while
-         * the slide-up target shows or video is live). A quick press again opens it anew, one step at a time
+         * How long the camera keeps reading into the room after a release: none (2026-11-25, hen: the camera only from
+         * the start of the slide up, PushGesture's Warm, or while video is live). A quick press again opens it anew, one step at a time
          * (capturingLock), so it never comes up black.
          */
         const val LINGER_MS = 0L

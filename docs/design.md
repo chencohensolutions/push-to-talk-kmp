@@ -1351,9 +1351,11 @@ and comes back when the microphone is free and Push still shows (MicGuard, Audio
 ## The camera only while the slide-up shows (2026-11-25, standing rule)
 
 hen: "the camera should open only when the slide-to-video is appearing on screen". The camera (and its encoder and the
-room's video track reading it) is open only while a press holds Push with the slide-up-to-video target showing (with
-Settings › Talk › Get camera ready while talking on), or while video is live. Letting go without sliding up closes it at
-once (no linger); a quick press again opens it anew one step at a time, so it never comes up black. A camera another app
+room's video track reading it) is open only from the moment the finger starts sliding up toward the video target (PushGesture's `Warm`, 16 dp up;
+2026-12-01: a plain push never opens it, and Settings › Talk › Get camera ready while talking no longer opens it at the
+press), or while video is live. Sliding back down, letting go or turning aside closes it (the bar at once, the chat after
+`COOL_AFTER_MS`, 1.5 s; the room's own linger is none); the video box grows open only after the camera's first picture (`firstFrame`, Android
+side; a failed camera never grows it); a quick press again opens it anew one step at a time, so it never comes up black. A camera another app
 holds is not taken (CameraManager's availability): the slide up stays voice only and says "The camera is in use by
 another app".
 

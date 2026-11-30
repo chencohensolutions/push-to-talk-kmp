@@ -127,6 +127,24 @@ class PushGestureTest {
     // The slide up.
 
     @Test
+    fun aPlainPushNeverWarms() {
+        fun noWarm(steps: List<Step>) = assertFalse(steps.any { it is Step.Warm && it.on }, "warmed: $steps")
+        // Down then up.
+        val tap = chat()
+        noWarm(tap.up(1_050))
+        // A hold with less than WARM_DP of drift.
+        val hold = chat()
+        noWarm(hold.move(3f, -(PushGesture.WARM_DP - 1), 1_100))
+        noWarm(hold.move(-4f, -(PushGesture.WARM_DP - 2), 1_500))
+        noWarm(hold.up(2_000))
+        // A slide to the side target.
+        val sideSlide = chat()
+        noWarm(sideSlide.move(-(side / 2), 0f, 1_100))
+        noWarm(sideSlide.move(-side, 0f, 1_200))
+        noWarm(sideSlide.up(1_300))
+    }
+
+    @Test
     fun theCameraWarmsPastItsThresholdAndCoolsBackDown() {
         val g = chat()
         assertEquals(emptyList(), g.move(0f, -PushGesture.WARM_DP, 1_100))

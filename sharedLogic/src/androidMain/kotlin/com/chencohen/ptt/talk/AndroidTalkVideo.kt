@@ -53,6 +53,13 @@ class AndroidTalkVideoCapture(
     /** The front camera is another app's now: video can't start (voice only), and the slide up says so. */
     val cameraBusy = kotlinx.coroutines.flow.MutableStateFlow(false)
 
+    /**
+     * The open camera has delivered a picture (a capture completed): true from the first one until the camera closes
+     * or is lost. The video box waits for it before it grows open (2026-12-01, hen); never true when the camera
+     * fails, so nothing grows then.
+     */
+    val firstFrame = kotlinx.coroutines.flow.MutableStateFlow(false)
+
     init {
         runCatching {
             app.getSystemService(CameraManager::class.java).registerAvailabilityCallback(object : CameraManager.AvailabilityCallback() {
@@ -429,6 +436,7 @@ class AndroidTalkVideoCapture(
 
     private fun lost(device: CameraDevice) {
         if (camera === device) camera = null
+        firstFrame.value = false
         runCatching { session?.close() }
         session = null
         runCatching { device.close() }
@@ -480,7 +488,11 @@ class AndroidTalkVideoCapture(
                                     targets.forEach { addTarget(it) }
                                     set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(fps, fps))
                                 }
-                                s.setRepeatingRequest(request.build(), null, handler)
+                                s.setRepeatingRequest(request.build(), object : CameraCaptureSession.CaptureCallback() {
+                                    override fun onCaptureCompleted(captured: CameraCaptureSession, request: CaptureRequest, result: android.hardware.camera2.TotalCaptureResult) {
+                                        if (camera === device && !firstFrame.value) firstFrame.value = true
+                                    }
+                                }, handler)
                             } catch (e: Exception) {
                                 Log.w(TAG, "camera closed while starting", e)
                             }
@@ -520,6 +532,7 @@ class AndroidTalkVideoCapture(
     private fun close() {
         if (warmWanted) return
         if (camera != null) lastOurs = android.os.SystemClock.elapsedRealtime()
+        firstFrame.value = false
         runCatching { session?.close() }
         session = null
         runCatching { camera?.close() }
