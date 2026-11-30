@@ -47,7 +47,13 @@ struct ConversationScreen: View {
             if canWrite(contact: contact, group: group) {
                 composer
                 // Push-to-talk in the middle, on its own strip below the line to write (docs/ios.md, "Live talk").
-                PushButton(chat: chat, push: push)
+                PushButton(
+                    chat: chat,
+                    push: push,
+                    handsFree: IosViews.shared.handsFree(state: state, chat: chat),
+                    cantHear: IosViews.shared.cantHear(state: state, chat: chat),
+                    urgent: IosViews.shared.pushUrgent(state: state, chat: chat)
+                )
                     .padding(.vertical, 8)
                     .frame(maxWidth: .infinity)
                     .background(Palette.background)

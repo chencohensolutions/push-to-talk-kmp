@@ -246,44 +246,36 @@ internal fun Modifier.holdToTalk(onPress: () -> Unit, onRelease: (dx: Float) -> 
 }
 
 /**
- * Hold to talk, or slide up to lock it hands-free (2026-11-24, hen): [onLift] with how far up the finger is, and
- * [onRelease] with whether it went past [lockAt] (locked: the burst goes on).
+ * Push's finger, for the shared gesture (PushGesture; docs/design.md, "One Push gesture"): [onDown] as it goes down,
+ * [onMove] with how far it is from there in dp (x to the right, y down, on the screen in either language), [onUp] as
+ * it lifts, [onCancel] when the gesture goes away under it (the button left the screen, the press was cancelled: a
+ * held press is let go as if the finger came up, so it can't stay open until the server's limit; 2026-11-27, Sharon's
+ * push stayed live for 60 s after she had let go). Each with the clock's time.
  */
-internal fun Modifier.holdOrLock(
-    lockAt: Float,
-    onPress: () -> Unit,
-    onLift: (Float) -> Unit,
-    onRelease: (locked: Boolean) -> Unit,
-    /**
-     * How far left of where it went down the finger is, on the screen in either language (the hands-free target's
-     * side; 2026-11-26, hen: "on the other side: most people are right-handed and the thumb hides the icon").
-     */
-    onSide: (Float) -> Unit = {},
+internal fun Modifier.pushGesture(
+    onDown: (at: Long) -> Unit,
+    onMove: (dx: Float, dy: Float, at: Long) -> Unit,
+    onUp: (at: Long) -> Unit,
+    onCancel: (at: Long) -> Unit,
 ): Modifier = pointerInput(Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         down.consume()
-        onPress()
-        var up = 0f
-        var released = false
+        onDown(System.currentTimeMillis())
+        var ended = false
         try {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Main)
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                up = (down.position.y - change.position.y).coerceAtLeast(0f)
-                // Sideways first, so the lift knows which way the thumb is going (towards the side target, or up to the lock).
-                onSide((down.position.x - change.position.x).coerceAtLeast(0f))
-                onLift(up)
+                val d = change.position - down.position
+                onMove(d.x / density, d.y / density, System.currentTimeMillis())
                 change.consume()
                 if (!change.pressed) break
             }
-            released = true
-            onRelease(up >= lockAt)
+            ended = true
+            onUp(System.currentTimeMillis())
         } finally {
-            // The gesture went away under the finger (the button left the screen, the press was cancelled): a held press
-            // is let go as if the finger came up, so it can't stay open until the server's limit (2026-11-27: Sharon's
-            // push stayed live for 60 s after she had let go). Not at the lock: that one already went hands-free.
-            if (!released) onRelease(false)
+            if (!ended) onCancel(System.currentTimeMillis())
         }
     }
 }

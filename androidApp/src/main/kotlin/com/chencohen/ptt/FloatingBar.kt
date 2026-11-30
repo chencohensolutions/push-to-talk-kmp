@@ -22,8 +22,6 @@ import com.chencohen.ptt.FloatingLook.CAPSULE
 import com.chencohen.ptt.FloatingLook.CARD_DIVIDER
 import com.chencohen.ptt.FloatingLook.FACE_DIM
 import com.chencohen.ptt.FloatingLook.HERE
-import com.chencohen.ptt.FloatingLook.LOCK_DP
-import com.chencohen.ptt.FloatingLook.LONG_PRESS_MS
 import com.chencohen.ptt.FloatingLook.MUTED_FILL
 import com.chencohen.ptt.FloatingLook.MUTE_FILL
 import com.chencohen.ptt.FloatingLook.PENDING_BACK_MS
@@ -32,7 +30,6 @@ import com.chencohen.ptt.FloatingLook.RIM
 import com.chencohen.ptt.FloatingLook.TAG
 import com.chencohen.ptt.FloatingLook.TEAL
 import com.chencohen.ptt.FloatingLook.URGENT
-import com.chencohen.ptt.FloatingLook.URGENT_DP
 import com.chencohen.ptt.FloatingLook.dp
 import com.chencohen.ptt.FloatingLook.lightPage
 import com.chencohen.ptt.FloatingLook.main
@@ -84,6 +81,7 @@ import com.chencohen.ptt.FloatingWindows.pose
 import com.chencohen.ptt.FloatingWindows.poseMove
 import com.chencohen.ptt.FloatingWindows.refloat
 import com.chencohen.ptt.FloatingWindows.remove
+import com.chencohen.ptt.FloatingWindows.rowTouch
 import com.chencohen.ptt.FloatingWindows.sideDir
 import com.chencohen.ptt.FloatingWindows.store
 import com.chencohen.ptt.FloatingWindows.swipedAway
@@ -345,36 +343,15 @@ internal object FloatingBar {
         // is swiped toward its edge to fold it or flung to send it away ([dragBar], a small grab line hints at it).
         // While Push is held the Chat button's place is the slide target (hands-free voice, or the urgent bell).
         val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+        val density = context.resources.displayMetrics.density
+        // The bar's own touches are the shared BarTouch's (a hold or a drag lifts it, a swipe toward its edge folds it
+        // or sends it away, folded a tap or a swipe in brings it out); Push's are the shared PushGesture's ([touch]).
+        val barTouch = com.chencohen.ptt.talk.live.BarTouch(slop / density)
+        rowTouch = barTouch
+        pushGesture = com.chencohen.ptt.talk.live.PushGesture(com.chencohen.ptt.talk.live.PushOffer.bar(edge))
         val row = object : FrameLayout(context) {
             private var downX = 0f
             private var downY = 0f
-            private var mine = false
-            /** Down on Push, which has its own touches (a hold talks, a slide locks): a drag there never moves the bar. */
-            private var downOnPush = false
-
-            /**
-             * A drag from anywhere on the bar but Push moves it at once, as a hold does (FloatDock.dragLifts; 2026-11-30,
-             * hen: a fast drag from the bar's empty middle did nothing, only the grip at its edge or the long press moved it).
-             */
-            private fun lifts(e: MotionEvent): Boolean = FloatDock.dragLifts(downOnPush, far(e), swipes(e), canLift() && !moving)
-
-            /** Lifted by a drag: counted from here, so the bar doesn't jump by the slop. */
-            private fun liftHere(e: MotionEvent) {
-                main.removeCallbacks(longPress)
-                liftBar()
-                downX = e.rawX
-                downY = e.rawY
-            }
-
-            private fun away(e: MotionEvent) = along(e.rawX - downX, e.rawY - downY, awayDir())
-            private fun across(e: MotionEvent) = kotlin.math.abs(along(e.rawX - downX, e.rawY - downY, acrossDir()))
-            private fun far(e: MotionEvent) = kotlin.math.hypot(e.rawX - downX, e.rawY - downY) > slop
-
-            /** A finger going toward the bar's edge, wherever it started on it (Push has its own: [touch]). */
-            private fun swipes(e: MotionEvent): Boolean {
-                val d = away(e)
-                return !talking && ringing == null && d > slop && d > across(e)
-            }
 
             /** The finger is on Push (which has its own touches): no long press to move the bar there. */
             private fun onPush(e: MotionEvent): Boolean {
@@ -384,38 +361,53 @@ internal object FloatingBar {
                 return e.x >= x && e.x <= x + p.width && e.y >= y && e.y <= y + p.height
             }
 
+            /** Not while Push talks (or its own swipe of the bar goes on) or a call rings. */
+            private fun canSwipe() = !talking && ringing == null && !barDrag
+
+            /** Does what the shared touch says; true when the bar has the touch now. */
+            private fun follow(e: MotionEvent, steps: List<com.chencohen.ptt.talk.live.BarTouch.Step>): Boolean {
+                if (barTouch.longPressAt < 0) main.removeCallbacks(longPress)
+                for (step in steps) when (step) {
+                    com.chencohen.ptt.talk.live.BarTouch.Step.Lift -> liftBar()
+                    is com.chencohen.ptt.talk.live.BarTouch.Step.Move -> if (moving) moveBar(step.dx * density, step.dy * density)
+                    is com.chencohen.ptt.talk.live.BarTouch.Step.DropMove -> if (moving) dropMove(context, step.cancelled)
+                    com.chencohen.ptt.talk.live.BarTouch.Step.Unfold -> unfold()
+                    is com.chencohen.ptt.talk.live.BarTouch.Step.Swipe -> {
+                        dragSample(awayAt(e), e.eventTime, first = false)
+                        dragBar(step.dp * density)
+                    }
+                    is com.chencohen.ptt.talk.live.BarTouch.Step.DropSwipe -> dropBar(context, step.dp * density, step.cancelled)
+                }
+                return barTouch.takes
+            }
+
+            private fun moved(e: MotionEvent) =
+                follow(e, barTouch.move((e.rawX - downX) / density, (e.rawY - downY) / density, canLift() && !moving, canSwipe()))
+
+            private fun ended(e: MotionEvent) =
+                follow(e, barTouch.up((e.rawX - downX) / density, (e.rawY - downY) / density, e.actionMasked == MotionEvent.ACTION_CANCEL))
+
             override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
                 when (e.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         downX = e.rawX
                         downY = e.rawY
-                        mine = false
                         lastActive = System.currentTimeMillis()
                         dragSample(awayAt(e), e.eventTime, first = true)
+                        main.removeCallbacks(longPress)
+                        barTouch.down(e.eventTime, dock.edge, folded, onPush(e), grip = false, canLift = canLift())
+                        if (barTouch.longPressAt >= 0) main.postDelayed(longPress, barTouch.longPressAt - e.eventTime)
                         // Folded: the whole tab is one target, a tap or a swipe in.
-                        if (folded) return true
-                        main.removeCallbacks(longPress)
-                        downOnPush = onPush(e)
-                        if (canLift() && !downOnPush) main.postDelayed(longPress, LONG_PRESS_MS)
+                        return barTouch.takes
                     }
-                    MotionEvent.ACTION_MOVE -> {
-                        if (moving) return true
-                        if (far(e)) main.removeCallbacks(longPress)
-                        // From a button (Chat, a face, End call), any way but toward the edge (that still folds it)
-                        // moves the bar: the button gets a cancel, not a click.
-                        if (lifts(e)) {
-                            liftHere(e)
-                            return moving
-                        }
-                        if (!barDrag && swipes(e)) {
-                            mine = true
-                            return true
-                        }
-                    }
+                    // From a button (Chat, a face, End call), any way but toward the edge (that still folds it) moves
+                    // the bar: the button gets a cancel, not a click.
+                    MotionEvent.ACTION_MOVE -> return moved(e)
+                    // Lifted and let go without moving: Chat under the finger isn't opened.
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        main.removeCallbacks(longPress)
-                        // Lifted and let go without moving: Chat under the finger isn't opened.
-                        if (moving) return true
+                        val lifted = moving || barTouch.mode == com.chencohen.ptt.talk.live.BarTouch.Mode.LIFTED
+                        ended(e)
+                        return lifted
                     }
                 }
                 return false
@@ -423,42 +415,11 @@ internal object FloatingBar {
 
             @SuppressLint("ClickableViewAccessibility")
             override fun onTouchEvent(e: MotionEvent): Boolean {
+                // Down on the bar's empty part, the bar itself has the touch (no intercept comes again): the same
+                // drag moves it from here.
                 when (e.actionMasked) {
-                    MotionEvent.ACTION_MOVE -> {
-                        if (folded) {
-                            // Swiped in from the edge: it comes out.
-                            if (-away(e) > slop) unfold()
-                            return true
-                        }
-                        if (moving) {
-                            moveBar(e.rawX - downX, e.rawY - downY)
-                            return true
-                        }
-                        if (far(e)) main.removeCallbacks(longPress)
-                        // Down on the bar's empty part, the bar itself has the touch (no intercept comes again): the
-                        // same drag moves it from here.
-                        if (!mine && lifts(e)) {
-                            liftHere(e)
-                            return true
-                        }
-                        if (!mine && swipes(e)) mine = true
-                        if (mine) {
-                            dragSample(awayAt(e), e.eventTime, first = false)
-                            dragBar(away(e) - slop)
-                        }
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        main.removeCallbacks(longPress)
-                        val cancelled = e.actionMasked == MotionEvent.ACTION_CANCEL
-                        when {
-                            folded -> if (!cancelled && !far(e)) unfold()
-                            moving -> dropMove(context, cancelled)
-                            mine -> {
-                                mine = false
-                                dropBar(context, away(e) - slop, cancelled)
-                            }
-                        }
-                    }
+                    MotionEvent.ACTION_MOVE -> moved(e)
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> ended(e)
                 }
                 return true
             }
@@ -737,11 +698,90 @@ internal object FloatingBar {
         }.onFailure { Log.w(TAG, "no camera preview", it) }
     }
 
+    /**
+     * Push's gesture, the shared one (PushGesture; docs/design.md, "One Push gesture"), for the bar at its edge: hold for
+     * voice, slide toward the screen's inside to the lock for hands-free video, onto Chat's place for hands-free voice
+     * (or the urgent bell), toward the bar's edge to let the press go and swipe the bar. Made with the bar ([makeBar]).
+     */
+    internal var pushGesture: com.chencohen.ptt.talk.live.PushGesture? = null
+
     internal fun touch(context: Context, v: View, e: MotionEvent): Boolean {
         // Ringing: the button answers.
         ringing?.let {
             if (e.actionMasked == MotionEvent.ACTION_UP) answer(context)
             return true
+        }
+        val gesture = pushGesture ?: return true
+        val density = context.resources.displayMetrics.density
+        fun follow(steps: List<com.chencohen.ptt.talk.live.PushGesture.Step>) {
+            for (step in steps) when (step) {
+                com.chencohen.ptt.talk.live.PushGesture.Step.Down -> {
+                    startTalk(context, video = false)
+                    runStarted = talkStarted
+                    showLockHint(true)
+                }
+                // Slid onto the side target. The bell (someone can't hear now): this push is urgent from here
+                // ([Step.Urgent] follows). The microphone (everyone hears): it goes on hands-free, voice, once let go.
+                com.chencohen.ptt.talk.live.PushGesture.Step.Target -> {
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    if (!gesture.urgent) sideVoice = true
+                    // Taken: the target swells a little.
+                    (if (gesture.bell) bellHint else micHint)?.animate()?.scaleX(1.15f)?.scaleY(1.15f)?.setDuration(120)?.start()
+                }
+                com.chencohen.ptt.talk.live.PushGesture.Step.Urgent -> becomeUrgent(context)
+                // Starting to slide up: the camera opens now, so the video starts fast at the lock.
+                is com.chencohen.ptt.talk.live.PushGesture.Step.Warm -> if (step.on && !warming && cameraAllowed(context)) {
+                    warming = true
+                    showMode(context)
+                }
+                com.chencohen.ptt.talk.live.PushGesture.Step.AskCamera -> {
+                    gesture.reset()
+                    chat?.let { askCamera(context, it) }
+                }
+                is com.chencohen.ptt.talk.live.PushGesture.Step.Lock -> if (talking && !locked) {
+                    locked = true
+                    lockSince = System.currentTimeMillis()
+                    if (step.kind == com.chencohen.ptt.talk.live.LockKind.VIDEO) {
+                        // At the lock: hands-free video until Stop. The voice so far goes as it is; the video burst
+                        // follows, one run (the store's: it renews it).
+                        v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+                        showLockHint(false)
+                        showLocked(true)
+                        sendingVideo = !messagingState(context).value.callStage.going
+                        goingLive = false
+                        com.chencohen.ptt.lockPush(context, step.kind)
+                        showMode(context)
+                        refreshTop(context)
+                        Log.i(TAG, "hands-free video")
+                    } else {
+                        // Let go on the side target: hands-free voice until Stop (2026-11-26, hen), urgent when it was the bell.
+                        showLocked(true)
+                        com.chencohen.ptt.lockPush(context, step.kind)
+                        refreshTop(context)
+                        Log.i(TAG, if (step.kind == com.chencohen.ptt.talk.live.LockKind.URGENT) "urgent lock: hands-free voice until Stop" else "voice lock: hands-free voice until Stop")
+                    }
+                }
+                // Let go, held: it sends. A quick tap is nothing (2026-11-29, hen: "tap shouldn't do anything"): the
+                // store decides (PushRuns: let go unsent, nothing kept).
+                is com.chencohen.ptt.talk.live.PushGesture.Step.Up -> {
+                    if (gesture.phase == com.chencohen.ptt.talk.live.PushGesture.Phase.SWIPING) {
+                        // Toward the bar's edge: the bar is being swiped, though the finger started on Push. What was
+                        // said so far goes; the microphone is off from here.
+                        barDrag = true
+                        v.isPressed = false
+                        showLockHint(false)
+                    }
+                    endTalk(context, send = true)
+                }
+                is com.chencohen.ptt.talk.live.PushGesture.Step.Swipe -> {
+                    dragSample(awayAt(e), e.eventTime, first = false)
+                    dragBar(step.dp * density)
+                }
+                is com.chencohen.ptt.talk.live.PushGesture.Step.SwipeEnd -> {
+                    barDrag = false
+                    dropBar(context, step.dp * density, step.cancelled)
+                }
+            }
         }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -755,6 +795,7 @@ internal object FloatingBar {
                 dragSample(awayAt(e), e.eventTime, first = true)
                 if (talking) {
                     // A tap (or the lock) started it; this one sends.
+                    gesture.reset()
                     locked = false
                     endTalk(context, send = true)
                 } else {
@@ -768,104 +809,51 @@ internal object FloatingBar {
                     sideVoice = false
                     goingLive = false
                     pressedAt = System.currentTimeMillis()
-                    startTalk(context, video = false)
-                    runStarted = talkStarted
-                    showLockHint(true)
+                    follow(gesture.down(System.currentTimeMillis(), someoneCantHear(context), cameraAllowed(context)))
                 }
                 v.isPressed = true
             }
             MotionEvent.ACTION_MOVE -> {
                 if (folded) return true
-                val dx = e.rawX - downX
-                val dy = e.rawY - downY
-                // Toward the screen's inside (up at the bottom, left at the right edge): toward the lock.
-                val up = along(dx, dy, inwardDir())
-                // Toward Chat's place, in either language (left, or up when upright): toward the side target.
-                val side = along(dx, dy, sideDir())
-                // Toward the bar's edge: the bar is being swiped, though the finger started on Push. What was said so
-                // far goes (a press shorter than a hold is nothing said); the microphone is off from here.
-                val down = -up
-                if (!barDrag && talking && !locked && !urgent && !sideVoice && down > dp(context, 16) && down > kotlin.math.abs(side)) {
-                    barDrag = true
-                    v.isPressed = false
-                    showLockHint(false)
-                    // A press shorter than a hold is nothing said: the store's tap rule (PushRuns).
-                    endTalk(context, send = true)
-                }
-                if (barDrag) {
-                    dragSample(awayAt(e), e.eventTime, first = false)
-                    dragBar(down - dp(context, 16))
-                    return true
-                }
-                // Slid left onto the side target. The bell (someone can't hear now): this push is urgent from here.
-                // The microphone (everyone hears): it goes on hands-free, voice, once let go.
-                if (talking && !locked && !urgent && !sideVoice && side > dp(context, URGENT_DP - 8)) {
-                    v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                    if (sideBell) {
-                        urgent = true
-                        markUrgent(context)
-                        showUrgent(context)
-                    } else sideVoice = true
-                    // Taken: the target swells a little.
-                    (if (sideBell) bellHint else micHint)?.animate()?.scaleX(1.15f)?.scaleY(1.15f)?.setDuration(120)?.start()
-                }
-                // Starting to slide up: the camera opens now, so the video starts fast at the lock.
-                if (talking && !locked && !warming && !urgent && !sideVoice && up > side && up > dp(context, 16) && cameraAllowed(context)) {
-                    warming = true
-                    showMode(context)
-                }
-                // At the lock: hands-free video until Stop. The voice so far goes as it is; the video burst follows.
-                // Not when heading for the side target, or on it already: the same push goes on (2026-11-26, hen).
-                if (talking && !locked && !urgent && !sideVoice && up > side && up > dp(context, LOCK_DP)) {
-                    if (!cameraAllowed(context)) {
-                        chat?.let { askCamera(context, it) }
-                        return true
-                    }
-                    locked = true
-                    lockSince = System.currentTimeMillis()
-                    v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
-                    showLockHint(false)
-                    showLocked(true)
-                    // The voice so far goes as it is and the video burst follows, one run (the store's: it renews it).
-                    sendingVideo = !messagingState(context).value.callStage.going
-                    goingLive = false
-                    com.chencohen.ptt.lockPush(context, com.chencohen.ptt.talk.live.LockKind.VIDEO)
-                    showMode(context)
-                    refreshTop(context)
-                    Log.i(TAG, "hands-free video")
-                }
+                // The press couldn't start (the Talk screen opened instead): nothing more of it here.
+                if (!talking && gesture.phase == com.chencohen.ptt.talk.live.PushGesture.Phase.HELD) gesture.reset()
+                gesture.camera(cameraAllowed(context))
+                follow(gesture.move((e.rawX - downX) / density, (e.rawY - downY) / density, System.currentTimeMillis()))
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (folded) return true
-                if (barDrag) {
-                    barDrag = false
-                    dropBar(context, -along(e.rawX - downX, e.rawY - downY, inwardDir()) - dp(context, 16), e.actionMasked == MotionEvent.ACTION_CANCEL)
-                    return true
+                val cancelled = e.actionMasked == MotionEvent.ACTION_CANCEL
+                if (gesture.phase != com.chencohen.ptt.talk.live.PushGesture.Phase.SWIPING) {
+                    v.isPressed = false
+                    showLockHint(false)
+                    // Let go 2 s after the finger lifts without the slide up: a quick press again reuses it.
+                    if (warming && !locked) {
+                        main.removeCallbacks(coolCamera)
+                        main.postDelayed(coolCamera, 2_000)
+                    }
                 }
-                v.isPressed = false
-                showLockHint(false)
-                // Let go 2 s after the finger lifts without the slide up: a quick press again reuses it.
-                if (warming && !locked) {
-                    main.removeCallbacks(coolCamera)
-                    main.postDelayed(coolCamera, 2_000)
-                }
-                // Let go on the side target: hands-free voice until Stop (2026-11-26, hen), urgent when it was the bell.
-                if (talking && !locked && (urgent || sideVoice)) {
-                    locked = true
-                    lockSince = System.currentTimeMillis()
-                    showLocked(true)
-                    com.chencohen.ptt.lockPush(context, if (urgent) com.chencohen.ptt.talk.live.LockKind.URGENT else com.chencohen.ptt.talk.live.LockKind.VOICE)
-                    refreshTop(context)
-                    Log.i(TAG, if (urgent) "urgent lock: hands-free voice until Stop" else "voice lock: hands-free voice until Stop")
-                }
-                // Held: letting go sends. A quick tap is nothing (2026-11-29, hen: "tap shouldn't do anything"): the
-                // store decides (PushRuns: let go unsent, nothing kept).
-                else if (talking && !locked) {
-                    endTalk(context, send = true)
-                }
+                val now = System.currentTimeMillis()
+                follow(if (cancelled) gesture.cancel(now) else gesture.up(now))
             }
         }
         return true
+    }
+
+    /**
+     * This press turned urgent (slid onto the bell; or on the microphone as someone stopped hearing: the target turns
+     * into the bell under the thumb, the chat's way).
+     */
+    internal fun becomeUrgent(context: Context) {
+        if (sideVoice) {
+            sideVoice = false
+            sideBell = true
+            micHint?.animate()?.alpha(0f)?.setDuration(220)?.start()
+            bellHint?.apply { scaleX = 1.15f; scaleY = 1.15f }?.animate()?.alpha(1f)?.setDuration(220)?.start()
+            sideLabel?.setText(R.string.talk_urgent)
+        }
+        urgent = true
+        markUrgent(context)
+        showUrgent(context)
     }
 
     /** The push button red with a bell while my push is urgent; Pink again after. */
@@ -988,6 +976,8 @@ internal object FloatingBar {
             val lock = lockHint ?: return
             if (!hintsOn || pillWindow == null) return
             val bell = someoneCantHear(lock.context)
+            // The shared gesture hears of it too: with the thumb on the microphone, the press turns urgent now.
+            if (pushGesture?.hearing(bell)?.isNotEmpty() == true) becomeUrgent(lock.context)
             if (bell != sideBell && !urgent && !sideVoice) {
                 sideBell = bell
                 micHint?.animate()?.alpha(if (bell) 0f else 1f)?.setDuration(220)?.start()
