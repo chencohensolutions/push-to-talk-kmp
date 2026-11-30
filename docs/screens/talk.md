@@ -224,7 +224,10 @@ talker is told why, end to end (TalkHeardContent; HeardStatus).
   mid-push drops in, one who hears again leaves, each in one move. The labels on my bubbles stay as they are.
 - **Heard, on my face** (2026-11-30, hen): while I hold Push my pill's face has a grey dashed ring until everyone who
   can hear plays it, then the dashes join into my live ring with one buzz; no other faces beside mine
-  ([conversation.md](conversation.md), "Heard, on my own face while I hold Push").
+  ([conversation.md](conversation.md), "Heard, on my own face while I hold Push"). The ring turns solid when they are in
+  the talk room (2026-12-01: "if i see her in room, she can hear me"); a listener's phone that saves my push says so
+  through the room at once (`RoomHeard`, a saved status, or a played one after it) as well as by chat message: a small
+  crossed speaker on my face and one rejecting buzz.
 - **Urgent lock** (2026-11-26, hen): let go on the bell and the push goes on hands-free, urgent voice, until Stop sending
   (since 2026-11-30 the calm grey crossed microphone, no red, as every hands-free; it was a red Stop with the bell),
   in the chat and the floating window; renewals stay urgent.

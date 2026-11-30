@@ -47,6 +47,9 @@ class LiveTalkTest {
         }
 
         override fun leave() { leaves++ }
+        /** Each "playing now" sent through this room (RoomHeard, sealed). */
+        val heardSent = mutableListOf<ByteArray>()
+        override suspend fun sendHeard(bytes: ByteArray) { heardSent += bytes }
         override fun setKey(identity: String, key: ByteArray, index: Int) {
             keys[identity] = key to index
             ring[identity to index] = key
@@ -869,5 +872,83 @@ class LiveTalkTest {
         s.transport.listener!!.liveAudio("sharon.1")
         runCurrent()
         assertEquals(240L, s.live.state.value.lastLatencyMs)
+    }
+
+    // ---- "Playing now" through the room (RoomHeard).
+
+    @Test
+    fun aHeardSignalInTheMainRoomIsSealedWithTheTalkersKeyAndMyIdentity() = runTest {
+        val s = Setup(this)
+        val talkerKey = ByteArray(32) { 6 }
+        s.live.takeKey("testbot", "testbot.1", TalkKeyContent(talkerKey, 2))
+        s.live.show("testbot")
+        runCurrent()
+        assertTrue(s.live.tellHeard("testbot", "testbot.1", "b1", HeardStatus.HEARING))
+        val sent = s.transport.heardSent.single()
+        assertEquals(RoomHeard.Heard("b1", HeardStatus.HEARING), RoomHeard.open(talkerKey, "hen.1", sent))
+        assertNull(RoomHeard.open(s.transport.joinKeys.last(), "hen.1", sent), "not with my own key")
+    }
+
+    @Test
+    fun oneCopyGoesPerDistinctKeyOfTheTalker() = runTest {
+        val s = Setup(this)
+        val old = ByteArray(32) { 1 }
+        val newer = ByteArray(32) { 3 }
+        s.live.takeKey("testbot", "testbot.1", TalkKeyContent(old, 1))
+        s.live.takeKey("testbot", "testbot.1", TalkKeyContent(newer, 3))
+        s.live.takeKey("testbot", "testbot.1", TalkKeyContent(newer.copyOf(), 4))
+        s.live.show("testbot")
+        runCurrent()
+        assertTrue(s.live.tellHeard("testbot", "testbot.1", "b1", HeardStatus.HEARING))
+        assertEquals(2, s.transport.heardSent.size)
+        assertEquals(setOf(old.toList(), newer.toList()), listOf(old, newer).filter { k -> s.transport.heardSent.any { RoomHeard.open(k, "hen.1", it) != null } }.map { it.toList() }.toSet())
+    }
+
+    @Test
+    fun noHeardSignalWithoutTheTalkersKeyOrOutsideTheRoom() = runTest {
+        val s = Setup(this)
+        s.live.show("testbot")
+        runCurrent()
+        assertFalse(s.live.tellHeard("testbot", "testbot.1", "b1", HeardStatus.HEARING), "no key of theirs")
+        s.live.takeKey("other", "testbot.1", TalkKeyContent(ByteArray(32) { 6 }, 2))
+        s.live.takeKey("testbot", "testbot.1", TalkKeyContent(ByteArray(32) { 6 }, 2))
+        assertFalse(s.live.tellHeard("other", "testbot.1", "b1", HeardStatus.HEARING), "not in that room")
+        assertTrue(s.transport.heardSent.isEmpty())
+    }
+
+    @Test
+    fun aHeardSignalFromAListeningRoomGoesOnThatTransportWithNoKeyOfMine() = runTest {
+        val s = Setup(this)
+        val second = mutableListOf<FakeTransport>()
+        s.live.listenTransport = { FakeTransport().also { second += it } }
+        val talkerKey = ByteArray(32) { 6 }
+        s.live.takeKey("dana", "dana.1", TalkKeyContent(talkerKey, 2))
+        s.live.show("testbot")
+        runCurrent()
+        s.live.burst("dana", "dana")
+        runCurrent()
+        assertTrue(s.live.tellHeard("dana", "dana.1", "b2", HeardStatus.HEARD_URGENT_DND))
+        assertTrue(s.transport.heardSent.isEmpty())
+        val sent = second.single().heardSent.single()
+        assertEquals(RoomHeard.Heard("b2", HeardStatus.HEARD_URGENT_DND), RoomHeard.open(talkerKey, "hen.1", sent))
+        assertNull(RoomHeard.open(second.single().joinKeys.last(), "hen.1", sent))
+    }
+
+    @Test
+    fun theTalkersHeardFiresOnlyForItsOwnKeyAndTheTrueSender() = runTest {
+        val s = Setup(this)
+        s.live.show("testbot")
+        runCurrent()
+        val mine = s.transport.joinKeys.last()
+        val got = mutableListOf<List<Any>>()
+        s.live.onHeard = { chat, who, burst, status -> got += listOf(chat, who, burst, status) }
+        val l = s.transport.listener!!
+        l.heard("testbot2.1", RoomHeard.seal(mine, "testbot2.1", "b1", HeardStatus.HEARING, Random(1)))
+        l.heard("testbot2.1", RoomHeard.seal(ByteArray(32) { 9 }, "testbot2.1", "b1", HeardStatus.HEARING, Random(2)))
+        l.heard("testbot3.1", RoomHeard.seal(mine, "testbot2.1", "b1", HeardStatus.HEARING, Random(3)))
+        l.heard("testbot2.1", RoomHeard.seal(mine, "testbot2.1", "b1", HeardStatus.SAVED_DND, Random(4)))
+        l.heard("testbot2.1", RoomHeard.seal(mine, "testbot2.1", "b1", 0, Random(5)))
+        runCurrent()
+        assertEquals(listOf(listOf<Any>("testbot", "testbot2.1", "b1", HeardStatus.HEARING), listOf<Any>("testbot", "testbot2.1", "b1", HeardStatus.SAVED_DND)), got)
     }
 }

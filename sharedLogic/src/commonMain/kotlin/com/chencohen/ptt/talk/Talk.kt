@@ -1756,7 +1756,14 @@ internal class Talk(
             else -> status
         }
         if (burst.told == said) return
+        val before = burst.told
         burst.told = said
+        // Through the room too, at once (RoomHeard), only the news: a push saved here, and a played one after a saved
+        // one (the first HEARING is no news, the talker sees me in the room). The chat message below stays as the
+        // record and the fallback.
+        if (said in CanHearRules.SAVED || (HeardStatus.heard(said) && before in CanHearRules.SAVED)) {
+            scope.launch { runCatching { live?.tellHeard(burst.chat, "${burst.from}.${burst.device}", burst.id, said) } }
+        }
         scope.launch {
             try {
                 sendContent(burst.chat, Content(talkHeard = TalkHeardContent(burst.id, said)), PushKind.NONE)
@@ -1932,6 +1939,23 @@ internal class Talk(
         val clip = message.clip ?: return
         store.putMessage(message.copy(clip = clip.copy(heardBy = clip.heardBy + (from to heard.status))))
         _state.update { s -> s.copy(heard = s.heard + (heard.burstId to (s.heard[heard.burstId].orEmpty() + (from to heard.status)))) }
+        publish()
+    }
+
+    /**
+     * [identity] ("user.device") said through the room what became of this phone's push [burstId] in [chat] (RoomHeard;
+     * a push saved there, or played after being saved): their face shows it now, ahead of the chat message (takeHeard),
+     * which always applies after and is the record. Applied in the order they come, in memory only (never the stored
+     * heardBy).
+     */
+    fun onRoomHeard(chat: String, identity: String, burstId: String, status: Int) {
+        if (!validId(burstId) || status !in HeardStatus.HEARING..HeardStatus.LAST) return
+        val user = com.chencohen.ptt.messaging.Identity.user(identity)
+        if (user.isEmpty() || user == me()?.user) return
+        val sending = outgoing?.takeIf { it.id == burstId }
+        val stored = store.message(burstId)?.takeIf { it.outgoing }
+        if ((sending?.chat ?: stored?.user) != chat) return
+        _state.update { s -> s.copy(heard = s.heard + (burstId to (s.heard[burstId].orEmpty() + (user to status)))) }
         publish()
     }
 

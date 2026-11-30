@@ -92,6 +92,9 @@ interface TalkTransport {
     /** A sealed "still pushing" beat to the room's others (TalkBeat), over its data channel. */
     suspend fun sendBeat(bytes: ByteArray) {}
 
+    /** A sealed "playing now" (RoomHeard) to the room's others, over its data channel. */
+    suspend fun sendHeard(bytes: ByteArray) {}
+
     /** The room's events: someone joined, someone's live audio started. */
     var listener: TalkTransportListener?
 
@@ -127,6 +130,9 @@ interface TalkTransportListener {
 
     /** [identity]'s "still pushing" beat came (TalkBeat, sealed with their key). */
     fun beat(identity: String, bytes: ByteArray) {}
+
+    /** [identity]'s "playing now" (RoomHeard, sealed with this device's key) came. */
+    fun heard(identity: String, bytes: ByteArray) {}
 
     /** [identity]'s microphone went quiet in the room (muted or unpublished): they stopped transmitting. */
     fun stopped(identity: String) {}
@@ -204,6 +210,9 @@ internal class LiveTalk(
     /** A talker's "still pushing" beat: their "user.device", the burst, and whether it says hands-free (TalkBeat). */
     var onBeat: ((identity: String, beat: TalkBeat.Beat) -> Unit)? = null
 
+    /** A listener's phone really plays my push, said through the room: the chat, their "user.device", the burst, the status (RoomHeard). */
+    var onHeard: ((chat: String, identity: String, burstId: String, status: Int) -> Unit)? = null
+
     /** A talker stopped transmitting in the room (their microphone muted, unpublished, or they left). */
     var onStopped: ((identity: String) -> Unit)? = null
 
@@ -224,6 +233,22 @@ internal class LiveTalk(
             if (handsFree && handsFreeAgeMs != null) t.sendBeat(TalkBeat.sealSince(key, burstId, handsFreeAgeMs, random))
             if (handsFree) t.sendBeat(TalkBeat.seal(key, burstId, random, handsFree = true))
         }.isSuccess
+    }
+
+    /**
+     * This phone really plays [talker]'s ("user.device") push [burstId] in [chat] ([status], HeardStatus.heard): said
+     * through the room too, sealed with the talker's key (one copy per distinct key of theirs in this chat, normally one),
+     * so their pill turns solid at once; the chat message goes as well (Talk.tell). False when not in that room or no key
+     * of theirs is held, or nothing went.
+     */
+    suspend fun tellHeard(chat: String, talker: String, burstId: String, status: Int): Boolean {
+        val t = transportIn(chat) ?: return false
+        val me = (if (_state.value.room == chat) identity else listening[chat]?.identity) ?: return false
+        val ring = keys[chat]?.get(talker)?.values ?: return false
+        val distinct = mutableListOf<ByteArray>()
+        ring.forEach { k -> if (distinct.none { it.contentEquals(k) }) distinct += k }
+        if (distinct.isEmpty()) return false
+        return runCatching { distinct.forEach { t.sendHeard(RoomHeard.seal(it, me, burstId, status, random)) } }.isSuccess
     }
 
     var transport: TalkTransport? = null
@@ -611,6 +636,12 @@ internal class LiveTalk(
                 val beat = readBeat(l.chat, identity, bytes) ?: return@launch
                 onBeat?.invoke(identity, beat)
             }
+        }
+
+        override fun heard(identity: String, bytes: ByteArray) {
+            val key = l.key ?: return
+            val said = RoomHeard.open(key, identity, bytes) ?: return
+            scope.launch { onHeard?.invoke(l.chat, identity, said.burstId, said.status) }
         }
 
         override fun stopped(identity: String) {
@@ -1073,6 +1104,13 @@ internal class LiveTalk(
                 val beat = readBeat(_state.value.room, identity, bytes) ?: return@launch
                 onBeat?.invoke(identity, beat)
             }
+        }
+
+        override fun heard(identity: String, bytes: ByteArray) {
+            val room = _state.value.room ?: return
+            val key = ownKey ?: return
+            val said = RoomHeard.open(key, identity, bytes) ?: return
+            scope.launch { onHeard?.invoke(room, identity, said.burstId, said.status) }
         }
 
         override fun stopped(identity: String) {

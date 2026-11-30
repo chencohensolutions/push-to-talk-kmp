@@ -353,6 +353,45 @@ class LiveViewTest {
     }
 
     @Test
+    fun aListenerInTheRoomHearsMeUntilTheirPhoneSaysItSavedMyPush() {
+        // 2026-12-01, hen: "if i see her in room, she can hear me"; the room carries the exception.
+        val pushing = TalkUiState(own = OwnTalk("testbot", "m1", TalkPhase.TALKING, 1_500))
+        fun live(talk: TalkUiState, present: Set<String>, room: String? = "testbot") =
+            ChatLive.of("testbot", talk, LiveInputs(LiveMe("hen", 1), 2_000, hears = { mapOf("testbot" to Hear.OK) }, room = room, present = present))
+        val there = live(pushing, setOf("testbot"))
+        assertEquals(HeardFace.PLAYING, there.heardMe, "solid by presence")
+        assertNull(there.heardBuzz, "no buzz on every press in the room")
+        assertTrue(there.unheardBy.isEmpty())
+        assertEquals(HeardFace.WAITING, live(pushing, emptySet()).heardMe, "not in the room: as before")
+        assertEquals(HeardFace.WAITING, live(pushing, setOf("testbot"), room = "dana").heardMe, "another chat's room")
+        val told = live(pushing.copy(heard = mapOf("m1" to mapOf("testbot" to HeardStatus.HEARING))), emptySet())
+        assertEquals(HeardFace.PLAYING, told.heardMe)
+        assertEquals("m1", told.heardBuzz, "a told status buzzes")
+        val saved = live(pushing.copy(heard = mapOf("m1" to mapOf("testbot" to HeardStatus.SAVED_ASLEEP))), setOf("testbot"))
+        assertEquals(HeardFace.WAITING, saved.heardMe)
+        assertEquals(setOf("testbot"), saved.unheardBy)
+        assertEquals("m1", saved.cantHearBuzz)
+        assertNull(saved.heardBuzz)
+        assertTrue(live(TalkUiState(), setOf("testbot")).unheardBy.isEmpty(), "nothing while I don't hold Push")
+    }
+
+    @Test
+    fun inAGroupMyFaceWaitsForAnAbsentMemberAndNamesWhoCantHear() {
+        val hears = mapOf("dana" to Hear.OK, "avi" to Hear.OK, "noa" to Hear.DND, "hen" to Hear.OK)
+        fun live(present: Set<String>) = ChatLive.of(
+            "group:g", TalkUiState(own = OwnTalk("group:g", "m1", TalkPhase.TALKING, 1_500)),
+            LiveInputs(LiveMe("hen", 1), 2_000, hears = { hears }, room = "group:g", present = present),
+        )
+        val oneAbsent = live(setOf("dana"))
+        assertEquals(HeardFace.WAITING, oneAbsent.heardMe)
+        assertTrue(oneAbsent.unheardBy.isEmpty(), "noa isn't in the room")
+        val all = live(setOf("dana", "avi", "noa"))
+        assertEquals(HeardFace.PLAYING, all.heardMe, "everyone who can hear is there")
+        assertEquals(setOf("noa"), all.unheardBy, "noa is there but can't hear")
+        assertEquals("m1", all.cantHearBuzz)
+    }
+
+    @Test
     fun anotherChatsPillCarriesEachFacesRing() {
         val talk = TalkUiState(
             talking = mapOf(

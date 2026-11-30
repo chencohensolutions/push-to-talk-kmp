@@ -1809,6 +1809,161 @@ class TalkTest {
         hen.stop()
         bot.stop()
     }
+    // ---- "Playing now" through the room (RoomHeard), ahead of the chat message.
+
+    private val roomKey = ByteArray(32) { 6 }
+
+    @Test
+    fun aRoomSignalShowsTheStateAtOnceWithoutTouchingTheStoredRecord() = runTest {
+        val (server, hen, bot) = paired("testbot")
+        bot.stop()
+        room(server, hen)
+        hen.messaging.live.show("testbot")
+        advanceTimeBy(100)
+        // Still holding Push: no row in the store yet, the burst is the press itself (the signal can beat the grant).
+        hen.work.launch { hen.talk.press("testbot") }
+        advanceTimeBy(300)
+        val id = hen.state.talk.own!!.clip
+        assertNull(hen.state.talk.heard[id])
+        hen.talk.onRoomHeard("testbot", "testbot.1", id, HeardStatus.SAVED_ASLEEP)
+        runCurrent()
+        assertEquals(mapOf("testbot" to HeardStatus.SAVED_ASLEEP), hen.state.talk.heard[id])
+        hen.talk.onRoomHeard("testbot", "testbot.1", id, HeardStatus.HEARING)
+        runCurrent()
+        assertEquals(mapOf("testbot" to HeardStatus.HEARING), hen.state.talk.heard[id], "in the order they come")
+        assertTrue(hen.chat("testbot").none { it.clip?.heardBy.orEmpty().isNotEmpty() }, "the record is the chat message's")
+        hen.work.launch { hen.talk.release() }
+        advanceTimeBy(2_000)
+        hen.stop()
+    }
+
+    @Test
+    fun aRoomSignalThenAChatMessageSavedBecomesSaved() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        val id = push(hen)
+        assertEquals(HeardStatus.HEARING, hen.state.talk.heard[id]?.get("testbot"))
+        hen.talk.takeHeard("testbot", com.chencohen.ptt.messaging.TalkHeardContent(id, HeardStatus.SAVED_DISMISSED))
+        runCurrent()
+        assertEquals(HeardStatus.SAVED_DISMISSED, hen.state.talk.heard[id]?.get("testbot"), "the chat message always applies")
+        assertEquals(mapOf("testbot" to HeardStatus.SAVED_DISMISSED), hen.chat("testbot").single { it.id == id }.clip?.heardBy)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aRoomSignalForAnUnknownBurstAnotherChatOrMyOwnOtherDeviceIsDropped() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        bot.stop()
+        hen.work.launch { hen.talk.press("testbot") }
+        advanceUntilIdle()
+        val id = hen.state.talk.own!!.clip
+        hen.talk.onRoomHeard("testbot", "testbot.1", "cd".repeat(16), HeardStatus.HEARING)
+        runCurrent()
+        hen.talk.onRoomHeard("dana", "testbot.1", id, HeardStatus.HEARING)
+        runCurrent()
+        hen.talk.onRoomHeard("testbot", "hen.2", id, HeardStatus.HEARING)
+        runCurrent()
+        hen.talk.onRoomHeard("testbot", "testbot.1", "not an id", HeardStatus.HEARING)
+        runCurrent()
+        hen.talk.onRoomHeard("testbot", "testbot.1", id, 0)
+        runCurrent()
+        assertTrue(hen.state.talk.heard.isEmpty())
+        hen.work.launch { hen.talk.release() }
+        advanceUntilIdle()
+        hen.stop()
+    }
+
+    @Test
+    fun aListenerPlayingALiveVoiceSendsNoRoomSignalTheTalkerSeesThemInTheRoom() = runTest {
+        val (server, hen, bot) = paired("testbot")
+        val room = room(server, bot)
+        bot.messaging.live.takeKey("hen", "hen.1", com.chencohen.ptt.messaging.TalkKeyContent(roomKey, 1))
+        bot.messaging.live.show("hen")
+        advanceTimeBy(100)
+        room.listener!!.joined("hen.1")
+        bot.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, burstX, "hen", 1, peer = "hen", startedAt = bot.clock)))
+        room.heard += "hen.1"
+        advanceTimeBy(200)
+        assertEquals(1, bot.messaging.live.state.value.heardCount, "heard live")
+        assertTrue(room.heardSent.isEmpty(), "the first HEARING is no news")
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aSavedPushIsToldThroughTheRoomOnce() = runTest {
+        val (server, hen, bot) = paired("testbot")
+        val room = room(server, bot)
+        bot.messaging.live.takeKey("hen", "hen.1", com.chencohen.ptt.messaging.TalkKeyContent(roomKey, 1))
+        bot.messaging.live.show("hen")
+        room.listener!!.joined("hen.1")
+        bot.messaging.setHear(Hear.DND)
+        advanceTimeBy(500)
+        bot.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, burstX, "hen", 1, peer = "hen", startedAt = bot.clock)))
+        room.heard += "hen.1"
+        advanceTimeBy(500)
+        assertEquals(HeardStatus.SAVED_DND, bot.host.notifiedWhy.lastOrNull())
+        assertEquals(RoomHeard.Heard(burstX, HeardStatus.SAVED_DND), RoomHeard.open(roomKey, "testbot.1", room.heardSent.single()))
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun inAGroupOnlyTheMemberWhoSavesItSendsTheRoomSignal() = runTest {
+        val server = FakeServer()
+        val hen = TalkPhone(server, "hen", this, 1)
+        val dana = TalkPhone(server, "dana", this, 2)
+        val sharon = TalkPhone(server, "sharon", this, 3)
+        val id = "g1".padEnd(32, '0')
+        server.groups[id] = FakeServer.FakeGroup(id, "hen", mutableListOf("hen", "dana", "sharon"))
+        listOf(hen, dana, sharon).forEach { it.controller.start() }
+        advanceUntilIdle()
+        val chat = "#$id"
+        val danaRoom = room(server, dana)
+        val sharonRoom = room(server, sharon)
+        listOf(dana, sharon).forEach { it.messaging.live.takeKey(chat, "hen.1", com.chencohen.ptt.messaging.TalkKeyContent(roomKey, 1)) }
+        sharon.messaging.setHear(Hear.DND)
+        listOf(dana, sharon).forEach { it.messaging.live.show(chat) }
+        advanceTimeBy(100)
+        hen.work.launch { hen.talk.press(chat) }
+        advanceTimeBy(3_000)
+        hen.mic.say(0, 10)
+        hen.work.launch { hen.talk.release() }
+        advanceTimeBy(3_000)
+        assertTrue(danaRoom.heardSent.isEmpty(), "dana plays it: no news")
+        assertEquals(HeardStatus.SAVED_DND, RoomHeard.open(roomKey, "sharon.1", sharonRoom.heardSent.single())?.status, "sharon is on Do Not Disturb: told")
+        listOf(hen, dana, sharon).forEach { it.stop() }
+    }
+
+    @Test
+    fun aSavedPushIsToldThroughTwoRoomsEndToEnd() = runTest {
+        val (server, hen, bot) = paired("testbot")
+        val henRoom = room(server, hen)
+        val botRoom = room(server, bot)
+        hen.messaging.live.show("testbot")
+        bot.messaging.live.show("hen")
+        advanceTimeBy(300)
+        henRoom.listener!!.joined("testbot.1")
+        botRoom.listener!!.joined("hen.1")
+        bot.messaging.setHear(Hear.DND)
+        advanceTimeBy(100)
+        val said = mutableListOf<List<Any>>()
+        val wired = hen.messaging.live.onHeard
+        hen.messaging.live.onHeard = { c, w, b, st -> said += listOf(c, w, b, st); wired?.invoke(c, w, b, st) }
+        hen.work.launch { hen.talk.press("testbot") }
+        try {
+            advanceTimeBy(1_000)
+            val id = hen.state.talk.own!!.clip
+            botRoom.heardSent.forEach { henRoom.listener!!.heard("testbot.1", it) }
+            advanceTimeBy(100)
+            assertEquals(listOf<List<Any>>(listOf("testbot", "testbot.1", id, HeardStatus.SAVED_DND)), said)
+        } finally {
+            hen.work.launch { hen.talk.release() }
+            advanceTimeBy(3_000)
+            hen.stop()
+            bot.stop()
+        }
+    }
 }
 
 class ClipCryptoTest {
@@ -1870,5 +2025,6 @@ class CatchUpTest {
         assertTrue(Silence.isSilent(ShortArray(960)))
         assertTrue(!Silence.isSilent(ShortArray(960) { if (it % 2 == 0) 3000 else -3000 }))
     }
+
 
 }

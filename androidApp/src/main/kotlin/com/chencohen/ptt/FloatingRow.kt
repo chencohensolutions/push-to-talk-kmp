@@ -619,8 +619,12 @@ internal object FloatingRow {
             !user.isNullOrEmpty() && view.chat(c).ringOf(user) == com.chencohen.ptt.talk.live.FaceRing.CANT_HEAR
         val theirs = cant(chat, rowFrom())
         val waiting = view.chat(chat).heardMe == com.chencohen.ptt.talk.live.HeardFace.WAITING
+        // A group's faces of who can't hear go in the chat's pill (a row below mine); not drawn in the floating window yet.
+        val unheard = view.chat(chat).unheardBy.isNotEmpty() && com.chencohen.ptt.messaging.Group.idOf(chat) == null
         myPill?.face?.ring?.cantHear = waiting
+        myPill?.face?.ring?.unheard = unheard
         theirCell?.both?.mine?.ring?.cantHear = waiting
+        theirCell?.both?.mine?.ring?.unheard = unheard
         theirPill?.face?.ring?.cantHear = theirs
         theirCell?.both?.theirs?.ring?.cantHear = theirs
         groupCells.values.forEach { g ->

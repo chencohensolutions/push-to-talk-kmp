@@ -153,6 +153,12 @@ internal class FakeRoom : TalkTransport {
     }
 
     override fun setKey(identity: String, key: ByteArray, index: Int) {}
+
+    /** Each "playing now" the phone sent through this room (RoomHeard, sealed). */
+    val heardSent = mutableListOf<ByteArray>()
+    override suspend fun sendHeard(bytes: ByteArray) {
+        heardSent += bytes
+    }
     override suspend fun setTalking(on: Boolean) {
         live = on && joined && !onlyListening
     }
@@ -194,6 +200,11 @@ internal class FakeHost(var allow: Boolean) : TalkHost {
     /** How long readying to play off screen takes (a talk session: seconds). */
     var takes = 0L
     val notified = mutableListOf<String>()
+    /** What the talk logged (the PushRuns lines). */
+    val logged = mutableListOf<String>()
+    override fun log(line: String) {
+        logged += line
+    }
     /** Each notification's HeardStatus (0 for a plain missed push). */
     val notifiedWhy = mutableListOf<Int>()
     var prepared = 0
