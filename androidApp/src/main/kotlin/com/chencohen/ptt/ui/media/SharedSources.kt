@@ -15,8 +15,8 @@ import java.util.UUID
  * (2026-11-30, hen): the sender keeps no copy, so the original is read again from where it was picked. That works for
  * a gallery item with access to all photos, for an item whose pass Talk could keep (the photo picker's, Open
  * document's), and for Talk's own files. Anything else (a Share from another app, a gallery's one-time pass) is
- * either covered by asking for all photos, only then and with why, or copied into Talk's storage, so it can still be
- * sent later. Google Play's build may not get all photos (its policy prefers the picker): the copy is that path.
+ * either covered by asking for all photos, only then and with why, or copied into Talk's storage until its original
+ * is on the server (MediaSharing.uploadAhead uploads it at once and deletes the copy). Google Play's build may not get all photos (its policy prefers the picker): the copy is that path.
  */
 internal object SharedSources {
     private const val PREFS = "media"

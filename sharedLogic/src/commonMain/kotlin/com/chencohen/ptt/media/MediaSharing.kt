@@ -91,6 +91,15 @@ interface MediaPreparer {
 
     /** When and where the picture or video at [source] was taken, read again without making anything; null: unknown. */
     suspend fun takenWhere(source: String): TakenWhere? = null
+
+    /**
+     * Whether [source] is a copy the phone made only because it couldn't read the shared file again later (2026-11-30,
+     * hen): its original goes up at once, on any network, and the copy is deleted once the server has it.
+     */
+    fun temporaryCopy(source: String): Boolean = false
+
+    /** Deletes the copy at [source] (its original is on the server). */
+    fun dropCopy(source: String) {}
 }
 
 /** When and where a picture or video was taken, as [AttachmentContent] carries it. */
@@ -402,6 +411,10 @@ internal class MediaSharing(
         for (item in items) {
             uploading.remove("${message.id}/${item.id}")?.cancel()
             store.mediaSource(message.id, "${item.id}$ORIGINAL_BLOB")?.let { files.deleteOriginal(it) }
+            // A temporary copy not uploaded yet goes too, unless another message shares the same file.
+            store.mediaSource(message.id, item.id)?.takeIf { preparer?.temporaryCopy(it) == true }?.let { source ->
+                if (!sharedElsewhere(source, message.id)) preparer?.dropCopy(source)
+            }
         }
         for (blob in blobsGone) if (!named(blob, message.id)) files.delete(blob)
         // Out of this chat only: the server keeps it while another chat it was shared to has it.
@@ -938,11 +951,13 @@ internal class MediaSharing(
      */
     fun uploadAhead(messageId: String) {
         val scope = scope ?: return
-        if (!unmetered()) return
         val message = store.message(messageId)?.takeIf { it.outgoing && !it.deleted } ?: return
         for (item in message.media?.items.orEmpty()) {
             val key = "${message.id}/${item.id}"
             val source = store.mediaSource(message.id, item.id) ?: continue
+            // A temporary copy goes up at once on any network, so it can be deleted (2026-11-30, hen); the rest on Wi-Fi.
+            val copy = preparer?.temporaryCopy(source) == true
+            if (!copy && !unmetered()) continue
             if (store.mediaSource(message.id, "${item.id}$SOURCE_GONE") != null) continue
             if (uploading[key]?.isActive == true || uploadedRecently(message.id, item.id)) continue
             // Shared again from an earlier message: its original is already there (shared to this chat on request).
@@ -961,6 +976,12 @@ internal class MediaSharing(
                     MediaReplyStatus.READY -> {
                         store.putMediaSource(message.id, "${item.id}$ORIGINAL_BLOB", id)
                         store.putMediaSource(message.id, "${item.id}$ORIGINAL_UPLOADED", now().toString())
+                        // The original is on the server, which keeps it: the copy goes, and the server's is the one
+                        // read from now on (asked for, opened here).
+                        if (copy) {
+                            store.removeMediaSource(message.id, item.id)
+                            if (!sharedElsewhere(source, message.id)) preparer?.dropCopy(source)
+                        }
                         // Told once the message itself is on the server (the reply names it).
                         val waited = withTimeoutOrNull(AHEAD_WAIT) {
                             while (store.message(message.id)?.status == MessageStatus.PENDING) delay(RETRY_WAIT)
@@ -979,7 +1000,7 @@ internal class MediaSharing(
 
     /** What this phone shared and hasn't uploaded the originals of yet goes up now (on Wi-Fi; at start, and on Wi-Fi). */
     fun uploadPending() {
-        if (!unmetered()) return
+        // Each item checks the network itself: a temporary copy goes up on any.
         for (message in mediaMessages().filter { it.outgoing && it.status != MessageStatus.PENDING && refetchable(it) }) uploadAhead(message.id)
     }
 
@@ -1507,7 +1528,8 @@ internal class MediaSharing(
         val group = Group.idOf(chat)
         if (group != null && store.group(group)?.isReader(author) != true) return log(RequestResult.NOT_MEMBER)
         val item = message.media?.items?.firstOrNull { it.id == request.attachmentId } ?: return log(RequestResult.UNKNOWN)
-        val source = store.mediaSource(message.id, item.id) ?: return log(RequestResult.GONE)
+        // No source: a temporary copy whose original is on the server (or a file gone); answered from the server below.
+        val source = store.mediaSource(message.id, item.id)
         val key = "${message.id}/${item.id}"
         val blob = store.mediaSource(message.id, "${item.id}$ORIGINAL_BLOB")
         val reply = { status: Int, part: PartContent? -> MediaReplyContent(message.id, item.id, MediaPart.ORIGINAL, status, part) }
@@ -1540,6 +1562,7 @@ internal class MediaSharing(
             scope.launch { runCatching { send(chat, Content(mediaReply = reply(MediaReplyStatus.READY, part(message.id, blob, item, growing = uploading[key]?.isActive == true))), PushKind.NONE, "") } }
             return
         }
+        if (source == null) return log(RequestResult.GONE)
         uploading[key] = scope.launch {
             val id = blobId()
             val result = try {
@@ -1919,6 +1942,10 @@ internal class MediaSharing(
         }
         return chatStorage(chat)
     }
+
+    /** Whether another message of this phone's still reads its original from [source]. */
+    private fun sharedElsewhere(source: String, messageId: String): Boolean =
+        mediaMessages().any { m -> m.id != messageId && m.outgoing && m.media?.items.orEmpty().any { store.mediaSource(m.id, it.id) == source } }
 
     private fun mediaMessages(): List<TextMessage> = store.conversations().values.flatten().filter { it.media != null && !it.deleted }
 

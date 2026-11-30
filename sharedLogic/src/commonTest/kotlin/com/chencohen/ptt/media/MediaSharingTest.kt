@@ -95,6 +95,16 @@ private class FakePreparer : MediaPreparer {
 
     override suspend fun sizeOf(source: String): Long = (files[source] ?: files["content://media/$source"])?.size?.toLong() ?: -1
 
+    /** Sources named copy… are the phone's temporary copies (SharedSources); the ones deleted. */
+    val dropped = mutableListOf<String>()
+
+    override fun temporaryCopy(source: String): Boolean = source.startsWith("content://media/copy")
+
+    override fun dropCopy(source: String) {
+        dropped += source
+        files.remove(source)
+    }
+
     override suspend fun open(source: String): OriginalReader? {
         val bytes = files[source] ?: files["content://media/$source"] ?: return null
         opened++
@@ -1062,6 +1072,37 @@ class MediaOriginalTest {
         hen.messaging.media.uploadPending()
         advanceUntilIdle()
         assertEquals(2, preparer.opened)
+        hen.stop()
+        dana.stop()
+    }
+
+    /**
+     * A file Talk couldn't read again later is shared from a copy (2026-11-30, hen): its original goes up at once even
+     * off Wi-Fi, then the copy is deleted, and the original is read from the server from then on, by everyone.
+     */
+    @Test
+    fun aTemporaryCopyGoesUpAtOnceAndIsDeleted() = runTest {
+        val (server, hen, dana) = paired()
+        hen.messaging.unmetered = { false }
+        val preparer = hen.messaging.media.preparer as FakePreparer
+        val (message, item) = hen.work.async { hen.messaging.shareMedia("dana", listOf("copy1"), "") }
+            .let { advanceUntilIdle(); it.await().single().let { m -> m.id to m.media!!.items.single().id } }
+        advanceUntilIdle()
+        assertEquals(1, preparer.opened, "uploaded off Wi-Fi")
+        assertEquals(listOf("content://media/copy1"), preparer.dropped, "the copy is deleted once the server has it")
+        assertNull(hen.store.mediaSource(message, item), "read from the server from now on")
+        val sent = hen.store.message(message)!!.media!!
+        assertTrue(server.kept.keys.any { k -> sent.items.single().previews.none { it.blob == k } }, "the original is on the server")
+        // Both phones open it from the server.
+        dana.messaging.media.openOriginal(message, item)
+        hen.messaging.media.openOriginal(message, item)
+        advanceUntilIdle()
+        assertTrue(dana.messaging.media.originals.value["$message/$item"] is OriginalState.Ready)
+        assertTrue(hen.messaging.media.originals.value["$message/$item"] is OriginalState.Ready)
+        assertContentEquals(originalOf("copy1"), dana.files.originals.values.single())
+        // An ordinary gallery item still waits for Wi-Fi.
+        hen.work.async { hen.messaging.shareMedia("dana", listOf("b"), "") }.let { advanceUntilIdle(); it.await() }
+        assertEquals(1, preparer.opened)
         hen.stop()
         dana.stop()
     }

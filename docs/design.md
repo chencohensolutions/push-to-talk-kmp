@@ -799,7 +799,11 @@ chose it over copies). What is shared is checked first (`SharedSources`, 2026-11
 when actually needed"): an item whose pass Talk can keep (the photo picker's, Open document's) needs nothing more. Only
 when a gallery item's pass can't be kept (Samsung's Gallery, a Share from another app) and Talk lacks access to all
 photos does it explain why ("Let Talk read your photos?") before Android's prompt; **Keep a copy** (or a refusal)
-copies those items into `files/media-copies` and sends from there, and is asked again after 30 days. An item from
+copies those items into `files/media-copies` and sends from there, and is asked again after 30 days. A copy is
+temporary (2026-11-30, hen: "stored temporarily until the file gets uploaded to the server, then deleted"): its
+original goes up at once on any network (`MediaPreparer.temporaryCopy`; other originals wait for Wi-Fi), and once the
+server has it the copy is deleted and the item's source forgotten, so it is read from the server (which keeps shared
+media forever) by everyone, this phone too. Deleting the message first deletes the copy too. An item from
 another app's own provider, which no permission covers, is copied without asking. The viewer offers Allow all photos
 too; a shared file found unreadable counts as gone until it can be read again (`sourceBack`). Google Play's policy
 prefers the picker for messengers, so the Play build may lose the permission: everything still works, with copies.
