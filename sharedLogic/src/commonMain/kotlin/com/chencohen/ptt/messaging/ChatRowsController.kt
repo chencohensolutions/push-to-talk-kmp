@@ -58,12 +58,14 @@ class ChatRowsController(
     }
 
     // While a live draft shows, its time moves on as the clock's minute turns (2026-11-30, hen's option A: the draft
-    // shows the time now, where its message's will be), with no change of the chat itself.
+    // shows the time now, where its message's will be), with no change of the chat itself. A caption box still open
+    // (theirs, pictures sent first) is such a draft too, and the rows are worked out again as it closes by itself.
     private val ticking: Job = scope.launch(work) {
-        _state.map { it.drafts.isNotEmpty() || it.threadDrafts.isNotEmpty() }.distinctUntilChanged().collectLatest { showing ->
+        _state.map { (it.drafts.isNotEmpty() || it.threadDrafts.isNotEmpty() || it.captionClosesAt != null) to it.captionClosesAt }.distinctUntilChanged().collectLatest { (showing, closes) ->
             while (showing) {
                 val at = clock()
-                delay(ChatRows.nextMinute(at) - at)
+                val next = minOf(ChatRows.nextMinute(at), closes?.coerceAtLeast(at + 1) ?: Long.MAX_VALUE)
+                delay(next - at)
                 minute.value = clock()
             }
         }

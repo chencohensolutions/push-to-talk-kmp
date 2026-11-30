@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.draw.drawWithCache
 import com.chencohen.ptt.ui.contacts.liveCaret
+import com.chencohen.ptt.ui.contacts.LiveTime
 import com.chencohen.ptt.ui.contacts.myMiddleBubble
 import com.awxkee.jxlcoder.JxlCoder
 import com.chencohen.ptt.R
@@ -254,7 +255,7 @@ internal fun MediaMessage(
         media.items.indices.forEach { index ->
             MediaItemPart(message, index, look, preview, open, retry, select = null, selecting = false, texting = false, setText = { _, _ -> }, removeItem = {}, trayBefore = false)
         }
-        MediaBottomPart(message, look, retry, select = null, selecting = false, liveEdit = liveEdit, startEdit = null, edit = null, editChange = {}, editDone = {}, editGone = {}, foot = null)
+        MediaBottomPart(message, look, retry, select = null, selecting = false, liveEdit = liveEdit, caption = null, startEdit = null, edit = null, editChange = {}, editDone = {}, editGone = {}, foot = null)
     }
 }
 
@@ -284,23 +285,39 @@ internal fun mediaLook(message: TextMessage, reach: com.chencohen.ptt.messaging.
     )
 }
 
+/**
+ * Theirs sent before the caption (2026-11-30, hen: "exactly the same as live-typing a message"): 0 while it is written,
+ * in their live bubble's look (their colour's outline, the fill half there), easing to 1 as it came (or closed by
+ * itself), solid in place in one move as their live bubble turns into its message.
+ */
 @Composable
-private fun Modifier.half(l: MediaLook, top: Boolean): Modifier = when {
-    l.look != null -> this.myHalfBubble(l.look, top, l.progress)
-    // Theirs sent before the caption: outlined like their live draft while they write it; solid once sent.
-    l.quiet -> this.border(1.dp, LibraryColors.Muted.copy(alpha = 0.6f), halfShape(top))
-    else -> this.background(LibraryColors.Theirs, halfShape(top))
+private fun settledOf(quiet: Boolean): Float {
+    val settled = remember { androidx.compose.animation.core.Animatable(if (quiet) 0f else 1f) }
+    androidx.compose.runtime.LaunchedEffect(quiet) {
+        settled.animateTo(if (quiet) 0f else 1f, androidx.compose.animation.core.tween(com.chencohen.ptt.ui.contacts.MORPH_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+    return settled.value
 }
 
 @Composable
-private fun Modifier.middle(l: MediaLook): Modifier = when {
-    l.look != null -> this.then(Modifier.myMiddleBubble(l.look, l.progress))
-    l.quiet -> LibraryColors.Muted.copy(alpha = 0.6f).let { c -> this.drawBehind {
+private fun Modifier.half(l: MediaLook, top: Boolean): Modifier {
+    if (l.look != null) return this.myHalfBubble(l.look, top, l.progress)
+    // Their outline is their live bubble's: their colour (the chat's, or the member's in a group: MemberHue), never grey.
+    val s = settledOf(l.quiet)
+    return this.then(if (s < 1f) Modifier.border(1.dp, LibraryColors.TheirLine.copy(alpha = 0.5f * (1f - s)), halfShape(top)) else Modifier)
+        .background(LibraryColors.Theirs.copy(alpha = 0.5f + 0.5f * s), halfShape(top))
+}
+
+@Composable
+private fun Modifier.middle(l: MediaLook): Modifier {
+    if (l.look != null) return this.then(Modifier.myMiddleBubble(l.look, l.progress))
+    val s = settledOf(l.quiet)
+    val c = LibraryColors.TheirLine.copy(alpha = 0.5f * (1f - s))
+    return this.then(if (s < 1f) Modifier.drawBehind {
         val w = 1.dp.toPx()
         drawLine(c, androidx.compose.ui.geometry.Offset(w / 2, 0f), androidx.compose.ui.geometry.Offset(w / 2, size.height), w)
         drawLine(c, androidx.compose.ui.geometry.Offset(size.width - w / 2, 0f), androidx.compose.ui.geometry.Offset(size.width - w / 2, size.height), w)
-    } }
-    else -> this.background(LibraryColors.Theirs)
+    } else Modifier).background(LibraryColors.Theirs.copy(alpha = 0.5f + 0.5f * s))
 }
 
 /** A picture message's top half bubble: who, in a group ([author]); else when its pictures were taken. */
@@ -410,6 +427,8 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaBottomPart(
     select: (() -> Unit)?,
     selecting: Boolean,
     liveEdit: com.chencohen.ptt.messaging.LiveEdit?,
+    /** Theirs sent first, its caption still being written (ChatRow.MediaBottom.caption): drawn as their live bubble is. */
+    caption: com.chencohen.ptt.messaging.ChatRow.LiveDraft?,
     startEdit: ((caret: Int) -> Unit)?,
     edit: com.chencohen.ptt.ui.contacts.Editing?,
     editChange: (androidx.compose.ui.text.input.TextFieldValue) -> Unit,
@@ -458,13 +477,20 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaBottomPart(
             )
             .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 7.dp),
     ) {
+        // Their caption being written: their words with their caret and the clock's time, as their live bubble.
+        if (caption != null) {
+            com.chencohen.ptt.ui.contacts.LiveWords(caption.text, caption.caret, 0f)
+            LiveTime(caption.time, caption.who != null)
+            foot?.let { f -> androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.contacts.LocalFootBottom provides 7.dp) { f(ink) } }
+            return@Column
+        }
         val live = liveEdit?.text
         if (live != null || media.caption.isNotBlank()) Text(
             live ?: media.caption, color = ink, style = LibraryType.Message, onTextLayout = { layout = it },
             modifier = Modifier.onGloballyPositioned { captionPlace[1] = it }
                 .then(if (live != null && liveEdit.selEnd >= 0) Modifier.liveCaret(layout, liveEdit.selStart, liveEdit.selEnd) else Modifier),
         )
-        if (liveEdit != null || (!mine && media.quiet)) Text(stringResource(if (liveEdit != null && !media.quiet) R.string.chat_editing else R.string.chat_draft), color = muted, style = LibraryType.Tiny, modifier = Modifier.align(Alignment.End))
+        if (liveEdit != null && !media.quiet) Text(stringResource(R.string.chat_editing), color = muted, style = LibraryType.Tiny, modifier = Modifier.align(Alignment.End))
         else Text(
             if (failed) stringResource(R.string.chat_status_failed) + " · " + time else time,
             color = if (failed) LibraryColors.Warning else muted, style = LibraryType.Tiny, modifier = Modifier.align(Alignment.End),

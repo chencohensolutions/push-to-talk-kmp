@@ -754,11 +754,26 @@ taken out, or the whole draft dropped, is deleted from the server too.
 `mockups/share-media/send-pictures-first.png`, B). Send with the box empty sends the pictures quietly
 (`MediaContent.quiet`: a silent push, no notification) and leaves the box open under them as their bottom half
 (`MediaCaptionBox`); on their phones the pictures come in at once between outlined half bubbles, like a live draft, and
-with Live typing on the caption forms under them with my caret ("Writing…"). Send then sends the caption (an edit with
+with Live typing on the caption forms under them with my caret and the time now, as a live bubble (below). Send then sends the caption (an edit with
 `notify`), their bubbles turn solid as a message, and only that notifies them. Left empty (the chat closed, or two
 minutes without a letter), they are notified of the pictures alone. The bin at the start of the box takes them back: deleted for everyone
 (previews from the server too), and nobody is notified. Send with text written first still sends both at
 once, as before.
+
+The box never stays open on their phones (2026-11-30, hen's S25: Sharon's pictures said "writing…" hours after she
+sent them; her app had gone to the back, or was killed, with the box open, so nothing ever ended it):
+- **Mine.** The app going to the back with the box empty sends the pictures alone at once (`Messaging.stop`); with
+  words in it, the box waits for me. Killed with it open, the pictures go alone on the next start, once connected
+  (`TextMessage.captionHere`, read by `Messaging.finishCaptions`); a caption committed while offline goes then too.
+- **Theirs.** Open is exactly their live bubble (2026-11-30, hen: "exactly the same as live-typing a message"; the
+  same model and drawing, `ChatRow.MediaBottom.caption` is a `ChatRow.LiveDraft`, `LiveWords` and `LiveTime`): no
+  "writing" word, empty a caret and the clock's time now, their letters as they write them with their caret, the
+  half bubbles' outline in their colour (the chat's, or the member's in a group; it was grey). Two minutes
+  (`MediaSharing.CAPTION_IDLE_MS`) after the last sign of it (the pictures' time, their last word kept with its time,
+  `TextMessage.captionAt`, or their live edit now) it counts as closed: a message like any other, with the words that
+  came, else none (`MediaSharing.shownAt`, worked out in `ChatRows` from times only, so after a restart too; the rows
+  are worked out again as it closes). Whether it came or closed, it turns solid in place in one move, as a live
+  bubble turns into its message. A later word of theirs opens it again.
 
 
 **The + button** (left of Voice message in the bottom row, hidden while Push is held or hands-free): Gallery picks

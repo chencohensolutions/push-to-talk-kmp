@@ -225,7 +225,7 @@ internal fun ChatRoute(
             )
         }
     }
-    val mediaCaption = host.mediaCaptions[chat]?.let { id ->
+    val mediaCaption = host.mediaCaptions[chat]?.takeIf { slice.captionWaits(it) }?.let { id ->
         remember(id) {
             com.chencohen.ptt.ui.media.MediaCaption(
                 id,
