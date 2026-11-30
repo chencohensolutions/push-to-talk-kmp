@@ -1106,6 +1106,31 @@ server when they're away") was decided later (2026-11-27, hen: "push = LiveKit o
 other "on screen" checks and `CallSession.ringing` as steps 3 and 6 left them. Debug builds mute by adb as the notification does (`DebugTriggers` `-a mute --es chat <user> [--es length hour]`, `-a unmute`). Next: step 8, the whole-app sweep into
 shared code.
 
+**Step 8, the whole-app sweep, done (first sweep)** (`messaging/ChatList.kt`, `ChatNames.kt`, `GroupPage.kt`,
+`ByChat.kt`, `OwnDevices.kt`, `ChatSwitches.kt`, `enrollment/InviteFields.kt`, `talk/NoticeRules.kt`,
+`talk/live/LiveLayout.kt`; `ChatListTest`, `GroupPageTest`, `ByChatTest`, `OwnDevicesTest`, `ChatSwitchesTest`,
+`InviteFieldsTest`, `NoticeRulesTest`, `LiveLayoutTest`, `LiveGroupLayoutTest`). The Android and iOS screens were
+swept for rules they held themselves (the inventory: `oneclock-video/step8-inventory.md`, 58 items); the 17 with the
+most worth, first those both apps wrote, moved, with behaviour unchanged. Both apps now read: the Chats list's order,
+its invitations and a row's line (blocked, a changed key, waiting, the last message with "You:" or its writer, paired;
+a group's gone or count), a message's one-line kind (`MessagePreview`), contact titles and chat names, who can be
+picked, a group page's owner, header, people and member labels, one chat's part of the "chat/user" maps (viewing,
+typing, live drafts, carets, replies; iOS's typing and Android's home had each), Your devices' "seen" and key words,
+and the invite screen's field for an error and the short server id. Android alone, now shared for iOS: the Calls
+tab's list, the unread badge, a group chat's note (the quick reply window; ChatRoute after the caption-box work), a
+chat's own switches in TalkSettings (`ChatSwitches`), a chat's notification id (written twice and bound to agree),
+the missed push's kind, sound or vibrate or nothing (twice), and the live overlay's whole layout (`LiveLayout`, pure
+and tested but in the app; ConversationScreen reaches it through a typealias in `ui/live` until the caption-box work
+lands). Differences kept on purpose, each platform's own: iOS shows the plain unread count, names deleted messages
+and media in a preview, and says a device's last time relatively at any age. Next, from the inventory: the subtitle
+and auto-call timer in the chat and the rest of ChatRoute/ConversationScreen after the caption-box PR; the Push
+gesture (three implementations: the floating bar, the Talk tab, the chat), the floating row's pill-or-box rules, the
+update state machine, the playing notification's wake rules, the quick reply window's `answered`, the link routing
+(Android's and iOS's), the Talk tab's chosen row, the call screen's layout choice, byte sizes, the face letter (five
+rules, hen to pick one). Bugs seen on the way are listed there too (the gender card never shows; home's `hearOf`
+misses the per-chat Dismissed rule; two running clocks rounded as lengths; a group notification names its writer by
+user name).
+
 ## Next
 
 iOS's next milestones ([ios.md](ios.md), "What is next"): live talk, calls, media, notifications, TestFlight.

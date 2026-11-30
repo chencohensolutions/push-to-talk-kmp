@@ -364,21 +364,19 @@ fun HomeApp(
     // A contact's name as the user sees it: the name they gave, or their user name.
     fun setNotifyOnly(chat: String, on: Boolean) {
         val talk = messagingState.talkSettings
-        messaging.setTalkSettings(talk.copy(notifyOnly = if (on) talk.notifyOnly + chat else talk.notifyOnly - chat))
+        messaging.setTalkSettings(com.chencohen.ptt.messaging.ChatSwitches.with(talk, com.chencohen.ptt.messaging.ChatSwitch.NOTIFY_ONLY, chat, on))
     }
     fun setLiveTyping(chat: String, on: Boolean) {
         val talk = messagingState.talkSettings
-        messaging.setTalkSettings(talk.copy(liveTypingFor = talk.liveTypingFor + (chat to on)))
+        messaging.setTalkSettings(com.chencohen.ptt.messaging.ChatSwitches.withLiveTyping(talk, chat, on))
     }
     fun setQuickTalk(chat: String, on: Boolean) {
         val talk = messagingState.talkSettings
         messaging.setTalkSettings(talk.copy(quickTalk = com.chencohen.ptt.talk.QuickTalk.set(talk.quickTalk, chat, on)))
     }
-    val nameOf: (String) -> String = { u -> messagingState.contacts.firstOrNull { it.user == u }?.name ?: u }
+    val nameOf: (String) -> String = { u -> com.chencohen.ptt.messaging.ChatNames.user(messagingState, u) }
     val unnamedGroup = stringResource(R.string.group_unnamed)
-    val chatName: (String) -> String = { chat ->
-        Group.idOf(chat)?.let { id -> messagingState.groups.firstOrNull { it.id == id }?.name?.ifBlank { unnamedGroup } ?: unnamedGroup } ?: nameOf(chat)
-    }
+    val chatName: (String) -> String = { chat -> com.chencohen.ptt.messaging.ChatNames.chat(messagingState, chat, unnamedGroup) }
     // Calls (phase 6): the microphone, and the camera for video, are asked for first.
     val callPermissions = com.chencohen.ptt.ui.calls.rememberCallPermissions { messages.post(resources.getString(R.string.call_mic_denied)) }
     fun call(chat: String, video: Boolean) = callPermissions(video) { v -> messaging.startCall(chat, v) }
@@ -607,8 +605,8 @@ fun HomeApp(
                     )
                 }
                 name == "talksettings" -> com.chencohen.ptt.ui.contacts.Isolated {
-                    val chats = messagingState.contacts.filter { it.paired && !it.blocked }.map { it.user to nameOf(it.user) } +
-                        messagingState.groups.filter { !it.gone && it.isReader(state.device?.user.orEmpty()) }.map { it.chat to groupName(it) }
+                    val chats = com.chencohen.ptt.messaging.ChatPicks.contacts(messagingState.contacts).map { it.user to nameOf(it.user) } +
+                        messagingState.groups.filter { com.chencohen.ptt.messaging.ChatPicks.canPick(it, state.device?.user.orEmpty()) }.map { it.chat to groupName(it) }
                     com.chencohen.ptt.ui.settings.TalkSettingsScreen(
                         settings = messagingState.talkSettings,
                         chats = chats,
@@ -932,7 +930,7 @@ fun HomeApp(
                             setNotifyOnly = { on -> setNotifyOnly(user, on) },
                             setUrgentThroughDnd = { on ->
                                 val talk = messagingState.talkSettings
-                                messaging.setTalkSettings(talk.copy(urgentThroughDnd = if (on) talk.urgentThroughDnd + user else talk.urgentThroughDnd - user))
+                                messaging.setTalkSettings(com.chencohen.ptt.messaging.ChatSwitches.with(talk, com.chencohen.ptt.messaging.ChatSwitch.URGENT_THROUGH_DND, user, on))
                             },
                             setQuickTalk = { on -> setQuickTalk(user, on) },
                             setLiveTyping = { on -> setLiveTyping(user, on) },
@@ -1228,8 +1226,8 @@ internal fun HomeScreen(state: HomeState, tab: HomeTab, selectTab: (HomeTab) -> 
         if (tab == HomeTab.TALK) {
             val me = state.user.orEmpty()
             val unnamed = stringResource(R.string.group_unnamed)
-            val contactNames = chats.contacts.filter { it.paired && !it.blocked }.associate { c -> c.user to c.name }
-            val groups = chats.groups.filter { !it.gone && it.isReader(me) }.associateBy { it.chat }
+            val contactNames = com.chencohen.ptt.messaging.ChatPicks.contacts(chats.contacts).associate { c -> c.user to c.name }
+            val groups = chats.groups.filter { com.chencohen.ptt.messaging.ChatPicks.canPick(it, me) }.associateBy { it.chat }
             // Only the Quick talk chats, in the order they were marked (2026-11-26, hen: "only chats marked as quick chat
             // should appear there, its not many").
             val quick = chats.talkSettings.quickTalk
@@ -1237,7 +1235,7 @@ internal fun HomeScreen(state: HomeState, tab: HomeTab, selectTab: (HomeTab) -> 
                 val g = groups[chat]
                 com.chencohen.ptt.ui.talk.TalkListItem(
                     chat = chat,
-                    name = g?.name?.ifBlank { unnamed } ?: contactNames.getValue(chat),
+                    name = g?.let { com.chencohen.ptt.messaging.ChatNames.group(it) ?: unnamed } ?: contactNames.getValue(chat),
                     group = g != null,
                     groupPicture = g?.picture,
                     last = chats.lastMessages[chat],
@@ -1246,7 +1244,7 @@ internal fun HomeScreen(state: HomeState, tab: HomeTab, selectTab: (HomeTab) -> 
                 )
             }
             val choices = (contactNames.map { (u, n) -> com.chencohen.ptt.ui.talk.TalkChoice(u, n, false, null, u in quick) } +
-                groups.values.map { g -> com.chencohen.ptt.ui.talk.TalkChoice(g.chat, g.name.ifBlank { unnamed }, true, g.picture, g.chat in quick) })
+                groups.values.map { g -> com.chencohen.ptt.ui.talk.TalkChoice(g.chat, com.chencohen.ptt.messaging.ChatNames.group(g) ?: unnamed, true, g.picture, g.chat in quick) })
                 .sortedBy { it.name.lowercase() }
             // "Empty" only once the chats have had time to come (it flashed at start).
             var waited by remember { mutableStateOf(false) }
@@ -1338,7 +1336,7 @@ internal fun HomeScreen(state: HomeState, tab: HomeTab, selectTab: (HomeTab) -> 
                         )
                     }
                     (chats.keys as? KeysState.Failed)?.let { PageNote(stringResource(R.string.chats_keys_failed, it.message), top = 4, bottom = 4) }
-                    chats.groups.filter { it.isInvitation(state.user.orEmpty()) }.forEach { group ->
+                    com.chencohen.ptt.messaging.ChatList.invitations(chats, state.user.orEmpty()).forEach { group ->
                         HomeCard(
                             title = stringResource(R.string.chats_group_invite_title, group.owner, groupName(group)),
                             body = stringResource(R.string.chats_group_invite_body),
@@ -1359,24 +1357,21 @@ internal fun HomeScreen(state: HomeState, tab: HomeTab, selectTab: (HomeTab) -> 
                         Spacer(Modifier.height(96.dp))
                         EmptyTab(LibraryIcons.Chat, stringResource(R.string.chats_empty))
                     } else {
-                        // The latest text first, then the newest contacts and groups; a group's row by its chat key.
-                        val rows = chats.contacts.map { it.user to (chats.lastMessages[it.user]?.at ?: 0L) to it.addedAt } +
-                            groups.map { it.chat to (chats.lastMessages[it.chat]?.at ?: 0L) to it.createdAt }
-                        rows.sortedWith(compareByDescending<Pair<Pair<String, Long>, Long>> { it.first.second }.thenByDescending { it.second }).forEach { row ->
-                            val key = row.first.first
-                            val group = groups.firstOrNull { it.chat == key }
+                        // The latest text first, then the newest contacts and groups (ChatList, shared with iOS).
+                        com.chencohen.ptt.messaging.ChatList.rows(chats, state.user.orEmpty()).forEach { row ->
+                            val key = row.chat
+                            val group = row.group
+                            val contact = row.contact
                             if (group != null) {
-                                GroupRow(group, chats.lastMessages[key], chats.unread[key] ?: 0) { actions.openContact(key) }
-                            } else {
-                                chats.contacts.firstOrNull { it.user == key }?.let { contact ->
-                                    ContactRow(contact, chats.lastMessages[key], chats.unread[key] ?: 0, openSafety = { actions.openSafety(contact.user) }) { actions.openContact(key) }
-                                }
+                                GroupRow(group, row.last, row.unread) { actions.openContact(key) }
+                            } else if (contact != null) {
+                                ContactRow(contact, row.last, row.unread, openSafety = { actions.openSafety(contact.user) }) { actions.openContact(key) }
                             }
                         }
                     }
                 }
                 HomeTab.CALLS -> {
-                    val calls = chats.conversations.values.flatten().filter { it.call != null }.sortedByDescending { it.at }
+                    val calls = com.chencohen.ptt.messaging.ChatList.calls(chats)
                     if (calls.isEmpty()) {
                         Spacer(Modifier.height(96.dp))
                         EmptyTab(LibraryIcons.Call, stringResource(R.string.calls_empty))
@@ -1648,35 +1643,18 @@ internal fun saveBurst(context: android.content.Context, id: String, title: Stri
     }
 }
 
-/** Live drafts in [chat] still fresh at [now]: (who, text); who is null in a one-to-one chat. */
-/** Who has [chat] in view now: the contact, or a group's members (MessagingState.viewing). */
+// One chat's part of the "chat" / "chat/user" maps: shared (ByChat, refactor step 8); these names stay for ChatRoute.
 internal fun viewingIn(viewing: Map<String, Long>, chat: String, now: Long, group: Boolean): Set<String> =
-    if (group) viewing.filter { (k, until) -> k.startsWith("$chat/") && until > now }.keys.map { it.substringAfter('/') }.toSet()
-    else setOfNotNull(chat.takeIf { (viewing[chat] ?: 0L) > now })
+    com.chencohen.ptt.messaging.ByChat.viewing(viewing, chat, now, group)
 
-/** Where each live writer's caret is in [chat]: by who ("" one-to-one), start to end; only those that said. */
 internal fun liveCarets(drafts: Map<String, com.chencohen.ptt.messaging.Draft>, chat: String, group: Boolean): Map<String, Pair<Int, Int>> =
-    if (group) {
-        drafts.filter { (k, d) -> k.startsWith("$chat/") && d.selEnd >= 0 }.map { (k, d) -> k.substringAfter('/') to (d.selStart to d.selEnd) }.toMap()
-    } else {
-        drafts[chat]?.takeIf { it.selEnd >= 0 }?.let { mapOf("" to (it.selStart to it.selEnd)) } ?: emptyMap()
-    }
+    com.chencohen.ptt.messaging.ByChat.carets(drafts, chat, group)
 
-/** What each live writer's draft answers in [chat] (who, "" one-to-one): only those writing a reply (Draft.replyTo). */
 internal fun liveReplies(drafts: Map<String, com.chencohen.ptt.messaging.Draft>, chat: String, group: Boolean): Map<String, com.chencohen.ptt.messaging.ReplyRef> =
-    if (group) {
-        drafts.filter { (k, d) -> k.startsWith("$chat/") && d.replyTo != null }.map { (k, d) -> k.substringAfter('/') to d.replyTo!! }.toMap()
-    } else {
-        drafts[chat]?.replyTo?.let { mapOf("" to it) } ?: emptyMap()
-    }
+    com.chencohen.ptt.messaging.ByChat.replies(drafts, chat, group)
 
 internal fun liveDrafts(drafts: Map<String, com.chencohen.ptt.messaging.Draft>, chat: String, now: Long, group: Boolean): List<Pair<String?, String>> =
-    if (group) {
-        drafts.filter { (k, d) -> k.startsWith("$chat/") && now - d.at < com.chencohen.ptt.messaging.Draft.FRESH_MS }
-            .map { (k, d) -> k.substringAfter('/') to d.text }
-    } else {
-        listOfNotNull(drafts[chat]?.takeIf { now - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS }?.let { null as String? to it.text })
-    }
+    com.chencohen.ptt.messaging.ByChat.drafts(drafts, chat, now, group)
 
 /** Crop and focus, open: [targets], the one shown first, and what Done does with the crops that changed. */
 private class CropSession(

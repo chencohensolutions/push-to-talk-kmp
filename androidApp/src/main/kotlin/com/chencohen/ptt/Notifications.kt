@@ -179,8 +179,8 @@ class Notifications(private val context: Context) : MessageNotifier {
         private const val TAG = "chat"
         private const val MAX_LINES = 7
 
-        /** Even ids, so a conversation's Mark as read (id + 1) never meets another's. */
-        private fun idOf(user: String): Int = (user.hashCode() and 0x3fffffff) * 2
+        /** Even ids, so a conversation's Mark as read (id + 1) never meets another's; a missed push's too (NoticeRules). */
+        private fun idOf(user: String): Int = com.chencohen.ptt.talk.NoticeRules.chatId(user)
 
         fun createChannel(context: Context) {
             val manager = context.getSystemService(NotificationManager::class.java)

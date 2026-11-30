@@ -494,7 +494,7 @@ internal fun VideosAtOnceCard(chat: String, talk: com.chencohen.ptt.messaging.Ta
     com.chencohen.ptt.ui.style.SectionTitle(stringResource(R.string.media_videos_title))
     com.chencohen.ptt.ui.style.SettingsCard {
         SwitchRow(stringResource(R.string.media_videos_at_once), stringResource(R.string.media_videos_at_once_body), chat in talk.videosAtOnce) { on ->
-            set(talk.copy(videosAtOnce = if (on) talk.videosAtOnce + chat else talk.videosAtOnce - chat))
+            set(com.chencohen.ptt.messaging.ChatSwitches.with(talk, com.chencohen.ptt.messaging.ChatSwitch.VIDEOS_AT_ONCE, chat, on))
         }
     }
     // Original videos (2026-11-28, hen: "add download original video settings in contact settings screen, respect
@@ -556,13 +556,13 @@ internal fun KeepInChatCard(chat: String, talk: com.chencohen.ptt.messaging.Talk
     com.chencohen.ptt.ui.style.SectionTitle(stringResource(R.string.contact_keep_title))
     com.chencohen.ptt.ui.style.SettingsCard {
         SwitchRow(stringResource(R.string.contact_keep_voice), stringResource(R.string.contact_keep_voice_body), chat in talk.keepVoice) { on ->
-            set(talk.copy(keepVoice = if (on) talk.keepVoice + chat else talk.keepVoice - chat))
+            set(com.chencohen.ptt.messaging.ChatSwitches.with(talk, com.chencohen.ptt.messaging.ChatSwitch.KEEP_VOICE, chat, on))
         }
         SwitchRow(stringResource(R.string.contact_keep_video), stringResource(R.string.contact_keep_video_body), chat in talk.keepVideo) { on ->
-            set(talk.copy(keepVideo = if (on) talk.keepVideo + chat else talk.keepVideo - chat))
+            set(com.chencohen.ptt.messaging.ChatSwitches.with(talk, com.chencohen.ptt.messaging.ChatSwitch.KEEP_VIDEO, chat, on))
         }
         SwitchRow(stringResource(R.string.contact_both_live_call), stringResource(R.string.contact_both_live_call_body), chat in talk.bothLiveCall) { on ->
-            set(talk.copy(bothLiveCall = if (on) talk.bothLiveCall + chat else talk.bothLiveCall - chat))
+            set(com.chencohen.ptt.messaging.ChatSwitches.with(talk, com.chencohen.ptt.messaging.ChatSwitch.BOTH_LIVE_CALL, chat, on))
         }
     }
 }

@@ -1,10 +1,10 @@
-package com.chencohen.ptt.ui.live
+package com.chencohen.ptt.talk.live
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /**
  * A group's live overlay (2026-11-25, hen: several people talking at once): the videos' row, the pills under it, who
@@ -134,7 +134,7 @@ class LiveGroupLayoutTest {
                 val before = motion.rects
                 assertTrue(motion.target(goal, off))
                 val all = frames(motion)
-                assertTrue("frames of $n: ${all.size}", all.size > 10)
+                assertTrue(all.size > 10, "frames of $n: ${all.size}")
                 val newcomer = keys[n - 1]
                 // The newcomer: in its own place sideways and at its final size from the first frame, coming down.
                 assertTrue(all.all { it.getValue(newcomer).x == goal.getValue(newcomer).x && it.getValue(newcomer).w == goal.getValue(newcomer).w })

@@ -822,22 +822,33 @@ object TalkNotifications {
      * Sharon" ("Missed video push", "… in Family"), a tap opens the chat, with Play and Reply; it goes when the chat is
      * read (Notifications.read).
      */
-    suspend fun show(context: Context, chat: String, from: String, clip: String, video: Boolean, status: Int = 0, words: String? = null) {
+    suspend fun show(context: Context, chat: String, from: String, clip: String, video: Boolean, status: Int = 0, spoken: String? = null) {
         // What they said, written out on their phone (2026-11-30, hen), when it came already.
-        val text = words ?: runCatching { pushTextOf(context, clip) }.getOrNull()
+        val text = spoken ?: runCatching { pushTextOf(context, clip) }.getOrNull()
         shownPush[chat] = ShownPush(clip, from, video, status)
         // Saved because this phone couldn't hear it (Do Not Disturb, silent, a call): a quiet one (2026-11-25, hen).
         // The words coming later change it without a sound.
-        val quiet = status != 0 || words != null
-        val urgent = status == com.chencohen.ptt.talk.HeardStatus.SAVED_URGENT_NOT_ALLOWED
+        val quiet = com.chencohen.ptt.talk.NoticeRules.missedQuietly(status) || spoken != null
+        val kind = com.chencohen.ptt.talk.NoticeRules.missed(status, video)
         if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val who = runCatching { chatName(context, from) }.getOrDefault(from)
         val title = if (com.chencohen.ptt.messaging.Group.idOf(chat) != null) {
-            context.getString(if (urgent) R.string.talk_missed_urgent_group else if (video) R.string.talk_missed_video_group else R.string.talk_missed_group, who, runCatching { chatName(context, chat) }.getOrDefault(chat))
+            val words = when (kind) {
+                com.chencohen.ptt.talk.MissedKind.URGENT -> R.string.talk_missed_urgent_group
+                com.chencohen.ptt.talk.MissedKind.VIDEO -> R.string.talk_missed_video_group
+                com.chencohen.ptt.talk.MissedKind.VOICE -> R.string.talk_missed_group
+            }
+            context.getString(words, who, runCatching { chatName(context, chat) }.getOrDefault(chat))
         } else {
-            context.getString(if (urgent) R.string.talk_missed_urgent else if (video) R.string.talk_missed_video else R.string.talk_missed, who)
+            val words = when (kind) {
+                com.chencohen.ptt.talk.MissedKind.URGENT -> R.string.talk_missed_urgent
+                com.chencohen.ptt.talk.MissedKind.VIDEO -> R.string.talk_missed_video
+                com.chencohen.ptt.talk.MissedKind.VOICE -> R.string.talk_missed
+            }
+            context.getString(words, who)
         }
-        val id = (chat.hashCode() and 0x3fffffff) * 2
+        // The chat's own id, as its text notification's (NoticeRules): reading the chat takes both away.
+        val id = com.chencohen.ptt.talk.NoticeRules.chatId(chat)
         fun open(action: String, request: Int) = PendingIntent.getActivity(
             context, request,
             Intent(context, MainActivity::class.java).setAction(action).putExtra(Notifications.EXTRA_USER, chat).putExtra(EXTRA_CLIP, clip)
@@ -874,8 +885,8 @@ object TalkNotifications {
     /** [clip]'s words came after its "Missed push" notification: it shows them, if it is still up for that push. */
     suspend fun words(context: Context, chat: String, clip: String, text: String) {
         val last = shownPush[chat]?.takeIf { it.clip == clip } ?: return
-        val id = (chat.hashCode() and 0x3fffffff) * 2
+        val id = com.chencohen.ptt.talk.NoticeRules.chatId(chat)
         val up = context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.tag == "talk" && it.id == id }
-        if (up) show(context, chat, last.from, clip, last.video, last.status, words = text)
+        if (up) show(context, chat, last.from, clip, last.video, last.status, spoken = text)
     }
 }

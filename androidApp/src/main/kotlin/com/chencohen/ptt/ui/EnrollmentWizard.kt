@@ -69,6 +69,8 @@ import com.chencohen.ptt.enrollment.EnrollmentController
 import com.chencohen.ptt.enrollment.EnrollmentError
 import com.chencohen.ptt.enrollment.EnrollmentState
 import com.chencohen.ptt.enrollment.EnrollmentStep
+import com.chencohen.ptt.enrollment.InviteField
+import com.chencohen.ptt.enrollment.InviteFields
 import com.chencohen.ptt.enrollment.KeyProtection
 import com.chencohen.ptt.enrollment.PasteResult
 import com.chencohen.ptt.enrollment.RegistrationProgress
@@ -294,17 +296,8 @@ private fun inviterName(state: EnrollmentState): String {
     return invite.inviterDisplayName?.let { "$it (${invite.inviter})" } ?: invite.inviter
 }
 
-/** Which field an invite's problem is said under on the invite screen. */
-private enum class InviteField { CODE, EMAIL, NAME }
-
-private fun fieldOf(error: EnrollmentError?): InviteField? = when ((error as? EnrollmentError.Invite)?.problem) {
-    null -> if (error == null) null else InviteField.CODE
-    com.chencohen.ptt.enrollment.InviteProblem.INVALID_EMAIL,
-    com.chencohen.ptt.enrollment.InviteProblem.EMAIL_MISMATCH,
-    com.chencohen.ptt.enrollment.InviteProblem.EMAIL_TAKEN -> InviteField.EMAIL
-    com.chencohen.ptt.enrollment.InviteProblem.MISSING_NAME -> InviteField.NAME
-    else -> InviteField.CODE
-}
+/** Which field an invite's problem is said under on the invite screen (InviteFields, shared); any other error under the code. */
+private fun fieldOf(error: EnrollmentError?): InviteField? = InviteFields.of(error)?.let { if (it == InviteField.OTHER) InviteField.CODE else it }
 
 /**
  * The invite screen (docs/screens/enrollment.md, "Joining by an invite"): the passcode the inviter sent with the
@@ -363,9 +356,9 @@ private fun ColumnScope.InviteCodeStep(state: EnrollmentState, step: EnrollmentS
             onValueChange = actions.updateDisplayName,
             label = { Text(stringResource(R.string.invite_name)) },
             supportingText = {
-                Text(step.error?.takeIf { field == InviteField.NAME }?.let { errorMessage(it) } ?: stringResource(R.string.invite_name_help, inviterName(state)))
+                Text(step.error?.takeIf { field == InviteField.DISPLAY_NAME }?.let { errorMessage(it) } ?: stringResource(R.string.invite_name_help, inviterName(state)))
             },
-            isError = field == InviteField.NAME,
+            isError = field == InviteField.DISPLAY_NAME,
             singleLine = true,
             enabled = !step.checking,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
@@ -732,8 +725,8 @@ private fun RegisteringPreview() {
     }
 }
 
-/** The first two groups of a server id, "T6DNBAM-IJR6WLU-…": enough to recognize it. */
-internal fun shortServerId(id: String): String = id.split("-").take(2).joinToString("-") + "-…"
+/** The first two groups of a server id, "T6DNBAM-IJR6WLU-…" (InviteFields, shared). */
+internal fun shortServerId(id: String): String = InviteFields.shortServerId(id)
 
 /** The clipboard's text, "" when it holds none. Read only when the user taps Paste (Android notes that it was read). */
 internal fun pastedText(context: Context): String {

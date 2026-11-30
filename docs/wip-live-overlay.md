@@ -2,7 +2,7 @@
 
 The live row is the voice pills and video boxes of a push: under the header in the chat (`LivePanels.kt`,
 `LiveStage`), at the top of the screen in the floating window and for the floating chat (`TalkBubble.kt`). Both are
-placed by `LiveLayout` and moved by `LiveMotion` (`ui/live/LiveLayout.kt`). What it should do is in
+placed by `LiveLayout` and moved by `LiveMotion` (sharedLogic `talk/live/LiveLayout.kt`, shared since refactor step 8). What it should do is in
 conversation.md ("The live panel", "Waiting for the floor looks like waiting", "Both live") and notifications.md
 ("Floating window", "Quick reply window"); this page is only what was checked and what was not.
 

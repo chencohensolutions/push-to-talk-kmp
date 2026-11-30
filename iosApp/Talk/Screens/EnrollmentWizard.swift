@@ -178,7 +178,7 @@ struct EnrollmentWizard: View {
                     label: L("invite_name"),
                     text: Binding(get: { state.displayName }, set: { controller.updateDisplayName(name: $0) }),
                     help: L("invite_name_help", inviter),
-                    error: field == .name ? step.error.map(Self.message) : nil,
+                    error: field == .displayName ? step.error.map(Self.message) : nil,
                     content: .name,
                     capitalization: .words
                 )
@@ -347,21 +347,10 @@ struct EnrollmentWizard: View {
         }
     }
 
-    static func shortServerId(_ id: String) -> String {
-        id.split(separator: "-").prefix(2).joined(separator: "-") + "-…"
-    }
+    static func shortServerId(_ id: String) -> String { InviteFields.shared.shortServerId(id: id) }
 
-    private enum InviteField { case code, email, name, other }
-
-    private static func field(of error: EnrollmentError?) -> InviteField? {
-        guard let error else { return nil }
-        guard let invite = error as? EnrollmentErrorInvite else { return .other }
-        switch invite.problem {
-        case .invalidEmail, .emailMismatch, .emailTaken: return .email
-        case .missingName: return .name
-        default: return .code
-        }
-    }
+    /// Which field an error is said under (the shared InviteFields): a non-invite error is .other, below the fields.
+    private static func field(of error: EnrollmentError?) -> InviteField? { InviteFields.shared.of(error: error) }
 
     static func message(_ error: EnrollmentError) -> String {
         switch error {
