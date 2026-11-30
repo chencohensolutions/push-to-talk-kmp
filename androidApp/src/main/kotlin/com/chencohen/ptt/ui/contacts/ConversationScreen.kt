@@ -175,6 +175,11 @@ class ConversationActions(
      * False: leaving the chat ends it. Null: not here.
      */
     val floatingAllowed: (() -> Boolean)? = null,
+    /**
+     * This is the floating chat over other apps (QuickReplyWindow): part of the floating window itself, so leaving it
+     * (closed, or opened into the app's chat) never ends my hands-free run (HandsFreeLeave).
+     */
+    val floatingChat: Boolean = false,
     /** Shared media's preview for this screen (2026-11-28, hen): opened, or null when it can't be had now. */
     val mediaPreview: suspend (messageId: String, itemId: String) -> ByteArray? = { _, _ -> null },
     /** Sets the words above item itemId of my message (after sending: a quiet edit). */
@@ -969,15 +974,20 @@ private fun ConversationScreenIn(
         // Hands-free and the chat goes off the screen (the app to the back, or another page): the run goes on, drawn in
         // the floating window (2026-11-27, hen; FloatingStore: the chat isn't on screen any more, so the window shows
         // my run, nothing handed over); [keep]: when that can't show (the screen went off), it goes on here as before,
-        // else (the chat left) it stops.
+        // else (the chat left) it stops. The floating chat never stops it (shared rule: HandsFreeLeave).
         fun leftWhileHandsFree(why: String, keep: Boolean) {
-            runNow?.takeIf { it.handsFree } ?: return
-            if (!lockedHere[0]) return
-            val floats = actions.floatingAllowed?.invoke() == true
-            say("$why while hands-free: " + if (floats) "goes on in the floating window" else if (keep) "goes on here" else "ends")
-            if (!floats && keep) return
+            val leave = com.chencohen.ptt.talk.live.HandsFreeLeave.of(
+                handsFree = runNow?.handsFree == true, heldHere = lockedHere[0], floatingChat = actions.floatingChat,
+                floatingMayShow = actions.floatingAllowed?.invoke() == true, appLeft = keep,
+            ) ?: return
+            say("$why while hands-free: " + when (leave) {
+                com.chencohen.ptt.talk.live.HandsFreeLeave.GOES_ON -> if (actions.floatingChat) "goes on (floating chat)" else "goes on in the floating window"
+                com.chencohen.ptt.talk.live.HandsFreeLeave.STAYS_HERE -> "goes on here"
+                com.chencohen.ptt.talk.live.HandsFreeLeave.ENDS -> "ends"
+            })
+            if (leave == com.chencohen.ptt.talk.live.HandsFreeLeave.STAYS_HERE) return
             lockedHere[0] = false
-            if (!floats) actions.stopPush()
+            if (leave == com.chencohen.ptt.talk.live.HandsFreeLeave.ENDS) actions.stopPush()
         }
         Isolated {
         androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { leftWhileHandsFree("app left", keep = true) }
