@@ -167,7 +167,7 @@ internal class LiveTalk(
     var onShape: ((String, Int) -> Unit)? = null
 
     /** A talker's "still pushing" beat: their "user.device", the burst, and whether it says hands-free (TalkBeat). */
-    var onBeat: ((identity: String, burstId: String, handsFree: Boolean) -> Unit)? = null
+    var onBeat: ((identity: String, beat: TalkBeat.Beat) -> Unit)? = null
 
     /** A talker stopped transmitting in the room (their microphone muted, unpublished, or they left). */
     var onStopped: ((identity: String) -> Unit)? = null
@@ -177,14 +177,16 @@ internal class LiveTalk(
 
     /**
      * This phone transmits [burstId] in [chat]'s room: one beat to the others (TalkBeat), and beside it the hands-free
-     * one when [handsFree]. False when not in that room.
+     * one when [handsFree], and before that the one saying how long ago my run went hands-free ([handsFreeAgeMs], null:
+     * unknown; TalkBeat.sealSince). False when not in that room.
      */
-    suspend fun beat(chat: String, burstId: String, handsFree: Boolean = false): Boolean {
+    suspend fun beat(chat: String, burstId: String, handsFree: Boolean = false, handsFreeAgeMs: Long? = null): Boolean {
         val t = transport ?: return false
         val key = ownKey ?: return false
         if (_state.value.room != chat) return false
         return runCatching {
             t.sendBeat(TalkBeat.seal(key, burstId, random))
+            if (handsFree && handsFreeAgeMs != null) t.sendBeat(TalkBeat.sealSince(key, burstId, handsFreeAgeMs, random))
             if (handsFree) t.sendBeat(TalkBeat.seal(key, burstId, random, handsFree = true))
         }.isSuccess
     }
@@ -287,8 +289,8 @@ internal class LiveTalk(
         override fun beat(identity: String, bytes: ByteArray) {
             scope.launch {
                 val key = keys[identity]?.first ?: return@launch
-                val (burst, handsFree) = TalkBeat.openAny(key, bytes) ?: return@launch
-                onBeat?.invoke(identity, burst, handsFree)
+                val beat = TalkBeat.read(key, bytes) ?: return@launch
+                onBeat?.invoke(identity, beat)
             }
         }
 
@@ -735,8 +737,8 @@ internal class LiveTalk(
         override fun beat(identity: String, bytes: ByteArray) {
             scope.launch {
                 val key = keys[identity]?.first ?: return@launch
-                val (burst, handsFree) = TalkBeat.openAny(key, bytes) ?: return@launch
-                onBeat?.invoke(identity, burst, handsFree)
+                val beat = TalkBeat.read(key, bytes) ?: return@launch
+                onBeat?.invoke(identity, beat)
             }
         }
 

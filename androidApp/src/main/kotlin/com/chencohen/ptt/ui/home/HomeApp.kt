@@ -889,17 +889,13 @@ fun HomeApp(
                         com.chencohen.ptt.QuickReplyWindow.chatOpened(user)
                         onPauseOrDispose { }
                     }
-                    val app = LocalContext.current.applicationContext as? com.chencohen.ptt.TalkApp
                     DisposableEffect(user) {
+                        // Showing(CHAT): its own buttons are here, so the floating window shows nothing over it; leaving
+                        // it while someone is live in it, the floating window shows them (2026-11-27, hen), in the same
+                        // step (FloatingStore; refactor step 3: nothing told by hand, nothing waits).
                         messaging.openChat(user)
                         messaging.refreshPresence()
-                        // Its own buttons are here: the floating bar for it goes; leaving it while someone is live in
-                        // it, the floating bar shows them (2026-11-27, hen).
-                        com.chencohen.ptt.TalkBubble.chatOpened(user)
-                        onDispose {
-                            messaging.openChat(null)
-                            app?.let { com.chencohen.ptt.TalkPlaying.leftChat(it, user) }
-                        }
+                        onDispose { messaging.openChat(null) }
                     }
                     LaunchedEffect(messagingState.unread[user]) { if ((messagingState.unread[user] ?: 0) > 0) messaging.openChat(user) }
                     ChatScreenFor(user)
@@ -1154,10 +1150,16 @@ fun HomeApp(
                     }
                 }
                 val since = remember(live) { System.currentTimeMillis() }
+                // Showing(FULL_SCREEN): nothing floats over it; left for the floating window, the window shows the run
+                // (or the bar for the chat) by itself (FloatingStore; refactor step 3).
+                DisposableEffect(live) {
+                    messaging.showing(com.chencohen.ptt.talk.live.Surface.FULL_SCREEN, live)
+                    onDispose { messaging.showing(com.chencohen.ptt.talk.live.Surface.FULL_SCREEN, null) }
+                }
                 // Back to the floating window (2026-11-29, hen: "when entering full screen and exiting, the floating
                 // window should appear with the call staying on"): the run as it is, live staying live and muted muted.
                 // Only Hang up ends it. False when the floating window can't show.
-                fun toFloating(): Boolean = com.chencohen.ptt.TalkBubble.backFromFull(context, live, chatName(live), mic = open, camera = camera)
+                fun toFloating(): Boolean = com.chencohen.ptt.TalkBubble.allowed(context)
                 val minimize = {
                     val back = com.chencohen.ptt.ui.calls.LiveFull.fromFloating
                     val kept = back && toFloating()

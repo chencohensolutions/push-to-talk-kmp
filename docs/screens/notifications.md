@@ -153,7 +153,8 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     latest to START, until a face is tapped (a run of hands-free renewals is one start, kept through their moment's gap:
     2026-11-29, the S25's capsule had switched by itself every few seconds, each renewal taken for a new start;
     `TalkTarget`, tested), and the faces keep their places in that order; a tap sticks while two or more are live, and while I talk to one it stays
-    (`TalkTarget` remembers, `LiveView.order` and `target` decide; `LiveViewTest`). A tap on the chosen face opens its chat. The capsule slides to the tapped face, faces come
+    (the floating window's shared store keeps it since refactor step 3: `FloatingStore`, its `TalkTarget` remembering,
+    `LiveView.pick` deciding, `FloatingView.bar` read by the bar; `FloatingViewTest`). A tap on the chosen face opens its chat. The capsule slides to the tapped face, faces come
     and go and the bar's length changes in one 300 ms move together with anything else changing (Hang up into Mute):
     one animator (`morphPill`), the window sized once for the move to the longer of before and after and fitted to the
     bar when it ends (it had been refitted on every frame, and the faces ran on a second animator that kept starting
@@ -188,7 +189,10 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     bar's buttons below. Idle, only the buttons. The card grows and shrinks in the bar's one 300 ms move, as wide as
     the pills need, the row's window placed on its top level (`cardFor`, `cardTop`). Videos, the "Full screen" chip, or
     the videos' own place moved away from the top: the card stays the buttons only and the row is where it was. Other
-    docks as before; dragging the bar away splits them.
+    docks as before; dragging the bar away splits them. Dropped at the top mid-call, the bar's window is a new one
+    and Android stacks it over the row's: the row's window is put back over it (`restackTop`), or the pills stayed
+    under the card until the row was next made (2026-11-30, hen: "I tried to move the floating bar up when I was in a
+    call and it didn't merge").
   - **Folded, only the handle** (2026-11-29, hen: "when the call ended, the bar went half way out"): a fold leaves
     20 dp of the bar (24 dp on the sides) showing, counted from the screen's own edge (`FloatDock.foldReach`); the
     system bar's height had been added to it, so over a gesture bar half the bar's body showed. Only over a system bar
@@ -222,15 +226,31 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   unless they are at the same place; make the video also to be dragged"; mocks in the project's
   `mockups/floating-bar/`). Geometry in `FloatDock` (`ui/live/FloatDock.kt`, with `FloatDockTest`), plain screen
   pixels, nothing mirrored in Hebrew.
+  - **What shows is the shared FloatingView** (2026-11-30, refactor step 3): `FloatingStore.update(liveView, front)`
+    (sharedLogic, `FloatingViewTest`) says what the floating window shows, and `TalkBubble.follow` draws it on every
+    change of the talk state, the front (`MessagingState.front`: the app in front, the chat each surface shows) or the
+    pictures arriving. Nobody calls the window by hand any more (`show`, `burstEnded`, `liveRow`, `takeOver`,
+    `handBack`, `backFromFull`, `chatOpened`, `leftApp`, `leftChat`, `cameToFront`, `windowClosed` are gone), and
+    nothing waits for "the next screen to say what it shows" (the 300 and 400 ms sleeps went).
   - **Leaving a live chat in the app** keeps them floating: leaving a chat (Back to the list, another page) while
-    someone is pushing voice or video in it shows the floating window for them, as leaving the app does
-    (`TalkPlaying.leftChat`). Opening that chat again takes it away (`TalkBubble.chatOpened`); the app coming to the
-    front keeps it while someone is live in a chat that isn't the one on screen (`TalkPlaying.cameToFront`).
+    someone is pushing voice or video in it shows the floating window for them, as leaving the app does, in the same
+    step (the chat isn't on screen any more). Opening that chat again takes it away; the app coming to the front keeps
+    it while someone is live in a chat that isn't the one on screen, and puts away what only stayed for a reply.
+  - **Nothing over an open chat** (2026-11-30, hen: with hands-free in one chat and another chat open, the bar sat over
+    its Talk button and took its touches): while a chat's screen (or full screen) is in front, the floating window
+    shows nothing, for any chat; the open chat's live row shows the other chats as small pills instead
+    (conversation.md, "The other chats' pills"). Back on the chat list, the bar comes back for them.
+  - **The bar stays for a reply** after a push or a hands-free call ended off screen (`FloatingView.barStays`), until it
+    is swiped away or closed, its chat comes on screen, a chat screen opens, or the app comes to the front with nothing
+    live elsewhere. Swiped away, nothing of its chats shows until their next push.
+  - **"Dana hung up"** (2026-11-30, hen: the floating window shows the call's end as the chat does): when they end the
+    call, the bar (staying for a reply) says it for a moment (a short word over the screen, `FloatingView.bar.hungUp`,
+    5 s).
   - **Hands-free goes on** (2026-11-27, hen: "when I'm transmitting hands-free from the chat screen and exit to the
     home screen it should keep transmitting with the floating layout"): leaving the app, or the chat, while my push
     there is hands-free (voice, video or urgent), the floating window takes that same press over as it is, locked as
     if slid to hands-free in it (Stop; refactor step 2: the run is the shared store's, PushRuns, which renews it at
-    55 s; the bar only draws it, `TalkBubble.takeOver`, and follows the store, `followRun`). The microphone and camera
+    55 s; the bar only draws it as the floating view shows my run there, and follows the store, `followRun`). The microphone and camera
     go on in the background because the store asked for them at the lock, still on screen (`TalkHost.keepMic`, Talk
     is ready's types). Nothing is pressed anew and the camera never closes (2026-11-27, hen: "the video should stay
     as a floating window ... without remounting the camera view"): a screen letting go of the camera closes it only
@@ -241,15 +261,16 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     press waits for the chat's last one to let go of its floor first (each talker has one floor per chat: asked
     sooner, the server answered BUSY with my own floor and the bar said "Waiting for testbot…"; 2026-11-27).
   - **Stays put** (2026-11-27, hen: "when moving out to home screen the videos or voices should stay put, not exit
-    and enter"): for 1.5 s after the app or the chat goes (`TalkBubble.takingOverRow`), what comes into the top row is
+    and enter"): for 1.5 s after its chat left the app's screen (a drawing matter keyed by the chat, `TalkBubble.inPlace`:
+    the window sees the chat leave the front; no call says so), what comes into the top row is
     simply there in its place instead of dropping in from the screen's top edge (`LiveMotion.target`'s `inPlace`); an
     item the chat's row showed glides from where it was there to its floating place, never leaving the screen
     (`LiveHandoff.chat`, kept by the chat's `LiveStage`; 2026-11-27, hen).
   - **Back in the chat** (2026-11-27, hen: "if I have the floating layout and I enter the same user's chat screen,
     the floating layout should close"; "the video should move to the in-chat position, at the moment I see two
     camera videos"): that chat coming on screen (opened, or the app back in front on it) closes the floating window
-    at once (`TalkBubble.handBack`); its items are handed to the chat's row from where they were (`LiveHandoff.floating`),
-    and my hands-free press it held goes on in the chat as it is (hands-free there again, video or urgent as it was).
+    at once (the floating view has nothing for it); its items are handed to the chat's row from where they were
+    (`LiveHandoff.floating`), and my hands-free run goes on in the chat as it is (it is the store's: nothing is handed).
   - **Out of the floating chat's way** (2026-11-27, hen: "when using the floating chat, don't show the bar"): while the
     floating chat (`QuickReplyWindow`) is open the bar is out of sight and takes no touches (`TalkBubble.sheetOpen`);
     it comes back as it closes. The chat has its own Push.
@@ -324,7 +345,8 @@ lifecycle on the window's root view), so it never showed; fixed.
   (their push, or mine from the window's own button) shows in the floating window's row at the top of the screen, just
   below the status bar, entering from the top edge, exactly as when only the floating window shows; the window draws
   no pill or box and no live bubble in its list (a burst lands in the list once it is said, if the chat keeps it).
-  The window tells the row what is live (`ChatLive.liveRow`, `TalkBubble.liveRow`); opening or closing it doesn't
+  The window says which chat it shows (`Showing(FLOATING_CHAT)`), and the floating window draws that chat's items from
+  the shared view (`FloatingView.rowChat`, refactor step 3); opening or closing it doesn't
   move or re-create a row already showing, and a push that comes while it is open adds no bottom pill over it (the
   window has its own buttons). If the window closes while they are still live, the floating window takes over with
   its pill. With the keyboard up the window stays below the row's bottom edge.

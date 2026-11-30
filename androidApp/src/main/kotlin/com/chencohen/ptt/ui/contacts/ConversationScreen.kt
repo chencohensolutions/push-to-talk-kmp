@@ -169,13 +169,12 @@ class ConversationActions(
     val fullScreen: ((mic: Boolean, camera: Boolean) -> Unit)? = null,
     /** End call in this chat (BarButtons' End call beside Push): Talk.endCall, nobody muted. */
     val endCall: (() -> Unit)? = null,
-    /** This chat came on screen: the floating window for it goes; it drew my press: not null (the run is the store's). */
-    val takeBack: (() -> Pair<Boolean, Boolean>?)? = null,
     /**
-     * My hands-free push goes on in the floating window ([video], [urgent]) as the chat goes off the screen; false when
-     * it can't show (the push then ends here). Null: not here.
+     * The floating window may show now (the setting, the permission, the screen on and unlocked): my hands-free run then
+     * goes on there as the chat goes off the screen (FloatingStore draws it; refactor step 3, nothing is handed over).
+     * False: leaving the chat ends it. Null: not here.
      */
-    val handOver: ((video: Boolean, urgent: Boolean) -> Boolean)? = null,
+    val floatingAllowed: (() -> Boolean)? = null,
     /** Shared media's preview for this screen (2026-11-28, hen): opened, or null when it can't be had now. */
     val mediaPreview: suspend (messageId: String, itemId: String) -> ByteArray? = { _, _ -> null },
     /** Sets the words above item itemId of my message (after sending: a quiet edit). */
@@ -603,29 +602,17 @@ private fun ConversationScreenIn(
             // "You're both live" only while both sides' items really show here (2026-11-25, hen: "sometimes it says that
             // we both are transmitting and I see only myself": the other was only waiting for the floor).
             val bothShown = bothLiveNow && (theirVideo || theirVoiceNow != null) && (myPanel || myVoice != null)
-            val liveRow = chatLive.liveRow
-            val liveHere = liveRow == null && (theirVideo || myPanel || voicesNow.isNotEmpty() || (group != null && here.everyone.isNotEmpty()))
+            val liveElsewhere = chatLive.liveElsewhere
+            // The other chats I still hear, as small pills beside this chat's (OtherChats, ChatRoute): they count as
+            // live at the top too (the day chip's rule is the whole row's).
+            val othersHere = !liveElsewhere && LocalOtherChats.current.pills.isNotEmpty() && !com.chencohen.ptt.ui.talk.LocalLiveInRows.current
+            val liveHere = !liveElsewhere && (theirVideo || myPanel || voicesNow.isNotEmpty() || (group != null && here.everyone.isNotEmpty()) || othersHere)
             androidx.compose.runtime.SideEffect { if (liveOnTop.value != liveHere) liveOnTop.value = liveHere }
 
-            if (liveRow != null) {
+            if (liveElsewhere) {
                 // The floating chat (2026-11-25, hen: "the video and pills should appear from the top of the screen,
-                // not in the chat floating window"): nothing is drawn here; the row at the top of the screen is told.
-                val theirKind = if (theirVideo) LiveKind.Video else if (theirVoiceNow != null) LiveKind.Voice else LiveKind.None
-                val myKind = if (myPanel) LiveKind.Video else if (myVoice != null) LiveKind.Voice else LiveKind.None
-                val now = LiveNow(
-                    theirs = theirKind, mine = myKind,
-                    theirUser = theirVoiceNow?.user ?: theirUser, theirName = theirVoiceNow?.name ?: theirName,
-                    theirSince = if (theirKind == LiveKind.None) 0L else theirVoiceNow?.since ?: theirSinceNow,
-                    mySince = if (myKind == LiveKind.None) 0L else myVoice?.since ?: mySinceNow,
-                    bothLive = bothShown,
-                    myUrgent = myUrgent,
-                    theirHandsFree = theirKind == LiveKind.Voice && theirVoiceNow?.handsFree == true,
-                    myHandsFree = myKind == LiveKind.Voice && myVoice?.handsFree == true,
-                    theirHandsFreeSince = theirVoiceNow?.handsFreeSince ?: 0L,
-                    myHandsFreeSince = myVoice?.handsFreeSince ?: 0L,
-                )
-                LaunchedEffect(now) { liveRow(now) }
-                androidx.compose.runtime.DisposableEffect(user) { onDispose { liveRow(LiveNow()) } }
+                // not in the chat floating window"): nothing is drawn here; the floating window's row draws this chat's
+                // items from the shared FloatingView (refactor step 3: nothing is told by hand).
             } else if (group != null) {
                 // Several talking at once in a group (2026-11-25, hen): everyone live in it, mine one of them.
                 val pretendMembers by LivePretend.members.collectAsState()
@@ -662,7 +649,7 @@ private fun ConversationScreenIn(
                     fullScreenNow[0]()
                 }
             }
-            if (liveRow == null) {
+            if (!liveElsewhere) {
                 // Who can hear me while I push (2026-11-25, hen): under my pill, from what they told of this push, else
                 // their presence.
                 val ownNow = here.mine
@@ -759,13 +746,13 @@ private fun ConversationScreenIn(
         val draftLines = liveDrafts.map { (who, text) -> com.chencohen.ptt.messaging.ChatDraftLine(who, text, draftCarets[who.orEmpty()]) }
         val rowsInput = remember(
             allMessages, group?.members, hiddenReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
-            here.onScreen?.clip, talk.playing?.clip, talk.playing?.live, chatLive.liveRow != null, draftLines, talk.suggestCall == user,
+            here.onScreen?.clip, talk.playing?.clip, talk.playing?.live, chatLive.liveElsewhere, draftLines, talk.suggestCall == user,
         ) {
             com.chencohen.ptt.messaging.ChatRowsInput(
                 messages = allMessages, window = ChatRowsController.WINDOW, members = group?.members, hiddenReaders = hiddenReaders, predicted = predictedNow,
                 keepVoice = chatLive.keepVoice, keepVideo = chatLive.keepVideo, ownClip = talk.own?.clip, ownStartedAt = talk.own?.startedAt,
                 talkerClip = here.onScreen?.clip, playingClip = talk.playing?.clip, playingLive = talk.playing?.live == true,
-                liveElsewhere = chatLive.liveRow != null, drafts = draftLines, suggestCall = talk.suggestCall == user, now = System.currentTimeMillis(),
+                liveElsewhere = chatLive.liveElsewhere, drafts = draftLines, suggestCall = talk.suggestCall == user, now = System.currentTimeMillis(),
             )
         }
         val resources = androidx.compose.ui.platform.LocalContext.current.resources
@@ -960,29 +947,29 @@ private fun ConversationScreenIn(
         }
         }
         // Hands-free and the chat goes off the screen (the app to the back, or another page): the run goes on, drawn in
-        // the floating window (2026-11-27, hen); [keep]: when that can't show (the screen went off), it goes on here as
-        // before, else (the chat left) it stops.
-        fun handOverOrEnd(why: String, keep: Boolean) {
-            val run = runNow?.takeIf { it.handsFree } ?: return
+        // the floating window (2026-11-27, hen; FloatingStore: the chat isn't on screen any more, so the window shows
+        // my run, nothing handed over); [keep]: when that can't show (the screen went off), it goes on here as before,
+        // else (the chat left) it stops.
+        fun leftWhileHandsFree(why: String, keep: Boolean) {
+            runNow?.takeIf { it.handsFree } ?: return
             if (!lockedHere[0]) return
-            val taken = actions.handOver?.invoke(run.video, run.urgent) == true
-            say("$why while hands-free: " + if (taken) "goes on in the floating window" else if (keep) "goes on here" else "ends")
-            if (!taken && keep) return
+            val floats = actions.floatingAllowed?.invoke() == true
+            say("$why while hands-free: " + if (floats) "goes on in the floating window" else if (keep) "goes on here" else "ends")
+            if (!floats && keep) return
             lockedHere[0] = false
-            if (!taken) actions.stopPush()
+            if (!floats) actions.stopPush()
         }
         Isolated {
-        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { handOverOrEnd("app left", keep = true) }
-        // On screen (opened, or the app back in front): the floating window for this chat goes, and my hands-free run
-        // it drew is drawn here again (2026-11-27, hen: "at the moment I see two camera videos").
+        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { leftWhileHandsFree("app left", keep = true) }
+        // On screen (opened, or the app back in front): my hands-free run here is this screen's to hand on as it goes
+        // (the floating window for this chat goes by itself: FloatingStore).
         androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) {
-            actions.takeBack?.invoke() ?: return@LifecycleEventEffect
-            if (runNow?.handsFree == true) {
+            if (runNow?.handsFree == true && !lockedHere[0]) {
                 lockedHere[0] = true
-                say("back from the floating window: hands-free drawn here")
+                say("on screen while hands-free: drawn here")
             }
         }
-        androidx.compose.runtime.DisposableEffect(user) { onDispose { handOverOrEnd("chat left", keep = false) } }
+        androidx.compose.runtime.DisposableEffect(user) { onDispose { leftWhileHandsFree("chat left", keep = false) } }
         // Kept open while live hands-free (2026-11-24: after a minute untouched it was let go, so the next
         // renewal went out as voice only).
         // Hands-free video (2026-11-24, hen): the camera opens as the finger starts sliding up from the Talk button, so the
@@ -3338,10 +3325,10 @@ class ChatLive(
     /** A call in this chat's talk room with this phone's camera on: the camera stays open for it. */
     val roomCallCamera: Boolean = false,
     /**
-     * The live row (voice pills, video boxes) is drawn elsewhere, not in the chat: told here what is live, each
-     * time it changes (the floating chat: TalkBubble's row at the top of the screen).
+     * The live row (voice pills, video boxes) is drawn elsewhere, not in the chat (the floating chat: TalkBubble's
+     * row at the top of the screen draws the chat's FloatingView row; refactor step 3, nothing is told by hand).
      */
-    val liveRow: ((LiveNow) -> Unit)? = null,
+    val liveElsewhere: Boolean = false,
 )
 
 /** A group's members' colours (hue indexes by user), for their bubbles, faces, names and live drafts. */

@@ -129,6 +129,27 @@ object QuickReplyWindow {
         synchronized(quiet) { quiet.message(chat, System.currentTimeMillis()) }
     }
     private var view: FrameLayout? = null
+        set(value) {
+            field = value
+            tellFront()
+        }
+
+    /** The application, for telling the store what the window shows. */
+    private var frontApp: Context? = null
+    private var frontSaid: String? = null
+
+    /**
+     * The store is told which chat the window shows (refactor step 3, Showing(FLOATING_CHAT)): the floating window then
+     * draws that chat's live row at the top, without a bar (FloatingStore). Nothing else asks the window what it shows.
+     */
+    private fun tellFront() {
+        val app = frontApp ?: return
+        // Not while it grows into the app's chat or shrinks out of it: the chat draws its own row then.
+        val now = chat.value.takeIf { view != null && !morphing.value }
+        if (now == frontSaid) return
+        frontSaid = now
+        showing(app, com.chencohen.ptt.talk.live.Surface.FLOATING_CHAT, now)
+    }
     private var owner: Owner? = null
     /**
      * The card at the top of the screen (2026-11-29, hen: "the chat should enter from the top of the screen"): the
@@ -233,6 +254,8 @@ object QuickReplyWindow {
         answered = false
         typed.value = ""
         chat.value = which
+        frontApp = context.applicationContext
+        tellFront()
         if (view != null) return
         val wm = context.getSystemService(WindowManager::class.java)
         val app = context.applicationContext
@@ -527,8 +550,8 @@ object QuickReplyWindow {
         Log.i(TAG, "closed $leaving (answered $answered)")
         view = null
         TalkBubble.sheetOpen(false)
-        // Someone still live in it: the floating window takes over, its row at the top staying as it is.
-        (app as? TalkApp)?.let { TalkPlaying.windowClosed(it) }
+        // Someone still live in it: the floating window takes over (FloatingStore: the chat isn't the floating chat's
+        // any more), its row at the top staying as it is.
         // The card goes up and away as the bottom goes down, in the same move.
         card?.let { c -> c.animate().translationY(-(c.height + (cardLayout?.y ?: 0)).toFloat() + minOf(0f, c.translationY)).setDuration(SLIDE_MS).setInterpolator(android.view.animation.AccelerateInterpolator()).start() }
         v.animate().translationY(v.height.toFloat()).setDuration(SLIDE_MS).setInterpolator(android.view.animation.AccelerateInterpolator())
@@ -743,6 +766,7 @@ object QuickReplyWindow {
      */
     fun growFrom(context: Context, which: String, left: Int, top: Int, right: Int, bottom: Int, radius: Float, color: Int): Boolean {
         val app = context.applicationContext
+        frontApp = app
         if (view != null || phase != Phase.Floating || !android.provider.Settings.canDrawOverlays(app)) return false
         synchronized(logic) {
             if (logic.shown != null) return false
@@ -829,6 +853,7 @@ object QuickReplyWindow {
      */
     fun shrinkFrom(context: Context, which: String, leave: () -> Unit): Boolean {
         val app = context.applicationContext
+        frontApp = app
         if (view != null || phase != Phase.Floating || !android.provider.Settings.canDrawOverlays(app)) return false
         if (!messagingState(app).value.talkSettings.quickReply) return false
         synchronized(logic) {
@@ -1078,6 +1103,7 @@ object QuickReplyWindow {
         // showing through. Left to right whatever the language.
         val from = origin.value
         val calm = morphing.value
+        LaunchedEffect(calm) { tellFront() }
         val ground = LibraryColors.Background
         fun edges(width: Int, height: Int): IntArray {
             val g = grow.floatValue
@@ -1199,7 +1225,7 @@ object QuickReplyWindow {
                     // Live pills and videos aren't drawn in this window (2026-11-25, hen: "should appear from the top
                     // of the screen, not in the chat floating window"): the floating window's row at the top has them.
                     // Grown into the chat, it draws them itself, as the app's chat does.
-                    liveRow = if (calm) null else { now -> TalkBubble.liveRow(context, current, now) },
+                    liveElsewhere = !calm,
                 ),
                 draftCarets = liveCarets(state.drafts, current, Group.idOf(current) != null),
                 warmCamera = { which -> preview(context, which) },

@@ -415,6 +415,15 @@ fun setHere(context: Context, chat: String?) {
     }
 }
 
+/**
+ * [surface] shows [chat] now (null: none, or it closed), from outside the screens' controller (the floating chat):
+ * Messaging.showing, on its thread (refactor step 3, FrontEvent.Showing).
+ */
+fun showing(context: Context, surface: com.chencohen.ptt.talk.live.Surface, chat: String?) {
+    val messaging = hub(context)
+    background.launch { messaging.showing(surface, chat) }
+}
+
 /** The camera kept warm for push-to-video to [chat] from outside the screens (the reply bubble); null: let go. */
 fun warmTalkCamera(context: Context, chat: String?) {
     val messaging = hub(context)

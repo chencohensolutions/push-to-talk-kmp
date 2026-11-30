@@ -36,7 +36,10 @@ A group's chat uses this screen with a group header and authors on the bubbles: 
 
 **Live drafts** (2026-11-23, hen): when the contact uses Live typing (Settings › Privacy), what they are writing shows
 at the bottom as an outlined "Writing…" bubble (in a group, "Dana is writing…"), updated as they write, deletions
-too; the message replaces it, and it fades 20 s after their last change.
+too; the message replaces it, and it fades 20 s after their last change. Both "typing…" (8 s after their last
+signal) and the draft (20 s) end in the shared state itself, and at once when they go offline; neither is ever kept
+on the phone (2026-11-30, hen: Sharon showed as typing while asleep: the chat's own clock stopped when "typing…" ended,
+before the draft's 20 s, so her last draft stayed).
 A growing draft stays in view when the list is at the bottom; when the message comes, the draft turns into it in place
 (250 ms: the outline fills, "Writing…" folds away, the time fades in), in the chat and the quick-reply window alike.
 2026-11-24 (hen): the draft and its message are one list item (one key, `LiveKeys`), so nothing is removed and added:
@@ -315,7 +318,17 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   (`DayRoom`) drives the chip's fade and offset and the pills' offset: 300 ms, FastOutSlowIn, vertical only (no
   mirroring in Hebrew). Scrolling again while the chip leaves turns the move back from where it is. No room is made
   while the top day is today (the chip shows none then). With nothing live, the chip is as it was. The pill keeps its
-  soft shadow.
+  soft shadow. The rule is the whole row's: the other chats' pills (below) count as live at the top and move with it.
+  **The other chats' pills** (2026-11-30, hen, "C as drawn"; refactor step 3): in the chat I'm in, beside this chat's
+  live pill or box and centred together with it, a smaller pill for each other chat I'm still hearing (someone live to
+  me there, or my push live or paused there): that chat's picture (a contact's face, a group's letter), the faces of
+  who's live there each in a ring of their bubble colour, glowing (they are live), and that chat's call time (else the
+  time since its push started). Not faded. A tap opens that chat. When this chat has nothing live, the other chats'
+  pills show alone at the top centre. They come in and go out through the top in the row's one move (`LiveStage`, the
+  same `LiveMotion`), left to right whatever the language (no mirroring in Hebrew), after this chat's items. Built only
+  from the shared live view (`OtherChatPills.inChat`: `LiveView.order`, then the rest by name; `LiveViewTest`),
+  given by the chat page (`ChatRoute`, `LocalOtherChats`). They replace the floating bar while a chat's screen is open
+  (notifications.md, "Nothing over an open chat"). Not in the floating chat or the Talk tab's rows.
   **A run of pushes' line** keeps its time range start to end in Hebrew (a left-to-right isolate
   round it, each name and count in its own: `talkSessionLine`, tested; "22:12–21:49" had read backwards).
   **The pill, option A** (2026-11-29, hen picked "A"; it replaces the filled ring below): the pill has no colour of

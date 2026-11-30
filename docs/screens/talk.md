@@ -299,6 +299,15 @@ pill from that talker's start, the joined one from the later and then the first 
 own burst times (reset after a gap), and Full screen from when it was opened; a talker whose hands-free beat came
 late after a renewal fell back to that push's own start, so the timer jumped.
 
+**Across a pause** (2026-11-30, refactor step 3): the sender's beats say how long ago their run went hands-free (a
+third kind of beat beside the plain and the hands-free one, "burst|age in ms", sealed with the same room key under its
+own label: `TalkBeat.sealSince`/`read`; an age, so the two clocks needn't agree; app-level LiveKit data, no server or
+.proto change). The receiver takes it as that talker's hands-free start (`Talk.onBeat`'s `handsFreeAgeMs`), so a
+talker who paused for a push in another chat (say 23 s) and came back keeps their first start, and the chat's call
+time with it, in the chat, the floating window and full screen alike (`TalkTest.aTalkerWhoPausesAndResumesKeeps…`).
+An older app sends no age: its return after the gap is a new start, as before; an older app receiving opens only the
+two older kinds.
+
 ## Two chats talking to me at once (2026-11-29, hen, option 2: hear them all)
 
 Pushes from different chats play together, mixed, each in its own playback (`TalkUiState.alsoPlaying` beside

@@ -66,12 +66,9 @@ class TestBubble : BroadcastReceiver() {
             return
         }
         if (intent.hasExtra("mine")) {
-            TalkBubble.liveRow(app, chat, LiveNow(mine = kind("mine"), mySince = System.currentTimeMillis()))
+            TalkBubble.pretendRow(app, chat, LiveNow(mine = kind("mine"), mySince = System.currentTimeMillis()))
             return
         }
-        TalkBubble.show(
-            app, chat, chat,
-            live = intent.getBooleanExtra("live", true), video = intent.getBooleanExtra("video", false), who = chat,
-        )
+        TalkBubble.pretendShow(app, chat, live = intent.getBooleanExtra("live", true), video = intent.getBooleanExtra("video", false))
     }
 }

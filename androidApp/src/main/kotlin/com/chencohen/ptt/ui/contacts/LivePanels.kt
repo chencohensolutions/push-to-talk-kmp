@@ -417,6 +417,84 @@ private fun MoreTalking(count: Int, name: String, choose: () -> Unit) {
 }
 
 /**
+ * The other chats I'm still hearing, as small pills in this chat's own live row (2026-11-30, hen, "C as drawn"; the
+ * model is shared: OtherChatPills.inChat): [pills], each chat's name ([names]) and what a tap does ([open]: that chat
+ * opens). Given by the app's chat page (ChatRoute); none elsewhere.
+ */
+@androidx.compose.runtime.Immutable
+internal class OtherChats(
+    val pills: List<com.chencohen.ptt.talk.live.OtherChatPill>,
+    val names: Map<String, String>,
+    val open: (String) -> Unit,
+) {
+    companion object {
+        val NONE = OtherChats(emptyList(), emptyMap()) {}
+    }
+}
+
+internal val LocalOtherChats = androidx.compose.runtime.compositionLocalOf { OtherChats.NONE }
+
+/** An other chat's pill's key in the stage. */
+private const val OTHER_CHAT = "other:"
+
+/**
+ * Another chat's small pill (2026-11-30, hen: smaller than this chat's, not faded): its picture (a contact's face, a
+ * group's letter), the faces of who's live there each in their bubble colour's ring, glowing as they are live, and that
+ * chat's call time. A tap opens that chat.
+ */
+@Composable
+private fun OtherChatPillView(pill: com.chencohen.ptt.talk.live.OtherChatPill, name: String, open: () -> Unit) {
+    val shape = RoundedCornerShape(OTHER_PILL_CORNER)
+    val rings = bubbleRings()
+    // Left to right whatever the language, as the row's own pills (2026-11-30: no RTL flip; in Hebrew it read time,
+    // faces, picture).
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+    Row(
+        Modifier.shadow(6.dp, shape).clip(shape).background(pillGrey())
+            .clickable(role = Role.Button, onClickLabel = name, onClick = open)
+            .semantics { contentDescription = name }
+            .padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val picture = if (com.chencohen.ptt.messaging.Group.idOf(pill.chat) == null) com.chencohen.ptt.ui.face.faceOf(pill.chat) else null
+        Box(Modifier.size(OTHER_PICTURE).clip(CircleShape).background(LibraryColors.Mine), contentAlignment = Alignment.Center) {
+            if (picture != null) androidx.compose.foundation.Image(picture, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(OTHER_PICTURE))
+            else Text(name.take(1).uppercase(), color = LibraryColors.OnMine, style = LibraryType.Small)
+        }
+        pill.faces.forEach { user -> OtherFace(user, rings(user.isEmpty(), user.takeIf { it.isNotEmpty() })) }
+        Text(elapsedSince(pill.since), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER)
+    }
+    }
+}
+
+/** A face in another chat's pill: small, in its ring, glowing (they are live there). */
+@Composable
+private fun OtherFace(user: String, ring: Color) {
+    val face = com.chencohen.ptt.ui.face.faceOf(user)
+    Box(
+        Modifier.size(OTHER_FACE + 6.dp).drawBehind {
+            val r = (OTHER_FACE / 2).toPx()
+            drawCircle(ring.copy(alpha = 0.35f), radius = r + 3.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+            drawCircle(ring, radius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (face != null) {
+            androidx.compose.foundation.Image(face, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(OTHER_FACE - 2.dp))
+        } else {
+            Box(Modifier.size(OTHER_FACE - 2.dp).background(LibraryColors.Mine, CircleShape), contentAlignment = Alignment.Center) {
+                Text(user.take(1).uppercase().ifEmpty { "·" }, color = LibraryColors.OnMine, style = LibraryType.Small)
+            }
+        }
+    }
+}
+
+private val OTHER_PILL_CORNER = 22.dp
+private val OTHER_PICTURE = 28.dp
+private val OTHER_FACE = 22.dp
+
+/**
  * The live row's stage: [sides] in reading order (theirs first), each ONE frame that is a voice pill ([pill], at its
  * own size) or a video box ([box], [boxHeight] high unless they must all shrink to fit) and grows from one to the
  * other. Every frame is placed by LiveLayout and moved by LiveMotion, in pixels from the left edge whatever the
@@ -461,6 +539,12 @@ internal fun LiveStage(
     val density = androidx.compose.ui.platform.LocalDensity.current
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val motion = remember { LiveMotion() }
+    // The other chats' small pills, in the chat's own row only (OtherChats): after this chat's items, centred with
+    // them, left to right whatever the language; each one moves with the row's one move.
+    val others = if (handoff) LocalOtherChats.current else OtherChats.NONE
+    val otherKeys = others.pills.map { OTHER_CHAT + it.chat }
+    val lastOthers = remember { HashMap<String, Pair<com.chencohen.ptt.talk.live.OtherChatPill, String>>() }
+    others.pills.forEach { lastOthers[OTHER_CHAT + it.chat] = it to (others.names[it.chat] ?: it.chat) }
     // My pill's outline while my push connects: grey dashes that join into its line (LocalMyPushConnecting).
     val myJoined = myPillJoined()
     val dashInk = LibraryColors.Muted
@@ -516,19 +600,34 @@ internal fun LiveStage(
         fun folded(placed: Map<String, LiveRect>): Map<String, LiveRect> =
             if (!joining || host == null) placed else placed + joined.drop(1).mapNotNull { k -> placed[host]?.let { k to it } }
         val laid = sides.filter { !joining || it.key == host || it.key !in joined }
-        if (group && joinReady && sides.all { it.video || pills[it.key] != null } && (chip == null || chipSize != null)) {
+        // The other chats' pills: measured first (a frame from now), then given their room beside the row's own.
+        val othersReady = otherKeys.all { pills[it] != null }
+        val othersW = if (otherKeys.isEmpty()) 0f else otherKeys.sumOf { (pills[it]?.width ?: 0).toDouble() }.toFloat() + gap * otherKeys.size
+        fun withOthers(placed: Map<String, LiveRect>): Map<String, LiveRect> {
+            if (otherKeys.isEmpty()) return placed
+            val own = placed.values
+            var x = if (own.isEmpty()) (width - othersW + gap) / 2 else own.maxOf { it.x + it.w } + gap
+            val out = LinkedHashMap(placed)
+            for (k in otherKeys) {
+                val size = pills.getValue(k)
+                out[k] = LiveRect(x, 0f, size.width.toFloat(), size.height.toFloat(), 0f)
+                x += size.width + gap
+            }
+            return out
+        }
+        if (group && othersReady && joinReady && sides.all { it.video || pills[it.key] != null } && (chip == null || chipSize != null)) {
             val full = with(density) { boxHeight.toPx() }
-            val (bw, bh) = LiveGroupLayout.boxSize(sides.count { it.video }, full, groupShape, width - 2 * side, gap)
+            val (bw, bh) = LiveGroupLayout.boxSize(sides.count { it.video }, full, groupShape, width - 2 * side - othersW, gap)
             val slots = laid.map { s ->
                 if (s.video) LiveSlot(s.key, true).also { boxes[s.key] = bw to bh }
                 else if (joining && s.key == host) joinedSize!!.let { LiveSlot(s.key, false, it.width.toFloat(), it.height.toFloat(), faceW = it.width.toFloat(), mark = s.mark) }
                 else pills.getValue(s.key).let { LiveSlot(s.key, false, wide(s, it), it.height.toFloat(), mark = s.mark) }
             }
             motion.target(
-                folded(LiveGroupLayout.place(slots, width - 2 * side, gap, full, groupShape, rtl, left = side, chip = chipSize?.let { it.width.toFloat() to it.height.toFloat() })),
+                withOthers(folded(LiveGroupLayout.place(slots, width - 2 * side - othersW, gap, full, groupShape, rtl, left = side, chip = chipSize?.let { it.width.toFloat() to it.height.toFloat() }))),
                 offTop = top + with(density) { 12.dp.toPx() }, small = with(density) { 16.dp.toPx() }, from = handedBack(handoff, origin, top),
             )
-        } else if (!group && joinReady && sides.all { it.video || pills[it.key] != null }) {
+        } else if (!group && othersReady && joinReady && sides.all { it.video || pills[it.key] != null }) {
             // The joined pill at its own width.
             fun pillW(s: LiveSide) = if (joining && s.key == host) joinedSize!!.width.toFloat() else wide(s, pills.getValue(s.key))
             fun pillH(s: LiveSide) = (if (joining && s.key == host) joinedSize!! else pills.getValue(s.key)).height.toFloat()
@@ -541,7 +640,7 @@ internal fun LiveStage(
                 else LiveItem(s.key, pillW(s), pillH(s), false, mark = s.mark)
             }
             // From above the stage's top edge, the shadow too.
-            motion.target(folded(LiveLayout.place(items, width, gap, rtl)), offTop = top + with(density) { 12.dp.toPx() }, small = with(density) { 16.dp.toPx() }, from = handedBack(handoff, origin, top))
+            motion.target(withOthers(folded(LiveLayout.place(items, width - othersW, gap, rtl))), offTop = top + with(density) { 12.dp.toPx() }, small = with(density) { 16.dp.toPx() }, from = handedBack(handoff, origin, top))
         }
         androidx.compose.runtime.SideEffect {
             if (handoff) com.chencohen.ptt.ui.live.LiveHandoff.chatRow(origin[0], origin[1] + top, motion.goals.filterKeys { !motion.leaving(it) })
@@ -561,7 +660,7 @@ internal fun LiveStage(
             }
         }
         val rects = motion.rects
-        val shown = (sides.map { it.key } + rects.keys).distinct().filter { it != LiveGroupLayout.MORE } + listOfNotNull(LiveGroupLayout.MORE.takeIf { chip != null || it in rects }) +
+        val shown = (sides.map { it.key } + otherKeys + rects.keys).distinct().filter { it != LiveGroupLayout.MORE } + listOfNotNull(LiveGroupLayout.MORE.takeIf { chip != null || it in rects }) +
             listOfNotNull(JOINED.takeIf { joining })
         androidx.compose.ui.layout.Layout(
             content = {
@@ -570,6 +669,16 @@ internal fun LiveStage(
                         // The joined pill at its own size, only measured: its first one's frame shows it.
                         androidx.compose.runtime.key(k) {
                             Box(Modifier.wrapContentSize(unbounded = true).onSizeChanged { pills[k] = it }) { joinedPill?.invoke() }
+                        }
+                        return@forEach
+                    }
+                    if (k.startsWith(OTHER_CHAT)) {
+                        // Another chat's pill, at its own size; as it last was while it goes up.
+                        androidx.compose.runtime.key(k) {
+                            val (pill, name) = lastOthers.getValue(k)
+                            Box(Modifier.wrapContentSize(unbounded = true).onSizeChanged { pills[k] = it }) {
+                                OtherChatPillView(pill, name) { others.open(pill.chat) }
+                            }
                         }
                         return@forEach
                     }

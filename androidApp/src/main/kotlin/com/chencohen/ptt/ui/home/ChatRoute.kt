@@ -278,8 +278,7 @@ internal fun ChatRoute(
             sendLiveWaiting = { waiting -> messaging.sendLiveWaiting(chat, waiting) },
             fullScreen = { mic, cam -> com.chencohen.ptt.ui.calls.LiveFull.open(chat, fromFloating = false, mic = mic, camera = cam) },
             endCall = { messaging.endCall(chat) },
-            handOver = { video, urgent -> com.chencohen.ptt.TalkBubble.takeOver(context, chat, chatNameNow.value, video, urgent) },
-            takeBack = { com.chencohen.ptt.TalkBubble.handBack(chat) },
+            floatingAllowed = { com.chencohen.ptt.TalkBubble.allowed(context) },
             callInChat = {
                 // In the talk room already: it becomes the call at once. Without a room to turn, a
                 // short word, never a ringing call (2026-11-25, hen: "it's calling the recipient
@@ -330,7 +329,27 @@ internal fun ChatRoute(
     // Who dismissed my pushes here, until when (2026-11-29, hen): the header and the chip count it down.
     val dismissedBy = same(slice.talk.dismissedBy[chat].orEmpty())
     val dismissedUntil = remember(dismissedBy) { { u: String -> dismissedBy[u] } }
-    CompositionLocalProvider(com.chencohen.ptt.ui.talk.LocalHear provides hear, com.chencohen.ptt.ui.talk.LocalDismissedUntil provides dismissedUntil) {
+    // The other chats I still hear, as small pills in this chat's live row (2026-11-30, hen, "C as drawn"; shared:
+    // OtherChatPills.inChat): only a change of them builds anything again.
+    val otherPills by remember(messaging, chat) {
+        messaging.state.map { com.chencohen.ptt.talk.live.OtherChatPills.inChat(com.chencohen.ptt.liveView(context, it), chat) }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(emptyList())
+    val unnamed = resources.getString(R.string.group_unnamed)
+    val others = remember(otherPills) {
+        val state = messaging.currentState
+        com.chencohen.ptt.ui.contacts.OtherChats(
+            otherPills,
+            otherPills.associate { p ->
+                p.chat to (Group.idOf(p.chat)?.let { id -> state.groups.firstOrNull { it.id == id }?.name?.ifBlank { null } ?: unnamed }
+                    ?: state.contacts.firstOrNull { it.user == p.chat }?.name ?: p.chat)
+            },
+        ) { other -> host.now.push("chat/$other") }
+    }
+    CompositionLocalProvider(
+        com.chencohen.ptt.ui.talk.LocalHear provides hear,
+        com.chencohen.ptt.ui.talk.LocalDismissedUntil provides dismissedUntil,
+        com.chencohen.ptt.ui.contacts.LocalOtherChats provides others,
+    ) {
         ConversationScreen(
             user = chat,
             embeddedHeader = steadyHeader,
