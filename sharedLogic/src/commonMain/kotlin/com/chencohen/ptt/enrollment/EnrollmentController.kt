@@ -229,7 +229,7 @@ class EnrollmentController internal constructor(
         com.chencohen.ptt.messaging.InviteLink.find(address)?.let { return openInvite(it, InviteMessage.passcodeIn(address)) }
         com.chencohen.ptt.messaging.LinkCode.find(address)?.let { return openLinkCode(it) }
         findEnrollmentLink(address)?.let { return openLink(it) }
-        if (isContactCode(address)) return showContactCode()
+        if (isContactCode(address)) return openContactCode()
         _state.update { it.copy(serverAddress = address, step = clearedCodeError(it.step)) }
     }
 
@@ -237,7 +237,7 @@ class EnrollmentController internal constructor(
         com.chencohen.ptt.messaging.InviteLink.find(code)?.let { return openInvite(it, InviteMessage.passcodeIn(code)) }
         com.chencohen.ptt.messaging.LinkCode.find(code)?.let { return openLinkCode(it) }
         findEnrollmentLink(code)?.let { return openLink(it) }
-        if (isContactCode(code)) return showContactCode()
+        if (isContactCode(code)) return openContactCode()
         _state.update { it.copy(code = cleanCode(code), step = clearedCodeError(it.step)) }
     }
 
@@ -545,12 +545,15 @@ class EnrollmentController internal constructor(
         com.chencohen.ptt.messaging.InviteLink.parse(text)?.let { return openInvite(it) }
         com.chencohen.ptt.messaging.LinkCode.parse(text)?.let { return openLinkCode(it) }
         parseEnrollmentLink(text)?.let { return openLink(it) }
-        if (isContactCode(text)) return showContactCode()
+        if (isContactCode(text)) return openContactCode()
         updateCode(text)
     }
 
-    /** On the code screen, says that an Add contact code was read ([EnrollmentError.ContactCode]); the fields stay. */
-    private fun showContactCode() {
+    /**
+     * On the code screen, says that an Add contact code was read ([EnrollmentError.ContactCode]); the fields stay.
+     * Scanned, pasted, or opened as a link ([com.chencohen.ptt.LinkRoute.ContactBeforeEnrolling]).
+     */
+    fun openContactCode() {
         if (_state.value.step is EnrollmentStep.Registering) return
         job?.cancel()
         _state.update { it.copy(step = EnrollmentStep.EnterCode(error = EnrollmentError.ContactCode)) }
@@ -576,7 +579,7 @@ class EnrollmentController internal constructor(
             return PasteResult.LINK
         }
         if (isContactCode(text)) {
-            showContactCode()
+            openContactCode()
             return PasteResult.LINK
         }
         if (_state.value.step !is EnrollmentStep.EnterCode) return PasteResult.NOTHING

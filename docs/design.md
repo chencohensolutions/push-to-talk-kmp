@@ -1157,17 +1157,26 @@ fitted boxes and the kept call's tile, `CallGrid.cropShare` for the crop outline
 tile's jitter rule; `CallGrid.Face.of`, a head's width; `FaceHintTest`, `CallGridTest`) and "user.device"
 (`messaging/Identity`, the call screens', the kept call's, Calls', LiveTalk's, Talk's and Groups' own parsing;
 `IdentityTest`).
-The face letter is one rule (`messaging/FaceLetter`, `FaceLetterTest`): the Chats list's on Android (the first
-character upper-cased, none for a blank name), now in every circle of both apps; before, the floating bar and iOS took
+The face letter is one rule (`messaging/FaceLetter`, `FaceLetterTest`), in every circle of both apps: the name's first
+character as a person sees it, after leading spaces (`util/Graphemes.first`, 2026-11-30, hen: a whole emoji with its
+skin tone, a family's ZWJ sequence, a flag's pair, a keycap, a letter with its marks; Kotlin/Native has no
+BreakIterator), upper-cased only when it is a letter ("ß" stays one), none for a blank name. The sweep first took the
+Chats list's Android rule (one UTF-16 character, an emoji cut in half); before, the floating bar and iOS took
 the trimmed name's first code point or character (an emoji whole), the live panels, the read marks, the composer's
 faces and the floating row and pills `take(1).uppercase()`. The four differences kept in the first sweep are Android's
-way on iOS too: the unread badge says "99+" (`ChatList.badge`), a row's preview shows a deleted message's and media's
-body (`MessagePreview.row`, as Android's Chats list and Talk tab), a device seen over a day ago says the date, and an
+way on iOS too: the unread badge says "99+" (`ChatList.badge`), a row's preview is `MessagePreview.of` (2026-11-30, hen:
+a deleted message says "Message deleted" and media without words its caption or "Picture", "Video", "File", as iOS did,
+on Android too; the sweep's body-only `MessagePreview.row` left them blank and is gone), a device seen over a day ago says the date, and an
 error that isn't the invite's is said under the code (`InviteFields.of`; `InviteField.OTHER` is gone).
 Where an opened link goes is `AppLinks.route` (`LinkRoute`, `PairingController.route`; `AppLinksTest`), Android's
 rules for both: an invite of this phone's server pairs with its inviter, any other invite enrolls with it (iOS
-ignored one from another server once enrolled), a Link a phone code and an enrollment link only while not enrolled; a
-contact code or a bare code in a link no longer opens iOS's wizard (it went through the paste reader).
+ignored one from another server once enrolled), a Link a phone code and an enrollment link only while not enrolled.
+An Add contact code opened as a link (the phone's own camera reading the QR code, its web form or `ptt://pair`)
+opens Add contact on it as if scanned there (`LinkRoute.Contact`, `PairingController.scanned`), and before enrolling
+the wizard's note that it is a contact code (`LinkRoute.ContactBeforeEnrolling`, `EnrollmentController.openContactCode`;
+2026-11-30, hen: since the sweep it did nothing, and on Android it never had). Android opens `ptt://pair` too, and
+iOS's Add contact QR code is the web form, as Android's; an enrollment link with only a code (no server) is an
+enrollment link (`AppLinksTest` has every kind).
 The Talk tab's chosen row and its faces' ring are `talk/live/TalkTabChoice` (`TalkTabChoiceTest`).
 The call screen's layout (group, normal, solo or plain; when the controls hide; a picture's shape before its frames
 say it) is `calls/CallLayout`, and full screen's "microphone off turns the camera off, the camera on turns the
