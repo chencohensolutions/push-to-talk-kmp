@@ -771,6 +771,11 @@ private fun ConversationScreenIn(
         androidx.compose.runtime.SideEffect { rowsController.show(rowsInput) }
         val rows by rowsController.state.collectAsState()
         val rowsNow = androidx.compose.runtime.rememberUpdatedState(rows)
+        // Each reply's chip's key (ChatRows.chipKey), read as a chip is drawn without watching the rows: a reply's key
+        // is set as it comes, when its tray is drawn anew anyway.
+        val chipRows = remember(user) { arrayOfNulls<ChatRows>(1) }
+        chipRows[0] = rows
+        val chipKey: (String) -> String = remember(user) { { id -> chipRows[0]?.chipKey(id) ?: id } }
         // The chat as its rows show it (a moment after it changed): what the list and all that goes with it reads.
         @Suppress("NAME_SHADOWING")
         val messages = rows.messages
@@ -1175,7 +1180,7 @@ private fun ConversationScreenIn(
                     val dividers = remember(thread, parts) {
                         buildMap<String, @Composable () -> Unit> {
                             thread.firstOrNull()?.let { first -> put(first.id) { LaterDivider(first.at, null) } }
-                            parts.forEach { part -> put(part.replies.first().id) { LaterDivider(part.at) { jump(part.key, true) } } }
+                            parts.forEach { part -> put(part.replies.first().id) { LaterDivider(part.at) { jump(rowsNow.value.partKey(part), true) } } }
                         }
                     }
                     ReplyCard(
@@ -1190,6 +1195,7 @@ private fun ConversationScreenIn(
                         times = false,
                         glow = { if (litKey == root.id) glow.value else 0f },
                         live = live,
+                        chipKey = chipKey,
                     )
                     }
                 }
@@ -1216,6 +1222,7 @@ private fun ConversationScreenIn(
                             glow = { if (litKey == root.id) glow.value else 0f },
                             opens = row.opens, closes = row.closes,
                             live = row.live,
+                            chipKey = chipKey,
                         )
                     }
                 }
@@ -1309,6 +1316,7 @@ private fun ConversationScreenIn(
                                         open = { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, row.item) },
                                         look = { item -> actions.openMedia(root.id, item) },
                                         live = row.live,
+                                        chipKey = chipKey,
                                     )
                                 }
                                 row.mineLast?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark) }
@@ -1326,6 +1334,7 @@ private fun ConversationScreenIn(
                                         open = { sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, row.item) },
                                         glow = { if (litKey == row.group) glow.value else 0f },
                                         live = row.live,
+                                        chipKey = chipKey,
                                     )
                                 }
                                 row.mineLast?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark) }
@@ -1652,8 +1661,10 @@ private fun ConversationScreenIn(
                         root, ref.item, thread, contact?.name ?: user, actions.mediaPreview, closeSheet, Modifier.fillMaxSize(), bottomRoom = floatingRoom,
                         // Their drafts written in this thread, at its end, as in the chat.
                         live = rows.draftsIn(root.id, ref.item),
-                        liveRow = { d, itemModifier ->
-                            Box(itemModifier) { MemberHue(d.who) { LiveBubble(LiveLine.Draft(d.who, d.text, d.caret, d.time), group != null) } }
+                        chipKey = chipKey,
+                        liveRow = { line, itemModifier ->
+                            val who = (line as? LiveLine.Draft)?.who ?: (line as? LiveLine.Message)?.who
+                            Box(itemModifier) { MemberHue(who) { LiveBubble(line, group != null) } }
                         },
                         top = {
                             if (ref.item.isNotEmpty() && root.media?.items?.any { it.id == ref.item } == true) {
