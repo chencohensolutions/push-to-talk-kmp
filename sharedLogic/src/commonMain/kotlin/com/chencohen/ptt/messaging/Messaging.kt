@@ -1149,6 +1149,19 @@ internal class Messaging(
         return users.isNotEmpty() && users.all { ContentCodec.decodesH265(it) }
     }
 
+    // Before init: its collectors may run at once (an immediate dispatcher) and follow the audio owner.
+    private val _audioOwner = MutableStateFlow(com.chencohen.ptt.calls.AudioOwner.NONE)
+
+    /**
+     * Who may set the phone's audio mode now (refactor step 6, P9; [com.chencohen.ptt.calls.AudioOwner]): a call of
+     * Calls' while it rings, is placed or on; talk while a room is joined, a press is on or a push plays; else nobody.
+     * Android's talk audio (SpeakerphoneMic, the room's call speaker, the Telecom talk session) follows it.
+     */
+    val audioOwner: StateFlow<com.chencohen.ptt.calls.AudioOwner> = _audioOwner.asStateFlow()
+
+    /** The platform follows [audioOwner] at once, on Messaging's thread (Android: TalkAudio.follow). */
+    var onAudioOwner: (com.chencohen.ptt.calls.AudioOwner) -> Unit = {}
+
     init {
         if (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO) talk.live = live
         live.held = { chat -> talk.isDismissed(chat) }
@@ -1186,18 +1199,6 @@ internal class Messaging(
             followAudio()
         }
     }
-
-    private val _audioOwner = MutableStateFlow(com.chencohen.ptt.calls.AudioOwner.NONE)
-
-    /**
-     * Who may set the phone's audio mode now (refactor step 6, P9; [com.chencohen.ptt.calls.AudioOwner]): a call of
-     * Calls' while it rings, is placed or on; talk while a room is joined, a press is on or a push plays; else nobody.
-     * Android's talk audio (SpeakerphoneMic, the room's call speaker, the Telecom talk session) follows it.
-     */
-    val audioOwner: StateFlow<com.chencohen.ptt.calls.AudioOwner> = _audioOwner.asStateFlow()
-
-    /** The platform follows [audioOwner] at once, on Messaging's thread (Android: TalkAudio.follow). */
-    var onAudioOwner: (com.chencohen.ptt.calls.AudioOwner) -> Unit = {}
 
     private fun followAudio() {
         val t = talk.state.value
