@@ -37,6 +37,31 @@ class RepliesTest {
     }
 
     @Test
+    fun talkInTheMiddleOfAThreadDoesntSplitIt() {
+        // 2026-11-30, hen: "I want somehow that voice calls will not split threads".
+        fun push(id: String, at: Long) = TextMessage(id, "dana", outgoing = true, body = "", at = at, clip = Clip(id, "key", ClipKind.BURST, durationMs = 2_000))
+        fun voice(id: String, at: Long) = TextMessage(id, "dana", outgoing = true, body = "", at = at, clip = Clip(id, "key", ClipKind.VOICE, durationMs = 2_000))
+        val messages = listOf(
+            text("old", 1),
+            text("r0", 2, ReplyRef("old")),
+            push("p1", 3),
+            text("r1", 4, ReplyRef("old")),
+            text("a", 5),
+            text("r2", 6, ReplyRef("old")),
+            push("p2", 7),
+            push("p3", 8),
+            text("r3", 9, ReplyRef("old")),
+            voice("v", 10),
+            text("r4", 11, ReplyRef("old")),
+        )
+        val t = Replies(messages).timeline(messages)
+        // The pushes are passed over: r0 and r1 stay under their message, r2 and r3 are one piece; a voice message
+        // still starts a new one.
+        assertEquals(setOf("r0", "r1"), t.kept)
+        assertEquals(listOf(listOf("r2", "r3"), listOf("r4")), t.pieces.map { p -> p.replies.map { it.id } })
+    }
+
+    @Test
     fun laterRepliesComeDownAsPieces() {
         val messages = listOf(
             text("old", 1),

@@ -787,7 +787,9 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   the threads so it will reflect the real time of messages", picked Fable's C, "message stays, replies come down",
   `mockups/replies/v3/fable-order.png`). Nothing moves. A message shows all its replies, as before (hen: "i still want to be able to see all reactions in
   the original bubble"); each later run of replies (broken by anything else that came: the chat's messages and other
-  threads' replies) is a piece of its own where it came: a bubble in the message's colour on its side whose slim head names what it answers (thumbnail or first words,
+  threads' replies; not talk: a push, a hands-free run or a call never breaks a run of replies, and its row shows right
+  after the piece it fell in, one row for the pushes there, as runs of pushes already are; 2026-11-30, hen: "I want
+  somehow that voice calls will not split threads", `Replies.isTalk`) is a piece of its own where it came: a bubble in the message's colour on its side whose slim head names what it answers (thumbnail or first words,
   "yesterday 18:00 ↑"; a tap goes up to it) over the replies' tray. Under the message and under each piece but the last,
   "↓ 2 more replies · today 09:12" (how many are still to come, and when the next part came) goes down to the next
   part (hen: "let thread breaks on each message outside the thread with the bottom links to the next comment"). Each thread is one picture's or the whole message's, with
