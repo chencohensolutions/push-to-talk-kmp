@@ -38,6 +38,11 @@ class LiveInputs(
     val room: String? = null,
     /** The users in the room named by [room] now (LiveState.present): who is there with me. Nothing outside it. */
     val present: Set<String> = emptySet(),
+    /**
+     * My microphone is live in the room named by [room] and its audio is going out (LiveState.sending). My face stays
+     * grey dashes until then. Not asked outside that room (a push by its clip has no such moment).
+     */
+    val sending: Boolean = true,
 ) {
     /**
      * [t]'s push in [chat] is video: its pictures are arriving in the room, or its message says so (2026-11-25, hen: a
@@ -266,7 +271,9 @@ data class ChatLive(
             val heldClip = heldPush?.clip?.takeIf { it.isNotEmpty() }
             val present = if (inputs.room == chat) inputs.present else emptySet()
             val listeners = inputs.hears(chat).keys.filter { it != me.user && it !in cantHear }
-            val heardMe = heldPush?.let { HeardFace.of(listeners, told, present) }
+            // In the room, grey dashes until my microphone is live there and sending (LiveState.sending).
+            val sending = inputs.sending || inputs.room != chat
+            val heardMe = heldPush?.let { if (sending) HeardFace.of(listeners, told, present) else HeardFace.WAITING }
             val unheardBy = if (heldPush == null) emptySet() else cantHear.filter { it in present || (told[it] ?: 0) in CanHearRules.SAVED }.toSet()
             val theirHandsFree = talkers.any { it.handsFree }
             val othersLive = talkers.isNotEmpty() || playing?.let { it.live && it.from != me.user } == true

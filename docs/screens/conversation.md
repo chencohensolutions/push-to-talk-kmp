@@ -343,6 +343,11 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   `heardBuzz`, `HeardFace`; `LiveViewTest`); the pill only draws it: the chat and the floating chat (`LocalMyHeard`),
   and the floating bar's live row (`paintRings`, the same `GlowRing.cantHear` morph). In a group the ring turns solid
   only when every member who can hear has played it; no row of member faces yet. Not yet iOS.
+  **Grey dashes until my microphone sends** (2026-12-01, hen: "show my avatar with grey dashes circle until the
+  microphone is on and livekit sending audio", prewarm on or off): in the chat's room my face's ring is grey dashes from
+  the press until my microphone is live there and its audio goes out (`LiveState.sending`, set when `LiveTalk.talking`
+  took); only then can it turn solid, by presence or a told status, and the buzz waits for it too (`LiveInputs.sending`,
+  `LiveViewTest`). A push by its clip has no such moment.
   **Solid when they are in the room** (2026-12-01, hen: "if i see her in room, she can hear me"): the ring turns solid as
   soon as every one here who can hear is in the talk room (the header avatar's "in room"), or told it plays; no buzz for
   presence alone. **Not hearing me** (same day, hen: "i want to be able to know if she is not hearing me"): someone in

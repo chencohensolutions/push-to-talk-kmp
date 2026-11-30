@@ -30,6 +30,7 @@ fun MessagingState.liveInputs(me: LiveMe, now: Long, arriving: Set<String>): Liv
     hears = { chat -> peopleOf(chat, me.user).associateWith { hearOf(chat, it) } },
     room = live.pushReadyIn,
     present = if (live.room != null && live.room == live.pushReadyIn) live.present else emptySet(),
+    sending = live.sending,
 )
 
 /** The live view of the whole state ([liveInputs]). */

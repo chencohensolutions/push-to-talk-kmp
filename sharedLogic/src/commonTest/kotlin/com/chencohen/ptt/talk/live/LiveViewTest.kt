@@ -376,6 +376,23 @@ class LiveViewTest {
     }
 
     @Test
+    fun myFaceStaysGreyDashesInTheRoomUntilMyMicrophoneIsSending() {
+        // 2026-12-01, hen: "grey dashes circle until the microphone is on and livekit sending audio", prewarm on or off.
+        val pushing = TalkUiState(own = OwnTalk("testbot", "m1", TalkPhase.TALKING, 1_500))
+        fun live(sending: Boolean, told: Map<String, Int> = emptyMap(), room: String? = "testbot") = ChatLive.of(
+            "testbot", pushing.copy(heard = if (told.isEmpty()) emptyMap() else mapOf("m1" to told)),
+            LiveInputs(LiveMe("hen", 1), 2_000, hears = { mapOf("testbot" to Hear.OK) }, room = room, present = setOf("testbot"), sending = sending),
+        )
+        val notYet = live(sending = false)
+        assertEquals(HeardFace.WAITING, notYet.heardMe, "present, but not sending yet")
+        assertNull(notYet.heardBuzz)
+        assertEquals(HeardFace.WAITING, live(sending = false, told = mapOf("testbot" to HeardStatus.HEARING)).heardMe, "a told status waits too")
+        assertNull(live(sending = false, told = mapOf("testbot" to HeardStatus.HEARING)).heardBuzz, "no buzz before sending")
+        assertEquals(HeardFace.PLAYING, live(sending = true).heardMe, "sending and present")
+        assertEquals(HeardFace.PLAYING, live(sending = false, told = mapOf("testbot" to HeardStatus.HEARING), room = null).heardMe, "a push by its clip: no such moment")
+    }
+
+    @Test
     fun inAGroupMyFaceWaitsForAnAbsentMemberAndNamesWhoCantHear() {
         val hears = mapOf("dana" to Hear.OK, "avi" to Hear.OK, "noa" to Hear.DND, "hen" to Hear.OK)
         fun live(present: Set<String>) = ChatLive.of(
