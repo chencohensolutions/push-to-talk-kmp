@@ -1703,7 +1703,7 @@ internal class PushRingView(context: Context, private val onCover: (Float) -> Un
     override fun onDraw(canvas: android.graphics.Canvas) {
         val cx = width / 2f
         val cy = height / 2f
-        val stroke = RING_DP * density
+        val stroke = com.chencohen.ptt.talk.live.PushRing.RING_DP * density
         val r = minOf(cx, cy) - stroke / 2
         val period = (2 * Math.PI * r / 16).toFloat()
         dashes.pathEffect = android.graphics.DashPathEffect(floatArrayOf(period * 0.55f, period * 0.45f), 0f)
@@ -1714,13 +1714,9 @@ internal class PushRingView(context: Context, private val onCover: (Float) -> Un
     companion object {
         /** The ring's outer size, and the red's in the room: the bar's mute, face and Chat circles'. */
         const val SIZE_DP = 48
-        const val RING_DP = 2
-        /** Out of the room, between the ring and the red. */
-        const val GAP_DP = 3
 
-        /** The red's size against [SIZE_DP] at [cover]: inside the ring and its gap at 0, whole at 1. */
-        fun redScale(cover: Float): Float =
-            (SIZE_DP - 2f * (RING_DP + GAP_DP) * (1f - cover.coerceIn(0f, 1f))) / SIZE_DP
+        /** The red's size against [SIZE_DP] at [cover] (the shared PushRing.red). */
+        fun redScale(cover: Float): Float = com.chencohen.ptt.talk.live.PushRing.red(SIZE_DP.toFloat(), cover) / SIZE_DP
         /** The ring's grey, and Push's while someone can't hear (the library's muted grey). */
         const val GREY = 0xFF8A8F98.toInt()
     }

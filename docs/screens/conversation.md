@@ -344,6 +344,13 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   (300 ms, not a crossfade), and leaving the room shrinks it back. While someone here can't hear a push now, Push is
   grey with a bell. One rule (`ChatLive.pushRing`, `PushRing`, from the live view's `LiveInputs.room`), drawn by the
   chat (the Talk tab and the floating chat with it), the floating bar (`PushRingView`) and iOS's Push.
+  **Push the size of +** (2026-11-30, hen: "make it smaller as in the floating bar"): the ring is no longer outside
+  Push but + 's size (48 dp; 40 dp compact), with the red inside it, 10 dp smaller (the ring's 2 dp and a 3 dp gap
+  each side); in the room the red is the whole 48 dp and the ring is gone under it (`PushRing.red`, `LiveViewTest`,
+  the floating bar's rule too). Push's 64 dp place stays and all of it takes the press, so the side target and lock
+  (their 72 dp) and the strip's height don't move. **Above the gesture area**: the buttons' row keeps clear of the
+  navigation bar and Android's bottom gesture area, whichever is taller (`mandatorySystemGestures`; the S25's is 90
+  px, its navigation bar 42 px, and a touch on Push's lower part went to the home swipe).
   **The day chip over a live pill** (2026-11-30, hen: "the pill is blending with the day pill behind it"; "only when
   scrolling, the day appears above the chat pill"): while a live pill or box (or a row of them) is at the top of the
   chat, the floating day chip is hidden. **Nothing overlaps** (2026-11-30, hen: "the day pill is on top of the chat
@@ -483,7 +490,8 @@ only while scrolled under" below).
 Push-to-talk sits in the middle of the screen, and the voice message button just to its left, the same in Hebrew and
 English (not mirrored). No call buttons in the chat. With + at the start of the row, an empty space as wide as it at
 the end keeps Push in the middle (2026-11-28, hen: "make the push to talk centered when possible").
-Since 2026-11-26 they are smaller and rest on a solid strip (below): Push 64 dp, Voice message 48 dp.
+Since 2026-11-26 they are smaller and rest on a solid strip (below): Push 64 dp, Voice message 48 dp (Push's red is
+48 dp since 2026-11-30, in its 64 dp place: "Push the size of +").
 When hands-free gets no floor for 2.5 s it ends, and a press still on its way is let go too, so a late floor
 never goes on with no Stop (2026-11-26).
 While a hands-free voice or video push runs (until Stop), the voice message button shrinks and fades away in its

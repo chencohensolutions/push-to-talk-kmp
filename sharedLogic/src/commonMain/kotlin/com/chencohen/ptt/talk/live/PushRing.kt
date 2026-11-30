@@ -20,6 +20,18 @@ enum class PushRing {
     val cover: Float get() = if (this == IN_ROOM) 1f else 0f
 
     companion object {
+        /** The dashed ring's width, and out of the room the gap between it and the red (dp). */
+        const val RING_DP = 2f
+        const val GAP_DP = 3f
+
+        /**
+         * The red Push's diameter on a surface whose round buttons are [size] across (2026-11-30, hen: "red button is
+         * too big, it should be the same size as the mute button, and smaller when the gray circle appears"): the
+         * dashed ring is [size] across, and the red sits inside it and its gap ([cover] 0), growing over it until it
+         * is the whole [size] in the room (1). Never bigger. The floating bar's and the chat's.
+         */
+        fun red(size: Float, cover: Float): Float = size - 2f * (RING_DP + GAP_DP) * (1f - cover.coerceIn(0f, 1f))
+
         fun of(inRoom: Boolean, cantHear: Boolean): PushRing = when {
             cantHear -> CANT_HEAR
             inRoom -> IN_ROOM
