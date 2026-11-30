@@ -152,7 +152,7 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
         digest.digest()
     }.getOrNull()
 
-    /** The original's bytes with its location (MediaStore hides it without setRequireOriginal and ACCESS_MEDIA_LOCATION). */
+    /** The original's bytes with its location (MediaStore hides it without setRequireOriginal and ACCESS_MEDIA_LOCATION, which Talk no longer asks for: 2026-11-30). */
     private fun original(uri: Uri): Uri =
         if (uri.authority == MediaStore.AUTHORITY) runCatching { MediaStore.setRequireOriginal(uri) }.getOrDefault(uri) else uri
 

@@ -35,10 +35,9 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   3 of 8 MB" with a thin red bar and ✕ (stops; what came is kept and opening it again goes on). If it can't come:
   "The original is no longer on their phone", "The file on their phone was changed since it was shared", or "The
   original didn't come" with Try again.
-  On the phone that shared it, the file is checked to be readable first: when it isn't (with only selected photos
-  allowed, the gallery's pass to a picked picture ends when Talk restarts), the pill says "Talk can't read your
-  original on this phone now" with **Allow all photos** (Android's prompt, or Talk's app settings once Android stops
-  asking); once allowed, it opens.
+  On the phone that shared it, the file is checked to be readable first: when it isn't (a gallery's pass to a picked
+  picture can end when Talk restarts), the pill says "Talk can't read your
+  original on this phone now" (Talk asks for no photo permission, 2026-11-30, hen); once the file can be read again, it opens.
 
 - **Videos** (2026-11-28, hen: "download the original video is disabled by default, add option in settings to request
   the original video automatically. play video preview in video screen, add button to force requesting the original"):

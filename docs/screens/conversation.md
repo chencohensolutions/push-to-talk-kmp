@@ -803,10 +803,9 @@ crop and text button in view, at the same top corner"). Crop opens crop and focu
 A picture in the chat is drawn at its composition's shape, cut around its point of interest.
 
 The composer's + has Camera too (2026-11-28, hen: "open the native camera app ... also saved on the device"; "many in
-one go"): the phone's own camera opens. With access to all photos (asked the first time), it opens as itself, and back
-in Talk everything the camera saved in DCIM/Camera since then (pictures and videos, at most 30; not screenshots or downloads) joins a draft here. Without it, the camera is
+one go"): the phone's own camera opens. The camera is
 asked for one shot at a time into a gallery entry Talk makes in DCIM/Camera and opens again after each shot; Back ends
-the round and its shots join the draft. Either way every shot is an ordinary photo in the gallery, kept after it is sent
+the round and its shots join the draft (no photo permission is asked, 2026-11-30, hen). Every shot is an ordinary photo in the gallery, kept after it is sent
 (`rememberCamera` in ui/media/MediaPickers.kt).
 
 ## Replies, under what they answer and in a sheet (2026-11-29, hen: "1 · Lift", then "Under")

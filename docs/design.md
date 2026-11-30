@@ -800,20 +800,18 @@ else has one, nor a Journal) is moved out of the cache (`MediaFiles.keepOriginal
 no-backup files), so neither Android nor Clear deletes it; once another holder is known it goes back to the cache.
 
 Talk keeps no copy of what it shares, so it reads each original again from where it was picked (2026-11-28, hen
-chose it over copies). What is shared is checked first (`SharedSources`, 2026-11-30, hen: "make this request only
-when actually needed"): an item whose pass Talk can keep (the photo picker's, Open document's) needs nothing more. Only
-when a gallery item's pass can't be kept (Samsung's Gallery, a Share from another app) and Talk lacks access to all
-photos does it explain why ("Let Talk read your photos?") before Android's prompt; **Keep a copy** (or a refusal)
-copies those items into `files/media-copies` and sends from there, and is asked again after 30 days. A copy is
+chose it over copies). **Talk asks for no photo permission** (2026-11-30, hen: "remove completely full photo access";
+`READ_MEDIA_*` and `ACCESS_MEDIA_LOCATION` are out of the manifest; the photo picker is Android's own and needs none; it
+hides a picture's place from the app, so a picked picture has none). What is shared is checked first
+(`SharedSources`): an item whose pass Talk can keep (the photo picker's, Open document's) needs nothing more. Any other
+(Samsung's Gallery, a Share from another app) is copied into `files/media-copies` and sent from there, without asking. A copy is
 temporary (2026-11-30, hen: "stored temporarily until the file gets uploaded to the server, then deleted"): its
 original goes up at once on any network (`MediaPreparer.temporaryCopy`; other originals wait for Wi-Fi), and once the
 server has it the copy is deleted and the item's source forgotten, so it is read from the server (which keeps shared
 media forever) by everyone, this phone too. It goes up with `&only=true`: the server has the only copy and never
 deletes it to make room, only its maker does, from Settings › Storage › On the server (`ServerFilesScreen`,
-`MediaSharing.serverFiles` over the server's `myFiles`; docs/screens/settings.md). Deleting the message first deletes the copy too. An item from
-another app's own provider, which no permission covers, is copied without asking. The viewer offers Allow all photos
-too; a shared file found unreadable counts as gone until it can be read again (`sourceBack`). Google Play's policy
-prefers the picker for messengers, so the Play build may lose the permission: everything still works, with copies.
+`MediaSharing.serverFiles` over the server's `myFiles`; docs/screens/settings.md). Deleting the message first deletes the copy too. A shared file
+found unreadable counts as gone until it can be read again (`sourceBack`).
 
 A chat's settings show its Storage (`ChatStorage`: previews sent and got, originals opened here, only copies kept,
 how many of mine are read from where I shared them, and how many originals are known to be nowhere), and Clear cache
