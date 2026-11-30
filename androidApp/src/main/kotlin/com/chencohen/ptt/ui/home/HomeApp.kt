@@ -333,57 +333,11 @@ fun HomeApp(
     val uploads = messaging.uploads.collectAsStateWithLifecycle()
     val transfers = messaging.transfers.collectAsStateWithLifecycle()
     val encoding = messaging.encoding.collectAsStateWithLifecycle()
-    // The phone's pictures and videos, with their place: the sender keeps no copy, so the original is read again from
-    // there when someone opens it. Access to all photos is asked only when something shared needs it (2026-11-30, hen:
-    // "make this request only when actually needed"): a gallery item whose pass Talk can't keep. First Talk says why;
-    // "Keep a copy" copies those items into Talk's storage instead (SharedSources), and is asked again after 30 days.
+    // Shared in from another app or a gallery: what Talk can't read again later is copied into its own storage until
+    // its original is on the server (2026-11-30, hen: no full photo access; SharedSources, MediaSharing.uploadAhead).
     val shareScope = androidx.compose.runtime.rememberCoroutineScope()
-    var explaining by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
-    var askedFor by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
-    fun sendReadable(chat: String, uris: List<String>) {
-        shareScope.launch { sendShared(chat, com.chencohen.ptt.ui.media.SharedSources.withCopies(context, uris)) }
-    }
-    val askMedia = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
-        askedFor?.let { (chat, uris) ->
-            if (!com.chencohen.ptt.ui.media.hasAllPhotos(context)) com.chencohen.ptt.ui.media.SharedSources.declined(context)
-            sendReadable(chat, uris)
-        }
-        askedFor = null
-    }
     fun shareIn(chat: String, uris: List<String>) {
-        shareScope.launch {
-            val unreadable = com.chencohen.ptt.ui.media.SharedSources.notReadableLater(context, uris)
-            if (com.chencohen.ptt.ui.media.SharedSources.shouldAsk(context, unreadable)) explaining = chat to uris
-            else sendReadable(chat, uris)
-        }
-    }
-    explaining?.let { (chat, uris) ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = {
-                explaining = null
-                com.chencohen.ptt.ui.media.SharedSources.declined(context)
-                sendReadable(chat, uris)
-            },
-            title = { Text(stringResource(R.string.media_access_title)) },
-            text = { Text(stringResource(R.string.media_access_body)) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    explaining = null
-                    askedFor = chat to uris
-                    runCatching { askMedia.launch(com.chencohen.ptt.ui.media.ALL_PHOTOS) }.onFailure {
-                        askedFor = null
-                        sendReadable(chat, uris)
-                    }
-                }) { Text(stringResource(R.string.media_access_allow)) }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    explaining = null
-                    com.chencohen.ptt.ui.media.SharedSources.declined(context)
-                    sendReadable(chat, uris)
-                }) { Text(stringResource(R.string.media_access_copy)) }
-            },
-        )
+        shareScope.launch { sendShared(chat, com.chencohen.ptt.ui.media.SharedSources.withCopies(context, uris)) }
     }
     // A talk notification's Play: the burst plays from the chat's history.
     LaunchedEffect(openedClip) { if (openedClip != null) messaging.playClip(openedClip) }
