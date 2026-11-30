@@ -1167,6 +1167,9 @@ rules for both: an invite of this phone's server pairs with its inviter, any oth
 ignored one from another server once enrolled), a Link a phone code and an enrollment link only while not enrolled; a
 contact code or a bare code in a link no longer opens iOS's wizard (it went through the paste reader).
 The Talk tab's chosen row and its faces' ring are `talk/live/TalkTabChoice` (`TalkTabChoiceTest`).
+The call screen's layout (group, normal, solo or plain; when the controls hide; a picture's shape before its frames
+say it) is `calls/CallLayout`, and full screen's "microphone off turns the camera off, the camera on turns the
+microphone on" `MicCamera` (`CallLayoutTest`).
 
 ## Next
 
