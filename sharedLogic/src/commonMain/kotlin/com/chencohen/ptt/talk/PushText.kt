@@ -17,8 +17,8 @@ data class Spoken(val text: String, val starts: List<Int>)
 
 /**
  * Speech to text on this phone (2026-11-30, hen: "make my voice speech to text so ignored voices I send turn into a text
- * message"). Android: ivrit.ai's Zipformer on sherpa-onnx, on the Snapdragon 8 Elite's NPU where it runs, the CPU
- * elsewhere. Nothing leaves the phone: the text goes end to end like any message.
+ * message"). Android: ivrit.ai's Zipformer (ZipformerTranscriber), on the Snapdragon 8 Elite's NPU through QNN where
+ * it runs, on the CPU through LiteRT elsewhere. Nothing leaves the phone: the text goes end to end like any message.
  */
 interface SpeechToText {
     /**

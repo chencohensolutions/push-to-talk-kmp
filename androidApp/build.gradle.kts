@@ -1,5 +1,6 @@
 import groovy.json.JsonSlurper
 import java.security.MessageDigest
+import java.util.zip.Inflater
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -43,17 +44,10 @@ fun pinned(name: String, url: String, sha256: String): File = file("libs/$name")
     }
 }
 
-// Missed pushes as text (2026-11-30, hen): sherpa-onnx (Apache-2.0) runs ivrit.ai's Zipformer, on the CPU or on
-// Qualcomm's NPU. hen's build of its release 2.0.1 with the QNN backend, the one Audio Logs uses (transcriptor-kmp,
-// docs/npu-plan.md there).
-val sherpaOnnx = pinned(
-    "sherpa-onnx-2.0.1-qnn.aar",
-    "https://huggingface.co/hencohen83/sherpa-onnx-qnn-android/resolve/47599a37012cc5457796e059e79909ce547b8095/sherpa-onnx-2.0.1-qnn.aar",
-    "8b44fa790a8640cfd4f76ebfcac1dd86fdbaa3bb8922b420ef328bfcb4d347f5",
-)
-
-// Qualcomm's runtime for the NPU model, as sherpa-onnx publishes it for QAIRT 2.40 (the version the model is compiled
-// with): the CPU side and the Snapdragon 8 Elite's NPU side (Hexagon V79).
+// Missed pushes as text (2026-11-30, hen): ivrit.ai's Zipformer on Qualcomm's NPU through QNN directly
+// (src/main/cpp, QnnTransducer; on other phones LiteRT from Play services runs it on the CPU). Qualcomm's runtime for
+// the NPU model, as sherpa-onnx publishes it for QAIRT 2.40 (the version the model is compiled with): the CPU side
+// and the Snapdragon 8 Elite's NPU side (Hexagon V79).
 val qnnLibs = pinned(
     "qnn-libs-2.40.0.251030.tar.bz2",
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models-qnn/qnn-libs-2.40.0.251030.tar.bz2",
@@ -70,9 +64,70 @@ val unpackQnnLibs = tasks.register<Sync>("unpackQnnLibs") {
 }
 tasks.named("preBuild") { dependsOn(unpackQnnLibs) }
 
+/**
+ * QNN's C headers for the bridge (src/main/cpp), from Qualcomm's public QAIRT 2.40 SDK zip (1.4 GB): only the 34
+ * headers are read out of it, by HTTP ranges (the zip's directory at its end, then each file), into libs/ (not in
+ * git), and checked together against their pinned sha256 (each file's path, a zero byte and its content, by path).
+ */
+fun qnnHeaders(): File {
+    val url = "https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/2.40.0.251030/v2.40.0.251030.zip"
+    val sha256 = "4c1685087feedc30ce7d1bc56ff77bee11d014804256ffc167501fe64abe9eea"
+    val prefix = "qairt/2.40.0.251030/include/QNN/"
+    val dir = file("libs/qnn-include-2.40.0.251030")
+    val done = File(dir, ".sha256")
+    if (done.exists() && done.readText() == sha256) return dir
+    fun range(from: Long, to: Long): ByteArray {
+        val c = uri(url).toURL().openConnection() as java.net.HttpURLConnection
+        c.instanceFollowRedirects = true
+        c.setRequestProperty("Range", "bytes=$from-$to")
+        return c.inputStream.use { it.readBytes() }.also { check(c.responseCode == 206) { "no range from the QAIRT zip" } }
+    }
+    fun le(b: ByteArray, at: Int, n: Int): Long = (0 until n).fold(0L) { acc, i -> acc or ((b[at + i].toLong() and 0xff) shl (8 * i)) }
+    val probe = uri(url).toURL().openConnection() as java.net.HttpURLConnection
+    probe.setRequestProperty("Range", "bytes=0-0")
+    val total = probe.getHeaderField("Content-Range").substringAfter('/').toLong()
+    probe.inputStream.close()
+    val tail = range(total - 65_536, total - 1)
+    val end = (tail.size - 22 downTo 0).first { le(tail, it, 4) == 0x06054b50L }
+    val cdSize = le(tail, end + 12, 4)
+    val cdOffset = le(tail, end + 16, 4)
+    val cd = range(cdOffset, cdOffset + cdSize - 1)
+    val wanted = Regex("(System/|HTP/)?[^/]+\\.h")
+    val headers = sortedMapOf<String, ByteArray>()
+    var at = 0
+    while (at + 46 <= cd.size && le(cd, at, 4) == 0x02014b50L) {
+        val method = le(cd, at + 10, 2).toInt()
+        val compressed = le(cd, at + 20, 4)
+        val size = le(cd, at + 24, 4).toInt()
+        val nameLength = le(cd, at + 28, 2).toInt()
+        val extra = le(cd, at + 30, 2).toInt()
+        val comment = le(cd, at + 32, 2).toInt()
+        val local = le(cd, at + 42, 4)
+        val name = String(cd, at + 46, nameLength)
+        at += 46 + nameLength + extra + comment
+        if (!name.startsWith(prefix) || !wanted.matches(name.removePrefix(prefix))) continue
+        val header = range(local, local + 29)
+        val start = local + 30 + le(header, 26, 2) + le(header, 28, 2)
+        val raw = range(start, start + compressed - 1)
+        headers[name.removePrefix(prefix)] = when (method) {
+            0 -> raw
+            8 -> Inflater(true).run { setInput(raw); ByteArray(size).also { inflate(it); end() } }
+            else -> error("$name: zip method $method")
+        }
+    }
+    val digest = MessageDigest.getInstance("SHA-256")
+    for ((name, bytes) in headers) { digest.update(name.toByteArray()); digest.update(0); digest.update(bytes) }
+    val sha = digest.digest().joinToString("") { "%02x".format(it) }
+    check(sha == sha256) { "QNN headers: unexpected sha256 $sha (${headers.size} files)" }
+    dir.deleteRecursively()
+    for ((name, bytes) in headers) File(dir, name).apply { parentFile.mkdirs() }.writeBytes(bytes)
+    done.writeText(sha256)
+    return dir
+}
+val qnnInclude = qnnHeaders()
+
 dependencies {
     implementation(project(":sharedLogic"))
-    implementation(files(sherpaOnnx))
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -126,6 +181,12 @@ android {
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
         }
+        externalNativeBuild {
+            cmake { arguments += "-DQNN_INCLUDE=${qnnInclude.absolutePath}" }
+        }
+    }
+    externalNativeBuild {
+        cmake { path = file("src/main/cpp/CMakeLists.txt") }
     }
     // The message sound stays uncompressed in the APK (2026-11-23, hen: lossless WAV).
     androidResources {
@@ -140,7 +201,7 @@ android {
         jniLibs {
             excludes += "**/libsignal_jni_testing.so"
             // The NPU's libraries are loaded by the NPU itself from a folder (ADSP_LIBRARY_PATH): they must be files
-            // on the phone, not left inside the APK (PushSpeech).
+            // on the phone, not left inside the APK (QnnTransducer).
             useLegacyPackaging = true
             // The Skel is a Hexagon library, not ARM: nothing to strip.
             keepDebugSymbols += "**/libQnnHtpV*Skel.so"

@@ -916,17 +916,32 @@ A push someone missed shows on their phone as its words, with a small Play line 
 - **The listener** keeps the words by clip id (`MessagingStore.putPushText`, space `push_texts`), from that talker
   only; a clip's message made before or after them gets them (`putMessage`). A missed push's notification shows the
   words (`TalkNotifications.words`, which re-posts it silently if it is still up).
-- **The model** (Android, `speech/PushSpeech.kt` in androidApp): hen's Audio Logs app's (`transcriptor-kmp`, "did it
-  best with zipformer npu"): ivrit.ai's Zipformer2 66M streaming Hebrew model (CC-BY-4.0, Yakov Kolani) on sherpa-onnx
-  (hen's 2.0.1 build with QNN, pinned in androidApp/build.gradle.kts with Qualcomm's QNN 2.40 libraries). On the
-  Snapdragon 8 Elite (`Build.SOC_MODEL` SM8750, the S25) the NPU build runs (155 MB); elsewhere, or once the NPU build
-  failed to load there, the int8 build on the CPU (72 MB). Downloaded once on Wi-Fi from its publisher at a pinned
-  commit, sha256-checked, into noBackupFiles/speech; kept loaded 2 minutes after a push. The whole push is fed at once
-  (48 kHz decoded with Android's Opus, low-passed and taken to 16 kHz by `Downsample`), endpoints off; words and their
-  starts come from the model's pieces (`SpokenWords`). Hebrew only for now, and no punctuation (the model has none).
-  The NPU's libraries must be files on the phone (useLegacyPackaging).
+- **The model** (Android, `speech/PushSpeech.kt` in androidApp): ivrit.ai's Zipformer2 66M streaming Hebrew model
+  (CC-BY-4.0, Yakov Kolani), the one hen's Audio Logs app (`transcriptor-kmp`) runs. No onnxruntime and no sherpa-onnx
+  since 2026-11-30 (hen: "Qualcomm NPU directly", and "support cpu for phones without Qualcomm"): Talk does what
+  sherpa did itself, in sharedLogic (`talk/Fbank.kt`, `talk/Transducer.kt`, tested): Kaldi's 80-band fbank with
+  sherpa's settings (checked against kaldi-native-fbank), 1.5 s of quiet after the push, the encoder over chunks of
+  141 frames every 128 with its 98 state tensors fed back, and greedy search (blank 0, a context of 2 tokens, 40 ms a
+  frame). The graphs are behind `TransducerGraphs`:
+  - **NPU** on the Snapdragon 8 Elite (`Build.SOC_MODEL` SM8750, the S25): `QnnTransducer`, a small JNI bridge
+    (`src/main/cpp/qnn_transducer.cpp`, 0.2 MB) that loads the context binaries (QAIRT 2.40, 155 MB,
+    hencohen83/zipformer2-66m-streaming-he-qnn-sm8750) with Qualcomm's QNN 2.40 libraries (in the APK, 16 MB; they
+    must be files on the phone: useLegacyPackaging; `libcdsprpc.so` asked for in the manifest) and votes the HTP to
+    burst for the push (the default clock is about five times slower). The QNN headers are read at build time out of
+    Qualcomm's public SDK zip by HTTP ranges and checked against a pinned sha256 (`qnnHeaders`).
+  - **CPU** everywhere else, and on SM8750 once the NPU failed to load there: `LiteRtTransducer`, LiteRT from Google
+    Play services (the runtime Silero already uses: nothing added to the APK), with the graphs converted with
+    litert-torch (int8 weights for the encoder: 76 MB in all, hencohen83/zipformer2-66m-streaming-he-litert).
+  On the S25 a 30 s clip takes 0.44 s on the NPU (sherpa-onnx took 2.4 s) and 0.9 s on the CPU. The NPU path gives
+  the text sherpa's did (one word apart in 3 clips); the CPU's int8 weights move a few words. Downloaded once on Wi-Fi
+  from its publisher at a pinned commit, sha256-checked, into noBackupFiles/speech; kept loaded 2 minutes after a
+  push. The whole push is fed at once (48 kHz decoded with Android's Opus, low-passed and taken to 16 kHz by
+  `SpeechDownsample`); words and their starts come from the model's pieces (`SpokenWords`). Hebrew only for now, and
+  no punctuation of its own. Debug builds: `am broadcast -n com.chencohen.ptt/.DebugTriggers -a transcribe --es wav
+  <file in files/> --es engine npu|cpu` writes out a 16 kHz WAV (logcat PushSpeech).
 - **Settings › Talk › Write out my missed pushes**: on by default (`PttSettings.writeOutPushes`).
-- iOS: no `SpeechToText` yet (sherpa-onnx's CPU build would fit); it shows the words it is sent.
+- iOS: no `SpeechToText` yet (the shared fbank and search are ready for it; the graphs would need a runtime there);
+  it shows the words it is sent.
 - Not yet: Edit text on my bubble, Copy text, writing out again in another language, the listener writing out a push
   from an older app, the words in the Chats list's preview.
 

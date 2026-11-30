@@ -262,6 +262,11 @@
                 <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
             </intent-filter>
         </receiver>
+        <!-- Qualcomm's FastRPC, for the NPU model that writes out pushes (QnnTransducer): a vendor library apps see
+             only when they ask for it (as Audio Logs does). Not on other chips, hence not required. -->
+        <uses-native-library
+            android:name="libcdsprpc.so"
+            android:required="false" />
     </application>
 
 </manifest>

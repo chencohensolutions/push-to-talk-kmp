@@ -15,6 +15,5 @@
 -keep class com.google.android.gms.tflite.** { *; }
 -keep class org.tensorflow.lite.** { *; }
 
-# sherpa-onnx's native code reads its config classes' fields by name (JNI GetFieldID), and its AAR ships no rules
-# (missed pushes as text, PushSpeech).
--keep class com.k2fsa.sherpa.onnx.** { *; }
+# The QNN bridge's native methods are found by name (missed pushes as text, QnnTransducer).
+-keepclasseswithmembernames class com.chencohen.ptt.speech.QnnTransducer { native <methods>; }

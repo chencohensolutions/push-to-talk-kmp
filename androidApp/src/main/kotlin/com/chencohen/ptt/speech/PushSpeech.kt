@@ -6,18 +6,15 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.system.Os
 import android.util.Log
-import com.chencohen.ptt.talk.SpeechDownsample
+import com.chencohen.ptt.talk.LiteRtSpeechDetector
+import com.chencohen.ptt.talk.LiteRtTransducer
 import com.chencohen.ptt.talk.OpusDecoder
+import com.chencohen.ptt.talk.SpeechDownsample
 import com.chencohen.ptt.talk.SpeechToText
 import com.chencohen.ptt.talk.Spoken
 import com.chencohen.ptt.talk.SpokenWords
-import com.chencohen.ptt.talk.TimedToken
-import com.k2fsa.sherpa.onnx.FeatureConfig
-import com.k2fsa.sherpa.onnx.OnlineModelConfig
-import com.k2fsa.sherpa.onnx.OnlineRecognizer
-import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
-import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
-import com.k2fsa.sherpa.onnx.QnnConfig
+import com.chencohen.ptt.talk.TransducerGraphs
+import com.chencohen.ptt.talk.ZipformerTranscriber
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,11 +30,12 @@ import java.security.MessageDigest
 
 /**
  * My pushes written out on this phone (2026-11-30, hen: "make my voice speech to text so ignored voices i send turn into
- * a text message"), as hen's Audio Logs app does it (transcriptor-kmp, "did it best with zipformer npu"): ivrit.ai's
- * Zipformer2 66M streaming Hebrew model (CC-BY-4.0, by Yakov Kolani) on sherpa-onnx, fed the whole push at once. On
- * the Snapdragon 8 Elite (SM8750, the S25) its NPU build runs on Qualcomm's QNN; anywhere else, or if the NPU fails to
- * load once, the int8 build on the CPU. The model downloads once, on Wi-Fi, from its publisher at a pinned commit,
- * checked against its sha256; nothing is sent anywhere else.
+ * a text message"): ivrit.ai's Zipformer2 66M streaming Hebrew model (CC-BY-4.0, by Yakov Kolani), fed the whole push
+ * at once, with Talk's own features, chunks and greedy search (ZipformerTranscriber, sharedLogic). On the Snapdragon
+ * 8 Elite (SM8750, the S25) its NPU build runs on Qualcomm's QNN directly (QnnTransducer); anywhere else, or once the
+ * NPU failed to load here, LiteRT from Play services runs its CPU build (LiteRtTransducer; hen: "support cpu for
+ * phones without Qualcomm"). No onnxruntime. The model downloads once, on Wi-Fi, from its publisher at a pinned
+ * commit, checked against its sha256; nothing is sent anywhere else.
  */
 class PushSpeech(private val context: Context) : SpeechToText {
     private class ModelFile(val name: String, val url: String, val sha256: String, val size: Long)
@@ -46,7 +44,8 @@ class PushSpeech(private val context: Context) : SpeechToText {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val prefs = context.getSharedPreferences("push_speech", Context.MODE_PRIVATE)
     private val lock = Mutex()
-    private var recognizer: OnlineRecognizer? = null
+    private var graphs: TransducerGraphs? = null
+    private var transcriber: ZipformerTranscriber? = null
     private var loaded: Model? = null
     private var unload: Job? = null
     private var downloading: Job? = null
@@ -54,8 +53,11 @@ class PushSpeech(private val context: Context) : SpeechToText {
     private val onNpuChip: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Build.SOC_MODEL == NPU_CHIP
     private val npuFailed: Boolean get() = prefs.getBoolean(KEY_NPU_FAILED, false)
 
+    /** Debug builds: NPU or CPU by hand (DebugTriggers, comparing them); null: this phone's choice. */
+    var forced: Boolean? = null
+
     /** The model for this phone: the NPU's on its chip until it failed there, else the CPU's. */
-    private fun model(): Model = if (onNpuChip && !npuFailed) NPU else CPU
+    private fun model(): Model = forced?.let { if (it) NPU else CPU } ?: if (onNpuChip && !npuFailed) NPU else CPU
 
     private fun dir(model: Model) = File(context.noBackupFilesDir, "speech/${model.id}")
 
@@ -68,6 +70,8 @@ class PushSpeech(private val context: Context) : SpeechToText {
 
     /** Gets this phone's model in the background when it isn't here and the phone is on Wi-Fi. */
     fun prepare() {
+        // The sherpa-onnx CPU build a first version downloaded (2026-11-30, 72 MB): not used any more.
+        File(context.noBackupFilesDir, "speech/ivrit-zipformer2-66m-streaming").takeIf { it.exists() }?.deleteRecursively()
         val model = model()
         if (downloaded(model) || !unmetered() || downloading?.isActive == true) return
         downloading = scope.launch {
@@ -105,23 +109,23 @@ class PushSpeech(private val context: Context) : SpeechToText {
 
     override suspend fun transcribe(opus: List<ByteArray>): Spoken? = withContext(Dispatchers.Default) {
         val samples = decode(opus) ?: return@withContext null
+        transcribeSamples(samples)
+    }
+
+    /** [samples]: 16 kHz, -1..1. */
+    suspend fun transcribeSamples(samples: FloatArray): Spoken? = withContext(Dispatchers.Default) {
         lock.withLock {
-            val recognizer = recognizer() ?: return@withLock null
+            val graphs = graphs() ?: return@withLock null
             val started = System.currentTimeMillis()
-            val stream = recognizer.createStream()
             try {
-                stream.acceptWaveform(samples, SAMPLE_RATE)
-                // A chunk and a half of quiet pushes the last words through the model.
-                stream.acceptWaveform(FloatArray(SAMPLE_RATE * 3 / 2), SAMPLE_RATE)
-                stream.inputFinished()
-                while (recognizer.isReady(stream)) recognizer.decode(stream)
-                val result = recognizer.getResult(stream)
-                val tokens = result.tokens.zip(result.timestamps.toList()).map { (t, s) -> TimedToken(t, s) }
+                val tokens = transcriber!!.transcribe(graphs, samples)
                 val spoken = SpokenWords.of(tokens)
                 Log.i(TAG, "${samples.size * 1000L / SAMPLE_RATE} ms written out in ${System.currentTimeMillis() - started} ms on ${loaded?.id}: ${spoken.starts.size} words")
                 spoken
+            } catch (e: Exception) {
+                Log.w(TAG, "not written out on ${loaded?.id}", e)
+                null
             } finally {
-                stream.release()
                 unloadLater()
             }
         }
@@ -146,9 +150,9 @@ class PushSpeech(private val context: Context) : SpeechToText {
         }
     }.onFailure { Log.w(TAG, "a push's voice not decoded", it) }.getOrNull()
 
-    /** The loaded recognizer, loading it (and, from the NPU that fails, the CPU's) as needed; null: no model yet. */
-    private fun recognizer(): OnlineRecognizer? {
-        recognizer?.let { return it }
+    /** The loaded graphs, loading them (and, from the NPU that fails, the CPU's) as needed; null: no model yet. */
+    private fun graphs(): TransducerGraphs? {
+        graphs?.let { return it }
         val model = model()
         if (!downloaded(model)) {
             prepare()
@@ -164,50 +168,28 @@ class PushSpeech(private val context: Context) : SpeechToText {
             // Once on this phone: the CPU's build from now on.
             Log.w(TAG, "the NPU build didn't load: the CPU's from now on", e)
             prefs.edit().putBoolean(KEY_NPU_FAILED, true).apply()
-            if (downloaded(CPU)) runCatching { load(CPU) }.getOrNull() else {
+            if (downloaded(CPU)) runCatching { load(CPU) }.onFailure { Log.w(TAG, "${CPU.id} didn't load", it) }.getOrNull() else {
                 prepare()
                 null
             }
         }
     }
 
-    private fun load(model: Model): OnlineRecognizer {
+    private fun load(model: Model): TransducerGraphs {
         val dir = dir(model)
-        val libDir = context.applicationInfo.nativeLibraryDir
-        if (model.npu) Os.setenv("ADSP_LIBRARY_PATH", "$libDir;/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp;/dsp", true)
-        val transducer = if (model.npu) {
-            OnlineTransducerModelConfig(
-                qnnConfig = QnnConfig(
-                    backendLib = "$libDir/libQnnHtp.so",
-                    contextBinary = listOf("encoder", "decoder", "joiner").joinToString(",") { File(dir, "$it.bin").path },
-                    systemLib = "$libDir/libQnnSystem.so",
-                ),
-            )
+        val g = if (model.npu) {
+            val libDir = context.applicationInfo.nativeLibraryDir
+            Os.setenv("ADSP_LIBRARY_PATH", "$libDir;/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp;/dsp", true)
+            QnnTransducer(libDir, dir)
         } else {
-            OnlineTransducerModelConfig(
-                encoder = File(dir, "encoder.int8.onnx").path,
-                decoder = File(dir, "decoder.int8.onnx").path,
-                joiner = File(dir, "joiner.int8.onnx").path,
-            )
+            check(LiteRtSpeechDetector.available) { "no LiteRT in Play services" }
+            LiteRtTransducer.open(dir)
         }
-        val r = OnlineRecognizer(
-            config = OnlineRecognizerConfig(
-                featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80, dither = 0f),
-                modelConfig = OnlineModelConfig(
-                    transducer = transducer,
-                    tokens = File(dir, "tokens.txt").path,
-                    numThreads = 2,
-                    provider = if (model.npu) "qnn" else "cpu",
-                    modelType = "zipformer2",
-                ),
-                enableEndpoint = false,
-                decodingMethod = "greedy_search",
-            ),
-        )
-        recognizer = r
+        transcriber = ZipformerTranscriber(ZipformerTranscriber.tokens(File(dir, "tokens.txt").readText()))
+        graphs = g
         loaded = model
         Log.i(TAG, "${model.id} loaded")
-        return r
+        return g
     }
 
     /** The model stays loaded a while for the next push, then lets its memory go. */
@@ -215,13 +197,19 @@ class PushSpeech(private val context: Context) : SpeechToText {
         unload?.cancel()
         unload = scope.launch {
             delay(KEEP_LOADED_MS)
-            lock.withLock {
-                recognizer?.release()
-                recognizer = null
-                loaded = null
-            }
+            lock.withLock { release() }
         }
     }
+
+    private fun release() {
+        graphs?.close()
+        graphs = null
+        transcriber = null
+        loaded = null
+    }
+
+    /** Debug builds: lets the loaded model go now (switching NPU and CPU). */
+    suspend fun unloadNow() = lock.withLock { release() }
 
     private companion object {
         const val TAG = "PushSpeech"
@@ -230,14 +218,15 @@ class PushSpeech(private val context: Context) : SpeechToText {
         const val NPU_CHIP = "SM8750"
         const val KEY_NPU_FAILED = "npu_failed"
 
-        // ivrit.ai's mirror of zipformer2-66m-streaming-he (CC-BY-4.0), int8, at a pinned commit (as Audio Logs).
-        const val CPU_URL = "https://huggingface.co/ivrit-ai/zipformer2-66m-streaming-he/resolve/ee769a2a13b887f91572eec349458bfb0fe79e7a/sherpa-onnx"
+        // The same checkpoint for LiteRT on the CPU (int8 weights for the encoder), converted with litert-torch and
+        // published by hen (2026-11-30): hencohen83/zipformer2-66m-streaming-he-litert.
+        const val CPU_URL = "https://huggingface.co/hencohen83/zipformer2-66m-streaming-he-litert/resolve/PENDING"
         val CPU = Model(
-            "ivrit-zipformer2-66m-streaming",
+            "ivrit-zipformer2-66m-streaming-litert",
             listOf(
-                ModelFile("encoder.int8.onnx", "$CPU_URL/encoder.int8.onnx", "6c6febcb74a09435315a1d872a6539f6e7fc2c333533f14c74edc0e85c49ffcd", 70_478_964),
-                ModelFile("decoder.int8.onnx", "$CPU_URL/decoder.int8.onnx", "feb03e7c8aa761593a9284a6fa1e91259be3702de75f630062256c1a59c5a906", 1_049_105),
-                ModelFile("joiner.int8.onnx", "$CPU_URL/joiner.int8.onnx", "1d2c6d8e6dabc5eb52de52e95718e9bdfbffbfe7ead3808fb5ffd74e83bd9cae", 771_805),
+                ModelFile("encoder.int8.tflite", "$CPU_URL/encoder.int8.tflite", "1a6d58a9964c57357ea6e9965c5cb190a5816d60755d7ffb226b10b3b7e25a9d", 68_686_448),
+                ModelFile("decoder.tflite", "$CPU_URL/decoder.tflite", "9d8ce8926dec084abe5bda2e0cfb8b32fc22374b5761af45a85e02978b72b884", 4_131_564),
+                ModelFile("joiner.tflite", "$CPU_URL/joiner.tflite", "39e0f209a9d43bf26a9cd22c10b8645951fef9b313e58351ac73703daa4ee2a9", 3_065_068),
                 ModelFile("tokens.txt", "$CPU_URL/tokens.txt", "e4ebb5e72a6aeef47437a55fa2308ebbedb7c51c557de7a89bf965c23ea9af4a", 17_086),
             ),
             npu = false,

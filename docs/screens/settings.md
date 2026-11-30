@@ -106,8 +106,9 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   come back 2 s after the last one ends. Off: no audio focus is taken for talk, other apps play at full volume. Some
   music apps pause instead of dimming.
 - **In the background › Write out my missed pushes** (on by default; 2026-11-30, hen): my pushes are written out on
-  this phone (Hebrew, ivrit.ai's Zipformer, on the S25's NPU) and their words sent end to end, so whoever missed one
-  reads it, with Play to hear it. The model (about 160 MB) downloads once, on Wi-Fi (design.md, "Pushes as text").
+  this phone (Hebrew, ivrit.ai's Zipformer: on the S25's NPU, on the CPU on any other phone) and their words sent end
+  to end, so whoever missed one reads it, with Play to hear it. The model (about 160 MB on the S25, 76 MB elsewhere)
+  downloads once, on Wi-Fi (design.md, "Pushes as text").
 - **In the background › Tell people when I mute them** (on by default; 2026-11-29, hen): Mute and Hang up in the
   floating bar, the notification's Dismiss and the volume key tell the muted talkers (talk.md, "Dismiss a push"); off,
   they are muted here all the same and told nothing. A contact's or group's page can choose its own (As in Settings,
