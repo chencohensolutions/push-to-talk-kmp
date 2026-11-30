@@ -39,7 +39,7 @@ internal object FloatingLook {
      * a finger up to [GRIP_OUT_DP] beyond the bar's inside edge moves the bar at once, no hold, as a drag from anywhere on
      * the bar but Push does (FloatDock.dragLifts; the grip's 18 dp inside the bar went with it, 2026-11-30).
      */
-    internal const val GRIP_OUT_DP = 18
+    internal const val GRIP_OUT_DP = com.chencohen.ptt.talk.live.BarGrip.OUT_DP.toInt()
 
     internal val main = Handler(Looper.getMainLooper())
 

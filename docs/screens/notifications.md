@@ -214,11 +214,35 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     grows out of her face and shrinks back into it in the row's one move; a plain held push with video is the same
     card, Push below. The "Full screen" chip isn't on it. Two videos (hers and mine), or a video beside another live
     chat: no card, the videos in their own place as before. The videos' own place moved away from the top, or the
-    "Full screen" chip with voice: the card stays the buttons only and the row is where it was. Only the top dock:
-    other docks as before; dragging the bar away splits them. Dropped at the top mid-call, the bar's window is a new one
+    "Full screen" chip with voice: the card stays the buttons only and the row is where it was. The top dock (and, with the
+    pills at the bottom, the bottom dock, below): other docks as before; dragging the bar away splits them. Dropped at the top mid-call, the bar's window is a new one
     and Android stacks it over the row's: the row's window is put back over it (`restackTop`), or the pills stayed
     under the card until the row was next made (2026-11-30, hen: "I tried to move the floating bar up when I was in a
     call and it didn't merge").
+  - **While I hold Push at the top, nothing moves** (2026-12-01, hen; shared numbers: `BarCard`, `BarCardTest`): holding
+    Push opens no level above the buttons. Push and the side target (Chat's place: the hands-free microphone, or the
+    urgent bell) stay exactly where they are idle, and the card grows downward only, as a 2x2: a lower level (78 dp:
+    the lock's 58 dp room, 8 dp under the buttons, and 12 dp under it for the grip) holds my face (only my face; grey
+    dashes until it is heard) centred under the side target, and the lock under Push, 72 to 75 dp from its centre (the
+    lock distance of `PushGesture.LOCK_DP`; the face never touches the lock). Hebrew and English have the same
+    geometry: nothing is mirrored (x counted from the bar's centre). The card's width is the wider of the bar and what
+    the face needs. Locking hands-free is one 300 ms move: the pills (my face and the clock) go to the level above, the
+    buttons below it. Letting go: the lower level folds away, the buttons don't move. If their pill is already on the
+    card (they are live) when I press, the buttons stay where they were (the level above stays), my face joins theirs
+    there and the lock hangs under the buttons; pills coming or going during the hold don't move the buttons (the card
+    keeps the height it had at the press), and the "Full screen" chip is held back until I let go (`heldHere`;
+    before, it turned the card off and the buttons jumped up). The side target and its label are put again on every
+    frame of the bar's shaping (before, they stayed where the press found them and my face landed on the microphone).
+    The lock is drawn over the card (`translationZ`). In the lower level, my pill comes and goes tucked: from no height
+    at the buttons' edge, not from the screen's top edge (`FloatingRow.moveTop`). The card closes at once when the bar is
+    lifted or the pills are dragged (`closeCardNow`).
+  - **Docked at the bottom, one card only with the pills there** (2026-12-01, hen; `FloatDock.card`): the bar is one card
+    that grows upward when the live pill is docked at the bottom too (the videos' place at the bottom); otherwise it
+    is unchanged (the pills' own place, the lock above Push). The buttons are always the lowest level, so Push never
+    moves and stays right above the gesture area. From the top: idle, the buttons only; holding, the hold level (68 dp:
+    my face over the side target, the lock over Push, 72 dp above its centre), then the buttons; hands-free locked, or
+    they're live, the pills, then the buttons; holding while they're live, the pills, the hold level, then the buttons
+    (`BarCard.stack`). The lock is then in the bar's own view and its room beside the bar stays out of the window.
   - **Folded, only the handle** (2026-11-29, hen: "when the call ended, the bar went half way out"): a fold leaves
     20 dp of the bar (24 dp on the sides) showing, counted from the screen's own edge (`FloatDock.foldReach`); the
     system bar's height had been added to it, so over a gesture bar half the bar's body showed. Only over a system bar
@@ -365,6 +389,15 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   - **Through their own edge** (2026-11-27, hen: "if the video is docked to any edge it should exit and enter from
     that edge"): videos resting at the bottom come in and go out through the bottom edge, ones dropped against a side
     partway down through that side, the rest through the top (`FloatingRow.awayEdge`).
+  - **The grip** (2026-12-01, hen: a drag from the grip must never start a push; shared `BarGrip`, `BarTouchTest`): the
+    handle drawn on the bar's inside edge (26 x 3 dp, 5 dp in) stays where it is; its touch area is bigger: the handle
+    plus 10 dp on every side inside the bar, and a strip 18 dp deep beyond the bar's inside edge along all of it
+    (`BarGrip.OUT_DP`; it was 18 dp but the window's own padding there was 8 dp, so only 8 dp worked: the holder now has
+    18 dp of room). Where the area meets Push, the grip wins the top 6 dp of Push under the handle; deeper into Push is
+    Push's. Push's touch area is its circle, not its square: its corners are the bar's empty part. A drag or a tap that
+    starts in the grip or the bar's empty part is the bar's from the down (the bar takes the touch, Push never sees it):
+    a drag lifts it, a swipe toward the edge folds it, a tap does nothing. The log says what each touch went down on
+    (`touch down on the bar: PUSH / BUTTON / GRIP / EMPTY`).
   - **Moving the bar:** hold it (anywhere but Push) for 400 ms and it lifts, or drag it from anywhere on it but Push at
     once (2026-11-30, hen: a fast drag from the bar's empty middle did nothing; the bar had the touch itself there and
     only checked its grip, an 18 dp strip along its inside edge, when a button had it): any move past the touch slop
@@ -379,7 +412,8 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     dashed teal: the top, the bottom, and anywhere along the left or right edge (filled where it would go now). Let go
     and it glides from there into the nearest place (250 ms); it is kept for next time. On a side edge it stands
     upright, Chat above Push, and Stop is "■" over "0:42"; the lock (hands-free video) is then on the screen's inside
-    of Push (slide toward the middle), the side target is Chat's place (slide up). At the top the lock is below Push.
+    of Push (slide toward the middle), the side target is Chat's place (slide up). At the top the lock is below Push,
+    on the card's lower level; at the bottom with the pills there, on its hold level. Lifting the bar closes its card.
   - **No folding when quiet** (2026-11-30, hen: "remove this auto hide feature"; it sat half hidden at the bottom):
     the bar no longer folds after 8 s with nobody talking, and no longer comes out by itself when talk starts. It
     stays whole where it was docked (`FloatDockTest.theBarStaysShownAfterALongQuietSpell`).
@@ -397,6 +431,8 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     same place: under it when the bar is at the top and they are too, above it at the bottom, and beside it (level
     with it) when it is on a side edge and they are dropped on that side across from it. A flick up at the top, or a
     drag up past the screen's top, still puts them away until their next burst.
+    With the bar at the bottom and the pills resting there too, the voice pills are the card's levels above the buttons
+    (`FloatDock.card`; "Docked at the bottom, one card" above), not beside it.
 - **From the floating video to the chat** (2026-11-24, hen: "open the chat with the video stay connected"): a tap on
   the top box, or on the pill's Chat, opens the chat; their video goes on in the chat's live
   panel without a break (the same decoder moves to the chat's picture), and the top box grows a little and fades into

@@ -383,14 +383,22 @@ class BarTouch(private val slop: Float) {
     var mode: Mode = Mode.NONE
         private set
 
-    /** The bar has the touch now (an Android parent intercepts it from its buttons). */
-    val takes: Boolean get() = mode == Mode.FOLDED || mode == Mode.LIFTED || mode == Mode.SWIPING
+    /**
+     * The bar has the touch now (an Android parent intercepts it from its buttons): from the down for the grip and the
+     * bar's empty part, which no button takes (a tap there does nothing, a drag moves the bar), else once lifted or swiped.
+     */
+    val takes: Boolean get() = mode == Mode.FOLDED || mode == Mode.LIFTED || mode == Mode.SWIPING ||
+        (mode == Mode.PRESSED && (spot == BarSpot.GRIP || spot == BarSpot.EMPTY))
+
+    /** Push has this touch (never from the grip or the empty part, never folded): the surface lets Push's own gesture see it. */
+    val pushes: Boolean get() = mode != Mode.NONE && mode != Mode.FOLDED && spot == BarSpot.PUSH
 
     /** When a hold lifts the bar (ms; -1 none): the surface calls [time] then. */
     var longPressAt: Long = -1L
         private set
 
     private var edge = DockEdge.BOTTOM
+    private var spot = BarSpot.EMPTY
     private var onPush = false
     private var grip = false
     private var far = false
@@ -399,12 +407,15 @@ class BarTouch(private val slop: Float) {
     private var oy = 0f
 
     /**
-     * Down at [at] on the bar at [edge]: [folded] (only its handle shows), [onPush] (Push has its own gesture),
-     * [grip] (the unseen grip past its inside edge), [canLift] (not while Push is held or a call rings).
+     * Down at [at] on the bar at [edge]: [folded] (only its handle shows), [spot] (what is under the finger, [BarGrip.spot]:
+     * Push has its own gesture, a button its click, the grip and the empty part are the bar's own: a hold or a drag
+     * lifts it, a move toward its edge swipes it), [grip] (the unseen grip past its inside edge, which has no swipe),
+     * [canLift] (not while Push is held or a call rings).
      */
-    fun down(at: Long, edge: DockEdge, folded: Boolean, onPush: Boolean, grip: Boolean, canLift: Boolean) {
+    fun down(at: Long, edge: DockEdge, folded: Boolean, spot: BarSpot, grip: Boolean, canLift: Boolean) {
         this.edge = edge
-        this.onPush = onPush
+        this.spot = if (folded) BarSpot.EMPTY else spot
+        this.onPush = spot == BarSpot.PUSH
         this.grip = grip
         far = false
         unfolded = false
@@ -486,5 +497,84 @@ class BarTouch(private val slop: Float) {
     companion object {
         /** A hold this long (ms) anywhere on the bar but Push lifts it. */
         const val LONG_PRESS_MS = 400L
+    }
+}
+
+/** A round button on the bar, as the bar sees it: its centre ([cx], [cy]) and radius ([r]) in dp from the bar's top left. */
+data class BarCircle(val cx: Float, val cy: Float, val r: Float) {
+    fun contains(x: Float, y: Float): Boolean = hypot(x - cx, y - cy) <= r
+}
+
+/** What is under a finger on the bar. */
+enum class BarSpot { PUSH, BUTTON, GRIP, EMPTY }
+
+/**
+ * The grip (2026-11-27, hen: "make the gripper a little bigger, not visually, just to grip and drag more easily"; 2026-12-01:
+ * "a drag from the grip must never start a push"). The handle drawn on the side of the bar that faces the screen's inside
+ * ([line]), and the touch area around it ([area]): [MORE_DP] more on every side inside the bar, and a strip [OUT_DP] deep
+ * beyond the bar's inside edge along all of it. Where the area meets Push, the grip wins Push's top [PUSH_TOP_DP] under the
+ * handle; Push's own touch area is its circle, not its square. All in dp, from the bar's top left, [w] by [h]; [edge] is the
+ * edge the bar rests on (the handle is on its inside).
+ */
+object BarGrip {
+    const val MORE_DP = 10f
+    const val OUT_DP = 18f
+    const val PUSH_TOP_DP = 6f
+
+    /** The drawn handle's length and thickness, and how far in from the bar's inside edge. */
+    const val LENGTH_DP = 26f
+    const val THICK_DP = 3f
+    const val IN_DP = 5f
+
+    /** The handle as drawn: [LENGTH_DP] by [THICK_DP], [IN_DP] in from the inside edge, centred along the bar. */
+    fun line(edge: DockEdge, w: Float, h: Float): ScreenRect = when (edge) {
+        DockEdge.BOTTOM -> ScreenRect((w - LENGTH_DP) / 2, IN_DP, (w + LENGTH_DP) / 2, IN_DP + THICK_DP)
+        DockEdge.TOP -> ScreenRect((w - LENGTH_DP) / 2, h - IN_DP - THICK_DP, (w + LENGTH_DP) / 2, h - IN_DP)
+        DockEdge.LEFT -> ScreenRect(w - IN_DP - THICK_DP, (h - LENGTH_DP) / 2, w - IN_DP, (h + LENGTH_DP) / 2)
+        DockEdge.RIGHT -> ScreenRect(IN_DP, (h - LENGTH_DP) / 2, IN_DP + THICK_DP, (h + LENGTH_DP) / 2)
+    }
+
+    /** The grip's touch area: the handle with [MORE_DP] on every side, and the outward strip along the whole bar. */
+    fun area(edge: DockEdge, w: Float, h: Float): List<ScreenRect> {
+        val l = line(edge, w, h)
+        val handle = ScreenRect(l.left - MORE_DP, l.top - MORE_DP, l.right + MORE_DP, l.bottom + MORE_DP)
+        val strip = when (edge) {
+            DockEdge.BOTTOM -> ScreenRect(0f, -OUT_DP, w, 0f)
+            DockEdge.TOP -> ScreenRect(0f, h, w, h + OUT_DP)
+            DockEdge.LEFT -> ScreenRect(w, 0f, w + OUT_DP, h)
+            DockEdge.RIGHT -> ScreenRect(-OUT_DP, 0f, 0f, h)
+        }
+        return listOf(handle, strip)
+    }
+
+    private fun ScreenRect.has(x: Float, y: Float) = x >= left && x <= right && y >= top && y <= bottom
+
+    /** How far ([x], [y]) is from the circle's side that faces the bar's inside, into the circle (negative: not past it). */
+    private fun underHandle(x: Float, y: Float, edge: DockEdge, c: BarCircle): Float = when (edge) {
+        DockEdge.BOTTOM -> y - (c.cy - c.r)
+        DockEdge.TOP -> (c.cy + c.r) - y
+        DockEdge.LEFT -> (c.cx + c.r) - x
+        DockEdge.RIGHT -> x - (c.cx - c.r)
+    }
+
+    /**
+     * Is ([x], [y]) in the grip's touch area as it is with Push: [area]'s rectangles, but where they run into [main] (Push's
+     * circle) only its top [PUSH_TOP_DP] under the handle is the grip's; the rest of Push is Push's.
+     */
+    fun inArea(x: Float, y: Float, edge: DockEdge, w: Float, h: Float, main: BarCircle?): Boolean {
+        if (!area(edge, w, h).any { it.has(x, y) }) return false
+        return main == null || !main.contains(x, y) || underHandle(x, y, edge, main) < PUSH_TOP_DP
+    }
+
+    /**
+     * What is under the finger at ([x], [y]): the handle itself is always the grip; the grip area wins the top
+     * [PUSH_TOP_DP] of [main] (Push's circle; null when it isn't shown) under it; else Push, else another button's
+     * circle ([others]), else the grip's area, else the bar's empty part.
+     */
+    fun spot(x: Float, y: Float, edge: DockEdge, w: Float, h: Float, main: BarCircle?, others: List<BarCircle>): BarSpot {
+        if (line(edge, w, h).has(x, y)) return BarSpot.GRIP
+        if (inArea(x, y, edge, w, h, main)) return BarSpot.GRIP
+        if (main != null && main.contains(x, y)) return BarSpot.PUSH
+        return if (others.any { it.contains(x, y) }) BarSpot.BUTTON else BarSpot.EMPTY
     }
 }

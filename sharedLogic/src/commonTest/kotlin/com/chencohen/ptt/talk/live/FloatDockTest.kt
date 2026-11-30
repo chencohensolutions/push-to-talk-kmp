@@ -115,4 +115,59 @@ class FloatDockTest {
         val push = edge - (76 - PushRing.SIZE_DP) / 2 * density
         assertEquals(33.75f, 2250f - push)
     }
+
+    @Test
+    fun theBottomBarIsACardOnlyWhenThePillsRestAtTheBottom() {
+        val bottomPills = VideoPlace(Lean.CENTRE, Height.BOTTOM)
+        assertEquals(CardSide.BOTTOM, FloatDock.card(Dock(DockEdge.BOTTOM), bottomPills))
+        assertEquals(CardSide.NONE, FloatDock.card(Dock(DockEdge.BOTTOM), VideoPlace.DEFAULT), "pills at the top: the bar stays itself")
+        assertEquals(CardSide.NONE, FloatDock.card(Dock(DockEdge.BOTTOM), VideoPlace(Lean.CENTRE, Height.FREE, 900f)))
+        assertEquals(CardSide.TOP, FloatDock.card(Dock(DockEdge.TOP), VideoPlace.DEFAULT))
+        assertEquals(CardSide.NONE, FloatDock.card(Dock(DockEdge.TOP), bottomPills))
+        assertEquals(CardSide.NONE, FloatDock.card(Dock(DockEdge.LEFT, 0.5f), VideoPlace.DEFAULT))
+        assertEquals(CardSide.NONE, FloatDock.card(Dock(DockEdge.RIGHT, 0.5f), bottomPills))
+    }
+
+    private val bar = BarSizes.at(1f, 136f, chatCentre = -36f, pushCentre = 30f)
+
+    @Test
+    fun atTheBottomTheButtonsAreAlwaysTheLowestLevel() {
+        // idle, holding, locked or they're live, holding while they're live: the stack sits above the buttons.
+        val cases = listOf(
+            Triple(false, 0f, 0f), // idle
+            Triple(true, 0f, 68f), // holding
+            Triple(false, 120f, 0f), // locked, or they're live
+            Triple(true, 120f, 68f), // holding while they're live
+        )
+        for ((held, pillsW, hold) in cases) {
+            val plan = BarCard.stack(pillsW, 52f, 0f, 52f, 52f, bar, held)
+            val pills = if (pillsW > 0f) 52f + 2 * bar.pad else 0f
+            assertEquals(pills + hold, plan.level, 0.01f, "held $held, pills $pillsW")
+            // The whole stack is above the buttons: they are the card's bottom, so Push never moves.
+            assertEquals(plan.level, plan.buttonsDown, 0.01f)
+            assertEquals(plan.level + bar.depth, plan.height(bar.depth), 0.01f)
+            assertEquals(if (plan.level > 0f) CardLevels.PILLS_ABOVE else CardLevels.NONE, plan.levels)
+        }
+        assertEquals(CardLevels.NONE, BarCard.levels(CardSide.BOTTOM, pills = false, held = false, atDown = CardLevels.NONE))
+        assertEquals(CardLevels.PILLS_ABOVE, BarCard.levels(CardSide.BOTTOM, pills = true, held = false, atDown = CardLevels.NONE))
+        assertEquals(CardLevels.PILLS_ABOVE, BarCard.levels(CardSide.BOTTOM, pills = false, held = true, atDown = CardLevels.NONE))
+    }
+
+    @Test
+    fun holdingAtTheBottomPutsMyFaceOverTheSideTargetAndTheLockOverPush() {
+        for (pillsW in listOf(0f, 120f)) {
+            val plan = BarCard.stack(pillsW, 52f, 0f, 52f, 52f, bar, true)
+            assertEquals(68f, plan.holdLevel, 0.01f)
+            // From the card's top: the hold level is the one right above the buttons; its middle is the lock's centre and my
+            // face's, 72 dp above Push's centre (the buttons start at [level], Push's centre 38 dp into them).
+            val holdMiddle = plan.level - plan.holdLevel / 2
+            val pushCentre = plan.buttonsDown + bar.depth / 2
+            assertEquals(PushGesture.LOCK_DP, pushCentre - holdMiddle, 0.01f)
+            assertEquals(holdMiddle, plan.holdTop + 52f / 2, 0.01f, "my face is centred in the hold level")
+            // The face is over the side target (Chat's place) and the lock over Push: 66 dp apart sideways.
+            assertEquals(66f, bar.pushCentre - bar.chatCentre, 0.01f)
+        }
+        // Not held: no hold level.
+        assertEquals(0f, BarCard.stack(120f, 52f, 0f, 52f, 52f, bar, false).holdLevel)
+    }
 }

@@ -292,6 +292,31 @@ internal object FloatingBar {
     /** The row is on the card's top level now (docked at the top, voice pills only). */
     internal var cardOn = false
 
+    /**
+     * How far down the buttons are in the card now, and where they are going (pixels; [pillCard] is the card's level):
+     * at the top, the card's levels above them, or none while Push is held (the lower level grows under them).
+     */
+    internal var pillDown = 0f
+    internal var downGoal = 0f
+
+    /** The card's levels now ([BarCard.levels]) and its plan ([BarCard.plan]; null: the bar alone). */
+    internal var cardLevels = com.chencohen.ptt.talk.live.CardLevels.NONE
+    internal var cardPlan: com.chencohen.ptt.talk.live.CardPlan? = null
+
+    /** The pills go in and out of the card's lower level tucked, from no height ([FloatingRow.moveTop]). */
+    internal var cardTuck = false
+
+    /** Where the pills rest in the card: their bounding box's left from the card's centre and top from the card's top. */
+    internal var cardAnchorX = 0f
+    internal var cardAnchorY = 0f
+
+    /** What the card was when my finger went down on Push, and how far down the buttons were: held, they stay there. */
+    internal var cardAtDown = com.chencohen.ptt.talk.live.CardLevels.NONE
+    internal var downAtDown = 0f
+
+    /** My finger is on Push now: my push is held, not hands-free. */
+    internal fun heldHere(): Boolean = talking && !locked
+
     /** The card holds a video now (option A): its clock under it, the face pill on its corner. */
     internal var cardVideo = false
     internal var divider: View? = null
@@ -373,12 +398,26 @@ internal object FloatingBar {
             private var downX = 0f
             private var downY = 0f
 
-            /** The finger is on Push (which has its own touches): no long press to move the bar there. */
-            private fun onPush(e: MotionEvent): Boolean {
-                val p = pushBox ?: return false
-                val x = p.left + p.translationX
-                val y = p.top + p.translationY
-                return e.x >= x && e.x <= x + p.width && e.y >= y && e.y <= y + p.height
+            /** A button's round touch area, in dp from the bar's top left; null when it isn't shown. */
+            private fun circle(v: View?): com.chencohen.ptt.talk.live.BarCircle? {
+                v ?: return null
+                if (v.visibility != View.VISIBLE || v.alpha < 0.3f || v.width == 0) return null
+                val d = v.width * v.scaleX
+                return com.chencohen.ptt.talk.live.BarCircle(
+                    (v.left + v.translationX + v.width / 2f) / density, (v.top + v.translationY + v.height / 2f) / density, d / 2f / density,
+                )
+            }
+
+            /**
+             * What is under the finger (the shared BarGrip.spot): Push (its circle, which has its own touches), another
+             * button, the grip (a drag or a tap there never starts a push) or the bar's empty part.
+             */
+            private fun spotAt(e: MotionEvent): com.chencohen.ptt.talk.live.BarSpot {
+                val others = listOfNotNull(chatButton, closeButton, hangButton, stopPill) + faceViews.values.toList()
+                return com.chencohen.ptt.talk.live.BarGrip.spot(
+                    e.x / density, e.y / density, dock.edge, width / density, height / density,
+                    circle(pushBox), others.mapNotNull { circle(it) },
+                )
             }
 
             /** Not while Push talks (or its own swipe of the bar goes on) or a call rings. */
@@ -414,7 +453,9 @@ internal object FloatingBar {
                         downY = e.rawY
                         dragSample(awayAt(e), e.eventTime, first = true)
                         main.removeCallbacks(longPress)
-                        barTouch.down(e.eventTime, dock.edge, folded, onPush(e), grip = false, canLift = canLift())
+                        val spot = spotAt(e)
+                        barTouch.down(e.eventTime, dock.edge, folded, spot, grip = false, canLift = canLift())
+                        Log.i(TAG, "touch down on the bar: ${if (folded) "folded" else spot.name}")
                         if (barTouch.longPressAt >= 0) main.postDelayed(longPress, barTouch.longPressAt - e.eventTime)
                         // Folded: the whole tab is one target, a tap or a swipe in.
                         return barTouch.takes
@@ -557,13 +598,18 @@ internal object FloatingBar {
         // be swiped toward its edge.
         val grab = View(context).apply { background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(0x66FFFFFF) } }
         val corner = Gravity.LEFT or Gravity.TOP
+        // The handle's size and place are the shared BarGrip's (its touch area is drawn around the same line).
+        val ref = 100f
+        val handle = com.chencohen.ptt.talk.live.BarGrip.line(edge, ref, ref)
+        val handleW = (handle.w * density).toInt()
+        val handleH = (handle.h * density).toInt()
         row.addView(
             grab,
             when (edge) {
-                DockEdge.BOTTOM -> FrameLayout.LayoutParams(dp(26), dp(3), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(5) }
-                DockEdge.TOP -> FrameLayout.LayoutParams(dp(26), dp(3), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(5) }
-                DockEdge.LEFT -> FrameLayout.LayoutParams(dp(3), dp(26), Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply { rightMargin = dp(5) }
-                DockEdge.RIGHT -> FrameLayout.LayoutParams(dp(3), dp(26), Gravity.LEFT or Gravity.CENTER_VERTICAL).apply { leftMargin = dp(5) }
+                DockEdge.BOTTOM -> FrameLayout.LayoutParams(handleW, handleH, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = (handle.top * density).toInt() }
+                DockEdge.TOP -> FrameLayout.LayoutParams(handleW, handleH, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = ((ref - handle.bottom) * density).toInt() }
+                DockEdge.LEFT -> FrameLayout.LayoutParams(handleW, handleH, Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply { rightMargin = ((ref - handle.right) * density).toInt() }
+                DockEdge.RIGHT -> FrameLayout.LayoutParams(handleW, handleH, Gravity.LEFT or Gravity.CENTER_VERTICAL).apply { leftMargin = (handle.left * density).toInt() }
             },
         )
         row.addView(chatButton, FrameLayout.LayoutParams(dp(48), dp(48), corner))
@@ -633,6 +679,15 @@ internal object FloatingBar {
         cardWidthGoal = 0f
         cardOn = false
         cardVideo = false
+        pillDown = 0f
+        downGoal = 0f
+        cardLevels = com.chencohen.ptt.talk.live.CardLevels.NONE
+        cardPlan = null
+        cardAnchorX = 0f
+        cardAnchorY = 0f
+        cardTuck = false
+        cardAtDown = com.chencohen.ptt.talk.live.CardLevels.NONE
+        downAtDown = 0f
         stopIcon = null
         lockHint = null
         bellHint = null
@@ -745,6 +800,9 @@ internal object FloatingBar {
             if (e.actionMasked == MotionEvent.ACTION_UP) answer(context)
             return true
         }
+        // Only a finger that went down on Push's own circle is Push's: the grip and the bar's empty part are the bar's, and
+        // a drag or a tap that starts there never starts a push (2026-12-01, hen).
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && rowTouch?.pushes != true) return false
         val gesture = pushGesture ?: return true
         val density = context.resources.displayMetrics.density
         fun follow(steps: List<com.chencohen.ptt.talk.live.PushGesture.Step>) {
@@ -833,6 +891,10 @@ internal object FloatingBar {
                     endTalk(context, send = true)
                 } else {
                     locked = false
+                    // The card as it is at the press: while Push is held its buttons stay where they are, whatever joins
+                    // the card or leaves it (BarCard).
+                    cardAtDown = cardLevels
+                    downAtDown = downGoal
                     main.removeCallbacks(coolCamera)
                     // Get camera ready while talking (on by default): the camera opens now, unseen.
                     warming = messagingState(context).value.talkSettings.cameraReady && cameraAllowed(context)
@@ -907,30 +969,23 @@ internal object FloatingBar {
             hintsOn = true
             // The label's room at the bar's ends, while it shows.
             fitBar(holder.context)
-            hintsRoom?.visibility = View.VISIBLE
+            // Docked at the bottom with the card: the lock is on the card's hold level, in the bar's own view, and the
+            // lock's room beside the bar stays out of the window (BarCard.stack).
+            val inRow = com.chencohen.ptt.talk.live.FloatDock.card(dock, FloatingWindows.videoPlace) == com.chencohen.ptt.talk.live.CardSide.BOTTOM
+            homeLock(inRow)
+            hintsRoom?.visibility = if (inRow) View.GONE else View.VISIBLE
             lock.animate().cancel()
             sideLabel?.animate()?.cancel()
-            val at = IntArray(2).also { push.getLocationInWindow(it) }
-            if (upright) {
-                lock.translationX = 0f
-                lock.translationY = (at[1] + push.height / 2 - holder.height / 2).toFloat()
-            } else {
-                lock.translationX = (at[0] + push.width / 2 - holder.width / 2).toFloat()
-                lock.translationY = 0f
-            }
+            placeLock()
             lock.alpha = 0f
             lock.visibility = View.VISIBLE
             lock.animate().alpha(1f).setDuration(150).start()
             // The slide target, in Chat's place: the bell only while someone can't hear now. Chat gives way to it in the
             // same 150 ms.
             sideBell = someoneCantHear(push.context)
-            val chatX = chatButton?.translationX ?: 0f
-            val chatY = chatButton?.translationY ?: 0f
             listOf(micHint to !sideBell, bellHint to sideBell).forEach { (hint, shown) ->
                 hint ?: return@forEach
                 hint.animate().cancel()
-                hint.translationX = chatX
-                hint.translationY = chatY
                 hint.scaleX = 1f
                 hint.scaleY = 1f
                 hint.alpha = 0f
@@ -940,22 +995,11 @@ internal object FloatingBar {
             fadeHints(1f, 150, null)
             sideLabel?.let { label ->
                 label.setText(if (sideBell) R.string.talk_urgent else R.string.talk_hands_free)
-                label.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-                val c = push.context
-                if (upright) {
-                    // Above the target, centred on the bar.
-                    label.translationX = (dp(c, BAR_DP) - label.measuredWidth) / 2f
-                    label.translationY = chatY - label.measuredHeight - dp(c, 6)
-                } else {
-                    // Centred under the target, 9 dp below it (above it when the bar is at the top).
-                    label.translationX = chatX + dp(c, 24) - label.measuredWidth / 2f
-                    label.translationY = if (dock.edge == DockEdge.TOP) chatY - label.measuredHeight - dp(c, 9)
-                    else (dp(c, BAR_DP) + dp(c, 48)) / 2f + dp(c, 9)
-                }
                 label.alpha = 0f
                 label.visibility = View.VISIBLE
                 label.animate().alpha(1f).setDuration(150).start()
             }
+            placeSide()
             main.removeCallbacks(sideWatch)
             main.postDelayed(sideWatch, 300)
         } else if (hintsOn) {
@@ -977,6 +1021,74 @@ internal object FloatingBar {
                 // Faded out: the window back to the bar and its shadow.
                 pillWindow?.let { fitBar(it.context) }
             }, 320)
+        }
+    }
+
+    /**
+     * The side target and its label, on Chat's place and put again on every frame of the bar's shaping ([shapePill]):
+     * Chat's place moves with the card, and they are never left where the press found it (2026-12-01, hen: my face
+     * landed on the microphone). The label above the target at the top, under it at the bottom, above it upright.
+     */
+    internal fun placeSide() {
+        val chat = chatButton ?: return
+        val c = chat.context
+        listOf(micHint, bellHint).forEach { it?.translationX = chat.translationX; it?.translationY = chat.translationY }
+        val label = sideLabel ?: return
+        if (label.visibility != View.VISIBLE) return
+        label.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        if (dock.edge.upright) {
+            // Above the target, centred on the bar.
+            label.translationX = (dp(c, BAR_DP) - label.measuredWidth) / 2f
+            label.translationY = chat.translationY - label.measuredHeight - dp(c, 6)
+        } else {
+            // Centred on the target, 9 dp above it (the bar is at the top), else 9 dp under it.
+            label.translationX = chat.translationX + dp(c, 24) - label.measuredWidth / 2f
+            label.translationY = if (dock.edge == DockEdge.TOP) chat.translationY - label.measuredHeight - dp(c, 9)
+            else chat.translationY + dp(c, 48) + dp(c, 9)
+        }
+    }
+
+    /**
+     * The lock level with Push, on the screen's inside of it: in its room beside the bar ([hintsRoom], moved onto the
+     * card's lower level at the top dock by [shapePill]), or, at the bottom card, on the hold level in the bar's own view.
+     */
+    internal fun placeLock() {
+        val lock = lockHint ?: return
+        val push = pushBox ?: return
+        val holder = pillWindow ?: return
+        val c = holder.context
+        if (lock.parent === pill) {
+            // On the hold level just above the buttons, over Push; the level is a hold's height ([BarCard.HOLD_DP]) tall.
+            val down = pill?.let { (it.height - dp(c, BAR_DP)).coerceAtLeast(0) } ?: 0
+            lock.translationX = push.translationX + push.width / 2f - lock.width.coerceAtLeast(dp(c, 42)) / 2f
+            lock.translationY = down - dp(c, com.chencohen.ptt.talk.live.BarCard.HOLD_DP.toInt()) + (dp(c, com.chencohen.ptt.talk.live.BarCard.HOLD_DP.toInt()) - dp(c, 58)) / 2f
+            return
+        }
+        val upright = dock.edge.upright
+        val at = IntArray(2).also { push.getLocationInWindow(it) }
+        if (upright) {
+            lock.translationX = 0f
+            lock.translationY = (at[1] + push.height / 2 - holder.height / 2).toFloat()
+        } else {
+            lock.translationX = (at[0] + push.width / 2 - holder.width / 2).toFloat()
+            lock.translationY = 0f
+        }
+    }
+
+    /** The lock's view in the bar itself ([inRow]) or in its room beside it. */
+    internal fun homeLock(inRow: Boolean) {
+        val lock = lockHint ?: return
+        val row = pill ?: return
+        val room = hintsRoom as? FrameLayout ?: return
+        val c = row.context
+        if (inRow && lock.parent !== row) {
+            (lock.parent as? android.view.ViewGroup)?.removeView(lock)
+            row.addView(lock, FrameLayout.LayoutParams(dp(c, 42), dp(c, 58), Gravity.LEFT or Gravity.TOP))
+        } else if (!inRow && lock.parent !== room) {
+            (lock.parent as? android.view.ViewGroup)?.removeView(lock)
+            lock.translationX = 0f
+            lock.translationY = 0f
+            room.addView(lock, if (dock.edge.upright) FrameLayout.LayoutParams(dp(c, 58), dp(c, 42), Gravity.CENTER) else FrameLayout.LayoutParams(dp(c, 42), dp(c, 58), Gravity.CENTER))
         }
     }
 
@@ -1049,12 +1161,18 @@ internal object FloatingBar {
         val faceGap = dp(context, 6)
         val faces = (side + faceGap) * (facesCount - 1).coerceAtLeast(0) * pillFaces * pillChat
         val chat = (side + gap) * pillChat + faces
-        // Docked at the top with voice pills on the card: the card's top level above the buttons, as wide as they need.
-        val card = if (dock.edge == DockEdge.TOP) pillCard else 0f
-        val length = maxOf(barLength(context, pillStop, pillChat, pillDecline, pillHang, pillFaces), if (dock.edge == DockEdge.TOP) (cardWidth.toInt() / 2) * 2 else 0)
+        // Docked with the pills' card (the top, or the bottom with the pills there): its levels beside the buttons, as wide
+        // as they need. The row is as tall as the bar and the card; the buttons are [down] in it.
+        val card = if (upright) 0f else pillCard
+        val length = maxOf(barLength(context, pillStop, pillChat, pillDecline, pillHang, pillFaces), if (upright) 0 else (cardWidth.toInt() / 2) * 2)
         fitBar(context, length)
         val lp = row.layoutParams
         val (w, h) = if (upright) bar to length else length to (bar + card.toInt())
+        // At the top the card grows downward under the buttons ([pillDown] is how far down they are); at the bottom the
+        // buttons are always the lowest level, and the bar's window grows upward from them: they stay at the row's own
+        // bottom as the row is laid out (a frame behind this one), so Push never moves.
+        val down = if (upright) 0f else if (dock.edge == DockEdge.BOTTOM) (row.height - bar).coerceAtLeast(0).toFloat() else pillDown
+        hintsRoom?.translationY = if (dock.edge == DockEdge.TOP) pillDown - pillCard else 0f
         if (lp.width != w || lp.height != h) {
             lp.width = w
             lp.height = h
@@ -1067,7 +1185,7 @@ internal object FloatingBar {
                 v.translationY = at
             } else {
                 v.translationX = at + (length - barLength(context, pillStop, pillChat, pillDecline, pillHang, pillFaces)) / 2f
-                v.translationY = card + (bar - across) / 2f
+                v.translationY = down + (bar - across) / 2f
             }
         }
         // The card's divider between its two levels.
@@ -1083,7 +1201,8 @@ internal object FloatingBar {
                 line.layoutParams = lineLp
             }
             line.translationX = dp(context, 16).toFloat()
-            line.translationY = card - line.height
+            // Under the buttons (the lower level) or above them (the pills' level).
+            line.translationY = if (cardLevels == com.chencohen.ptt.talk.live.CardLevels.PILLS_BELOW) bar.toFloat() else down - line.height
             line.alpha = (card / maxOf(cardGoal, card)).coerceIn(0f, 1f) * barShown
             line.visibility = View.VISIBLE
         } else line.visibility = View.INVISIBLE
@@ -1140,6 +1259,50 @@ internal object FloatingBar {
             speakerIcon?.alpha = (1f - pillHangUp) * (1f - pillMuted)
             muteIcon?.alpha = (1f - pillHangUp) * pillMuted
         }
+        // The side target, its label and the lock keep Chat's and Push's place as the card moves.
+        if (hintsOn) {
+            placeSide()
+            placeLock()
+        }
+    }
+
+    /**
+     * The bar's numbers for the card ([BarCard]), in pixels: its length, and where Chat's and Push's centres are from its
+     * centre, as [shapePill] puts them now.
+     */
+    internal fun barSizes(context: Context): com.chencohen.ptt.talk.live.BarSizes {
+        val density = context.resources.displayMetrics.density
+        val pad = dp(context, 8)
+        val gap = dp(context, 12)
+        val side = dp(context, 48)
+        val faceGap = dp(context, 6)
+        val len = barLength(context, pillStop, pillChat, pillDecline, pillHang, pillFaces).toFloat()
+        val faces = (side + faceGap) * (facesCount - 1).coerceAtLeast(0) * pillFaces * pillChat
+        val chat = (side + gap) * pillChat + faces
+        val stopLength = dp(context, PUSH_DP)
+        val middle = dp(context, PUSH_DP) + (stopLength - dp(context, PUSH_DP)) * pillStop
+        return com.chencohen.ptt.talk.live.BarSizes.at(
+            density, len, pad + side / 2f - len / 2f, pad + chat + middle / 2 - len / 2f,
+        )
+    }
+
+    /** The card gone at once (the bar is lifted, or a drag of it began): no move, the buttons where the bar alone has them. */
+    internal fun closeCardNow() {
+        if (pillCard == 0f && cardGoal == 0f && pillDown == 0f && cardWidth == 0f) return
+        pillMorph?.cancel()
+        pillMorph = null
+        pillCard = 0f
+        cardGoal = 0f
+        pillDown = 0f
+        downGoal = 0f
+        cardWidth = 0f
+        cardWidthGoal = 0f
+        cardOn = false
+        cardVideo = false
+        cardLevels = com.chencohen.ptt.talk.live.CardLevels.NONE
+        cardPlan = null
+        fitLocked = false
+        shapePill()
     }
 
     // ---- Directions: everything about the bar's gestures is counted from its edge, not from the screen's bottom ----
@@ -1328,7 +1491,7 @@ internal object FloatingBar {
         pillMorph?.cancel()
         pillMorph = null
         if (pill == null || (pillStop == toStop && pillChat == toChat && pillDecline == toDecline && pillHang == toHang && pillHangUp == toHangUp && pillMuted == toMuted &&
-                pillFaces == toFaces && capsuleAt == toAt && pillCard == cardGoal && cardWidth == cardWidthGoal)) {
+                pillFaces == toFaces && capsuleAt == toAt && pillCard == cardGoal && pillDown == downGoal && cardWidth == cardWidthGoal)) {
             fitLocked = false
             return
         }
@@ -1336,6 +1499,8 @@ internal object FloatingBar {
         val fromAt = capsuleAt
         val fromCard = pillCard
         val toCard = cardGoal
+        val fromDown = pillDown
+        val toDown = downGoal
         val fromCardW = cardWidth
         val toCardW = cardWidthGoal
         // The window as long as the longer of where the bar is and where it is going, once, for the whole move; it is
@@ -1365,6 +1530,7 @@ internal object FloatingBar {
                 pillFaces = fromFaces + (toFaces - fromFaces) * f
                 capsuleAt = fromAt + (toAt - fromAt) * f
                 pillCard = fromCard + (toCard - fromCard) * f
+                pillDown = fromDown + (toDown - fromDown) * f
                 cardWidth = fromCardW + (toCardW - fromCardW) * f
                 updateStop()
                 hangButton?.let { b ->

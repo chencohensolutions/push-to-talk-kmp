@@ -202,6 +202,17 @@ object FloatDock {
     }
 
     /**
+     * The bar is one card with the live pills (BarCard) only when they rest at its own edge (2026-12-01, hen): at the top
+     * with the videos' place at the top, or at the bottom with their place at the bottom. Any other pair: the bar alone,
+     * the pills in their own place.
+     */
+    fun card(dock: Dock, videoPlace: VideoPlace): CardSide = when {
+        dock.edge == DockEdge.TOP && videoPlace.height == Height.TOP -> CardSide.TOP
+        dock.edge == DockEdge.BOTTOM && videoPlace.height == Height.BOTTOM -> CardSide.BOTTOM
+        else -> CardSide.NONE
+    }
+
+    /**
      * The videos are at the bar's place, so they go with it: beside it on a side edge (when they lean to that side and
      * overlap it up and down), under it at the top, above it at the bottom.
      */
