@@ -760,11 +760,11 @@ internal object FloatingRow {
         val shown = com.chencohen.ptt.talk.AndroidTalkVideoOut.shown.value ?: lastShown
         lastShown = shown
         val rotation = shown?.rotation ?: 0
-        val aspect = if (shown != null && shown.width > 0 && shown.height > 0) shown.width.toFloat() / shown.height else 3f / 4f
-        val turned = rotation % 180 != 0
+        val upright = com.chencohen.ptt.talk.VideoShape.upright(shown?.width ?: 0, shown?.height ?: 0, rotation, com.chencohen.ptt.talk.VideoShape.UPRIGHT)
+        val turned = com.chencohen.ptt.talk.VideoShape.turned(rotation)
         val talker = theirTalker(context)
         val said = talker?.let { com.chencohen.ptt.talk.LiveTalkVideo.shapes.value["${it.user}.${it.device}"] }?.let { it / 1000f }
-        val theirShape = roomLive?.aspect ?: said ?: pretendShape ?: if (turned) 1f / aspect else aspect
+        val theirShape = roomLive?.aspect ?: said ?: pretendShape ?: upright
         val myShape = com.chencohen.ptt.talk.AndroidTalkVideoCapture.HEIGHT.toFloat() / com.chencohen.ptt.talk.AndroidTalkVideoCapture.WIDTH
         fun shape(cell: LiveCell) = if (cell === theirs) theirShape else myShape
         // Reading order: theirs, then mine. On the video card (option A) only the video: my voice push there is said by

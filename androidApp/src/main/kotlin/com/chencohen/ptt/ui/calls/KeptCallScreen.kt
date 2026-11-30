@@ -334,14 +334,14 @@ private fun KeptCallPlayer(ready: KeptLoad.Ready) {
                                 val first = turns.firstOrNull()?.second ?: 0
                                 val rotation = ((turns.lastOrNull { it.first <= position }?.second ?: first) - first + 360) % 360
                                 val view = if (asSeen) {
-                                    ready.views.lastOrNull { it.of == person.identity.substringBeforeLast('.') && it.ms <= position }
-                                        ?: ready.views.firstOrNull { it.of == person.identity.substringBeforeLast('.') }
+                                    ready.views.lastOrNull { it.of == com.chencohen.ptt.messaging.Identity.user(person.identity) && it.ms <= position }
+                                        ?: ready.views.firstOrNull { it.of == com.chencohen.ptt.messaging.Identity.user(person.identity) }
                                 } else {
                                     null
                                 }
                                 VideoTile(players[i], sizes[i] ?: (4f / 3f), rotation, view?.takeIf { it.fill }?.aspect)
                             } else {
-                                Avatar(person.identity.substringBeforeLast('.'), size = 96.dp, name = person.name)
+                                Avatar(com.chencohen.ptt.messaging.Identity.user(person.identity), size = 96.dp, name = person.name)
                             }
                             Text(
                                 person.name, color = Color.White, style = LibraryType.Small,
@@ -423,17 +423,17 @@ fun rememberKeptProgress() = remember { mutableFloatStateOf(0f) }
  */
 @Composable
 private fun VideoTile(player: ExoPlayer, frameAspect: Float, rotation: Int, crop: Float?) {
-    val turned = rotation % 180 != 0
-    val shown = if (turned) 1f / frameAspect else frameAspect
+    val turned = com.chencohen.ptt.talk.VideoShape.turned(rotation)
+    val shown = com.chencohen.ptt.talk.VideoShape.upright(frameAspect, rotation)
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val density = androidx.compose.ui.platform.LocalDensity.current
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
         val box = crop ?: shown
         // The box (the picture's own shape, or the viewer's tile) fitted in the tile...
-        val (bw, bh) = if (w / h > box) (h * box) to h else w to (w / box)
+        val (bw, bh) = com.chencohen.ptt.calls.CallGrid.content(w, h, box, cover = false)
         // ...and the picture covering it.
-        val (cw, ch) = if (shown > box) (bh * shown) to bh else bw to (bw / shown)
+        val (cw, ch) = com.chencohen.ptt.calls.CallGrid.content(bw, bh, shown, cover = true)
         val (vw, vh) = if (turned) ch to cw else cw to ch
         with(density) {
             Box(Modifier.size(bw.toDp(), bh.toDp()).clipToBounds(), contentAlignment = Alignment.Center) {

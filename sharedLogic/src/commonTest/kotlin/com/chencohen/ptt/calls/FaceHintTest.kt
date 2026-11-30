@@ -48,4 +48,16 @@ class FaceHintTest {
         for (i in 1..5) hints.put("dana", FaceHint(i / 10f, 0.4f, 0.3f, 500L + i), now = 1_100L + i)
         assertEquals(0.3f, hints.at("dana", moment = 0, now = 1_200)?.x, "the oldest kept is the third of the five")
     }
+
+    @Test
+    fun aFaceIsLostAfterItsTimeAndSmallMovesStay() {
+        assertEquals(false, FaceHints.lost(seenAt = 1_000, now = 1_000 + FaceHints.EXPIRES_MS))
+        assertEquals(true, FaceHints.lost(seenAt = 1_000, now = 1_001 + FaceHints.EXPIRES_MS))
+        assertEquals(1f, FaceHints.ease(0f, sent = true))
+        kotlin.test.assertTrue(FaceHints.ease(16f, sent = true) > FaceHints.ease(16f, sent = false), "a sent face is followed faster")
+        val at = CallGrid.Placement(1f, 0f, 0f)
+        assertEquals(false, FaceHints.moved(at, CallGrid.Placement(1.05f, 40f, 90f), 1000f, 2000f))
+        assertEquals(true, FaceHints.moved(at, CallGrid.Placement(1.1f, 0f, 0f), 1000f, 2000f))
+        assertEquals(true, FaceHints.moved(at, CallGrid.Placement(1f, 51f, 0f), 1000f, 2000f))
+    }
 }

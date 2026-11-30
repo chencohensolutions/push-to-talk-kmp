@@ -756,7 +756,7 @@ private fun RoundButton(icon: ImageVector, label: String, color: Color, onClick:
 private fun remoteVideo(room: Room, changes: Int): List<Pair<String, VideoTrack>> =
     room.remoteParticipants.values.mapNotNull { p ->
         val track = p.getTrackPublication(Track.Source.CAMERA)?.takeIf { !it.muted }?.track as? VideoTrack ?: return@mapNotNull null
-        (p.identity?.value?.substringBeforeLast('.') ?: "") to track
+        (p.identity?.value?.let { com.chencohen.ptt.messaging.Identity.user(it) } ?: "") to track
     }
 
 @Suppress("UNUSED_PARAMETER")
@@ -934,7 +934,7 @@ private fun followFace(
                 box = faceBox(h.x, h.y, h.h)
                 seenAt = android.os.SystemClock.elapsedRealtime()
             }
-            if (box != null && android.os.SystemClock.elapsedRealtime() - seenAt > 1_500) box = null
+            if (box != null && com.chencohen.ptt.calls.FaceHints.lost(seenAt, android.os.SystemClock.elapsedRealtime())) box = null
             delay(100)
         }
     }
@@ -999,7 +999,7 @@ private fun CropOutlines(shape: Float, viewers: Map<String, com.chencohen.ptt.ca
         val h = maxHeight
         viewers.forEach { (user, view) ->
             // Fill shows the middle of the picture in the tile's shape.
-            val (fw, fh) = if (shape > view.aspect) (view.aspect / shape) to 1f else 1f to (shape / view.aspect)
+            val (fw, fh) = com.chencohen.ptt.calls.CallGrid.cropShare(shape, view.aspect)
             Box(
                 Modifier.align(Alignment.Center).size(w * fw, h * fh)
                     .border(1.5.dp, Color.White.copy(alpha = 0.9f)),
@@ -1055,7 +1055,7 @@ internal fun RoomCallScreen(
     media: (microphone: Boolean, camera: Boolean) -> Unit,
 ) {
     val arriving by com.chencohen.ptt.talk.LiveTalkVideo.arriving.collectAsStateWithLifecycle()
-    val theirs = arriving.values.firstOrNull { it.identity.substringBeforeLast('.') != me }
+    val theirs = arriving.values.firstOrNull { com.chencohen.ptt.messaging.Identity.user(it.identity) != me }
     Box(Modifier.fillMaxSize().background(Color(0xFF0F1413)).pointerInput(Unit) { detectTapGestures { } }) {
         if (theirs != null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1125,9 +1125,9 @@ internal fun LiveFullScreen(
     val arriving by com.chencohen.ptt.talk.LiveTalkVideo.arriving.collectAsStateWithLifecycle()
     val local by com.chencohen.ptt.talk.LiveTalkVideo.local.collectAsStateWithLifecycle()
     val room = com.chencohen.ptt.talk.LiveTalkVideo.room
-    val theirs = arriving.values.filter { it.identity.substringBeforeLast('.') != me }
+    val theirs = arriving.values.filter { com.chencohen.ptt.messaging.Identity.user(it.identity) != me }
     val ownAspect = com.chencohen.ptt.talk.AndroidTalkVideoCapture.HEIGHT.toFloat() / com.chencohen.ptt.talk.AndroidTalkVideoCapture.WIDTH
-    val call = com.chencohen.ptt.talk.live.FullScreen.view(open, live, me, theirs.map { it.identity.substringBeforeLast('.') }, ownAspect)
+    val call = com.chencohen.ptt.talk.live.FullScreen.view(open, live, me, theirs.map { com.chencohen.ptt.messaging.Identity.user(it.identity) }, ownAspect)
     CallScreen(
         call = call,
         title = title,
@@ -1139,7 +1139,7 @@ internal fun LiveFullScreen(
             setCamera = { on -> setOpen(true, on) },
         ),
         statsAllowed = statsAllowed,
-        live = room?.let { r -> LiveVideos(r, theirs.map { it.identity.substringBeforeLast('.') to it.track }, local) },
+        live = room?.let { r -> LiveVideos(r, theirs.map { com.chencohen.ptt.messaging.Identity.user(it.identity) to it.track }, local) },
         minimize = minimize,
         canFlip = false,
     )

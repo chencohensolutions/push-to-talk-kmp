@@ -459,7 +459,7 @@ internal class Calls(
         override fun others(identities: List<String>) {
             scope.launch {
                 val call = current ?: return@launch
-                val users = identities.map { it.substringBeforeLast('.') }.filter { it != me() }.distinct()
+                val users = identities.map { com.chencohen.ptt.messaging.Identity.user(it) }.filter { it != me() }.distinct()
                 if (users.isNotEmpty()) {
                     timer?.cancel()
                     val first = call.phase != CallPhase.ACTIVE && !askedToSave

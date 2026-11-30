@@ -84,4 +84,4 @@ internal fun StorageSettingsScreen(settings: TalkSettings, used: suspend () -> L
     }
 }
 
-private fun gb(bytes: Long): String = java.lang.String.format(java.util.Locale.getDefault(), "%.1f", bytes / (1024.0 * 1024 * 1024))
+private fun gb(bytes: Long): String = com.chencohen.ptt.util.ByteSizes.gib(bytes)

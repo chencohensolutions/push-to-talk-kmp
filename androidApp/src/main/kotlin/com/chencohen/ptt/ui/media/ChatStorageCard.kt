@@ -84,8 +84,4 @@ internal fun ChatStorageCard(
 /** Requests shown before All. */
 private const val REQUESTS_SHOWN = 10
 
-private fun bytes(n: Long): String = when {
-    n < 1_000_000 -> "${(n + 999) / 1000} KB"
-    n < 1_000_000_000 -> "%.1f MB".format(n / 1_000_000.0)
-    else -> "%.2f GB".format(n / 1_000_000_000.0)
-}
+private fun bytes(n: Long): String = com.chencohen.ptt.util.ByteSizes.short(n)

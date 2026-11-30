@@ -196,11 +196,7 @@ private fun TagRow(tag: String, value: String) = Row(Modifier.fillMaxWidth(), ho
     Text(value, color = Color.White, style = LibraryType.Tiny, modifier = Modifier.weight(0.55f))
 }
 
-private fun sizeOf(bytes: Long): String? = when {
-    bytes <= 0 -> null
-    bytes < 1_000_000 -> "${(bytes + 999) / 1000} KB"
-    else -> "%.1f MB".format(bytes / 1_000_000.0)
-}
+private fun sizeOf(bytes: Long): String? = com.chencohen.ptt.util.ByteSizes.info(bytes)
 
 private fun fileSize(context: Context, path: String): Long = runCatching {
     if (path.startsWith("content:")) context.contentResolver.openAssetFileDescriptor(Uri.parse(path), "r")?.use { it.length } ?: 0L

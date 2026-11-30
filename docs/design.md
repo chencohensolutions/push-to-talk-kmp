@@ -1144,6 +1144,17 @@ comment is what changed); the car's clock reads my push's start in the store (`C
 definition, any filter but "all" and not "unknown" (`NoticeRules.doNotDisturb`), for who can hear, the message sound,
 the ringer, the woken screen and Talk volume.
 
+**Step 8, second sweep** (the inventory's "later" items, moved with both apps reading them; where Android and iOS did
+something differently, Android's way for both, 2026-11-30). Small and pure: byte sizes (`util/ByteSizes`: the chat's
+storage card, the viewer's Info and its "Get the original (N MB)", Storage's cache in GiB, each its own rule as
+before; `ByteSizesTest`), a picture's upright shape (`talk/VideoShape`, four copies in the floating row, the Talk video
+view, the viewer and a kept call's player; `VideoShapeTest`), fit and cover (`CallGrid.content` read by the cover and
+fitted boxes and the kept call's tile, `CallGrid.cropShare` for the crop outlines), face hints (`FaceHints.lost`, the
+1.5 s the call tile and the Talk view wrote beside `EXPIRES_MS`; `ease`, the following's smoothing; `moved`, the call
+tile's jitter rule; `CallGrid.Face.of`, a head's width; `FaceHintTest`, `CallGridTest`) and "user.device"
+(`messaging/Identity`, the call screens', the kept call's, Calls', LiveTalk's, Talk's and Groups' own parsing;
+`IdentityTest`).
+
 ## Next
 
 iOS's next milestones ([ios.md](ios.md), "What is next"): live talk, calls, media, notifications, TestFlight.

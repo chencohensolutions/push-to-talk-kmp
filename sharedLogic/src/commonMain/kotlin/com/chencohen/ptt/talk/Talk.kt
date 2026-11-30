@@ -1498,7 +1498,7 @@ internal class Talk(
     private fun onBuffered(b: BufferedTalk) {
         val reader = bufferReader ?: return
         val chat = if (b.group.isNotEmpty()) Group.chatOf(b.group) else b.peer
-        val talker = b.talker.substringBeforeLast('.')
+        val talker = com.chencohen.ptt.messaging.Identity.user(b.talker)
         // Without its burst id, only a push going on now can be matched (the chat's newest); an older one told on
         // connecting (kept before the server kept burst ids) can't be, and would land on the wrong push.
         if (b.burstId.isEmpty() && now() - b.startedAt > UNNAMED_BUFFER_MS) return

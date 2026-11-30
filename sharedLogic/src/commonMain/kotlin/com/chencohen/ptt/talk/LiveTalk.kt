@@ -546,13 +546,13 @@ internal class LiveTalk(
 
     private fun listenEvents(l: Listening) = object : TalkTransportListener {
         override fun joined(identity: String) {
-            l.present = l.present + identity.substringBeforeLast('.')
+            l.present = l.present + com.chencohen.ptt.messaging.Identity.user(identity)
         }
 
         override fun liveAudio(identity: String) {}
 
         override fun gone(identity: String) {
-            l.present = l.present - identity.substringBeforeLast('.')
+            l.present = l.present - com.chencohen.ptt.messaging.Identity.user(identity)
             scope.launch { onStopped?.invoke(identity) }
         }
 
@@ -895,20 +895,20 @@ internal class LiveTalk(
 
     private val events = object : TalkTransportListener {
         override fun joined(identity: String) {
-            val who = identity.substringBeforeLast('.')
+            val who = com.chencohen.ptt.messaging.Identity.user(identity)
             _state.update { it.copy(present = it.present + who) }
             val room = _state.value.room ?: return
             scope.launch { sendKey(room) }
         }
 
         override fun liveAudio(identity: String) {
-            val user = identity.substringBeforeLast('.')
+            val user = com.chencohen.ptt.messaging.Identity.user(identity)
             val start = startedAt.remove(user) ?: return
             scope.launch { _state.update { it.copy(lastLatencyMs = now() - start) } }
         }
 
         override fun gone(identity: String) {
-            val who = identity.substringBeforeLast('.')
+            val who = com.chencohen.ptt.messaging.Identity.user(identity)
             _state.update { it.copy(present = it.present - who) }
             scope.launch { onStopped?.invoke(identity) }
         }

@@ -343,7 +343,7 @@ internal class Groups(
             engine.senderKeyDistribution(keyId)
             group = handOut(group)
             val ciphertext = engine.groupEncrypt(keyId, ContentCodec.encode(content.copy(group = id)))
-            val devices = group.devices.keys.groupBy({ it.substringBeforeLast('.') }, { it.substringAfterLast('.').toInt() })
+            val devices = group.devices.keys.groupBy({ Identity.user(it) }, { Identity.device(it)!! })
             val result = send(
                 Send(
                     envelopes = listOf(Envelope(type = EnvelopeType.SENDER_KEY_MESSAGE, ciphertext = ciphertext)),
@@ -379,7 +379,7 @@ internal class Groups(
         var group = start
         val keyId = group.senderKeyId ?: return group
         val readers = group.readers.map { it.user }.toSet() + self.user
-        val missing = group.devices.keys.filter { it !in group.keyHolders }.groupBy { it.substringBeforeLast('.') }
+        val missing = group.devices.keys.filter { it !in group.keyHolders }.groupBy { Identity.user(it) }
         for ((user, wanting) in missing) {
             // A device the server routes to but the owner didn't name: never given the key.
             if (user !in readers) continue
@@ -391,7 +391,7 @@ internal class Groups(
                 // No phone with keys, or no session can be made (a changed key): that reader can't open what follows.
                 continue
             }
-            val given = wanting.associateWith { device -> engine.remoteRegistrationId(DeviceAddress(user, device.substringAfterLast('.').toInt())) ?: 0 }
+            val given = wanting.associateWith { device -> engine.remoteRegistrationId(DeviceAddress(user, Identity.device(device)!!)) ?: 0 }
             group = (store.group(group.id) ?: group).let { it.copy(keyHolders = it.keyHolders + given) }
             store.putGroup(group)
         }

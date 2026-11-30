@@ -119,7 +119,15 @@ object CallGrid {
     }
 
     /** A face as seen in a picture: its centre and size, shares of the upright picture. */
-    data class Face(val x: Float, val y: Float, val width: Float, val height: Float)
+    data class Face(val x: Float, val y: Float, val width: Float, val height: Float) {
+        companion object {
+            /** A head's width for its height. */
+            const val HEAD_WIDTH = 0.75f
+
+            /** A face's centre ([x], [y]) and height [h] (shares of the picture, as a sender's hint says it) as a face about as wide as a head. */
+            fun of(x: Float, y: Float, h: Float): Face = Face(x, y, h * HEAD_WIDTH, h)
+        }
+    }
 
     /**
      * Where a picture ([contentWidth]×[contentHeight], laid out centred in the box) goes in a [boxWidth]×[boxHeight]
@@ -196,6 +204,13 @@ object CallGrid {
     /** The size a picture of [aspect] takes to cover ([cover]) or fit in a [width]×[height] box. */
     fun content(width: Float, height: Float, aspect: Float, cover: Boolean): Pair<Float, Float> =
         if ((width / height > aspect) == cover) width to width / aspect else height * aspect to height
+
+    /**
+     * The part of a picture of [aspect] that a tile of [tile] shape shows when it crops to fill: its width and height
+     * as shares of the picture's (the middle of it).
+     */
+    fun cropShare(aspect: Float, tile: Float): Pair<Float, Float> =
+        if (aspect > tile) (tile / aspect) to 1f else 1f to (aspect / tile)
 
     private fun span(want: Float, low: Float, high: Float) = if (low <= high) want.coerceIn(low, high) else (low + high) / 2
 }
