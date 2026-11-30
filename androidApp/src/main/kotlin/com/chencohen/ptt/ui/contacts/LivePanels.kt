@@ -56,12 +56,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
 import com.chencohen.ptt.messaging.TextMessage
-import com.chencohen.ptt.ui.live.LiveGroupLayout
-import com.chencohen.ptt.ui.live.LiveItem
-import com.chencohen.ptt.ui.live.LiveLayout
-import com.chencohen.ptt.ui.live.LiveSlot
-import com.chencohen.ptt.ui.live.LiveMotion
-import com.chencohen.ptt.ui.live.LiveRect
+import com.chencohen.ptt.talk.live.LiveGroupLayout
+import com.chencohen.ptt.talk.live.LiveItem
+import com.chencohen.ptt.talk.live.LiveLayout
+import com.chencohen.ptt.talk.live.LiveSlot
+import com.chencohen.ptt.talk.live.LiveMotion
+import com.chencohen.ptt.talk.live.LiveRect
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryType
@@ -342,9 +342,9 @@ internal fun GroupLivePanel(talkers: List<GroupTalker>, myUrgent: Boolean = fals
     // Each one as they last were, kept while they go up, so a box doesn't empty first.
     val last = remember { HashMap<String, GroupTalker>() }
     talkers.forEach { last[it.key] = it }
-    val cast = remember { com.chencohen.ptt.ui.live.LiveCast() }
+    val cast = remember { com.chencohen.ptt.talk.live.LiveCast() }
     var chosen by remember { mutableLongStateOf(0L) }
-    val people = talkers.map { com.chencohen.ptt.ui.live.LivePerson(it.key, it.since) }
+    val people = talkers.map { com.chencohen.ptt.talk.live.LivePerson(it.key, it.since) }
     val inView = remember(people, chosen) { cast.update(people); cast.shown }
     val hidden = cast.hidden
     // Mine without the room (the camera's own preview) is ready a moment after it starts.
@@ -662,7 +662,7 @@ internal fun LiveStage(
             motion.target(withOthers(folded(LiveLayout.place(items, width - othersW, gap, rtl))), offTop = top + with(density) { 12.dp.toPx() }, small = with(density) { 16.dp.toPx() }, from = handedBack(handoff, origin, top))
         }
         androidx.compose.runtime.SideEffect {
-            if (handoff) com.chencohen.ptt.ui.live.LiveHandoff.chatRow(origin[0], origin[1] + top, motion.goals.filterKeys { !motion.leaving(it) })
+            if (handoff) com.chencohen.ptt.talk.live.LiveHandoff.chatRow(origin[0], origin[1] + top, motion.goals.filterKeys { !motion.leaving(it) })
             if (motion.running && running[0]?.isActive != true) {
                 running[0] = scope.launch {
                     // The system's animation speed (Remove animations: at once), as the app's other animations.
@@ -804,7 +804,7 @@ private const val JOINED = "joined"
  */
 private fun handedBack(handoff: Boolean, origin: FloatArray, top: Float): ((String, LiveRect) -> LiveRect?)? {
     if (!handoff) return null
-    val back = com.chencohen.ptt.ui.live.LiveHandoff.recentFloating(System.currentTimeMillis()).takeIf { it.isNotEmpty() } ?: return null
+    val back = com.chencohen.ptt.talk.live.LiveHandoff.recentFloating(System.currentTimeMillis()).takeIf { it.isNotEmpty() } ?: return null
     return { key, t -> back[key]?.let { s -> LiveRect(s.left - origin[0], s.top - origin[1] - top, s.w, s.h, t.video, t.mark) } }
 }
 

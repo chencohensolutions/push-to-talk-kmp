@@ -1590,7 +1590,7 @@ internal object FloatingBar {
         // My push in this chat goes on in the chat's screen as it is (2026-11-27, hen: "when returning from floating to
         // the chat screen the stream turned off, it should stay on"); one in another chat ends (sent).
         if (talking && this.chat == chat) {
-            com.chencohen.ptt.ui.live.LiveHandoff.fromFloating(topOnScreen(), System.currentTimeMillis())
+            com.chencohen.ptt.talk.live.LiveHandoff.fromFloating(topOnScreen(), System.currentTimeMillis())
             val back = PendingBack(chat, sendingVideo, urgent, System.currentTimeMillis())
             val handsFree = locked
             pendingBack = back

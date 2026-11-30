@@ -1,10 +1,10 @@
-package com.chencohen.ptt.ui.live
+package com.chencohen.ptt.talk.live
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /**
  * The live overlay's places and moves (2026-11-25, hen: "every combined animation in one move"; his phone is in
@@ -281,7 +281,7 @@ class LiveLayoutTest {
         assertEquals(0f, motion.rects.getValue(LiveLayout.MINE).mark, 0f)
         assertTrue(motion.target(place(handsFree), off, small = 100f))
         val all = frames(motion).map { it.getValue(LiveLayout.MINE) }
-        assertTrue("frames of the move: ${all.size}", all.size > 10)
+        assertTrue(all.size > 10, "frames of the move: ${all.size}")
         assertTrue(all.all { it.w == 180f && it.centreX == 540f })
         assertTrue(all.zipWithNext().all { (a, b) -> b.mark >= a.mark })
         assertTrue(all.any { it.mark > 0.2f && it.mark < 0.8f })
