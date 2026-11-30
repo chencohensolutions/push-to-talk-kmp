@@ -131,7 +131,9 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     and all. The pills are the chat's exactly (docs/screens/conversation.md, "Live in the chat"):
     the same sizes in dp, the page's raised colour in the theme, each ring and outline in its person's chat bubble
     colour (`PillRings`, worked out when the chat, the person, the settings or the theme change), and the joined
-    pill's clock under the faces.
+    pill's clock under the faces. A face whose person can't hear me has that same ring in still grey dashes, no glow
+    (2026-11-30, hen; `ChatLive.ringOf`, read on each tick: `GlowRing.cantHear`; conversation.md, "Dashed grey while
+    they can't hear me").
   - **Hang up and Mute** (2026-11-29, hen: "add a hang-up button in the floating bar", "it should be also when the
     other end send voice without hands free", "or mute, use a mute button"): a round 48 dp button right after Push
     (under it, upright), while I'm hands-free or anyone else is live to me in the bar's chat; not while only I hold
@@ -238,9 +240,8 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     it while someone is live in a chat that isn't the one on screen, and puts away what only stayed for a reply.
   - **Nothing over an open chat** (2026-11-30, hen: with hands-free in one chat and another chat open, the bar sat over
     its Talk button and took its touches): while a chat's screen (or full screen, or the Talk tab: hen's "A") is in
-    front, the floating window shows nothing, for any chat; the open chat's live row (on the Talk tab, its chosen
-    chat's, at its bottom) shows the other chats as small pills instead (conversation.md, "The other chats' pills";
-    quick-talk.md). Back on the chat list (or another tab), the bar comes back for them.
+    front, the floating window shows nothing, for any chat; the open chat's live row shows the other chats as small
+    pills instead (conversation.md, "The other chats' pills"; on the Talk tab, the rows: quick-talk.md). Back on the chat list (or another tab), the bar comes back for them.
   - **The bar stays for a reply** after a push or a hands-free call ended off screen (`FloatingView.barStays`), until it
     is swiped away or closed, its chat comes on screen, a chat screen opens, or the app comes to the front with nothing
     live elsewhere. Swiped away, nothing of its chats shows until their next push.

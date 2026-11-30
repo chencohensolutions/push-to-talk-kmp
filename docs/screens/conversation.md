@@ -318,6 +318,15 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   shade (`bubbleRings`; the floating window's `PillRings`, the same colours as ARGB). Their bubbles by default are the
   page's raised colour, so their ring is their outline's teal then. Mine is red while my push is urgent. Only the ring:
   the face and its letter circle are as they were. The pill's frame (its 1 dp outline) takes the same colour.
+  **Dashed grey while they can't hear me** (2026-11-30, hen): one ring per face, only. Normally it is the person's
+  colour, glowing while they talk; while they can't hear me (Do Not Disturb, silent, in a call, or they muted this
+  chat: what they told of my push now, else their phone's state; offline isn't, it gets there later) that same ring
+  turns to still grey dashes with no glow. The face isn't faded and there is no second ring; colour and dashes morph
+  in place in one move (300 ms, the same morph as my pill's while my push connects). The model is shared
+  (`ChatLive.ringOf`, `FaceRing`; `OtherChatPill.rings` for the other chats' pills; `LiveViewTest`), and the chat's
+  row, the Talk tab's chosen row (`TalkRowLive.theirRing`), the other chats' pills and the floating window's pills (`GlowRing.cantHear`) only
+  draw it. The grey chip under my pill ("Sharon can't hear now · Do Not Disturb · saved") stays: it says why, and
+  says it for those not talking too, whose faces aren't in the row.
   **The day chip over a live pill** (2026-11-30, hen: "the pill is blending with the day pill behind it"; "only when
   scrolling, the day appears above the chat pill"): while a live pill or box (or a row of them) is at the top of the
   chat, the floating day chip is hidden. **Nothing overlaps** (2026-11-30, hen: "the day pill is on top of the chat
@@ -338,8 +347,8 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   same `LiveMotion`), left to right whatever the language (no mirroring in Hebrew), after this chat's items. Built only
   from the shared live view (`OtherChatPills.inChat`: `LiveView.order`, then the rest by name; `LiveViewTest`),
   given by the chat page (`ChatRoute`, `LocalOtherChats`). They replace the floating bar while a chat's screen is open
-  (notifications.md, "Nothing over an open chat"). Not in the floating chat; on the Talk tab they are in the chosen
-  chat's live row at its bottom (quick-talk.md, "The chosen chat's live row"), not in its rows.
+  (notifications.md, "Nothing over an open chat"). Not in the floating chat, nor on the Talk tab (its rows show the
+  live chats; quick-talk.md, "The pill is inside the row").
   **A run of pushes' line** keeps its time range start to end in Hebrew (a left-to-right isolate
   round it, each name and count in its own: `talkSessionLine`, tested; "22:12–21:49" had read backwards).
   **The pill, option A** (2026-11-29, hen picked "A"; it replaces the filled ring below): the pill has no colour of

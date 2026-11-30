@@ -237,8 +237,8 @@ class LiveViewTest {
         val v = view(talk, now = 5_000)
         val inBot = OtherChatPills.inChat(v, "testbot")
         assertEquals(listOf(group, "testbot2"), inBot.map { it.chat }, "in the order they started")
-        assertEquals(OtherChatPill(group, listOf("testbot"), 900L, call = true, paused = true), inBot[0])
-        assertEquals(OtherChatPill("testbot2", listOf("testbot2"), 3_000L, call = false, paused = false), inBot[1])
+        assertEquals(OtherChatPill(group, listOf("testbot"), 900L, call = true, paused = true, rings = listOf(FaceRing.OWN_COLOUR)), inBot[0])
+        assertEquals(OtherChatPill("testbot2", listOf("testbot2"), 3_000L, call = false, paused = false, rings = listOf(FaceRing.OWN_COLOUR)), inBot[1])
         // From the group: my push live in testbot shows my face there; this chat's own never shows.
         val inGroup = OtherChatPills.inChat(v, group)
         assertEquals(listOf("testbot2", "testbot"), inGroup.map { it.chat })
@@ -268,5 +268,48 @@ class LiveViewTest {
         val both = TalkUiState(talking = mapOf("testbot" to listOf(bot("b", 0), Talker("hen", 2, "o", 10))))
         assertEquals(TalkLine.Someone("testbot"), line(both), "them, not my other phone (P10)")
         assertEquals(TalkLine.OtherPhone, line(TalkUiState(talking = mapOf("testbot" to listOf(Talker("hen", 2, "o", 10))))))
+    }
+
+    @Test
+    fun aFacesOneRingIsDashedGreyOnlyWhileTheyCantHearMe() {
+        // 2026-11-30, hen: one ring per face, their colour (glowing while they talk); dashed grey while they can't hear me.
+        val talk = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))))
+        val hears = { h: Hear -> ChatLive.of("testbot", talk, inputs(2_000, hears = mapOf("testbot" to h))) }
+        assertEquals(FaceRing.OWN_COLOUR, hears(Hear.OK).ringOf("testbot"), "talking and hearing: their colour")
+        assertEquals(FaceRing.OWN_COLOUR, hears(Hear.UNKNOWN).ringOf("testbot"), "nobody says: as before")
+        assertEquals(FaceRing.OWN_COLOUR, hears(Hear.OFFLINE).ringOf("testbot"), "offline gets it later, not 'can't hear'")
+        for (h in listOf(Hear.DND, Hear.SILENT, Hear.IN_CALL, Hear.DISMISSED)) {
+            assertEquals(FaceRing.CANT_HEAR, hears(h).ringOf("testbot"), "$h: dashed grey")
+        }
+        assertEquals(FaceRing.OWN_COLOUR, hears(Hear.DND).ringOf(""), "mine is always my colour")
+        // A mute of theirs on my pushes here counts, whatever their phone says.
+        val muted = talk.copy(dismissedBy = mapOf("testbot" to mapOf("testbot" to 99_000L)))
+        assertEquals(FaceRing.CANT_HEAR, ChatLive.of("testbot", muted, inputs(2_000, hears = mapOf("testbot" to Hear.OK))).ringOf("testbot"))
+        // What they told of my push now wins over their phone's state: saved there, dashed; heard, their colour.
+        val pushing = talk.copy(
+            own = OwnTalk("testbot", "m1", TalkPhase.TALKING, 1_500),
+            heard = mapOf("m1" to mapOf("testbot" to HeardStatus.SAVED_DND)),
+        )
+        assertEquals(FaceRing.CANT_HEAR, ChatLive.of("testbot", pushing, inputs(2_000, hears = mapOf("testbot" to Hear.OK))).ringOf("testbot"))
+        val heard = pushing.copy(heard = mapOf("m1" to mapOf("testbot" to HeardStatus.HEARING)))
+        assertEquals(FaceRing.OWN_COLOUR, ChatLive.of("testbot", heard, inputs(2_000, hears = mapOf("testbot" to Hear.DND))).ringOf("testbot"))
+    }
+
+    @Test
+    fun anotherChatsPillCarriesEachFacesRing() {
+        val talk = TalkUiState(
+            talking = mapOf(
+                "testbot" to listOf(bot("b1", 1_000)),
+                "group:bots" to listOf(
+                    Talker("testbot2", 1, "g1", 1_200, handsFree = true, handsFreeSince = 1_200),
+                    Talker("testbot3", 1, "g2", 1_300),
+                ),
+            ),
+        )
+        val hears = { chat: String -> if (chat == "group:bots") mapOf("testbot2" to Hear.DND, "testbot3" to Hear.OK) else mapOf("testbot" to Hear.OK) }
+        val v = LiveView.of(talk, LiveInputs(me, 2_000, hears = hears))
+        val pill = OtherChatPills.inChat(v, "testbot").single()
+        assertEquals(listOf("testbot2", "testbot3"), pill.faces)
+        assertEquals(listOf(FaceRing.CANT_HEAR, FaceRing.OWN_COLOUR), pill.rings)
     }
 }

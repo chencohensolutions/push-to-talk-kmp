@@ -188,6 +188,21 @@ private const val LIVE_ROW = "LiveRow"
  */
 internal data class LiveSide(val key: String, val video: Boolean, val shape: Float, val mark: Boolean = false)
 
+/**
+ * Each face's one ring in this chat's live row, as the shared model says (ChatLive.ringOf; 2026-11-30, hen): their
+ * colour, or dashed grey while they can't hear me. Given by the chat around its live row; their colour elsewhere.
+ */
+internal val LocalFaceRings = androidx.compose.runtime.compositionLocalOf<(String) -> com.chencohen.ptt.talk.live.FaceRing> { { com.chencohen.ptt.talk.live.FaceRing.OWN_COLOUR } }
+
+/**
+ * How far a face's ring is its own colour, 0 to 1: 1 their colour (glowing with their voice), 0 still grey dashes with
+ * no glow (mine while my push connects; theirs while they can't hear me). One move between, 300 ms.
+ */
+@Composable
+private fun ringJoined(mine: Boolean, cantHear: Boolean): Float =
+    if (mine) myPillJoined()
+    else androidx.compose.animation.core.animateFloatAsState(if (cantHear) 0f else 1f, tween(300), label = "can't hear ring").value
+
 /** The Talk tab's stage (2026-11-26, hen): a video box as tall as the stage gives, in place of a share of the screen. */
 internal val LocalLiveBoxHeight = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
 
@@ -419,8 +434,7 @@ private fun MoreTalking(count: Int, name: String, choose: () -> Unit) {
 /**
  * The other chats I'm still hearing, as small pills in this chat's own live row (2026-11-30, hen, "C as drawn"; the
  * model is shared: OtherChatPills.inChat): [pills], each chat's name ([names]) and what a tap does ([open]: that chat
- * opens). Given by the app's chat page (ChatRoute), the Talk tab's too (its chosen chat's row at its bottom); none
- * elsewhere.
+ * opens). Given by the app's chat page (ChatRoute); not drawn on the Talk tab (its rows show the live chats).
  */
 @androidx.compose.runtime.Immutable
 internal class OtherChats(
@@ -463,21 +477,37 @@ private fun OtherChatPillView(pill: com.chencohen.ptt.talk.live.OtherChatPill, n
             if (picture != null) androidx.compose.foundation.Image(picture, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(OTHER_PICTURE))
             else Text(name.take(1).uppercase(), color = LibraryColors.OnMine, style = LibraryType.Small)
         }
-        pill.faces.forEach { user -> OtherFace(user, rings(user.isEmpty(), user.takeIf { it.isNotEmpty() })) }
+        pill.faces.forEachIndexed { i, user ->
+            val cant = pill.rings.getOrNull(i) == com.chencohen.ptt.talk.live.FaceRing.CANT_HEAR
+            OtherFace(user, rings(user.isEmpty(), user.takeIf { it.isNotEmpty() }), cant)
+        }
         Text(elapsedSince(pill.since), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER)
     }
     }
 }
 
-/** A face in another chat's pill: small, in its ring, glowing (they are live there). */
+/**
+ * A face in another chat's pill: small, in its ring, glowing (they are live there); dashed grey with no glow while they
+ * can't hear me ([cantHear]; the same morph as the row's own faces).
+ */
 @Composable
-private fun OtherFace(user: String, ring: Color) {
+private fun OtherFace(user: String, ring: Color, cantHear: Boolean) {
     val face = com.chencohen.ptt.ui.face.faceOf(user)
+    val joined = ringJoined(mine = false, cantHear = cantHear)
+    val dashInk = LibraryColors.Muted
     Box(
         Modifier.size(OTHER_FACE + 6.dp).drawBehind {
             val r = (OTHER_FACE / 2).toPx()
-            drawCircle(ring.copy(alpha = 0.35f), radius = r + 3.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
-            drawCircle(ring, radius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+            drawCircle(ring.copy(alpha = 0.35f * joined), radius = r + 3.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+            val period = (2 * Math.PI * r / 12).toFloat()
+            val on = period * (0.53f + 0.47f * joined)
+            drawCircle(
+                androidx.compose.ui.graphics.lerp(dashInk, ring, joined), radius = r,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = 2.dp.toPx(),
+                    pathEffect = if (joined < 1f) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(on, period - on)) else null,
+                ),
+            )
         },
         contentAlignment = Alignment.Center,
     ) {
@@ -1015,8 +1045,9 @@ private val JOINED_CLOCK_BOTTOM = 2.dp
 private fun TalkingFace(side: VoiceSide, color: Color, fill: Float = 0f) {
     val face = com.chencohen.ptt.ui.face.faceOf(if (side.mine) "" else side.user)
     val voice by voiceLevel(side.mine)
-    // Mine while my push connects: twelve still grey dashes and no glow; they join into the ring when it is live.
-    val joined = if (side.mine) myPillJoined() else 1f
+    // Mine while my push connects, theirs while they can't hear me (2026-11-30, hen: the same ring, dashed grey): twelve
+    // still grey dashes and no glow; they join into the ring in its colour when it is live, or they hear again.
+    val joined = ringJoined(side.mine, !side.mine && LocalFaceRings.current(side.user) == com.chencohen.ptt.talk.live.FaceRing.CANT_HEAR)
     val dashInk = LibraryColors.Muted
     Box(
         Modifier.size(FACE_BOX).drawBehind {
