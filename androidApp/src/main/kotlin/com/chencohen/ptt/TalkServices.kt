@@ -23,7 +23,6 @@ import androidx.core.app.Person
 import androidx.core.telecom.CallAttributesCompat
 import androidx.core.telecom.CallControlScope
 import androidx.core.telecom.CallEndpointCompat
-import androidx.core.telecom.CallsManager
 import com.chencohen.ptt.talk.TalkHost
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -49,10 +48,6 @@ class AndroidTalkHost(private val app: TalkApp) : TalkHost {
         if (onScreen()) {
             Log.i(TAG, "burst plays as media: the app is on screen")
             return true
-        }
-        if (TalkPlaying.muted(app, chat)) {
-            Log.i(TAG, "muted for now: a notification instead")
-            return false
         }
         if (TalkReady.play(app)) {
             Log.i(TAG, "woken burst plays as media through Talk ready")
@@ -375,7 +370,7 @@ class TalkReadyService : Service() {
         fun act(action: String) = PendingIntent.getService(this, action.hashCode(), Intent(this, TalkReadyService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(this, TalkPlaying.CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.talking_to, name, "%d:%02d".format(seconds / 60, seconds % 60)))
+            .setContentTitle(getString(R.string.talking_to, name, com.chencohen.ptt.util.Elapsed.clock(seconds)))
             .setContentText(getString(R.string.talking_auto_send))
             .addAction(0, getString(R.string.talking_send), act(ACTION_SEND))
             .addAction(0, getString(R.string.talking_cancel), act(ACTION_CANCEL))
@@ -491,23 +486,19 @@ object TalkSession {
     private var call: Job? = null
     private var ending: Job? = null
     private var leave: CompletableDeferred<Unit>? = null
-    private var registered = false
 
     /** Starts the session if none runs; true once Telecom made it active (within a few seconds). */
     suspend fun begin(app: TalkApp, chat: String, from: String): Boolean {
         ending?.cancel()
         if (active) return true
+        // A call has the audio (TalkAudio.owner, P9): no second Telecom call beside it; the burst plays as it can.
+        if (com.chencohen.ptt.talk.TalkAudio.callHasAudio) return false
         val ready = CompletableDeferred<Boolean>()
         val done = CompletableDeferred<Unit>()
         leave = done
         val name = runCatching { chatName(app, chat) }.getOrDefault(chat)
         call = app.scope.launch {
             try {
-                val manager = CallsManager(app)
-                if (!registered) {
-                    manager.registerAppWithTelecom(CallsManager.CAPABILITY_BASELINE)
-                    registered = true
-                }
                 val attributes = CallAttributesCompat(
                     displayName = app.getString(R.string.talk_session_name, name),
                     address = Uri.fromParts("ptt", chat, null),
@@ -515,12 +506,12 @@ object TalkSession {
                     callType = CallAttributesCompat.CALL_TYPE_AUDIO_CALL,
                     callCapabilities = CallAttributesCompat.SUPPORTS_SET_INACTIVE,
                 )
-                manager.addCall(
+                // The one Telecom registration, shared with calls (D17).
+                Telecom.addCall(
+                    app,
                     attributes,
                     onAnswer = {},
                     onDisconnect = { done.complete(Unit) },
-                    onSetActive = {},
-                    onSetInactive = {},
                 ) {
                     launch {
                         // Answered by the app itself: a talk session isn't a call the user picks up.

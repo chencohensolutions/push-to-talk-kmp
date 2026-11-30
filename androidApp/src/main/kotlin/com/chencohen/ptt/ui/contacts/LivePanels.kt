@@ -72,18 +72,6 @@ import kotlinx.coroutines.launch
 // Push-to-video out of the chat's flow (2026-11-24, hen): theirs drops down under the header, mine rises above the
 // buttons; the chat stays between them, still usable. docs/screens/conversation.md, "Live panels".
 
-/** m:ss since [since], ticking. */
-@Composable
-private fun elapsedSince(since: Long): String {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(since) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(250)
-        }
-    }
-    return clipLength((now - since).coerceAtLeast(0L))
-}
 
 /** A red dot and words over the video, on a dark pill. */
 @Composable
@@ -187,6 +175,21 @@ private const val LIVE_ROW = "LiveRow"
  * pill; [mark]: a pill whose face's ring is filled hands-free.
  */
 internal data class LiveSide(val key: String, val video: Boolean, val shape: Float, val mark: Boolean = false)
+
+/**
+ * Each face's one ring in this chat's live row, as the shared model says (ChatLive.ringOf; 2026-11-30, hen): their
+ * colour, or dashed grey while they can't hear me. Given by the chat around its live row; their colour elsewhere.
+ */
+internal val LocalFaceRings = androidx.compose.runtime.compositionLocalOf<(String) -> com.chencohen.ptt.talk.live.FaceRing> { { com.chencohen.ptt.talk.live.FaceRing.OWN_COLOUR } }
+
+/**
+ * How far a face's ring is its own colour, 0 to 1: 1 their colour (glowing with their voice), 0 still grey dashes with
+ * no glow (mine while my push connects; theirs while they can't hear me). One move between, 300 ms.
+ */
+@Composable
+private fun ringJoined(mine: Boolean, cantHear: Boolean): Float =
+    if (mine) myPillJoined()
+    else androidx.compose.animation.core.animateFloatAsState(if (cantHear) 0f else 1f, tween(300), label = "can't hear ring").value
 
 /** The Talk tab's stage (2026-11-26, hen): a video box as tall as the stage gives, in place of a share of the screen. */
 internal val LocalLiveBoxHeight = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
@@ -419,7 +422,7 @@ private fun MoreTalking(count: Int, name: String, choose: () -> Unit) {
 /**
  * The other chats I'm still hearing, as small pills in this chat's own live row (2026-11-30, hen, "C as drawn"; the
  * model is shared: OtherChatPills.inChat): [pills], each chat's name ([names]) and what a tap does ([open]: that chat
- * opens). Given by the app's chat page (ChatRoute); none elsewhere.
+ * opens). Given by the app's chat page (ChatRoute); not drawn on the Talk tab (its rows show the live chats).
  */
 @androidx.compose.runtime.Immutable
 internal class OtherChats(
@@ -462,21 +465,37 @@ private fun OtherChatPillView(pill: com.chencohen.ptt.talk.live.OtherChatPill, n
             if (picture != null) androidx.compose.foundation.Image(picture, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(OTHER_PICTURE))
             else Text(name.take(1).uppercase(), color = LibraryColors.OnMine, style = LibraryType.Small)
         }
-        pill.faces.forEach { user -> OtherFace(user, rings(user.isEmpty(), user.takeIf { it.isNotEmpty() })) }
-        Text(elapsedSince(pill.since), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER)
+        pill.faces.forEachIndexed { i, user ->
+            val cant = pill.rings.getOrNull(i) == com.chencohen.ptt.talk.live.FaceRing.CANT_HEAR
+            OtherFace(user, rings(user.isEmpty(), user.takeIf { it.isNotEmpty() }), cant)
+        }
+        Text(com.chencohen.ptt.ui.talk.ticking(pill.since), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER)
     }
     }
 }
 
-/** A face in another chat's pill: small, in its ring, glowing (they are live there). */
+/**
+ * A face in another chat's pill: small, in its ring, glowing (they are live there); dashed grey with no glow while they
+ * can't hear me ([cantHear]; the same morph as the row's own faces).
+ */
 @Composable
-private fun OtherFace(user: String, ring: Color) {
+private fun OtherFace(user: String, ring: Color, cantHear: Boolean) {
     val face = com.chencohen.ptt.ui.face.faceOf(user)
+    val joined = ringJoined(mine = false, cantHear = cantHear)
+    val dashInk = LibraryColors.Muted
     Box(
         Modifier.size(OTHER_FACE + 6.dp).drawBehind {
             val r = (OTHER_FACE / 2).toPx()
-            drawCircle(ring.copy(alpha = 0.35f), radius = r + 3.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
-            drawCircle(ring, radius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+            drawCircle(ring.copy(alpha = 0.35f * joined), radius = r + 3.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+            val period = (2 * Math.PI * r / 12).toFloat()
+            val on = period * (0.53f + 0.47f * joined)
+            drawCircle(
+                androidx.compose.ui.graphics.lerp(dashInk, ring, joined), radius = r,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = 2.dp.toPx(),
+                    pathEffect = if (joined < 1f) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(on, period - on)) else null,
+                ),
+            )
         },
         contentAlignment = Alignment.Center,
     ) {
@@ -919,7 +938,7 @@ private fun VoicePillRow(
         TalkingFace(side, ring, if (HANDS_FREE_FILL) fill else 0f)
         if (HANDS_FREE_TIMER && (handsFree || fill > 0f)) {
             Text(
-                elapsedSince(com.chencohen.ptt.talk.HandsFreeClock.single(side.handsFreeSince, side.since)),
+                com.chencohen.ptt.ui.talk.ticking(com.chencohen.ptt.talk.HandsFreeClock.single(side.handsFreeSince, side.since)),
                 color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER,
                 modifier = Modifier.notCounted().offset(y = PILL_TIMER_UP).graphicsLayer { alpha = fill },
             )
@@ -990,7 +1009,7 @@ internal fun JoinedPillRow(sides: List<VoiceSide>, ring: (VoiceSide) -> Color) {
             }
         }
         Text(
-            elapsedSince(joinedSince(sides)), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER,
+            com.chencohen.ptt.ui.talk.ticking(joinedSince(sides)), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER,
             modifier = Modifier.offset(y = PILL_TIMER_UP),
         )
     }
@@ -1014,8 +1033,9 @@ private val JOINED_CLOCK_BOTTOM = 2.dp
 private fun TalkingFace(side: VoiceSide, color: Color, fill: Float = 0f) {
     val face = com.chencohen.ptt.ui.face.faceOf(if (side.mine) "" else side.user)
     val voice by voiceLevel(side.mine)
-    // Mine while my push connects: twelve still grey dashes and no glow; they join into the ring when it is live.
-    val joined = if (side.mine) myPillJoined() else 1f
+    // Mine while my push connects, theirs while they can't hear me (2026-11-30, hen: the same ring, dashed grey): twelve
+    // still grey dashes and no glow; they join into the ring in its colour when it is live, or they hear again.
+    val joined = ringJoined(side.mine, !side.mine && LocalFaceRings.current(side.user) == com.chencohen.ptt.talk.live.FaceRing.CANT_HEAR)
     val dashInk = LibraryColors.Muted
     Box(
         Modifier.size(FACE_BOX).drawBehind {
@@ -1095,27 +1115,6 @@ private fun voiceLevel(mine: Boolean): androidx.compose.runtime.State<Float> {
  * what moves together is one move, one length, one curve).
  */
 private fun <T> rowMove() = tween<T>(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-
-/** "You're both live · Make it a call" (2026-11-24, hen), just under the top panel, in its own space. */
-@Composable
-internal fun BothLiveChip(shown: Boolean, makeCall: () -> Unit) {
-    AnimatedVisibility(shown, enter = fadeIn(rowMove()) + expandVertically(rowMove()), exit = fadeOut(rowMove()) + shrinkVertically(rowMove())) {
-        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-            Row(
-                Modifier.shadow(6.dp, CircleShape).background(LibraryColors.Inverse, CircleShape)
-                    .clickable(role = Role.Button, onClick = makeCall)
-                    .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.talk_both_live), color = LibraryColors.OnInverse, style = LibraryType.Small)
-                Text(
-                    stringResource(R.string.talk_make_call), color = Color.White, style = LibraryType.Small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
-                    modifier = Modifier.padding(start = 10.dp).background(com.chencohen.ptt.ui.style.Pink, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
-                )
-            }
-        }
-    }
-}
 
 /** "⤢ Full screen" (2026-11-27, hen), just under the top panel, in its own space: the live talk full screen. */
 @Composable
@@ -1240,57 +1239,6 @@ internal fun EndCallButton(size: Dp, ring: Color, end: () -> Unit) {
     ) {
         androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_bubble_call), null, Modifier.size(size * 0.5f))
     }
-}
-
-/**
- * The call in the talk room (2026-11-25, hen: both live becomes a call "instantly"): theirs and mine as in the live
- * panel, a video box for each side whose camera is on and a voice pill otherwise, side by side.
- */
-@Composable
-internal fun RoomCallTop(call: com.chencohen.ptt.messaging.RoomCall, them: String, theirName: String, me: String) {
-    val arriving by com.chencohen.ptt.talk.LiveTalkVideo.arriving.collectAsState()
-    val theirs = arriving.values.firstOrNull { it.identity.substringBeforeLast('.') != me }
-    val myShape = com.chencohen.ptt.talk.AndroidTalkVideoCapture.HEIGHT.toFloat() / com.chencohen.ptt.talk.AndroidTalkVideoCapture.WIDTH
-    val shapes = listOfNotNull(theirs?.aspect, if (call.camera) myShape else null)
-    LiveBoxes(
-        shapes,
-        before = { if (theirs == null) VoicePill(VoiceSide(them, theirName, false, call.since)) },
-        after = { if (!call.camera) VoicePill(VoiceSide("", stringResource(R.string.talk_panel_you), true, call.since)) },
-    ) { i, box ->
-        Box(box) {
-            if (i == 0 && theirs != null) com.chencohen.ptt.ui.talk.RoomVideoView(theirs, Modifier.fillMaxSize())
-            else com.chencohen.ptt.ui.talk.PushVideoPreview(Modifier.fillMaxSize(), cover = true)
-        }
-    }
-}
-
-/** The room call's bar: its time and End, then the microphone and the camera. */
-@Composable
-internal fun RoomCallBottom(call: com.chencohen.ptt.messaging.RoomCall, end: () -> Unit, media: (microphone: Boolean, camera: Boolean) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        Row(
-            Modifier.fillMaxWidth().background(LibraryColors.Accent, RoundedCornerShape(16.dp)).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.call_in_chat, elapsedSince(call.since)), color = Color.White, style = LibraryType.RowTitle, modifier = Modifier.weight(1f))
-            Text(
-                stringResource(R.string.call_end), color = Color.White, style = LibraryType.RowTitle,
-                modifier = Modifier.background(LibraryColors.Error, CircleShape).clickable(role = Role.Button, onClick = end).padding(horizontal = 18.dp, vertical = 10.dp),
-            )
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            RoundToggle(if (call.microphone) com.chencohen.ptt.ui.style.LibraryIcons.Mic else com.chencohen.ptt.ui.style.LibraryIcons.MicOff, stringResource(if (call.microphone) R.string.call_mute else R.string.call_unmute), if (call.microphone) com.chencohen.ptt.ui.style.IconLive else null) { media(!call.microphone, call.camera) }
-            RoundToggle(if (call.camera) com.chencohen.ptt.ui.style.LibraryIcons.Video else com.chencohen.ptt.ui.style.LibraryIcons.VideoOff, stringResource(if (call.camera) R.string.call_camera_off else R.string.call_camera_on), if (call.camera) com.chencohen.ptt.ui.style.IconLive else null) { media(call.microphone, !call.camera) }
-        }
-    }
-}
-
-@Composable
-private fun RoundToggle(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, key: Color? = null, onClick: () -> Unit) {
-    Box(
-        Modifier.size(48.dp).background(LibraryColors.Raised, CircleShape).clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { com.chencohen.ptt.ui.style.FineIcon(icon, label, Modifier.size(22.dp), tint = LibraryColors.OnBackground, key = key) }
 }
 
 /** Text in the layout's own direction (not its first letter's): Hebrew lines stay right to left with a Latin name. */

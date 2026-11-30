@@ -167,8 +167,8 @@ class CarTalkingScreen(carContext: CarContext, private val chat: String, private
     }
 
     override fun onGetTemplate(): Template {
-        val s = (System.currentTimeMillis() - startedAt) / 1000
-        return MessageTemplate.Builder(carContext.getString(R.string.car_talking_to, name, "%d:%02d".format(s / 60, s % 60)))
+        val time = com.chencohen.ptt.util.Elapsed.since(startedAt, System.currentTimeMillis())
+        return MessageTemplate.Builder(carContext.getString(R.string.car_talking_to, name, time))
             .setTitle(name)
             .setIcon(pinkIcon(carContext))
             .setHeaderAction(Action.BACK)

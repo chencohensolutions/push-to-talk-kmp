@@ -1,0 +1,699 @@
+package com.chencohen.ptt
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.compose.ui.graphics.asAndroidBitmap
+import com.chencohen.ptt.FloatingBar.app
+import com.chencohen.ptt.FloatingBar.pill
+import com.chencohen.ptt.FloatingBar.title
+import com.chencohen.ptt.FloatingBar.urgent
+import com.chencohen.ptt.FloatingLook.DASH_INK
+import com.chencohen.ptt.FloatingLook.FACE_BOX_DP
+import com.chencohen.ptt.FloatingLook.FACE_LETTER_DP
+import com.chencohen.ptt.FloatingLook.FACE_PHOTO_DP
+import com.chencohen.ptt.FloatingLook.HANDS_FREE_FILL
+import com.chencohen.ptt.FloatingLook.HANDS_FREE_MARK
+import com.chencohen.ptt.FloatingLook.HANDS_FREE_TIMER
+import com.chencohen.ptt.FloatingLook.JOINED_CLOCK_BOTTOM_DP
+import com.chencohen.ptt.FloatingLook.JOINED_OVERLAP_DP
+import com.chencohen.ptt.FloatingLook.LETTER_INK
+import com.chencohen.ptt.FloatingLook.MARK_DP
+import com.chencohen.ptt.FloatingLook.MARK_END_DP
+import com.chencohen.ptt.FloatingLook.PILL_CORNER_DP
+import com.chencohen.ptt.FloatingLook.PILL_OUTLINE
+import com.chencohen.ptt.FloatingLook.PILL_PAD_DP
+import com.chencohen.ptt.FloatingLook.PILL_TIMER_UP_DP
+import com.chencohen.ptt.FloatingLook.RAISED_DARK
+import com.chencohen.ptt.FloatingLook.RING_RADIUS_DP
+import com.chencohen.ptt.FloatingLook.URGENT
+import com.chencohen.ptt.FloatingLook.dp
+import com.chencohen.ptt.FloatingLook.handsFreeMark
+import com.chencohen.ptt.FloatingLook.main
+import com.chencohen.ptt.FloatingLook.view
+import com.chencohen.ptt.FloatingRow.size
+import com.chencohen.ptt.ui.live.LiveRect
+import com.chencohen.ptt.ui.live.PillRings
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/** The live row's drawing pieces (refactor step 5): a cell that grows from pill to box, the voice pill, its face ring. */
+internal object FloatingPills {
+    /**
+     * One side's item in the row (2026-11-25, hen: "the voice pill should transform to a video box"): ONE view whose
+     * frame is the voice pill or the video box and grows from one into the other about its centre, its corners, colour
+     * and inside changing with it: the pill's face and words fade as the box's picture and tag show. It never leaves
+     * and comes back for that. Put by its left edge and top (LiveMotion's frame), never by start or end.
+     */
+    internal class LiveCell(context: Context, val key: String, color: Int, val pill: VoicePill, val box: FrameLayout, val both: JoinedPill? = null) {
+        val view = FrameLayout(context)
+        /** How far this cell shows the joined pill instead of its own (theirs, both hands-free; 2026-11-29, hen). */
+        var merge = 0f
+        /** How far this cell shows at all: mine fades as it glides into theirs, the joined pill. */
+        var fade = 1f
+        /** In the row now; as a video box (else a voice pill). */
+        var on = false
+        var video = false
+        /**
+         * In a group's row: a frame narrower than its pill (face only: the names don't fit) keeps the face, at the
+         * language's start side, in view, the pill sliding to that edge and the frame covering the words.
+         */
+        var slides = false
+        /** The box's tag (who): it keeps under the frame's top edge while the frame is smaller than the box. */
+        var tag: View? = null
+
+        /**
+         * On the top-docked card's video (option A): the talker's face pill on the video's bottom corner at the start
+         * side, left whatever the language (the row is laid out left to right). It shows as far as the frame is a box.
+         */
+        val corner = FaceRing(context)
+        private val cornerPill = FrameLayout(context).apply {
+            visibility = View.GONE
+            alpha = 0f
+            elevation = 4 * context.resources.displayMetrics.density
+            background = GradientDrawable().apply { cornerRadius = PILL_CORNER_DP * context.resources.displayMetrics.density; setColor(RAISED_DARK) }
+        }
+
+        /** The card's face pill is on (and its pill's grey, the theme's raised colour). */
+        var cornerOn = false
+        fun cornerRaised(color: Int) = (cornerPill.background as? GradientDrawable)?.setColor(color)
+        /** The pill's own width now (with its handset only when it has one), and with the handset's room, last measured. */
+        private var pillW = 0
+        private var pillFull = 0
+        private val density = context.resources.displayMetrics.density
+        private val fill = GradientDrawable()
+        private val edge = GradientDrawable()
+        private var radius = -1f
+
+        /** Its outline's colour: the person's bubble colour (PillRings), mine red while my push is urgent (2026-11-25, hen). */
+        fun edgeColor(color: Int) {
+            if (edgeInk == color) return
+            edgeInk = color
+            drawEdge()
+        }
+
+        private var edgeInk = color
+
+        /** The outline's strength: whole on a pill, fainter as it grows into a box (the chat's, 1 - 0.6 of the way). */
+        private var edgeAlpha = 1f
+
+        /**
+         * The pill's own fill, the chat's (the page's raised colour in the theme: 2026-11-29, hen: "the pills on
+         * floating and in chat should look the same"), and the outline's dashes' grey (the page's Muted).
+         */
+        var raised = RAISED_DARK
+        var dashInk = DASH_INK
+            set(value) {
+                if (field == value) return
+                field = value
+                drawEdge()
+            }
+
+        /** How far the outline's dashes have joined into its line: 0 while my push connects, 1 otherwise. */
+        private var joined = 1f
+        private var connectingNow = false
+        private var joining: android.animation.ValueAnimator? = null
+
+        /**
+         * My push still connects ([on]): the outline in still grey dashes (6 dp of every 11), which lengthen until they
+         * meet and take its colour when the push is live, in one 300 ms move. Nothing turns.
+         */
+        fun connecting(on: Boolean) {
+            if (connectingNow == on) return
+            connectingNow = on
+            joining?.cancel()
+            joining = android.animation.ValueAnimator.ofFloat(joined, if (on) 0f else 1f).apply {
+                duration = 300
+                addUpdateListener {
+                    joined = it.animatedValue as Float
+                    drawEdge()
+                }
+                start()
+            }
+        }
+
+        private fun drawEdge() {
+            // 1 dp, as the chat's.
+            val w = kotlin.math.round(density).toInt().coerceAtLeast(1)
+            val a = (255 * edgeAlpha).toInt().coerceIn(0, 255)
+            // No coloured outline (2026-11-29, hen picked "A"); only my push still connecting shows its grey dashes.
+            if (joined >= 1f && !PILL_OUTLINE) edge.setStroke(0, Color.TRANSPARENT)
+            else if (joined >= 1f) edge.setStroke(w, androidx.core.graphics.ColorUtils.setAlphaComponent(edgeInk, a))
+            else {
+                val on = (6f + 5f * joined) * density
+                edge.setStroke(w, androidx.core.graphics.ColorUtils.setAlphaComponent(androidx.core.graphics.ColorUtils.blendARGB(dashInk, edgeInk, joined), a), on, 11f * density - on)
+            }
+        }
+
+        init {
+            view.layoutDirection = View.LAYOUT_DIRECTION_LTR
+            view.visibility = View.GONE
+            // The chat's shadow (6 dp).
+            view.elevation = 6 * density
+            view.background = fill
+            edge.setColor(Color.TRANSPARENT)
+            edge.setStroke(kotlin.math.round(density).toInt().coerceAtLeast(1), color)
+            view.foreground = edge
+            view.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, outline: android.graphics.Outline) = outline.setRoundRect(0, 0, v.width, v.height, radius.coerceAtLeast(0f))
+            }
+            view.clipToOutline = true
+            view.addView(box, FrameLayout.LayoutParams((120 * density).toInt(), (160 * density).toInt(), Gravity.CENTER))
+            // At the frame's top (its top edge stays put in every move): a pill growing down for its timer keeps its face.
+            view.addView(pill.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+            both?.let { view.addView(it.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)) }
+            val pad = (PILL_PAD_DP * density).toInt()
+            cornerPill.setPadding(pad, pad, pad, pad)
+            cornerPill.addView(corner.view, FrameLayout.LayoutParams((FACE_BOX_DP * density).toInt(), (FACE_BOX_DP * density).toInt()))
+            view.addView(cornerPill, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.LEFT).apply {
+                val m = (6 * density).toInt()
+                setMargins(m, m, m, m)
+            })
+        }
+
+        /** The pill's own size, whatever the cell's is now ([most]: the screen's width). */
+        fun pillSize(most: Int): Pair<Int, Int> {
+            // Asked afresh, as a window would ask it (a text keeps the width it was last laid out at otherwise).
+            pill.forceLayout()
+            pill.view.measure(View.MeasureSpec.makeMeasureSpec(most, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            // The handset's room is always in the pill's own layout; the pill counts as wide as what belongs in it now.
+            pillFull = pill.view.measuredWidth
+            pillW = pillFull - if (pill.marked) 0 else pill.markRoom
+            // A timer only fading out doesn't count: the frame shrinks over it as it goes.
+            return pillW to pill.view.measuredHeight - pill.timerRoomNotCounted
+        }
+
+        /** The cell at [rect] (null: not in the row), [rest] below the window's top. */
+        fun place(rect: LiveRect?, rest: Int) {
+            if (rect == null) {
+                if (view.visibility != View.GONE) view.visibility = View.GONE
+                return
+            }
+            // Both edges from the centre: growing, the frame's centre stays where it is to the pixel.
+            val left = kotlin.math.round(rect.centreX - rect.w / 2).toInt()
+            val right = kotlin.math.round(rect.centreX + rect.w / 2).toInt()
+            val h = kotlin.math.round(rect.h).toInt()
+            val lp = view.layoutParams
+            if (lp.width != right - left || lp.height != h) {
+                lp.width = right - left
+                lp.height = h
+                view.layoutParams = lp
+            }
+            view.translationX = left.toFloat()
+            view.translationY = rest + rect.y
+            val p = rect.video.coerceIn(0f, 1f)
+            val r = (PILL_CORNER_DP - 14 * p) * density
+            if (r != radius) {
+                radius = r
+                fill.cornerRadius = r
+                edge.cornerRadius = r
+                view.invalidateOutline()
+            }
+            // The hands-free handset as far as the frame has it by now (2026-11-29, hen: "fix animations"; it had
+            // switched on and off at once, uncovered or left behind by the frame): it fades and grows in beside the
+            // face as the frame widens for it, and out as the frame narrows, in the frame's own move.
+            val mark = rect.mark.coerceIn(0f, 1f)
+            pill.showMark(mark)
+            val a = 1f - 0.6f * p
+            if (a != edgeAlpha) {
+                edgeAlpha = a
+                drawEdge()
+            }
+            // The pill always at its own full width, the handset's room in it (never squeezed into the frame), slid
+            // so that what shows of it, the face and as much of the handset as is there, sits in the frame's middle:
+            // the face keeps its place in the frame while the handset comes in beside it. Face only (a group's frame
+            // narrower than its pill): slid so its face shows; less so as it grows into a box.
+            val pillLp = pill.view.layoutParams
+            val wantW = if (pillFull > 0) pillFull else FrameLayout.LayoutParams.WRAP_CONTENT
+            if (pillLp.width != wantW) {
+                pillLp.width = wantW
+                pill.view.layoutParams = pillLp
+            }
+            val own = pillFull - pill.markRoom * (1f - mark)
+            val fit = if (slides && rect.w < own - 0.5f) rect.w + (own - rect.w) * p else own
+            val dir = if (pill.view.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1 else 1
+            pill.view.translationX = if (pillFull > 0) (pillFull - fit) / 2 * dir else 0f
+            fill.setColor(androidx.core.graphics.ColorUtils.blendARGB(raised, Color.BLACK, p))
+            box.alpha = p
+            // The box's inside is at its full size, centred, so its top is above the frame's while the frame is still
+            // (or again) smaller: the tag keeps its place under the frame's top edge and fades with the box, where the
+            // frame's edge used to cut it off before the rest (2026-11-29, hen: "fix animations").
+            tag?.translationY = ((box.layoutParams.height - rect.h) / 2f).coerceAtLeast(0f)
+            val boxShows = if (p > 0f) View.VISIBLE else View.GONE
+            if (box.visibility != boxShows) box.visibility = boxShows
+            // The face pill on the card's video: as far as the frame is a box (the video grows out of the face and back).
+            val c = if (cornerOn) p else 0f
+            cornerPill.alpha = c
+            val cornerShows = if (c > 0f) View.VISIBLE else View.GONE
+            if (cornerPill.visibility != cornerShows) cornerPill.visibility = cornerShows
+            tag?.alpha = if (cornerOn) 0f else 1f
+            pill.view.alpha = (1f - p) * (1f - merge)
+            val pillShows = if (p < 1f) View.VISIBLE else View.GONE
+            if (pill.view.visibility != pillShows) pill.view.visibility = pillShows
+            both?.let { pair ->
+                val j = pair.view
+                // At its own width, not squeezed into a frame still growing to it: the frame uncovers it.
+                val at = j.layoutParams
+                val w = if (pair.natural > 0) pair.natural else FrameLayout.LayoutParams.WRAP_CONTENT
+                if (at.width != w) {
+                    at.width = w
+                    j.layoutParams = at
+                }
+                j.alpha = merge * (1f - p)
+                val shows = if (merge > 0f && p < 1f) View.VISIBLE else View.GONE
+                if (j.visibility != shows) j.visibility = shows
+            }
+            view.alpha = fade
+            if (view.visibility != View.VISIBLE) view.visibility = View.VISIBLE
+        }
+    }
+
+    // ---- The pulse, calls, leaving --------------------------------------------------------------------------------
+
+    /**
+     * A voice pill at the top (2026-11-24, hen, "B"): the talker's face in a ring glowing with the voice, the ring in
+     * their chat bubble colour (2026-11-29, hen: "the circle around the avatar in the pill should be the same colour
+     * as in chat"; [ringColor], red for mine while urgent); no name and no time (hen: "remove the text and time from
+     * pills"). Hands-free, the ring fills into a disc of its colour under the face ([showMark]; hen picked "B", no
+     * handset: [HANDS_FREE_MARK] off). Only the inside: its frame (shape, colour, outline, shadow) is its LiveCell's, which grows into the
+     * video box. Every size is the chat's (LivePanels' VoicePillRow and TalkingFace), in the same dp.
+     */
+    internal class VoicePill(context: Context, val mine: Boolean, rtl: Boolean) {
+        private fun dp(v: Int) = dp(view.context, v)
+        val view = LinearLayout(context)
+        val face = FaceRing(context)
+        /**
+         * Hands-free (2026-11-29, hen: "a phone icon"): a small teal handset after the face. Its room is always in the
+         * pill's layout; how far it shows is the frame's to say ([showMark], LiveRect.mark), so it comes and goes with
+         * the frame's own widening and narrowing, in the same move, and a pill on its way out keeps it.
+         */
+        private val mark = handsFreeMark(context).apply {
+            visibility = if (HANDS_FREE_MARK) View.VISIBLE else View.GONE
+            alpha = 0f
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        /** Their push (or mine) goes on hands-free: said by the row; its timer shows as far as the frame's move has it. */
+        var handsFree = false
+            set(value) {
+                if (field == value) return
+                field = value
+                showTimer()
+            }
+
+        /** The face and (off) the handset, side by side; the timer under them. */
+        private val faceRow = LinearLayout(context)
+
+        /**
+         * Hands-free (2026-11-29, hen picked "A"): a timer just below the face, in the pill, from that person's own
+         * hands-free start ([timerSince]; HandsFreeClock.single). It is in the pill's layout only while hands-free, so
+         * the pill grows down for it; it fades in as far as the frame's move has it ([showMark]). The chat's look.
+         */
+        private val timer = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 11.5f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 600, false)
+            fontFeatureSettings = "tnum"
+            includeFontPadding = false
+            maxLines = 1
+            visibility = View.GONE
+            translationY = -dp(context, PILL_TIMER_UP_DP).toFloat()
+        }
+
+        /** When the timer counts from (0: the push's own start, [timerFallback]). */
+        var timerSince = 0L
+        var timerFallback = 0L
+
+        /** The timer's colour: the page's text on the pill. */
+        fun timerInk(color: Int) = timer.setTextColor(color)
+
+        /**
+         * The timer is in the pill while hands-free, and while it still fades out after (its alpha going to 0 with the
+         * frame's move); then it goes. Its room counts in the pill's size only while hands-free ([timerRoomNotCounted]),
+         * so the frame shrinks over it as it fades: one move, never an empty bottom (2026-11-29).
+         */
+        private fun showTimer() {
+            val on = HANDS_FREE_TIMER && (marked || timer.alpha > 0f)
+            val shows = if (on) View.VISIBLE else View.GONE
+            if (timer.visibility != shows) timer.visibility = shows
+        }
+
+        /** The timer's room in the pill's measured height that doesn't count now (it is only fading out). */
+        val timerRoomNotCounted: Int get() = if (timer.visibility == View.VISIBLE && !marked) timer.measuredHeight else 0
+
+        /** The handset belongs in the pill now: hands-free, and not while my push still connects. */
+        val marked: Boolean get() = handsFree && !connecting
+
+        /** The room the handset takes in the pill's width: itself and the space after it (the chat's 13 + 4 + 10 dp). */
+        val markRoom: Int get() = if (HANDS_FREE_MARK) dp(MARK_DP) + dp(MARK_END_DP) else 0
+        private var markShown = 0f
+
+        /**
+         * The handset [shown] of the way in, 0 to 1: it fades in and grows to its size as it comes out from beside
+         * the face to its place (half its room's width), so it is inside the frame all the way while the frame
+         * widens for it, never cut by the frame's edge. (With [HANDS_FREE_FILL], the ring fills as far instead.)
+         */
+        fun showMark(shown: Float) {
+            face.fill(if (HANDS_FREE_FILL) shown else 0f)
+            timer.alpha = shown
+            if (shown == 0f && !marked && timer.visibility != View.GONE) timer.visibility = View.GONE
+            if (markShown == shown || !HANDS_FREE_MARK) return
+            // Said aloud only while it is there.
+            if ((shown > 0f) != (markShown > 0f)) mark.importantForAccessibility = if (shown > 0f) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            markShown = shown
+            mark.alpha = shown
+            mark.scaleX = 0.6f + 0.4f * shown
+            mark.scaleY = 0.6f + 0.4f * shown
+            // Toward the face: the pill's start side (the right in Hebrew).
+            val toFace = if (faceRow.layoutDirection == View.LAYOUT_DIRECTION_RTL) 1 else -1
+            mark.translationX = toFace * (1f - shown) * markRoom / 2f
+        }
+
+        /** Whose face shows ("" mine); null: hidden. */
+        var shown: String? = null
+            private set
+
+        /** Mine, while my push still connects: the ring in still dashes. */
+        var connecting = false
+            set(value) {
+                if (field == value) return
+                field = value
+                face.ring.connecting = value
+                showTimer()
+            }
+
+        /** The person's chat bubble colour, for the ring (PillRings). */
+        var ringColor: Int = if (mine) PillRings.MINE_DEFAULT else PillRings.THEIRS_DEFAULT
+            set(value) {
+                field = value
+                if (!urgent) face.ring.color = value
+            }
+
+        /** Mine, urgent (the red bell; 2026-11-25, hen): the ring red. */
+        var urgent = false
+            set(value) {
+                if (field == value) return
+                field = value
+                face.ring.color = if (value) URGENT else ringColor
+            }
+
+        init {
+            face.ring.color = ringColor
+            view.orientation = LinearLayout.VERTICAL
+            view.gravity = Gravity.CENTER_HORIZONTAL
+            view.clipChildren = false
+            view.setPaddingRelative(dp(PILL_PAD_DP), dp(PILL_PAD_DP), dp(PILL_PAD_DP), dp(PILL_PAD_DP))
+            faceRow.orientation = LinearLayout.HORIZONTAL
+            faceRow.gravity = Gravity.CENTER_VERTICAL
+            faceRow.clipChildren = false
+            // Its inside in the language's direction, said outright (the cell around it is laid out left to right): the
+            // face at the start, the handset after it.
+            faceRow.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            faceRow.addView(face.view, LinearLayout.LayoutParams(dp(FACE_BOX_DP), dp(FACE_BOX_DP)))
+            faceRow.addView(mark, LinearLayout.LayoutParams(dp(MARK_DP), dp(MARK_DP)).apply { marginEnd = dp(MARK_END_DP) })
+            view.addView(faceRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            view.addView(timer, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+
+        /** Shows [user]'s face ("" mine; null hides), titled [title] (theirs). */
+        fun show(context: Context, user: String?, title: String) {
+            shown = user
+            if (user == null) return
+            face.show(context, user, if (mine) context.getString(R.string.talk_panel_you) else title)
+        }
+
+        /** It measures itself anew at the next measure. */
+        fun forceLayout() {
+            view.forceLayout()
+        }
+
+        /** The voice's [level] on the ring, and the timer's time. */
+        fun tick(level: Float) {
+            if (view.visibility == View.VISIBLE) face.ring.level(level)
+            if (timer.visibility == View.VISIBLE) {
+                val since = com.chencohen.ptt.talk.HandsFreeClock.single(timerSince, timerFallback.takeIf { it > 0 } ?: System.currentTimeMillis())
+                val t = com.chencohen.ptt.util.Elapsed.since(since, System.currentTimeMillis())
+                if (timer.text.toString() != t) timer.text = t
+            }
+        }
+    }
+
+    /**
+     * A face in its glowing ring ([FACE_BOX_DP]), the picture loaded for [show]'s user ("" mine), on its letter circle
+     * until then (the chat's: my bubbles' colour, its ink; [letterColors]).
+     */
+    internal class FaceRing(context: Context) {
+        private fun dp(v: Int) = dp(view.context, v)
+        val view = FrameLayout(context).apply { clipChildren = false }
+        val ring = GlowRing(context)
+        private val face = ImageView(context).apply { visibility = View.GONE; scaleType = ImageView.ScaleType.FIT_CENTER }
+        private val letterFill = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PillRings.MINE_DEFAULT) }
+        private val letter = TextView(context).apply {
+            setTextColor(LETTER_INK)
+            textSize = 12f
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            background = letterFill
+        }
+        private var shown: String? = null
+
+        init {
+            view.addView(ring, FrameLayout.LayoutParams(dp(FACE_BOX_DP), dp(FACE_BOX_DP), Gravity.CENTER))
+            view.addView(letter, FrameLayout.LayoutParams(dp(FACE_LETTER_DP), dp(FACE_LETTER_DP), Gravity.CENTER))
+            view.addView(face, FrameLayout.LayoutParams(dp(FACE_PHOTO_DP), dp(FACE_PHOTO_DP), Gravity.CENTER))
+            fill(0f)
+        }
+
+        /**
+         * The disc [f] of the way filled (hands-free), and the face as large as its circle lets it with it (2026-11-29,
+         * hen: "the face should be bigger"): the ring's inside held, the disc less 1 dp hands-free (LivePanels' faceScale).
+         */
+        fun fill(f: Float) {
+            ring.fill = f
+            val s = com.chencohen.ptt.ui.contacts.faceScale(f)
+            if (face.scaleX != s) {
+                face.scaleX = s
+                face.scaleY = s
+                letter.scaleX = s
+                letter.scaleY = s
+            }
+        }
+
+        /** The letter circle's fill and its letter's colour. */
+        fun letterColors(fill: Int, ink: Int) {
+            letterFill.setColor(fill)
+            letter.setTextColor(ink)
+        }
+
+        fun show(context: Context, user: String, title: String) {
+            letter.text = title.take(1).uppercase()
+            if (shown == user) return
+            shown = user
+            letter.visibility = View.VISIBLE
+            face.visibility = View.GONE
+            val app = context.applicationContext as? TalkApp ?: return
+            app.scope.launch {
+                val id = kotlinx.coroutines.withTimeoutOrNull(1_000) { com.chencohen.ptt.ui.face.Faces.ids(app).first { it.containsKey(user) } }?.get(user) ?: "-"
+                val bitmap = runCatching { com.chencohen.ptt.ui.face.Faces.load(app, user, id) }.getOrNull() ?: return@launch
+                main.post {
+                    if (shown != user) return@post
+                    face.setImageBitmap(bitmap.asAndroidBitmap())
+                    face.visibility = View.VISIBLE
+                    letter.visibility = View.GONE
+                }
+            }
+        }
+    }
+
+    /**
+     * Both of us hands-free on voice, in one pill (2026-11-29, hen: "one pill with both avatars", the faces side by
+     * side, never overlapping): their face, then mine, each in its filled disc, and under them one clock, the call's
+     * time (hen: "add timer centered below the avatars, time starting from the last hands free, this is the call
+     * time"): from when the later of us went hands-free. Drawn in their cell, which grows to it while mine glides into
+     * it and fades (one move); the clock comes with it. The chat's JoinedPillRow, in the same dp.
+     */
+    internal class JoinedPill(context: Context, rtl: Boolean) {
+        private fun dp(v: Int) = dp(view.context, v)
+        val view = LinearLayout(context)
+        val theirs = FaceRing(context)
+        val mine = FaceRing(context)
+        private val faces = LinearLayout(context)
+        private val time = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 11.5f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 600, false)
+            fontFeatureSettings = "tnum"
+            includeFontPadding = false
+            maxLines = 1
+            translationY = -dp(context, PILL_TIMER_UP_DP).toFloat()
+        }
+
+        init {
+            view.orientation = LinearLayout.VERTICAL
+            view.gravity = Gravity.CENTER_HORIZONTAL
+            view.setPadding(dp(PILL_PAD_DP), dp(PILL_PAD_DP), dp(PILL_PAD_DP), dp(JOINED_CLOCK_BOTTOM_DP))
+            view.visibility = View.GONE
+            view.clipChildren = false
+            // Theirs at the language's start side.
+            faces.orientation = LinearLayout.HORIZONTAL
+            faces.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            faces.clipChildren = false
+            faces.addView(theirs.view, LinearLayout.LayoutParams(dp(FACE_BOX_DP), dp(FACE_BOX_DP)))
+            // The rings 6 dp apart: the boxes are wider than the rings.
+            faces.addView(mine.view, LinearLayout.LayoutParams(dp(FACE_BOX_DP), dp(FACE_BOX_DP)).apply { marginStart = -dp(JOINED_OVERLAP_DP) })
+            // The handset after the faces (the chat's: 6 dp before it, 4 after, 6 more to the pill's end).
+            faces.gravity = Gravity.CENTER_VERTICAL
+            if (HANDS_FREE_MARK) faces.addView(
+                handsFreeMark(context).apply { visibility = View.VISIBLE },
+                LinearLayout.LayoutParams(dp(MARK_DP), dp(MARK_DP)).apply { marginStart = dp(6); marginEnd = dp(4 + 6) },
+            )
+            view.addView(faces, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            view.addView(time, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            theirs.fill(if (HANDS_FREE_FILL) 1f else 0f)
+            mine.fill(if (HANDS_FREE_FILL) 1f else 0f)
+        }
+
+        /** [user] titled [title] and me. */
+        fun show(context: Context, user: String, title: String) {
+            theirs.show(context, user, title)
+            mine.show(context, "", context.getString(R.string.talk_panel_you))
+        }
+
+        /** The clock's colour: the page's text on the pill (the chat's OnBackground). */
+        fun ink(color: Int) = time.setTextColor(color)
+
+        /** The rings glow with each voice; the clock counts from [since], the moment the pill joined. */
+        fun tick(theirLevel: Float, myLevel: Float, since: Long) {
+            if (view.visibility == View.VISIBLE) {
+                theirs.ring.level(theirLevel)
+                mine.ring.level(myLevel)
+            }
+            val t = com.chencohen.ptt.util.Elapsed.since(since, System.currentTimeMillis())
+            if (time.text.toString() != t) time.text = t
+        }
+
+        /** Its own width, last measured ([size]). */
+        var natural = 0
+            private set
+
+        /** Its own size ([most]: the screen's width). */
+        fun size(most: Int): Pair<Int, Int> {
+            time.forceLayout()
+            view.forceLayout()
+            view.measure(View.MeasureSpec.makeMeasureSpec(most, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            natural = view.measuredWidth
+            return view.measuredWidth to view.measuredHeight
+        }
+    }
+
+    /**
+     * A ring around the talker's face that glows with the voice (2026-11-24, hen: "make the green circle glow as the
+     * voice"): brightness, glow and thickness follow the level, smoothed 60 ms up and 200 ms down (VoiceLevel). [fill]
+     * of the way, the circle inside it is filled with its colour, under the face (hands-free).
+     */
+    internal class GlowRing(context: Context) : View(context) {
+        private var level = 0f
+        private var target = 0f
+        private var last = 0L
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = PillRings.THEIRS_DEFAULT }
+        private val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+        /** The person's bubble colour (PillRings), red for my urgent push. */
+        var color: Int
+            get() = paint.color
+            set(value) {
+                if (paint.color == value) return
+                paint.color = value
+                invalidate()
+            }
+
+        /** How far the circle is filled with the colour, 0 to 1 (hands-free). */
+        var fill = 0f
+            set(value) {
+                if (field == value) return
+                field = value
+                invalidate()
+            }
+
+        /** The dashes' grey while my push connects (the page's Muted). */
+        var dashInk = DASH_INK
+        private val density = context.resources.displayMetrics.density
+
+        /**
+         * My push still connects: the ring in twelve still grey dashes with no glow, which lengthen until they meet and
+         * take its colour when the push is live (300 ms). Nothing turns.
+         */
+        var connecting = false
+            set(value) {
+                if (field == value) return
+                field = value
+                postInvalidateOnAnimation()
+            }
+
+        /**
+         * They can't hear me now (ChatLive.ringOf; 2026-11-30, hen): the same ring in still grey dashes with no glow, as
+         * a push that connects, morphing there and back in place (300 ms).
+         */
+        var cantHear = false
+            set(value) {
+                if (field == value) return
+                field = value
+                postInvalidateOnAnimation()
+            }
+        private var joined = 1f
+
+        fun level(v: Float) {
+            target = v.coerceIn(0f, 1f)
+            postInvalidateOnAnimation()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val now = android.os.SystemClock.uptimeMillis()
+            val dt = if (last == 0L) 16f else (now - last).toFloat().coerceIn(1f, 100f)
+            last = now
+            val to = if (connecting || cantHear) 0f else 1f
+            joined = if (joined < to) (joined + dt / 300f).coerceAtMost(to) else (joined - dt / 300f).coerceAtLeast(to)
+            level = com.chencohen.ptt.talk.VoiceLevel.smooth(level, target * joined, dt)
+            val ink = paint.color
+            val cx = width / 2f
+            val cy = height / 2f
+            // The ring just outside the face, as the chat's.
+            val r = RING_RADIUS_DP * density
+            val thick = (2f + 2.5f * level) * density
+            // The glow: rings further out, fainter, as far as the voice is loud.
+            val glow = 7f * density * level
+            var g = glow
+            while (g > 0.5f * density) {
+                paint.strokeWidth = 2f * density
+                paint.alpha = (255 * 0.35f * level * (1 - g / (glow + 0.01f))).toInt().coerceIn(0, 255)
+                canvas.drawCircle(cx, cy, r + thick / 2 + g, paint)
+                g -= 1.5f * density
+            }
+            // Hands-free: the whole circle in the colour, the face drawn on it.
+            if (fill > 0f) {
+                disc.color = ink
+                disc.alpha = (255 * fill.coerceIn(0f, 1f)).toInt()
+                canvas.drawCircle(cx, cy, r + thick / 2, disc)
+            }
+            paint.strokeWidth = thick
+            if (joined < 1f) {
+                val period = (2 * Math.PI * r / 12).toFloat()
+                val on = period * (0.53f + 0.47f * joined)
+                paint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(on, period - on), 0f)
+                paint.color = androidx.core.graphics.ColorUtils.blendARGB(dashInk, ink, joined)
+            }
+            paint.alpha = (255 * (0.55f + 0.45f * level + 0.35f * (1f - joined))).toInt().coerceIn(0, 255)
+            canvas.drawCircle(cx, cy, r, paint)
+            paint.pathEffect = null
+            paint.color = ink
+            if (kotlin.math.abs(level - target * joined) > 0.005f || joined != to) postInvalidateOnAnimation()
+        }
+    }
+}

@@ -190,6 +190,8 @@ data class Clip(
     val text: String? = null,
     /** When each word of [text] starts, in milliseconds from the clip's start; empty: not known. */
     val textStarts: List<Int> = emptyList(),
+    /** An incoming push kept here that was neither played nor heard live when it came: a missed push, shown as its bubble. */
+    val missed: Boolean = false,
 )
 
 /** A member of a group as the owner's devices named them: the user and the identity key the owner trusts (base64). */

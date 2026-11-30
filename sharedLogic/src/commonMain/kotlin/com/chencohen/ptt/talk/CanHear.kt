@@ -153,7 +153,7 @@ object CanHearRules {
      */
     fun cantHear(hear: Hear, status: Int): Boolean = status in SAVED || (status == 0 && hear.cant)
 
-    /** How long one dismissal lasts (2026-11-29, hen: "dismissing is for 5 minutes"). */
+    /** How long one dismissal lasts (2026-11-29, hen: "dismissing is for 5 minutes"): [MuteLength.SHORT]. */
     const val DISMISS_MS = 5 * 60_000L
 
     /** A group's "2 of 4 can hear now": how many of [members] (not this user) can hear, and how many there are. */

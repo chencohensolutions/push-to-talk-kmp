@@ -382,10 +382,6 @@ fun HomeApp(
     // Calls (phase 6): the microphone, and the camera for video, are asked for first.
     val callPermissions = com.chencohen.ptt.ui.calls.rememberCallPermissions { messages.post(resources.getString(R.string.call_mic_denied)) }
     fun call(chat: String, video: Boolean) = callPermissions(video) { v -> messaging.startCall(chat, v) }
-    // Both live in a chat (2026-11-24, hen): the chat whose call shows inside it, and the chat where both are live now
-    // (a call coming from there is taken at once, inside the chat).
-    var inChatCallFor by rememberSaveable { mutableStateOf<String?>(null) }
-    var bothLiveIn by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(openedCall) {
         val (user, video) = openedCall ?: return@LaunchedEffect
         onCallTaken()
@@ -411,14 +407,12 @@ fun HomeApp(
             playKept = ::playKept,
             onTalkSettings = onTalkSettings,
             pressOrUnlock = ::pressOrUnlock,
-            bothLive = { chat, on -> bothLiveIn = if (on) chat else bothLiveIn?.takeIf { it != chat } },
-            callFullScreen = { inChatCallFor = null },
         ),
     )
     val chatHost = remember { ChatHost(chatCalls, messages, mediaDrafts, mediaCaptions, uploads, transfers, encoding) }
     @Composable
     fun ChatScreenFor(user: String, header: (@Composable () -> Unit)? = null, stage: (@Composable (live: Boolean, overlay: @Composable () -> Unit) -> Unit)? = null, pushTo: String? = null, writeHint: String? = null, writeOpens: (() -> Unit)? = null) {
-        ChatRoute(user, state.device?.user.orEmpty(), messaging, chatHost, inChatCall = inChatCallFor == user && !inPip, header = header, stage = stage, pushTo = pushTo, writeHint = writeHint, writeOpens = writeOpens)
+        ChatRoute(user, state.device?.user.orEmpty(), messaging, chatHost, header = header, stage = stage, pushTo = pushTo, writeHint = writeHint, writeOpens = writeOpens)
     }
     // The bubbles' strength in each theme (Settings › chat colours).
     androidx.compose.runtime.SideEffect { com.chencohen.ptt.ui.style.ChatShade.take(messagingState.talkSettings.colorsFor[com.chencohen.ptt.ui.style.ChatShade.KEY]) }
@@ -1120,96 +1114,65 @@ fun HomeApp(
                 }
             }
             // A call, over everything (phase 6).
-            // A call that shows inside its chat (both live): not over everything while that chat is open; once it
-            // ends, its "Call ended" goes at once.
             val callHere = messagingState.call
             LaunchedEffect(callHere?.id, callHere?.phase) {
                 val c = callHere ?: return@LaunchedEffect
-                if (c.incoming && c.video && c.phase == com.chencohen.ptt.calls.CallPhase.RINGING && c.chat == bothLiveIn) {
+                if (com.chencohen.ptt.talk.live.BothLive.takesAtOnce(c, com.chencohen.ptt.liveView(context, messagingState))) {
                     // Taken at once, on the call screen (2026-11-26, hen: a push turned into a call opens the call screen).
                     callPermissions(true) { messaging.acceptCall() }
                 }
-                if (c.phase == com.chencohen.ptt.calls.CallPhase.ENDED && inChatCallFor == c.chat) {
-                    inChatCallFor = null
-                    messaging.dismissEndedCall()
-                }
             }
             // The live talk full screen (2026-11-27, hen): the same room, I start muted; the chevron or Back goes back to
-            // the floating layout (the app to the back) or the chat it came from.
-            com.chencohen.ptt.ui.calls.LiveFull.chat.value?.let { live ->
-                // Open (my microphone on) is my hands-free run here, the shared store's (PushRuns, refactor step 2: it
-                // renews it, and full screen holds no flag, no loop and no timer); paused for a push elsewhere, muted.
-                val run = messagingState.talk.runs[live]
-                val open = run?.handsFree == true && run.state != com.chencohen.ptt.talk.live.PushState.PAUSED
-                val camera = open && run?.mode == com.chencohen.ptt.talk.live.PushMode.HANDS_FREE_VIDEO
-                // Live as it opened (the chat's or the floating window's push): the same run goes on, hands-free here.
-                LaunchedEffect(live) {
-                    val r = messaging.currentState.talk.runs[live]
-                    if (com.chencohen.ptt.ui.calls.LiveFull.startMic && r != null && !r.handsFree) {
-                        messaging.lockTalk(if (com.chencohen.ptt.ui.calls.LiveFull.startCamera) com.chencohen.ptt.talk.live.LockKind.VIDEO else com.chencohen.ptt.talk.live.LockKind.VOICE)
-                    }
-                }
-                val since = remember(live) { System.currentTimeMillis() }
-                // Showing(FULL_SCREEN): nothing floats over it; left for the floating window, the window shows the run
-                // (or the bar for the chat) by itself (FloatingStore; refactor step 3).
-                DisposableEffect(live) {
-                    messaging.showing(com.chencohen.ptt.talk.live.Surface.FULL_SCREEN, live)
-                    onDispose { messaging.showing(com.chencohen.ptt.talk.live.Surface.FULL_SCREEN, null) }
-                }
+            // the floating layout (the app to the back) or the chat it came from. A view of my hands-free run in the
+            // chat (refactor step 6): what it opens on, what its buttons do and what it shows are the store's
+            // (MessagingState.fullScreen, FullScreen); it holds no flag, no loop and no timer.
+            messagingState.fullScreen?.let { open ->
+                val live = open.chat
+                val chatLive = com.chencohen.ptt.liveView(context, messagingState).chat(live)
                 // Back to the floating window (2026-11-29, hen: "when entering full screen and exiting, the floating
                 // window should appear with the call staying on"): the run as it is, live staying live and muted muted.
-                // Only Hang up ends it. False when the floating window can't show.
-                fun toFloating(): Boolean = com.chencohen.ptt.TalkBubble.allowed(context)
+                // Only Hang up ends it. Not when the floating window can't show (back to the chat, my sending ending).
+                fun floatingAllowed(): Boolean = com.chencohen.ptt.TalkBubble.allowed(context)
                 val minimize = {
-                    val back = com.chencohen.ptt.ui.calls.LiveFull.fromFloating
-                    val kept = back && toFloating()
-                    // Back to the chat (or no floating window): my sending here ends, as before.
-                    if (!kept && open) messaging.stopTalk(live)
-                    com.chencohen.ptt.ui.calls.LiveFull.chat.value = null
-                    if (back) (context as? android.app.Activity)?.moveTaskToBack(true)
+                    val kept = com.chencohen.ptt.talk.live.FullScreen.keepsRun(open, floatingAllowed())
+                    messaging.closeFullScreen(keepRun = kept)
+                    if (open.fromFloating) (context as? android.app.Activity)?.moveTaskToBack(true)
                 }
                 BackHandler { minimize() }
                 // Home (the app to the back) while full screen shows: the same, the floating window draws the run.
                 androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
                     if ((context as? android.app.Activity)?.isChangingConfigurations == true) return@LifecycleEventEffect
-                    if (com.chencohen.ptt.ui.calls.LiveFull.chat.value != live) return@LifecycleEventEffect
-                    if (toFloating()) com.chencohen.ptt.ui.calls.LiveFull.chat.value = null
+                    if (messaging.currentState.fullScreen?.chat != live) return@LifecycleEventEffect
+                    if (floatingAllowed()) messaging.closeFullScreen(keepRun = true)
                 }
                 com.chencohen.ptt.ui.calls.LiveFullScreen(
-                    chat = live,
+                    open = open,
+                    live = chatLive,
                     title = chatName(live),
                     me = state.device?.user.orEmpty(),
-                    open = open,
-                    camera = camera,
-                    // The chat's call time while a hands-free call is on (TalkUiState.callSince; 2026-11-30, hen: "the same in
-                    // the chat, on the floating window and on the call screen"), else from when it opened.
-                    since = messagingState.talk.callSince[live] ?: since,
                     nameOf = nameOf,
                     statsAllowed = messagingState.talkSettings.videoStats,
                     // Microphone on: hands-free here (or the camera switched on or off: the same run, voice into video
-                    // and back); off: my sending stops.
+                    // and back); off: my sending stops (FullScreen.media). The camera is asked for first.
                     setOpen = { mic, cam ->
-                        if (mic) {
-                            callPermissions(cam) { allowed ->
-                                val video = cam && allowed
-                                if (messaging.currentState.talk.runs[live]?.handsFree == true) {
-                                    messaging.lockTalk(if (video) com.chencohen.ptt.talk.live.LockKind.VIDEO else com.chencohen.ptt.talk.live.LockKind.VOICE)
-                                } else messaging.handsFreeTalk(live, video)
-                            }
-                        } else messaging.stopTalk(live)
+                        if (mic) callPermissions(cam) { allowed -> messaging.fullScreenMedia(true, cam && allowed) }
+                        else messaging.fullScreenMedia(false, false)
                     },
                     minimize = minimize,
-                    // Hang up: the call ends (2026-11-30, hen: "end call, no mute"): mine ends, the room is left, they
-                    // are told so their hands-free ends; nobody is muted.
+                    // Hang up is the floating bar's End call (D16; 2026-11-30, hen: "end call, no mute"): mine ends,
+                    // the room is left, they are told; nobody is muted. Then back to where it came from.
                     end = {
-                        messaging.endCall(live)
-                        com.chencohen.ptt.ui.calls.LiveFull.chat.value = null
-                        if (stack.lastOrNull() != "chat/$live") push("chat/$live")
+                        val after = com.chencohen.ptt.talk.live.FullScreen.afterHangUp(open, floatingAllowed())
+                        messaging.hangUpFullScreen()
+                        when (after) {
+                            com.chencohen.ptt.talk.live.FullScreen.After.TO_BACK -> (context as? android.app.Activity)?.moveTaskToBack(true)
+                            com.chencohen.ptt.talk.live.FullScreen.After.CHAT -> if (stack.lastOrNull() != "chat/$live") push("chat/$live")
+                        }
                     },
                 )
             }
-            // A push turned into a call (the talk room's own), over everything like any call.
-            messagingState.roomCall?.let { rc ->
+            // A push turned into a call (the talk room's own, ChatLive.call), over everything like any call.
+            messagingState.talk.roomCall?.let { rc ->
                 BackHandler { }
                 com.chencohen.ptt.ui.calls.RoomCallScreen(
                     rc, chatName(rc.chat), state.device?.user.orEmpty(),
@@ -1217,7 +1180,7 @@ fun HomeApp(
                     media = { mic, cam -> messaging.setRoomCallMedia(mic, cam) },
                 )
             }
-            messagingState.call?.takeIf { !(it.chat == inChatCallFor && stack.lastOrNull() == "chat/" + it.chat && it.phase != com.chencohen.ptt.calls.CallPhase.ENDED && !inPip) }?.let { current ->
+            messagingState.call?.let { current ->
                 // During a call Back does nothing (the call goes on); once it has ended, Back closes "Call ended".
                 BackHandler { if (current.phase == com.chencohen.ptt.calls.CallPhase.ENDED) messaging.dismissEndedCall() }
                 // Opening the app on an ended call: it goes at once.

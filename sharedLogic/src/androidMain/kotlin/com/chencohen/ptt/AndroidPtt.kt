@@ -156,6 +156,8 @@ private fun hub(context: Context): Messaging {
         val micHub = it
         it.talk.micBusy = { micHub.live.transport?.micBusy() ?: com.chencohen.ptt.talk.MicGuard.busy() }
         com.chencohen.ptt.talk.TalkAudio.appContext = context.applicationContext
+        // One side sets the audio mode at a time (refactor step 6, P9): talk's audio follows the shared owner.
+        it.onAudioOwner = { owner -> com.chencohen.ptt.talk.TalkAudio.follow(owner) }
         it.talk.player = com.chencohen.ptt.talk.AndroidTalkPlayer()
         it.talk.volume = com.chencohen.ptt.talk.AndroidTalkVolume(context)
         // Other apps dimmed while a push is heard in the live room (TalkDuck; the focus shared with TalkReady).
@@ -345,6 +347,15 @@ fun lockPush(context: Context, kind: com.chencohen.ptt.talk.live.LockKind) {
     background.launch { messaging.talk.send(com.chencohen.ptt.talk.live.PushEvent.Lock(kind)) }
 }
 
+/**
+ * The live talk full screen opens on [chat] from outside the screens (the floating window's Full screen; refactor step
+ * 6): the store's (Messaging.openFullScreen), on its thread, before the app comes up to draw it.
+ */
+fun openFullScreen(context: Context, chat: String, fromFloating: Boolean) {
+    val messaging = hub(context)
+    background.launch { messaging.openFullScreen(chat, fromFloating) }
+}
+
 /** Stop sending in [chat] from outside the screens (the floating bar's Stop): final. */
 fun stopPush(context: Context, chat: String) {
     val messaging = hub(context)
@@ -388,12 +399,13 @@ suspend fun stopTalkPlayback(context: Context) {
 }
 
 /**
- * Dismiss from the playing notification or a volume key while a push plays (2026-11-29, hen: "dismiss the incoming
- * voice just like muting incoming phone calls"): [chat]'s pushes are saved for 5 minutes, its talkers told.
+ * Mute from outside the screens (2026-11-29, hen: "dismiss the incoming voice just like muting incoming phone calls"):
+ * the playing notification's Dismiss · 5 min and Mute 1 h, a volume key while a push plays, the floating bar's Mute.
+ * [chat]'s pushes are saved for [length] (one mute with a duration, refactor step 7), its talkers told.
  */
-suspend fun dismissTalk(context: Context, chat: String) {
+suspend fun dismissTalk(context: Context, chat: String, length: com.chencohen.ptt.talk.MuteLength) {
     val messaging = hub(context)
-    withContext(messagingWork) { messaging.talk.dismiss(chat) }
+    withContext(messagingWork) { messaging.talk.dismiss(chat, length.ms) }
 }
 
 /** Mute in the floating bar with nothing of mine going on (2026-11-29, hen): [chat]'s live room is left now. */

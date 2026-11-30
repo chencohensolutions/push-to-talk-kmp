@@ -41,7 +41,17 @@ class LiveTalkTest {
 
         override fun leave() { leaves++ }
         override fun setKey(identity: String, key: ByteArray, index: Int) { keys[identity] = key to index }
-        override suspend fun setTalking(on: Boolean) { talking = on && micThere }
+        override suspend fun setTalking(on: Boolean) {
+            if (on && onlyListening) publishedListening = true
+            talking = on && micThere && !onlyListening
+        }
+        /** Demoted to a room only listened in (LiveTalk's reconciler), and whether anything was published there then. */
+        var onlyListening = false
+        var publishedListening = false
+        override suspend fun listenOnly(on: Boolean) {
+            onlyListening = on
+            if (on) talking = false
+        }
         /** The room has this phone's microphone track (published, muted until a press). */
         var micThere = true
         override val micReady get() = micThere
@@ -77,6 +87,24 @@ class LiveTalkTest {
             now = { scope.testScheduler.currentTime },
             random = Random(1),
         ).also { it.transport = transport }
+    }
+
+    @Test
+    fun noTalkRoomIsJoinedDuringACall() = runTest {
+        // Refactor step 6, P9: show, warm and a push of theirs had no call check, so the talk room was joined again
+        // under a call. While a call of Calls' carries the media, the plan joins nothing; when it ends, as before.
+        val s = Setup(this)
+        var call = true
+        s.live.phoneCall = { call }
+        s.live.show("testbot")
+        s.live.warm("sharon")
+        runCurrent()
+        assertTrue(s.transport.joins.isEmpty(), "nothing joined under the call")
+        assertNull(s.live.state.value.room)
+        call = false
+        s.live.replan()
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.room, "the chat on screen's room once the call is over")
     }
 
     @Test
@@ -202,11 +230,141 @@ class LiveTalkTest {
         assertEquals("#bots", s.live.state.value.room, "the room my push is live in stays")
         assertEquals(0, s.transport.leaves)
         assertEquals(setOf("dana"), s.live.listeningIn)
-        // A press of mine there (mine = true) moves the room as before.
+        // A press of mine there moves the room (my run is in dana now): dana's room, only listened in, becomes Main
+        // without a new join, and #bots (nothing live there, nothing of mine paused) is left.
+        mine = "dana"
         s.live.burst("dana", null)
         runCurrent()
         assertEquals("dana", s.live.state.value.room)
         assertTrue(s.live.listeningIn.isEmpty())
+        assertEquals(1, second.single().joins.size, "promoted, not joined again")
+        assertEquals(1, s.transport.leaves)
+    }
+
+    @Test
+    fun theMainRoomMovingToMyPushKeepsTheOtherTalkersRoomJoinedAndHeard() = runTest {
+        // 2026-11-30, hen's S25: testbot2 hands-free to me, then I pushed in testbot's chat. The main room moved and
+        // testbot2's was left; nothing of testbot2 was heard until their next renewal, ~20 s later (P7).
+        val s = Setup(this)
+        val second = mutableListOf<FakeTransport>()
+        s.live.listenTransport = { FakeTransport().also { second += it } }
+        var mine: String? = null
+        s.live.mineIn = { mine }
+        s.live.burst("testbot2", "testbot2")
+        runCurrent()
+        assertEquals("testbot2", s.live.state.value.room)
+        s.transport.heard += "testbot2.1"
+        // My push in testbot's chat.
+        mine = "testbot"
+        s.live.burst("testbot", null)
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.room)
+        assertEquals(setOf("testbot2"), s.live.listeningIn)
+        assertEquals(0, s.transport.leaves, "testbot2's room is never left")
+        assertEquals(1, s.transport.joins.size, "nor joined again")
+        assertTrue(s.transport.onlyListening)
+        assertTrue(s.live.hearsLive("testbot2", "testbot2.1"), "still heard")
+        // My voice goes to testbot's room only; nothing is published where I only listen.
+        assertTrue(s.live.talking("testbot", true))
+        assertTrue(second.single().talking)
+        assertFalse(s.live.talking("testbot2", true))
+        assertFalse(s.transport.talking)
+        assertFalse(s.transport.publishedListening)
+        s.live.talking("testbot", false)
+        // testbot2's push ends: its room goes after the linger, as any room only listened in.
+        s.live.stopListening("testbot2")
+        advanceTimeBy(LiveTalk.LISTEN_LINGER + 100)
+        assertTrue(s.live.listeningIn.isEmpty())
+        assertEquals(1, s.transport.leaves)
+        assertEquals("testbot", s.live.state.value.room)
+    }
+
+    @Test
+    fun aPausedRunsRoomStaysListeningAndIsMainAgainWithoutAJoinWhenItResumes() = runTest {
+        // hen, 2026-11-30: hands-free in A, a push in B pauses A; A's room stays joined listen-only, then A resumes.
+        val s = Setup(this)
+        val second = mutableListOf<FakeTransport>()
+        s.live.listenTransport = { FakeTransport().also { second += it } }
+        var mine: String? = "#bots"
+        var paused = emptyList<String>()
+        s.live.mineIn = { mine }
+        s.live.pausedIn = { paused }
+        s.live.burst("#bots", null)
+        runCurrent()
+        assertEquals("#bots", s.live.state.value.room)
+        val keysSent = s.sent.count { it.first == "#bots" }
+        // The push in dana's chat: #bots paused.
+        paused = listOf("#bots")
+        mine = "dana"
+        s.live.replan()
+        runCurrent()
+        assertEquals("dana", s.live.state.value.room)
+        assertEquals(setOf("#bots"), s.live.listeningIn)
+        assertEquals(0, s.transport.leaves)
+        assertTrue(s.transport.onlyListening)
+        // Long after any linger: kept while paused.
+        advanceTimeBy(LiveTalk.STAY_AFTER_BURST * 3)
+        assertEquals(setOf("#bots"), s.live.listeningIn)
+        // dana's push ends, #bots resumes: its room is Main again, the same transport, no join; dana's is left.
+        paused = emptyList()
+        mine = "#bots"
+        s.live.replan()
+        runCurrent()
+        assertEquals("#bots", s.live.state.value.room)
+        assertEquals(1, s.transport.joins.size, "no join again")
+        assertEquals(0, s.transport.leaves)
+        assertFalse(s.transport.onlyListening)
+        assertEquals(1, second.single().leaves)
+        assertTrue(s.live.listeningIn.isEmpty())
+        assertTrue(s.live.captureFor("#bots") != null, "a press goes live there by an unmute")
+        assertTrue(s.live.talking("#bots", true))
+        assertEquals(keysSent + 1, s.sent.count { it.first == "#bots" }, "its key told again")
+    }
+
+    @Test
+    fun withOneRoomThePausedChatIsLeftAndJoinedAgainOnResume() = runTest {
+        // iOS: one room; the second chat goes by its clips, as before.
+        val s = Setup(this)
+        var mine: String? = "a"
+        var paused = emptyList<String>()
+        s.live.mineIn = { mine }
+        s.live.pausedIn = { paused }
+        s.live.burst("a", null)
+        runCurrent()
+        paused = listOf("a")
+        mine = "b"
+        s.live.replan()
+        runCurrent()
+        assertEquals("b", s.live.state.value.room)
+        assertTrue(s.live.listeningIn.isEmpty())
+        assertEquals(1, s.transport.leaves)
+        paused = emptyList()
+        mine = "a"
+        s.live.replan()
+        runCurrent()
+        assertEquals("a", s.live.state.value.room)
+        assertEquals(3, s.transport.joins.size)
+    }
+
+    @Test
+    fun aCallsRoomIsNeverDemotedOrLeftByThePlan() = runTest {
+        val s = Setup(this)
+        s.live.listenTransport = { FakeTransport() }
+        var mine: String? = null
+        s.live.mineIn = { mine }
+        s.live.show("a")
+        runCurrent()
+        assertTrue(s.live.call("a", true, false))
+        s.live.show("b")
+        s.live.burst("c", "c")
+        mine = "b"
+        s.live.replan()
+        s.live.hangUp("a")
+        s.live.background()
+        advanceTimeBy(LiveTalk.STAY_AFTER_BURST * 2)
+        assertEquals("a", s.live.state.value.room)
+        assertEquals(0, s.transport.leaves)
+        assertFalse(s.transport.onlyListening)
     }
 
     @Test

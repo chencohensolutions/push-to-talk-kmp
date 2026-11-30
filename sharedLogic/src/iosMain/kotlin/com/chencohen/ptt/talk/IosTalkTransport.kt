@@ -59,7 +59,6 @@ internal class IosTalkTransport(private val room: IosTalkRoom) : TalkTransport {
     @Volatile private var micWanted = false
     @Volatile private var talkingNow = false
     @Volatile private var liveNow = false
-    @Volatile private var micHeard = false
     private var muting: Job? = null
     private var micRetry: Job? = null
 
@@ -70,7 +69,6 @@ internal class IosTalkTransport(private val room: IosTalkRoom) : TalkTransport {
             }
 
             override fun gone(identity: String) {
-                micHeard = false
                 lock.locked { decrypting -= identity }
                 listener?.gone(identity)
             }
@@ -86,10 +84,6 @@ internal class IosTalkTransport(private val room: IosTalkRoom) : TalkTransport {
 
             override fun data(identity: String, topic: String, bytes: NSData) {
                 if (topic == TalkBeat.TOPIC) listener?.beat(identity, bytes.toByteArray())
-            }
-
-            override fun micSubscribed() {
-                micHeard = true
             }
 
             override fun lost() {
@@ -126,7 +120,6 @@ internal class IosTalkTransport(private val room: IosTalkRoom) : TalkTransport {
         talkingNow = false
         liveNow = false
         micThere = false
-        micHeard = false
         muting?.cancel()
         micRetry?.cancel()
         lock.locked {
@@ -160,7 +153,6 @@ internal class IosTalkTransport(private val room: IosTalkRoom) : TalkTransport {
         if (!micThere || talkingNow) return@withLock
         micThere = false
         liveNow = false
-        micHeard = false
         suspendCancellableCoroutine { waiting -> room.unpublishMic { if (waiting.isActive) waiting.resume(Unit) } }
     }
 
@@ -217,8 +209,6 @@ internal class IosTalkTransport(private val room: IosTalkRoom) : TalkTransport {
     override val talkingLive: Boolean get() = liveNow && micThere && joined
 
     override suspend fun readyMic(): Boolean = joined && prepareMic(press = true)
-
-    override fun subscribed(video: Boolean): Boolean = !video && micHeard
 
     override fun hears(identity: String): Boolean = joined && lock.locked { identity in decrypting } && room.audioLive(identity)
 

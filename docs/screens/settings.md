@@ -39,6 +39,8 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   camera light shows while you hold Push." On, the camera opens unseen as the finger goes down on Push (the chat and
   the floating window), feeding the talk room's muted camera track, and is let go 2 s after the finger lifts without
   sliding up; off, it opens when the slide up starts.
+- (No "Send through the server when they're away" row any more: 2026-11-27, hen, decision 9, "push = LiveKit only, no
+  upload fallback". A push goes into the talk room only; the server's buffer keeps it for whoever isn't there.)
 - **Catch up to live**: Shorten pauses and speed up (the default), Shorten pauses only, or Off, with a line under
   each; the chosen one has a teal check.
 - **Notifications › Message sound** (2026-11-22, hen): **Talk soft chime** (the default: two calm notes,
@@ -182,7 +184,7 @@ notification, and you tap to update."), and **Check now** (asks the server, whic
   Turning it off removes the account and its entries (`AndroidContacts`).
 
 **How should the app refer to you?** (2026-11-23, hen; under the email in the profile card): Male, Female or Not set
-(the default: the slash forms, כותב/ת). Shared with contacts end to end with the profile (ProfileContent.gender), so
+(the default: wording without a gendered verb, never a slash form: כתיבה…, הקלדה…; style.md). Shared with contacts end to end with the profile (ProfileContent.gender), so
 their phones write about this user in the right Hebrew form (כותב / כותבת: typing, writing, talking, read up to here,
 notifications, the widget and the car); several people at once take the plural. On Android 14+ the app's own words to
 this user follow it too (values-iw-masculine / values-iw-feminine, GrammaticalInflectionManager). English is unchanged.

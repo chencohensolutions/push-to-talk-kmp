@@ -1251,6 +1251,8 @@ object QuickReplyWindow {
                 actions = ConversationActions(
                     back = { dismiss(context) },
                     openContact = { openChat(context, current) },
+                    // Leaving the floating chat (closed, or opened into the app's chat) keeps a hands-free run going.
+                    floatingChat = true,
                     // No face of mine to send here (2026-11-29, hen: "remove my avatar button from there").
                     sendFace = null,
                     react = { id, code -> com.chencohen.ptt.react(context, id, code) },

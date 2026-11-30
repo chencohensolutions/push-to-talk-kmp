@@ -555,8 +555,6 @@
 "talk_live" = "Live";
 "talk_mic_denied" = "Talk needs the microphone. Allow it in the app’s settings.";
 "talk_camera_busy" = "The camera is in use by another app: voice only";
-"talk_clip_upload" = "Send through the server when they're away";
-"talk_clip_upload_body" = "Off: a push goes into the talk room only, and the server keeps it for whoever isn't there. On: your phone also uploads its own copy (for a server without that).";
 "talk_no_mic" = "The microphone isn’t free";
 "talk_notify" = "%1$@ is talking";
 "talk_notify_body" = "Tap Play to hear it";
@@ -582,7 +580,7 @@
 "talk_someone" = "%1$@ is talking";
 "talk_stay_connected" = "Stay connected";
 "talk_tell_muted" = "Tell people when I mute them";
-"talk_tell_muted_body" = "Mute, Hang up and Dismiss silence their pushes here for 5 minutes. On, they see it; off, they aren’t told.";
+"talk_tell_muted_body" = "Mute and Dismiss silence their pushes here for 5 minutes, the notification’s Mute 1 h for an hour. On, they see it; off, they aren’t told.";
 "talk_stay_connected_body" = "Keeps the connection open, so talk plays at once and buttons work with the screen off";
 "talk_stay_connected_note" = "Uses a little more battery. Off, Talk is woken by the server when someone talks.";
 "talk_you" = "You";
@@ -673,6 +671,7 @@
 "dismissed_title" = "%1$@ dismissed for 5 min";
 "dismissed_body" = "Their pushes wait for you. Ends %1$@";
 "dismissed_undo" = "Undo";
+"muted_hour_title" = "%1$@ muted for 1 h";
 "playing_mute" = "Mute %1$@ 1 h";
 "playing_again" = "Play again";
 "playing_talk_back" = "Talk back";
@@ -892,8 +891,6 @@
 "talk_panel_hands_free" = "live, hands-free";
 "talk_hands_free_mark" = "Hands-free";
 "talk_more_talking" = "+%1$ld talking · %2$@";
-"talk_both_live" = "You’re both live";
-"talk_make_call" = "Make it a call";
 "talk_full_screen" = "Full screen";
 "talk_minimize" = "Back to the small view";
 "talk_call_no_room" = "Can’t make this a call right now";
@@ -925,9 +922,7 @@
 "contact_keep_video_body" = "Push-to-video stays as a video message. Off: it shows live at the top and leaves only a line.";
 "contact_both_live_call" = "Both live becomes a call";
 "contact_both_live_call_body" = "When you’re both live hands-free, it turns into a video call in the chat after 10 seconds, without asking.";
-"call_in_chat" = "Video call · %1$@";
 "call_end" = "End";
-"call_full_screen" = "Full screen";
 "urgent_dnd_section" = "Urgent pushes";
 "urgent_dnd_title" = "Let urgent pushes through Do Not Disturb";
 "urgent_dnd_body" = "Their urgent pushes play out loud even when your phone is on Do Not Disturb or silent.";

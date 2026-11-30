@@ -5,10 +5,7 @@ import SwiftUI
 /// previewOf and callLine).
 enum Lines {
     /// 1:05
-    static func length(_ ms: Int64) -> String {
-        let s = (ms + 500) / 1000
-        return String(format: "%d:%02d", Int(s / 60), Int(s % 60))
-    }
+    static func length(_ ms: Int64) -> String { IosViews.shared.length(ms: ms) }
 
     static func call(_ message: TextMessage) -> String {
         guard let call = message.call else { return message.body }

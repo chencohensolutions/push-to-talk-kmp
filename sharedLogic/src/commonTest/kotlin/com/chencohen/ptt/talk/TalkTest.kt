@@ -419,6 +419,41 @@ class TalkTest {
     }
 
     @Test
+    fun theNotificationsMuteForAnHourIsTheOneMuteForAnHour() = runTest {
+        // Refactor step 7 (D10, hen's decision 4: merge): Mute 1 h was an Android preference of its own; now it is
+        // Talk.dismiss for MuteLength.HOUR, so the bar's toggle, the talker's word, the saved pushes and Undo are the same.
+        val (_, hen, bot) = paired("testbot")
+        bot.talk.dismiss("hen", MuteLength.HOUR.ms)
+        advanceUntilIdle()
+        assertEquals(bot.clock + MuteLength.HOUR.ms, bot.state.talk.dismissed["hen"])
+        assertEquals(bot.clock + MuteLength.HOUR.ms, bot.settings.talkDismissals["hen"], "kept for a phone woken from sleep")
+        fun live(at: Long) = com.chencohen.ptt.talk.live.LiveView.of(bot.state.talk, com.chencohen.ptt.talk.live.LiveInputs(com.chencohen.ptt.talk.live.LiveMe("testbot", 1), at)).chat("hen")
+        assertEquals(bot.clock + MuteLength.HOUR.ms, live(bot.clock).mutedUntil)
+        assertEquals(com.chencohen.ptt.talk.live.BarButtons.Side.MUTED, live(bot.clock + 59 * 60_000L).bar.side, "the bar's toggle for the whole hour")
+        assertNull(live(bot.clock + MuteLength.HOUR.ms + 1).mutedUntil)
+        // hen is told the whole hour (it was cut at ten minutes there).
+        assertEquals(hen.clock + MuteLength.HOUR.ms, hen.state.talk.dismissedBy["testbot"]?.get("testbot"))
+        // A plain push in the hour: saved, as for the five minutes.
+        val plain = push(hen)
+        assertTrue(bot.speaker.played.isEmpty(), "not out loud")
+        assertEquals(HeardStatus.SAVED_DISMISSED, hen.state.talk.heard[plain]?.get("testbot"))
+        // Undo ends it at once, there too.
+        bot.talk.undismiss("hen")
+        advanceUntilIdle()
+        assertFalse(bot.state.talk.muted("hen", bot.clock))
+        assertTrue(hen.state.talk.dismissedBy.isEmpty())
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aTalkersWordOfAMuteIsKeptToAnHour() {
+        assertEquals(3600, MuteLength.heard(10 * 3600))
+        assertEquals(300, MuteLength.heard(300))
+        assertEquals(0, MuteLength.heard(-5))
+    }
+
+    @Test
     fun aMutedChatsNewPushesNeverShowAsTalkingButUrgentOnesDoAndTheMuteEnds() = runTest {
         // 2026-11-29, hen: "I've silenced Sharon": each new push of hers showed as playing for a moment (the volume keys
         // armed again, the window shown) before it was known to be saved.
@@ -1133,6 +1168,36 @@ class TalkTest {
     }
 
     @Test
+    fun aPushWithTheOtherSideAwayUploadsNoClipEvenWhereTheOldClipUploadWasOn() = runTest {
+        // Decision 9 (2026-11-27, hen: "push = LiveKit only, no upload fallback"): "Send through the server when
+        // they're away" is gone. A phone that had it on (its old saved value still there) pushes into the room only,
+        // and a chat that keeps its voice uploads no copy either: the server's buffer keeps it for whoever is away.
+        val old = TalkPrefsStore().apply { putString("talk_clip_upload", "true") }
+        val (server, hen, bot) = pairedPhones("testbot", henPrefs = old)
+        hen.messaging.setTalkSettings(hen.state.talkSettings.copy(keepVoice = setOf("testbot")))
+        advanceTimeBy(100)
+        // testbot's app is stopped: not connected, not in the room.
+        bot.stop()
+        val room = room(server, hen)
+        hen.messaging.live.show("testbot")
+        advanceTimeBy(100)
+        hen.work.launch { hen.talk.press("testbot") }
+        advanceTimeBy(200)
+        assertEquals(TalkPhase.TALKING, hen.state.talk.own?.phase)
+        assertTrue(room.live, "into the room")
+        val id = hen.state.talk.own!!.clip
+        room.mic.say(0, 20)
+        hen.work.launch { hen.talk.release() }
+        advanceTimeBy(2_000)
+        assertNull(hen.state.talk.own)
+        assertFalse(id in server.completeClips, "no clip upload")
+        assertTrue(server.clips[id].isNullOrEmpty(), "not one segment went up")
+        assertNotNull(hen.files.read(id), "kept on the talker's own phone")
+        assertEquals("true", old.getString("talk_clip_upload"), "the old value is left, unread")
+        hen.stop()
+    }
+
+    @Test
     fun aRoomLostDuringAPushEndsThePressWithNothingUploaded() = runTest {
         val (server, hen, bot) = paired("testbot")
         val room = room(server, hen)
@@ -1568,6 +1633,58 @@ class TalkTest {
         assertFalse(m.read)
         assertTrue(id in bot.host.notified, "a missed-push notification")
         assertNull(bot.messaging.store.lateKey(id), "gone from the store once it is the clip")
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aPushKeptOnTheServerWhileThisPhoneWasAwayBecomesAMissedPushBubble() = runTest {
+        // 2026-11-30 (testbots): testbot2's app was stopped while testbot pushed; told on connecting, it read the
+        // server's copy, but each frame was added on a coroutine of its own after the last segment was made, so the
+        // push was kept as nothing, and an unheard push showed no row at all.
+        val (_, hen, bot) = paired("testbot")
+        val id = "cd".repeat(16)
+        bot.talk.bufferReader = object : Talk.BufferReader {
+            override suspend fun read(blobId: String, talker: String, codec: String, onAudio: (ByteArray) -> Unit, onVideo: (TalkVideo.Frame) -> Unit) {
+                packets(0, 25).forEach(onAudio)
+            }
+        }
+        val key = ByteArray(com.chencohen.ptt.talk.ClipCrypto.KEY_BYTES) { 5 }
+        val sentAt = bot.clock
+        bot.talk.receiveClip("hen", "hen", com.chencohen.ptt.messaging.ClipContent(id, key, com.chencohen.ptt.messaging.ClipContent.BURST, sentAt), sentAt, outgoingCopy = false)
+        bot.clock += 60_000
+        advanceTimeBy(60_000)
+        runCurrent()
+        bot.talk.onFrame(com.chencohen.ptt.relay.BufferedTalkFrame(com.chencohen.ptt.relay.BufferedTalk(blobId = "b1", talker = "hen.1", peer = "hen", burstId = id, startedAt = sentAt)))
+        advanceUntilIdle()
+        val m = bot.chat("hen").single { it.id == id }
+        assertTrue(m.clip!!.kept, "kept whole")
+        assertEquals(500L, m.clip!!.durationMs, "all of it")
+        assertTrue(m.clip!!.missed, "neither played nor heard: missed")
+        assertNull(bot.state.talk.playing, "too old to play by itself")
+        // Told again (the server didn't note it read yet): nothing more.
+        bot.talk.onFrame(com.chencohen.ptt.relay.BufferedTalkFrame(com.chencohen.ptt.relay.BufferedTalk(blobId = "b1", talker = "hen.1", peer = "hen", burstId = id, startedAt = sentAt)))
+        advanceUntilIdle()
+        assertEquals(500L, bot.chat("hen").single { it.id == id }.clip!!.durationMs)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun anOldKeptPushToldWithoutItsBurstIdIsNotPutOnTheNewestPush() = runTest {
+        // Kept before the server noted burst ids, and told on connecting: it can't be matched, so it is left alone.
+        val (_, hen, bot) = paired("testbot")
+        var read = false
+        bot.talk.bufferReader = object : Talk.BufferReader {
+            override suspend fun read(blobId: String, talker: String, codec: String, onAudio: (ByteArray) -> Unit, onVideo: (TalkVideo.Frame) -> Unit) {
+                read = true
+            }
+        }
+        bot.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, "cd".repeat(16), "hen", 1, peer = "hen", startedAt = bot.clock)))
+        runCurrent()
+        bot.talk.onFrame(com.chencohen.ptt.relay.BufferedTalkFrame(com.chencohen.ptt.relay.BufferedTalk(blobId = "old", talker = "hen.1", peer = "hen", startedAt = bot.clock - 3_600_000)))
+        advanceUntilIdle()
+        assertFalse(read, "not read onto the newest push")
         hen.stop()
         bot.stop()
     }

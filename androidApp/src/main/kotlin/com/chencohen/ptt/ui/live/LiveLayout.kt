@@ -1,5 +1,7 @@
 package com.chencohen.ptt.ui.live
 
+import com.chencohen.ptt.talk.live.ScreenRect
+
 // The live overlay's geometry and motion (2026-11-25, hen: "every combined animation in the app should be in one
 // move"), the same for the chat's panel (LivePanels) and the floating window (TalkBubble): where each voice pill or
 // video box rests, and how all of them get there together. Plain numbers, left to right from the overlay's left edge
