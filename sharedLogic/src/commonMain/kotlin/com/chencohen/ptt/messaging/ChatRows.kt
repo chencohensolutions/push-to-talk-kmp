@@ -136,8 +136,11 @@ sealed interface ChatRow {
      * A picture message's bottom half bubble (its caption and time; nothing while it is mine and its caption is still
      * being written), with the whole message's thread ([thread]) in its foot and their live drafts in it at its end
      * ([live]), the faces of its gap ([marks]) and my last reply that stayed under it. Its key is the message's id.
+     * [caption]: theirs sent pictures first, its caption still being written (2026-11-30, hen: "exactly the same as
+     * live-typing a message"): the words so far as a live draft is, with their caret and the clock's time now, which
+     * moves on as the minute turns; null once it came, or its box closed by itself (MediaSharing.shownAt).
      */
-    data class MediaBottom(override val bubble: Bubble, val marks: List<ReadMarks.Mark>, val thread: Thread?, val keptReply: String?, val keptMarks: List<ReadMarks.Mark>, val live: List<LiveDraft>) : MediaPart {
+    data class MediaBottom(override val bubble: Bubble, val marks: List<ReadMarks.Mark>, val thread: Thread?, val keptReply: String?, val keptMarks: List<ReadMarks.Mark>, val live: List<LiveDraft>, val caption: LiveDraft?) : MediaPart {
         override val key: String get() = bubble.message.id
         override val type: String get() = if (thread != null) "media/bottom+tray" else "media/bottom"
         override val spaceAbove: Boolean get() = false
@@ -270,6 +273,8 @@ class ChatRowsInput(
     val liveElsewhere: Boolean,
     /** Their live drafts as they stand. */
     val drafts: List<ChatDraftLine>,
+    /** The live edits of the chat's messages, by id (MessagingState.liveEdits): a caption being written among them. */
+    val liveEdits: Map<String, LiveEdit>,
     val suggestCall: Boolean,
     val now: Long,
 ) {
@@ -281,7 +286,7 @@ class ChatRowsInput(
 
     private fun with(window: Int, now: Long) = ChatRowsInput(
         messages, window, members, hiddenReaders, predicted, keepVoice, keepVideo, ownClip, ownStartedAt, talkerClip, playingClip, playingLive,
-        liveElsewhere, drafts, suggestCall, now,
+        liveElsewhere, drafts, liveEdits, suggestCall, now,
     )
 }
 
@@ -308,6 +313,8 @@ class ChatRows private constructor(
     val drafts: List<ChatRow.LiveDraft>,
     /** Their live drafts written in a thread: in the thread's own row where it is shown, else at the chat's end too. */
     val threadDrafts: List<ThreadDraft>,
+    /** When the first caption box still open here closes by itself (MediaSharing.captionClosesAt); null: none open. */
+    val captionClosesAt: Long?,
     /** How far each message of mine got, by id. */
     val reaches: Map<String, ReadMarks.Reach>,
     /** Every face and the gap it is in, and the faces of each gap by its message's id. */
@@ -358,7 +365,15 @@ class ChatRows private constructor(
          * gives its row to the message it became.
          */
         fun build(input: ChatRowsInput, words: ChatWords, previous: ChatRows?): ChatRows {
-            val messages = input.messages
+            // Pictures sent first whose caption box closed by itself (2026-11-30, hen's S25): from here on a message
+            // like any other; the first still open says when the rows are worked out again.
+            var captionClosesAt: Long? = null
+            val messages = if (input.messages.none { it.media?.quiet == true }) input.messages else input.messages.map { m ->
+                val signal = input.liveEdits[m.id]?.at
+                val closes = com.chencohen.ptt.media.MediaSharing.captionClosesAt(m, signal) ?: return@map m
+                if (input.now >= closes) com.chencohen.ptt.media.MediaSharing.shownAt(m, signal, input.now)
+                else m.also { captionClosesAt = minOf(captionClosesAt ?: closes, closes) }
+            }
             val members = input.members
             fun keeps(m: TextMessage): Boolean = m.clip?.let { it.kind == ClipKind.VOICE || it.missed || (if (it.video) input.keepVideo else input.keepVoice) } ?: true
             val byId = messages.associateBy { it.id }
@@ -553,7 +568,7 @@ class ChatRows private constructor(
                     // A picture message, newest first: its bottom half, each item from the last with its tray's rows
                     // under it (so before it here), its top half.
                     val b = bubble(message)
-                    rows += ChatRow.MediaBottom(b, own, threads[""], keptReply?.id, keptReply?.let { marks[it.id] }.orEmpty(), liveFor(message.id))
+                    rows += ChatRow.MediaBottom(b, own, threads[""], keptReply?.id, keptReply?.let { marks[it.id] }.orEmpty(), liveFor(message.id), captionOf(message, members != null, input.liveEdits[message.id], clock))
                     // A picture with no replies whose first is being written: a tray of the draft alone.
                     fun hasTray(i: Int) = threads[media.items[i].id] != null || ChatRow.trayKey(message.id, media.items[i].id, 0) in liveAt
                     for (i in media.items.indices.reversed()) {
@@ -617,8 +632,20 @@ class ChatRows private constructor(
             kept.forEachIndexed { i, row -> index[row.key] = i }
             return ChatRows(
                 kept, index, messages = messages, window = input.window, more = start > 0, readers = readerMessages,
-                drafts = kept.filterIsInstance<ChatRow.LiveDraft>(), threadDrafts = shownThreadDrafts, reaches = reaches, places = places, marks = marks, replies = replies, timeline = timeline, live = live,
+                drafts = kept.filterIsInstance<ChatRow.LiveDraft>(), threadDrafts = shownThreadDrafts, captionClosesAt = captionClosesAt, reaches = reaches, places = places, marks = marks, replies = replies, timeline = timeline, live = live,
             )
+        }
+
+        /**
+         * Their caption being written under pictures they sent first, as a live draft (its key the message's own, then
+         * "/caption"): the words of their live edit, else those kept so far, with their caret, and the time [clock].
+         */
+        private fun captionOf(message: TextMessage, group: Boolean, edit: LiveEdit?, clock: String): ChatRow.LiveDraft? {
+            val media = message.media ?: return null
+            if (message.outgoing || !media.quiet || com.chencohen.ptt.media.MediaSharing.captionClosesAt(message, edit?.at) == null) return null
+            val text = edit?.text ?: media.caption
+            val caret = if (edit?.text != null && edit.selEnd >= 0) edit.selStart to edit.selEnd else null
+            return ChatRow.LiveDraft(message.id + "/caption", if (group) message.author else null, text, caret, clock)
         }
 
         /**

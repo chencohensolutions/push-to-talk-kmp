@@ -365,7 +365,7 @@ internal class MediaSharing(
             if (items.isEmpty()) null else m to items
         }.mapIndexed { i, (m, items) ->
             val media = m.media!!.copy(sentAt = at, caption = if (i == 0) caption.trim().take(MAX_CAPTION) else "", items = items, quiet = quiet && i == 0)
-            m.copy(at = at, media = media, body = fallback(media)).also { store.putMessage(it) }
+            m.copy(at = at, media = media, body = fallback(media), captionHere = media.quiet).also { store.putMessage(it) }
         }
         publish()
         return out
@@ -1983,6 +1983,35 @@ internal class MediaSharing(
     companion object {
         const val MAX_ITEMS = 30
         const val MAX_CAPTION = 4000
+
+        /**
+         * Pictures sent first (MediaContent.quiet): their caption box counts as closed this long after the last sign of
+         * it (2026-11-30, hen's S25: Sharon's phone never ended it, and her pictures said "writing…" for hours). The
+         * sender's own box sends them alone after as long without a letter.
+         */
+        const val CAPTION_IDLE_MS = 120_000L
+
+        /**
+         * When [message]'s caption box closes by itself: [CAPTION_IDLE_MS] after the latest of its time, the last word
+         * of it kept here (TextMessage.captionAt) and [signal] (its live edit now); null when it isn't open (not sent
+         * first, its caption came) or this phone's own box holds it (TextMessage.captionHere: that box ends it).
+         * Worked out from times only, so a restart changes nothing.
+         */
+        fun captionClosesAt(message: TextMessage, signal: Long?): Long? {
+            if (message.media?.quiet != true || message.captionHere || message.deleted) return null
+            return maxOf(message.at, message.captionAt ?: 0L, signal ?: 0L) + CAPTION_IDLE_MS
+        }
+
+        /**
+         * [message] as the chat shows it at [now]: pictures sent first whose caption box closed by itself are a message
+         * like any other, with the words that came (else none), and no longer quiet.
+         */
+        fun shownAt(message: TextMessage, signal: Long?, now: Long): TextMessage {
+            val closes = captionClosesAt(message, signal) ?: return message
+            if (now < closes) return message
+            val media = message.media!!.copy(quiet = false)
+            return message.copy(media = media, body = fallback(media))
+        }
 
         /** A preview goes up in pieces this big (its progress shown as it goes). */
         const val PREVIEW_PIECE = 64L * 1024

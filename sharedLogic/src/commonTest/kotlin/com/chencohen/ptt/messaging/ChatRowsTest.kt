@@ -34,10 +34,12 @@ class ChatRowsTest {
         keepVideo: Boolean = false,
         ownClip: String? = null,
         suggestCall: Boolean = false,
+        liveEdits: Map<String, LiveEdit> = emptyMap(),
+        now: Long = 1_000_000,
     ) = ChatRowsInput(
         messages = messages, window = window, members = members, hiddenReaders = emptySet(), predicted = emptyMap(), keepVoice = false, keepVideo = keepVideo,
         ownClip = ownClip, ownStartedAt = null, talkerClip = null, playingClip = null, playingLive = false, liveElsewhere = false, drafts = drafts,
-        suggestCall = suggestCall, now = 1_000_000,
+        liveEdits = liveEdits, suggestCall = suggestCall, now = now,
     )
 
     private fun build(input: ChatRowsInput, previous: ChatRows? = null) = ChatRows.build(input, words, previous)
@@ -769,5 +771,81 @@ class ChatRowsTest {
         runCurrent()
         assertKeepsPlace(before, controller.currentState)
         assertEquals(before.rows.size + ChatRowsController.STEP, controller.currentState.rows.size)
+    }
+
+    /** Sharon's pictures, sent before their caption (MediaContent.quiet), at [at]. */
+    private fun firstPictures(id: String, at: Long) =
+        TextMessage(id, "sharon", outgoing = false, body = "📷", at = at, media = MediaContent(id = id, items = listOf(AttachmentContent(id = "p", kind = MediaKind.IMAGE)), quiet = true))
+
+    private fun ChatRows.bottom(id: String) = assertIs<ChatRow.MediaBottom>(row(id))
+
+    @Test
+    fun theirOpenCaptionIsALiveDraftWithTheTimeNow() {
+        val chat = listOf(theirs("a", 1), firstPictures("pics", 1_000_000))
+        // Open, nothing written yet: a caret and the clock's time, no word of "writing".
+        val open = build(input(chat, now = 1_030_000))
+        val caption = assertNotNull(open.bottom("pics").caption)
+        assertEquals("", caption.text)
+        assertNull(caption.caret)
+        assertEquals("t1030000", caption.time)
+        assertEquals(true, open.bottom("pics").bubble.message.media?.quiet)
+        assertEquals(1_120_000L, open.captionClosesAt)
+        // Their words as they write them, with their caret; the box stays open two minutes from the last.
+        val writing = build(input(chat, liveEdits = mapOf("pics" to LiveEdit("the s", 1_100_000, 5, 5)), now = 1_150_000))
+        val words = assertNotNull(writing.bottom("pics").caption)
+        assertEquals("the s", words.text)
+        assertEquals(5 to 5, words.caret)
+        assertEquals("t1150000", words.time)
+        assertEquals(1_220_000L, writing.captionClosesAt)
+        // Their caption came: a message, no live draft.
+        val came = chat.map { if (it.id == "pics") it.copy(media = it.media!!.copy(quiet = false, caption = "the sea"), body = "the sea") else it }
+        assertNull(build(input(came, now = 1_030_000)).bottom("pics").caption)
+    }
+
+    @Test
+    fun theirCaptionBoxClosesTwoMinutesAfterItsLastSign() {
+        // Sharon's phone never ended it (hen's S25, 2026-11-30): two minutes on from the pictures, they are a message.
+        val chat = listOf(firstPictures("pics", 1_000_000))
+        val later = build(input(chat, now = 1_120_000))
+        assertNull(later.bottom("pics").caption, "no box, no typing")
+        assertEquals(false, later.bottom("pics").bubble.message.media?.quiet, "solid, as any message of theirs")
+        assertEquals(false, later.messages.single().media?.quiet)
+        assertNull(later.captionClosesAt)
+        // Hours later, after a restart (nothing but the kept message): the same.
+        assertEquals(false, build(input(chat, now = 1_000_000 + 5 * 60 * 60_000L)).bottom("pics").bubble.message.media?.quiet)
+        // With words that came, kept with their time: open two minutes from those, then closed with them.
+        val written = listOf(chat.single().copy(media = chat.single().media!!.copy(caption = "the sea"), captionAt = 1_100_000))
+        assertNotNull(build(input(written, now = 1_150_000)).bottom("pics").caption)
+        val closed = build(input(written, now = 1_220_000)).bottom("pics").bubble.message
+        assertEquals(false, closed.media?.quiet)
+        assertEquals("the sea", closed.media?.caption)
+        assertEquals("the sea", closed.body)
+    }
+
+    @Test
+    fun myOwnOpenCaptionBoxIsNeverClosedByTheClock() {
+        val mineHere = firstPictures("pics", 1_000_000).copy(outgoing = true, captionHere = true)
+        val rows = build(input(listOf(mineHere), now = 1_000_000 + 60 * 60_000L))
+        assertEquals(true, rows.bottom("pics").bubble.message.media?.quiet, "this phone's own box ends it")
+        assertNull(rows.bottom("pics").caption)
+        assertNull(rows.captionClosesAt)
+    }
+
+    @Test
+    fun anOpenCaptionsTimeMovesOnAndItClosesByItself() = runTest {
+        val chat = listOf(firstPictures("pics", 1_000_000))
+        val controller = ChatRowsController(words, input(chat), backgroundScope, StandardTestDispatcher(testScheduler)) { 1_000_000 + testScheduler.currentTime }
+        runCurrent()
+        assertEquals("t1000000", assertNotNull(controller.currentState.bottom("pics").caption).time)
+        testScheduler.advanceTimeBy(20_000)
+        runCurrent()
+        assertEquals("t1020000", assertNotNull(controller.currentState.bottom("pics").caption).time, "the minute turned")
+        // Nothing else comes: at two minutes the box closes on its own.
+        testScheduler.advanceTimeBy(100_000)
+        runCurrent()
+        val closed = controller.currentState.bottom("pics")
+        assertNull(closed.caption)
+        assertEquals(false, closed.bubble.message.media?.quiet)
+        controller.close()
     }
 }
