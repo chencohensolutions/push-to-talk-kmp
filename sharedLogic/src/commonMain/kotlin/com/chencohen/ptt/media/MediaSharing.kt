@@ -1343,7 +1343,7 @@ internal class MediaSharing(
         _originals.update { it - key }
     }
 
-    private suspend fun fetchOriginal(message: TextMessage, item: AttachmentContent, key: String) {
+    private suspend fun fetchOriginal(message: TextMessage, item: AttachmentContent, key: String, again: Boolean = true) {
         var blob = store.mediaSource(message.id, "${item.id}$ORIGINAL_BLOB")
         if (blob == null || !uploadedRecently(message.id, item.id)) {
             setOriginal(key, OriginalState.Asking)
@@ -1366,7 +1366,8 @@ internal class MediaSharing(
             files.deleteOriginal(id)
             return setOriginal(key, OriginalState.Streaming(message.id, item.id, item.size))
         }
-        download(id, item, key)
+        // Not on the server (deleted from it, or made room for): the one who shared it is asked once, at once.
+        if (download(id, item, key) && again) fetchOriginal(message, item, key, again = false)
     }
 
     /** Whether [item]'s original is played from the server instead of fetched here. */
@@ -1432,9 +1433,12 @@ internal class MediaSharing(
         return OriginalStream(item.size - position, pieces, job)
     }
 
-    /** The original [blob] of [item] fetched as it grows, opened chunk by chunk into this phone's cache. */
-    private suspend fun download(blob: String, item: AttachmentContent, key: String) {
-        val partKey = originalKey(key.substringBefore('/'), item, blob) ?: return setOriginal(key, OriginalState.Failed)
+    /**
+     * The original [blob] of [item] fetched as it grows, opened chunk by chunk into this phone's cache. Answers true
+     * when the server doesn't have it (404), so it can be asked for again.
+     */
+    private suspend fun download(blob: String, item: AttachmentContent, key: String): Boolean {
+        val partKey = originalKey(key.substringBefore('/'), item, blob) ?: return false.also { setOriginal(key, OriginalState.Failed) }
         val chunks = MediaCrypto.chunkCount(item.size)
         val lastSize = (MediaCrypto.sealedSize(item.size) - (chunks - 1) * MediaCrypto.SEALED).toInt()
         // A broken fetch goes on from its last whole chunk.
@@ -1467,11 +1471,13 @@ internal class MediaSharing(
                 if (e.status == 404) {
                     files.deleteOriginal(blob)
                     store.putMediaSource(key.substringBefore('/'), "${item.id}$ORIGINAL_UPLOADED", "0")
-                    return setOriginal(key, OriginalState.Failed)
+                    setOriginal(key, OriginalState.Failed)
+                    return true
                 }
                 if (e.status == 0) {
                     files.deleteOriginal(blob)
-                    return setOriginal(key, OriginalState.Failed)
+                    setOriginal(key, OriginalState.Failed)
+                    return false
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1481,7 +1487,7 @@ internal class MediaSharing(
             // The upload paused (the server follows a minute of quiet) or the network broke: again, a few times.
             idle = if (done == before) idle + 1 else 0
             if (done < chunks) {
-                if (idle >= FETCH_TRIES) return setOriginal(key, OriginalState.Failed)
+                if (idle >= FETCH_TRIES) return false.also { setOriginal(key, OriginalState.Failed) }
                 delay(RETRY_WAIT * idle)
             }
         }
@@ -1490,12 +1496,14 @@ internal class MediaSharing(
         // chat holds the item's key; 2026-11-28, Fable's review).
         if (item.sha256.isNotEmpty() && files.originalSha256(blob)?.contentEquals(item.sha256) == false) {
             files.deleteOriginal(blob)
-            return setOriginal(key, OriginalState.Changed)
+            setOriginal(key, OriginalState.Changed)
+            return false
         }
         trimSoon()
-        val path = files.originalPath(blob) ?: return setOriginal(key, OriginalState.Failed)
-        reconsider(store.message(key.substringBefore('/')) ?: return setOriginal(key, OriginalState.Ready(path)), item)
+        val path = files.originalPath(blob) ?: return false.also { setOriginal(key, OriginalState.Failed) }
+        reconsider(store.message(key.substringBefore('/')) ?: return false.also { setOriginal(key, OriginalState.Ready(path)) }, item)
         setOriginal(key, OriginalState.Ready(files.originalPath(blob) ?: path))
+        return false
     }
 
     private fun setOriginal(key: String, state: OriginalState) {
