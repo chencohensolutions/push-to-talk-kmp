@@ -15,6 +15,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import com.chencohen.ptt.talk.live.RoomCapabilities
+import com.chencohen.ptt.talk.live.RoomInputs
+import com.chencohen.ptt.talk.live.RoomPlan
+import com.chencohen.ptt.talk.live.RoomRole
 import kotlin.random.Random
 
 /**
@@ -102,6 +106,13 @@ interface TalkTransport {
      * [setTalking] would for the press. True when it is there after it.
      */
     suspend fun readyMic(): Boolean = micReady
+
+    /**
+     * This transport's room is only listened in from now ([on]: its microphone and camera are unpublished, and nothing
+     * of the app-wide audio or video state is its), or it is the Main room again (RoomPlan, LiveTalk's reconciler):
+     * the room itself stays joined either way, so its talkers are heard with no gap.
+     */
+    suspend fun listenOnly(on: Boolean) {}
 }
 
 interface TalkTransportListener {
@@ -139,8 +150,9 @@ data class LiveState(
 
 /**
  * Live talk (docs/design.md, "Phase 5b"; the server's docs/messaging.md, "Live talk"): one LiveKit room per
- * conversation, at most one at a time. The phone joins the room of the conversation on screen, of Talk mode, or of a
- * burst that just came, and leaves 60 s after the last burst once that conversation is off screen. Each device has its
+ * conversation. Which rooms the phone is in is RoomPlan's one rule (refactor step 4): one Main room (my push's chat,
+ * the chat on screen, a warm one, the room of a burst that just came), left 60 s after the last burst once off screen,
+ * and beside it rooms only listened in (other chats talking to me, my paused hands-free runs). Each device has its
  * own key for its audio in a room, sent end to end to the conversation when it joins and when someone else joins, so
  * LiveKit only relays ciphertext. The clip path still runs for every burst; a listener that hears the talker live
  * doesn't play the clip.
@@ -200,20 +212,30 @@ internal class LiveTalk(
     private val _state = MutableStateFlow(LiveState())
     val state: StateFlow<LiveState> = _state.asStateFlow()
 
-    // ---- A second room, only listening (2026-11-29, hen: two chats talking to me at once; the second "isn't seconds
-    // late"): while this phone is in one chat's room, another chat's push is heard through that chat's own room,
-    // joined only to listen (no microphone, no camera, no key of mine sent), and left a while after its push ends.
+    // ---- Rooms by plan (refactor step 4; docs/design.md, "Step 4, rooms by plan"): what each chat's room is to this
+    // phone (Main, Listening, None) is worked out in one place, RoomPlan.of, from the inputs below; [reconcile] joins,
+    // promotes, demotes and leaves to match it. A second room, only listening (2026-11-29, hen: two chats talking to me
+    // at once; the second "isn't seconds late"), is joined without a microphone, a camera or a key of mine sent.
 
     /** Makes a transport for a second room, only listening; null: one room at a time (another chat by its clip). */
     var listenTransport: (() -> TalkTransport)? = null
 
-    private inner class Listening(val chat: String, val transport: TalkTransport) {
+    /** How many rooms this platform holds at once (RoomPlan): a few with [listenTransport] (Android), else one (iOS). */
+    private val capabilities: RoomCapabilities get() = RoomCapabilities(if (listenTransport != null) MAX_ROOMS else 1)
+
+    /**
+     * A room only listened in: [key], [index] and [identity] are this phone's in it (a Main room demoted keeps its own,
+     * which the others already have, so it can be Main again without a new join).
+     */
+    private inner class Listening(val chat: String, val transport: TalkTransport, val key: ByteArray?, val index: Int, val identity: String?) {
         var present = emptySet<String>()
-        var leaving: kotlinx.coroutines.Job? = null
     }
 
     private val listening = mutableMapOf<String, Listening>()
     private val listenJoining = mutableSetOf<String>()
+
+    /** Transports in no room, kept for the next room (each one is made once, not once per room). */
+    private val spare = ArrayDeque<TalkTransport>()
 
     /** The chats this phone only listens in now (their own rooms, beside [LiveState.room]). */
     val listeningIn: Set<String> get() = listening.keys.toSet()
@@ -233,23 +255,265 @@ internal class LiveTalk(
     /** The transport of the room [chat] is in (its own, or the one only listening), if any. */
     private fun transportIn(chat: String): TalkTransport? = if (_state.value.room == chat) transport else listening[chat]?.transport
 
+    // What the plan reads (RoomInputs), each set by the events below.
+    private var onScreen: String? = null
+    private var lastBurst = 0L
+    /** The Main room lingers until then too (it was joined, its chat left the screen, a warm-up ended). */
+    private var mainKeepUntil = 0L
+    /** The app went to the back: the Main room no longer lingers (a press, a push, a chat shown undo it). */
+    private var lingerOff = false
+    /** Warmed (someone opened the chat): its room is kept until then (the sender refreshes it while open). */
+    private var warmChat: String? = null
+    private var warmUntil = 0L
+    /** Chats with someone else's push live, until when (their push's end and [LISTEN_LINGER]), by start. */
+    private val live = LinkedHashMap<String, Long>()
+    /** A press of mine waiting for its room or going out in it (beside PushRuns' active run, [mineIn]). */
+    private var myPress: String? = null
+    /** Hung up here (Hang up, End call): left, and joined again only by a press, their next push, a warm-up or opening it. */
+    private val hungUp = mutableSetOf<String>()
+    /** The chat just shown, warmed or pressed in: its room, joined as call audio and stale now, is joined again. */
+    private var freshen: String? = null
+    /** A call in the room is on (its media stay open, whatever the floor does). */
+    @kotlin.concurrent.Volatile private var inCall = false
+
+    /**
+     * The chat my own push's run has the microphone in now (PushRuns.activeChat), or null: its room is Main, never left
+     * for another chat coming on screen or warmed: that chat is only listened in beside it (2026-11-30: opening another
+     * chat while hands-free in a group left the group's room, and the hands-free run ended there).
+     */
+    var mineIn: () -> String? = { null }
+
+    /**
+     * The chats whose hands-free run of mine is paused for a push elsewhere (PushRuns.pausedChats): their rooms stay
+     * joined, Listening, while my push is elsewhere (hen, 2026-11-30: "A's room stays joined listen-only").
+     */
+    var pausedIn: () -> List<String> = { emptyList() }
+
+    /**
+     * Chats whose pushes the user dismissed now (2026-11-29, hen: "dismissing is for 5 minutes"): their room isn't joined
+     * from the background, so the server's talk buffer keeps their pushes for this phone, to play later.
+     */
+    var held: (chat: String) -> Boolean = { false }
+
+    /** What the plan reads now. */
+    internal fun inputs(): RoomInputs {
+        val t = now()
+        live.entries.removeAll { it.value <= t }
+        val room = _state.value.room
+        val named = listOfNotNull(room, onScreen, warmChat, myPress) + live.keys + listening.keys
+        return RoomInputs(
+            call = room?.takeIf { inCall },
+            mine = mineIn() ?: myPress,
+            paused = pausedIn(),
+            onScreen = onScreen,
+            warm = warmChat?.takeIf { t < warmUntil },
+            live = live.keys.toList(),
+            room = room,
+            roomLingers = room != null && !lingerOff && (t - lastBurst < STAY_AFTER_BURST || t < mainKeepUntil),
+            muted = named.filter { held(it) }.toSet(),
+            hungUp = hungUp.toSet(),
+        )
+    }
+
+    /** The plan now: each chat's room's role (RoomPlan). */
+    internal fun plan(): Map<String, RoomRole> = RoomPlan.of(inputs(), capabilities)
+
+    private val reconciling = kotlinx.coroutines.sync.Mutex()
+    private var again = false
+    private var againJoins = false
+    private var expiry: Job? = null
+    private var leaving: Job? = null
+
+    /** Something the plan reads changed outside LiveTalk (my runs, PushRuns): the rooms follow it. */
+    fun replan() {
+        scope.launch { reconcile() }
+    }
+
+    /**
+     * The rooms are made to match the plan, one pass at a time (a pass asked for meanwhile runs after it). [joins] false
+     * (a linger running out): rooms are only left, demoted or promoted, never joined.
+     */
+    private suspend fun reconcile(joins: Boolean = true) {
+        if (!reconciling.tryLock()) {
+            again = true
+            againJoins = againJoins || joins
+            return
+        }
+        try {
+            var j = joins
+            do {
+                again = false
+                apply(plan(), j)
+                j = againJoins
+                againJoins = false
+            } while (again)
+        } finally {
+            reconciling.unlock()
+        }
+        scheduleExpiry()
+    }
+
+    private suspend fun apply(plan: Map<String, RoomRole>, joins: Boolean) {
+        val main = plan.entries.firstOrNull { it.value == RoomRole.MAIN }?.key
+        // Taken now: one set meanwhile is for the next pass.
+        val fresh = freshen
+        freshen = null
+        // Listening rooms the plan no longer wants go (not one about to become Main).
+        listening.keys.filter { plan[it] != RoomRole.LISTENING && it != main }.forEach { dropListening(it) }
+        val t = transport
+        val room = _state.value.room
+        if (t != null) {
+            // Joined as call audio and stale now: joined again as media when its chat is shown (not during a call).
+            val stale = main != null && room == main && fresh == main && !inCall && t.stale()
+            if (main != room || stale) {
+                if (room != null) {
+                    // My voice's last words leave first (the microphone mutes a moment after a release).
+                    var waited = 0
+                    while (t.talkingLive && waited < TAIL_WAIT) {
+                        delay(50)
+                        waited += 50
+                    }
+                    // Still live (the main room moved meanwhile, P7): kept, only listening, never left and joined again.
+                    if (!stale && plan[room] == RoomRole.LISTENING && listenTransport != null) demote(room) else leaveMain()
+                }
+                if (main != null && _state.value.room == null) {
+                    val l = listening.remove(main)
+                    if (l != null) promote(l) else if (joins) joinMain(main)
+                }
+            }
+        }
+        if (joins && listenTransport != null) {
+            plan.filter { it.value == RoomRole.LISTENING && it.key !in listening && it.key != _state.value.room }.keys.forEach { listen(it) }
+        }
+    }
+
+    /** The next linger to run out (the Main room's, a warm-up's, a push's): the plan is looked at again then. */
+    private fun scheduleExpiry() {
+        expiry?.cancel()
+        val t = now()
+        val times = buildList {
+            if (_state.value.room != null && !lingerOff) {
+                add(lastBurst + STAY_AFTER_BURST)
+                add(mainKeepUntil)
+            }
+            if (warmChat != null) add(warmUntil)
+            addAll(live.values)
+        }.filter { it > t }
+        val next = times.minOrNull() ?: return
+        expiry = scope.launch {
+            delay(next - t)
+            expiry = null
+            // A clock that didn't move with the wait (a test's own): nothing ran out; the next event looks again.
+            if (now() < next) return@launch
+            reconcile(joins = false)
+        }
+    }
+
+    /** The server has live talk (asked again after an error: only its own "no" is kept). */
+    private suspend fun liveReady(): Boolean {
+        // A failed ask used to count as "no" for the rest of the app's run, and every later push then went into no room.
+        if (liveOn == null) liveOn = try {
+            available()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        return liveOn == true
+    }
+
+    /** [chat]'s room joined as Main, with a new key of mine sent to the chat. */
+    private suspend fun joinMain(chat: String) {
+        val t = transport ?: return
+        if (!liveReady()) return
+        _state.update { it.copy(joining = true) }
+        try {
+            runCatching { t.listenOnly(false) }
+            val group = Group.idOf(chat)
+            val token = tokens(if (group == null) chat else null, group)
+            val key = random.nextBytes(KEY_BYTES)
+            ownKey = key
+            ownIndex = (ownIndex + 1) % KEY_RING
+            identity = token.identity
+            if (!t.join(origin(serverUrl()), token.token, token.identity, key, ownIndex)) return
+            keys.forEach { (who, k) -> t.setKey(who, k.first, k.second) }
+            _state.update { it.copy(room = chat) }
+            joinedAt = now()
+            lingerOff = false
+            mainKeepUntil = now() + STAY_AFTER_BURST
+            // Only listening unless its Push is on screen (2026-11-25, hen).
+            if (audio && micWanted(chat)) scope.launch { runCatching { t.prepareAudio(true) } }
+            sendKey(chat)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // LIVE_OFF, not allowed, or LiveKit unreachable: talk goes by the clip path.
+            if ((e as? com.chencohen.ptt.messaging.ApiException)?.code == "LIVE_OFF") liveOn = false
+        } finally {
+            _state.update { it.copy(joining = false) }
+        }
+    }
+
+    private fun leaveMain() {
+        runCatching { transport?.leave() }
+        _state.update { it.copy(room = null, present = emptySet()) }
+    }
+
+    /**
+     * The Main room in [chat] becomes one only listened in, without being left (2026-11-30, S25: a push in another
+     * chat left it, and its talker was heard again only at their next renewal, ~20 s later): its transport stops
+     * publishing and goes on hearing; another transport becomes the Main one, in no room yet.
+     */
+    private suspend fun demote(chat: String) {
+        val old = transport ?: return
+        val make = listenTransport ?: return leaveMain()
+        val l = Listening(chat, old, ownKey, ownIndex, identity)
+        l.present = _state.value.present
+        runCatching { old.listenOnly(true) }
+        old.listener = listenEvents(l)
+        listening[chat] = l
+        transport = spare.removeFirstOrNull() ?: make()
+        _state.update { it.copy(room = null, present = emptySet()) }
+    }
+
+    /** A room only listened in becomes Main (my paused run's chat again, the chat opened): no new join, no gap. */
+    private suspend fun promote(l: Listening) {
+        val idle = transport
+        transport = l.transport
+        runCatching { l.transport.listenOnly(false) }
+        if (idle != null && idle !== l.transport) {
+            idle.listener = null
+            spare.addLast(idle)
+        }
+        ownKey = l.key ?: random.nextBytes(KEY_BYTES)
+        ownIndex = l.index
+        identity = l.identity
+        _state.update { it.copy(room = l.chat, present = l.present) }
+        joinedAt = now()
+        lingerOff = false
+        mainKeepUntil = now() + STAY_AFTER_BURST
+        if (audio && micWanted(l.chat)) scope.launch { runCatching { l.transport.prepareAudio(true) } }
+        sendKey(l.chat)
+    }
+
     /** [chat]'s room joined only to listen, beside the one this phone is in. */
     private suspend fun listen(chat: String) {
         val make = listenTransport ?: return
-        listening[chat]?.let { l ->
-            l.leaving?.cancel()
-            return
-        }
-        if (!listenJoining.add(chat)) return
+        if (chat in listening || !listenJoining.add(chat)) return
         try {
-            if (held(chat) && onScreen != chat) return
-            if (liveOn != true) return
+            if (!liveReady()) return
             val group = Group.idOf(chat)
             val token = tokens(if (group == null) chat else null, group)
-            val t = make()
-            val l = Listening(chat, t)
+            val t = spare.removeFirstOrNull() ?: make()
+            runCatching { t.listenOnly(true) }
+            val key = random.nextBytes(KEY_BYTES)
+            val l = Listening(chat, t, key, 0, token.identity)
             t.listener = listenEvents(l)
-            if (!t.join(origin(serverUrl()), token.token, token.identity, random.nextBytes(KEY_BYTES), 0)) return
+            if (!t.join(origin(serverUrl()), token.token, token.identity, key, 0)) {
+                t.listener = null
+                spare.addLast(t)
+                return
+            }
             keys.forEach { (who, k) -> t.setKey(who, k.first, k.second) }
             listening[chat] = l
         } catch (e: CancellationException) {
@@ -260,18 +524,20 @@ internal class LiveTalk(
         }
     }
 
+    private fun dropListening(chat: String) {
+        val l = listening.remove(chat) ?: return
+        runCatching { l.transport.leave() }
+        l.transport.listener = null
+        spare.addLast(l.transport)
+    }
+
     /**
      * Someone's push in [chat] ended: a room only listened in is left [LISTEN_LINGER] later, unless another push of the
-     * chat comes meanwhile ([burst]); [now]: at once (a mute, Hang up).
+     * chat comes meanwhile ([burst]); [now]: at once.
      */
     fun stopListening(chat: String, now: Boolean = false) {
-        val l = listening[chat] ?: return
-        l.leaving?.cancel()
-        l.leaving = scope.launch {
-            if (!now) delay(LISTEN_LINGER)
-            if (listening[chat] === l) listening.remove(chat)
-            runCatching { l.transport.leave() }
-        }
+        if (now) live.remove(chat) else if (chat in live) live[chat] = this.now() + LISTEN_LINGER
+        scope.launch { reconcile() }
     }
 
     private fun listenEvents(l: Listening) = object : TalkTransportListener {
@@ -299,7 +565,13 @@ internal class LiveTalk(
         }
 
         override fun left() {
-            scope.launch { if (listening[l.chat] === l) listening.remove(l.chat) }
+            scope.launch {
+                if (listening[l.chat] === l) {
+                    listening.remove(l.chat)
+                    l.transport.listener = null
+                    spare.addLast(l.transport)
+                }
+            }
         }
     }
 
@@ -311,15 +583,6 @@ internal class LiveTalk(
     private var ownKey: ByteArray? = null
     private var ownIndex = 0
     private var identity: String? = null
-    private var leaving: Job? = null
-    private var onScreen: String? = null
-    private var lastBurst = 0L
-    /** Warmed (someone opened the chat): its room is kept until then (the sender refreshes it while open). */
-    private var warmChat: String? = null
-    private var warmUntil = 0L
-    private var warmSince = 0L
-    /** A call in the room is on (its media stay open, whatever the floor does). */
-    @kotlin.concurrent.Volatile private var inCall = false
 
     /** When this phone joined its current room: whether it was in already when a burst started (the readout). */
     var joinedAt = 0L
@@ -330,18 +593,17 @@ internal class LiveTalk(
     /**
      * Someone opened [chat] (2026-11-24, hen: the silent warm-up): its room is joined quietly and kept for
      * WARM_FOR after each refresh, until [cool]: as long as their chat is on screen (2026-11-25, hen chose this over a
-     * 10-minute cut-off without a burst, which let a long-open chat's push arrive cold).
-     * True when it took.
+     * 10-minute cut-off without a burst, which let a long-open chat's push arrive cold). Beside a chat on screen or my
+     * push elsewhere, it is only listened in (RoomPlan). True when it took.
      */
     fun warm(chat: String): Boolean {
         // Dismissed here: not joined quietly, so the server keeps their pushes for this phone (held).
         if (held(chat) && onScreen != chat) return false
-        val t = now()
-        val fresh = warmChat != chat || t >= warmUntil
-        if (fresh) warmSince = t
         warmChat = chat
-        warmUntil = t + WARM_FOR
-        scope.launch { enter(chat) }
+        warmUntil = now() + WARM_FOR
+        hungUp -= chat
+        freshen = chat
+        scope.launch { reconcile() }
         return true
     }
 
@@ -350,7 +612,8 @@ internal class LiveTalk(
         if (warmChat != chat) return
         warmChat = null
         warmUntil = 0
-        leaveLater()
+        mainKeepUntil = now() + STAY_AFTER_BURST
+        scope.launch { reconcile(joins = false) }
     }
 
     /** Until when this phone stays warm (0: not warm): WARM_FOR after their last refresh. */
@@ -361,7 +624,7 @@ internal class LiveTalk(
 
     /**
      * The app went to the back: the chat on screen is left. Its room goes now (a burst going on finishes first), unless
-     * this phone is warm in it for someone else's open chat.
+     * this phone is warm in it for someone else's open chat, or my push's run is in it (RoomPlan).
      */
     fun background() {
         val room = _state.value.room
@@ -373,8 +636,8 @@ internal class LiveTalk(
             // A burst still going (heard or said) ends first.
             while (busy() || now() - lastBurst < BACKGROUND_GRACE) delay(500)
             if (onScreen == room || (warmChat == room && now() < warmFor())) return@launch
-            transport?.leave()
-            _state.update { it.copy(room = null, present = emptySet()) }
+            lingerOff = true
+            reconcile(joins = false)
         }
     }
 
@@ -406,43 +669,51 @@ internal class LiveTalk(
     /** The microphone is wanted ready in [room]: its chat on screen, or the floating window's Push for it. */
     private fun micWanted(room: String?) = room != null && (onScreen == room || pushShowing == room)
 
-    /** The chat on screen (a conversation, or its Talk mode); null when none is. Its room is joined. */
+    /** The chat on screen (a conversation, or its Talk mode); null when none is. Its room is joined (RoomPlan). */
     fun show(chat: String?) {
+        if (chat == null && onScreen != null) mainKeepUntil = now() + STAY_AFTER_BURST
         onScreen = chat
         if (chat != null) {
+            lingerOff = false
+            hungUp -= chat
+            freshen = chat
             scope.launch {
-                enter(chat)
+                reconcile()
                 if (audio && _state.value.room == chat) runCatching { transport?.prepareAudio(true) }
             }
         } else {
-            leaveLater()
+            scope.launch { reconcile() }
             // Off screen (a warm room too): the microphone isn't kept open, unless the floating window's Push shows.
             if (audio && !micWanted(_state.value.room)) scope.launch { runCatching { transport?.prepareAudio(false) } }
         }
     }
 
-    /** A burst started in [chat] (someone else's, or this phone's own press): its room is joined for the next one. */
+    /**
+     * A burst started in [chat] (someone else's, [talker], or this phone's own press, null): its room is joined for the
+     * next one, Main or only listening beside another (RoomPlan).
+     */
     fun burst(chat: String, talker: String?) {
         lastBurst = now()
-        if (talker != null) startedAt[talker] = now()
-        val dismissed = talker != null && held(chat) && onScreen != chat
-        val room = _state.value.room
-        when {
-            room == chat || dismissed -> Unit
-            // In another chat's room already, and someone else talks here: this chat's room only to listen, beside it,
-            // so neither is left (two chats talking to me at once).
-            room != null && talker != null && listenTransport != null -> scope.launch { listen(chat) }
-            else -> scope.launch { enter(chat, mine = talker == null) }
+        lingerOff = false
+        hungUp -= chat
+        if (talker != null) {
+            startedAt[talker] = now()
+            live.remove(chat)
+            live[chat] = now() + STAY_AFTER_BURST
+        } else {
+            myPress = chat
         }
-        leaveLater()
+        scope.launch { reconcile() }
     }
 
     /**
      * In [chat]'s room, the microphone goes there too, and the camera with a video burst ([video]). True when this
      * phone's voice is live in that room after it (an "on" that took): a press that isn't (not in the room yet, the
-     * room failed, no microphone track) must go by its clip instead (Talk), or nobody would get it.
+     * room failed, no microphone track) must go by its clip instead (Talk), or nobody would get it. Only ever the Main
+     * room: nothing is published in a room only listened in.
      */
     suspend fun talking(chat: String, on: Boolean, video: Boolean = false, still: () -> Boolean = { true }): Boolean {
+        if (!on && myPress == chat) myPress = null
         val t = transport ?: return false
         // Only the newest say counts: an "on" still waiting for the room must not land after the "off" that followed
         // it (2026-11-25: Stop, then the room's microphone came on and stayed live for 20 s).
@@ -480,27 +751,30 @@ internal class LiveTalk(
     val takesVoice: Boolean get() = transport != null && audio && liveOn != false
 
     /**
-     * A press in [chat] before its room can take it (2026-11-27, hen: shown as connecting): the room is joined, and
-     * its microphone's track published there, asked for again every PRESS_ASK while [still] (the button held), for
-     * PRESS_WAIT at most. True once a press can go live in it by an unmute ([captureFor]).
+     * A press in [chat] before its room can take it (2026-11-27, hen: shown as connecting): the room is made Main
+     * (RoomPlan: my push's chat), and its microphone's track published there, asked for again every PRESS_ASK while
+     * [still] (the button held), for PRESS_WAIT at most. True once a press can go live in it by an unmute ([captureFor]).
      */
     suspend fun readyForPress(chat: String, still: () -> Boolean): Boolean {
-        val t = transport ?: return false
-        if (!audio) return false
+        if (transport == null || !audio) return false
+        myPress = chat
+        freshen = chat
         var waited = 0L
         while (still() && waited < PRESS_WAIT) {
             if (captureFor(chat) != null) return true
             // The server has no live talk (it just said so): nothing to wait for.
-            if (liveOn == false) return false
+            if (liveOn == false) break
             if (waited % PRESS_ASK == 0L) {
                 // On their own, so that a press let go of doesn't cut a join or a publish half way.
-                if (_state.value.room == chat && identity != null) scope.launch { runCatching { t.readyMic() } }
-                else if (!_state.value.joining) scope.launch { enter(chat, mine = true) }
+                if (_state.value.room == chat && identity != null) scope.launch { runCatching { transport?.readyMic() } }
+                else scope.launch { reconcile() }
             }
             delay(PRESS_POLL)
             waited += PRESS_POLL
         }
-        return still() && captureFor(chat) != null
+        val ready = still() && captureFor(chat) != null
+        if (!ready && myPress == chat) myPress = null
+        return ready
     }
 
     /** This phone's voice is going into [chat]'s room now (in it, its microphone unmuted there). */
@@ -564,52 +838,35 @@ internal class LiveTalk(
     }
 
     /**
-     * Chats whose pushes the user dismissed now (2026-11-29, hen: "dismissing is for 5 minutes"): their room isn't joined
-     * from the background, so the server's talk buffer keeps their pushes for this phone, to play later.
-     */
-    var held: (chat: String) -> Boolean = { false }
-
-    /**
-     * The chat my own push's run has the microphone in now (PushRuns.activeChat), or null. Its room is never left for
-     * another chat coming on screen or warmed: that chat is only listened in, beside it (2026-11-30: opening another
-     * chat while hands-free in a group left the group's room, and the hands-free run ended there). Only a press of
-     * mine elsewhere moves it.
-     */
-    var mineIn: () -> String? = { null }
-
-    /**
-     * [chat] was just dismissed: off screen and not in a call, its room is left now, so the next pushes come through
-     * the server's buffer (saved, with what was said) instead of the room (silenced, with nothing kept).
+     * [chat] was just dismissed: off screen and not in a call, its room is left now (RoomPlan: a muted chat is None
+     * unless on screen or I talk in it), so the next pushes come through the server's buffer (saved, with what was
+     * said) instead of the room (silenced, with nothing kept). The floating window's Push showing for it doesn't keep
+     * the room (2026-11-29, hen muted Sharon from the floating bar: the room stayed, and her pushes were never kept); a
+     * press of mine joins it again for itself. A room only listened in goes at once too.
      */
     fun holdOff(chat: String) {
-        // The floating window's Push showing for it doesn't keep the room (2026-11-29, hen muted Sharon from the
-        // floating bar: the room stayed, and her pushes were never kept); a press of mine joins it again for itself.
-        // A room only listened in goes at once too (its mute is its own).
-        stopListening(chat, now = true)
-        if (_state.value.room != chat || onScreen == chat || inCall) return
-        leaveNow(chat)
+        live.remove(chat)
+        if (onScreen != chat && !inCall && warmChat == chat) {
+            warmChat = null
+            warmUntil = 0
+        }
+        scope.launch { reconcile() }
     }
 
     /**
-     * Hang up (the floating bar, 2026-11-29, hen: "add a hang-up button in the floating bar"): [chat]'s room is left now,
-     * though its Push still shows; a press joins it again. Not during a call in it.
+     * Hang up (the floating bar, 2026-11-29, hen: "add a hang-up button in the floating bar"; End call): [chat]'s room
+     * is left now, though its Push still shows; a press, their next push, a warm-up or the chat opened joins it again.
+     * Not during a call in it.
      */
     fun hangUp(chat: String) {
-        stopListening(chat, now = true)
-        if (_state.value.room != chat || inCall) return
-        leaveNow(chat)
-    }
-
-    private fun leaveNow(chat: String) {
+        live.remove(chat)
+        hungUp += chat
+        if (myPress == chat) myPress = null
         if (warmChat == chat) {
             warmChat = null
             warmUntil = 0
         }
-        leaving?.cancel()
-        scope.launch {
-            runCatching { transport?.leave() }
-            _state.update { it.copy(room = null, present = emptySet()) }
-        }
+        scope.launch { reconcile() }
     }
 
     /** Another device's key came (Content.talkKey). */
@@ -619,66 +876,6 @@ internal class LiveTalk(
         keys[identity] = key.key to key.index
         transport?.setKey(identity, key.key, key.index)
         listening.values.forEach { it.transport.setKey(identity, key.key, key.index) }
-    }
-
-    private suspend fun enter(chat: String, mine: Boolean = false) {
-        val t = transport ?: return
-        // Muted here (dismissed): its room is joined only for a press of mine or with the chat on screen, never for their
-        // pushes, a warm-up or anything else, so the server keeps their pushes for this phone (held) and they are saved,
-        // not heard (2026-11-29, hen: the room was joined again and again while Sharon was muted).
-        if (!mine && held(chat) && onScreen != chat) return
-        leaving?.cancel()
-        if (_state.value.joining) return
-        if (_state.value.room == chat && !t.stale()) return
-        // Asked again after an error (offline, the server not found yet): only its own "no" is kept. A failed ask
-        // used to count as "no" for the rest of the app's run, and every later push then went into no room.
-        if (liveOn == null) liveOn = try {
-            available()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-        if (liveOn != true) return
-        // Another ask got here first while the server was being asked (two joins at once left one room orphaned).
-        if (_state.value.joining) return
-        if (_state.value.room == chat && !t.stale()) return
-        // My push is live in the room this phone is in: it stays, and [chat] is only listened in beside it.
-        val keep = mineIn()
-        if (!mine && keep != null && keep != chat && _state.value.room == keep) {
-            listen(chat)
-            return
-        }
-        _state.update { it.copy(joining = true) }
-        // Its own room now (on screen, or a press of mine): one only listened in for it goes.
-        stopListening(chat, now = true)
-        try {
-            if (_state.value.room != null) {
-                t.leave()
-                _state.update { it.copy(room = null, present = emptySet()) }
-            }
-            val group = Group.idOf(chat)
-            val token = tokens(if (group == null) chat else null, group)
-            val key = random.nextBytes(KEY_BYTES)
-            ownKey = key
-            ownIndex = (ownIndex + 1) % KEY_RING
-            identity = token.identity
-            if (!t.join(origin(serverUrl()), token.token, token.identity, key, ownIndex)) return
-            keys.forEach { (who, k) -> t.setKey(who, k.first, k.second) }
-            _state.update { it.copy(room = chat) }
-            joinedAt = now()
-            // Only listening unless its Push is on screen (2026-11-25, hen).
-            if (audio && micWanted(chat)) scope.launch { runCatching { t.prepareAudio(true) } }
-            sendKey(chat)
-            leaveLater()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // LIVE_OFF, not allowed, or LiveKit unreachable: talk goes by the clip path.
-            if ((e as? com.chencohen.ptt.messaging.ApiException)?.code == "LIVE_OFF") liveOn = false
-        } finally {
-            _state.update { it.copy(joining = false) }
-        }
     }
 
     private suspend fun sendKey(chat: String) {
@@ -692,23 +889,14 @@ internal class LiveTalk(
         }
     }
 
-    private fun leaveLater() {
-        leaving?.cancel()
-        val room = _state.value.room ?: return
-        leaving = scope.launch {
-            while (true) {
-                delay(STAY_AFTER_BURST)
-                if (onScreen != room && now() - lastBurst >= STAY_AFTER_BURST && (warmChat != room || now() >= warmFor())) break
-            }
-            transport?.leave()
-            _state.update { it.copy(room = null, present = emptySet()) }
-        }
-    }
-
-    /** Leaves at once (the app's connection stopped for good, or revoked). */
+    /** Leaves at once (the app's connection stopped for good, or revoked; a call): every room. */
     fun leaveNow() {
         leaving?.cancel()
-        listening.keys.toList().forEach { stopListening(it, now = true) }
+        expiry?.cancel()
+        listening.keys.toList().forEach { dropListening(it) }
+        live.clear()
+        myPress = null
+        lingerOff = true
         transport?.leave()
         _state.update { it.copy(room = null, present = emptySet()) }
     }
@@ -774,6 +962,12 @@ internal class LiveTalk(
 
         /** A room only listened in is left this long after its chat's last push ended. */
         const val LISTEN_LINGER = 10_000L
+
+        /** Rooms at once where a second can be listened in (Android): one Main and the rest only listening. */
+        const val MAX_ROOMS = 4
+
+        /** The Main room moving waits at most this long for my voice's last words to leave it (the mute after a release). */
+        const val TAIL_WAIT = 1_000
 
         /** How long a video burst waits for the room to be joined before its pictures go by the clips only. */
         const val JOIN_WAIT = 3_000

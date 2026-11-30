@@ -286,6 +286,44 @@ class PushRunTest {
     }
 
     @Test
+    fun aPausedRunsRoomStaysJoinedListeningAndIsTheMainRoomAgainOnResume() = withPhones("testbot", "testbot2") { (hen, _, b) ->
+        // Step 4 (hen, 2026-11-30): while my push in B has the mic, A's room stays joined listen-only (I keep hearing
+        // A); when A resumes, that same room takes my voice again, with no new join.
+        hen.server.liveTalk = true
+        val rooms = mutableListOf<FakeRoom>()
+        val first = FakeRoom().also { hen.messaging.live.transport = it }
+        hen.messaging.live.listenTransport = { FakeRoom().also { rooms += it } }
+        hen.send(PushEvent.PushDown("testbot", false))
+        advanceTimeBy(500)
+        hen.send(PushEvent.Lock(LockKind.VOICE))
+        advanceTimeBy(1_000)
+        assertEquals("testbot", hen.state.live.room)
+        assertTrue(first.live)
+        // A push held in B.
+        hen.send(PushEvent.PushDown("testbot2", false))
+        advanceTimeBy(2_000)
+        assertEquals(PushState.PAUSED, hen.state.talk.runs["testbot"]?.state)
+        assertEquals("testbot2", hen.state.live.room)
+        assertEquals(setOf("testbot"), hen.messaging.live.listeningIn)
+        assertEquals(0, first.leaves, "A's room never left")
+        assertTrue(first.onlyListening)
+        assertFalse(first.live, "nothing of mine goes to A while paused")
+        assertTrue(rooms.single().live, "my voice in B's room")
+        assertTrue(b.hears(hen))
+        // Let go in B: A resumes in the same room.
+        hen.send(PushEvent.PushUp(true))
+        advanceTimeBy(3_000)
+        assertEquals(PushState.LIVE, hen.mine("testbot")?.state)
+        assertEquals("testbot", hen.state.live.room)
+        assertEquals(1, first.joins, "no new join")
+        assertFalse(first.onlyListening)
+        assertTrue(first.live)
+        assertFalse(rooms.single().joined, "B's room left (nothing live there)")
+        hen.send(PushEvent.Stop("testbot"))
+        advanceUntilIdle()
+    }
+
+    @Test
     fun aCallsRoomIsNeverTouched() = withPhones("testbot") { (hen, bot) ->
         // Steps 2-4 (refactor-decisions): pause/resume never makes a call's room listen-only or stops its publishing.
         val server = hen.server
