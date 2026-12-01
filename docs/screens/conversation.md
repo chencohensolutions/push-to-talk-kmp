@@ -1081,7 +1081,7 @@ it; **no long press anywhere**), with switches:
   the other is one simultaneous move (the old line folds as the new one opens): **Next message**, **1 hour**,
   **Until I turn it off** (`chat-options-len-next/-hour/-off`). Urgent starts at the next message, quiet at 1 hour.
 - **Show I've read** (on; `chat-options-show-read`): off, my read receipts to this chat aren't sent (it is still read here).
-- **Quick chat** (`chat-options-quick`): the contact's or group's Quick talk page switch.
+- **Quick talk** (`chat-options-quick`; the same name as on the page, 2026-12-01): the contact's or group's Quick talk page switch.
 - **More…** (`chat-options-more`): the contact's or group's page, with mute, colour, direction and search.
 
 The choice is local to this phone, per chat, and ends by itself (an hour passes, or the next message goes out). Nothing of
