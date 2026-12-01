@@ -9,6 +9,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.background
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -52,8 +53,12 @@ class MainActivity : ComponentActivity() {
     /** A talk notification's Play: the clip to play. */
     private var openedClip by mutableStateOf<String?>(null)
 
-    /** Opened over the lock screen for a burst (Open Talk when someone talks to me), and not touched since. */
+    /** The lock view is up: opened over the lock screen for a push (Open Talk when someone talks to me). */
     private var wokeForTalk by mutableStateOf(false)
+    /** When the lock view came up (0: not up). */
+    private var lockSince = 0L
+    /** Dismiss or Hang up was tapped on the lock view. */
+    private var lockActed = false
 
     /** The burst that woke the phone is over: the dim "after talk" screen shows for [wokenChat] until the screen goes off. */
     private var afterTalk by mutableStateOf(false)
@@ -239,6 +244,12 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 } else {
+                    // Under the lock view and the curtain nothing of the app is read, by TalkBack either.
+                    androidx.compose.foundation.layout.Box(
+                        if (wokeForTalk || afterTalk) androidx.compose.ui.Modifier.fillMaxSize().clearAndSetSemantics {}
+                        else androidx.compose.ui.Modifier.fillMaxSize(),
+                        propagateMinConstraints = true,
+                    ) {
                     HomeApp(
                         connection = viewModel.connection,
                         settings = viewModel.settings,
@@ -265,6 +276,11 @@ class MainActivity : ComponentActivity() {
                         openedClip = openedClip,
                         leaveToWindow = ::leaveToWindow,
                     )
+                    }
+                    if (wokeForTalk) {
+                        val connection by viewModel.connection.state.collectAsStateWithLifecycle()
+                        com.chencohen.ptt.ui.talk.LockPushScreen(viewModel.messaging, connection.device?.user, ::lockBack)
+                    }
                     if (afterTalk) {
                         // The black curtain: nothing but black; a tap goes to the lock screen.
                         androidx.compose.foundation.layout.Box(
@@ -359,45 +375,102 @@ class MainActivity : ComponentActivity() {
         touched = true
     }
 
+    /** The lock view comes up: the floating window's pieces inside this window ([FloatingWindows.enterLock]). */
+    private fun startLockView() {
+        lockActed = false
+        touched = false
+        lockSince = android.os.SystemClock.uptimeMillis()
+        viewModel.messaging.lockView(true)
+        val decor = window.decorView
+        // Once the window is there: the pieces hang on it.
+        decor.post {
+            val token = decor.windowToken
+            if (!wokeForTalk || token == null || FloatingWindows.lockHost?.token == token) return@post
+            FloatingWindows.enterLock(applicationContext, FloatingWindows.LockHost(token, touched = { touched = true }, acted = { lockActed = true }))
+        }
+    }
+
+    /** The lock view goes: its pieces at once. Safe to call when it isn't up. */
+    private fun endLockView() {
+        if (lockSince == 0L) return
+        lockSince = 0L
+        TalkPlaying.debugHold = false
+        FloatingWindows.leaveLock(applicationContext)
+        viewModel.messaging.lockView(false)
+    }
+
+    /** The lock view closed to the lock screen: the app behind it. */
+    private fun toLockScreen() {
+        wokeForTalk = false
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        endLockView()
+        setTurnScreenOn(false)
+        setShowWhenLocked(false)
+        moveTaskToBack(true)
+    }
+
+    /** Back on the lock view: the lock screen, to unlock from. */
+    private fun lockBack() {
+        android.util.Log.i("MainActivity", "lock view: back to the lock screen")
+        toLockScreen()
+    }
+
     /**
-     * Once nothing of talk goes on (NoticeRules.wokenScreenStays: the burst, any beside it or queued, someone talking,
-     * my own push running or connecting), untouched and still locked: at once (2026-11-23, hen: "close and turn off the
-     * screen immediately") off the lock screen and closed, so the phone is back on the lock screen and Android turns the
-     * screen off after its short lock-screen timeout.
+     * The lock view while it is up (LockWake): closed at once on Dismiss or Hang up, and once nothing of talk goes on
+     * (NoticeRules.wokenScreenStays: the burst, any beside it or queued, someone talking, my own push running or
+     * connecting) unless touched (2026-11-23, hen: "close and turn off the screen immediately"): off the lock screen,
+     * so the phone is back on it and Android turns the screen off after its short lock-screen timeout. Unlocked, the
+     * push's chat opens.
      */
     private suspend fun backAfterWake() {
         WakeTimeline.mark("Talk screen up")
         while (wokeForTalk) {
             kotlinx.coroutines.delay(100)
-            val locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
-            if (touched || !locked) {
-                // Touched or unlocked: it stays as the user left it.
+            val state = viewModel.messaging.state.value
+            // A call rings or runs: its own screen takes over.
+            if (state.callStage.screen) {
                 wokeForTalk = false
+                endLockView()
                 break
             }
-            // Over (2026-11-23, hen: "close and turn off the screen immediately"): back behind the lock screen at once,
-            // kept in memory (it comes back fast next time); with Turn the screen off right after talk, the screen too.
-            if (!com.chencohen.ptt.talk.NoticeRules.wokenScreenStays(viewModel.messaging.state.value.talk)) {
-                wokeForTalk = false
-                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                if (ScreenOff.lockNow(this)) {
-                    // Turn the screen off right after talk: locked now; the screen goes off at once.
-                    setTurnScreenOn(false)
-                    setShowWhenLocked(false)
-                    moveTaskToBack(true)
-                    android.util.Log.i("MainActivity", "woken burst over: screen off now (device admin)")
-                } else {
-                    // A black curtain over the lock screen until the screen goes off (2026-11-23, hen: "the screen
-                    // should be blank on video end"): nothing lit, the bars hidden, the brightness at its lowest.
-                    setTurnScreenOn(false)
-                    setShowWhenLocked(true)
-                    window.attributes = window.attributes.apply { screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF }
-                    androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
-                        systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                        hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            val locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+            val goingOn = com.chencohen.ptt.talk.NoticeRules.wokenScreenStays(state.talk) || TalkPlaying.debugHold
+            when (com.chencohen.ptt.talk.live.LockWake.next(locked, lockActed, touched, goingOn)) {
+                // Kept on while the push that woke it goes on (2026-11-25, hen: "the video appeared and in 2 s the
+                // screen turned off": the lock screen's own short timeout); let go the moment it ends.
+                com.chencohen.ptt.talk.live.LockWake.Next.STAY ->
+                    if (goingOn) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                com.chencohen.ptt.talk.live.LockWake.Next.UNLOCKED -> {
+                    android.util.Log.i("MainActivity", "lock view: unlocked, the chat")
+                    openedChat = wokenChat
+                    wokeForTalk = false
+                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    endLockView()
+                }
+                com.chencohen.ptt.talk.live.LockWake.Next.CLOSE -> {
+                    wokeForTalk = false
+                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    endLockView()
+                    if (ScreenOff.lockNow(this)) {
+                        // Turn the screen off right after talk: locked now; the screen goes off at once.
+                        setTurnScreenOn(false)
+                        setShowWhenLocked(false)
+                        moveTaskToBack(true)
+                        android.util.Log.i("MainActivity", "woken burst over: screen off now (device admin)")
+                    } else {
+                        // A black curtain over the lock screen until the screen goes off (2026-11-23, hen: "the screen
+                        // should be blank on video end"): nothing lit, the bars hidden, the brightness at its lowest.
+                        setTurnScreenOn(false)
+                        setShowWhenLocked(true)
+                        window.attributes = window.attributes.apply { screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF }
+                        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                            hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                        }
+                        afterTalk = true
+                        android.util.Log.i("MainActivity", "woken burst over: black curtain until the screen goes off")
                     }
-                    afterTalk = true
-                    android.util.Log.i("MainActivity", "woken burst over: black curtain until the screen goes off")
                 }
             }
         }
@@ -408,12 +481,16 @@ class MainActivity : ComponentActivity() {
         while (afterTalk) {
             kotlinx.coroutines.delay(300)
             val talk = viewModel.messaging.state.value.talk
-            if (talk.playing != null) {
-                android.util.Log.i("MainActivity", "after talk: a new burst, back to the Talk screen")
+            val playing = talk.playing
+            // Not a dismissed or muted chat's.
+            if (playing != null && !talk.muted(playing.chat, System.currentTimeMillis())) {
+                android.util.Log.i("MainActivity", "after talk: a new burst, back to the lock view")
                 dimEnd()
+                wokenChat = playing.chat
                 wokeForTalk = true
-                touched = false
+                setShowWhenLocked(true)
                 setTurnScreenOn(true)
+                startLockView()
                 break
             }
         }
@@ -435,6 +512,12 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        // The screen went off over the lock view (a touched one stays until then): it goes, and the app with it. Not in
+        // the first moments: Android may stop and start an activity again while it turns the screen on.
+        if (wokeForTalk && !isChangingConfigurations && android.os.SystemClock.uptimeMillis() - lockSince > 2_000) {
+            android.util.Log.i("MainActivity", "lock view: screen off, closing")
+            toLockScreen()
+        }
         // The screen went off (or the lock screen came) over the dim after-talk screen: it goes, and the app with it.
         if (afterTalk) {
             android.util.Log.i("MainActivity", "after talk: screen off, closing")
@@ -451,6 +534,11 @@ class MainActivity : ComponentActivity() {
         // The floating chat covering this app (Back to floating) may shrink now: the app is off the screen.
         com.chencohen.ptt.ui.contacts.ChatHandover.onLeft?.invoke()
         // Their live video goes on in the floating window: AppFront(false) (messaging.stop above), FloatingStore.
+    }
+
+    override fun onDestroy() {
+        endLockView()
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -514,12 +602,16 @@ class MainActivity : ComponentActivity() {
                 // The screen on, over the lock screen, for this burst only.
                 setShowWhenLocked(true)
                 setTurnScreenOn(true)
-                wokeForTalk = true
-                touched = false
                 wokenChat = chat
                 if (afterTalk) dimEnd()
                 WakeTimeline.mark("Talk screen opening")
                 TalkPlaying.wokenShown(this)
+                // Locked: the lock view, and the chat only once unlocked. Not locked yet: the chat, as below.
+                if (getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) {
+                    wokeForTalk = true
+                    startLockView()
+                    return
+                }
             }
             // Talk back from a notification or the bubble: the chat, where push-to-talk is (no Talk screen any more).
             openedChat = chat

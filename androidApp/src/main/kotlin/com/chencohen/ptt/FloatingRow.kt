@@ -26,6 +26,8 @@ import com.chencohen.ptt.talk.live.BarCard
 import com.chencohen.ptt.talk.live.CardLevels
 import com.chencohen.ptt.talk.live.CardPlan
 import com.chencohen.ptt.talk.live.CardSide
+import com.chencohen.ptt.FloatingWindows.lockHost
+import com.chencohen.ptt.FloatingWindows.onHost
 import com.chencohen.ptt.FloatingWindows.cardCentreX
 import com.chencohen.ptt.FloatingBar.cardVideo
 import com.chencohen.ptt.FloatingBar.cardWidthGoal
@@ -223,7 +225,7 @@ internal object FloatingRow {
     internal fun pretendMembers(context: Context, chat: String) = main.post {
         val app = context.applicationContext
         pretendChat = if (LivePretend.members.value.isEmpty()) null else chat
-        if (pretendChat != null && !Settings.canDrawOverlays(app)) return@post
+        if (pretendChat != null && lockHost == null && !Settings.canDrawOverlays(app)) return@post
         refreshTop(app)
     }
 
@@ -872,8 +874,11 @@ internal object FloatingRow {
         val theirWasPill = theirCell?.let { it.on && !it.video } == true
         // A group's row shows every member live as their own cell (groupCells), not the window's one burst.
         val group = groupRow()
-        val members = if (group && !topPutAway) groupMembers(context) else if (!topPutAway) otherChatsLive(context) else emptyList()
-        val theirOn = !group && ended == null && (burstLive || (out != null && out.theirs != LiveKind.None)) && !topPutAway
+        val everyone = if (group && !topPutAway) groupMembers(context) else if (!topPutAway) otherChatsLive(context) else emptyList()
+        // On the lock view their video is the full screen behind the window: no box or pill of it in the row.
+        val members = if (lockHost == null) everyone else everyone.filterNot { it.video }
+        val theirOn = !group && ended == null && (burstLive || (out != null && out.theirs != LiveKind.None)) && !topPutAway &&
+            !(lockHost != null && theirVideoWanted())
         val theirsVideo = theirOn && theirVideoWanted() && (theirPictureReady(context) || !theirWasPill)
         // Mine stays a box from the lock to Stop, through the moment between a hands-free floor and its renewal.
         // Nothing waits for a floor (2026-11-27, hen: "remove this logic"; before: "only when the UI
@@ -1683,6 +1688,8 @@ internal object FloatingRow {
                     tag = "video"
                     surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
                         override fun onSurfaceTextureAvailable(texture: android.graphics.SurfaceTexture, width: Int, height: Int) {
+                            // On the lock view their video is the full screen behind: this box never takes it.
+                            if (lockHost != null) return
                             videoSurface = android.view.Surface(texture).also { com.chencohen.ptt.talk.AndroidTalkVideoOut.attach(it) }
                         }
 
@@ -1773,7 +1780,7 @@ internal object FloatingRow {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
-        ).apply {
+        ).onHost().apply {
             gravity = Gravity.TOP or Gravity.LEFT
             x = 0
             y = 0
@@ -1875,6 +1882,11 @@ internal object FloatingRow {
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouch(v: View, e: MotionEvent): Boolean {
+            // On the lock view the pills only show: no way into the chat, nothing moved.
+            lockHost?.let {
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) it.touched()
+                return true
+            }
             val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {

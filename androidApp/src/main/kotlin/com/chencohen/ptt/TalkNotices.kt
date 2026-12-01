@@ -121,9 +121,9 @@ object TalkPlaying {
             who
         }
         val seconds = playedMs / 1000
-        // Only video wakes the screen, once per push; with the screen off otherwise it stays dark (PlayingNotice).
+        // A push wakes the screen (to the lock view), once per push; when it may not, it stays dark (PlayingNotice).
         val asleep = !app.getSystemService(android.os.PowerManager::class.java).isInteractive
-        when (com.chencohen.ptt.talk.PlayingNotice.screen(live, lastClip, wokeFor, video, asleep) { wakes(app, chat) }) {
+        when (com.chencohen.ptt.talk.PlayingNotice.screen(live, lastClip, wokeFor, asleep) { wakes(app, chat) }) {
             com.chencohen.ptt.talk.PlayingScreen.WAKE -> {
                 wokeFor = lastClip
                 quiet = true
@@ -224,6 +224,9 @@ object TalkPlaying {
     }
 
     @Volatile private var woken = false
+
+    /** Debug builds (DebugTriggers): the lock view stays though nothing real is live, until it closes. */
+    @Volatile var debugHold = false
 
     private fun fullScreenNotice(app: TalkApp, chat: String, title: String, from: String, intent: Intent) {
         NotificationManagerCompat.from(app).cancel(WAKE_ID)

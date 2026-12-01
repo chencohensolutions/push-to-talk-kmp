@@ -246,7 +246,8 @@ internal object FloatingWindows {
         if (next.ended != prev.ended) refreshTop(app)
         if (pretending && pillWindow != null) return
         pretending = false
-        if (TalkPlaying.quiet) return
+        // Woken for it, nothing floats over the app; on the lock view the pieces are the view itself.
+        if (TalkPlaying.quiet && lockHost == null) return
         val bar = next.bar
         if (bar == null) {
             // A call ringing on the bar is the call's (incoming, callGone).
@@ -323,8 +324,59 @@ internal object FloatingWindows {
     /** The floating window is on screen now. */
     val showing: Boolean get() = pillWindow != null
 
+    /**
+     * The lock view's window (LockWake; 2026-12-01, hen): while it is set the bar and the row are windows inside the
+     * app's own ([token]), which shows over the lock screen; windows over other apps are hidden there. The bar is then
+     * docked at the bottom and stays there, nothing opens the app, [touched] hears a finger on the pieces and [acted]
+     * a Dismiss or Hang up.
+     */
+    internal class LockHost(val token: android.os.IBinder, val touched: () -> Unit, val acted: () -> Unit)
+
+    @Volatile internal var lockHost: LockHost? = null
+
+    /** A window over other apps, or, on the lock view, one inside the app's window. */
+    internal fun WindowManager.LayoutParams.onHost() = apply {
+        lockHost?.let {
+            type = WindowManager.LayoutParams.TYPE_APPLICATION_PANEL
+            token = it.token
+        }
+    }
+
+    /** The lock view is up: what shows over other apps goes, and the pieces come again inside [host]. Main thread. */
+    internal fun enterLock(context: Context, host: LockHost) {
+        takeDown(context)
+        lockHost = host
+        showAfresh(context)
+        Log.i(TAG, "on the lock view")
+    }
+
+    /** The lock view goes: its windows at once, before the app's window does. Main thread. */
+    internal fun leaveLock(context: Context) {
+        if (lockHost == null) return
+        takeDown(context)
+        lockHost = null
+        showAfresh(context)
+        Log.i(TAG, "off the lock view")
+    }
+
+    private fun takeDown(context: Context) {
+        // A press held here ends, sent; a hands-free run goes on in the store, drawn wherever it shows next.
+        if (talking && !locked) endTalk(context, send = true)
+        letGoOfPress(context)
+        pretending = false
+        remove()
+        removeTop()
+    }
+
+    private fun showAfresh(context: Context) {
+        placesRead = false
+        floating = com.chencohen.ptt.talk.live.FloatingView.NONE
+        (context.applicationContext as? TalkApp)?.let { refloat(it) }
+    }
+
     /** The floating window may show now: the setting, Android's permission, the phone in use and unlocked. */
     fun allowed(context: Context): Boolean {
+        if (lockHost != null) return true
         if (!messagingState(context).value.talkSettings.replyBubble) return false
         if (!Settings.canDrawOverlays(context)) return false
         if (!context.getSystemService(android.os.PowerManager::class.java).isInteractive) return false
@@ -475,7 +527,7 @@ internal object FloatingWindows {
             // The app beneath stays usable: touches outside the pill go to it, and nothing closes on them.
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT,
-        ).apply {
+        ).onHost().apply {
             when (edge) {
                 DockEdge.BOTTOM -> { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = 0 }
                 DockEdge.TOP -> { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = 0 }
@@ -729,7 +781,7 @@ internal object FloatingWindows {
      * (a tab at the sides) shows, its buttons fading in the same move, 250 ms. A tap or a swipe in brings it back.
      */
     internal fun fold() {
-        if (pill == null || !ask(BarPose.Ask.FOLD)) return
+        if (lockHost != null || pill == null || !ask(BarPose.Ask.FOLD)) return
         foldTo(1f)
         Log.i(TAG, "folded into the ${dock.edge.name.lowercase()} edge")
     }
@@ -833,7 +885,7 @@ internal object FloatingWindows {
      * The bar can be lifted to move: not while Push is held (the finger is on it) or a call rings, but while I talk
      * hands-free, yes (2026-11-27, hen: "when transmitting, I can't drag the bar").
      */
-    internal fun canLift(): Boolean = (!talking || locked) && ringing == null && !folded && pill != null
+    internal fun canLift(): Boolean = lockHost == null && (!talking || locked) && ringing == null && !folded && pill != null
 
     /** Held on the bar: it lifts, and follows the finger to another edge ([moveBar], [dropMove]). */
     internal val longPress = Runnable {
@@ -1005,7 +1057,7 @@ internal object FloatingWindows {
                 if (pillWindow == null) return
                 val chat = FloatingBar.chat ?: return
                 val usable = i.action != Intent.ACTION_SCREEN_OFF &&
-                    !c.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+                    (lockHost != null || !c.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked)
                 Log.i(TAG, "screen ${if (usable) "on and unlocked: Push holds its room again" else "off or locked: Push lets go of its room"}")
                 pushShowing(c.applicationContext, if (usable) chat else null)
             }
@@ -1062,6 +1114,12 @@ internal object FloatingWindows {
         if (placesRead) return
         placesRead = true
         val prefs = context.getSharedPreferences(PLACES, Context.MODE_PRIVATE)
+        // The lock view's places are fixed: the bar at the bottom, the pills at the top.
+        if (lockHost != null) {
+            dock = Dock.DEFAULT
+            videoPlace = VideoPlace.DEFAULT
+            return
+        }
         dock = Dock.parse(prefs.getString("dock", null))
         videoPlace = prefs.getString("videos", null)?.split(':')?.let { p ->
             runCatching { VideoPlace(Lean.valueOf(p[0]), Height.valueOf(p[1]), p[2].toFloat()) }.getOrNull()
@@ -1069,6 +1127,7 @@ internal object FloatingWindows {
     }
 
     internal fun savePlaces(context: Context) {
+        if (lockHost != null) return
         context.getSharedPreferences(PLACES, Context.MODE_PRIVATE).edit()
             .putString("dock", dock.save())
             .putString("videos", "${videoPlace.lean.name}:${videoPlace.height.name}:${videoPlace.top}")
@@ -1273,6 +1332,8 @@ internal object FloatingWindows {
      * notifications until it goes quiet (QuickReplyQuiet).
      */
     internal fun swipedAway(context: Context) {
+        // The lock view's bar is not swiped away: Dismiss and Hang up are how it goes.
+        if (lockHost != null) return
         val row = pill ?: return remove()
         if (talking) endTalk(context, send = true)
         // Nothing of its chats until their next push (FloatingStore).

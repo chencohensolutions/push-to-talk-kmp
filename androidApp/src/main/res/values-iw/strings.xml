@@ -914,7 +914,7 @@
     <string name="talking_send">לשלוח</string>
     <string name="talking_cancel">ביטול</string>
     <string name="talk_open_on_talk">לפתוח את Talk כשמישהו מדבר אליי</string>
-    <string name="talk_open_on_talk_body">כשהמסך כבוי, הוא נדלק עם מסך הדיבור שלו מעל מסך הנעילה. כשהמסך דלוק מגיעה התראה בלבד. לא במצב נא לא להפריע ולא בצ׳אטים מושתקים.</string>
+    <string name="talk_open_on_talk_body">כשהמסך כבוי, הוא נדלק מעל מסך הנעילה, עם כפתורים לדיבור, להשתקה ולניתוק. כשהמסך דלוק מגיעה התראה בלבד. לא במצב נא לא להפריע ולא בצ׳אטים מושתקים.</string>
     <string name="widget_label">לדבר אל…</string>
     <string name="widget_description">לחיצה לדיבור אל איש קשר או קבוצה ממסך הבית</string>
     <string name="widget_description_for">לדבר אל %1$s</string>

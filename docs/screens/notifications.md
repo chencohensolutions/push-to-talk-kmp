@@ -59,6 +59,10 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   Android's "Display over other apps", asked for when it's turned on). While the phone is in use and unlocked and the
   app isn't on screen, someone talking shows two small floating pieces; the app beneath stays usable, and a touch
   outside closes nothing (only Close, or a swipe up on the top box).
+  - **On the lock view** (2026-12-01, hen; talk.md, "Woken by a push") these same pieces are windows inside the app's
+    own over the lock screen, where windows over other apps are hidden (`FloatingWindows.enterLock`): the bar fixed at
+    the bottom with Dismiss in Chat's place and Hang up beside Push, their voice pill at the top, no box of their video
+    (it fills the screen behind).
   - **At the bottom**, right above the navigation bar or Android's gesture area (4 dp; "Above Android's gestures" below), one pill: Chat (34 dp) · Push-to-talk (46 dp) · Close
     (34 dp). Hold Push for voice push-to-talk and let go to send (a quick tap is nothing since 2026-11-29: talk.md); it glows while
     held. A camera-and-lock target shows above it while held: sliding up to it (72 dp, the chat's, from the shared `PushGesture` since 2026-11-30; it was 56 dp) sends the voice so far and

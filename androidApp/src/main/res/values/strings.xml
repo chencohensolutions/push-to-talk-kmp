@@ -903,7 +903,7 @@
     <string name="talking_send">Send</string>
     <string name="talking_cancel">Cancel</string>
     <string name="talk_open_on_talk">Open Talk when someone talks to me</string>
-    <string name="talk_open_on_talk_body">When the screen is off, it turns on with their Talk screen over the lock screen. With the screen on you get the notification only. Not in Do Not Disturb or for muted chats.</string>
+    <string name="talk_open_on_talk_body">When the screen is off, it turns on over the lock screen, with the buttons to talk, dismiss or hang up. With the screen on you get the notification only. Not in Do Not Disturb or for muted chats.</string>
     <string name="widget_label">Talk to…</string>
     <string name="widget_description">Push-to-talk to one contact or group from the home screen</string>
     <string name="widget_description_for">Talk to %1$s</string>
