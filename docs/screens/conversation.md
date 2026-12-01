@@ -1084,7 +1084,7 @@ it; **no long press anywhere**), with switches:
 - **Quick talk** (`chat-options-quick`; the same name as on the page, 2026-12-01): the contact's or group's Quick talk page switch.
 - **More…** (`chat-options-more`): the contact's or group's page, with mute, colour, direction and search.
 
-The choice is local to this phone, per chat, and ends by itself (an hour passes, or the next message goes out). Nothing of
+It applies to **everything sent from the chat while it is on** (2026-12-01, hen: faces went loud while Quiet was on): texts, faces, pictures, videos and files, voice messages and pushes, each with the same 🔕/🔔 by its time and the same silent or urgent notification at the receiver (a voice message carries it in its clip, `quiet` or `urgent`). "Next message" is used up by the first of them. The choice is local to this phone, per chat, and ends by itself (an hour passes, or the next message goes out). Nothing of
 it is kept on the server; the receiver is told only inside the encrypted message (`tone`, see docs/design.md).
 
 **The button's look** (`ChatTones.look`): the plain ⚙ at rest; ⚙ with a small teal dot when another switch differs from a new
