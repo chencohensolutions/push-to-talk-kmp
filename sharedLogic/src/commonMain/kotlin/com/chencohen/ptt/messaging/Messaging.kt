@@ -807,6 +807,14 @@ internal class Messaging(
         showing(com.chencohen.ptt.talk.live.Surface.FULL_SCREEN, null)
     }
 
+    private var lockView = false
+
+    /** The lock view covers the app, or went (FrontEvent.LockView). */
+    fun lockView(on: Boolean) {
+        lockView = on
+        publishFront()
+    }
+
     private fun publishFront() {
         val shown = buildMap {
             openChat?.let { put(com.chencohen.ptt.talk.live.Surface.CHAT, it) }
@@ -814,7 +822,7 @@ internal class Messaging(
             floatingChat?.let { put(com.chencohen.ptt.talk.live.Surface.FLOATING_CHAT, it) }
             fullScreenChat?.let { put(com.chencohen.ptt.talk.live.Surface.FULL_SCREEN, it) }
         }
-        val front = com.chencohen.ptt.talk.live.Front(foreground, shown)
+        val front = com.chencohen.ptt.talk.live.Front(foreground, shown, lockView)
         chatInFront = front.chatInFront
         if (_state.value.front != front) _state.update { it.copy(front = front) }
     }

@@ -852,7 +852,7 @@
 "talking_send" = "Send";
 "talking_cancel" = "Cancel";
 "talk_open_on_talk" = "Open Talk when someone talks to me";
-"talk_open_on_talk_body" = "When the screen is off, it turns on with their Talk screen over the lock screen. With the screen on you get the notification only. Not in Do Not Disturb or for muted chats.";
+"talk_open_on_talk_body" = "When the screen is off, it turns on over the lock screen, with the buttons to talk, dismiss or hang up. With the screen on you get the notification only. Not in Do Not Disturb or for muted chats.";
 "widget_label" = "Talk to…";
 "widget_description" = "Push-to-talk to one contact or group from the home screen";
 "widget_description_for" = "Talk to %1$@";

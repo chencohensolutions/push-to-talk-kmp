@@ -1089,33 +1089,10 @@ fun HomeApp(
             }
             MessageHost(messages, Modifier.align(Alignment.BottomCenter).navigationBarRoom().imePadding().padding(bottom = if (page == null) 88.dp else 16.dp))
             // The floating window is on by default (2026-11-22, hen) but needs "Display over other apps": asked once.
-            OverlayAskOnce(messagingState.talkSettings.replyBubble)
-            FullScreenAskOnce(messagingState.talkSettings.openOnTalk)
-            // Woken for a burst over the lock screen (2026-11-23, hen): its video fills the screen while it plays, black
-            // otherwise, never the app's own screen (the Talk screen used to carry this; it is gone).
-            if (wokeForTalk) {
-                val woken = messagingState.talk.playing?.takeIf { it.video }
-                // A burst heard through the talk room never "plays" (2026-11-25, hen: "my screen is off and testbot
-                // pushes video, I see a blank screen"): its pictures come through the room, so the room's picture
-                // shows, else the clip's.
-                val arriving by com.chencohen.ptt.talk.LiveTalkVideo.arriving.collectAsStateWithLifecycle()
-                val me = state.device?.user
-                // Whoever talks to me now, by the live view (refactor step 1).
-                val talkingToMe = com.chencohen.ptt.liveView(context, messagingState).chats.values.flatMap { it.talkers }.filter { it.user != me }
-                val roomPicture = talkingToMe.firstNotNullOfOrNull { t -> arriving[t.identity] } ?: arriving.values.firstOrNull { me == null || !it.identity.startsWith("$me.") }
-                // Kept while their burst goes on: a moment without pictures (the room moving to a sharper layer) takes
-                // their picture out of "arriving", and the screen went black for a second (2026-11-25, hen: "the
-                // screen blinks"); the same view stays and the pictures go on in it.
-                val heldPicture = remember { arrayOfNulls<com.chencohen.ptt.talk.LiveTalkVideo.Live>(1) }
-                if (roomPicture != null) heldPicture[0] = roomPicture
-                else if (talkingToMe.isEmpty()) heldPicture[0] = null
-                val shownPicture = roomPicture?.let { r -> heldPicture[0]?.takeIf { it.track === r.track } ?: r } ?: heldPicture[0]
-                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
-                    when {
-                        shownPicture != null -> com.chencohen.ptt.ui.talk.RoomVideoView(shownPicture, Modifier.fillMaxSize())
-                        woken != null -> com.chencohen.ptt.ui.talk.TalkVideoView(Modifier.fillMaxSize(), cover = true)
-                    }
-                }
+            // Dialogs are windows of their own: none over the lock view.
+            if (!wokeForTalk) {
+                OverlayAskOnce(messagingState.talkSettings.replyBubble)
+                FullScreenAskOnce(messagingState.talkSettings.openOnTalk)
             }
             // A call, over everything (phase 6).
             val callHere = messagingState.call

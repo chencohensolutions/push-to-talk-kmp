@@ -68,6 +68,7 @@ internal object FloatingLook {
     internal const val PILL_PAD_DP = 2
     internal const val FACE_BOX_DP = 52
     internal const val RING_RADIUS_DP = 18f
+    internal const val RING_THICK_DP = 2f
     internal const val FACE_PHOTO_DP = 36
     internal const val FACE_LETTER_DP = 36
     internal const val JOINED_OVERLAP_DP = 10
