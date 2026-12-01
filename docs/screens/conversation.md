@@ -1128,3 +1128,12 @@ The iPhone's conversation has push-to-talk, voice only, in the foreground:
   first, mine after, centred. Not yet on iOS: the glow with the voice, the video target (slide up), the voice
   message button, the live panel's videos.
 
+
+### Media on iOS (2026-12-01; docs/ios.md, "Media")
+
+- **Pictures, videos and files** others share show as on Android: each item as wide as the screen (out through the
+  chat's side padding), in its own shape kept between 0.4 and 3 wide to high, the words written above it in a strip of
+  the raised colour, the caption and time in a bubble under the last. The shape is held in Raised until the preview is
+  there. A small cloud with an arrow down (theirs) or up (mine) fills from the bottom while a preview moves. A video
+  has its length in a chip; a file is a row with its name and size. Not yet: the sender's name and place line, the
+  half bubbles between items, tap to open.
