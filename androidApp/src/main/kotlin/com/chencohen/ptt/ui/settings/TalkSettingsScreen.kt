@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.chencohen.ptt.R
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chencohen.ptt.messaging.TalkSettings
 import com.chencohen.ptt.talk.CatchUpMode
 import com.chencohen.ptt.ui.style.PageNote
@@ -33,6 +34,15 @@ internal fun TalkSettingsScreen(
     back: () -> Unit,
     change: (TalkSettings) -> Unit,
 ) {
+    // The speech model and its engine (PushSpeech), read again each time the page comes up.
+    val speech = (androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.chencohen.ptt.TalkApp)?.pushSpeech
+    val speechState = speech?.state?.let { flow ->
+        flow.collectAsStateWithLifecycle().value
+    }
+    androidx.lifecycle.compose.LifecycleResumeEffect(speech) {
+        speech?.refresh()
+        onPauseOrDispose {}
+    }
     SettingsScaffold(stringResource(R.string.settings_talk_title), back) {
         SectionTitle(stringResource(R.string.talk_catch_up_title))
         SettingsCard {
@@ -142,6 +152,7 @@ internal fun TalkSettingsScreen(
             SwitchRow(stringResource(R.string.talk_write_out), stringResource(R.string.talk_write_out_body), settings.writeOutPushes) {
                 change(settings.copy(writeOutPushes = it))
             }
+            if (settings.writeOutPushes && speech != null && speechState != null) SpeechModelRow(speechState) { speech.download() }
             RowDivider()
             // Tell people when I mute them (2026-11-29, hen: "the user should know he is being mute", on by default):
             // off, Mute, Hang up and Dismiss silence them here and tell them nothing. A chat's page can choose its own.
@@ -168,6 +179,7 @@ internal fun TalkSettingsScreen(
                 ChoiceRow(name, null, settings.defaultChat == chat) { change(settings.copy(defaultChat = chat)) }
             }
         }
+        if (settings.writeOutPushes && speechState?.npuChip == true) SpeechEngineSection(speechState) { speech?.choose(it) }
     }
 }
 

@@ -23,6 +23,8 @@ zxing-core = "3.5.3"
 core-telecom = "1.1.0"
 work = "2.12.0"
 tflite-play = "16.5.0"
+# Missed pushes as text on the NPU (2026-12-01): the QAIRT version LiteRT 2.4.1 needs (androidApp/build.gradle.kts, litertVersion).
+qnn-runtime = "2.52.0"
 car-app = "1.7.0"
 # Phase 5b: the live talk path (LiveKit's client, with its WebRTC), and phase 6's calls.
 livekit = "2.30.0"
@@ -81,6 +83,7 @@ livekit-android = { module = "io.livekit:livekit-android", version.ref = "liveki
 mlkit-face-detection = { module = "com.google.mlkit:face-detection", version = "16.1.7" }
 core-telecom = { module = "androidx.core:core-telecom", version.ref = "core-telecom" }
 androidx-work-runtime = { module = "androidx.work:work-runtime", version.ref = "work" }
+qnn-runtime = { module = "com.qualcomm.qti:qnn-runtime", version.ref = "qnn-runtime" }
 play-services-tflite-java = { module = "com.google.android.gms:play-services-tflite-java", version.ref = "tflite-play" }
 androidx-car-app = { module = "androidx.car.app:app", version.ref = "car-app" }
 androidx-car-app-projected = { module = "androidx.car.app:app-projected", version.ref = "car-app" }
