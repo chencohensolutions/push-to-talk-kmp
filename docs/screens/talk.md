@@ -395,12 +395,13 @@ those out, so the app's chat counted my hands-free from the press and missed a h
 
 ## End call (2026-11-30, hen: "first hangup just end the call with her, not mutes her for 5 minutes")
 
-Ending a call (End call beside Push in the floating bar and the chat, in their colour, or Full screen's Hang up) ends it only: my push there
+Ending a call (a chat's Hang up beside Push in the floating bar and the chat, in its colour, or Full screen's Hang up) ends it only: my push there
 ends (my hands-free with it), what of theirs plays here stops, the chat's live room is left, and they are told end to
 end (Content `talkHungUp`, field 38; older apps skip it): their own push and hands-free there end too, in the chat,
 the floating bar and Full screen (`Talk.endCall`, `takeHungUp`,
 `TalkUiState.hungUp`). Whoever was live then sees the call-ended pill (below), no words. Nobody is muted, no `talkDismissed` goes: their next push comes as any (tested). The Mute
-toggle is the separate way to mute, for its 5 minutes. Every End call goes through `Talk.endCall` alone (the bar
+toggle is the separate way to mute, for its 5 minutes. There is a Hang up for every chat live to me (`HangUps`;
+notifications.md, "A Hang up per live chat"), and it ends that chat's call alone. Every End call goes through `Talk.endCall` alone (the bar
 through `endCall` in AndroidPtt, the screens through `MessagingController.endCall`): it lets my push go itself, so
 neither the bar's service nor Full screen lets it go a second time.
 

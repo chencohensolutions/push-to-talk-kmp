@@ -20,6 +20,9 @@ import android.widget.LinearLayout
 import com.chencohen.ptt.FloatingBar.Shown
 import com.chencohen.ptt.FloatingBar.app
 import com.chencohen.ptt.FloatingBar.barLength
+import com.chencohen.ptt.FloatingBar.chatMuted
+import com.chencohen.ptt.FloatingBar.muteShown
+import com.chencohen.ptt.FloatingBar.pillMute
 import com.chencohen.ptt.FloatingBar.busy
 import com.chencohen.ptt.FloatingBar.chat
 import com.chencohen.ptt.FloatingBar.chatFaceOf
@@ -28,9 +31,6 @@ import com.chencohen.ptt.FloatingBar.endTalk
 import com.chencohen.ptt.FloatingBar.fitLocked
 import com.chencohen.ptt.FloatingBar.forget
 import com.chencohen.ptt.FloatingBar.from
-import com.chencohen.ptt.FloatingBar.hangIsUp
-import com.chencohen.ptt.FloatingBar.hangMuted
-import com.chencohen.ptt.FloatingBar.hangShown
 import com.chencohen.ptt.FloatingBar.hintsFade
 import com.chencohen.ptt.FloatingBar.hintsOn
 import com.chencohen.ptt.FloatingBar.hintsShown
@@ -43,8 +43,6 @@ import com.chencohen.ptt.FloatingBar.pendingBack
 import com.chencohen.ptt.FloatingBar.pill
 import com.chencohen.ptt.FloatingBar.pillChat
 import com.chencohen.ptt.FloatingBar.pillDecline
-import com.chencohen.ptt.FloatingBar.pillHang
-import com.chencohen.ptt.FloatingBar.pillHangUp
 import com.chencohen.ptt.FloatingBar.pillMorph
 import com.chencohen.ptt.FloatingBar.pillMuted
 import com.chencohen.ptt.FloatingBar.pillStop
@@ -503,12 +501,11 @@ internal object FloatingWindows {
             pillStop = 0f
             pillChat = 1f
             pillDecline = 0f
-            pillHang = 0f
-            pillHangUp = 1f
-            hangShown = false
-            hangIsUp = true
+            pillMute = 0f
+            muteShown = false
             pillMuted = 0f
-            hangMuted = false
+            chatMuted = false
+            FloatingBar.pillNames = 0f
             hintsFade?.cancel()
             hintsOn = false
             hintsShown = 0f

@@ -33,7 +33,7 @@ floating bar over another app. The status bar and keyboard are left out.
 The debug build logs one `TalkState` line whenever what the live surfaces show changes (`androidApp/src/debug/.../TalkStateLog.kt`):
 
 ```
-TalkState: target=testbot chat=testbot pill=joined push=LIVE mode=HANDS_FREE_VOICE talkers=1 paused=false muted=false call=false bar=STOP_MINE/NONE/end=true
+TalkState: target=testbot chat=testbot pill=joined push=LIVE mode=HANDS_FREE_VOICE talkers=1 paused=false muted=false call=false bar=STOP_MINE/NONE/hang=true
 ```
 
 `pill` is `joined`, `both`, `mine`, `theirs` or `none`; `push` is my push's state (`CONNECTING`, `LIVE`, `RENEWING`, `none`);
@@ -48,11 +48,11 @@ the same change**; names are `area-control`, kebab-case, never translated.
 
 | Tag | Control |
 |---|---|
-| `chat-push`, `chat-stop-sending`, `chat-end-call`, `chat-input`, `chat-send` | the chat's Push, Stop, Hang up beside Push, writing field, send |
+| `chat-push`, `chat-stop-sending`, `chat-hang-up-<chat>`, `chat-hang-up-name-<chat>`, `chat-input`, `chat-send` | the chat's Push, Stop, a live chat's Hang up beside Push and its name (two or more), writing field, send |
 | `live-pill-mine`, `live-pill-theirs-<user>`, `live-pill-joined`, `live-pill-other`, `live-pill-call-ended` | the voice pills (mine, theirs, both hands-free, another chat's, mine after they ended the call) |
 | `home-tab-talk`, `home-tab-chats`, `home-tab-calls` | the home tabs |
 | `call-mute`, `call-camera`, `call-flip`, `call-hangup`, `call-answer`, `call-decline` | the call screen |
-| `float_push`, `float_chat`, `float_stop`, `float_hang`, `float_decline` | the floating bar (views: Push, Chat, Stop, Hang up / Mute, Decline) |
+| `float_push`, `float_chat`, `float_stop`, `float_hang_<chat>`, `float_mute`, `float_decline` | the floating bar (views: Push, Chat, Stop, a live chat's Hang up, Mute, Decline) |
 
 Full screen (`LiveFullScreen`, drawn with the call screen's buttons) has no tag of its own to open it: its button was
 removed on 2026-12-01 and nothing in the app opens it now (docs/screens/calls.md).

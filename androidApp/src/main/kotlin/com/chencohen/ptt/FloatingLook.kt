@@ -131,6 +131,8 @@ internal object FloatingLook {
      * inside the bar all round.
      */
     internal const val PUSH_DP = com.chencohen.ptt.talk.live.PushRing.SIZE_DP
+    /** A Hang up's name's height above it. */
+    internal const val HANG_NAME_DP = 14
     /** Mute's fill: the bar's neutral round button (Chat's). */
     internal const val MUTE_FILL = 0x33FFFFFF
     /** The card's divider between the pills and the buttons, and the room round its pills. */
