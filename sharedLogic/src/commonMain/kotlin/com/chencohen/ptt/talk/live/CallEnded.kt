@@ -1,0 +1,34 @@
+package com.chencohen.ptt.talk.live
+
+import com.chencohen.ptt.talk.HungUp
+
+/**
+ * The call-ended pill (2026-12-01, hen: no words, a pill in place of the "hung up" toast): the other side ended the
+ * call while I was live in the chat, so my pill stays a moment with a crossed-out microphone where its clock was (his
+ * face leaving the joined pill in the same move), then goes up off the screen. One rule for the chat's live row and the
+ * floating window's; they only draw it.
+ */
+object CallEnded {
+    /** How long the pill stays, from the call's end, unless it is tapped. */
+    const val SHOW_MS = 2_000L
+
+    /**
+     * The call's end that [chat]'s pill shows at [now], or null: none. Only someone else's end of a call I was live in
+     * ([HungUp.wasLive]); over after [SHOW_MS], once tapped ([tapped]: that end's [HungUp.at]), and as soon as the
+     * chat has something live of its own again: a push of mine or theirs begun since, or someone else still talking
+     * there (a group). What is left over of the push that just ended (begun before it) doesn't count.
+     */
+    fun showing(chat: ChatLive, now: Long, tapped: Long): HungUp? {
+        val end = chat.hungUp ?: return null
+        if (end.by.isEmpty() || !end.wasLive || end.at == tapped || now - end.at >= SHOW_MS) return null
+        if (chat.mine?.let { it.since > end.at } == true) return null
+        if (chat.talkers.any { it.user != end.by || it.since > end.at }) return null
+        return end
+    }
+
+    /** How long from [now] until [end]'s pill is over by itself. */
+    fun left(end: HungUp, now: Long): Long = (end.at + SHOW_MS - now).coerceAtLeast(0L)
+}
+
+/** The floating window's call-ended pill: of [chat]'s call, ended by [by] at [at]. */
+data class EndedItem(val chat: String, val by: String, val at: Long)

@@ -287,6 +287,8 @@ class TalkTest {
         assertNull(bot.state.talk.own, "her push ended")
         assertNull(bot.talk.state.value.myHandsFreeSince["hen"], "her hands-free ended")
         assertEquals("hen", bot.state.talk.hungUp["hen"]?.by)
+        assertEquals(true, bot.state.talk.hungUp["hen"]?.wasLive, "she was live: her screens show the call-ended pill")
+        assertEquals(false, hen.state.talk.hungUp["testbot"]?.wasLive)
         // Nobody muted, either way.
         assertTrue(hen.state.talk.dismissed.isEmpty())
         assertTrue(bot.state.talk.dismissedBy.isEmpty())

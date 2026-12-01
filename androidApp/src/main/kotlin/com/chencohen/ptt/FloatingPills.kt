@@ -47,6 +47,9 @@ import com.chencohen.ptt.FloatingLook.view
 import com.chencohen.ptt.FloatingRow.size
 import com.chencohen.ptt.talk.live.LiveRect
 import com.chencohen.ptt.ui.live.PillRings
+import com.chencohen.ptt.ui.contacts.ENDED_BADGE_DP
+import com.chencohen.ptt.ui.contacts.ENDED_MIC_DP
+import com.chencohen.ptt.ui.contacts.ENDED_RING
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -86,6 +89,11 @@ internal object FloatingPills {
         var vJoin = 0f
         /** Once joined: the picture's slot's left edge in this cell, and the voice's face centre in it, in px (-1: not known). */
         var slotX = -1f
+        /** Once joined: the room right of the picture's slot in this cell (-1: not known). */
+        var slotEnd = -1f
+        /** The picture's opening in the frame as it is now ([VideoPill.opening]), in the box's own unscaled place. */
+        private val opening = android.graphics.RectF()
+        private var openingRadius = 0f
         var faceX = -1f
         var faceY = -1f
         private var shellAlpha = 1f
@@ -210,10 +218,14 @@ internal object FloatingPills {
                 }
             }
             view.clipToOutline = true
+            // Cut by the frame's own outline only: the call-ended pill's faces draw past their narrow pill while the
+            // frame is still the joined pill's width.
+            view.clipChildren = false
             // At the frame's top, centred sideways: the picture's place in it is [place]'s translation (inset, or a join's slot).
             view.addView(box, FrameLayout.LayoutParams((120 * density).toInt(), (160 * density).toInt(), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
             box.outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(v: View, outline: android.graphics.Outline) = outline.setRoundRect(0, 0, v.width, v.height, VIDEO_PICTURE_CORNER_DP * density)
+                override fun getOutline(v: View, outline: android.graphics.Outline) =
+                    outline.setRoundRect(opening.left.toInt(), opening.top.toInt(), kotlin.math.ceil(opening.right).toInt(), kotlin.math.ceil(opening.bottom).toInt(), openingRadius)
             }
             view.addView(videoTimer, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
                 bottomMargin = ((VIDEO_CLOCK_ROW_DP - 14) / 2 * density).toInt()
@@ -308,18 +320,30 @@ internal object FloatingPills {
                 view.invalidateOutline()
             }
             box.alpha = p
-            // The picture: inset by the padding at the frame's top (in a join, in its slot), its corners rounded; while the
-            // frame still grows from a pill it is uncovered from the frame's centre, as the box always was.
+            // The picture: inset evenly as the frame grows, filling what the rim leaves (VideoPill.opening, the chat's:
+            // one move, the same on both sides); in a join, toward its slot's own insets. Else (the card, a group) at
+            // its own size, uncovered from the frame's centre.
             val pad = VIDEO_PILL_PAD_DP * density
             val bh = box.layoutParams.height.toFloat()
             val bw = box.layoutParams.width.toFloat()
             val centreY = (rect.h - bh) / 2f
-            val centreX = (rect.w - bw) / 2f
-            if (pillVideo) {
-                val slotNow = pad + ((if (slotX >= 0f) slotX else pad) - pad) * vJoin
-                box.translationX = (slotNow - centreX) * p
-                box.translationY = centreY + (pad - centreY) * p
+            if (pillVideo && bw > 0f && bh > 0f) {
+                val lead = if (slotX >= 0f) pad + (slotX - pad) * vJoin else pad
+                val trail = if (slotEnd >= 0f) pad + (slotEnd - pad) * vJoin else pad
+                val o = com.chencohen.ptt.talk.live.VideoPill.opening(rect.w, rect.h, p, lead, trail, pad, VIDEO_CLOCK_ROW_DP * density)
+                val s = com.chencohen.ptt.talk.live.VideoPill.cover(o, bw, bh).coerceAtLeast(0.01f)
+                box.scaleX = s
+                box.scaleY = s
+                // The box is laid out at the frame's top, centred: its middle goes to the opening's.
+                box.translationX = o.centreX - rect.w / 2f
+                box.translationY = o.y + o.h / 2f - bh / 2f
+                opening.set(bw / 2f - o.w / 2f / s, bh / 2f - o.h / 2f / s, bw / 2f + o.w / 2f / s, bh / 2f + o.h / 2f / s)
+                openingRadius = (PILL_CORNER_DP + (VIDEO_PILL_CORNER_DP - PILL_CORNER_DP) * p) * density - o.y
+                openingRadius = openingRadius.coerceAtLeast(0f) / s
+                box.invalidateOutline()
             } else {
+                box.scaleX = 1f
+                box.scaleY = 1f
                 box.translationX = 0f
                 box.translationY = centreY
             }
@@ -493,6 +517,27 @@ internal object FloatingPills {
                 showTimer()
             }
 
+        /** The face in its own frame, so the ended pill's other face can leave from over it. */
+        private val faceStack = FrameLayout(context)
+
+        // The call-ended pill's pieces: declared before init, which builds its slot (addEndedSlot).
+        /** The clock's slot under the face in the ended pill: the clock fading out, the crossed microphone fading in. */
+        private var endedSlot: FrameLayout? = null
+        private var endedClock: TextView? = null
+        private var endedBadge: ImageView? = null
+        private val badgeFill = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+        /** The joined pill's other face, on its way out. */
+        private var leaver: FaceRing? = null
+        private var ending: android.animation.ValueAnimator? = null
+
+        /** The call end this pill shows ([HungUp.at]; 0: none). Kept while it goes up, until a push of mine. */
+        var endedAt = 0L
+            private set
+
+        /** The timer's start as it last showed: the ended pill's clock fades out from it. */
+        var shownSince = 0L
+            private set
+
         /** The face and (off) the handset, side by side; the timer under them. */
         private val faceRow = LinearLayout(context)
 
@@ -528,7 +573,7 @@ internal object FloatingPills {
          * so the frame shrinks over it as it fades: one move, never an empty bottom (2026-11-29).
          */
         private fun showTimer() {
-            val on = HANDS_FREE_TIMER && (marked || timer.alpha > 0f)
+            val on = HANDS_FREE_TIMER && endedAt == 0L && (marked || timer.alpha > 0f)
             val shows = if (on) View.VISIBLE else View.GONE
             if (timer.visibility != shows) timer.visibility = shows
         }
@@ -605,10 +650,13 @@ internal object FloatingPills {
             // Its inside in the language's direction, said outright (the cell around it is laid out left to right): the
             // face at the start, the handset after it.
             faceRow.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-            faceRow.addView(face.view, LinearLayout.LayoutParams(dp(FACE_BOX_DP), dp(FACE_BOX_DP)))
+            faceStack.clipChildren = false
+            faceStack.addView(face.view, FrameLayout.LayoutParams(dp(FACE_BOX_DP), dp(FACE_BOX_DP), Gravity.CENTER))
+            faceRow.addView(faceStack, LinearLayout.LayoutParams(dp(FACE_BOX_DP), dp(FACE_BOX_DP)))
             faceRow.addView(mark, LinearLayout.LayoutParams(dp(MARK_DP), dp(MARK_DP)).apply { marginEnd = dp(MARK_END_DP) })
             view.addView(faceRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             view.addView(timer, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            if (mine) addEndedSlot()
             view.addView(unheard.view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
 
@@ -624,11 +672,110 @@ internal object FloatingPills {
             view.forceLayout()
         }
 
+        // ---- The call-ended pill (CallEnded; 2026-12-01, hen, "B") -------------------------------------------------
+
+        private fun addEndedSlot() {
+            val context = view.context
+            val slot = FrameLayout(context).apply {
+                clipChildren = false
+                visibility = View.GONE
+                translationY = -dp(PILL_TIMER_UP_DP).toFloat()
+            }
+            val clock = TextView(context).apply {
+                textSize = 11.5f
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 600, false)
+                fontFeatureSettings = "tnum"
+                includeFontPadding = false
+                maxLines = 1
+            }
+            val badge = ImageView(context).apply {
+                background = badgeFill
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setImageResource(R.drawable.ic_bubble_mic_off)
+                val pad = dp(ENDED_BADGE_DP - ENDED_MIC_DP) / 2
+                setPadding(pad, pad, pad, pad)
+            }
+            slot.addView(clock, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+            slot.addView(badge, FrameLayout.LayoutParams(dp(ENDED_BADGE_DP), dp(ENDED_BADGE_DP), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+            // The timer's own room (the chat's: 1.2 of its type), so the pill is as high as a hands-free one.
+            val room = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 11.5f * 1.2f, context.resources.displayMetrics).toInt()
+            view.addView(slot, LinearLayout.LayoutParams(dp(ENDED_BADGE_DP), room))
+            endedSlot = slot
+            endedClock = clock
+            endedBadge = badge
+        }
+
+        /** The joined pill's other face as it was: [user] titled [title], its ring [ring]; [rtl]: theirs was at the right. */
+        internal data class Leaver(val user: String, val title: String, val ring: Int, val letterFill: Int, val letterInk: Int)
+
+        /**
+         * Becomes the ended pill of the call ended [at]: my face stays, its ring dimmed, the crossed microphone where
+         * the clock was ([clockSince]; 0: none showed). From the joined pill ([other]) its face slides out its side and
+         * fades while mine glides to the middle, in the row's own 300 ms and curve (the frame narrows beside it: one
+         * move). The chat's EndedPillRow, in the same dp.
+         */
+        fun end(at: Long, other: Leaver?, clockSince: Long, rtl: Boolean, ink: Int) {
+            if (endedAt == at) return
+            clearEnd()
+            endedAt = at
+            showTimer()
+            endedSlot?.visibility = View.VISIBLE
+            endedClock?.setTextColor(ink)
+            endedClock?.text = if (clockSince > 0L) com.chencohen.ptt.util.Elapsed.since(clockSince, System.currentTimeMillis()) else ""
+            face.fill(0f)
+            face.ring.unheard = false
+            unheard.set(emptyList())
+            // Where the two faces were in the joined pill, from its middle: theirs at the language's start side.
+            val half = dp(FACE_BOX_DP - JOINED_OVERLAP_DP) / 2f * (if (rtl) -1f else 1f)
+            val theirsWas = if (other != null) -half else 0f
+            val mineWas = if (other != null) half else 0f
+            val gone = other?.let { o ->
+                FaceRing(view.context).also {
+                    it.letterColors(o.letterFill, o.letterInk)
+                    it.ring.color = o.ring
+                    it.show(view.context, o.user, o.title)
+                    faceStack.addView(it.view, 0, FrameLayout.LayoutParams(dp(FACE_BOX_DP), dp(FACE_BOX_DP), Gravity.CENTER))
+                }
+            }
+            leaver = gone
+            fun frame(t: Float) {
+                face.view.translationX = mineWas * (1f - t)
+                gone?.view?.translationX = theirsWas * (1f + t)
+                gone?.view?.alpha = 1f - t
+                face.ring.quiet = t
+                badgeFill.setColor(face.ring.color)
+                endedBadge?.alpha = t
+                endedClock?.alpha = 1f - t
+            }
+            frame(0f)
+            ending = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 300
+                interpolator = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
+                addUpdateListener { frame(it.animatedValue as Float) }
+                start()
+            }
+        }
+
+        /** A pill of a push again. */
+        fun clearEnd() {
+            if (endedAt == 0L) return
+            ending?.cancel()
+            ending = null
+            endedAt = 0L
+            endedSlot?.visibility = View.GONE
+            leaver?.let { faceStack.removeView(it.view) }
+            leaver = null
+            face.view.translationX = 0f
+            face.ring.quiet = 0f
+            showTimer()
+        }
+
         /** The voice's [level] on the ring, and the timer's time. */
         fun tick(level: Float) {
-            if (view.visibility == View.VISIBLE) face.ring.level(level)
+            if (view.visibility == View.VISIBLE) face.ring.level(if (endedAt != 0L) 0f else level)
             if (timer.visibility == View.VISIBLE) {
                 val since = com.chencohen.ptt.talk.HandsFreeClock.single(timerSince, timerFallback.takeIf { it > 0 } ?: System.currentTimeMillis())
+                shownSince = since
                 val t = com.chencohen.ptt.util.Elapsed.since(since, System.currentTimeMillis())
                 if (timer.text.toString() != t) timer.text = t
             }
@@ -859,12 +1006,17 @@ internal object FloatingPills {
         /** The clock's colour: the page's text on the pill (the chat's OnBackground). */
         fun ink(color: Int) = time.setTextColor(color)
 
+        /** The clock's start as it last showed (the ended pill's clock fades out from it). */
+        var shownSince = 0L
+            private set
+
         /** The rings glow with each voice; the clock counts from [since], the moment the pill joined. */
         fun tick(theirLevel: Float, myLevel: Float, since: Long) {
             if (view.visibility == View.VISIBLE) {
                 theirs.ring.level(theirLevel)
                 mine.ring.level(myLevel)
             }
+            if (view.visibility == View.VISIBLE) shownSince = since
             val t = com.chencohen.ptt.util.Elapsed.since(since, System.currentTimeMillis())
             if (time.text.toString() != t) time.text = t
         }
@@ -947,6 +1099,13 @@ internal object FloatingPills {
                 field = value
                 postInvalidateOnAnimation()
             }
+        /** The call ended (the call-ended pill), 0 to 1: the ring dims to [ENDED_RING] of an idle one. */
+        var quiet = 0f
+            set(value) {
+                if (field == value) return
+                field = value
+                invalidate()
+            }
         private var badge = 0f
         private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var joined = 1f
@@ -1010,7 +1169,7 @@ internal object FloatingPills {
                 paint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(on, period - on), 0f)
                 paint.color = androidx.core.graphics.ColorUtils.blendARGB(dashInk, ink, joined)
             }
-            paint.alpha = (255 * (0.55f + 0.45f * level + 0.35f * (1f - joined))).toInt().coerceIn(0, 255)
+            paint.alpha = (255 * (0.55f + 0.45f * level + 0.35f * (1f - joined)) * (1f - (1f - ENDED_RING) * quiet)).toInt().coerceIn(0, 255)
             canvas.drawCircle(cx, cy, r, paint)
             paint.pathEffect = null
             paint.color = ink

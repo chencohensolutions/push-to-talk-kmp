@@ -398,11 +398,34 @@ those out, so the app's chat counted my hands-free from the press and missed a h
 Ending a call (End call beside Push in the floating bar and the chat, in their colour, or Full screen's Hang up) ends it only: my push there
 ends (my hands-free with it), what of theirs plays here stops, the chat's live room is left, and they are told end to
 end (Content `talkHungUp`, field 38; older apps skip it): their own push and hands-free there end too, in the chat,
-the floating bar and Full screen, and the chat says "hen hung up" (`Talk.endCall`, `takeHungUp`,
-`TalkUiState.hungUp`). Nobody is muted, no `talkDismissed` goes: their next push comes as any (tested). The Mute
+the floating bar and Full screen (`Talk.endCall`, `takeHungUp`,
+`TalkUiState.hungUp`). Whoever was live then sees the call-ended pill (below), no words. Nobody is muted, no `talkDismissed` goes: their next push comes as any (tested). The Mute
 toggle is the separate way to mute, for its 5 minutes. Every End call goes through `Talk.endCall` alone (the bar
 through `endCall` in AndroidPtt, the screens through `MessagingController.endCall`): it lets my push go itself, so
 neither the bar's service nor Full screen lets it go a second time.
+
+### The call-ended pill (2026-12-01, hen picked "B": no text anywhere; it replaced the "hung up" toast)
+
+When the other side ends the call while my push there is live (held or hands-free):
+
+1. His face slides out its side and fades while the joined pill narrows around my face, in one move. With my own pill
+   alone there is no such step.
+2. My face stays, its ring in my bubble colour, dimmed (no glow). Where the clock was, under it, is a crossed-out
+   microphone: white, in a filled circle of my bubble colour, 16 dp. No time, no words.
+3. After 2 s, or at once on a tap, the whole pill slides up off the top edge of the screen, in one move, and is gone.
+
+If I wasn't live (only listening), his pill leaves as it always did and nothing else shows. If I ended the call,
+nothing shows. It ends early when anything is live there again: a new push of mine or theirs, or (in a group) someone
+else still talking, in which case it doesn't show at all. In the chat's live row and the floating window's top row,
+looking the same; the Talk tab's rows don't show it.
+
+The rule is shared (`CallEnded`, `CallEndedTest`): whether I was live is kept with the call's end
+(`HungUp.wasLive`, set by `takeHungUp` before my push is let go), `CallEnded.showing` says when the pill shows and
+when it is over, `FloatingView.ended` is the floating window's. The screens only draw it: `EndedPillRow` in
+`LivePanels.kt`, `VoicePill.end` in `FloatingPills.kt`. From the joined pill, my frame, which rested under the joined
+one, takes over (`LiveMotion.drop` of the other) and draws his face leaving. Their push may end a moment before the
+word that they hung up comes: what each row holds of it stays joined meanwhile (about 1 s), so the pill doesn't come
+apart first. iOS doesn't draw the pill yet.
 
 ## A tap on Push is nothing (2026-11-29, hen: "tap shouldn't do anything")
 

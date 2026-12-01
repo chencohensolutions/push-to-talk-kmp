@@ -3,6 +3,9 @@ package com.chencohen.ptt
 import android.content.Context
 import com.chencohen.ptt.ui.contacts.LiveNow
 
+/** How long my video box waits, past the camera's first picture, for that picture to be what the box would show. */
+internal const val MY_PICTURE_WAIT_MS = 1_500L
+
 /**
  * The floating window (docs/screens/notifications.md, "Floating window"; 2026-11-24, hen picked "A, a small pill at
  * the bottom"): with Settings › Talk › Reply bubble over other apps on and Android's "Display over other apps" allowed,

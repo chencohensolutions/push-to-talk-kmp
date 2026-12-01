@@ -175,9 +175,6 @@ internal object FloatingWindows {
     internal var frontNow = com.chencohen.ptt.talk.live.Front()
     internal var following: kotlinx.coroutines.Job? = null
     internal val floatLock = kotlinx.coroutines.sync.Mutex()
-    /** The call end last said on the bar ("Dana hung up"), so it is said once. */
-    internal var hungUpSaid: com.chencohen.ptt.talk.HungUp? = null
-
     /**
      * The floating window follows the shared state from now on (once; the app and the notification start it): each
      * change of the talk state, the front or the pictures arriving works out the FloatingView again, and the window
@@ -193,7 +190,7 @@ internal object FloatingWindows {
         }
     }
 
-    /** Again now, outside a change of the state (a face tapped, a hang-up's word over). */
+    /** Again now, outside a change of the state (a face tapped, the call-ended pill tapped away). */
     internal fun refloat(app: TalkApp) {
         app.scope.launch { step(app) }
     }
@@ -210,22 +207,20 @@ internal object FloatingWindows {
                 val who = view(app).chat(c).them?.user ?: shownFor[c]?.who ?: c
                 titles[c] = runCatching { titleOf(app, c, who) }.getOrDefault(c)
             }
-            bar.hungUp?.let { h -> titles[HUNG_UP + h.by] = runCatching { chatName(app, h.by) }.getOrDefault(h.by) }
         }
         next.rowChat?.let { c ->
             val who = next.rowOf(c).lastOrNull { !it.mine }?.user ?: c
             titles[ROW + c] = if (Group.idOf(c) != null) who.let { runCatching { chatName(app, it) }.getOrDefault(it) }
             else runCatching { chatName(app, c) }.getOrDefault(c)
         }
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { draw(app, next, state.front, titles) }
-        // A hang-up's word is said for a moment: looked at again after it.
-        if (next.bar?.hungUp != null) app.scope.launch {
-            kotlinx.coroutines.delay(com.chencohen.ptt.talk.live.FloatingView.HUNG_UP_MS)
-            step(app)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            // A call ended while the names were read: what was worked out before it would take my ended push over again
+            // and put my pill back over the call-ended one (seen on a slow emulator, 2026-12-01). The change that ended
+            // it brings the next step.
+            if (messagingState(app).value.talk.hungUp == state.talk.hungUp) draw(app, next, state.front, titles)
         }
     }
 
-    internal const val HUNG_UP = "hungup:"
     internal const val ROW = "row:"
 
     /** The window as [next] says, from what it showed ([floating]). Main thread. */
@@ -247,6 +242,8 @@ internal object FloatingWindows {
         val rowChat = next.rowChat
         if (rowChat != null) liveRow(app, rowChat, liveNowOf(next, rowChat, titles[ROW + rowChat].orEmpty()))
         else outsideChat?.let { liveRow(app, it, null) }
+        // They ended the call while I was live: the row's call-ended pill comes, or goes (CallEnded).
+        if (next.ended != prev.ended) refreshTop(app)
         if (pretending && pillWindow != null) return
         pretending = false
         if (TalkPlaying.quiet) return
@@ -283,14 +280,6 @@ internal object FloatingWindows {
         if (mine != null && mine.handsFree && !talking && !locked && pendingBack == null) {
             takeOverNow(app, bar.chat, titles[bar.chat] ?: title, mine.video, mine.urgent)
         }
-        // They ended the call (2026-11-30, hen: the floating window shows "hung up", as the chat does).
-        val h = bar.hungUp
-        if (h != null && h != hungUpSaid) {
-            hungUpSaid = h
-            val name = titles[HUNG_UP + h.by] ?: h.by
-            runCatching { android.widget.Toast.makeText(app, Gendered.string(app, R.string.talk_hung_up, h.by, name), android.widget.Toast.LENGTH_SHORT).show() }
-            Log.i(TAG, "${h.by} hung up")
-        }
     }
 
     /** [chat]'s row items in [view] as the row's "outside" (the floating chat's chat), [theirName] theirs. */
@@ -310,7 +299,8 @@ internal object FloatingWindows {
             bothLive = theirs != null && mine != null,
             myUrgent = mine?.urgent == true,
             theirHandsFree = theirs?.let { !it.video && it.handsFree } == true,
-            myHandsFree = mine?.let { !it.video && it.handsFree } == true,
+            // Not while locked on video and still a pill: its clock comes with the video (MyPush.clockOnVoicePill).
+            myHandsFree = mine?.let { !it.video && !it.toVideo && it.handsFree } == true,
             theirHandsFreeSince = theirs?.handsFreeSince ?: 0L,
             myHandsFreeSince = mine?.handsFreeSince ?: 0L,
         )

@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
  * quick-reply window as an incoming message from <user> would; `-a wake --es chat <user>` the talk wake-up; `-a bubble
  * --es chat <user>` the floating window's pill; `-a mute --es chat <user> [--es length hour]` what the playing
  * notification's Dismiss · 5 min (or Mute 1 h) does, `-a unmute --es chat <user>` its countdown's Undo.
+ * `-a end_call --es chat <user>` ends the call there (Talk.endCall).
  * `-a transcribe --es wav <file> --es engine npu|cpu` writes out a 16 kHz mono WAV in the app's files folder with the
  * push-to-text model (logcat PushSpeech: the words and the time). `-a row --es chat <user> --es theirs voice|video|none
  * --es mine voice|video|none [--ez theirFree true] [--ez myFree true] [--ef shape 0.75]` pretends both sides live in
@@ -37,6 +38,9 @@ class DebugTriggers : BroadcastReceiver() {
                 context.applicationContext as TalkApp, chat, "debug",
                 if (intent.getStringExtra("length") == "hour") com.chencohen.ptt.talk.MuteLength.HOUR else com.chencohen.ptt.talk.MuteLength.SHORT,
             )
+            // End call in <user>'s chat, as its button does, also while I'm hands-free (no button shows then): the other
+            // side's joined call-ended pill.
+            "end_call" -> endCall(context.applicationContext, chat)
             "unmute" -> TalkDismiss.undo(context.applicationContext as TalkApp, chat)
             "row" -> {
                 fun kind(extra: String) = when (intent.getStringExtra(extra)) {

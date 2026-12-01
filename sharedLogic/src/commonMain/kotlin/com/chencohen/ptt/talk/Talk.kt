@@ -306,8 +306,11 @@ class CallStarts(private val graceMs: Long = GRACE_MS) {
     }
 }
 
-/** A call ended in a chat: by [by] ("" this user), [at] this phone's clock. */
-data class HungUp(val by: String, val at: Long) {
+/**
+ * A call ended in a chat: by [by] ("" this user), [at] this phone's clock. [wasLive]: someone else ended it while my
+ * push there, held or hands-free, was showing live (the call-ended pill's rule, CallEnded).
+ */
+data class HungUp(val by: String, val at: Long, val wasLive: Boolean = false) {
     companion object {
         /** A call end older than this when first seen is history, not news (the floating bar's first look). */
         const val STALE_MS = 5_000L
@@ -1890,8 +1893,12 @@ internal class Talk(
     /** [from] ended the call in [chat]: my push there ends, my hands-free with it; the screens show who hung up. */
     internal fun takeHungUp(chat: String, from: String) {
         if (from == me()?.user) return
+        val s = _state.value
+        val pressed = s.own?.takeIf { it.chat == chat && (it.phase == TalkPhase.TALKING || it.phase == TalkPhase.REQUESTING) }
+        val wasLive = com.chencohen.ptt.talk.live.MyPush.of(s.runs[chat], pressed, false)?.live == true
+        // Said before my push ends, so no screen sees my pill gone and the call not yet ended (the call-ended pill).
+        _state.update { it.copy(hungUp = it.hungUp + (chat to HungUp(from, now(), wasLive))) }
         endMine(chat)
-        _state.update { it.copy(hungUp = it.hungUp + (chat to HungUp(from, now()))) }
     }
 
     /** My push in [chat] ends (sent), and its run with it (hands-free there ends: PushRuns). */

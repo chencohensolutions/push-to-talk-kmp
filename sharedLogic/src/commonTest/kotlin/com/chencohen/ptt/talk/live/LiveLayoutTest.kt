@@ -524,5 +524,34 @@ class LiveLayoutTest {
         assertFalse(LiveLayout.MINE in steps.last())
         assertEquals(b.w, b.w)
     }
+
+    @Test
+    fun aDroppedItemIsGoneAtOnce() {
+        val motion = LiveMotion()
+        motion.target(mapOf("a" to LiveRect(0f, 0f, 10f, 10f, 0f), "b" to LiveRect(20f, 0f, 10f, 10f, 0f)), offTop = 5f, inPlace = true)
+        motion.drop("a")
+        assertEquals(setOf("b"), motion.rects.keys)
+        assertEquals(setOf("b"), motion.goals.keys)
+    }
+
+    @Test
+    fun aPictureOpensEvenlyOnBothSidesWhileItsPillGrows() {
+        // 2026-12-01, hen's S25 recording: voice into video, the rim came on one side first and the picture slid.
+        val (w, h) = VideoPill.size(150f, 200f)
+        for (i in 0..10) {
+            val p = i / 10f
+            // The frame on its way from a 56 x 70 voice pill.
+            val fw = 56f + (w - 56f) * p
+            val fh = 70f + (h - 70f) * p
+            val o = VideoPill.opening(fw, fh, p, VideoPill.PAD, VideoPill.PAD)
+            assertEquals(o.x, fw - o.x - o.w, 0.001f, "the same rim left and right at $p")
+            assertEquals(o.x, o.y, 0.001f, "and on top")
+            val s = VideoPill.cover(o, 150f, 200f)
+            assertTrue(150f * s >= o.w - 0.001f && 200f * s >= o.h - 0.001f, "no gap inside the opening at $p")
+        }
+        val end = VideoPill.opening(w, h, 1f, VideoPill.PAD, VideoPill.PAD)
+        assertEquals(LiveRect(VideoPill.PAD, VideoPill.PAD, 150f, 200f, 1f), end)
+        assertEquals(1f, VideoPill.cover(end, 150f, 200f), 0.001f)
+    }
 }
 

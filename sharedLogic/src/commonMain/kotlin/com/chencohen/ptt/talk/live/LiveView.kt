@@ -101,6 +101,13 @@ data class MyPush(
 
     val handsFree: Boolean get() = mode != PushMode.HELD
 
+    /**
+     * My VOICE pill shows hands-free, with its call clock: not for a push locked on video, whose pill waits for the
+     * camera's first picture. Its clock comes only with the video, in the one move that opens it (2026-12-01, hen: "the
+     * timer is added to the pill first and only then the video enters"; both at once).
+     */
+    val clockOnVoicePill: Boolean get() = handsFree && !connecting && mode != PushMode.HANDS_FREE_VIDEO
+
     companion object {
         /** [run] (PushRuns) with Talk's own push in its chat ([own], pressed and not let go), else [own] alone. */
         fun of(run: MyRun?, own: com.chencohen.ptt.talk.OwnTalk?, videoSetting: Boolean): MyPush? {
@@ -481,6 +488,9 @@ class LiveView private constructor(
     val order: List<String>,
     val target: String?,
 ) {
+    /** The calls ended, by chat (TalkUiState.hungUp): a chat with nothing else live isn't among [chats]. */
+    val hungUps: Map<String, HungUp> get() = talk.hungUp
+
     /** [chat]'s live side, quiet or not. */
     fun chat(chat: String): ChatLive = chats[chat] ?: ChatLive.of(chat, talk, inputs)
 

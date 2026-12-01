@@ -49,7 +49,7 @@ the same change**; names are `area-control`, kebab-case, never translated.
 | Tag | Control |
 |---|---|
 | `chat-push`, `chat-stop-sending`, `chat-end-call`, `chat-input`, `chat-send` | the chat's Push, Stop, Hang up beside Push, writing field, send |
-| `live-pill-mine`, `live-pill-theirs-<user>`, `live-pill-joined`, `live-pill-other` | the voice pills (mine, theirs, both hands-free, another chat's) |
+| `live-pill-mine`, `live-pill-theirs-<user>`, `live-pill-joined`, `live-pill-other`, `live-pill-call-ended` | the voice pills (mine, theirs, both hands-free, another chat's, mine after they ended the call) |
 | `home-tab-talk`, `home-tab-chats`, `home-tab-calls` | the home tabs |
 | `call-mute`, `call-camera`, `call-flip`, `call-hangup`, `call-answer`, `call-decline` | the call screen |
 | `float_push`, `float_chat`, `float_stop`, `float_hang`, `float_decline` | the floating bar (views: Push, Chat, Stop, Hang up / Mute, Decline) |
