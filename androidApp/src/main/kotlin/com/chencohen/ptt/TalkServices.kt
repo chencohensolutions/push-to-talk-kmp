@@ -861,6 +861,7 @@ object TalkNotifications {
                 com.chencohen.ptt.talk.MissedKind.PUSHED -> R.string.talk_pushed_group
                 com.chencohen.ptt.talk.MissedKind.VIDEO -> R.string.talk_missed_video_group
                 com.chencohen.ptt.talk.MissedKind.VOICE -> R.string.talk_missed_group
+                com.chencohen.ptt.talk.MissedKind.QUIET -> R.string.talk_missed_quiet_group
             }
             context.getString(words, who, runCatching { chatName(context, chat) }.getOrDefault(chat))
         } else if (kind == com.chencohen.ptt.talk.MissedKind.PUSHED) {
@@ -869,6 +870,7 @@ object TalkNotifications {
             val words = when (kind) {
                 com.chencohen.ptt.talk.MissedKind.URGENT -> R.string.talk_missed_urgent
                 com.chencohen.ptt.talk.MissedKind.VIDEO -> R.string.talk_missed_video
+                com.chencohen.ptt.talk.MissedKind.QUIET -> R.string.talk_missed_quiet
                 else -> R.string.talk_missed
             }
             context.getString(words, who)

@@ -98,9 +98,11 @@ object HeardStatus {
     const val SAVED_ASLEEP = 10
     /** Saved: their battery is low, and the talker's phone saves it (2026-11-30, hen: the room isn't joined for it). */
     const val SAVED_LOW_BATTERY = 11
+    /** Saved: the talker sent it quietly and the chat wasn't open (2026-12-01, hen: Send quietly). */
+    const val SAVED_QUIET = 12
 
     /** The highest known. */
-    const val LAST = SAVED_LOW_BATTERY
+    const val LAST = SAVED_QUIET
 
     /** It reached their ears. */
     fun heard(status: Int): Boolean =
@@ -152,7 +154,7 @@ object CanHearRules {
     val SAVED = setOf(
         HeardStatus.SAVED_DND, HeardStatus.SAVED_SILENT, HeardStatus.SAVED_IN_CALL, HeardStatus.SAVED_URGENT_NOT_ALLOWED,
         HeardStatus.SAVED_DISMISSED, HeardStatus.SAVED_ASLEEP,
-        HeardStatus.SAVED_LOW_BATTERY,
+        HeardStatus.SAVED_LOW_BATTERY, HeardStatus.SAVED_QUIET,
     )
 
     /**

@@ -585,6 +585,12 @@ class MessagingController internal constructor(
 
     fun setTalkSettings(settings: TalkSettings) = onWork { messaging.setTalkSettings(settings) }
 
+    /** The options card's switch [option] of [chat] (2026-12-01, hen); Quiet and Urgent turn each other off. */
+    fun setChatOption(chat: String, option: ChatOption, on: Boolean) = onWork { messaging.setChatOption(chat, option, on) }
+
+    /** The duration of [chat]'s Quiet or Urgent ([ToneLength]). */
+    fun setToneLength(chat: String, length: Int) = onWork { messaging.setToneLength(chat, length) }
+
     /** Records that a kept call was downloaded from the server, so its Download button is gone. */
     fun markCallDownloaded(id: String) = onWork { messaging.markCallDownloaded(id) }
 
