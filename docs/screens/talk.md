@@ -152,6 +152,14 @@ The box grows open only once the camera has delivered its first picture (`Androi
 completed capture; 2026-12-01, hen: "start the expanding animation only when camera is ready"): at the lock, my pill
 (the chat's live panel and the floating row's) stays as it is until then, and then grows into the box in one move. A
 camera that fails or is another app's never delivers one, so nothing grows and the push goes on as voice.
+**The voice never waits for the camera** (2026-12-01, hen: a hands-free video push closed as refused half a second
+after the switch). The microphone is unmuted inside one lock (`LiveTalk.talking`); the room's camera is switched
+outside it, on its own (`LiveTalk.camera`), and publishing its track is waited for 10 s at most
+(`PUBLISH_CAMERA_MS`). On hen's S25 a camera publish never returned inside that lock: the microphone stayed live for
+20 s through Stop, and from then until the app was stopped no push unmuted it: voice showed live with nothing sent,
+and video ended as refused with its first pictures. A release still closing the camera did the same, once, to the
+next press. A push's sound is checked against the room (and ends the press if nothing goes out) only once the room has
+taken the push: the first sound can come before the unmute has.
 
 **Voice through the room again, and the silent warm-up** (2026-11-25, hen). The voice goes through the chat's talk room
 while it is said (the microphone's track waits there muted while the chat is on screen, so a press only unmutes it),

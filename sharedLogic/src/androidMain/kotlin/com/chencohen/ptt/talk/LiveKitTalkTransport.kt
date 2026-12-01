@@ -28,6 +28,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import livekit.org.webrtc.AudioTrackSink
 import livekit.org.webrtc.audio.JavaAudioDeviceModule
 import okhttp3.OkHttpClient
@@ -538,6 +539,7 @@ class LiveKitTalkTransport(
         camera?.let { return it }
         if (this.room !== room) return null
         val local = room.localParticipant
+        Log.i(TAG, "camera track: making and publishing it")
         val track = runCatching {
             local.createVideoTrack(
                 "talk-camera",
@@ -549,17 +551,21 @@ class LiveKitTalkTransport(
             Log.w(TAG, "no camera track for the room", it)
             return null
         }
+        // Never waited for without an end: it holds [preparing], which every later camera ask goes through (2026-12-01,
+        // hen's S25: a publish that never returned, and no camera in any room until the app was stopped).
         val published = runCatching {
-            local.publishVideoTrack(
-                track,
-                io.livekit.android.room.participant.VideoTrackPublishOptions(
-                    name = "talk-camera",
-                    simulcast = true,
-                    source = Track.Source.CAMERA,
-                    degradationPreference = livekit.org.webrtc.RtpParameters.DegradationPreference.MAINTAIN_FRAMERATE,
-                ),
-            )
-        }.getOrDefault(false)
+            withTimeoutOrNull(PUBLISH_CAMERA_MS) {
+                local.publishVideoTrack(
+                    track,
+                    io.livekit.android.room.participant.VideoTrackPublishOptions(
+                        name = "talk-camera",
+                        simulcast = true,
+                        source = Track.Source.CAMERA,
+                        degradationPreference = livekit.org.webrtc.RtpParameters.DegradationPreference.MAINTAIN_FRAMERATE,
+                    ),
+                )
+            }
+        }.getOrNull() ?: false
         if (!published) {
             Log.w(TAG, "the camera wasn't published")
             runCatching { track.stop() }
@@ -1204,6 +1210,8 @@ class LiveKitTalkTransport(
         const val MIC_RETRY_MAX_MS = 60_000L
         const val PROBE = "TalkAudioProbe"
         const val TAG = "LiveKitTalk"
+        /** The longest the camera's track may take to be published into the room. */
+        const val PUBLISH_CAMERA_MS = 10_000L
 
         /** How much of the moment before a press the clip starts with (as the app's own warm microphone). */
         const val BEFORE_MS = 300
