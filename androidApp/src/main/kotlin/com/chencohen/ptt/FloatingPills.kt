@@ -142,6 +142,8 @@ internal object FloatingPills {
         private val fill = GradientDrawable()
         private val edge = GradientDrawable()
         private var radius = -1f
+        /** Where the frame's middle was while it was a pill: the face stays there as the frame grows (hen, 2026-12-01). */
+        private var restCentre = Float.NaN
 
         /** Its outline's colour: the person's bubble colour (PillRings), mine red while my push is urgent (2026-11-25, hen). */
         fun edgeColor(color: Int) {
@@ -275,6 +277,7 @@ internal object FloatingPills {
             view.translationX = left.toFloat()
             view.translationY = rest + rect.y
             val p = rect.video.coerceIn(0f, 1f)
+            if (p <= 0f) restCentre = rect.centreX
             val pillVideo = videoPill && (video || p > 0f)
             val r = (PILL_CORNER_DP - (if (pillVideo) PILL_CORNER_DP - VIDEO_PILL_CORNER_DP else 14f) * p) * density
             if (r != radius) {
@@ -313,6 +316,8 @@ internal object FloatingPills {
                 pill.view.translationX += vJoin * (faceX - rect.w / 2f)
                 pill.view.translationY = vJoin * (faceY - (PILL_PAD_DP + FACE_BOX_DP / 2f) * density)
             } else pill.view.translationY = 0f
+            // Growing into a video, the face fades where it was, whatever the frame's centre does beside another item.
+            if (p > 0f && vJoin <= 0f && merge <= 0f && !restCentre.isNaN()) pill.view.translationX += restCentre - rect.centreX
             // A video pill stays the pill's grey (no black); its shell and shadow fade as a join's one pill comes (vJoin).
             val shell = if (shellGone) 0f else if (videoPill) 1f - vJoin else 1f
             fill.setColor(if (pillVideo) raised else androidx.core.graphics.ColorUtils.blendARGB(raised, Color.BLACK, p))

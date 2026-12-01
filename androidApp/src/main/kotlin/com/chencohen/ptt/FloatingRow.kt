@@ -977,12 +977,12 @@ internal object FloatingRow {
         main.post(topTick)
     }
 
-    /** Their video's shape is known (said with their key, or from a first picture, through the room or the clip). */
+    /** Their first picture is there (through the room or the clip), so their box may grow. */
     internal fun theirPictureReady(context: Context): Boolean {
         val talker = theirTalker(context)
         val room = talker?.let { com.chencohen.ptt.talk.LiveTalkVideo.arriving.value["${it.user}.${it.device}"] }
-        val said = talker?.let { com.chencohen.ptt.talk.LiveTalkVideo.shapes.value["${it.user}.${it.device}"] }
-        return room != null || said != null || pretendShape != null || com.chencohen.ptt.talk.AndroidTalkVideoOut.shown.value != null
+        // Not on the said shape: it is known before any picture, and the box grew over nothing (2026-12-01, hen).
+        return room != null || pretendShape != null || com.chencohen.ptt.talk.AndroidTalkVideoOut.shown.value != null
     }
 
     /** The row goes once nothing has been live for a moment. */
