@@ -195,7 +195,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     same rule (conversation.md). How End call goes with Push is one constant, `BarButtons.END_CALL_LOOK`: `BESIDE`
     (built), hen's B (a handset badge on Push's corner) and C (one capsule, Push | End call) are named there, not built.
     A call is "on" while the chat's call
-    time runs (`TalkUiState.callSince`: someone hands-free, and its 5 s grace), the same call time every timer shows
+    time runs (`TalkUiState.callSince`: someone hands-free, and its 5 s grace; my Stop or a Hang up ends it at once), the same call time every timer shows
     (refactor step 1; the bar had its own memory of the call, kept until they went quiet). Its tap goes through `Talk.endCall` alone, the same call as
     Full screen's Hang up, which lets my push go itself; the bar only puts its own press away (2026-11-30, refactor
     step 0: the bar's own let-go through the service had raced it). The Mute toggle is only Mute now: the side
@@ -306,7 +306,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     and going home while they were still hands-free showed no bar): a call's renewals leave a moment with no push live
     between them; leaving the chat (or the app) in that moment showed nothing, as nothing was live and nothing had shown
     to stay for a reply, the chat having been open. A chat with a hands-free call on (`TalkUiState.callSince`, kept
-    through a renewal's grace) off screen has its bar through those gaps, and a call swiped away stays away through them
+    through a renewal's grace, but not past my Stop or a Hang up: leaving right after one shows no bar, 2026-12-01) off screen has its bar through those gaps, and a call swiped away stays away through them
     rather than coming back at the first gap (`FloatingStore`; `FloatingViewTest`).
   - **Nothing over an open chat** (2026-11-30, hen: with hands-free in one chat and another chat open, the bar sat over
     its Talk button and took its touches): while a chat's screen (or full screen, or the Talk tab: hen's "A") is in

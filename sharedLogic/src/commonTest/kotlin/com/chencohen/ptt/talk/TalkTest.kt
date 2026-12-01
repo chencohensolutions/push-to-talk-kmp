@@ -201,21 +201,43 @@ class TalkTest {
     fun aChatsCallTimeIsItsFirstHandsFreeStartThroughRenewalsAndJoinsUntilNobodyIsHandsFree() {
         // 2026-11-30, hen: "the timer is weird. It should respect the first timer that started, that's the call time".
         val c = CallStarts()
-        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 1_000L), now = 1_000))
+        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 1_000L), emptyMap(), emptyMap(), now = 1_000))
         // His renewal: a later start for the same run (or one not known, the new push's): the call time stays.
-        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 56_000L), now = 56_000))
+        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 56_000L), emptyMap(), emptyMap(), now = 56_000))
         // Mine joins at 60 000: still the first.
-        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 1_000L), now = 60_000))
+        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 1_000L), emptyMap(), emptyMap(), now = 60_000))
         // A renewal's moment with nobody hands-free: kept.
-        assertEquals(mapOf("bot" to 1_000L), c.update(emptyMap(), now = 61_000))
+        assertEquals(mapOf("bot" to 1_000L), c.update(emptyMap(), emptyMap(), emptyMap(), now = 61_000))
         assertTrue(c.waiting)
-        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 61_500L), now = 61_500))
+        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 61_500L), emptyMap(), emptyMap(), now = 61_500))
         // Nobody hands-free any more: ended after the grace, not before.
-        assertEquals(mapOf("bot" to 1_000L), c.update(emptyMap(), now = 70_000))
-        assertEquals(mapOf("bot" to 1_000L), c.update(emptyMap(), now = 70_000 + CallStarts.GRACE_MS - 1))
-        assertEquals(emptyMap<String, Long>(), c.update(emptyMap(), now = 70_000 + CallStarts.GRACE_MS))
+        assertEquals(mapOf("bot" to 1_000L), c.update(emptyMap(), emptyMap(), emptyMap(), now = 70_000))
+        assertEquals(mapOf("bot" to 1_000L), c.update(emptyMap(), emptyMap(), emptyMap(), now = 70_000 + CallStarts.GRACE_MS - 1))
+        assertEquals(emptyMap<String, Long>(), c.update(emptyMap(), emptyMap(), emptyMap(), now = 70_000 + CallStarts.GRACE_MS))
         // A new call later: its own start.
-        assertEquals(mapOf("bot" to 90_000L), c.update(mapOf("bot" to 90_000L), now = 90_000))
+        assertEquals(mapOf("bot" to 90_000L), c.update(mapOf("bot" to 90_000L), emptyMap(), emptyMap(), now = 90_000))
+    }
+
+    @Test
+    fun aStopOrAHangUpEndsTheCallTimeAtOnceButTheirGapKeepsIt() {
+        // 2026-12-01, hen: "when ending call and exit the app, the floating window appears, it shouldn't".
+        val mine = CallStarts()
+        assertEquals(mapOf("bot" to 1_000L), mine.update(emptyMap(), mapOf("bot" to 1_000L), emptyMap(), now = 1_000))
+        assertEquals(emptyMap<String, Long>(), mine.update(emptyMap(), emptyMap(), emptyMap(), now = 2_000), "my Stop: no grace")
+        val theirs = CallStarts()
+        theirs.update(mapOf("bot" to 1_000L), emptyMap(), emptyMap(), now = 1_000)
+        assertEquals(mapOf("bot" to 1_000L), theirs.update(emptyMap(), emptyMap(), emptyMap(), now = 2_000), "theirs gone: the grace")
+        assertEquals(mapOf("bot" to 1_000L), theirs.update(emptyMap(), emptyMap(), emptyMap(), now = 2_000 + CallStarts.GRACE_MS - 1))
+        assertEquals(emptyMap<String, Long>(), theirs.update(emptyMap(), emptyMap(), emptyMap(), now = 2_000 + CallStarts.GRACE_MS))
+        // Mine stops while theirs only just went quiet: a renewal's gap, kept.
+        val both = CallStarts()
+        both.update(mapOf("bot" to 1_000L), mapOf("bot" to 1_000L), emptyMap(), now = 1_000)
+        assertEquals(mapOf("bot" to 1_000L), both.update(emptyMap(), emptyMap(), emptyMap(), now = 1_500))
+        // Hang up: at once, either side; one from before the call began is history.
+        val hung = CallStarts()
+        hung.update(mapOf("bot" to 5_000L), emptyMap(), mapOf("bot" to HungUp("bot", 100L)), now = 5_000)
+        assertEquals(mapOf("bot" to 5_000L), hung.update(emptyMap(), emptyMap(), mapOf("bot" to HungUp("bot", 100L)), now = 5_500), "an old hang-up")
+        assertEquals(emptyMap<String, Long>(), hung.update(emptyMap(), emptyMap(), mapOf("bot" to HungUp("bot", 5_600L)), now = 5_600))
     }
 
     @Test

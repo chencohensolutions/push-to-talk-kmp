@@ -322,6 +322,18 @@ class FloatingViewTest {
     }
 
     @Test
+    fun leavingAfterMyHandsFreeStoppedShowsNoBar() {
+        // 2026-12-01, hen: "when ending call and exit the app, the floating window appears, it shouldn't": the call time
+        // ended at my Stop (CallStarts), so leaving two seconds later has nothing to stay for.
+        val calls = com.chencohen.ptt.talk.CallStarts()
+        val running = calls.update(emptyMap(), mapOf("testbot" to 1_000L), emptyMap(), now = 1_000)
+        assertEquals(mapOf("testbot" to 1_000L), running)
+        val stopped = calls.update(emptyMap(), emptyMap(), emptyMap(), now = 3_000)
+        val store = FloatingStore()
+        assertNull(store.update(view(TalkUiState(callSince = stopped), 4_000), open("testbot").with(FrontEvent.AppFront(false)), 4_000).bar)
+    }
+
+    @Test
     fun aCallSwipedAwayStaysAwayThroughItsRenewalsGaps() {
         val call = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))), callSince = mapOf("testbot" to 1_000L))
         val store = FloatingStore()
