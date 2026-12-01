@@ -1016,7 +1016,7 @@ A push someone missed shows on their phone as its words, with a small Play line 
   that already have words aren't written out; the talker's phone writes nothing out.
 - **Everyone else in the chat**, the talker first, keeps the words by clip id (`MessagingStore.putPushText`, space
   `push_texts`) from any member of that chat; the first words to arrive win (in a group several members may miss one
-  and each write it out; the same speech, so the rest are dropped). A clip's message made before or after them gets
+  and each write it out; the same speech, so the rest are dropped; each waits up to 4 s at random first, and stops when words came, so mostly one hidden message goes out per push). A clip's message made before or after them gets
   them (`putMessage`), so the talker's own push and the listener's bubble show the same audio and words. A missed
   push's notification shows the words (`TalkNotifications.words`, which re-posts it silently if it is still up).
 - **The model** (Android, `speech/PushSpeech.kt` in androidApp): ivrit.ai's Zipformer2 66M streaming Hebrew model

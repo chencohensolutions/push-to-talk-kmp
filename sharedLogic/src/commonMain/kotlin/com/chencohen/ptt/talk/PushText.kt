@@ -8,9 +8,11 @@ import com.chencohen.ptt.messaging.PushTextContent
 import com.chencohen.ptt.relay.PushKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.random.Random
 
 /** What was said in a push: its words, and when each starts, in milliseconds from the push's start. */
 data class Spoken(val text: String, val starts: List<Int>)
@@ -96,6 +98,9 @@ internal class PushTexts(
         if (!enabled() || durationMs < MIN_MS) return
         scope.launch {
             try {
+                // In a group, members who missed the same push wait a random while first: the first words to come stop
+                // the others, so the chat gets one hidden message per push, not one per member (2026-12-01, hen).
+                if (Group.idOf(chat) != null) delay(Random.nextLong(GROUP_WAIT_MS))
                 if (store.message(id)?.clip?.text != null) return@launch
                 val spoken = running.withLock {
                     // Words may have come from another member while this waited its turn.
@@ -138,6 +143,9 @@ internal class PushTexts(
     companion object {
         /** Shorter pushes aren't written out (a tap, a cough). */
         const val MIN_MS = 1_000L
+
+        /** A group member waits up to this long before writing out a push, so the words of one who was quicker arrive first. */
+        const val GROUP_WAIT_MS = 4_000L
         const val MAX_TEXT = 4_000
         const val MAX_WORDS = 1_000
     }
