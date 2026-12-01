@@ -38,7 +38,7 @@ object LockWake {
     fun lingerMs(video: Boolean): Long = if (video) 0L else LiveRun.GAP_MS
 
     /**
-     * The bar on the lock view, from what it would show elsewhere: Push (or Stop while I'm hands-free), the Hang ups
+     * The bar on the lock view, from what it would show elsewhere: Push (or Stop while I'm hands-free), Hang up
      * beside it as everywhere ([HangUps]), and no Silence: Dismiss, in Chat's place, is that mute.
      */
     fun bar(shown: BarButtons.Shown): BarButtons.Shown = BarButtons.Shown(shown.main, BarButtons.Silence.HIDDEN)

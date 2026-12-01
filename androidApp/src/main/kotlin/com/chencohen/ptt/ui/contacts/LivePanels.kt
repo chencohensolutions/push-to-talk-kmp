@@ -1705,23 +1705,6 @@ internal fun StopSending(size: Dp, stop: () -> Unit, touch: Modifier) {
     }
 }
 
-/**
- * One Hang up beside Push (HangUps), the floating bar's own: [ring], [chat]'s bubble colour, with the white handset;
- * smaller than Push. A tap ends the call with that chat (Talk.endCall: "hung up", nobody muted).
- */
-@Composable
-internal fun EndCallButton(size: Dp, ring: Color, chat: String, name: String, tag: String = "chat-hang-up-$chat", end: () -> Unit) {
-    val label = stringResource(R.string.talk_hang_up_with, android.text.BidiFormatter.getInstance().unicodeWrap(name))
-    Box(
-        Modifier.size(size).shadow(6.dp, CircleShape).background(ring, CircleShape)
-            .testTag(tag)
-            .clickable(role = Role.Button, onClickLabel = label, onClick = end).semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_bubble_call), null, Modifier.size(size * 0.5f))
-    }
-}
-
 /** Text in the layout's own direction (not its first letter's): Hebrew lines stay right to left with a Latin name. */
 @Composable
 private fun layoutTextDirection(): androidx.compose.ui.text.style.TextDirection =

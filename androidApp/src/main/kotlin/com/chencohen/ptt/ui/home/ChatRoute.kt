@@ -241,7 +241,7 @@ internal fun ChatRoute(
             call = { video -> host.now.call(chat, video) },
             sendLiveWaiting = { waiting -> messaging.sendLiveWaiting(chat, waiting) },
             hangUps = com.chencohen.ptt.hangUpLookFlow(context),
-            hangUp = { messaging.endCall(it) },
+            hangUp = { if (!com.chencohen.ptt.endPretended(it)) messaging.endCall(it) },
             silence = { on -> com.chencohen.ptt.silence(context, chat, on) },
             floatingAllowed = { com.chencohen.ptt.TalkBubble.allowed(context) },
             callInChat = {

@@ -1011,8 +1011,9 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   sent the words to the chat as `Content.pushText`, dropped: field 39 stays unused). `PushTexts.bubble` opens this
   phone's copy of a clip (`clipContents`: the Opus packets), has `SpeechToText` write it out and keeps the words on its
   bubble (`Clip.text`, `Clip.textStarts`). It runs for the clips this phone shows as bubbles: a push kept as missed
-  (`Talk.keep`: neither played nor heard live), a voice message that came (`Talk.receiveClip`) and one sent (`Talk.finish`).
-  A push heard live, or sent live, stays the quiet line it was and isn't written out; neither are clips of under 1 s or
+  (`Talk.keep`: neither played nor heard live), a voice message that came (`Talk.receiveClip`), one sent (`Talk.finish`)
+  and a live push of mine the server kept for someone away (`Talk.addKept` or `Talk.finish`, whichever comes last).
+  A push heard live, or one of mine nobody missed, stays the quiet line it was and isn't written out; neither are clips of under 1 s or
   ones that already have words. Nothing is sent: the audio is the same on both phones but each writes its own words, so
   they may differ a little. A phone without the model (or iOS, for now) shows its bubbles without words. A missed
   push's notification shows the words (`TalkNotifications.words`, which re-posts it silently if it is still up).
@@ -1040,7 +1041,8 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
     classes: as a dependency, litert-api 2.4.1 replaces the 1.4.1 Play services' LiteRT needs, which then opens no
     model (the CPU's speech model, Silero, the face models).
   - **CPU** everywhere else, and on SM8750 once the chosen NPU engine failed to load there (until it is chosen
-    again): `LiteRtTransducer`, LiteRT from Google
+    again or the app is installed again; the error is logged. Before 2026-12-01 the failure stayed for good, and the
+    S25 kept the first build's, which couldn't reach the NPU): `LiteRtTransducer`, LiteRT from Google
     Play services (the runtime Silero already uses: nothing added to the APK), with the graphs converted with
     litert-torch (int8 weights for the encoder: 76 MB in all, hencohen83/zipformer2-66m-streaming-he-litert).
   On the S25 (2026-12-01, a 20 s clip, the model loaded): Qualcomm directly 0.29 s, LiteRT on the NPU 0.58 s, the CPU
@@ -1077,7 +1079,7 @@ chat a `ChatLive`: `talkers` (everyone else talking to me, by start, never this 
 `showsTalking`'s mute and urgent rules; the rest `silenced`), `them` (them rather than my other phone, P10), `mine`
 (my push, held or hands-free), `myHandsFreeSince`, `callSince`, `joined` (`Joined`), `mutedUntil`, `mutedBy`,
 `cantHear` (`CanHearRules.cantHear`), `hungUp`, and the talk buttons' `bar` (`BarButtons`, now shared and pure, read by the floating bar and the chat: Stop sending
-in Push's place while I'm hands-free, and Silence beside every Push; Hang up is one per chat live to me, `HangUps`). `LiveView.live`/`order`/`target` (with the bar's `TalkTarget` memory
+in Push's place while I'm hands-free, and Silence left of every Push; right of it one Hang up for the chats live to me, `HangUps`, `HangUpButton`). `LiveView.live`/`order`/`target` (with the bar's `TalkTarget` memory
 as `LiveRuns`) and `heard` (the notification's "heard in the room"). A talker's video is decided once
 (`LiveInputs.video`: pictures arriving, or the message says so). The notification, the widget, the floating window,
 the chat, the Talk tab (`TalkLine` for the button's words), full screen's renewal loop, the woken screen and iOS read
@@ -1485,6 +1487,15 @@ voice or video message bubble made from its own recording, with its state (waiti
 a group). The sender can delete it for everyone before or after it is played: deleteTalkBuffer(id) (its talker only)
 removes the server's buffer at once, and an end-to-end delete, as for a message, removes it from the phones that
 already have it. A push everyone heard live makes no bubble (unless the chat keeps pushes).
+
+**Telling the talker** (2026-12-01, hen: "when video or audio transmission turn into a message, i want to see it in chat
+also, not just him, and i want to be able to delete it"). The server sends the talker's devices a `TalkKept` frame (blob
+id, burst id) for each buffer it keeps (a video push: two), live and again on connecting. `Talk.onKept` puts the blobs on
+my own message of that push (`Clip.keptBlobs`; told before the message exists, held until `granted`). Such a live push
+of mine is written out on this phone, once, when it has both its blobs and its end ("Pushes as text"). A message with
+`keptBlobs` is kept in the chat as a bubble whatever Keep voice / Keep video say (`ChatRows`, `ChatSlice`,
+`TalkSettings.keeps`). Deleting it for everyone calls `deleteTalkBuffer` for each blob (after the Undo, with the rest,
+NOT_FOUND counts as done) before the end-to-end delete. A frame without a burst id is ignored.
 
 **Groups.** Members with the group chat open are in its room live; the others get the buffer and a push. Opening a
 group doesn't warm its members (no silent group warm-up) unless hen asks for it.

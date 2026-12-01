@@ -15,6 +15,8 @@ import com.chencohen.ptt.relay.ClipSegment
 import com.chencohen.ptt.relay.ClipSegmentFrame
 import com.chencohen.ptt.relay.BufferedTalk
 import com.chencohen.ptt.relay.BufferedTalkFrame
+import com.chencohen.ptt.relay.TalkKept
+import com.chencohen.ptt.relay.TalkKeptFrame
 import com.chencohen.ptt.relay.FrameKind
 import com.chencohen.ptt.relay.PushKind
 import com.chencohen.ptt.relay.SendStatus
@@ -1076,6 +1078,9 @@ internal class Talk(
                 val kept = store.message(out.id)
                 if (kept != null) store.putMessage(kept.copy(clip = kept.clip?.copy(durationMs = duration, kept = true)))
                 publish()
+                // The server said it kept this push before it ended (onKept): a bubble of mine, written out now that
+                // its voice is here whole.
+                if (!kept?.clip?.keptBlobs.isNullOrEmpty()) texts.bubble(out.id, out.chat, me()?.user.orEmpty(), duration)
             }
             else -> {
                 // A voice message (recorded so, or a burst that couldn't go live): kept, then sent from the outbox.
@@ -1146,7 +1151,7 @@ internal class Talk(
             TextMessage(
                 out.id, out.chat, outgoing = true, body = "", at = out.startedAt, status = MessageStatus.SENT,
                 author = if (Group.idOf(out.chat) != null) me()?.user else null,
-                clip = Clip(out.id, Base64.encode(out.key), ClipKind.BURST, video = out.video, urgent = out.urgent),
+                clip = Clip(out.id, Base64.encode(out.key), ClipKind.BURST, video = out.video, urgent = out.urgent, keptBlobs = keptPending.remove(out.id).orEmpty()),
             )
         )
         publish()
@@ -1388,7 +1393,45 @@ internal class Talk(
             is TalkStateFrame -> onState(kind.talkState)
             is ClipSegmentFrame -> onSegment(kind.clipSegment, live = true)
             is BufferedTalkFrame -> onBuffered(kind.bufferedTalk)
+            is TalkKeptFrame -> onKept(kind.talkKept)
             else -> Unit
+        }
+    }
+
+    /** Server buffers of my pushes told before the push's own message exists here (burst id to blobs). */
+    private val keptPending = HashMap<String, MutableList<String>>()
+
+    /**
+     * The server kept a push of mine for someone away (2026-12-01, hen: "i want to see it in chat also, not just him,
+     * and i want to be able to delete it"): its blob goes on my own message of it ([Clip.keptBlobs]), which then shows
+     * as a bubble and is taken back with its delete. Told before the message exists here: held until it does ([granted]).
+     */
+    private fun onKept(k: TalkKept) {
+        if (k.blobId.isEmpty() || !validId(k.blobId)) return
+        // Without its burst id (a push kept before the server noted it) it can't be matched to a message: left alone,
+        // never guessed (a frame told again on connecting could land on the wrong push).
+        val id = k.burstId
+        if (!validId(id)) return
+        val message = store.message(id)
+        if (message?.clip == null || !message.outgoing) {
+            if (keptPending.size > 50) keptPending.clear()
+            val held = keptPending.getOrPut(id) { mutableListOf() }
+            if (k.blobId !in held) held += k.blobId
+            return
+        }
+        addKept(message, listOf(k.blobId))
+    }
+
+    private fun addKept(message: TextMessage, blobs: List<String>) {
+        val clip = message.clip ?: return
+        val all = (clip.keptBlobs + blobs).distinct()
+        if (all == clip.keptBlobs) return
+        store.putMessage(message.copy(clip = clip.copy(keptBlobs = all)))
+        publish()
+        // My live push now shows as a bubble: written out, once (more blobs add nothing). One still going waits for its
+        // end (finish); a voice message was written out when it was made.
+        if (clip.keptBlobs.isEmpty() && clip.kept && clip.kind == ClipKind.BURST) {
+            texts.bubble(message.id, message.user, me()?.user.orEmpty(), clip.durationMs)
         }
     }
 

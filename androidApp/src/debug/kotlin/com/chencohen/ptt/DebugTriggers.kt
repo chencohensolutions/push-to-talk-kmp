@@ -52,6 +52,10 @@ class DebugTriggers : BroadcastReceiver() {
                     { TalkBubble.pretendShow(app, chat, live = true, video = push == "video") }, 2_500,
                 )
             }
+            // The Hang up as with these chats live to me, `--es chats testbot,hen` (none: as it really is): nothing is
+            // sent or heard, and hanging up one of them only takes it off.
+            "hang_fake" -> pretendHangUps.value = intent.getStringExtra("chats").orEmpty().split(',')
+                .filter { it.isNotBlank() }.map { com.chencohen.ptt.talk.live.HangUp(it, it) }
             // The floating window's pill, as after a push from <user> (`--ez live true`: while it goes on).
             // Growing into the chat stops at `--ef at 0.5` of the way, to be looked at (`--ef at -1`: as always again).
             "morph_hold" -> QuickReplyWindow.debugHold = intent.getFloatExtra("at", -1f).takeIf { it >= 0f }

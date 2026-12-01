@@ -226,10 +226,11 @@ class LiveKitTalkTransport(
 
     override fun recordVoice(identity: String) {
         val tap = taps.getOrPut(identity) { VoiceTap() }
-        // Their track may be here already (subscribed before the ask).
-        room?.remoteParticipants?.values?.firstOrNull { it.identity?.value == identity }?.audioTrackPublications?.forEach { (_, t) ->
-            (t as? RemoteAudioTrack)?.let { tap.attach(it) }
-        }
+        // Their track may be here already (subscribed before the ask). One track only: they can have more than one
+        // publication, an old one left beside the one they talk on.
+        room?.remoteParticipants?.values?.firstOrNull { it.identity?.value == identity }?.audioTrackPublications
+            ?.mapNotNull { (pub, t) -> (t as? RemoteAudioTrack)?.let { it to pub.muted } }
+            ?.let { voiceTrack(it) }?.let { tap.attach(it) }
         tap.start()
     }
 
@@ -807,12 +808,14 @@ class LiveKitTalkTransport(
                 val who = p.identity?.value ?: return@forEach
                 p.audioTrackPublications.forEach { (pub, track) ->
                     val t = track as? RemoteAudioTrack ?: return@forEach
+                    // Counted per publication: a talker can have more than one (an old one left behind).
+                    val key = "in:$who:${pub.sid}"
                     val report = runCatching { t.getRTCStats() }.getOrNull() ?: return@forEach
                     report.statsMap.values.filter { it.type == "inbound-rtp" }.forEach { s ->
                         val packets = num(s, "packetsReceived") ?: 0.0
-                        val delta = packets - (last.put("in:$who", packets) ?: packets)
+                        val delta = packets - (last.put(key, packets) ?: packets)
                         if (delta > 0) {
-                            Log.i(PROBE, "in $who: +${delta.toInt()} packets, level ${num(s, "audioLevel")}, energy ${num(s, "totalAudioEnergy")}, concealed ${num(s, "concealedSamples")}, muted ${pub.muted}, volume ${volumes[who] ?: 1.0}${if (who in silenced) " (silenced)" else ""}")
+                            Log.i(PROBE, "in $who ${pub.sid}: +${delta.toInt()} packets, level ${num(s, "audioLevel")}, energy ${num(s, "totalAudioEnergy")}, concealed ${num(s, "concealedSamples")}, muted ${pub.muted}, volume ${volumes[who] ?: 1.0}${if (who in silenced) " (silenced)" else ""}")
                         }
                     }
                 }
@@ -937,6 +940,8 @@ class LiveKitTalkTransport(
             is RoomEvent.TrackE2EEStateEvent -> {
                 val who = event.participant.identity?.value ?: return
                 if (event.participant == room?.localParticipant || event.track?.kind != Track.Kind.AUDIO) return
+                // Why a voice isn't heard live can only be told from this (2026-12-01: nothing said so in the log).
+                Log.i(TAG, "$who ${event.publication.sid}: decryption ${event.state}")
                 if (event.state == E2EEState.OK) {
                     if (decrypting.add(who)) listener?.liveAudio(who)
                 } else if (event.state != E2EEState.NEW && event.state != E2EEState.KEY_RATCHETED) {
@@ -968,7 +973,7 @@ class LiveKitTalkTransport(
             is RoomEvent.TrackUnsubscribed -> event.participant.identity?.value?.let {
                 if (event.track.kind == Track.Kind.VIDEO) LiveTalkVideo.gone(it) else {
                     decrypting.remove(it)
-                    taps[it]?.detach()
+                    (event.track as? RemoteAudioTrack)?.let { t -> taps[it]?.detach(t) }
                 }
             }
             is RoomEvent.TrackUnpublished -> event.participant.identity?.value?.let {
@@ -985,7 +990,12 @@ class LiveKitTalkTransport(
             // Their microphone went live during this phone's own press (both talking, hands-free): the press's
             // communication mode goes, so they are heard as media on the loudspeaker (SpeakerphoneMic).
             is RoomEvent.TrackUnmuted -> {
-                if (event.participant != room?.localParticipant && event.publication.kind == Track.Kind.AUDIO) SpeakerphoneMic.yieldToTalk(appContext)
+                if (event.participant != room?.localParticipant && event.publication.kind == Track.Kind.AUDIO) {
+                    // Their voice is taken from the track they talk on now.
+                    val who = event.participant.identity?.value
+                    (event.publication.track as? RemoteAudioTrack)?.let { t -> who?.let { taps[it]?.attach(t) } }
+                    SpeakerphoneMic.yieldToTalk(appContext)
+                }
             }
             // "Still pushing" (TalkBeat), sealed with their room key.
             is RoomEvent.DataReceived -> when (event.topic) {
@@ -1134,8 +1144,8 @@ class LiveKitTalkTransport(
      * its volume here (a silenced talker is still recorded).
      */
     private class VoiceTap {
+        /** Taken by the sink on the audio thread: never held while calling into WebRTC ([SinkSlot]). */
         private val lock = Any()
-        private var track: RemoteAudioTrack? = null
         private var encoder: OpusEncoder? = null
         private var packets = mutableListOf<ByteArray>()
         private val frame = ShortArray(TalkAudioFormat.SAMPLES_PER_FRAME)
@@ -1147,19 +1157,11 @@ class LiveKitTalkTransport(
         private var beforeFull = false
         private val sink = AudioTrackSink { data, bits, rate, channels, frames, _ -> take(data, bits, rate, channels, frames) }
 
-        fun attach(t: RemoteAudioTrack) {
-            synchronized(lock) {
-                if (track === t) return
-                track?.let { old -> runCatching { old.removeSink(sink) } }
-                track = t
-            }
-            runCatching { t.addSink(sink) }
-        }
+        private val slot = SinkSlot<RemoteAudioTrack>(add = { it.addSink(sink) }, remove = { it.removeSink(sink) })
 
-        fun detach() {
-            val t = synchronized(lock) { track.also { track = null } } ?: return
-            runCatching { t.removeSink(sink) }
-        }
+        fun attach(t: RemoteAudioTrack) = slot.attach(t)
+
+        fun detach(only: RemoteAudioTrack? = null) = slot.detach(only)
 
         fun start() = synchronized(lock) {
             if (encoder != null) return

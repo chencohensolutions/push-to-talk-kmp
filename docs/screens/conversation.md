@@ -452,7 +452,7 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   through the picture's clear parts (scaled with the fill, in the same move), a 1 dp outline, 32 dp corners, a 6 dp shadow, the page's raised colour in the
   theme, the joined faces' boxes 10 dp into each other (2026-11-29, hen: "the pills on floating and in chat should look
   the same"; the floating ones had a 60 dp face box, a 19.5 dp ring, a 36 dp photo, 8 dp of shadow and a fixed dark
-  95% fill). Hang up is in the floating bar only: the chat's row has no room for it beside the joined pill.
+  95% fill). Hang up is beside Push, not by the pill.
   **What comes with a hands-free change is in the move** (2026-11-29, hen: "fix animations"): the disc fills as far as
   the row's move has it (`LiveRect.mark`), and a pill that leaves goes up as it looked, filled and all. The same in the
   floating window ([notifications.md](notifications.md)). The chips under the row ("⤢ Full
@@ -485,18 +485,20 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   switches to hands-free video: my box shows at the top and it keeps sending after the finger lifts, until **Stop
   sending**, which takes the button's place: the floating bar's own (2026-11-30, hen: "the mute icon should be in the
   chat screen also, not a stop button"), a calm grey round button with the crossed microphone, no words, no red (an
-  urgent hands-free too); a tap stops my sending. **A Hang up per live chat** (2026-12-01, hen) stands on Push's
-  right: one for every chat live to me, this one or another (hands-free or just holding Push), also beside Stop
-  sending: 48 dp (40 with the keyboard up), that chat's bubble colour, a white handset; a tap ends the call with that
-  chat only (talk.md, "End call": "hung up", nobody muted). With two or more, each chat's name is above its button;
-  back at one, the names fade; they come, go and move in one 300 ms move, laid out left to right in either language.
-  Nobody else live: none. **Silence** (2026-12-01, hen) stands right beside Push, before the Hang ups, always: this
-  chat's 5-minute mute, a crossed-out bell, grey, lit teal while on; then Push is grey with a crossed microphone and a
-  tap on either turns it off, sending nothing. On the Talk tab it is the chosen chat's, in the floating chat its chat's.
-  The same button and rules as the floating bar's (notifications.md, "Silence"). The two halves beside Push are as wide as each other, so Push stays in the middle, and the
-  buttons shrink when three or more don't fit their half; in the floating chat's one line the line grows for them. The
-  list and rules are the floating bar's, shared (`HangUps`, `BarButtons`; notifications.md, "A Hang up per live
-  chat"). The server ends a floor at 60 s, so at 55 s it is let go and taken again at once
+  urgent hands-free too); a tap stops my sending. **One Hang up** (2026-12-01, hen:
+  `mockups/hang-up-redesign`) stands on Push's right while any chat is live to me, this one or another (hands-free or
+  just holding Push), also beside Stop sending: 48 dp (40 with the keyboard up), Silence's grey disc with the flat
+  handset in a soft red. With one chat a tap ends that call at once ("hung up", nobody muted; talk.md, "End call").
+  With several it carries their number, and a tap opens the menu above it: a row per chat (its face or letter on its
+  bubble colour, its name) ending that call alone, and **Hang up all**; it stays while any row is left. In the floating
+  chat a touch on the menu counts as one on the window. Nobody else live: no button. It comes and goes in one 300 ms
+  move. **Silence** (2026-12-01, hen) stands right beside Push on its left, always: this chat's 5-minute mute, a
+  crossed-out bell, grey, lit teal while on; then Push is grey with a crossed microphone and a tap on either turns it
+  off, sending nothing. It steps aside only while Push's side target, or Mute's camera off, shows in its place. On the
+  Talk tab it is the chosen chat's, in the floating chat its chat's. Push stays in the middle: the two halves beside it
+  are as wide as each other, laid out the same in either language; in the floating chat's one line (Silence · Push ·
+  Hang up) the line grows for Hang up. The button, menu and rules are the floating bar's, shared (`HangUps`,
+  `HangUpButton`, `BarButtons`; notifications.md, "One Hang up"). The server ends a floor at 60 s, so at 55 s it is let go and taken again at once
   (each part a burst of its own), by my push's shared store (talk.md, "My push's run, in shared code"; refactor step
   2): the chat sends PushDown, PushUp, Lock and Stop and draws `ChatLive.mine`, with no flag, loop or timer of its
   own. A hands-free run here pauses while I push in another chat and comes back after. Leaving the chat keeps it going (2026-11-27, hen), drawn in the floating window; only when the window can't show (its setting or permission off, the screen off or locked) does closing the chat stop it, and the floating chat never stops it, closed or opened into this chat (2026-11-30: opening the full chat from the floating chat stopped hands-free). The rule is shared (`HandsFreeLeave`). **Mute's slide** (2026-12-01, hen; the chat, the Talk tab and the

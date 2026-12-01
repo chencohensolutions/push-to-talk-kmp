@@ -6,17 +6,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.transformLatest
 
-/** A Hang up beside Push: [chat], live to me; [with]: whose bubble colour it takes. */
+/** A chat on the Hang up beside Push: [chat], live to me; [with]: whose bubble colour its row in the menu takes. */
 data class HangUp(val chat: String, val with: String)
 
 /**
- * The Hang ups beside every Push, the chat's and the floating bar's (2026-12-01, hen, mockups/hang-up-per-chat): one per
- * chat live to me (someone else there in a hands-free call or holding Push), whatever chat is on screen. A tap ends the
- * call with that chat only (Talk.endCall: its room left, my hands-free there stopped, they see I hung up, nothing
- * muted). The screens name each one only while there are two or more. Not for a room that is a call now (the call
- * screen has its own), nor a chat I just hung up on.
+ * The chats on the Hang up beside every Push, the chat's and the floating bar's (2026-12-01, hen): one per chat live to
+ * me (someone else there in a hands-free call or holding Push), whatever chat is on screen. There is one button for them
+ * all, with a menu of them when there are several ([HangUpButton]). Ending one is a call with that chat only
+ * (Talk.endCall: its room left, my hands-free there stopped, they see I hung up, nothing muted). Not a room that is a
+ * call now (the call screen has its own), nor a chat I just hung up on.
  *
- * In the order they came, so a button never jumps. A chat last seen hands-free stays through a renewal's gap
+ * In the order they came, so a menu's row never jumps. A chat last seen hands-free stays through a renewal's gap
  * ([LiveRun.GAP_MS]); a push they only held goes as soon as they let go. One per surface, on one thread.
  */
 class HangUps {
@@ -28,7 +28,7 @@ class HangUps {
     var until: Long? = null
         private set
 
-    /** The Hang ups for [view] at [now]. */
+    /** The chats on Hang up for [view] at [now]. */
     fun update(view: LiveView, now: Long): List<HangUp> {
         until = null
         val gone = ArrayList<String>()
@@ -64,7 +64,7 @@ class HangUps {
         fun liveToMe(c: ChatLive): Boolean = c.othersLive && c.call == null && !c.hungUpHere && (!c.muted || c.talkers.isNotEmpty())
 
         /**
-         * The Hang ups as [views] change, for a screen with no clock of its own: a chat held over a gap goes when its
+         * The chats on Hang up as [views] change, for a screen with no clock of its own: a chat held over a gap goes when its
          * gap is over, though nothing else changed.
          */
         @OptIn(ExperimentalCoroutinesApi::class)

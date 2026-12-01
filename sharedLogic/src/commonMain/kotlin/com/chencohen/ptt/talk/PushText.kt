@@ -61,9 +61,10 @@ object SpokenWords {
  * Voice bubbles as text (2026-11-30, hen; docs/design.md, "Pushes as text"). Changed 2026-12-01 (hen: "everyone
  * transcribing for itself", "it happens automatically, it can be disabled from settings", not everything I send): each
  * phone writes out, from its own copy of the voice, the clips it shows as bubbles: a push it missed (kept, neither
- * played nor heard live), a voice message it got, a voice message it sent. Nothing is sent: another phone's words may
- * differ a little, since each writes its own. Pushes heard live, or sent live, stay the quiet line they were; pushes
- * shorter than [MIN_MS] aren't written out.
+ * played nor heard live), a voice message it got, a voice message it sent, a live push it sent that the server kept for
+ * someone away. Nothing is sent: another phone's words may differ a little, since each writes its own. Pushes heard
+ * live, and ones sent live that nobody missed, stay the quiet line they were; pushes shorter than [MIN_MS] aren't
+ * written out.
  */
 internal class PushTexts(
     private val scope: CoroutineScope,

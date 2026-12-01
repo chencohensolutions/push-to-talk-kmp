@@ -25,7 +25,7 @@ enum class CardLevels {
 }
 
 /**
- * The bar's numbers: [depth] (its height), [length] (its buttons' length), where Chat's and Push's centres are ([chatCentre],
+ * The bar's numbers: [depth] (its height), [length] (its buttons' length), where the centres of the side target's place (right left of Push: Silence's, else Chat's) and of Push are ([chatCentre],
  * [pushCentre], from the bar's centre), and the room the lock takes ([lockW] wide, [lockRoom] tall, [lockGap] from the
  * buttons), the card's [pad], [side] (a pill's room at the card's sides), [edge] (the least room of a pill at the card's
  * side), [gap] (between my face and the lock) and [grip] (the room under the lock for the bar's grip).

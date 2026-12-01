@@ -69,6 +69,7 @@ import com.chencohen.ptt.FloatingLook.PEEK_DP
 import com.chencohen.ptt.FloatingLook.PEEK_SIDE_DP
 import com.chencohen.ptt.FloatingLook.PEEK_TOUCH_DP
 import com.chencohen.ptt.FloatingLook.PILL_WINDOW_DP
+import com.chencohen.ptt.FloatingLook.IDLE_PUSH_DP
 import com.chencohen.ptt.FloatingLook.PLACES
 import com.chencohen.ptt.FloatingLook.SLIDE_MS
 import com.chencohen.ptt.FloatingLook.TAG
@@ -347,6 +348,10 @@ internal object FloatingWindows {
     internal val dragSamples = ArrayList<Pair<Long, Float>>()
     /** The bar's window's length along its edge now (fitted to the bar: [fitBar]). */
     internal var barLong = 0
+    /** The bar's window's start on the screen along its edge ([fitWindow]), and a side edge's room (status bar, bottom). */
+    private var windowAt = 0
+    private var sideTop = 0
+    private var sideBottom = 0
     /** Their burst plays now; with video. */
     internal var burstLive = false
     internal var burstVideo = false
@@ -542,6 +547,8 @@ internal object FloatingWindows {
                 DockEdge.RIGHT -> setPadding(dp(GRIP_OUT_DP), 0, bars.right + dp(8), 0)
             }
         }
+        sideTop = statusTop
+        sideBottom = bars.bottom
         edgeInset = when (edge) {
             DockEdge.BOTTOM -> bars.bottom
             DockEdge.TOP -> statusTop
@@ -590,7 +597,6 @@ internal object FloatingWindows {
             muteShown = false
             pillMuted = 0f
             chatMuted = false
-            FloatingBar.pillNames = 0f
             hintsFade?.cancel()
             hintsOn = false
             hintsShown = 0f
@@ -698,22 +704,80 @@ internal object FloatingWindows {
      * just beside the bar).
      */
     internal fun fitBar(context: Context, length: Int = barLength) {
-        val holder = pillWindow ?: return
-        val params = pillParams ?: return
         barLength = length
         if (moving || length <= 0 || fitLocked) return
-        val want = length + 2 * dp(context, if (hintsOn) BAR_LABEL_ROOM_DP else BAR_SHADOW_ROOM_DP)
-        if (want == barLong) return
-        if (dock.edge.upright) {
-            val old = if (params.height > 0) params.height else barLong
-            params.y += (old - want) / 2
+        val start = barStart(context, length, FloatingBar.pushNow(context))
+        fitWindow(context, start, start + length)
+    }
+
+    /** The bar's start and end on the screen, along its edge, [length] long with Push [push] from its centre. */
+    internal fun barSpan(context: Context, length: Int, push: Float): Pair<Float, Float> {
+        val start = barStart(context, length, push)
+        return start to start + length
+    }
+
+    /** One window for a whole move of the bar, from [from] to [to] ([barSpan]s). */
+    internal fun holdWindow(context: Context, from: Pair<Float, Float>, to: Pair<Float, Float>) {
+        if (moving) return
+        fitWindow(context, minOf(from.first, to.first), maxOf(from.second, to.second))
+    }
+
+    /**
+     * Where the bar starts along its edge ([BarAnchor]: Push keeps its place on the screen, whatever comes and goes on
+     * either side of it): the screen's middle at the top and bottom, and on a side edge where the bar was put.
+     */
+    private fun barStart(context: Context, length: Int, push: Float): Float {
+        val screen = context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
+        val upright = dock.edge.upright
+        val room = dp(context, BAR_SHADOW_ROOM_DP).toFloat()
+        val anchor = if (upright) screen.height() * dock.along + dp(context, IDLE_PUSH_DP) else screen.width() / 2f
+        val from = if (upright) maxOf(sideTop.toFloat(), room) else room
+        val to = if (upright) (screen.height() - sideBottom).toFloat() else screen.width() - room
+        return com.chencohen.ptt.talk.live.BarAnchor.start(anchor, length / 2f + push, length.toFloat(), from, to)
+    }
+
+    /** The bar's window around [start] to [end] along its edge, with the shadow's (or the side label's) room. */
+    private fun fitWindow(context: Context, start: Float, end: Float) {
+        val holder = pillWindow ?: return
+        val params = pillParams ?: return
+        val room = dp(context, if (hintsOn) BAR_LABEL_ROOM_DP else BAR_SHADOW_ROOM_DP)
+        val at = kotlin.math.floor(start).toInt() - room
+        val want = kotlin.math.ceil(end).toInt() + room - at
+        windowAt = at
+        val screen = context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
+        // At the top and bottom the window is placed from the screen's middle (its gravity), on a side from the top.
+        val place = if (dock.edge.upright) at else at - (screen.width() - want) / 2
+        val upright = dock.edge.upright
+        if (want == barLong && place == (if (upright) params.y else params.x)) return
+        if (upright) {
+            params.y = place
             params.height = want
         } else {
+            params.x = place
             params.width = want
         }
         barLong = want
         touchArea = null
         runCatching { context.getSystemService(WindowManager::class.java).updateViewLayout(holder, params) }
+    }
+
+    /**
+     * The row ([length] long now) in its window: where the bar is on the screen, in the same layout as its size, so
+     * Push doesn't move while the window holds one size for a move.
+     */
+    internal fun placeRow(context: Context, length: Int) {
+        val holder = pillWindow ?: return
+        val row = pill ?: return
+        if (moving) return
+        val lp = row.layoutParams as? LinearLayout.LayoutParams ?: return
+        val upright = dock.edge.upright
+        val at = kotlin.math.round(barStart(context, length, FloatingBar.pushNow(context))).toInt() - windowAt
+        val margin = at - (if (upright) holder.paddingTop else holder.paddingLeft)
+        val gravity = if (upright) Gravity.TOP else Gravity.LEFT
+        if (lp.gravity == gravity && (if (upright) lp.topMargin else lp.leftMargin) == margin) return
+        lp.gravity = gravity
+        if (upright) lp.topMargin = margin else lp.leftMargin = margin
+        row.layoutParams = lp
     }
 
     /** [dx], [dy] along the unit [dir]. */
@@ -812,6 +876,7 @@ internal object FloatingWindows {
      */
     internal fun fold() {
         if (lockHost != null || pill == null || !ask(BarPose.Ask.FOLD)) return
+        FloatingHangMenu.close()
         foldTo(1f)
         Log.i(TAG, "folded into the ${dock.edge.name.lowercase()} edge")
     }
@@ -933,6 +998,7 @@ internal object FloatingWindows {
         val holder = pillWindow ?: return
         val params = pillParams ?: return
         if (!canLift() || moving) return
+        FloatingHangMenu.close()
         moving = true
         // The card closes at once: the bar alone is what is moved.
         FloatingBar.closeCardNow()
@@ -976,7 +1042,12 @@ internal object FloatingWindows {
         val row = pill ?: return
         val params = pillParams ?: return
         val centre = floatArrayOf(params.x + row.left + row.width / 2f, params.y + row.top + row.height / 2f)
-        val to = if (cancelled) dock else FloatDock.nearest(centre[0], centre[1], floatScreen(context))
+        var to = if (cancelled) dock else FloatDock.nearest(centre[0], centre[1], floatScreen(context))
+        // Moved along a side: its place is Push's ([barStart]), whatever the bar holds now, so counted as if it held
+        // only Chat, Silence and Push.
+        if (!cancelled && to.edge.upright && dock.edge.upright) {
+            to = FloatDock.nearest(centre[0], centre[1] + FloatingBar.pushNow(context) - dp(context, IDLE_PUSH_DP), floatScreen(context))
+        }
         dock = to
         savePlaces(context)
         redock(context, centre)
@@ -985,6 +1056,7 @@ internal object FloatingWindows {
     /** The bar's window again at [dock] (upright or not), gliding from [from] (its centre on the screen) into place. */
     internal fun redock(context: Context, from: FloatArray) {
         val old = pillWindow ?: return
+        FloatingHangMenu.close()
         main.removeCallbacks(pulse)
         main.removeCallbacks(longPress)
         pillMorph?.cancel()
@@ -1020,6 +1092,7 @@ internal object FloatingWindows {
 
     fun sheetOpen(open: Boolean) = main.post {
         if (sheetOpen == open) return@post
+        if (open) FloatingHangMenu.close()
         sheetOpen = open
         applySheet()
     }
@@ -1085,6 +1158,7 @@ internal object FloatingWindows {
         val watch = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
                 if (pillWindow == null) return
+                if (i.action == Intent.ACTION_SCREEN_OFF) FloatingHangMenu.close()
                 val chat = FloatingBar.chat ?: return
                 val usable = i.action != Intent.ACTION_SCREEN_OFF &&
                     (lockHost != null || !c.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked)
