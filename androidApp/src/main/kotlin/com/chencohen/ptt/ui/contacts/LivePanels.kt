@@ -496,6 +496,7 @@ private fun OtherChatPillView(pill: com.chencohen.ptt.talk.live.OtherChatPill, n
     Row(
         Modifier.shadow(6.dp, shape).clip(shape).background(pillGrey())
             .clickable(role = Role.Button, onClickLabel = name, onClick = open)
+            .testTag("live-pill-other")
             .semantics { contentDescription = name }
             .padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1194,7 +1195,8 @@ private fun VoicePillRow(
     // frame shrinks over it in the same move, never an empty bottom (2026-11-29).
     val room = with(androidx.compose.ui.platform.LocalDensity.current) { (PILL_TIMER.fontSize * PILL_TIMER_LINE).toDp() }
     Column(
-        Modifier.padding(start = PILL_PAD, top = PILL_PAD, end = PILL_PAD, bottom = if (handsFree && HANDS_FREE_TIMER) JOINED_CLOCK_BOTTOM else PILL_PAD),
+        Modifier.testTag(if (side.mine) "live-pill-mine" else "live-pill-theirs-${side.user}")
+            .padding(start = PILL_PAD, top = PILL_PAD, end = PILL_PAD, bottom = if (handsFree && HANDS_FREE_TIMER) JOINED_CLOCK_BOTTOM else PILL_PAD),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         TalkingFace(side, ring, if (HANDS_FREE_FILL) fill else 0f)
@@ -1261,7 +1263,7 @@ private const val JOINED_FACES = 4
 @Composable
 internal fun JoinedPillRow(sides: List<VoiceSide>, ring: (VoiceSide) -> Color) {
     if (sides.isEmpty()) return
-    Column(Modifier.padding(start = PILL_PAD, top = PILL_PAD, end = PILL_PAD, bottom = JOINED_CLOCK_BOTTOM), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.testTag("live-pill-joined").padding(start = PILL_PAD, top = PILL_PAD, end = PILL_PAD, bottom = JOINED_CLOCK_BOTTOM), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Rings 6 dp apart: the face's box is wider than its ring, so its edge comes in.
             Row(horizontalArrangement = Arrangement.spacedBy(JOINED_FACE_GAP), verticalAlignment = Alignment.CenterVertically) {
@@ -1473,6 +1475,7 @@ internal fun StopSending(size: Dp, stop: () -> Unit) {
     val label = stringResource(R.string.talk_stop_sending)
     Box(
         Modifier.size(size).shadow(10.dp, CircleShape).background(Color(com.chencohen.ptt.talk.live.BarButtons.STOP_GREY), CircleShape)
+            .testTag("chat-stop-sending")
             .clickable(role = Role.Button, onClickLabel = label, onClick = stop).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
@@ -1490,6 +1493,7 @@ internal fun EndCallButton(size: Dp, ring: Color, end: () -> Unit) {
     val label = stringResource(R.string.talk_end_call)
     Box(
         Modifier.size(size).shadow(6.dp, CircleShape).background(ring, CircleShape)
+            .testTag("chat-end-call")
             .clickable(role = Role.Button, onClickLabel = label, onClick = end).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -204,6 +205,7 @@ internal fun ComposeBubble(
                     }
                 },
                 modifier = Modifier.weight(1f).focusRequester(focus)
+                    .testTag("chat-input")
                     .semantics { contentDescription = hint }
                     .onFocusChanged {
                         if (it.isFocused) {
@@ -220,6 +222,7 @@ internal fun ComposeBubble(
                     scaleY = 0.7f + 0.3f * open
                 }
                     .background(if (text.isNotBlank()) coral else coral.copy(alpha = 0.3f), CircleShape)
+                    .testTag("chat-send")
                     .clickable(enabled = text.isNotBlank() && open > 0.5f, role = Role.Button, onClickLabel = label, onClick = send),
                 contentAlignment = Alignment.Center,
             ) { Icon(LibraryIcons.ArrowUp, label, tint = Color.White, modifier = Modifier.size(18.dp)) }
@@ -570,6 +573,7 @@ internal fun ChatButtons(
                     StopSending(big, stopLive)
                 } else Box(
                     Modifier.fillMaxSize()
+                        .testTag("chat-push")
                         .semantics { contentDescription = talkLabel }
                         .pushGesture(
                             onDown = { at -> follow(gesture.down(at, cantHearNow, cameraAllowed())) },

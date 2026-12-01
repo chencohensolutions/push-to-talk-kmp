@@ -502,11 +502,12 @@ internal object FloatingBar {
             contentDescription = context.getString(label)
             setOnClickListener { onClick() }
         }
-        chatButton = round(R.drawable.ic_bubble_chat, R.string.talk_action_chat, dp(48), 0x33FFFFFF) { chat?.let { intoChat(context, it) } }
+        chatButton = round(R.drawable.ic_bubble_chat, R.string.talk_action_chat, dp(48), 0x33FFFFFF) { chat?.let { intoChat(context, it) } }.apply { id = R.id.float_chat }
         // The push button: hold for voice, slide toward the screen's inside to the lock for hands-free video, onto
         // Chat's place for hands-free voice.
         val push = FrameLayout(context).apply { clipChildren = false; clipToPadding = false }
         button = ImageView(context).apply {
+            id = R.id.float_push
             setImageResource(R.drawable.ic_bubble_mic)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             setPadding(dp(15), dp(15), dp(15), dp(15))
@@ -537,6 +538,7 @@ internal object FloatingBar {
         }
         stopIcon = white(R.drawable.ic_bubble_mic_off)
         stopPill = FrameLayout(context).apply {
+            id = R.id.float_stop
             visibility = View.INVISIBLE
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(com.chencohen.ptt.talk.live.BarButtons.STOP_GREY) }
             addView(stopIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -550,7 +552,7 @@ internal object FloatingBar {
             }
         }
         // Decline, only while a call rings (the bar itself has no ✕).
-        closeButton = round(R.drawable.ic_bubble_close, R.string.call_decline, dp(48), Color.RED) { closeOrDecline(context) }.apply { visibility = View.INVISIBLE }
+        closeButton = round(R.drawable.ic_bubble_close, R.string.call_decline, dp(48), Color.RED) { closeOrDecline(context) }.apply { id = R.id.float_decline; visibility = View.INVISIBLE }
         // End call (their bubble colour, a white handset) after I stop while they are still on the call (2026-11-30,
         // hen: "show also the record button when she is still transmitting"), or Mute (neutral, the speaker crossed
         // out) while they only hold Push to me (2026-11-29, hen): beside Push, smaller, with the bar's own move.
@@ -564,6 +566,7 @@ internal object FloatingBar {
         // Muted: dark on the white fill.
         muteIcon = icon(R.drawable.ic_bubble_mute).apply { imageTintList = android.content.res.ColorStateList.valueOf(BAR) }
         hangButton = FrameLayout(context).apply {
+            id = R.id.float_hang
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PillRings.THEIRS_DEFAULT) }
             contentDescription = context.getString(R.string.talk_end_call)
             visibility = View.INVISIBLE
