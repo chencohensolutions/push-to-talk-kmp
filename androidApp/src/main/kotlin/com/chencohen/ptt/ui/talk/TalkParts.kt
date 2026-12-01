@@ -305,7 +305,7 @@ internal fun ClipContent(message: TextMessage, playing: NowPlaying?, live: Boole
     val clip = message.clip ?: return
     val now = playing?.clip == message.id
     val ink = if (onInverse) LibraryColors.OnMine else LibraryColors.OnTheirs
-    val muted = if (onInverse) LibraryColors.OnMineMuted else LibraryColors.Muted
+    val muted = if (onInverse) LibraryColors.OnMineMuted else LibraryColors.OnTheirsMuted
     // Written out by its talker's phone (2026-11-30, hen, mock A): the words, with a small Play line over them.
     if (clip.text != null && !live) {
         PushTextContent(message, clip.text!!, playing, play, stop, onInverse, save)
@@ -323,7 +323,7 @@ internal fun ClipContent(message: TextMessage, playing: NowPlaying?, live: Boole
             val total = clip.durationMs.takeIf { it > 0 }
             val fraction = if (now && total != null) (playing!!.playedMs.toFloat() / total).coerceIn(0f, 1f) else 0f
             Box(Modifier.fillMaxWidth().height(4.dp).background(muted.copy(alpha = 0.3f), LibraryShapes.Pill)) {
-                Box(Modifier.fillMaxWidth(fraction).height(4.dp).background(if (onInverse) ink else LibraryColors.Accent, LibraryShapes.Pill))
+                Box(Modifier.fillMaxWidth(fraction).height(4.dp).background(ink, LibraryShapes.Pill))
             }
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (clip.kind == ClipKind.BURST) {
@@ -358,7 +358,7 @@ private fun PushTextContent(message: TextMessage, text: String, playing: NowPlay
     val clip = message.clip ?: return
     val now = playing?.clip == message.id
     val ink = if (onInverse) LibraryColors.OnMine else LibraryColors.OnTheirs
-    val muted = if (onInverse) LibraryColors.OnMineMuted else LibraryColors.Muted
+    val muted = if (onInverse) LibraryColors.OnMineMuted else LibraryColors.OnTheirsMuted
     Column(Modifier.combinedClickable(role = Role.Button, onLongClick = save?.let { s -> { s(message.id) } }) { if (now) stop() else play(message.id) }) {
         Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(24.dp).background(if (onInverse) androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.25f) else ink.copy(alpha = 0.15f), CircleShape), contentAlignment = Alignment.Center) {
