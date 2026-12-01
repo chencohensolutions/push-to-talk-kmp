@@ -1,7 +1,7 @@
 package com.chencohen.ptt.messaging
 
 /** The switches of a chat's options card ("This chat only"; 2026-12-01, hen). */
-enum class ChatOption { LIVE_TYPING, QUIET, URGENT, SHOW_READ, QUICK }
+enum class ChatOption { LIVE_TYPING, QUIET, URGENT, SHOW_READ }
 
 /**
  * What the options card and its button show for one chat ([ChatOptions.view]): the switches, the duration line shared
@@ -16,7 +16,6 @@ data class ChatOptionsView(
     /** When an hour ends, ms; null for the next message and until turned off. */
     val endsAt: Long?,
     val showRead: Boolean,
-    val quick: Boolean,
     val look: ChatTones.Look,
 ) {
     val quiet get() = tone == Tone.QUIET
@@ -34,12 +33,12 @@ object ChatOptions {
         val tone = ChatTones.active(talk.tones, chat, now)
         val liveTyping = talk.liveTypingTo(chat)
         val showRead = chat !in talk.hideRead
-        val quick = chat in talk.quickTalk
-        // Different from a chat nobody changed: Live typing from Settings' own, read receipts shown, no Quick chat.
-        val differs = (talk.liveTypingFor[chat]?.let { it != talk.liveTyping } ?: false) || !showRead || quick
+        // Different from a chat nobody changed: Live typing unlike Settings', read receipts hidden.
+        // Quick talk doesn't count (2026-12-01, hen: "this blue dot is always on": her chats are on the Talk tab on purpose).
+        val differs = (talk.liveTypingFor[chat]?.let { it != talk.liveTyping } ?: false) || !showRead
         return ChatOptionsView(
             liveTyping = liveTyping, tone = mode, length = tone?.length ?: ChatTones.defaultLength(Tone.QUIET),
-            endsAt = ChatTones.endsAt(talk.tones, chat, now), showRead = showRead, quick = quick,
+            endsAt = ChatTones.endsAt(talk.tones, chat, now), showRead = showRead,
             look = ChatTones.look(mode, differs),
         )
     }
@@ -50,7 +49,6 @@ object ChatOptions {
         ChatOption.QUIET -> talk.copy(tones = ChatTones.set(talk.tones, chat, if (on) Tone.QUIET else Tone.NORMAL, now))
         ChatOption.URGENT -> talk.copy(tones = ChatTones.set(talk.tones, chat, if (on) Tone.URGENT else Tone.NORMAL, now))
         ChatOption.SHOW_READ -> talk.copy(hideRead = if (on) talk.hideRead - chat else talk.hideRead + chat)
-        ChatOption.QUICK -> talk.copy(quickTalk = com.chencohen.ptt.talk.QuickTalk.set(talk.quickTalk, chat, on))
     }
 
     /** [talk] with the duration of what is on for [chat] changed ([ToneLength]). */

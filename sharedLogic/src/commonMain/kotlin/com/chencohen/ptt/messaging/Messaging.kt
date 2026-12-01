@@ -1383,6 +1383,8 @@ internal class Messaging(
         talk.foreground = { foreground }
         talk.saveBattery = { chat -> savesBattery(chat) }
         talk.pushTone = { chat -> toneOf(chat) }
+        media.toneOf = { chat -> toneOf(chat) }
+        media.toneUsed = { chat -> toneUsed(chat) }
         talk.toneUsed = { chat -> toneUsed(chat) }
         talk.chatOnScreen = { chat -> readsAtOnce(chat) }
         talk.ownBatteryLow = { chat -> ownBatteryLowFor(chat) }
@@ -2784,7 +2786,7 @@ internal class Messaging(
 
     /** Sends this user's face [code] (an Expression code) to [user] as a message; older apps see [fallback]. */
     suspend fun sendFace(user: String, code: Int, fallback: String): TextMessage {
-        val message = TextMessage(newId(), user, outgoing = true, body = fallback, at = now(), status = MessageStatus.PENDING, face = code + 1, replyTo = takeReplying(user))
+        val message = TextMessage(newId(), user, outgoing = true, body = fallback, at = now(), status = MessageStatus.PENDING, face = code + 1, replyTo = takeReplying(user), tone = takeTone(user))
         store.putMessage(message)
         publish()
         return deliver(message)

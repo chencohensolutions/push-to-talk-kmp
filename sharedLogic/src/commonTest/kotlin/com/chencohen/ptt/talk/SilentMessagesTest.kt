@@ -173,4 +173,47 @@ class SilentMessagesTest {
         hen.stop()
         bot.stop()
     }
+
+    @Test
+    fun aFaceAndAVoiceMessageGoQuietlyOrUrgentToo() = runTest {
+        // hen: faces sent while Quiet was on went loud; quiet and urgent apply to everything sent from the chat.
+        val (_, hen, bot) = pairedPhones("testbot")
+        hen.messaging.setTone("testbot", Tone.QUIET)
+        hen.work.launch { hen.messaging.sendFace("testbot", 3, "\uD83D\uDE0A") }
+        advanceUntilIdle()
+        assertEquals(Tone.QUIET, hen.chat("testbot").last().tone, "my face's stamp")
+        assertEquals(Tone.QUIET, bot.chat("hen").last().tone, "so is theirs, and its notification quiet")
+        assertTrue(bot.chat("hen").last().face != 0)
+
+        // A voice message from the composer.
+        hen.work.launch { hen.talk.startVoice("testbot") }
+        advanceUntilIdle()
+        hen.mic.say(0, 50)
+        hen.work.launch { hen.talk.release() }
+        advanceUntilIdle()
+        val voice = bot.chat("hen").last { it.clip != null }
+        assertEquals(Tone.QUIET, voice.tone)
+        assertEquals(Tone.QUIET, hen.chat("testbot").last { it.clip != null }.tone)
+        assertEquals(Tone.QUIET, hen.messaging.toneOf("testbot"), "an hour stays")
+
+        // Urgent for the next message only: a face goes urgent and uses it up; the next is ordinary.
+        hen.messaging.setTone("testbot", Tone.URGENT)
+        hen.work.launch { hen.messaging.sendFace("testbot", 1, "x") }
+        advanceUntilIdle()
+        assertEquals(Tone.URGENT, bot.chat("hen").last().tone)
+        assertEquals(Tone.NORMAL, hen.messaging.toneOf("testbot"))
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun theDotShowsForLiveTypingOrHiddenReadsButNotForQuickTalk() {
+        val none = com.chencohen.ptt.messaging.TalkSettings()
+        fun look(talk: com.chencohen.ptt.messaging.TalkSettings) = com.chencohen.ptt.messaging.ChatOptions.view(talk, "a", now).look
+        assertEquals(ChatTones.Look.PLAIN, look(none))
+        assertEquals(ChatTones.Look.PLAIN, look(none.copy(quickTalk = listOf("a"))), "Quick talk is not in the card")
+        assertEquals(ChatTones.Look.DOT, look(none.copy(hideRead = setOf("a"))))
+        assertEquals(ChatTones.Look.DOT, look(none.copy(liveTypingFor = mapOf("a" to true))), "unlike Settings' off")
+        assertEquals(ChatTones.Look.PLAIN, look(none.copy(liveTyping = true, liveTypingFor = mapOf("a" to true))), "like Settings")
+    }
 }

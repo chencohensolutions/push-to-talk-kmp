@@ -1191,12 +1191,12 @@
 "notify_channel_urgent" = "Urgent messages";
 "notify_channel_urgent_description" = "Urgent messages from contacts you let through Do Not Disturb.";
 "chat_options" = "Options for this chat";
-"chat_options_title" = "This chat only";
+"chat_options_how" = "How my messages arrive";
+"chat_tone_normal" = "Normal";
+"chat_tone_quiet" = "Quiet";
+"chat_tone_urgent" = "Urgent";
 "chat_option_live_typing" = "Live typing";
-"chat_option_quiet" = "Send quietly";
-"chat_option_urgent" = "Send urgent";
 "chat_option_show_read" = "Show I’ve read";
-"chat_option_quick" = "Quick chat";
 "chat_option_more" = "More…";
 "chat_tone_next" = "Next message";
 "chat_tone_hour" = "1 hour";
