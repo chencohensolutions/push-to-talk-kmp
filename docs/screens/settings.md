@@ -42,11 +42,9 @@ and each time the connection's state changes.
 
 A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Settings › Talk (`TalkSettingsScreen.kt`):
 
-- **Get camera ready while talking** (2026-11-24, hen: on by default): "Video starts instantly when you slide up. The
-  camera light shows while you hold Push." The camera no longer opens
-  at the press (2026-12-01, hen): it opens only as the finger starts sliding up toward the video target, whatever this
-  switch says (the switch is kept for now). The talk room no longer publishes the camera's track when Push shows
-  either (2026-12-01): only the slide up or live video does.
+- (No "Get camera ready while talking" row any more: 2026-12-01, hen, "it no longer needed". The camera opens only as
+  the finger starts sliding up toward the video target, and the talk room publishes its track only from the slide up
+  or live video.)
 - (No "Send through the server when they're away" row any more: 2026-11-27, hen, decision 9, "push = LiveKit only, no
   upload fallback". A push goes into the talk room only; the server's buffer keeps it for whoever isn't there.)
 - **Catch up to live**: Shorten pauses and speed up (the default), Shorten pauses only, or Off, with a line under

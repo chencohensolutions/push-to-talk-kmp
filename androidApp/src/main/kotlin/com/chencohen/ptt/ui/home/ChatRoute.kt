@@ -137,9 +137,8 @@ internal fun ChatRoute(
     val chatNameNow = rememberUpdatedState(chatName)
     val keepVoice = slice.keepVoice
     val keepVideo = slice.keepVideo
-    val live = remember(chat, host, keepVoice, keepVideo, liveWaiting, slice.autoCall, slice.anyCall, slice.cameraReady, slice.roomCallCamera) {
+    val live = remember(chat, host, keepVoice, keepVideo, liveWaiting, slice.autoCall, slice.anyCall, slice.roomCallCamera) {
         com.chencohen.ptt.ui.contacts.ChatLive(
-            cameraReady = slice.cameraReady,
             keepVoice = keepVoice,
             keepVideo = keepVideo,
             liveWaiting = liveWaiting,

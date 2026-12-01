@@ -1221,7 +1221,6 @@ object QuickReplyWindow {
                     keepVideo = current in state.talkSettings.keepVideo,
                     // Who is live and waiting for this phone's floor, as in the chat itself.
                     liveWaiting = viewingIn(state.liveWaiting, current, System.currentTimeMillis(), Group.idOf(current) != null),
-                    cameraReady = state.talkSettings.cameraReady,
                     // Live pills and videos aren't drawn in this window (2026-11-25, hen: "should appear from the top
                     // of the screen, not in the chat floating window"): the floating window's row at the top has them.
                     // Grown into the chat, it draws them itself, as the app's chat does.

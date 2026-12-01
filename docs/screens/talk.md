@@ -138,8 +138,8 @@ before. The clips still go with every burst (a sleeping phone, "Keep videos in c
 builds show a small readout on the received video: the path and how late the first picture came. See
 [design.md](../design.md), "Push-to-video through LiveKit".
 
-**Camera opens when the slide up starts** (2026-12-01, hen; it opened at finger-down before, "Get camera ready while
-talking"): a plain push (hold and release, or slide to hands-free voice) never opens the camera. It opens, unseen, when
+**Camera opens when the slide up starts** (2026-12-01, hen; it opened at finger-down before, under a "Get camera ready while
+talking" switch that is now removed: a plain push (hold and release, or slide to hands-free voice) never opens the camera. It opens, unseen, when
 the finger has slid more than 16 dp up toward the video target without heading sideways (`PushGesture`'s `Warm(true)`),
 and the talk room's camera track reads it muted, so reaching the lock only unmutes it. Nothing is sent or shown until
 the lock. Sliding back under 16 dp, turning to the hands-free target, letting go or swiping away closes it (`Warm(false)`):

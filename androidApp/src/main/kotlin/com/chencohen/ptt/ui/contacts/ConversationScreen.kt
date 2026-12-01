@@ -3360,8 +3360,6 @@ class ChatLive(
     val autoCall: Boolean = false,
     /** A call is on (any chat): the camera is the call's; push-to-video takes it back when it ends. */
     val anyCall: Boolean = false,
-    /** Settings › Talk › Get camera ready while talking: the camera opens, unseen, at finger-down on Push. */
-    val cameraReady: Boolean = true,
     /** A call in this chat's talk room with this phone's camera on: the camera stays open for it. */
     val roomCallCamera: Boolean = false,
     /**

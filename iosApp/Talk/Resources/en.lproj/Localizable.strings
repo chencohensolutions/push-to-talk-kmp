@@ -710,6 +710,8 @@
 "talk_volume_level" = "%1$ld%% of the media volume";
 "talk_boost" = "Boost voice";
 "talk_boost_body" = "Make incoming talk up to twice as loud inside the app, without clipping. The system volume isn't changed.";
+"talk_keep_mic" = "Keep the microphone ready while Push shows";
+"talk_keep_mic_body" = "Push goes live at once. The microphone is open, and Android's green dot stays on, while Push shows. Nothing is sent until you press.";
 "talk_lower_others" = "Lower other audio while someone talks";
 "talk_write_out" = "Write out my missed pushes";
 "talk_write_out_body" = "When someone doesn't hear a push of mine, they get its words as text too, with Play to hear it. Written out on this phone (Hebrew), sent encrypted like a message. The speech model (about 160 MB on phones with a Snapdragon 8 Elite, 76 MB on others) downloads once, on Wi-Fi.";
@@ -897,8 +899,6 @@
 "face_not_quite" = "That doesn’t quite look like %1$@, as far as the phone can tell. Keep it, or take another.";
 "talk_panel_live" = "live";
 "talk_session" = "Push-to-talk";
-"talk_camera_ready" = "Get camera ready while talking";
-"talk_camera_ready_body" = "Video starts instantly when you slide up. The camera light shows while you hold Push.";
 "talk_bar_you" = "You’re talking";
 "talk_bar_both" = "%1$@ and you are talking";
 "talk_panel_you" = "You";
