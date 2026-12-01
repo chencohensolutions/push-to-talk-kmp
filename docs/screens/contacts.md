@@ -17,6 +17,12 @@
 
 - The letter (80 dp), the name, and how paired: "Paired · 2 phones", "Waiting for them to confirm the pair", or
   "You blocked <user>".
+- **Voice call** and **Video call** (2026-12-01, hen; paired, not blocked; both apps), outlined, side by side under the
+  name: they don't start the ringing call. The chat opens and my push there goes hands-free, voice, or video with Full
+  screen open on it (`ContactTalk`, `MessagingController.talkFromContact`), through the same live room and rules as
+  sliding Push up: the microphone and camera are live only while the screen shows live. The microphone is asked for
+  first, and the camera for Video call (without it, hands-free voice). Test tags `contact-voice-call`,
+  `contact-video-call`.
 - **"<user>’s safety number changed"** (a warning card), when a message came with another identity key than the
   kept one (`Contact.changedKey`): nothing is sent to them until **Accept the new number**, which keeps the new key and
   clears Verified.
