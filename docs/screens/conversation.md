@@ -551,47 +551,6 @@ never goes on with no Stop (2026-11-26).
 While a hands-free voice or video push runs (until Stop), the voice message button shrinks and fades away in its
 place, and comes back the same way when the push stops; nothing else moves (2026-11-26, hen).
 
-### One dock (2026-12-02, hen picked layout B)
-
-In the app's chat (where the options button is) the loose row of round buttons is **one dock** (`chat-dock`): a
-full-width rounded surface along the bottom, 64 dp high, 12 dp from the sides, fully rounded ends, right above the
-navigation bar or the gesture area with the same inset rule as before (`FloatDock.BOTTOM_GAP_DP` over the taller of the
-two, so a touch on Push never goes to the home swipe). It is dark in both themes (style.md, "The chat's dock"): a
-step lighter than the dark page, a calm dark neutral on the light one, with a soft shadow; it sits on the solid strip.
-Laid out left to right whatever the language, as the row was (only the words inside follow the reading direction):
-
-- **Push** (60 dp, the same gesture, red, also while their voice is silenced) in the middle, rising half out of the
-  dock's top edge (its middle on the edge). Its side target (left) and the lock target (above) are drawn over the dock,
-  never clipped by it; the dock clips nothing that rises out of it.
-- At the far left the **options button / state pill** (`chat-options`): a plain glyph on the dock, no disc of its own,
-  opening sideways into the state pill (one width move) toward Push. The pill never goes past its half of the dock (its
-  words are cut first), so it never meets Push; it steps aside while Push is held or hands-free, as before, so the side
-  target never lands on it.
-- At the far right **+** (`chat-attach`, its menu Gallery, Camera, File, Send a face), and in the same slot **Send**
-  (`chat-send`) while the writing bubble has text: an off-white disc with the up arrow, red with a white arrow while
-  urgent, a teal ring while quiet, the tone's badge on its corner. One turns into the other in **one move** (220 ms,
-  the plus turning a quarter and fading as the disc grows in, together), never one after the other. The dock's Send
-  does exactly what the bubble's own arrow did: the flight into the chat, the tone, the new empty bubble.
-- **Hang up** (`chat-hang-up`: a neutral grey disc with the red handset, its menu as before) right of Push only while a
-  chat is live to me, coming out of Push in its 300 ms move; + / Send stays at the far right.
-- Glyph buttons are 48 dp touch targets with TalkBack words in the user's language.
-
-**The writing bubble** stays where it was, above the dock on my side (the dashed new message). Nothing beside it any
-more: no + or face button, and no Send inside it; its width rule (38.2% to 85% of the row) counts only its paddings now.
-**Attach while there is text**: the options drawer's first row, **Attach** (`chat-options-attach`), opens +'s same menu
-(Gallery, Camera, File, Send a face where I have a face); a pick closes the drawer. With the bubble empty + is there too.
-
-**Keyboard up**: the dock folds away with the keyboard as the row did (one move, frame by frame with it). While the
-bubble has text, Send comes to the end of the writing line (its right end, in Hebrew too), the same disc and morph, as
-far in as the dock has folded; the line makes room for it in the same move. Then it carries `chat-send` and the dock's
-does not. With the keyboard up and the bubble empty there is no +: Back puts the keyboard away and the dock is back
-(or Attach in the drawer).
-
-The floating chat (one line beside Push) and the Talk tab keep their own rows (+ or my face beside the bubble, Send
-inside it, Silence beside Push). `ChatComposer` (`ChatButtons`, `PlusOrSend`, `LineSend`, `ChatAttach`),
-`ConversationScreen` (`PinnedDraft`'s `dock`, the writing line), `ChatOptionsUi` (`withAttach`, the Attach row),
-`LibraryStyle` (`dockSurface`, `OnDock`, `OffDock`).
-
 ## Their face's ring in the header (2026-11-25, hen: "ring only, no new words")
 
 A solid teal ring around their face: they're on this chat's screen. A dashed one: they're in its talk room (ready to
@@ -1108,22 +1067,20 @@ Nothing about how the chat looks or behaves; only what work a change costs.
 
 ## Options button, Send quietly and Send urgent (2026-12-01, hen: "use recommendations"; 2026-12-02: Fable's menu)
 
-Placement (2026-12-02, hen: layout B, "one dock"; see "One dock" under Bottom buttons): the **options button** (48 dp,
-test tag `chat-options`) is a plain glyph at the far left of the dock (laid out left to right whatever the language);
-**+** (attach, `chat-attach`) is at the dock's far right, turning into **Send** while the writing bubble has text; its menu
-is **Gallery, Camera, File** and **Send a face** (what my face's button did: the faces tray above the bubble). While + is
-Send, the drawer's first row **Attach** opens the same menu. Where there is no dock (the floating chat, the Talk tab) +
-or my face's button stays beside the writing bubble as it was. Hang up stays right of Push in calls, and there is no
-Silence beside Push in these chats (it moved into the drawer). The options button steps aside while Push is held or
-hands-free. It is the chat's own, not on the Talk tab or in the floating chat (those keep Silence).
+Placement (2026-12-01, hen, changed while it was built): **+** (attach, `chat-attach`) is in the writing line, beside the
+writing bubble, in the place my own face's button had (the start side of the line: the right in Hebrew); its menu is
+**Gallery, Camera, File** and **Send a face** (what my face's button did: the faces tray above). Where there is no + (the
+floating chat) my face's button stays as it was. The **options button** (48 dp, test tag `chat-options`) takes +'s old
+place at the far left of the bottom row (the row is laid out left to right whatever the language); Hang up stays right of
+Push in calls, and there is no Silence beside Push in these chats (it moved into the drawer). The options button steps aside
+while Push is held or hands-free. It is the chat's own, not on the Talk tab or in the floating chat (those keep Silence).
 
 **The drawer** (2026-12-02, hen: "a bottom drawer, not a card"): a tap opens a sheet that slides up from the screen's bottom
 edge, full width, with a drag handle (`chat-options-card` on its content); a swipe down or a tap on the dimmed chat above
 closes it (**no long press anywhere**). It is one slide up, scrolls when its content is taller than the screen, and stays
 above the navigation bar. Its words are the chat's language and direction (Hebrew right to left); "Dana" below is the
-contact's name, or the group's. First, where something can be attached, the **Attach** row (צירוף, `chat-options-attach`,
-2026-12-02, one dock): +'s menu opens on it. Then Fable's menu (2026-12-02, hen approved it) has two halves named by who
-sends, a divider between them:
+contact's name, or the group's. Fable's menu (2026-12-02, hen approved it) has two halves named by who sends, a divider
+between them:
 
 **When I send to Dana** (כשאני שולח ל…, the feminine form for a woman user; a small teal **Me** chip, אני, before it):
 - A two-way segment **Normal / Quiet** (רגיל / בשקט; `chat-options-tone-normal/-quiet`; Quiet with the **moon**, filled teal
@@ -1175,8 +1132,8 @@ for Quiet; the red **bell** with **next** or **1h** (שעה) for Urgent; the amb
 h:mm for an hour) or **∞** for their silence. Two at once: my tone in full, the silence as a small icon inside the pill. The
 countdown ticks each second only while it shows, and the pill folds the moment the last thing ends. There is **no line in the
 header** for any of it any more (the old `chat-tone-line` is gone, in a group's header too). **Send**'s arrow gets a teal
-outline and a small moon badge while quiet, and turns red with a bell badge while urgent (the dock's Send disc, and the one on
-the writing line with the keyboard up); Push carries the same badge on its corner. The bubble shows **🌙** or **🔔** before its time, on both sides (`ChatTones.stamp`).
+outline and a small moon badge while quiet, and turns red with a bell badge while urgent; Push carries the same badge on its
+corner. The bubble shows **🌙** or **🔔** before its time, on both sides (`ChatTones.stamp`).
 
 **Pushes**: Send urgent makes a push urgent (the red bell, as sliding onto it) and Send quietly sends it as a **quiet push**:
 no talk wake-up (a message push), `quiet` on its clip start. Its listeners never hear it out loud off that chat's screen: it
