@@ -208,10 +208,10 @@ hen's decision 9: they had no callers left); only Both live becomes a call (the 
 
 ## On iOS (2026-12-01; docs/ios.md, "Calls")
 
-- **Starting a call**: a contact's page has **Voice call** and **Video call** under Message (the chat has none, as on
-  Android); a call's bubble in the chat and the Calls tab's call button call back the same way. The microphone is
-  asked for first, and the camera for a video call; without the camera it goes on as a voice call. Without the
-  microphone the message bar says "Calls need the microphone. Allow it in the app's settings."
+- **Starting a call**: a call's bubble in the chat and the Calls tab's call button call back the same way. (A
+  contact's Voice call and Video call don't ring: they are hands-free in the chat, docs/screens/contacts.md.) The
+  microphone is asked for first, and the camera for a video call; without the camera it goes on as a voice call.
+  Without the microphone the message bar says "Calls need the microphone. Allow it in the app's settings."
 - **The call screen**: the same states as Android's (Ringing with Decline and Answer, Calling…, Connecting…, the
   length, the ended words for two seconds), dark whatever the theme. Their camera fills the screen (stacked in a
   group), with a dark fade at the top and bottom so the name and buttons stay readable; my own camera sits top right,

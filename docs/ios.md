@@ -104,7 +104,7 @@ Calls, in the foreground (Calls.kt's rules, over LiveKit like live talk):
 - **CallKit** (`Host/CallKitHost.swift`): a ringing call is reported to the system, a placed one is started through
   it, and its end reported; answering, hanging up and muting in the system's UI go to the shared code. The app's own
   call screen shows whatever CallKit does (a simulator refuses CallKit's calls).
-- **Screens**: the call screen, the Calls tab and the call buttons on a contact's page (docs/screens/calls.md, "On
+- **Screens**: the call screen and the Calls tab (docs/screens/calls.md, "On
   iOS"). The camera and microphone are asked for when a call starts or is answered.
 - Not on iOS yet: ringing while the app is closed or locked (PushKit's VoIP push: an APNs sender in `ptt-server` and
   a paid Apple Developer account), saving calls on the phone (the server can still keep a call), H.265, face hints and
@@ -115,6 +115,9 @@ Calls, in the foreground (Calls.kt's rules, over LiveKit like live talk):
 - **Live talk**, the rest of it: push-to-video's camera, playing clips and voice messages (`TalkPlayer`, Opus), the
   floating bar's iOS form, the Talk tab, Silence and Hang up beside Push, Send quietly, talking from the background
   (the audio background mode and the PushToTalk framework, with notifications below).
+- **A contact's Voice call and Video call** (2026-12-01, hen) are hands-free in the chat, not the ringing call
+  (`ContactTalk`, shared with Android, docs/screens/contacts.md). On iOS both start hands-free voice for now: Video
+  call's camera and Full screen come with push-to-video.
 - **Calls**, the rest: ringing while the app is closed (PushKit, with notifications below), saved calls, Follow face.
 - **Media**: pictures and videos in chats (`MediaPreparer`, the viewer, the share extension).
 - **Notifications.** The server pushes through FCM only. iOS needs APNs: a notification service extension that

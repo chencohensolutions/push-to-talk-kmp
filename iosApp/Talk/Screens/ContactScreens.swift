@@ -1,3 +1,4 @@
+import AVFoundation
 import SharedLogic
 import SwiftUI
 import UIKit
@@ -262,6 +263,22 @@ struct ContactScreen: View {
 
     private var controller: MessagingController { model.ptt.messaging }
 
+    /// Back to the chat, then hands-free there: the microphone is asked for first, as for Push.
+    private func talk(_ user: String) {
+        let start = {
+            path = [.conversation(user)]
+            controller.talkFromContact(chat: user, video: false)
+        }
+        switch AVAudioApplication.shared.recordPermission {
+        case .granted: start()
+        case .undetermined:
+            AVAudioApplication.requestRecordPermission { allowed in
+                DispatchQueue.main.async { if allowed { start() } else { messages.error(L("talk_mic_denied")) } }
+            }
+        default: messages.error(L("talk_mic_denied"))
+        }
+    }
+
     var body: some View {
         let state = chats.state
         Page(title: "") {
@@ -298,16 +315,20 @@ struct ContactScreen: View {
                 Label(L("contacts_action_message", contact.name), systemImage: "bubble.left")
             }
             .buttonStyle(.primary)
-            // Calls start here (the chat has no call buttons, 2026-11-25, hen).
+            // Voice call and Video call (2026-12-01, hen): they don't ring. The chat opens and my push there goes
+            // hands-free (ContactTalk, shared with Android). Video call is hands-free voice on iOS until its camera
+            // and Full screen are built (docs/ios.md).
             HStack(spacing: 12) {
-                Button { CallStart.call(contact.user, video: false, model: model, messages: messages) } label: {
+                Button { talk(contact.user) } label: {
                     Label(L("call_voice"), systemImage: "phone")
                 }
                 .buttonStyle(.secondary)
-                Button { CallStart.call(contact.user, video: true, model: model, messages: messages) } label: {
+                .accessibilityIdentifier("contact-voice-call")
+                Button { talk(contact.user) } label: {
                     Label(L("call_video"), systemImage: "video")
                 }
                 .buttonStyle(.secondary)
+                .accessibilityIdentifier("contact-video-call")
             }
         }
 
