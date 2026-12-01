@@ -591,6 +591,9 @@ class MessagingController internal constructor(
     /** The duration of [chat]'s Quiet or Urgent ([ToneLength]). */
     fun setToneLength(chat: String, length: Int) = onWork { messaging.setToneLength(chat, length) }
 
+    /** [chat]'s silence from the options card: their voice and their messages, for [length] ([SilenceLength]). */
+    fun setSilence(chat: String, voice: Boolean, messages: Boolean, length: Int) = onWork { messaging.setSilence(chat, voice, messages, length) }
+
     /** Records that a kept call was downloaded from the server, so its Download button is gone. */
     fun markCallDownloaded(id: String) = onWork { messaging.markCallDownloaded(id) }
 

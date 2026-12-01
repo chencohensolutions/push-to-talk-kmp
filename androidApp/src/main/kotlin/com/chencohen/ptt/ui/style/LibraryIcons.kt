@@ -54,6 +54,8 @@ internal object LibraryIcons {
     val Bell: ImageVector @Composable @ReadOnlyComposable get() = icon("Bell")
     /** Silent (who can hear you; 2026-11-25, hen): a bell crossed out. */
     val BellOff: ImageVector @Composable @ReadOnlyComposable get() = icon("BellOff")
+    /** Quiet (Send quietly; 2026-12-02, hen: Fable's menu): a crescent moon. */
+    val Moon: ImageVector @Composable @ReadOnlyComposable get() = icon("Moon")
     /** Talk's own: a person (the profile circle), a chat bubble and a phone handset (the bottom tabs' empty states). */
     val Person: ImageVector @Composable @ReadOnlyComposable get() = icon("Person")
     val Group: ImageVector @Composable @ReadOnlyComposable get() = icon("Group")
@@ -158,6 +160,7 @@ internal object LibraryIcons {
         spec("Chat", S("M13.84 4.44A4.8 4.8 0 1 1 19.21 12.39A8.7 8.7 0 0 0 13.84 4.44Z"), L2("M13.84 4.44A4.8 4.8 0 1 1 19.21 12.39"), S("M17.5 12.5a7 7 0 0 1-10.2 6.2L3 20l1.25-4.1A7 7 0 1 1 17.5 12.5z"), L("M17.5 12.5a7 7 0 0 1-10.2 6.2L3 20l1.25-4.1A7 7 0 1 1 17.5 12.5z"), H("M5.6 11.6a5 5 0 0 1 2.9-3.9")),
         spec("Bell", S("M18 8.5a6 6 0 0 0-12 0c0 5.6-2 7.4-2.6 8a.3.3 0 0 0 .2.5h16.8a.3.3 0 0 0 .2-.5c-.6-.6-2.6-2.4-2.6-8z"), L("M18 8.5a6 6 0 0 0-12 0c0 5.6-2 7.4-2.6 8a.3.3 0 0 0 .2.5h16.8a.3.3 0 0 0 .2-.5c-.6-.6-2.6-2.4-2.6-8z"), H("M8.2 8.5a3.9 3.9 0 0 1 2.2-3.4"), K("M9.6 19.3h4.8a2.45 2.45 0 0 1-4.8 0z", round = true)),
         spec("BellOff", S("M18 8.5a6 6 0 0 0-12 0c0 5.6-2 7.4-2.6 8a.3.3 0 0 0 .2.5h16.8a.3.3 0 0 0 .2-.5c-.6-.6-2.6-2.4-2.6-8z"), L("M18 8.5a6 6 0 0 0-12 0c0 5.6-2 7.4-2.6 8a.3.3 0 0 0 .2.5h16.8a.3.3 0 0 0 .2-.5c-.6-.6-2.6-2.4-2.6-8z"), L("M10 19.6a2.2 2.2 0 0 0 4 0"), Slash(3.5f, 3.5f, 20.5f, 20.5f)),
+        spec("Moon", S("M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.6 6.6 0 0 0 10.7 10.7z"), L("M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.6 6.6 0 0 0 10.7 10.7z")),
         spec("Person", S("M12 3.85a3.9 3.9 0 1 0 0 7.8a3.9 3.9 0 1 0 0-7.8z"), L("M12 3.85a3.9 3.9 0 1 0 0 7.8a3.9 3.9 0 1 0 0-7.8z"), H("M9.9 7a2.4 2.4 0 0 1 1.5-1.4"), S("M4.4 20.5c.9-3.7 3.9-5.9 7.6-5.9s6.7 2.2 7.6 5.9z"), L("M4.4 20.5c.9-3.7 3.9-5.9 7.6-5.9s6.7 2.2 7.6 5.9")),
         spec("Group", L2("M15.6 4.5a3.6 3.6 0 0 1 0 7"), L2("M18.2 15.3c1.9.9 3 2.7 3.4 5.2"), S("M9 4.4a3.6 3.6 0 1 0 0 7.2a3.6 3.6 0 1 0 0-7.2z"), L("M9 4.4a3.6 3.6 0 1 0 0 7.2a3.6 3.6 0 1 0 0-7.2z"), H("M7.1 7.3a2.2 2.2 0 0 1 1.4-1.3"), S("M2.4 20.5c.7-3.6 3.3-5.6 6.6-5.6s5.9 2 6.6 5.6z"), L("M2.4 20.5c.7-3.6 3.3-5.6 6.6-5.6s5.9 2 6.6 5.6")),
         spec("Photo", L("M5.5 3.5h13a2.5 2.5 0 0 1 2.5 2.5v12a2.5 2.5 0 0 1-2.5 2.5h-13a2.5 2.5 0 0 1-2.5-2.5v-12a2.5 2.5 0 0 1 2.5-2.5z"), S("M3.3 17.7l5-5a1 1 0 0 1 1.4 0l3.8 3.8 2-2a1 1 0 0 1 1.4 0l3.8 3.8v.2a2.5 2.5 0 0 1-2.5 2.5h-13a2.5 2.5 0 0 1-2.2-1.3z"), L("M3.4 17.6l4.9-4.9a1 1 0 0 1 1.4 0l5.6 5.6"), L("M13.6 16.4l1.9-1.9a1 1 0 0 1 1.4 0l3.8 3.8"), F("M15.9 6.75a1.55 1.55 0 1 0 0 3.1a1.55 1.55 0 1 0 0-3.1z")),

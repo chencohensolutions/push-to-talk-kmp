@@ -1,11 +1,20 @@
 package com.chencohen.ptt.messaging
 
 /** The switches of a chat's options card ("This chat only"; 2026-12-01, hen). */
-enum class ChatOption { LIVE_TYPING, QUIET, URGENT, SHOW_READ }
+enum class ChatOption { LIVE_TYPING, QUIET, URGENT, SHOW_READ, TELL_MUTED }
+
+/** What one part of the options button shows while it is on (2026-12-02, hen: the state pill, option B). */
+enum class OptionChipKind { QUIET, URGENT, SILENCE }
 
 /**
- * What the options card and its button show for one chat ([ChatOptions.view]): the switches, the duration line shared
- * by Quiet and Urgent, and how the button looks.
+ * One part of the options button's pill: what is on, its length ([ToneLength] for Quiet and Urgent, [SilenceLength]
+ * for the silence) and when it ends (ms; null: the next message, or until turned off).
+ */
+data class OptionChip(val kind: OptionChipKind, val length: Int, val endsAt: Long?)
+
+/**
+ * What the options card and its button show for one chat ([ChatOptions.view]): how my messages go to them (the tone
+ * and its length), how theirs come to me (the silence), and the switches.
  */
 data class ChatOptionsView(
     val liveTyping: Boolean,
@@ -16,42 +25,94 @@ data class ChatOptionsView(
     /** When an hour ends, ms; null for the next message and until turned off. */
     val endsAt: Long?,
     val showRead: Boolean,
-    val look: ChatTones.Look,
+    /** The contact lets my urgent through their Do Not Disturb (or hasn't said; a group: yes): else Urgent is greyed. */
+    val urgentAllowed: Boolean,
+    /** Their voice is muted here now (their pushes saved to listen later). */
+    val voiceSilenced: Boolean,
+    /** Their messages come without sound now. */
+    val messagesSilenced: Boolean,
+    /** [SilenceLength] of the silence, the one duration of both tiles. */
+    val silenceLength: Int,
+    /** Whether they are told when I silence their voice (TalkSettings.tellsMuted). */
+    val tellMuted: Boolean,
+    /** The button's pill: empty at Normal (the round button), my tone first, then the silence. */
+    val chips: List<OptionChip>,
 ) {
     val quiet get() = tone == Tone.QUIET
     val urgent get() = tone == Tone.URGENT
 }
 
 /**
- * The options card's rules (2026-12-01, hen: "a smart options button"): Live typing per chat (falling back to
- * Settings), Send quietly, Send urgent (one choice, [ChatTones]), Show I've read, Quick chat. The button shows a dot
- * while another switch isn't what a new chat has.
+ * The options card's rules (2026-12-01, hen: "a smart options button"; 2026-12-02, Fable's menu): how my messages go
+ * to them (Normal, Quiet or Urgent, one choice, [ChatTones]), how theirs come to me (the silence, [ChatSilences]),
+ * Live typing per chat (falling back to Settings), Show I've read. The button is round at Normal, without a dot, and
+ * a pill with what is on and when it ends otherwise ([chips]).
  */
 object ChatOptions {
-    fun view(talk: TalkSettings, chat: String, now: Long): ChatOptionsView {
+    /** [chat]'s card and button at [now], its voice muted here until [voiceUntil] (Talk's dismissed; 0: not). */
+    fun view(talk: TalkSettings, chat: String, now: Long, voiceUntil: Long): ChatOptionsView {
         val mode = ChatTones.mode(talk.tones, chat, now)
         val tone = ChatTones.active(talk.tones, chat, now)
-        val liveTyping = talk.liveTypingTo(chat)
-        val showRead = chat !in talk.hideRead
-        // Different from a chat nobody changed: Live typing unlike Settings', read receipts hidden.
-        // Quick talk doesn't count (2026-12-01, hen: "this blue dot is always on": her chats are on the Talk tab on purpose).
-        val differs = (talk.liveTypingFor[chat]?.let { it != talk.liveTyping } ?: false) || !showRead
+        val silence = ChatSilences.of(talk, chat, voiceUntil, now)
+        val length = tone?.length ?: ChatTones.defaultLength(Tone.QUIET)
+        val endsAt = ChatTones.endsAt(talk.tones, chat, now)
         return ChatOptionsView(
-            liveTyping = liveTyping, tone = mode, length = tone?.length ?: ChatTones.defaultLength(Tone.QUIET),
-            endsAt = ChatTones.endsAt(talk.tones, chat, now), showRead = showRead,
-            look = ChatTones.look(mode, differs),
+            liveTyping = talk.liveTypingTo(chat), tone = mode, length = length,
+            endsAt = endsAt, showRead = chat !in talk.hideRead,
+            urgentAllowed = ChatSilences.urgentAllowed(talk, chat),
+            voiceSilenced = silence.voiceUntil > 0, messagesSilenced = silence.messagesUntil > 0,
+            silenceLength = silence.length, tellMuted = talk.tellsMuted(chat),
+            chips = chips(mode, length, endsAt, silence, now),
         )
     }
 
-    /** [talk] with [option] of [chat] turned [on] or off; Quiet and Urgent turn each other off. */
+    /**
+     * The button's pill: my tone (if any) first, then the silence (if any). The silence's time is the later of its
+     * tiles', and reads as until turned off when more than a day is left (a mute from elsewhere keeps its own time).
+     */
+    fun chips(mode: Int, length: Int, endsAt: Long?, silence: ChatSilence, now: Long): List<OptionChip> {
+        val out = mutableListOf<OptionChip>()
+        when (mode) {
+            Tone.QUIET -> out += OptionChip(OptionChipKind.QUIET, length, endsAt)
+            Tone.URGENT -> out += OptionChip(OptionChipKind.URGENT, length, endsAt)
+        }
+        val until = maxOf(silence.voiceUntil, silence.messagesUntil)
+        if (until > now) {
+            val left = until - now
+            out += when {
+                left > ChatSilences.FOREVER_AFTER_MS -> OptionChip(OptionChipKind.SILENCE, SilenceLength.UNTIL_OFF, null)
+                left > ChatSilences.ms(SilenceLength.FIVE_MIN) -> OptionChip(OptionChipKind.SILENCE, SilenceLength.HOUR, until)
+                else -> OptionChip(OptionChipKind.SILENCE, SilenceLength.FIVE_MIN, until)
+            }
+        }
+        return out
+    }
+
+    /**
+     * [talk] with [option] of [chat] turned [on] or off; Quiet and Urgent turn each other off. Tell them: back to what
+     * Settings says, the chat's own choice is removed (it follows Settings again).
+     */
     fun set(talk: TalkSettings, chat: String, option: ChatOption, on: Boolean, now: Long): TalkSettings = when (option) {
         ChatOption.LIVE_TYPING -> ChatSwitches.withLiveTyping(talk, chat, on)
         ChatOption.QUIET -> talk.copy(tones = ChatTones.set(talk.tones, chat, if (on) Tone.QUIET else Tone.NORMAL, now))
         ChatOption.URGENT -> talk.copy(tones = ChatTones.set(talk.tones, chat, if (on) Tone.URGENT else Tone.NORMAL, now))
         ChatOption.SHOW_READ -> talk.copy(hideRead = if (on) talk.hideRead - chat else talk.hideRead + chat)
+        ChatOption.TELL_MUTED -> talk.copy(tellMutedFor = if (on == talk.tellMuted) talk.tellMutedFor - chat else talk.tellMutedFor + (chat to on))
     }
 
-    /** [talk] with the duration of what is on for [chat] changed ([ToneLength]). */
+    /** [talk] with the duration of what is on for [chat] changed ([ToneLength]; one its mode doesn't offer: unchanged). */
     fun setLength(talk: TalkSettings, chat: String, length: Int, now: Long): TalkSettings =
         talk.copy(tones = ChatTones.setLength(talk.tones, chat, length, now))
+
+    /**
+     * [talk] with [chat]'s messages silence and duration as [silence] says (ChatSilences.change; the voice half is
+     * Talk's mute), ended ones dropped.
+     */
+    fun withSilence(talk: TalkSettings, chat: String, silence: ChatSilence, now: Long): TalkSettings {
+        val kept = talk.silencedMessages.filterValues { it > now } - chat
+        return talk.copy(
+            silencedMessages = if (silence.messagesUntil > now) kept + (chat to silence.messagesUntil) else kept,
+            silenceLengths = talk.silenceLengths + (chat to silence.length),
+        )
+    }
 }
