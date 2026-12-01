@@ -107,3 +107,23 @@ kept part starting exactly where the chat shows it and heading for filling the s
 decoded (for mine, usually during that move) it heads for the whole picture fitted to the screen instead, opening out
 above and below, the two blending into one move; an original that comes later opens it out then (300 ms). Closing
 folds it back into the crop.
+
+## On iOS (2026-12-01; docs/ios.md, "Media")
+
+`Screens/Media/MediaViewer.swift`, a full-screen cover over the chat (it slides up; Android's grow-out-of-the-picture
+move is not built yet). Black, edge to edge: back, the sender and the full time, "2 / 5" for several, then **Info**,
+**Share** and **Save** as icons. A tap hides the bar; a pager (a swipe) moves between the message's items and a
+strip of thumbnails under it picks one. Zoom is Android's, from the shared `ZoomMath` (the numbers; SwiftUI only does
+the gestures): pinch zooms around the fingers and snaps within 15% of fitted or filling, a double tap fills the screen
+around the tapped point and back, one finger pans while zoomed and a flick glides on, a picture swiped away goes
+back to fitted. The preview is drawn at once, then the original is asked for (`openOriginal`) and replaces it, decoded
+no bigger than 4096 on its long side; the bottom pill says "Asking for the original", "Getting the original · 3 of
+8 MB" with a bar and ✕, or why it can't come, with Try again.
+
+A swipe up on a fitted picture (or ⓘ) brings the **details**, a sheet: a map of where it was taken (MapKit) with the
+place named on this phone (`CLGeocoder`), when, then Info as Android's (the original's size, shape and type, every EXIF
+tag once the original is here, what this phone keeps, who has what). Share sends the original when it is here, else
+the preview as a JPEG, through the share sheet. Save adds it to Photos (add-only permission, asked on the first Save).
+
+Not yet on iOS: the minimap and the sharp detail while zoomed, the crop icon, the log of requests for the original,
+the Stream original and Get original videos choices (videos are not built yet).

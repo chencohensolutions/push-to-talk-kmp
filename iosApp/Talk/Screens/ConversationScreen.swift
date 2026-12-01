@@ -16,6 +16,7 @@ struct ConversationScreen: View {
     @State var text = ""
     @State var lastTypingAt: Int64 = 0
     @FocusState var writing: Bool
+    @State var viewing: ViewerTarget?
 
     private var controller: MessagingController { model.ptt.messaging }
     private var isGroup: Bool { IosViews.shared.isGroup(chat: chat) }
@@ -38,7 +39,8 @@ struct ConversationScreen: View {
                 state: state,
                 loadEarlier: { shown += 120 },
                 retry: { controller.retry(id: $0) },
-                delete: { id, everyone in controller.deleteMessages(ids: [id], forEveryone: everyone) }
+                delete: { id, everyone in controller.deleteMessages(ids: [id], forEveryone: everyone) },
+                openMedia: { viewing = ViewerTarget(messageId: $0.messageId, itemId: $0.id) }
             )
             // Live talk's pills float over the chat, under the header (docs/screens/conversation.md, "Voice pills").
             .overlay(alignment: .top) {
@@ -73,6 +75,7 @@ struct ConversationScreen: View {
                 .buttonStyle(.plain)
             }
         }
+        .fullScreenCover(item: $viewing) { target in MediaViewer(target: target, close: { viewing = nil }) }
         .onAppear { controller.openChat(user: chat) }
         // A message that came while it is on screen is read now, as on Android (HomeApp): opened again, so the shared
         // code marks it read and tells them.
@@ -212,6 +215,7 @@ private struct MessageList: View {
     let loadEarlier: () -> Void
     let retry: (String) -> Void
     let delete: (String, Bool) -> Void
+    var openMedia: (IosMediaItem) -> Void = { _ in }
 
     var body: some View {
         // The last of my messages that was read, and the last that was received: a small face marks each.
@@ -235,7 +239,8 @@ private struct MessageList: View {
                                 ? message.author.map { IosViews.shared.nameOf(state: state, user: $0) } : nil,
                             startsRun: previous == nil || previous!.outgoing != message.outgoing || previous!.author != message.author,
                             retry: retry,
-                            delete: delete
+                            delete: delete,
+                            open: openMedia
                         )
                         if message.id == lastRead {
                             ReceiptFace(chat: chat, read: true)
@@ -301,6 +306,7 @@ private struct MessageRow: View {
     let startsRun: Bool
     let retry: (String) -> Void
     let delete: (String, Bool) -> Void
+    var open: (IosMediaItem) -> Void = { _ in }
 
     var body: some View {
         let items = mediaItems
@@ -308,7 +314,7 @@ private struct MessageRow: View {
             if !items.isEmpty {
                 // Pictures and videos run as wide as the screen, out through the chat's side padding.
                 VStack(spacing: 2) {
-                    MediaInChat(message: message, items: items)
+                    MediaInChat(message: message, items: items, open: { open($0) })
                     HStack(spacing: 0) {
                         if message.outgoing { Spacer(minLength: 48) }
                         bubble

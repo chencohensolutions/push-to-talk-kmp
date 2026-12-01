@@ -99,6 +99,10 @@ Media, pictures and videos in chats (docs/screens/conversation.md, "Shared pictu
   ImageIO, which opens JPEG XL on iOS 17+, off the main thread, kept in an `NSCache`; the shape is held in Raised until it
   is there) and `Screens/Media/MediaInChat.swift` (each item as wide as the screen between the chat's side padding, the
   words above it, the transfer cloud, a video's length chip, a file as a row).
+- **The viewer** (`Screens/Media/MediaViewer.swift`, `ViewerDetails.swift`, docs/screens/viewer.md, "On iOS"): a pager
+  with a thumbnail strip, zoom whose numbers are the shared `ZoomMath` (commonMain, with tests), the original asked for
+  and swapped in, the details sheet (MapKit, `CLGeocoder`, EXIF through ImageIO, `IosMediaViews.keeping`), Share (the
+  share sheet) and Save (`PHPhotoLibrary`, add-only: `NSPhotoLibraryAddUsageDescription`).
 
 ## What is next
 

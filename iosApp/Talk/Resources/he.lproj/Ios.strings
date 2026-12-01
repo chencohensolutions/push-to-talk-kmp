@@ -1,2 +1,5 @@
 /* Words only the iOS app has (Android's are in Localizable.strings, written by tools/ios-strings.py). */
 "ios_copy" = "העתקה";
+"ios_save_photo" = "שמירה בתמונות";
+"ios_saved" = "נשמר בתמונות";
+"ios_save_denied" = "Talk לא יכולה לשמור בתמונות. אפשר לאשר בהגדרות.";

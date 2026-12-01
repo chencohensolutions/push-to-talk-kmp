@@ -96,6 +96,23 @@ object IosMediaViews {
         scope.launch { done(controller.mediaClip(messageId, itemId)?.toNSData()) }
     }
 
+    /** Where an item is kept, for the viewer's Info; [done] gets it on the main thread (null: not known). */
+    fun keeping(controller: MessagingController, messageId: String, itemId: String, done: (IosKeepingInfo?) -> Unit) {
+        scope.launch {
+            val k = controller.mediaKeeping(messageId, itemId)
+            done(k?.let {
+                IosKeepingInfo(
+                    parts = it.parts.map { p -> IosPartInfo(p.poster, p.width, p.height, p.bytes, p.mime, p.here, p.shown) },
+                    originalPath = it.originalPath.orEmpty(), originalIsSource = it.originalIsSource, originalBytes = it.originalBytes,
+                    originalWidth = it.originalWidth, originalHeight = it.originalHeight, originalMime = it.originalMime,
+                    originalUploadedAt = it.originalUploadedAt, onlyCopy = it.onlyCopy, onServerUntil = it.originalOnServerUntil,
+                    sourceUnreadable = it.sourceUnreadable,
+                    peers = it.peers.map { p -> IosPeerInfo(p.user, p.original, p.previewWidth, when (p.has) { null -> -1; true -> 1; false -> 0 }, p.device, p.held, p.keptWidth) },
+                )
+            })
+        }
+    }
+
     /** Every upload, download and clip being made now, told on the main thread whenever one changes. */
     fun observeProgress(controller: MessagingController, onChange: (List<IosMediaProgress>) -> Unit): ObservationHandle {
         val job = scope.launch {
@@ -133,6 +150,28 @@ object IosMediaViews {
         }
     }
 }
+
+/** One preview (or poster) made for an item, for the viewer's Info. */
+class IosPartInfo(val poster: Boolean, val width: Int, val height: Int, val bytes: Long, val mime: String, val here: Boolean, val shown: Boolean)
+
+/** One phone's holdings as this phone knows them: [held] is one of HeldOriginal (-1: it hasn't said). */
+class IosPeerInfo(val user: String, val original: Boolean, val previewWidth: Int, val has: Int, val device: Int, val held: Int, val keptWidth: Int)
+
+/** Where an item is kept, flat (MediaKeeping), for the viewer's Info. [has]: -1 not known, 0 no, 1 yes. */
+class IosKeepingInfo(
+    val parts: List<IosPartInfo>,
+    val originalPath: String,
+    val originalIsSource: Boolean,
+    val originalBytes: Long,
+    val originalWidth: Int,
+    val originalHeight: Int,
+    val originalMime: String,
+    val originalUploadedAt: Long,
+    val onlyCopy: Boolean,
+    val onServerUntil: Long,
+    val sourceUnreadable: Boolean,
+    val peers: List<IosPeerInfo>,
+)
 
 /** A picture's composition as fractions of the whole original (CropContent counts in 1/WHOLE). */
 internal object IosCrop {

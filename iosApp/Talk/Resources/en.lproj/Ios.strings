@@ -1,2 +1,5 @@
 /* Words only the iOS app has (Android's are in Localizable.strings, written by tools/ios-strings.py). */
 "ios_copy" = "Copy";
+"ios_save_photo" = "Save to Photos";
+"ios_saved" = "Saved to Photos";
+"ios_save_denied" = "Talk can't save to Photos. Allow it in Settings.";

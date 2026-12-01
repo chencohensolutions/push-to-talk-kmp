@@ -42,6 +42,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Talk uses the camera to scan QR codes: your server's enrollment code and a contact's code.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Talk saves a picture or video from a chat to your photos when you ask it to.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Talk uses the microphone while you hold the Push button, to talk live to the chat.</string>
 	<key>NSLocalNetworkUsageDescription</key>
