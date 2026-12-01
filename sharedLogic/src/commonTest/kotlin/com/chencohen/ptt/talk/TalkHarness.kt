@@ -153,8 +153,32 @@ internal class FakeRoom : TalkTransport {
     }
 
     override fun setKey(identity: String, key: ByteArray, index: Int) {}
+
+    /** Each "playing now" the phone sent through this room (RoomHeard, sealed). */
+    val heardSent = mutableListOf<ByteArray>()
+    override suspend fun sendHeard(bytes: ByteArray) {
+        heardSent += bytes
+    }
+    override var msSinceShownLive: () -> Long = { 0L }
+
+    /** The mute never takes (2026-12-01: held back behind a hung camera). */
+    var muteStuck = false
+
+    /** How long an unmute takes (2026-12-01, hen's S25: 315 ms, and more while the lock was held). */
+    var unmuteTakes = 0L
     override suspend fun setTalking(on: Boolean) {
+        if (!on && muteStuck) return
+        if (on && unmuteTakes > 0) kotlinx.coroutines.delay(unmuteTakes)
         live = on && joined && !onlyListening
+    }
+
+    /** Publishing the camera's track never returns (2026-12-01, hen's S25). */
+    var cameraStuck = false
+    /** The room's camera goes out. */
+    var video = false
+    override suspend fun setVideo(on: Boolean) {
+        if (on && cameraStuck) kotlinx.coroutines.awaitCancellation()
+        video = on && joined && !onlyListening
     }
 
     override val talkingLive get() = live
@@ -194,6 +218,11 @@ internal class FakeHost(var allow: Boolean) : TalkHost {
     /** How long readying to play off screen takes (a talk session: seconds). */
     var takes = 0L
     val notified = mutableListOf<String>()
+    /** What the talk logged (the PushRuns lines). */
+    val logged = mutableListOf<String>()
+    override fun log(line: String) {
+        logged += line
+    }
     /** Each notification's HeardStatus (0 for a plain missed push). */
     val notifiedWhy = mutableListOf<Int>()
     var prepared = 0
@@ -215,6 +244,12 @@ internal class FakeHost(var allow: Boolean) : TalkHost {
     override fun keepMic(on: Boolean, camera: Boolean) {
         micKept += on to camera
     }
+}
+
+/** What the platform says of Talk's right to sound: the test sets it. */
+internal class FakeRights(var granted: Boolean = true, var muted: Boolean = false) : SoundRights {
+    override fun granted() = granted
+    override fun mutedNow() = muted
 }
 
 /** [prefs]: what the phone kept, from an older app too (a saved value of a setting since removed). */
@@ -242,8 +277,10 @@ internal class TalkPhone(val server: FakeServer, val user: String, scope: TestSc
     val host = FakeHost(allow = true)
     val camera = FakeCamera()
     val screen = FakeVideoOut()
+    val rights = FakeRights()
 
     init {
+        messaging.soundRights = rights
         messaging.talk.capture = mic
         messaging.talk.player = speaker
         messaging.talk.host = host

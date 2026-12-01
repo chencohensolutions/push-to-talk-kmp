@@ -77,7 +77,10 @@ object LiveTalkVideo {
         override fun onFrame(frame: VideoFrame) {
             val first = last == 0L
             last = SystemClock.elapsedRealtime()
-            if (first) localPicture.value = true
+            if (first) {
+                Log.i(TAG, "my camera's first frame in the room")
+                localPicture.value = true
+            }
         }
 
         fun stop() = main.removeCallbacks(check)
@@ -171,6 +174,7 @@ internal class TalkCameraCapturer(private val camera: () -> AndroidTalkVideoCapt
         this.observer = observer
     }
 
+    @Synchronized
     override fun startCapture(width: Int, height: Int, framerate: Int) {
         val h = helper ?: return
         val cam = camera() ?: return
@@ -207,6 +211,13 @@ internal class TalkCameraCapturer(private val camera: () -> AndroidTalkVideoCapt
         cam.setLiveTarget(s)
     }
 
+    /**
+     * One at a time with [startCapture] and with itself: a second caller (the room being left disposes the track while
+     * its camera is still being closed) waits for the first to finish, so the helper's thread isn't ended under it.
+     * WebRTC's stopListening on an ended thread never returns (2026-12-01 13:15:57, hen's S25: it held the camera's
+     * locks, and no push had a camera again until the app was stopped).
+     */
+    @Synchronized
     override fun stopCapture() {
         val s = surface ?: return
         surface = null
@@ -214,7 +225,7 @@ internal class TalkCameraCapturer(private val camera: () -> AndroidTalkVideoCapt
         val cam = camera()
         if (cam != null) cam.setLiveTarget(null) { done.countDown() } else done.countDown()
         done.await(800, java.util.concurrent.TimeUnit.MILLISECONDS)
-        helper?.stopListening()
+        helper?.let { if (it.handler.looper.thread.isAlive) it.stopListening() }
         s.release()
         observer?.onCapturerStopped()
     }

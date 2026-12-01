@@ -1,0 +1,9 @@
+# Opens testbot's chat from home. Test traffic: testbot or hen only, never a real person.
+appId: com.chencohen.ptt
+---
+- launchApp
+- tapOn:
+    id: home-tab-chats
+- tapOn: testbot
+- assertVisible:
+    id: chat-push

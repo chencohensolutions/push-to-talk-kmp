@@ -10,6 +10,7 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,6 +29,10 @@ import kotlin.coroutines.resumeWithException
 class TalkApp : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** Voice bubbles as text: Settings › Talk shows its model and engine. */
+    var pushSpeech: com.chencohen.ptt.speech.PushSpeech? = null
+        private set
+
     override fun onCreate() {
         super.onCreate()
         TalkMuteWatch.start(this)
@@ -39,8 +44,14 @@ class TalkApp : Application() {
         TalkPlaying.onQuietEnd = { notifications.postQuietly() }
         com.chencohen.ptt.talk.AndroidTalkVideoOut.onStep = { WakeTimeline.mark(it) }
         setTalkHost(this, AndroidTalkHost(this))
-        // Missed pushes as text (2026-11-30, hen): my pushes written out here; theirs' words put in their notification.
-        val speech = com.chencohen.ptt.speech.PushSpeech(this)
+        // The one answer to "may Talk sound from the background now" (2026-11-30): a service with while-in-use rights,
+        // and Android's own mute reports on the app's players.
+        setSoundRights(this, object : com.chencohen.ptt.talk.SoundRights {
+            override fun granted() = StayConnectedService.running || (TalkReadyService.running && TalkReadyService.withRights)
+            override fun mutedNow() = TalkMuteWatch.mutedNow
+        })
+        // Voice bubbles as text (2026-11-30, hen; 2026-12-01: each phone for itself): written out here; a missed push's words go in its notification.
+        val speech = com.chencohen.ptt.speech.PushSpeech(this).also { pushSpeech = it }
         setPushSpeech(this, speech) { chat, _, clip, text -> scope.launch { TalkNotifications.words(this@TalkApp, chat, clip, text) } }
         if (messagingState(this).value.talkSettings.writeOutPushes) speech.prepare()
         CallNotifications.createChannels(this)
@@ -58,6 +69,12 @@ class TalkApp : Application() {
             ) == com.chencohen.ptt.talk.TalkSound.Kind.Call
         }
         com.chencohen.ptt.talk.TalkAudio.boost = { messagingState(this).value.talkSettings.boostVoice }
+        com.chencohen.ptt.talk.TalkAudio.keepMicReady = { messagingState(this).value.talkSettings.keepMicReady }
+        // The switch turned on or off: the recorder opens or closes at once (LiveKitTalkTransport.keepReadyChanged).
+        scope.launch {
+            messagingState(this@TalkApp).map { it.talkSettings.keepMicReady }.distinctUntilChanged().drop(1)
+                .collect { com.chencohen.ptt.talk.TalkAudio.keepReadyChanged() }
+        }
         // The silent warm-up (2026-11-24, hen): someone opened a chat with this user; the room is joined quietly, the
         // process kept by Talk's quiet service (its notification is the least important and silent; nothing lights).
         setWarmHost(this, object : com.chencohen.ptt.messaging.WarmHost {

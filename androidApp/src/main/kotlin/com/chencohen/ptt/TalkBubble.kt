@@ -4,6 +4,18 @@ import android.content.Context
 import com.chencohen.ptt.ui.contacts.LiveNow
 
 /**
+ * My video box may open now (PR #149's rule, "start the expanding animation only when camera is ready"; 2026-12-01,
+ * hen: strictly after the camera's first frame is there, never by a timer or by the lock): its picture is there to be
+ * seen as it grows. With a talk room that is the room's own track carrying my camera ([roomPicture]): the camera
+ * opens as the finger slides up, so its first frame ([cameraFrame]) comes before the lock, and after the lock its
+ * session is made anew to feed the room, showing nothing until the track has it (S25 log, 12:49:38: first frames
+ * .019, lock .035, camera stopped .460, running again .672). Without a room, the camera's own first frame (its
+ * preview shows it). A camera that never gets there never grows the box.
+ */
+internal fun myVideoReady(inRoom: Boolean, roomPicture: Boolean, cameraFrame: Boolean): Boolean =
+    cameraFrame && (!inRoom || roomPicture)
+
+/**
  * The floating window (docs/screens/notifications.md, "Floating window"; 2026-11-24, hen picked "A, a small pill at
  * the bottom"): with Settings › Talk › Reply bubble over other apps on and Android's "Display over other apps" allowed,
  * someone talking while the phone is in use (and the app isn't on screen) shows two small floating pieces, and the app

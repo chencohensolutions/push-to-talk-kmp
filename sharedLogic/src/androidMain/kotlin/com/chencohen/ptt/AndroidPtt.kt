@@ -149,6 +149,21 @@ private fun hub(context: Context): Messaging {
                     ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
             }.getOrDefault(false)
         }
+        // This phone's battery, for the chats it is shared with (2026-11-30, hen; BatteryContent): the system's sticky
+        // news of it, as it changes.
+        runCatching {
+            val hub = it
+            val receiver = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: android.content.Context, intent: android.content.Intent) {
+                    val level = intent.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+                    val scale = intent.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+                    val plugged = intent.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0
+                    if (level >= 0) hub.setBattery(level * 100 / scale, plugged)
+                }
+            }
+            context.applicationContext.registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+                ?.let { sticky -> receiver.onReceive(context.applicationContext, sticky) }
+        }
         // This phone's app version, told to contacts (AboutContent).
         it.appVersion = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
         it.talk.capture = com.chencohen.ptt.talk.AndroidTalkCapture(com.chencohen.ptt.talk.SpeakerphoneMic(context))
@@ -168,7 +183,9 @@ private fun hub(context: Context): Messaging {
         runCatching { com.chencohen.ptt.talk.AndroidHear(context, { settings.unmuteForTalk }) { h -> hearHub.setHear(h) }.start() }
         // The live path (phase 5b): LiveKit over the server's /rtc, with the same mTLS client as the rest.
         val mtls = AndroidMtlsHttpClientFactory(context)
-        it.live.transport = com.chencohen.ptt.talk.LiveKitTalkTransport(context, okHttp = { mtls.okHttpClient(settings.identityAlias, emptyList()) })
+        val mainTransport = com.chencohen.ptt.talk.LiveKitTalkTransport(context, okHttp = { mtls.okHttpClient(settings.identityAlias, emptyList()) })
+        it.live.transport = mainTransport
+        com.chencohen.ptt.talk.TalkAudio.keepReadyChanged = { mainTransport.keepReadyChanged() }
         // A second chat talking to me at once is heard through its own room, only listening (LiveTalk.listen).
         it.live.listenTransport = { com.chencohen.ptt.talk.LiveKitTalkTransport(context, { mtls.okHttpClient(settings.identityAlias, emptyList()) }, listenOnly = true) }
         // The server buffer's pushes (2026-11-25): read and opened here, played as their bursts.
@@ -233,6 +250,11 @@ fun setMessageNotifier(context: Context, notifier: MessageNotifier) {
     hub(context).notifier = notifier
 }
 
+/** Whether Talk may sound from the background now (2026-11-30, Android 17's while-in-use rights; HeardRules). */
+fun setSoundRights(context: Context, rights: com.chencohen.ptt.talk.SoundRights) {
+    hub(context).soundRights = rights
+}
+
 /** Who plays talk when the app isn't on screen (a Telecom talk session) and shows talk notifications. */
 fun setTalkHost(context: Context, host: com.chencohen.ptt.talk.TalkHost) {
     hub(context).talk.host = host
@@ -248,10 +270,10 @@ fun setPushSpeech(context: Context, speech: com.chencohen.ptt.talk.SpeechToText,
     talk.texts.onText = onText
 }
 
-/** The words of push [clip] as its talker sent them, if they came (for its notification). */
+/** The words of push [clip] as this phone wrote them, if they came (for its notification). */
 fun pushTextOf(context: Context, clip: String): String? {
     val store = hub(context).store
-    return store.message(clip)?.clip?.text ?: store.pushText(clip)?.text
+    return store.message(clip)?.clip?.text
 }
 
 /** Who keeps the process, quietly, while another phone has a chat with this one open (the silent warm-up). */
@@ -438,9 +460,19 @@ fun setHere(context: Context, chat: String?) {
     val messaging = hub(context)
     background.launch {
         messaging.setHere(chat, com.chencohen.ptt.messaging.Messaging.HERE_BUBBLE)
-        // The floating window's Push shows for [chat]: the microphone is ready for it (and only then, 2026-11-25, hen).
-        messaging.live.pushShowing(chat)
+        // The floating window's Push shows for [chat]: its room is held, the microphone ready for it (and only then,
+        // 2026-11-25, hen), and /ws open under it (Messaging.pushShowing).
+        messaging.pushShowing(chat)
     }
+}
+
+/**
+ * The floating bar's Push for [chat] can be pressed now, or can't (null: the screen turned off or locked, the bar still
+ * there): only while it can does it hold its chat's room and the connection (Messaging.pushShowing).
+ */
+fun pushShowing(context: Context, chat: String?) {
+    val messaging = hub(context)
+    background.launch { messaging.pushShowing(chat) }
 }
 
 /**

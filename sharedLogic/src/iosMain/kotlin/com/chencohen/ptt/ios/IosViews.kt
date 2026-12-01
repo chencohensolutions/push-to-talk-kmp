@@ -112,7 +112,16 @@ object IosViews {
     /** [chat]'s live side (ChatLive), for this phone's user [me] (its device isn't needed: its own push is Talk's). */
     @OptIn(kotlin.time.ExperimentalTime::class)
     private fun live(state: MessagingState, chat: String, me: String): ChatLive =
-        ChatLive.of(chat, state.talk, LiveInputs(LiveMe(me, -1), kotlin.time.Clock.System.now().toEpochMilliseconds()))
+        ChatLive.of(
+            chat, state.talk,
+            LiveInputs(LiveMe(me, -1), kotlin.time.Clock.System.now().toEpochMilliseconds(), room = state.live.room?.takeIf { !state.live.joining }, present = state.live.present, sending = state.live.sending, micReady = state.talkSettings.keepMicReady),
+        )
+
+    /**
+     * Push before it is pressed in [chat] (ChatLive.pushRing, 2026-11-30, hen): grey dashes out of the room, the red
+     * grown over them in it, grey with a bell while someone can't hear.
+     */
+    fun pushRing(state: MessagingState, chat: String): com.chencohen.ptt.talk.live.PushRing = live(state, chat, "").pushRing
 
     /** This phone is in [chat]'s live room (the header's ring), or joining it. */
     fun inRoom(state: MessagingState, chat: String): Boolean = state.live.room == chat && !state.live.joining

@@ -47,16 +47,27 @@ data class VideoPlace(val lean: Lean = Lean.CENTRE, val height: Height = Height.
     }
 }
 
-/** The screen as the floating window sees it: its size, and the room the status and navigation bars take. */
-data class FloatScreen(val w: Float, val h: Float, val topInset: Float, val bottomInset: Float, val margin: Float)
+/**
+ * The screen as the floating window sees it: its size, and the room the status and navigation bars take. [appBarTop]: the
+ * top of the app's own Talk / Chats / Calls tab bar on the screen while it is in front (negative: not there); the videos
+ * never cover it, [appBarGap] above it (2026-12-01, hen).
+ */
+data class FloatScreen(
+    val w: Float, val h: Float, val topInset: Float, val bottomInset: Float, val margin: Float,
+    val appBarTop: Float = -1f, val appBarGap: Float = 0f,
+) {
+    /** The lowest the videos' bottom edge may be: above the system's bar and, in front of the app's tab bar, above it. */
+    val lowest: Float get() {
+        val system = h - bottomInset - margin
+        return if (appBarTop >= 0f) minOf(system, appBarTop - appBarGap) else system
+    }
+}
 
 object FloatDock {
     const val ALONG_MIN = 0.12f
     const val ALONG_MAX = 0.88f
     /** The share of the screen's width at each side where a dropped bar goes to that edge. */
     const val SIDE_SHARE = 0.22f
-    /** Nobody has talked for this long: the bar folds into its edge. */
-    const val QUIET_MS = 8_000L
 
     /**
      * Where a bar let go with its centre at [x], [y] rests: the left or right edge if it is near one (and there at
@@ -71,6 +82,33 @@ object FloatDock {
             else -> Dock(DockEdge.BOTTOM)
         }
     }
+
+    /**
+     * The room kept below a bar docked at the bottom: the navigation bar or Android's bottom gesture area
+     * (mandatorySystemGestures), whichever is taller. A touch that starts in the gesture area goes to the home swipe,
+     * whatever is drawn there, and Android doesn't let an app exclude it (2026-11-30, hen on the S25, gesture
+     * navigation: touches on Push's lower part went to the system; its navigation bar is 42 px, the gesture area 90 px).
+     */
+    fun bottomInset(navBar: Float, gestures: Float): Float = maxOf(navBar, gestures)
+
+    /**
+     * How far above [bottomInset] a bar docked at the bottom rests, and the chat's Push row (dp): right above the
+     * gesture area, with only this breathing room (2026-11-30, hen on the S25: "make the button right above the
+     * gesture area, i think its too far"; it was 24 dp on the bar, 6 dp in the chat). Nothing else is stacked under
+     * it: not the navigation bar beside the gesture area, no padding of the bar's own.
+     */
+    const val BOTTOM_GAP_DP = 4f
+
+    /**
+     * The room below a bar docked at the bottom, from the screen's bottom edge, in pixels at [density]:
+     * [bottomInset] and [BOTTOM_GAP_DP] above it. The bar's window keeps exactly this under the bar.
+     */
+    fun bottomRoom(navBar: Float, gestures: Float, density: Float): Float =
+        bottomInset(navBar, gestures) + BOTTOM_GAP_DP * density
+
+    /** Where a bar docked at the bottom of a screen [screenH] tall has its bottom edge: [bottomRoom] above the screen's. */
+    fun bottomEdge(screenH: Float, navBar: Float, gestures: Float, density: Float): Float =
+        screenH - bottomRoom(navBar, gestures, density)
 
     /**
      * How far a folded bar at [edge] goes into it, in pixels: all of its depth [across] and the window's room beyond it
@@ -146,12 +184,13 @@ object FloatDock {
     const val WINDOW_MS = 100L
 
     /**
-     * The bar folds into its edge now: nobody has talked for [quietMs] (or the keyboard is up, or an app went full
-     * screen), and nothing that must stay in view is going on: my push held or hands-free, live video, a call ringing.
+     * The bar folds into its edge now: the keyboard is up or an app went full screen, and nothing that must stay in
+     * view is going on: my push held or hands-free, live video, a call ringing. Quiet alone never folds it (2026-11-30,
+     * hen: "remove this auto hide feature"): it stays whole where it was docked.
      */
-    fun folds(quietMs: Long, keyboard: Boolean, fullScreen: Boolean, holding: Boolean, liveVideo: Boolean, ringing: Boolean): Boolean {
+    fun folds(keyboard: Boolean, fullScreen: Boolean, holding: Boolean, liveVideo: Boolean, ringing: Boolean): Boolean {
         if (holding || liveVideo || ringing) return false
-        return keyboard || fullScreen || quietMs >= QUIET_MS
+        return keyboard || fullScreen
     }
 
     /**
@@ -173,6 +212,17 @@ object FloatDock {
         }
         val top = at.top.coerceIn(screen.topInset, (screen.h - screen.bottomInset - at.h).coerceAtLeast(screen.topInset))
         return VideoPlace(lean, height, if (height == Height.FREE) top else 0f)
+    }
+
+    /**
+     * The bar is one card with the live pills (BarCard) only when they rest at its own edge (2026-12-01, hen): at the top
+     * with the videos' place at the top, or at the bottom with their place at the bottom. Any other pair: the bar alone,
+     * the pills in their own place.
+     */
+    fun card(dock: Dock, videoPlace: VideoPlace): CardSide = when {
+        dock.edge == DockEdge.TOP && videoPlace.height == Height.TOP -> CardSide.TOP
+        dock.edge == DockEdge.BOTTOM && videoPlace.height == Height.BOTTOM -> CardSide.BOTTOM
+        else -> CardSide.NONE
     }
 
     /**
@@ -200,8 +250,9 @@ object FloatDock {
         }
         val y = when (place.height) {
             Height.TOP -> screen.topInset
-            Height.BOTTOM -> screen.h - screen.bottomInset - m - h
-            Height.FREE -> place.top
+            Height.BOTTOM -> screen.lowest - h
+            // Where it was left, but not over the app's tab bar.
+            Height.FREE -> if (screen.appBarTop >= 0f) minOf(place.top, screen.lowest - h).coerceAtLeast(screen.topInset) else place.top
         }
         val alone = ScreenRect(x, y, x + w, y + h)
         if (dock == null || bar == null || !joined(place, alone, dock, bar)) return x to y

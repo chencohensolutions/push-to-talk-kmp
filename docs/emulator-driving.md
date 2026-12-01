@@ -1,0 +1,78 @@
+# Driving the emulator without screenshots
+
+hen's rule (2026-12-01): **read an emulator screenshot only to judge how the UI or an animation looks.** Navigating,
+tapping and checking state are done as text, which is faster and uses far less context.
+
+Test traffic goes only to **hen and the testbots** (`testbot`, `testbot2`, `testbot3`), never to a real person such as
+Sharon. `tools/emu.sh open` refuses any other name.
+
+## The tools
+
+`tools/emu.sh` (bash, python3, adb; `ADB_SERIAL=emulator-5554` picks a device):
+
+| Command | What it does |
+|---|---|
+| `ui` | what is on screen, one line per node: `id \| text \| desc \| centre x,y \| flags` (C clickable, F focused, S selected, x disabled) |
+| `tap <id>` / `tap text:<label>` | tap a control by tag, or by its text |
+| `hold <id> [ms]` | press and hold, for Push |
+| `slide <id> <dx> <dy> [ms]` | press, move, release: the hands-free lock |
+| `type <id> <text>` | tap the field, type |
+| `wait <id> [secs]` | until it is on screen |
+| `state` | the app's `TalkState` line now |
+| `expect <key=value> [secs]` | until the state line has it, e.g. `expect pill=joined` |
+| `open <chat>` | Chats tab, then that chat's row |
+
+`ui` dumps every window (`uiautomator dump --windows`): a plain dump has only the active one and never shows the
+floating bar over another app. The status bar and keyboard are left out.
+
+`uiautomator dump` can fail while an animation never idles (the pills' rings); `emu.sh` retries. If it still fails,
+`state` is the source of truth.
+
+## State as text (debug builds)
+
+The debug build logs one `TalkState` line whenever what the live surfaces show changes (`androidApp/src/debug/.../TalkStateLog.kt`):
+
+```
+TalkState: target=testbot chat=testbot pill=joined push=LIVE mode=HANDS_FREE_VOICE talkers=1 paused=false muted=false call=false bar=STOP_MINE/NONE/hang=true
+```
+
+`pill` is `joined`, `both`, `mine`, `theirs` or `none`; `push` is my push's state (`CONNECTING`, `LIVE`, `RENEWING`, `none`);
+`mode` is `HELD` or `HANDS_FREE_*`. Read it with `adb logcat -d -s TalkState | tail -1`, or ask for it now:
+`adb shell am broadcast -n com.chencohen.ptt/.DebugTriggers -a state --es chat x`.
+
+`-a bubble_add --es chat testbot --es text hi [--ez mine true] [--el agoSeconds 890]` shows a made-up message in that
+chat's floating chat only (nothing is sent or kept; `bubble_clear` removes them). Leave the app first.
+
+## Tags
+
+Compose screens carry `Modifier.testTag`; `TalkTheme` turns on `testTagsAsResourceId`, so every window's tags show in
+`ui` as ids. The floating bar is Android views and has view ids (`res/values/ids.xml`). **A new control gets a tag in
+the same change**; names are `area-control`, kebab-case, never translated.
+
+| Tag | Control |
+|---|---|
+| `chat-push`, `chat-silence`, `chat-stop-sending`, `chat-hang-up-<chat>`, `chat-hang-up-name-<chat>`, `chat-input`, `chat-send` | the chat's Push (state "silenced" while it is), Silence (selected while on), Stop, a live chat's Hang up beside Push and its name (two or more), writing field, send |
+| `live-pill-mine`, `live-pill-theirs-<user>`, `live-pill-joined`, `live-pill-other`, `live-pill-call-ended` | the voice pills (mine, theirs, both hands-free, another chat's, mine after they ended the call) |
+| `home-tab-talk`, `home-tab-chats`, `home-tab-calls` | the home tabs |
+| `quick-pill`, `quick-bubble-<message id>` | the floating chat's name pill and message bubbles |
+| `call-mute`, `call-camera`, `call-flip`, `call-hangup`, `call-answer`, `call-decline` | the call screen |
+| `chat-mute-camera-on`, `chat-mute-camera-off` | Stop sending's slide targets, only while it is held (`emu.sh slide chat-stop-sending 0 -300`) |
+| `talk-guest-mute-<chat>`, `talk-guest-hang-up-<chat>` | the Talk tab's guest row (a chat not on the tab, live to me): Silence, Hang up |
+| `float_camera_on`, `float_camera_off` | the floating bar's Stop's slide targets, while held |
+| `float_push`, `float_chat`, `float_stop`, `float_hang_<chat>`, `float_mute`, `float_decline` | the floating bar (views: Push, Chat, Stop, a live chat's Hang up, Silence, Decline) |
+| `float_dismiss`, `lock-push`, `lock-push-video` | the lock view: Dismiss (in Chat's place), its black screen, their video on it. Lock the emulator (`input keyevent 223`), then `-a wake --es chat <testbot> --es push voice\|video` pretends it (Open Talk when someone talks to me on) |
+
+Full screen (`LiveFullScreen`, drawn with the call screen's buttons) has no tag of its own to open it: its button was
+removed on 2026-12-01 and nothing in the app opens it now (docs/screens/calls.md).
+
+## Maestro
+
+`tools/maestro/*.yaml` use the same tags: `open-testbot`, `push-hold`, `hands-free`, `hang-up`. Run
+`maestro test tools/maestro/hands-free.yaml`.
+
+## Looking at a screenshot
+
+Only to check looks or an animation. Then `adb exec-out screencap -p > shot.png` (or a screen recording for motion),
+and say what you are judging.
+
+The emulator microphone caveat in CLAUDE.md (CoreAudio) still applies.

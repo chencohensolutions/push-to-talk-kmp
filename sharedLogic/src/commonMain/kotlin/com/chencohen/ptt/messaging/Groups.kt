@@ -52,15 +52,13 @@ internal class Groups(
     /** A member asked for a shared original, or answered such a request (MediaRequestContent, MediaReplyContent). */
     private val onMedia: (group: Group, author: String, device: Int, content: Content) -> Unit = { _, _, _, _ -> },
     /** A member device's live talk key in the group's room. */
-    private val onTalkKey: (identity: String, key: TalkKeyContent) -> Unit = { _, _ -> },
+    private val onTalkKey: (group: Group, identity: String, key: TalkKeyContent) -> Unit = { _, _, _ -> },
     /** A member told what became of a push of this phone's (TalkHeardContent). */
     private val onTalkHeard: (author: String, heard: TalkHeardContent) -> Unit = { _, _ -> },
     /** A member dismissed the group's pushes for a while, or ended that (TalkDismissContent). */
     private val onTalkDismissed: (group: Group, author: String, dismiss: TalkDismissContent) -> Unit = { _, _, _ -> },
     /** A member ended the group's call (Content.talkHungUp). */
     private val onTalkHungUp: (group: Group, author: String) -> Unit = { _, _ -> },
-    /** A member's push written out (PushTextContent). */
-    private val onPushText: (group: Group, author: String, text: PushTextContent) -> Unit = { _, _, _ -> },
     /** A call's signalling in the group, from [author]. */
     private val onCall: (group: Group, author: String, call: CallContent, at: Long) -> Unit = { _, _, _, _ -> },
     /** A member read messages in the group (2026-11-23, hen: read circles in groups). */
@@ -465,11 +463,10 @@ internal class Groups(
         // (An older app takes only the read ones: a delivered receipt is nothing to it.)
         content.receipt?.takeIf { author != self.user }?.let { if (it.read) onRead(group, author, it.ids) else onDelivered(group, author, it.ids) }
         content.clip?.let { onClip(group, author, it, envelope.serverTimestamp) }
-        content.talkKey?.let { onTalkKey("$author.${envelope.senderDevice}", it) }
+        content.talkKey?.let { onTalkKey(group, "$author.${envelope.senderDevice}", it) }
         content.talkHeard?.let { onTalkHeard(author, it) }
         content.talkDismissed?.let { onTalkDismissed(group, author, it) }
         content.talkHungUp?.let { onTalkHungUp(group, author) }
-        content.pushText?.let { onPushText(group, author, it) }
         content.call?.let { onCall(group, author, it, envelope.serverTimestamp) }
     }
 }

@@ -23,11 +23,48 @@ class RoomPlanTest {
         muted: Set<String> = emptySet(),
         hungUp: Set<String> = emptySet(),
         phoneCall: Boolean = false,
-    ) = RoomInputs(call, mine, paused, onScreen, warm, live, room, roomLingers, muted, hungUp, phoneCall)
+        forOthers: Boolean = true,
+        pushShown: String? = null,
+    ) = RoomInputs(call, mine, paused, onScreen, warm, live, room, roomLingers, muted, hungUp, phoneCall, forOthers, pushShown)
 
     private fun Map<String, RoomRole>.of(chat: String) = this[chat] ?: NONE
 
     private fun main(plan: Map<String, RoomRole>) = plan.filterValues { it == MAIN }.keys.singleOrNull()
+
+    @Test
+    fun withoutRightsNoRoomIsJoinedForOthersButMyPushStillHasOne() {
+        // Off screen, Talk may not sound (2026-11-30): no warm-up, no room for their push, no linger.
+        val plan = RoomPlan.of(inputs(warm = "dana", live = listOf("sharon"), room = "dana", roomLingers = true, forOthers = false), android)
+        assertEquals(null, main(plan))
+        assertTrue(plan.values.all { it == NONE })
+        // My own push from outside the app keeps its room.
+        assertEquals(MAIN, RoomPlan.of(inputs(mine = "dana", warm = "sharon", forOthers = false), android).of("dana"))
+    }
+
+    @Test
+    fun theFloatingBarsPushHoldsItsChatsRoomAsAChatOnScreenDoes() {
+        // 2026-11-30, hen's S25: the app in the back, nobody talking, no linger left; the bar still shows Push for testbot.
+        assertEquals(NONE, RoomPlan.of(inputs(room = "testbot"), android).of("testbot"), "nothing holds it: left")
+        assertEquals(MAIN, RoomPlan.of(inputs(room = "testbot", pushShown = "testbot"), android).of("testbot"))
+        // Not in it yet (the bar came back with the screen): joined for its Push.
+        assertEquals(MAIN, RoomPlan.of(inputs(pushShown = "testbot"), android).of("testbot"))
+        assertEquals(MAIN, RoomPlan.of(inputs(pushShown = "testbot"), ios).of("testbot"))
+        // Someone else's push is only listened in beside it; a warm chat too.
+        val beside = RoomPlan.of(inputs(pushShown = "testbot", live = listOf("dana"), warm = "sharon", room = "testbot"), android)
+        assertEquals(MAIN, beside.of("testbot"))
+        assertEquals(LISTENING, beside.of("dana"))
+        assertEquals(LISTENING, beside.of("sharon"))
+        // My push elsewhere, or a chat on screen, comes first: the bar's chat is listened in beside it.
+        val elsewhere = RoomPlan.of(inputs(mine = "dana", pushShown = "testbot", room = "testbot"), android)
+        assertEquals(MAIN, elsewhere.of("dana"))
+        assertEquals(LISTENING, elsewhere.of("testbot"))
+        assertEquals(MAIN, RoomPlan.of(inputs(onScreen = "dana", pushShown = "testbot"), android).of("dana"))
+        // Never a muted chat's (the server keeps its pushes), a hung-up one's, without the right to sound, or under a call.
+        assertEquals(NONE, RoomPlan.of(inputs(pushShown = "testbot", room = "testbot", muted = setOf("testbot")), android).of("testbot"))
+        assertEquals(NONE, RoomPlan.of(inputs(pushShown = "testbot", room = "testbot", hungUp = setOf("testbot")), android).of("testbot"))
+        assertEquals(NONE, RoomPlan.of(inputs(pushShown = "testbot", room = "testbot", forOthers = false), android).of("testbot"))
+        assertEquals(NONE, RoomPlan.of(inputs(pushShown = "testbot", phoneCall = true), android).of("testbot"))
+    }
 
     @Test
     fun theChatOnScreenIsMainAndAnotherTalkerIsOnlyListenedIn() {

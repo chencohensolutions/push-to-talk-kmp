@@ -121,13 +121,15 @@ object TalkPlaying {
             who
         }
         val seconds = playedMs / 1000
-        // Only video wakes the screen, once per push; with the screen off otherwise it stays dark (PlayingNotice).
+        // A push wakes the screen (to the lock view), once per push; when it may not, it stays dark (PlayingNotice).
         val asleep = !app.getSystemService(android.os.PowerManager::class.java).isInteractive
-        when (com.chencohen.ptt.talk.PlayingNotice.screen(live, lastClip, wokeFor, video, asleep) { wakes(app, chat) }) {
+        when (com.chencohen.ptt.talk.PlayingNotice.screen(live, lastClip, wokeFor, asleep) { wakes(app, chat) }) {
             com.chencohen.ptt.talk.PlayingScreen.WAKE -> {
                 wokeFor = lastClip
                 quiet = true
-                wake(app, chat, title, from)
+                // The wake-up's window over other apps is made on the main thread (hen's S25: "no window for the
+                // wake-up", Can't create handler).
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { wake(app, chat, title, from) }
             }
             com.chencohen.ptt.talk.PlayingScreen.DARK -> {
                 if (lastClip != dark) Log.i(TAG, "${if (video) "video" else "voice"} burst while the screen is off, not woken: a silent notification without heads-up")
@@ -225,6 +227,9 @@ object TalkPlaying {
 
     @Volatile private var woken = false
 
+    /** Debug builds (DebugTriggers): the lock view stays though nothing real is live, until it closes. */
+    @Volatile var debugHold = false
+
     private fun fullScreenNotice(app: TalkApp, chat: String, title: String, from: String, intent: Intent) {
         NotificationManagerCompat.from(app).cancel(WAKE_ID)
         val n = NotificationCompat.Builder(app, CHANNEL)
@@ -266,6 +271,29 @@ object TalkPlaying {
     private fun lowBattery(app: TalkApp): Boolean {
         val battery = app.getSystemService(android.os.BatteryManager::class.java)
         return com.chencohen.ptt.talk.PlayingNotice.lowBattery(battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY), battery.isCharging)
+    }
+
+    /**
+     * Talk may open full screen for a push in [chat] while it has no right to sound (2026-11-30, hen: "the way an incoming
+     * call does"): the same rule as Open Talk when someone talks to me, whatever that setting says, the screen off.
+     */
+    fun canOpen(app: TalkApp, chat: String): Boolean {
+        val state = messagingState(app).value
+        return com.chencohen.ptt.talk.PlayingNotice.wakeSkip(
+            openOnTalk = true,
+            interactive = false,
+            filter = app.getSystemService(android.app.NotificationManager::class.java).currentInterruptionFilter,
+            muted = state.talk.muted(chat, System.currentTimeMillis()),
+            lowBatteryNoWake = state.talkSettings.lowBatteryNoWake,
+            lowBattery = state.talkSettings.lowBatteryNoWake && lowBattery(app),
+        ) == null
+    }
+
+    /** Opens [chat]'s Talk screen over the lock screen for a push from [from], so Talk gets the right to sound. */
+    suspend fun openFor(app: TalkApp, chat: String, from: String) {
+        val who = runCatching { chatName(app, from) }.getOrDefault(from)
+        // Its window over other apps is made on the main thread.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { wake(app, chat, who, from) }
     }
 
     /** Debug builds (DebugTriggers): the wake-up as a burst from [chat] would run it. */

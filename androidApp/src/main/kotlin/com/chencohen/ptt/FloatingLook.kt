@@ -39,7 +39,7 @@ internal object FloatingLook {
      * a finger up to [GRIP_OUT_DP] beyond the bar's inside edge moves the bar at once, no hold, as a drag from anywhere on
      * the bar but Push does (FloatDock.dragLifts; the grip's 18 dp inside the bar went with it, 2026-11-30).
      */
-    internal const val GRIP_OUT_DP = 18
+    internal const val GRIP_OUT_DP = com.chencohen.ptt.talk.live.BarGrip.OUT_DP.toInt()
 
     internal val main = Handler(Looper.getMainLooper())
 
@@ -68,6 +68,7 @@ internal object FloatingLook {
     internal const val PILL_PAD_DP = 2
     internal const val FACE_BOX_DP = 52
     internal const val RING_RADIUS_DP = 18f
+    internal const val RING_THICK_DP = 2f
     internal const val FACE_PHOTO_DP = 36
     internal const val FACE_LETTER_DP = 36
     internal const val JOINED_OVERLAP_DP = 10
@@ -76,8 +77,15 @@ internal object FloatingLook {
     internal const val PILL_TIMER_UP_DP = 4
     internal const val HANDS_FREE_TIMER = com.chencohen.ptt.ui.contacts.HANDS_FREE_TIMER
     internal const val PILL_CORNER_DP = 32f
+    /** The video pill (VideoPill, the chat's): the padding round the picture, the clock's row under it, the corners (2026-12-01, hen). */
+    internal const val VIDEO_PILL_PAD_DP = 6
+    internal const val VIDEO_CLOCK_ROW_DP = 24
+    internal const val VIDEO_PILL_CORNER_DP = 28f
+    internal const val VIDEO_PICTURE_CORNER_DP = 22f
     /** The letter circle's letter on my bubbles' default green (LibraryPalette.OnMine). */
     internal const val LETTER_INK = 0xFFF2FBF5.toInt()
+    /** How many faces of those who can't hear my push the floating pill shows before "+N" (the chat's UNHEARD_FACES). */
+    internal const val UNHEARD_FACES = 4
 
     /**
      * Hands-free as the face's ring filled into a disc (LivePanels' HANDS_FREE_FILL), and as a handset beside the face:
@@ -119,6 +127,13 @@ internal object FloatingLook {
     internal const val BAR = 0xFF191D1C.toInt()
     internal const val RIM = 0x59FFFFFF
     internal const val BAR_DP = 76
+    /**
+     * Push on the bar, and Mute (Stop sending) in its place: the one size Push has everywhere (PushRing.SIZE_DP), 8 dp
+     * inside the bar all round.
+     */
+    internal const val PUSH_DP = com.chencohen.ptt.talk.live.PushRing.SIZE_DP
+    /** A Hang up's name's height above it. */
+    internal const val HANG_NAME_DP = 14
     /** Mute's fill: the bar's neutral round button (Chat's). */
     internal const val MUTE_FILL = 0x33FFFFFF
     /** The card's divider between the pills and the buttons, and the room round its pills. */
@@ -134,8 +149,8 @@ internal object FloatingLook {
     /** The light capsule behind the chosen face on the dark bar, and how dim the other faces are. */
     internal const val CAPSULE = 0xFF3A3940.toInt()
     internal const val FACE_DIM = 0.7f
-    /** The toggle muted: filled white, the crossed speaker dark on it. */
-    internal const val MUTED_FILL = 0xFFFFFFFF.toInt()
+    /** Silence lit while the chat is silenced: teal, its crossed bell white on it. */
+    internal const val MUTED_FILL = 0xFF1F8A75.toInt()
     /** Room at each end of the bar's window: for the side target's label while it shows, else only for the shadow. */
     internal const val BAR_LABEL_ROOM_DP = 24
     internal const val BAR_SHADOW_ROOM_DP = 8

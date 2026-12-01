@@ -44,25 +44,51 @@ fun pinned(name: String, url: String, sha256: String): File = file("libs/$name")
     }
 }
 
-// Missed pushes as text (2026-11-30, hen): ivrit.ai's Zipformer on Qualcomm's NPU through QNN directly
-// (src/main/cpp, QnnTransducer; on other phones LiteRT from Play services runs it on the CPU). Qualcomm's runtime for
-// the NPU model, as sherpa-onnx publishes it for QAIRT 2.40 (the version the model is compiled with): the CPU side
-// and the Snapdragon 8 Elite's NPU side (Hexagon V79).
-val qnnLibs = pinned(
-    "qnn-libs-2.40.0.251030.tar.bz2",
-    "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models-qnn/qnn-libs-2.40.0.251030.tar.bz2",
-    "1078c0833b1e948518ff433e081eda511475c7fd9a82c7798a862f59b95a7ce5",
+// Missed pushes as text (2026-11-30, hen): ivrit.ai's Zipformer on the Snapdragon 8 Elite's NPU, by Qualcomm's QNN
+// directly (src/main/cpp, QnnTransducer) or by LiteRT (LiteRtNpuTransducer), switched in Settings to compare them
+// (2026-12-01, hen). Both load one set of Qualcomm's libraries, qnn-runtime's (below): LiteRT 2.4.1 needs QAIRT 2.52,
+// and 2.52 also loads the QNN path's 2.40 context binaries. On other phones LiteRT from Play services runs on the CPU.
+
+// LiteRT's NPU side, taken out of its three AARs by hand (2026-12-01): its Kotlin API (com.google.ai.edge.litert) and
+// native libraries, without their org.tensorflow.lite classes. As a plain dependency, litert-api 2.4.1 replaces the
+// 1.4.1 that Play services' LiteRT is built against, and that one then fails to open any model (NoSuchMethodError
+// getAccelerationConfig: the CPU's speech model, Silero and the face models).
+val litertVersion = "2.4.1"
+fun litertAar(name: String, sha256: String): File = pinned(
+    "$name-$litertVersion.aar",
+    "https://dl.google.com/dl/android/maven2/com/google/ai/edge/litert/$name/$litertVersion/$name-$litertVersion.aar",
+    sha256,
 )
-val qnnJniLibs = layout.buildDirectory.dir("generated/qnn-jni").get().asFile
-val unpackQnnLibs = tasks.register<Sync>("unpackQnnLibs") {
-    from(tarTree(resources.bzip2(qnnLibs))) {
-        include("*/libQnnHtp.so", "*/libQnnSystem.so", "*/libQnnHtpV79Stub.so", "*/libQnnHtpV79Skel.so")
-        eachFile { path = "arm64-v8a/$name" }
-        includeEmptyDirs = false
+val litertApiAar = litertAar("litert-api", "7579c5566f227643990d7d49e9316ab4a9e2732e36842e76d51e7eb32d1eeeaa")
+val litertAars = listOf(
+    litertApiAar,
+    litertAar("litert", "0d49ab9546289cba4fd3124fcb4fdec000b782735e666bed4941968e26e73373"),
+    litertAar("litert-npu-runtime-qualcomm", "bcdb085afef54baea3624fa6effc98c0535a06aad97e969f7e87b25303e8599d"),
+)
+val litertJniLibs = layout.buildDirectory.dir("generated/litert-jni").get().asFile
+val unpackLitertLibs = tasks.register<Sync>("unpackLitertLibs") {
+    litertAars.forEach { aar ->
+        from(zipTree(aar)) {
+            // LiteRT's on-phone compiler isn't used: the models come compiled.
+            include("jni/arm64-v8a/*.so")
+            exclude("**/libLiteRtCompilerPlugin_Qualcomm.so")
+            eachFile { path = "arm64-v8a/$name" }
+            includeEmptyDirs = false
+        }
     }
-    into(qnnJniLibs)
+    into(litertJniLibs)
 }
-tasks.named("preBuild") { dependsOn(unpackQnnLibs) }
+tasks.named("preBuild") { dependsOn(unpackLitertLibs) }
+val litertClassesAar = layout.buildDirectory.dir("generated/litert-classes").get().asFile
+val unpackLitertApi = tasks.register<Sync>("unpackLitertApi") {
+    from(zipTree(litertApiAar)) { include("classes.jar") }
+    into(litertClassesAar)
+}
+val litertKotlinApi = tasks.register<Jar>("litertKotlinApi") {
+    archiveFileName.set("litert-kotlin-api-$litertVersion.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("generated/litert-api"))
+    from(unpackLitertApi.map { zipTree(File(litertClassesAar, "classes.jar")) }) { include("com/google/ai/edge/litert/**") }
+}
 
 /**
  * QNN's C headers for the bridge (src/main/cpp), from Qualcomm's public QAIRT 2.40 SDK zip (1.4 GB): only the 34
@@ -76,17 +102,26 @@ fun qnnHeaders(): File {
     val dir = file("libs/qnn-include-2.40.0.251030")
     val done = File(dir, ".sha256")
     if (done.exists() && done.readText() == sha256) return dir
-    fun range(from: Long, to: Long): ByteArray {
+    // Qualcomm's server often answers 502: retry each request (IOException, which includes 5xx) after 2, 4 and 8 s.
+    fun <T> retry(request: () -> T): T {
+        for (delay in longArrayOf(2_000, 4_000, 8_000)) {
+            try { return request() } catch (e: java.io.IOException) { Thread.sleep(delay) }
+        }
+        return request()
+    }
+    fun range(from: Long, to: Long): ByteArray = retry {
         val c = uri(url).toURL().openConnection() as java.net.HttpURLConnection
         c.instanceFollowRedirects = true
         c.setRequestProperty("Range", "bytes=$from-$to")
-        return c.inputStream.use { it.readBytes() }.also { check(c.responseCode == 206) { "no range from the QAIRT zip" } }
+        c.inputStream.use { it.readBytes() }.also { check(c.responseCode == 206) { "no range from the QAIRT zip" } }
     }
     fun le(b: ByteArray, at: Int, n: Int): Long = (0 until n).fold(0L) { acc, i -> acc or ((b[at + i].toLong() and 0xff) shl (8 * i)) }
-    val probe = uri(url).toURL().openConnection() as java.net.HttpURLConnection
-    probe.setRequestProperty("Range", "bytes=0-0")
-    val total = probe.getHeaderField("Content-Range").substringAfter('/').toLong()
-    probe.inputStream.close()
+    val total = retry {
+        val probe = uri(url).toURL().openConnection() as java.net.HttpURLConnection
+        probe.setRequestProperty("Range", "bytes=0-0")
+        probe.inputStream.close()
+        probe.getHeaderField("Content-Range").substringAfter('/').toLong()
+    }
     val tail = range(total - 65_536, total - 1)
     val end = (tail.size - 22 downTo 0).first { le(tail, it, 4) == 0x06054b50L }
     val cdSize = le(tail, end + 12, 4)
@@ -150,6 +185,10 @@ dependencies {
     implementation(libs.androidx.car.app.projected)
     // libsignal needs it (its AAR asks for core library desugaring).
     coreLibraryDesugaring(libs.desugar.jdk.libs)
+    // LiteRT's NPU path for written-out pushes (LiteRtNpuTransducer): its Kotlin API (above), and Qualcomm's QNN
+    // runtime (also QnnTransducer's).
+    implementation(files(litertKotlinApi))
+    implementation(libs.qnn.runtime)
 
     implementation(libs.androidx.compose.ui.tooling.preview)
     debugImplementation(libs.androidx.compose.ui.tooling)
@@ -204,6 +243,10 @@ android {
         }
         jniLibs {
             excludes += "**/libsignal_jni_testing.so"
+            // qnn-runtime ships every Qualcomm backend and chip; only the CPU side and the Snapdragon 8 Elite's NPU
+            // side (Hexagon V79) are kept. LiteRT's on-phone compiler isn't used: the models come compiled.
+            excludes += listOf("**/libQnnDsp*.so", "**/libQnnGpu.so", "**/libQnnHtpPrepare.so")
+            excludes += listOf("68", "69", "73", "75", "81", "85").map { "**/libQnnHtpV$it*.so" }
             // The NPU's libraries are loaded by the NPU itself from a folder (ADSP_LIBRARY_PATH): they must be files
             // on the phone, not left inside the APK (QnnTransducer).
             useLegacyPackaging = true
@@ -211,7 +254,7 @@ android {
             keepDebugSymbols += "**/libQnnHtpV*Skel.so"
         }
     }
-    sourceSets.named("main") { jniLibs.srcDir(qnnJniLibs) }
+    sourceSets.named("main") { jniLibs.srcDir(litertJniLibs) }
     // The release key, from a keystore.properties outside git (storeFile, storePassword, keyAlias, keyPassword):
     // -PreleaseKeystore=<file>, else keystore.properties here, else ~/.talk-release/keystore.properties; or the
     // TALK_KEYSTORE, TALK_KEYSTORE_PASSWORD, TALK_KEY_ALIAS and TALK_KEY_PASSWORD environment variables. Without

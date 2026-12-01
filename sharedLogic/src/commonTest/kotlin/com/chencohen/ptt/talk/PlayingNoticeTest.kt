@@ -28,15 +28,14 @@ class PlayingNoticeTest {
     }
 
     @Test
-    fun onlyVideoWakesOncePerPush() {
+    fun aPushWakesOncePerPush() {
         var asked = 0
         val yes = { asked++; true }
-        assertEquals(PlayingScreen.WAKE, PlayingNotice.screen(live = true, clip = "c1", wokeFor = null, video = true, asleep = true, wakes = yes))
-        assertEquals(PlayingScreen.AS_IS, PlayingNotice.screen(live = true, clip = "c1", wokeFor = "c1", video = true, asleep = false, wakes = yes), "once")
-        assertEquals(PlayingScreen.DARK, PlayingNotice.screen(live = true, clip = "c2", wokeFor = "c1", video = false, asleep = true, wakes = yes), "voice: dark")
-        assertEquals(1, asked, "asked only for a live video push not woken for yet")
-        assertEquals(PlayingScreen.DARK, PlayingNotice.screen(live = true, clip = "c3", wokeFor = null, video = true, asleep = true) { false })
-        assertEquals(PlayingScreen.AS_IS, PlayingNotice.screen(live = false, clip = "c3", wokeFor = null, video = true, asleep = true, wakes = yes))
+        assertEquals(PlayingScreen.WAKE, PlayingNotice.screen(live = true, clip = "c1", wokeFor = null, asleep = true, wakes = yes))
+        assertEquals(PlayingScreen.AS_IS, PlayingNotice.screen(live = true, clip = "c1", wokeFor = "c1", asleep = false, wakes = yes), "once")
+        assertEquals(1, asked, "asked only for a live push not woken for yet")
+        assertEquals(PlayingScreen.DARK, PlayingNotice.screen(live = true, clip = "c3", wokeFor = null, asleep = true) { false })
+        assertEquals(PlayingScreen.AS_IS, PlayingNotice.screen(live = false, clip = "c3", wokeFor = null, asleep = true, wakes = yes))
     }
 
     @Test

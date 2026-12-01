@@ -178,6 +178,31 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_KEEP_VOICE)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_KEEP_VOICE, json.encodeToString(value.sorted()))
 
+    /** The chats this user shares their battery with (TalkSettings.batteryShare; off unless turned on there). */
+    var batteryShareChats: Set<String>
+        get() = store.getString(KEY_BATTERY_SHARE)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_BATTERY_SHARE, json.encodeToString(value.sorted()))
+
+    /** The contacts whose battery always shows in the chat header (TalkSettings.batteryHeader; off unless turned on). */
+    var batteryHeaderChats: Set<String>
+        get() = store.getString(KEY_BATTERY_HEADER)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_BATTERY_HEADER, json.encodeToString(value.sorted()))
+
+    /** The contacts whose "Save her battery when it's low" is off (TalkSettings.saveBatteryOff; on unless turned off). */
+    var saveBatteryOffChats: Set<String>
+        get() = store.getString(KEY_SAVE_BATTERY_OFF)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_SAVE_BATTERY_OFF, json.encodeToString(value.sorted()))
+
+    /** Each contact's battery as they last shared it: user → [percent, charging (0/1), when (ms)]. */
+    var peerBatteries: Map<String, List<Long>>
+        get() = store.getString(KEY_PEER_BATTERY)?.let { runCatching { json.decodeFromString<Map<String, List<Long>>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_PEER_BATTERY, json.encodeToString(value))
+
+    /** The battery step (BatteryRules.step) last told each chat; "off" once told it stopped. */
+    var batteryTold: Map<String, String>
+        get() = store.getString(KEY_BATTERY_TOLD)?.let { runCatching { json.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_BATTERY_TOLD, json.encodeToString(value))
+
     var keepVideoChats: Set<String>
         get() = store.getString(KEY_KEEP_VIDEO)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_KEEP_VIDEO, json.encodeToString(value.sorted()))
@@ -205,14 +230,6 @@ internal class PttSettings(private val store: KeyValueStore) {
     var openOnTalk: Boolean
         get() = store.getString(KEY_OPEN_ON_TALK) == "true"
         set(value) = store.putString(KEY_OPEN_ON_TALK, value.toString())
-
-    /**
-     * Settings › Talk › Get camera ready while talking (on unless turned off; 2026-11-24, hen): the camera opens at
-     * finger-down on Push, unseen, so sliding up starts video at once.
-     */
-    var cameraReady: Boolean
-        get() = store.getString(KEY_CAMERA_READY) != "false"
-        set(value) = store.putString(KEY_CAMERA_READY, value.toString())
 
 
     /** Settings › Talk › Reply bubble over other apps (off unless turned on). */
@@ -256,6 +273,15 @@ internal class PttSettings(private val store: KeyValueStore) {
     var talkVolume: Double
         get() = store.getString(KEY_TALK_VOLUME)?.toDoubleOrNull()?.coerceIn(0.0, 1.0) ?: com.chencohen.ptt.talk.TalkLoudness.DEFAULT_SHARE
         set(value) = store.putString(KEY_TALK_VOLUME, value.coerceIn(0.0, 1.0).toString())
+
+    /**
+     * Settings › Talk › Keep the microphone ready while Push shows (2026-11-30, hen asked for on by default): on unless
+     * turned off. LiveKit's prewarm opens the recorder while Push shows and again after every push; nothing is sent
+     * until a press (see docs/design.md, "The recorder is prewarmed").
+     */
+    var keepMicReady: Boolean
+        get() = store.getString(KEY_KEEP_MIC_READY) != "false"
+        set(value) = store.putString(KEY_KEEP_MIC_READY, value.toString())
 
     /** Settings › Talk › Boost voice: off unless turned on (2026-11-25, hen; VoiceBoost). */
     var boostVoice: Boolean
@@ -403,7 +429,6 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_KEEPS_CALLS = "server_keeps_calls"
         private const val KEY_OPEN_ON_TALK = "talk_open_on_talk"
         private const val KEY_REPLY_BUBBLE = "talk_reply_bubble"
-        private const val KEY_CAMERA_READY = "talk_camera_ready"
         private const val KEY_DEFAULTS = "defaults_version"
         private const val KEY_CALL_VIDEO = "call_video"
         private const val KEY_MY_EMAIL = "my_email"
@@ -434,6 +459,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_DISMISSALS = "talk_dismissals"
         private const val KEY_HEAR_VISIBLE = "hear_visible"
         private const val KEY_BOOST_VOICE = "boost_voice"
+        private const val KEY_KEEP_MIC_READY = "keep_mic_ready"
         private const val KEY_SOFT_RING = "call_soft_ring"
         private const val KEY_SOFT_MESSAGE = "message_soft_sound"
         private const val KEY_VIDEO_60 = "video_60fps"
@@ -451,6 +477,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_TELL_MUTED = "talk_tell_muted"
         private const val KEY_TELL_MUTED_FOR = "talk_tell_muted_for"
         private const val KEY_KEEP_VOICE = "talk_keep_voice"
+        private const val KEY_BATTERY_SHARE = "battery_share"
+        private const val KEY_SAVE_BATTERY_OFF = "battery_save_off"
+        private const val KEY_BATTERY_HEADER = "battery_header"
+        private const val KEY_PEER_BATTERY = "battery_peers"
+        private const val KEY_BATTERY_TOLD = "battery_told"
         private const val KEY_KEEP_VIDEO = "talk_keep_video"
         private const val KEY_BOTH_LIVE_CALL = "talk_both_live_call"
         private const val KEY_DOWNLOADED_CALLS = "calls_downloaded"

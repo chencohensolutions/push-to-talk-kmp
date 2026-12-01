@@ -90,7 +90,14 @@ internal interface PushEngine {
     fun press(chat: String, video: Boolean?, urgent: Boolean)
     fun release(send: Boolean)
     fun markUrgent()
+
+    /** The live voice burst turns video in place (no new burst); false: it can't, renew instead. */
+    fun upgradeVideo(): Boolean = false
+
     fun endCall(chat: String)
+
+    /** [chat]'s press can't begin, the last one still not over: that one is dropped, and the new one shown failed. */
+    fun cantBegin(chat: String)
 
     /** A call carries the media now (a call, or the talk room turned into one): no push touches it. */
     fun inCall(): Boolean
@@ -281,8 +288,11 @@ internal class PushRuns(
         // next burst on the other one follows at once, one run, one time.
         if ((run.video == true) != video) {
             run.video = video
-            // Not pressed yet (waiting for the last press to let go): it starts on the new one by itself.
-            if (!run.starting) renew(run)
+            // Not pressed yet (waiting for the last press to let go): it starts on the new one by itself. Voice into
+            // video inside the live burst keeps its clip and floor (2026-12-01, hen); else the next burst follows.
+            if (!run.starting) {
+                if (video && run.clip.isNotEmpty() && engine.upgradeVideo()) scheduleRenewal(run) else renew(run)
+            }
         } else {
             run.video = video
             scheduleRenewal(run)
@@ -359,7 +369,17 @@ internal class PushRuns(
             }
             if (pause > 0) delay(pause)
             if (active !== run) return@launch
-            pressNow(run)
+            if (engine.pressing) {
+                // Pressed now it would be ignored: the run ends shown as failed, never dropped without a word.
+                say("couldn't begin: the last press isn't over after ${waited + pause} ms ${run.tag()}")
+                cancel(run)
+                active = null
+                engine.cantBegin(run.chat)
+                resume()
+                quietMic()
+            } else {
+                pressNow(run)
+            }
             publish()
         }
     }
@@ -439,7 +459,22 @@ internal class PushRuns(
 
     /** Nothing of mine goes on any more: the background microphone goes. */
     private fun quietMic() {
-        if (active == null && paused.isEmpty()) engine.keepMic(false, false)
+        if (active == null && paused.isEmpty() && !barHolds) engine.keepMic(false, false)
+    }
+
+    /**
+     * The floating bar's Push shows and the microphone is kept ready for it (Settings › Talk › Keep the microphone
+     * ready): the background microphone stays after a run ends, for as long as it shows, so a press there goes live
+     * at once. Off, it goes with the run (and Android's microphone service type with it).
+     */
+    var barHolds = false
+        private set
+
+    fun holdMic(on: Boolean) {
+        barHolds = on
+        if (on) {
+            if (engine.inBackground() && active == null && paused.isEmpty()) engine.keepMic(true, false)
+        } else quietMic()
     }
 
     // --- Talk's news ----------------------------------------------------------------------------------------------

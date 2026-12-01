@@ -4,5 +4,7 @@
         <!-- Debug builds only: adb broadcasts that run the quick-reply window and the talk wake-up as a message or a
              burst would, to test them without a second phone. -->
         <receiver android:name=".DebugTriggers" android:exported="true" />
+        <!-- Logs the TalkState line (docs/emulator-driving.md). -->
+        <provider android:name=".TalkStateLog" android:authorities="${applicationId}.talkstate" android:exported="false" />
     </application>
 </manifest>

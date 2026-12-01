@@ -2,6 +2,7 @@ package com.chencohen.ptt
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PixelFormat
@@ -19,6 +20,9 @@ import android.widget.LinearLayout
 import com.chencohen.ptt.FloatingBar.Shown
 import com.chencohen.ptt.FloatingBar.app
 import com.chencohen.ptt.FloatingBar.barLength
+import com.chencohen.ptt.FloatingBar.chatMuted
+import com.chencohen.ptt.FloatingBar.muteShown
+import com.chencohen.ptt.FloatingBar.pillMute
 import com.chencohen.ptt.FloatingBar.busy
 import com.chencohen.ptt.FloatingBar.chat
 import com.chencohen.ptt.FloatingBar.chatFaceOf
@@ -27,9 +31,6 @@ import com.chencohen.ptt.FloatingBar.endTalk
 import com.chencohen.ptt.FloatingBar.fitLocked
 import com.chencohen.ptt.FloatingBar.forget
 import com.chencohen.ptt.FloatingBar.from
-import com.chencohen.ptt.FloatingBar.hangIsUp
-import com.chencohen.ptt.FloatingBar.hangMuted
-import com.chencohen.ptt.FloatingBar.hangShown
 import com.chencohen.ptt.FloatingBar.hintsFade
 import com.chencohen.ptt.FloatingBar.hintsOn
 import com.chencohen.ptt.FloatingBar.hintsShown
@@ -42,8 +43,6 @@ import com.chencohen.ptt.FloatingBar.pendingBack
 import com.chencohen.ptt.FloatingBar.pill
 import com.chencohen.ptt.FloatingBar.pillChat
 import com.chencohen.ptt.FloatingBar.pillDecline
-import com.chencohen.ptt.FloatingBar.pillHang
-import com.chencohen.ptt.FloatingBar.pillHangUp
 import com.chencohen.ptt.FloatingBar.pillMorph
 import com.chencohen.ptt.FloatingBar.pillMuted
 import com.chencohen.ptt.FloatingBar.pillStop
@@ -151,8 +150,6 @@ internal object FloatingWindows {
     internal val goingAway: Boolean get() = pose == BarPose.AWAY
     /** How much of the bar's buttons show (1; 0 while folded): the fold fades them as it slides. */
     internal var barShown = 1f
-    /** When something last happened on the bar or in its chat (talk, a touch): it folds [FloatDock.QUIET_MS] after. */
-    internal var lastActive = 0L
     internal var keyboardUp = false
     internal var fullScreen = false
     /** Lifted by a long press: the bar follows the finger, and the edges it can go to show. */
@@ -162,7 +159,6 @@ internal object FloatingWindows {
     /** Where the videos rest, on their own (2026-11-27, hen: "stay at the top in original position"). */
     internal var videoPlace = VideoPlace.DEFAULT
     internal var placesRead = false
-    internal var wasBusy = false
 
     // The bottom pill (its own window).
     internal var pillWindow: LinearLayout? = null
@@ -177,15 +173,13 @@ internal object FloatingWindows {
     internal var frontNow = com.chencohen.ptt.talk.live.Front()
     internal var following: kotlinx.coroutines.Job? = null
     internal val floatLock = kotlinx.coroutines.sync.Mutex()
-    /** The call end last said on the bar ("Dana hung up"), so it is said once. */
-    internal var hungUpSaid: com.chencohen.ptt.talk.HungUp? = null
-
     /**
      * The floating window follows the shared state from now on (once; the app and the notification start it): each
      * change of the talk state, the front or the pictures arriving works out the FloatingView again, and the window
      * draws it. Nothing else tells it what to show.
      */
     fun follow(app: TalkApp) {
+        watchUnlock(app)
         if (following?.isActive == true) return
         following = app.scope.launch {
             kotlinx.coroutines.flow.combine(
@@ -195,7 +189,30 @@ internal object FloatingWindows {
         }
     }
 
-    /** Again now, outside a change of the state (a face tapped, a hang-up's word over). */
+    /** The last view couldn't be drawn (not [allowed] then, or quiet): the next step draws it whatever it says. */
+    private var blocked = false
+    private var unlockWatch: android.content.BroadcastReceiver? = null
+
+    /**
+     * The screen on or unlocked again: what couldn't be drawn is drawn now. Before, someone talking since the phone was
+     * locked was heard with nothing floating until the talk state next changed (2026-12-01, hen: "i don't see the
+     * floating layout, i still hear him").
+     */
+    private fun watchUnlock(app: TalkApp) {
+        if (unlockWatch != null) return
+        val watch = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                if (blocked) refloat(app)
+            }
+        }
+        val filter = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        runCatching { app.registerReceiver(watch, filter) }.onSuccess { unlockWatch = watch }
+    }
+
+    /** Again now, outside a change of the state (a face tapped, the call-ended pill tapped away). */
     internal fun refloat(app: TalkApp) {
         app.scope.launch { step(app) }
     }
@@ -212,22 +229,20 @@ internal object FloatingWindows {
                 val who = view(app).chat(c).them?.user ?: shownFor[c]?.who ?: c
                 titles[c] = runCatching { titleOf(app, c, who) }.getOrDefault(c)
             }
-            bar.hungUp?.let { h -> titles[HUNG_UP + h.by] = runCatching { chatName(app, h.by) }.getOrDefault(h.by) }
         }
         next.rowChat?.let { c ->
             val who = next.rowOf(c).lastOrNull { !it.mine }?.user ?: c
             titles[ROW + c] = if (Group.idOf(c) != null) who.let { runCatching { chatName(app, it) }.getOrDefault(it) }
             else runCatching { chatName(app, c) }.getOrDefault(c)
         }
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { draw(app, next, state.front, titles) }
-        // A hang-up's word is said for a moment: looked at again after it.
-        if (next.bar?.hungUp != null) app.scope.launch {
-            kotlinx.coroutines.delay(com.chencohen.ptt.talk.live.FloatingView.HUNG_UP_MS)
-            step(app)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            // A call ended while the names were read: what was worked out before it would take my ended push over again
+            // and put my pill back over the call-ended one (seen on a slow emulator, 2026-12-01). The change that ended
+            // it brings the next step.
+            if (messagingState(app).value.talk.hungUp == state.talk.hungUp) draw(app, next, state.front, titles)
         }
     }
 
-    internal const val HUNG_UP = "hungup:"
     internal const val ROW = "row:"
 
     /** The window as [next] says, from what it showed ([floating]). Main thread. */
@@ -249,9 +264,16 @@ internal object FloatingWindows {
         val rowChat = next.rowChat
         if (rowChat != null) liveRow(app, rowChat, liveNowOf(next, rowChat, titles[ROW + rowChat].orEmpty()))
         else outsideChat?.let { liveRow(app, it, null) }
+        // They ended the call while I was live: the row's call-ended pill comes, or goes (CallEnded).
+        if (next.ended != prev.ended) refreshTop(app)
         if (pretending && pillWindow != null) return
         pretending = false
-        if (TalkPlaying.quiet) return
+        // Woken for it, nothing floats over the app; on the lock view the pieces are the view itself.
+        if (TalkPlaying.quiet && lockHost == null) {
+            // Not drawn: the next step draws it though nothing else changed.
+            blocked = true
+            return
+        }
         val bar = next.bar
         if (bar == null) {
             // A call ringing on the bar is the call's (incoming, callGone).
@@ -262,9 +284,14 @@ internal object FloatingWindows {
             else if (!talking || locked) dismissNow()
             return
         }
-        if (!allowed(app)) return
+        if (!allowed(app)) {
+            // Not drawn (the screen off or locked): drawn once it may be, though the view is the same ([watchUnlock]).
+            blocked = true
+            return
+        }
         // Put away here (Close, a call answered, the camera asked for): not again until something changes.
-        if (pillWindow == null && next == prev) return
+        if (pillWindow == null && next == prev && !blocked) return
+        blocked = false
         val chats = bar.faces.ifEmpty { listOf(bar.chat) }
         // Each chat's news, the chosen one's last (the bar and its row follow it).
         for (c in chats.sortedBy { it == bar.chat }) {
@@ -285,14 +312,6 @@ internal object FloatingWindows {
         if (mine != null && mine.handsFree && !talking && !locked && pendingBack == null) {
             takeOverNow(app, bar.chat, titles[bar.chat] ?: title, mine.video, mine.urgent)
         }
-        // They ended the call (2026-11-30, hen: the floating window shows "hung up", as the chat does).
-        val h = bar.hungUp
-        if (h != null && h != hungUpSaid) {
-            hungUpSaid = h
-            val name = titles[HUNG_UP + h.by] ?: h.by
-            runCatching { android.widget.Toast.makeText(app, Gendered.string(app, R.string.talk_hung_up, h.by, name), android.widget.Toast.LENGTH_SHORT).show() }
-            Log.i(TAG, "${h.by} hung up")
-        }
     }
 
     /** [chat]'s row items in [view] as the row's "outside" (the floating chat's chat), [theirName] theirs. */
@@ -312,7 +331,8 @@ internal object FloatingWindows {
             bothLive = theirs != null && mine != null,
             myUrgent = mine?.urgent == true,
             theirHandsFree = theirs?.let { !it.video && it.handsFree } == true,
-            myHandsFree = mine?.let { !it.video && it.handsFree } == true,
+            // Not while locked on video and still a pill: its clock comes with the video (MyPush.clockOnVoicePill).
+            myHandsFree = mine?.let { !it.video && !it.toVideo && it.handsFree } == true,
             theirHandsFreeSince = theirs?.handsFreeSince ?: 0L,
             myHandsFreeSince = mine?.handsFreeSince ?: 0L,
         )
@@ -335,8 +355,59 @@ internal object FloatingWindows {
     /** The floating window is on screen now. */
     val showing: Boolean get() = pillWindow != null
 
+    /**
+     * The lock view's window (LockWake; 2026-12-01, hen): while it is set the bar and the row are windows inside the
+     * app's own ([token]), which shows over the lock screen; windows over other apps are hidden there. The bar is then
+     * docked at the bottom and stays there, nothing opens the app, [touched] hears a finger on the pieces and [acted]
+     * a Dismiss or Hang up.
+     */
+    internal class LockHost(val token: android.os.IBinder, val touched: () -> Unit, val acted: () -> Unit)
+
+    @Volatile internal var lockHost: LockHost? = null
+
+    /** A window over other apps, or, on the lock view, one inside the app's window. */
+    internal fun WindowManager.LayoutParams.onHost() = apply {
+        lockHost?.let {
+            type = WindowManager.LayoutParams.TYPE_APPLICATION_PANEL
+            token = it.token
+        }
+    }
+
+    /** The lock view is up: what shows over other apps goes, and the pieces come again inside [host]. Main thread. */
+    internal fun enterLock(context: Context, host: LockHost) {
+        takeDown(context)
+        lockHost = host
+        showAfresh(context)
+        Log.i(TAG, "on the lock view")
+    }
+
+    /** The lock view goes: its windows at once, before the app's window does. Main thread. */
+    internal fun leaveLock(context: Context) {
+        if (lockHost == null) return
+        takeDown(context)
+        lockHost = null
+        showAfresh(context)
+        Log.i(TAG, "off the lock view")
+    }
+
+    private fun takeDown(context: Context) {
+        // A press held here ends, sent; a hands-free run goes on in the store, drawn wherever it shows next.
+        if (talking && !locked) endTalk(context, send = true)
+        letGoOfPress(context)
+        pretending = false
+        remove()
+        removeTop()
+    }
+
+    private fun showAfresh(context: Context) {
+        placesRead = false
+        floating = com.chencohen.ptt.talk.live.FloatingView.NONE
+        (context.applicationContext as? TalkApp)?.let { refloat(it) }
+    }
+
     /** The floating window may show now: the setting, Android's permission, the phone in use and unlocked. */
     fun allowed(context: Context): Boolean {
+        if (lockHost != null) return true
         if (!messagingState(context).value.talkSettings.replyBubble) return false
         if (!Settings.canDrawOverlays(context)) return false
         if (!context.getSystemService(android.os.PowerManager::class.java).isInteractive) return false
@@ -430,11 +501,16 @@ internal object FloatingWindows {
         val edge = dock.edge
         val upright = edge.upright
         val bars = navGestureInsets(wm.currentWindowMetrics.windowInsets)
+        Log.i(TAG, "bottom: navigation bar ${wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.navigationBars()).bottom} px, " +
+            "gesture area ${wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom} px, " +
+            "the bar's bottom edge ${bottomRoom(context, wm.currentWindowMetrics.windowInsets)} px above the screen's")
         val statusTop = maxOf(
             wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()).top,
             statusBarHeight(context),
         )
         val (row, hints) = makeBar(context, edge)
+        // At the top dock the lock is drawn over the card: it hangs on its lower level (shapePill).
+        hints.translationZ = row.elevation + dp(1)
         val holder = LinearLayout(context).apply {
             orientation = if (upright) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             gravity = if (upright) Gravity.CENTER_VERTICAL else Gravity.CENTER_HORIZONTAL
@@ -456,12 +532,14 @@ internal object FloatingWindows {
             }
             // Room for the shadow; at the bottom, down to the screen's own bottom edge over the navigation bar, so the
             // pill comes in from the very bottom and leaves there, never cut at the bar (2026-11-25, hen). At the top,
-            // from the screen's top edge over the status bar.
+            // from the screen's top edge over the status bar. The bar rests right above the gesture area
+            // (FloatDock.bottomRoom: 4 dp; 2026-11-30, hen: "i think its too far", it was 24 dp).
             when (edge) {
-                DockEdge.BOTTOM -> setPadding(dp(8), dp(8), dp(8), bars.bottom + dp(24))
-                DockEdge.TOP -> setPadding(dp(8), statusTop + dp(12), dp(8), dp(8))
-                DockEdge.LEFT -> setPadding(bars.left + dp(8), 0, dp(8), 0)
-                DockEdge.RIGHT -> setPadding(dp(8), 0, bars.right + dp(8), 0)
+                // The side facing the screen's inside has the grip's whole strip (BarGrip.OUT_DP), which the window must hold.
+                DockEdge.BOTTOM -> setPadding(dp(8), dp(GRIP_OUT_DP), dp(8), bottomRoom(context, wm.currentWindowMetrics.windowInsets))
+                DockEdge.TOP -> setPadding(dp(8), statusTop + dp(12), dp(8), dp(GRIP_OUT_DP))
+                DockEdge.LEFT -> setPadding(bars.left + dp(8), 0, dp(GRIP_OUT_DP), 0)
+                DockEdge.RIGHT -> setPadding(dp(GRIP_OUT_DP), 0, bars.right + dp(8), 0)
             }
         }
         edgeInset = when (edge) {
@@ -480,7 +558,7 @@ internal object FloatingWindows {
             // The app beneath stays usable: touches outside the pill go to it, and nothing closes on them.
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT,
-        ).apply {
+        ).onHost().apply {
             when (edge) {
                 DockEdge.BOTTOM -> { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = 0 }
                 DockEdge.TOP -> { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = 0 }
@@ -502,17 +580,17 @@ internal object FloatingWindows {
         return try {
             wm.addView(holder, params)
             pillWindow = holder
+            watchScreen(context.applicationContext)
             pillParams = params
             pill = row
             pillStop = 0f
             pillChat = 1f
             pillDecline = 0f
-            pillHang = 0f
-            pillHangUp = 1f
-            hangShown = false
-            hangIsUp = true
+            pillMute = 0f
+            muteShown = false
             pillMuted = 0f
-            hangMuted = false
+            chatMuted = false
+            FloatingBar.pillNames = 0f
             hintsFade?.cancel()
             hintsOn = false
             hintsShown = 0f
@@ -523,7 +601,6 @@ internal object FloatingWindows {
             poseMove = null
             barShown = 1f
             moving = false
-            lastActive = System.currentTimeMillis()
             shapePill()
             applySheet()
             // A new Chat button (the bar moved to another edge, or shown again): the chat's face on it again (2026-11-27,
@@ -534,7 +611,15 @@ internal object FloatingWindows {
             holder.setOnTouchListener { _, e -> edgeTouch(context, e) }
             // Only the pill takes touches (folded: the part of it that shows): the room kept for the lock beside it is
             // the app's beneath.
-            row.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (pill === row) { touchArea = null; touchBar() } }
+            row.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+                if (pill === row) {
+                    touchArea = null
+                    touchBar()
+                    // At the bottom the buttons sit at the row's laid-out bottom ([shapePill]): put them again when the
+                    // row's height has changed (the layout is a frame behind the card's own).
+                    if (dock.edge == DockEdge.BOTTOM && bottom - top != oldBottom - oldTop) shapePill()
+                }
+            }
             // And before every frame: the bar moves by its translation too (arriving, folding, settling after a drag),
             // and not every move ended by asking for its touch area again. A stale area left the bar showing where it
             // took no touches; a tap there went on to the app under it, which Android blocks under an overlay, with
@@ -543,6 +628,15 @@ internal object FloatingWindows {
             holder.viewTreeObserver.addOnPreDrawListener { if (pill === row) touchBar(); true }
             // The keyboard coming up, or an app going full screen, folds the bar (when nothing is going on in it).
             holder.setOnApplyWindowInsetsListener { _, insets ->
+                // At the bottom, the gesture area as the bar's own window gets it: the app's window metrics read when
+                // the bar was made can come short of it (2026-11-30, the S25's lower Push took the home swipe), and
+                // the bar goes up above it.
+                val below = navGestureInsets(insets).bottom
+                if (dock.edge == DockEdge.BOTTOM && pill === row && below > edgeInset) {
+                    Log.i(TAG, "bottom inset $edgeInset -> $below px: the bar goes up")
+                    edgeInset = below
+                    holder.setPadding(holder.paddingLeft, holder.paddingTop, holder.paddingRight, bottomRoom(context, insets))
+                }
                 val ime = insets.isVisible(WindowInsets.Type.ime())
                 val full = !insets.isVisible(WindowInsets.Type.statusBars())
                 if (ime != keyboardUp || full != fullScreen) {
@@ -550,7 +644,7 @@ internal object FloatingWindows {
                     val fold = (ime && !keyboardUp) || (full && !fullScreen)
                     keyboardUp = ime
                     fullScreen = full
-                    if (fold && pill === row && !folded && FloatDock.folds(0, ime, full, busy(), liveVideo(), ringing != null)) fold()
+                    if (fold && pill === row && !folded && FloatDock.folds(ime, full, busy(), liveVideo(), ringing != null)) fold()
                 }
                 insets
             }
@@ -580,6 +674,10 @@ internal object FloatingWindows {
             Log.i(TAG, "shown at ${dock.save()}")
             main.removeCallbacks(pulse)
             main.post(pulse)
+            // Android stacks windows of one type in the order they were added: the row's window goes over the new bar
+            // again, or the card's pills stay drawn under it (2026-11-30, hen: "I tried to move the floating bar up when I
+            // was in a call and it didn't merge"; the bar's window is new on every dock, and when it comes back).
+            restackTop(context.applicationContext)
             true
         } catch (e: Exception) {
             Log.w(TAG, "can't show the floating window", e)
@@ -713,7 +811,7 @@ internal object FloatingWindows {
      * (a tab at the sides) shows, its buttons fading in the same move, 250 ms. A tap or a swipe in brings it back.
      */
     internal fun fold() {
-        if (pill == null || !ask(BarPose.Ask.FOLD)) return
+        if (lockHost != null || pill == null || !ask(BarPose.Ask.FOLD)) return
         foldTo(1f)
         Log.i(TAG, "folded into the ${dock.edge.name.lowercase()} edge")
     }
@@ -721,7 +819,6 @@ internal object FloatingWindows {
     /** Back out of its edge, the same move the other way. */
     internal fun unfold() {
         if (!ask(BarPose.Ask.UNFOLD)) return
-        lastActive = System.currentTimeMillis()
         foldTo(0f)
         Log.i(TAG, "out of its edge")
     }
@@ -818,7 +915,7 @@ internal object FloatingWindows {
      * The bar can be lifted to move: not while Push is held (the finger is on it) or a call rings, but while I talk
      * hands-free, yes (2026-11-27, hen: "when transmitting, I can't drag the bar").
      */
-    internal fun canLift(): Boolean = (!talking || locked) && ringing == null && !folded && pill != null
+    internal fun canLift(): Boolean = lockHost == null && (!talking || locked) && ringing == null && !folded && pill != null
 
     /** Held on the bar: it lifts, and follows the finger to another edge ([moveBar], [dropMove]). */
     internal val longPress = Runnable {
@@ -837,7 +934,8 @@ internal object FloatingWindows {
         val params = pillParams ?: return
         if (!canLift() || moving) return
         moving = true
-        lastActive = System.currentTimeMillis()
+        // The card closes at once: the bar alone is what is moved.
+        FloatingBar.closeCardNow()
         row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         // The window put by its top left where it is now, so it can follow the finger anywhere.
         val at = IntArray(2).also { holder.getLocationOnScreen(it) }
@@ -896,11 +994,7 @@ internal object FloatingWindows {
         runCatching { context.getSystemService(WindowManager::class.java).removeView(old) }
         if (!addPill(context.applicationContext, from)) remove()
         else {
-            // The bar's window is a new one now, and Android stacks windows of one type in the order they were added:
-            // the row's window goes over it again, or the card's pills stay drawn under the card's top level until
-            // the row is next made (2026-11-30, hen: "I tried to move the floating bar up when I was in a call and it
-            // didn't merge").
-            restackTop(context)
+            // (addPill put the row's window over the new bar's again.)
             // Moved while talking hands-free: Stop again as it was.
             if (stopShown) morphPill()
         }
@@ -959,8 +1053,8 @@ internal object FloatingWindows {
             MotionEvent.ACTION_DOWN -> {
                 edgeX = e.rawX
                 edgeY = e.rawY
-                lastActive = System.currentTimeMillis()
-                touch.down(e.eventTime, dock.edge, folded, onPush = false, grip = true, canLift = canLift())
+                touch.down(e.eventTime, dock.edge, folded, com.chencohen.ptt.talk.live.BarSpot.GRIP, grip = true, canLift = canLift())
+                Log.i(TAG, "touch down beside the bar: ${if (folded) "folded" else "GRIP"}")
                 emptyList()
             }
             MotionEvent.ACTION_MOVE -> touch.move(dx, dy, canLift() && !moving, false)
@@ -978,16 +1072,60 @@ internal object FloatingWindows {
         return true
     }
 
+    private var screenWatch: android.content.BroadcastReceiver? = null
+
+    /**
+     * While the bar is there, its Push holds its chat's talk room and the connection (pushShowing: a press goes out at
+     * once, and the ring says so). Only while it can be pressed: with the screen off or locked under it, it lets go of
+     * them, so a bar left there doesn't keep the phone in a room all night; unlocked again, it has them back (the ring
+     * is grey for the moment the room takes).
+     */
+    private fun watchScreen(app: Context) {
+        if (screenWatch != null) return
+        val watch = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                if (pillWindow == null) return
+                val chat = FloatingBar.chat ?: return
+                val usable = i.action != Intent.ACTION_SCREEN_OFF &&
+                    (lockHost != null || !c.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked)
+                Log.i(TAG, "screen ${if (usable) "on and unlocked: Push holds its room again" else "off or locked: Push lets go of its room"}")
+                pushShowing(c.applicationContext, if (usable) chat else null)
+            }
+        }
+        val filter = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        runCatching { app.registerReceiver(watch, filter) }.onSuccess { screenWatch = watch }
+    }
+
+    private fun unwatchScreen(app: Context) {
+        screenWatch?.let { runCatching { app.unregisterReceiver(it) } }
+        screenWatch = null
+    }
+
     /** The screen as the bar and the videos see it. */
     /**
      * The navigation bar and Android's own gesture area together: at the bottom, a touch that starts in the home and
      * back swipe's area goes to the system, not the bar (2026-11-27, hen: "when floating layout on bottom it is hard to
      * drag it or to close it"), so the bar rests above both.
      */
-    internal fun navGestureInsets(insets: WindowInsets): android.graphics.Insets = android.graphics.Insets.max(
-        insets.getInsets(WindowInsets.Type.navigationBars()),
-        android.graphics.Insets.of(0, 0, 0, insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom),
-    )
+    internal fun navGestureInsets(insets: WindowInsets): android.graphics.Insets {
+        val nav = insets.getInsets(WindowInsets.Type.navigationBars())
+        val gestures = insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom
+        return android.graphics.Insets.of(nav.left, nav.top, nav.right, FloatDock.bottomInset(nav.bottom.toFloat(), gestures.toFloat()).toInt())
+    }
+
+    /**
+     * The room under a bar docked at the bottom, from the screen's bottom edge: the navigation bar or the gesture area,
+     * the taller ([navGestureInsets]), and the shared rule's small gap above it (FloatDock.bottomRoom), nothing more.
+     */
+    internal fun bottomRoom(context: Context, insets: WindowInsets): Int = FloatDock.bottomRoom(
+        insets.getInsets(WindowInsets.Type.navigationBars()).bottom.toFloat(),
+        insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom.toFloat(),
+        context.resources.displayMetrics.density,
+    ).toInt()
 
     internal fun floatScreen(context: Context): FloatScreen {
         val wm = context.getSystemService(WindowManager::class.java)
@@ -995,7 +1133,10 @@ internal object FloatingWindows {
         val insets = wm.currentWindowMetrics.windowInsets
         val status = maxOf(insets.getInsets(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()).top, statusBarHeight(context))
         val nav = navGestureInsets(insets).bottom
-        return FloatScreen(bounds.width().toFloat(), bounds.height().toFloat(), (status + dp(context, 2)).toFloat(), nav.toFloat(), dp(context, 12).toFloat())
+        return FloatScreen(
+            bounds.width().toFloat(), bounds.height().toFloat(), (status + dp(context, 2)).toFloat(), nav.toFloat(), dp(context, 12).toFloat(),
+            appBarTop = AppBottomBar.top, appBarGap = dp(context, 8).toFloat(),
+        )
     }
 
     /** Where the bar and the videos rest, as last left (kept on the phone). */
@@ -1003,6 +1144,12 @@ internal object FloatingWindows {
         if (placesRead) return
         placesRead = true
         val prefs = context.getSharedPreferences(PLACES, Context.MODE_PRIVATE)
+        // The lock view's places are fixed: the bar at the bottom, the pills at the top.
+        if (lockHost != null) {
+            dock = Dock.DEFAULT
+            videoPlace = VideoPlace.DEFAULT
+            return
+        }
         dock = Dock.parse(prefs.getString("dock", null))
         videoPlace = prefs.getString("videos", null)?.split(':')?.let { p ->
             runCatching { VideoPlace(Lean.valueOf(p[0]), Height.valueOf(p[1]), p[2].toFloat()) }.getOrNull()
@@ -1010,6 +1157,7 @@ internal object FloatingWindows {
     }
 
     internal fun savePlaces(context: Context) {
+        if (lockHost != null) return
         context.getSharedPreferences(PLACES, Context.MODE_PRIVATE).edit()
             .putString("dock", dock.save())
             .putString("videos", "${videoPlace.lean.name}:${videoPlace.height.name}:${videoPlace.top}")
@@ -1028,13 +1176,26 @@ internal object FloatingWindows {
     /** The key of the cell the card's video is in (theirs or mine), while the card holds one. */
     internal fun videoCardKey(): String? = videoCard()?.video?.let { if (it.mine) LiveLayout.MINE else LiveLayout.THEIRS }
 
-    /** The card's top on the screen (the bar's own top, docked at the top); null when not docked there or not laid out. */
+    /**
+     * The card's top on the screen, where it will rest: the bar's own top at the top dock, and at the bottom (the card
+     * grows upward from the buttons) the row's bottom less the bar and the card's goal; null when there is no card there or
+     * the window isn't laid out.
+     */
     internal fun cardTop(): Float? {
-        if (dock.edge != DockEdge.TOP || moving) return null
+        if (FloatDock.card(dock, videoPlace) == com.chencohen.ptt.talk.live.CardSide.NONE || moving) return null
         val holder = pillWindow?.takeIf { it.isLaidOut } ?: return null
         val row = pill ?: return null
         val at = IntArray(2).also { holder.getLocationOnScreen(it) }
+        if (dock.edge == DockEdge.BOTTOM) return at[1] + row.bottom - dp(holder.context, BAR_DP) - FloatingBar.cardGoal
         return (at[1] + row.top).toFloat()
+    }
+
+    /** The card's centre across the screen (the bar is centred in its window). */
+    internal fun cardCentreX(): Float? {
+        val holder = pillWindow?.takeIf { it.isLaidOut } ?: return null
+        val row = pill ?: return null
+        val at = IntArray(2).also { holder.getLocationOnScreen(it) }
+        return at[0] + row.left + row.width / 2f
     }
 
     internal fun barRest(): ScreenRect? {
@@ -1201,6 +1362,8 @@ internal object FloatingWindows {
      * notifications until it goes quiet (QuickReplyQuiet).
      */
     internal fun swipedAway(context: Context) {
+        // The lock view's bar is not swiped away: Dismiss and Hang up are how it goes.
+        if (lockHost != null) return
         val row = pill ?: return remove()
         if (talking) endTalk(context, send = true)
         // Nothing of its chats until their next push (FloatingStore).
@@ -1288,6 +1451,7 @@ internal object FloatingWindows {
         burstSince = 0L
         topPutAway = false
         runCatching { context.getSystemService(WindowManager::class.java).removeView(window) }
+        unwatchScreen(context.applicationContext)
         Log.i(TAG, "gone")
         if (outside != null) refreshTop(context.applicationContext)
         // What shows now, after it went (a chat that came back on the bar while it slid away shows again; one put

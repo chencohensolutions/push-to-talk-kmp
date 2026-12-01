@@ -11,12 +11,17 @@ import com.chencohen.ptt.calls.LiveKitFrames
  * hands on the Opus packet (RED's primary block) or the picture.
  */
 internal class AndroidBufferReader(private val blobs: BlobApi, private val live: LiveTalk) : Talk.BufferReader {
-    override suspend fun read(blobId: String, talker: String, codec: String, onAudio: (ByteArray) -> Unit, onVideo: (TalkVideo.Frame) -> Unit) {
-        val raw = live.keyOf(talker) ?: run {
+    override suspend fun read(blobId: String, chat: String, talker: String, codec: String, onAudio: (ByteArray) -> Unit, onVideo: (TalkVideo.Frame) -> Unit) {
+        val raw = live.keyOf(chat, talker) ?: run {
             Log.w(TAG, "buffer $blobId: no room key of $talker")
             return
         }
-        val key = LiveKitFrames.key(Base64.encodeToString(raw, Base64.NO_WRAP).encodeToByteArray())
+        fun derive(k: ByteArray) = LiveKitFrames.key(Base64.encodeToString(k, Base64.NO_WRAP).encodeToByteArray())
+        val key = derive(raw)
+        // The push's chat's keys; a frame's last byte is its key index: a push kept under a key replaced since opens with it.
+        val byIndex = mutableMapOf<Int, ByteArray?>()
+        fun keyFor(record: ByteArray): ByteArray =
+            byIndex.getOrPut(record.last().toInt() and 0xff) { live.keyOf(chat, talker, record.last().toInt() and 0xff)?.let(::derive) } ?: key
         val audio = codec.startsWith("audio/", ignoreCase = true)
         val red = codec.equals("audio/red", ignoreCase = true)
         val videoCodec = when {
@@ -24,10 +29,9 @@ internal class AndroidBufferReader(private val blobs: BlobApi, private val live:
             codec.equals(LiveKitFrames.H264, ignoreCase = true) -> TalkVideo.H264
             else -> TalkVideo.VP8
         }
-        // The camera's pictures come unturned (the turn rode in an RTP header the recorder drops): upright as the
-        // talker's camera shape says (portrait: a front camera's usual 270).
-        val shape = LiveTalkVideo.shapes.value[talker]
-        val rotation = if (shape != null && shape < 1000) 270 else 0
+        // A camera frame that comes on its side lost its turn (it rode in an RTP header the recorder drops):
+        // TalkVideo.bufferRotation. One that comes upright is left so when the clip is read (TalkVideo.Splitter).
+        val rotation = TalkVideo.bufferRotation(LiveTalkVideo.shapes.value[talker])
         var pending = ByteArray(0)
         var frames = 0
         var failed = 0
@@ -44,7 +48,7 @@ internal class AndroidBufferReader(private val blobs: BlobApi, private val live:
                 var us = 0L
                 for (i in 0 until 8) us = (us shl 8) or (record[i].toLong() and 0xff)
                 val keyFrame = (record[8].toInt() and 1) == 1
-                val frame = LiveKitFrames.decrypt(key, record.copyOfRange(9, record.size), codec)
+                val frame = LiveKitFrames.decrypt(keyFor(record), record.copyOfRange(9, record.size), codec)
                 if (frame == null) {
                     failed++
                     continue

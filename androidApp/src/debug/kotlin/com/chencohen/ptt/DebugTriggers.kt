@@ -8,22 +8,50 @@ import kotlinx.coroutines.launch
 
 /**
  * Debug builds only (adb): `am broadcast -n com.chencohen.ptt/.DebugTriggers -a quick_reply --es chat <user>` runs the
- * quick-reply window as an incoming message from <user> would; `-a wake --es chat <user>` the talk wake-up; `-a bubble
+ * quick-reply window as an incoming message from <user> would; `-a wake --es chat <user>` the talk wake-up (`--es push voice|video` with the
+ * push pretended on the lock view); `-a bubble
  * --es chat <user>` the floating window's pill; `-a mute --es chat <user> [--es length hour]` what the playing
  * notification's Dismiss · 5 min (or Mute 1 h) does, `-a unmute --es chat <user>` its countdown's Undo.
+ * `-a end_call --es chat <user>` ends the call there (Talk.endCall).
  * `-a transcribe --es wav <file> --es engine npu|cpu` writes out a 16 kHz mono WAV in the app's files folder with the
- * push-to-text model (logcat PushSpeech: the words and the time).
+ * push-to-text model (logcat PushSpeech: the words and the time). `-a row --es chat <user> --es theirs voice|video|none
+ * --es mine voice|video|none [--ez theirFree true] [--ez myFree true] [--ef shape 0.75]` pretends both sides live in
+ * the floating window's row (no camera, no sound, nothing sent), each hands-free or not: the video pill's cases.
  */
 class DebugTriggers : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == "transcribe") return transcribe(context, intent)
+        if (intent.action == "state") {
+            Log.i(TalkStateLog.TAG, TalkStateLog.line(context.applicationContext as TalkApp))
+            return
+        }
         val chat = intent.getStringExtra("chat") ?: return
         Log.i("DebugTriggers", "${intent.action} $chat")
         when (intent.action) {
             "quick_reply" -> QuickReplyWindow.arrived(context, chat)
             // The same, keeping what a dismissal left: nothing shows until the chat was quiet for 5 minutes.
             "quick_reply_more" -> QuickReplyWindow.arrived(context, chat, fresh = false)
-            "wake" -> TalkPlaying.debugWake(context.applicationContext as TalkApp, chat)
+            // A made-up message in <user>'s floating chat, shown there only (nothing sent or kept): `--es text hi`,
+            // `--ez mine true`, `--el agoSeconds 880`; "bubble_clear" takes them all away.
+            "bubble_add" -> {
+                val now = System.currentTimeMillis()
+                QuickReplyWindow.debugMessages.value += com.chencohen.ptt.messaging.TextMessage(
+                    id = "debug-${System.nanoTime()}", user = chat, outgoing = intent.getBooleanExtra("mine", false),
+                    body = intent.getStringExtra("text") ?: "hello", at = now - intent.getLongExtra("agoSeconds", 0L) * 1_000,
+                )
+                QuickReplyWindow.arrived(context, chat)
+            }
+            "bubble_clear" -> QuickReplyWindow.debugMessages.value = emptyList()
+            // With `--es push voice|video` it also pretends the push on the lock view (nothing sent or heard).
+            "wake" -> {
+                val app = context.applicationContext
+                val push = intent.getStringExtra("push")
+                if (push != null) TalkPlaying.debugHold = true
+                TalkPlaying.debugWake(app as TalkApp, chat)
+                if (push != null) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                    { TalkBubble.pretendShow(app, chat, live = true, video = push == "video") }, 2_500,
+                )
+            }
             // The floating window's pill, as after a push from <user> (`--ez live true`: while it goes on).
             // Growing into the chat stops at `--ef at 0.5` of the way, to be looked at (`--ef at -1`: as always again).
             "morph_hold" -> QuickReplyWindow.debugHold = intent.getFloatExtra("at", -1f).takeIf { it >= 0f }
@@ -31,7 +59,27 @@ class DebugTriggers : BroadcastReceiver() {
                 context.applicationContext as TalkApp, chat, "debug",
                 if (intent.getStringExtra("length") == "hour") com.chencohen.ptt.talk.MuteLength.HOUR else com.chencohen.ptt.talk.MuteLength.SHORT,
             )
+            // End call in <user>'s chat, as its button does, also while I'm hands-free (no button shows then): the other
+            // side's joined call-ended pill.
+            "end_call" -> endCall(context.applicationContext, chat)
             "unmute" -> TalkDismiss.undo(context.applicationContext as TalkApp, chat)
+            "row" -> {
+                fun kind(extra: String) = when (intent.getStringExtra(extra)) {
+                    "voice" -> com.chencohen.ptt.ui.contacts.LiveKind.Voice
+                    "video" -> com.chencohen.ptt.ui.contacts.LiveKind.Video
+                    else -> com.chencohen.ptt.ui.contacts.LiveKind.None
+                }
+                if (intent.hasExtra("shape")) TalkBubble.pretendShape = intent.getFloatExtra("shape", 0.75f)
+                val now = System.currentTimeMillis()
+                TalkBubble.pretendRow(
+                    context.applicationContext, chat,
+                    com.chencohen.ptt.ui.contacts.LiveNow(
+                        theirs = kind("theirs"), mine = kind("mine"), theirUser = chat, theirName = chat, theirSince = now - 20_000, mySince = now - 6_000, bothLive = true,
+                        theirHandsFree = intent.getBooleanExtra("theirFree", false), myHandsFree = intent.getBooleanExtra("myFree", false),
+                        theirHandsFreeSince = now - 20_000, myHandsFreeSince = now - 6_000,
+                    ),
+                )
+            }
             "bubble" -> TalkBubble.pretendShow(context.applicationContext, chat, live = intent.getBooleanExtra("live", false), video = false)
         }
     }
@@ -43,7 +91,8 @@ class DebugTriggers : BroadcastReceiver() {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
             try {
                 val speech = com.chencohen.ptt.speech.PushSpeech(context.applicationContext)
-                speech.forced = engine?.let { it == "npu" }
+                // engine: qnn, litert_npu, cpu ("npu": qnn).
+                speech.forced = engine?.let { name -> com.chencohen.ptt.speech.PushSpeech.Engine.entries.first { it.key == if (name == "npu") "qnn" else name } }
                 val bytes = wav.readBytes()
                 val pcm = java.nio.ByteBuffer.wrap(bytes, 44, bytes.size - 44).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
                 val samples = FloatArray(pcm.remaining()) { pcm.get(it) / 32768f }

@@ -82,6 +82,42 @@ and what came of it; a count of the refused ones in red.
 - No shield for a verified contact anywhere; an amber shield shows only while a contact's safety number isn't verified,
   in Chats and the chat header, a tap opening the safety number.
 
+## Battery (2026-11-30, hen: "show the other peer what are my battery status")
+
+Their level is under their name on the contact's page, and its switches are a card there, first in its chat settings
+(`ui/talk/BatteryParts.kt`, mocks in the project's `mockups/battery/`):
+
+- **Their battery**, when they share it with me, right under the paired devices line and centred as the lines above it
+  (2026-12-01, hen: "the his battery below his name, on the same chat settings screen"): a drawn battery (it fills from
+  the left in Hebrew too, as the system's) and "Battery 62%", then "4 minutes ago · not charging". Red at 10% or less,
+  green while charging. The card has only the switches below.
+- **Share my battery**, off by default for every chat: on, this phone tells this contact its battery end to end
+  (`BatteryContent`, a message with `PushKind.NONE`: queued for a phone that is away, never a wake-up; the server sees
+  nothing). Only when its step changes (`BatteryRules.step`: tens above 10%, then 10, 5 and each below 5) or charging
+  starts or stops; in the background the connection opens for it, as a push would. Off, it is told I stopped, and my
+  battery goes from their phone. One-to-one chats only for now.
+- **Asked while the chat is open** (2026-12-01, hen: "request battery status when i enter the chat, and request update
+  every one minute only when im in the chat"): opening a one-to-one chat asks the contact's phone for its battery
+  (`BatteryAskContent`), and again every minute while the chat stays open and the app is in front; leaving the chat or
+  the app stops it. Both the ask and the answer are live only (ephemeral, `PushKind.NONE`): never queued, never a
+  wake-up, so a phone that is asleep or away answers nothing and the last reading stays with its age. Their phone
+  answers only where it shares its battery with me (otherwise nothing goes back), at most once in 20 s. A contact who
+  never told me theirs is asked 3 times, then not until the chat is opened again.
+- **Show her battery in the chat header** (his, theirs by their gender; 2026-12-01, hen), off by default, for each
+  chat: on, their shared battery is always in that chat's header line.
+- **Save her battery when it's low** (his, theirs by their gender), on by default: while their shared battery is 10%
+  or less, not charging, and was told in the last 2 hours (`PeerBattery.low`), my phone doesn't bring theirs into the
+  talk room: opening our chat sends no warm-up, and a push goes as a message (no talk wake-up) marked
+  `save_battery`, which their phone keeps as a saved push ("Saved: battery low" under my bubble, a silent Missed push
+  for them) unless it is urgent or they are in the chat's room already. Live typing stops both ways: mine to them,
+  and theirs to every chat they share a low battery with.
+
+In the chat, at 10% or less, or always with "Show her battery in the chat header" on (grey above 10%, red at 10% or
+less, green while charging): the battery and its percent in the header's line (beside "Do Not Disturb" if
+that shows; not on the header's face: hen, "without the small icon on the avatar in the header"). Only at 10% or less, a small red
+battery at the bottom of their face in the voice pill (hen: "only on low battery, not faded"). Both come and go in
+one move, a fade with the line's growth or the badge's scale. The floating window's pills don't show it yet.
+
 ## Their app (2026-11-27, hen: "see what version the contact uses")
 
 Under their name: "Talk 1.4.29" for each of their phones (with "Phone 2" when they have several) and when it was

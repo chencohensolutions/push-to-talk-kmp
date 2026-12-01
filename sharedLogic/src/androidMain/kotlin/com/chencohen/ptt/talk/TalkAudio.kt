@@ -44,6 +44,14 @@ object TalkAudio {
     @Volatile
     var roomHearing: () -> Boolean = { false }
 
+    /** Settings › Talk › Keep the microphone ready while Push shows (on by default). Set by the app. */
+    @Volatile
+    var keepMicReady: () -> Boolean = { false }
+
+    /** The keep-ready switch changed (LiveKitTalkTransport.keepReadyChanged for the Main room). Set by [com.chencohen.ptt.AndroidPtt]. */
+    @Volatile
+    var keepReadyChanged: () -> Unit = {}
+
     /** Settings › Talk › Boost voice (VoiceBoost): incoming talk's own gain. Set by the app. */
     @Volatile
     var boost: () -> Boolean = { false }

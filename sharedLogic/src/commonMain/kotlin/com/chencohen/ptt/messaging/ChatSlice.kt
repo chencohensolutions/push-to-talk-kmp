@@ -58,7 +58,6 @@ data class ChatSlice(
     val memberHues: Map<String, Int>,
     val pushVideo: Boolean,
     val direction: Int,
-    val cameraReady: Boolean,
     /** Push-to-talk kept here as messages: voice bursts, video bursts. */
     val keepVoice: Boolean,
     val keepVideo: Boolean,
@@ -93,7 +92,7 @@ class ChatSlicer(private val chat: String, private val me: String) {
 
     private class Look(
         val colors: Pair<Int, Int>, val bright: List<Int>?, val memberHues: Map<String, Int>, val pushVideo: Boolean, val direction: Int,
-        val cameraReady: Boolean, val keepVoice: Boolean, val keepVideo: Boolean, val autoCall: Boolean,
+        val keepVoice: Boolean, val keepVideo: Boolean, val autoCall: Boolean,
     )
 
     private fun <V> mine(all: Map<String, V>): Map<String, V> = when {
@@ -121,7 +120,6 @@ class ChatSlicer(private val chat: String, private val me: String) {
             memberHues = if (group != null) settings.memberHues(chat, others) else emptyMap(),
             pushVideo = settings.pushVideoFor(chat),
             direction = settings.directionOf(chat),
-            cameraReady = settings.cameraReady,
             keepVoice = chat in settings.keepVoice,
             keepVideo = chat in settings.keepVideo,
             autoCall = chat in settings.bothLiveCall,
@@ -180,7 +178,6 @@ class ChatSlicer(private val chat: String, private val me: String) {
             memberHues = look.memberHues,
             pushVideo = look.pushVideo,
             direction = look.direction,
-            cameraReady = look.cameraReady,
             keepVoice = look.keepVoice,
             keepVideo = look.keepVideo,
             autoCall = look.autoCall,

@@ -43,12 +43,15 @@ class LiveStageTest {
     }
 
     private val sides = mutableStateOf(listOf<LiveSide>())
+    private val joinKind = mutableStateOf(com.chencohen.ptt.talk.live.Joined.Kind.NONE)
     private val seen = HashMap<String, Seen>()
     private var root: androidx.compose.ui.platform.ViewRootForTest? = null
     private var window: android.view.View? = null
     private var origin = androidx.compose.ui.geometry.Offset.Zero
     /** How far each pill's hands-free disc is filled, as the stage last drew it. */
     private val fills = HashMap<String, Float>()
+    /** Each video's picture, inside its frame. */
+    private val pictures = HashMap<String, Seen>()
 
     /** The row in a 400 × 700 space, one pixel a dp, pills 120 × 60, boxes 200 high; then [steps] run on it. */
     private fun stage(direction: LayoutDirection, steps: () -> Unit) {
@@ -56,20 +59,25 @@ class LiveStageTest {
         org.robolectric.shadows.ShadowChoreographer.setPaused(true)
         org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
         sides.value = emptyList()
+        joinKind.value = com.chencohen.ptt.talk.live.Joined.Kind.NONE
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         // The frame around a pill or a box is its parent's parent (the stage's own Box).
-        fun note(key: String) = Modifier.onGloballyPositioned { inside: LayoutCoordinates ->
-            val frame = inside.parentLayoutCoordinates?.parentLayoutCoordinates ?: inside.parentLayoutCoordinates ?: return@onGloballyPositioned
+        fun note(key: String, up: Int = 2, into: HashMap<String, Seen> = seen) = Modifier.onGloballyPositioned { inside: LayoutCoordinates ->
+            var frame: LayoutCoordinates = inside
+            repeat(up) { frame = frame.parentLayoutCoordinates ?: return@onGloballyPositioned }
             // Counted from the stage's own left edge and top.
-            seen[key] = frame.positionInRoot().let { Seen(it.x - origin.x, it.y - origin.y, frame.size.width, frame.size.height) }
+            into[key] = frame.positionInRoot().let { Seen(it.x - origin.x, it.y - origin.y, frame.size.width, frame.size.height) }
         }
         activity.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides direction, LocalDensity provides Density(1f)) {
                 Box(Modifier.requiredSize(400.dp, 700.dp).onGloballyPositioned { origin = it.positionInRoot() }) {
                     LiveStage(
-                        sides.value, boxHeight = 200.dp, ring = { Color.Red },
+                        sides.value, boxHeight = 200.dp, ring = { Color.Red }, joinKind = joinKind.value,
                         pill = { side, fill -> fills[side.key] = fill; Box(note(side.key).size(120.dp, 60.dp)) },
-                    ) { side, w, h, _ -> Box(Modifier.requiredSize(w, h)) { Box(note(side.key).size(1.dp)) } }
+                    ) { side, w, h, _ ->
+                        // The picture's own place (the video pill's inset), and the frame round it, four boxes up.
+                        Box(Modifier.requiredSize(w, h)) { Box(note(side.key, 4).size(1.dp)); Box(note(side.key, 2, pictures).size(1.dp)) }
+                    }
                 }
             }
         }
@@ -82,6 +90,8 @@ class LiveStageTest {
     private fun frame(): Map<String, Seen> {
         seen.clear()
         shadowOf(android.os.Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS)
+        // A loaded machine (the whole check at once) gives the recomposer's other threads a moment to hand their work back.
+        Thread.sleep(1)
         // No display here to ask for the layout: asked by hand, as Compose's own tests do.
         fun find(v: android.view.View): androidx.compose.ui.platform.ViewRootForTest? =
             v as? androidx.compose.ui.platform.ViewRootForTest ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
@@ -161,8 +171,14 @@ class LiveStageTest {
             // One frame growing: its centre and its top where the pill's were, in every frame.
             assertTrue(frames.all { kotlin.math.abs(it.getValue(mine).centreX - 200f) <= 0.5f && kotlin.math.abs(it.getValue(mine).y - 8f) <= 0.5f })
             assertTrue(frames.zipWithNext().all { (a, b) -> b.getValue(mine).h >= a.getValue(mine).h })
-            assertEquals(150, frames.last().getValue(mine).w)
-            assertEquals(200, frames.last().getValue(mine).h)
+            // The video pill (2026-12-01, hen): the picture 150 × 200, 6 dp round it and the clock's row under it.
+            assertEquals(150 + 12, frames.last().getValue(mine).w)
+            assertEquals(6 + 200 + 24, frames.last().getValue(mine).h)
+            val picture = pictures.getValue(mine)
+            assertEquals(150, picture.w)
+            assertEquals(200, picture.h)
+            assertEquals(frames.last().getValue(mine).x + 6f, picture.x, 0.5f)
+            assertEquals(frames.last().getValue(mine).y + 6f, picture.y, 0.5f)
             sides.value = emptyList()
             // It leaves upward where it is, and is gone.
             val leaving = move()
@@ -191,6 +207,38 @@ class LiveStageTest {
             assertTrue("filled on the way: $seenFills", seenFills.any { it > 0.1f && it < 0.9f })
             assertTrue(seenFills.zipWithNext().all { (a, b) -> b >= a })
             assertEquals(1f, seenFills.last(), 0f)
+        }
+    }
+
+    @Test
+    fun aVideoBesideAHeldPillStaysWhereItIsWhenThePillGoes() {
+        for (direction in listOf(LayoutDirection.Rtl, LayoutDirection.Ltr)) stage(direction) {
+            sides.value = listOf(LiveSide(mine, true, 0.75f, handsFree = true))
+            val alone = move().last().getValue(mine)
+            sides.value = listOf(LiveSide(theirs, false, 0.75f, guest = true), LiveSide(mine, true, 0.75f, handsFree = true))
+            val together = move().last()
+            assertEquals(alone, together.getValue(mine))
+            assertTrue(together.getValue(theirs).centreX != alone.centreX)
+            sides.value = listOf(LiveSide(mine, true, 0.75f, handsFree = true))
+            val after = move()
+            assertTrue(after.all { it.getValue(mine) == alone })
+        }
+    }
+
+    @Test
+    fun twoHandsFreeVideosJoinInOnePillTheirPicturesAGapApart() {
+        for (direction in listOf(LayoutDirection.Rtl, LayoutDirection.Ltr)) stage(direction) {
+            sides.value = listOf(LiveSide(theirs, true, 0.75f, handsFree = true), LiveSide(mine, true, 0.75f, handsFree = true))
+            move()
+            sides.value = listOf(LiveSide(theirs, true, 0.75f, handsFree = true), LiveSide(mine, true, 0.75f, handsFree = true))
+            // Joined: their pictures are 6 dp apart, as at the pill's edge.
+            joinKind.value = com.chencohen.ptt.talk.live.Joined.Kind.VIDEOS
+            move()
+            val a = pictures.getValue(theirs)
+            val b = pictures.getValue(mine)
+            val (left, right) = if (a.x < b.x) a to b else b to a
+            assertEquals(6f, right.x - (left.x + left.w), 0.6f)
+            assertEquals(200f, (left.x + right.x + right.w) / 2f, 0.6f)
         }
     }
 }

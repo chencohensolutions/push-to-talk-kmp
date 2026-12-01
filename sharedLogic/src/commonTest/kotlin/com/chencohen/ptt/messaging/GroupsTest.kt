@@ -195,6 +195,29 @@ class GroupsTest {
     }
 
     @Test
+    fun aRemovedMemberGetsNoNewTalkKey() = runTest {
+        val server = FakeServer()
+        val (hen, dana, noa) = trip(server)
+        val id = makeTrip(hen, dana, noa)
+        val chat = Group.chatOf(id)
+        val before = dana.messaging.talkAudience(chat)
+        assertTrue("noa" in before.split(","))
+
+        hen.messaging.groups.remove(id, "noa")
+        advanceUntilIdle()
+        // Who reads Dana's talk changed: her next join makes a new talk key (LiveTalk), sent by the group's Send.
+        val after = dana.messaging.talkAudience(chat)
+        assertNotEquals(before, after)
+        assertFalse("noa" in after.split(","))
+        val newKey = ByteArray(32) { 9 }
+        dana.messaging.groups.send(id, Content(talkKey = TalkKeyContent(newKey, 2)), PushKind.NONE)
+        advanceUntilIdle()
+        assertContentEquals(newKey, hen.messaging.live.keyOf(chat, "dana.1"))
+        assertNull(noa.messaging.live.keyOf(chat, "dana.1"), "Noa never gets Dana's new talk key")
+        listOf(hen, dana, noa).forEach { it.stop() }
+    }
+
+    @Test
     fun aMemberAddedOnlyOnTheServersListGetsNoSenderKey() = runTest {
         val server = FakeServer()
         val (hen, dana, noa) = trip(server)

@@ -4,6 +4,7 @@ import com.chencohen.ptt.messaging.ApiException
 import com.chencohen.ptt.messaging.Content
 import com.chencohen.ptt.messaging.LiveToken
 import com.chencohen.ptt.messaging.TalkKeyContent
+import com.chencohen.ptt.store.MemoryStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -11,6 +12,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.random.Random
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -20,7 +22,11 @@ import kotlin.test.assertTrue
 class LiveTalkTest {
     private class FakeTransport : TalkTransport {
         val joins = mutableListOf<Pair<String, Int>>()
+        /** The own key each join was made with. */
+        val joinKeys = mutableListOf<ByteArray>()
         val keys = mutableMapOf<String, Pair<ByteArray, Int>>()
+        /** Others' keys by device and slot, as LiveKit's key ring holds them. */
+        val ring = mutableMapOf<Pair<String, Int>, ByteArray>()
         var leaves = 0
         var talking = false
         val heard = mutableSetOf<String>()
@@ -36,11 +42,18 @@ class LiveTalkTest {
 
         override suspend fun join(url: String, token: String, identity: String, ownKey: ByteArray, ownIndex: Int): Boolean {
             joins += url to ownIndex
+            joinKeys += ownKey
             return joinWorks
         }
 
         override fun leave() { leaves++ }
-        override fun setKey(identity: String, key: ByteArray, index: Int) { keys[identity] = key to index }
+        /** Each "playing now" sent through this room (RoomHeard, sealed). */
+        val heardSent = mutableListOf<ByteArray>()
+        override suspend fun sendHeard(bytes: ByteArray) { heardSent += bytes }
+        override fun setKey(identity: String, key: ByteArray, index: Int) {
+            keys[identity] = key to index
+            ring[identity to index] = key
+        }
         override suspend fun setTalking(on: Boolean) {
             if (on && onlyListening) publishedListening = true
             talking = on && micThere && !onlyListening
@@ -55,6 +68,11 @@ class LiveTalkTest {
         /** The room has this phone's microphone track (published, muted until a press). */
         var micThere = true
         override val micReady get() = micThere
+        /** Each prepareAudio the room was asked, in order. */
+        val prepared = mutableListOf<Boolean>()
+        override suspend fun prepareAudio(on: Boolean) {
+            prepared += on
+        }
         override val talkingLive get() = talking
         override fun hears(identity: String) = identity in heard
         override fun silence(identity: String) { silenced += identity }
@@ -62,8 +80,12 @@ class LiveTalkTest {
         override fun unsilence(identity: String) { unsilenced += identity }
     }
 
-    private class Setup(val scope: TestScope, liveOn: Boolean = true) {
+    private class Setup(val scope: TestScope, liveOn: Boolean = true, val store: MemoryStore = MemoryStore()) {
         val transport = FakeTransport()
+        /** Who reads the chats (LiveTalk's audience): a change makes a new key. */
+        var audience = "sharon.1:11"
+        /** How many joins there were when each content was sent. */
+        val sentAtJoin = mutableListOf<Int>()
         /** The next asks whether the server has live talk fail (offline). */
         var availableFails = 0
         val sent = mutableListOf<Pair<String, Content>>()
@@ -83,9 +105,14 @@ class LiveTalkTest {
                 liveOn
             },
             serverUrl = { "https://192.168.50.2:56400/query" },
-            sendContent = { chat, content, _ -> sent += chat to content },
+            sendContent = { chat, content, _ ->
+                sent += chat to content
+                sentAtJoin += transport.joins.size
+            },
             now = { scope.testScheduler.currentTime },
             random = Random(1),
+            audience = { audience },
+            keyStore = store,
         ).also { it.transport = transport }
     }
 
@@ -162,6 +189,162 @@ class LiveTalkTest {
         s.live.burst("sharon", "sharon")
         runCurrent()
         assertEquals(3, s.transport.joins.size)
+    }
+
+    @Test
+    fun pushIsReadyInAChatsRoomWhenJoinedWithMyMicrophoneWhoeverHoldsPush() = runTest {
+        // 2026-11-30, hen: "every chat should be a room". Push's ring says "in the room" from one answer
+        // (LiveState.pushReadyIn): the room joined and my microphone ready in it, the chat's Push or the bar's.
+        val s = Setup(this)
+        s.transport.micThere = false
+        s.live.show("testbot")
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.room)
+        assertNull(s.live.state.value.pushReadyIn, "joined, the microphone not there yet")
+        s.transport.micThere = true
+        s.live.show("testbot")
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.pushReadyIn)
+        // Off screen with the floating bar's Push for it (my hands-free run stopped there): still ready.
+        s.live.pushShowing("testbot")
+        s.live.show(null)
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.room)
+        assertEquals("testbot", s.live.state.value.pushReadyIn)
+        // The room left: not ready, whatever the microphone was.
+        s.live.hangUp("testbot")
+        runCurrent()
+        assertNull(s.live.state.value.pushReadyIn)
+        assertEquals(false, s.live.state.value.micReady)
+    }
+
+    @Test
+    fun theMicrophoneBeingTakenOrBackIsToldAndPushReadyFollowsIt() = runTest {
+        // The transport says its microphone changed (published, let go, or taken by another app): micReady is read again.
+        val s = Setup(this)
+        s.live.show("testbot")
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.pushReadyIn)
+        s.transport.micThere = false
+        s.transport.listener!!.micChanged()
+        runCurrent()
+        assertNull(s.live.state.value.pushReadyIn, "the microphone is gone: the ring says so")
+        s.transport.micThere = true
+        s.transport.listener!!.micChanged()
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.pushReadyIn)
+    }
+
+    @Test
+    fun theMicrophoneStaysReadyThroughTheS25sLockAndTheBarsIdleUntilTheBarGoes() = runTest {
+        // The S25, 2026-11-30: hands-free in the chat, lock, the app goes to the back, the bar shows the same chat's
+        // Push, Stop. The microphone is never asked to go while Push shows, in the chat or on the bar; and once, when
+        // the bar goes.
+        val s = Setup(this)
+        s.live.show("testbot")
+        runCurrent()
+        assertTrue(s.live.talking("testbot", true))
+        s.live.background()
+        s.live.pushShowing("testbot")
+        runCurrent()
+        s.live.talking("testbot", false)
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertFalse(false in s.transport.prepared, "never released while Push shows")
+        assertTrue(s.live.state.value.micReady)
+        assertEquals("testbot", s.live.state.value.pushReadyIn)
+        s.live.pushShowing(null)
+        runCurrent()
+        assertEquals(1, s.transport.prepared.count { !it }, "released once, with the bar")
+    }
+
+    @Test
+    fun nothingIsTransmittedUnlessAPushOfMineIsLive() = runTest {
+        // hen's rule: the transport sends only while the UI shows me live. At every step of the script, the room's
+        // microphone is live exactly when a push of mine is.
+        val s = Setup(this)
+        var pushLive = false
+        fun check(step: String) {
+            runCurrent()
+            assertEquals(pushLive, s.transport.talking, step)
+        }
+        s.live.show("testbot")
+        check("chat shown")
+        assertTrue(s.live.talking("testbot", true))
+        pushLive = true
+        check("press")
+        s.live.talking("testbot", false)
+        pushLive = false
+        check("release")
+        s.live.background()
+        check("background")
+        s.live.pushShowing("testbot")
+        check("bar shows Push")
+        advanceTimeBy(30_000)
+        check("bar idle")
+        s.live.pushShowing(null)
+        check("bar gone")
+    }
+
+    @Test
+    fun theFloatingBarsPushHoldsItsChatsRoomAfterMyHandsFreeStopsThere() = runTest {
+        // The S25, 2026-11-30 22:23 (hen: "why the grey circle, im in the room"): hands-free from the chat, Home, Stop
+        // on the floating bar. 0.4 s later the room was left (the app in the back: no linger, and the bar's Push was
+        // no reason to stay), so the bar's ring was grey and the next press there had to join the room again.
+        val s = Setup(this)
+        var mine: String? = null
+        s.live.mineIn = { mine }
+        s.live.show("testbot")
+        runCurrent()
+        // My press in the chat, slid to hands-free.
+        s.live.burst("testbot", null)
+        mine = "testbot"
+        assertTrue(s.live.talking("testbot", true))
+        // Home: the app goes to the back, the bar shows the same run.
+        s.live.background()
+        s.live.pushShowing("testbot")
+        advanceTimeBy(4_000)
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.room, "my run keeps its room")
+        // Stop on the bar: my run is over, the bar stays for a reply with its Push.
+        s.live.talking("testbot", false)
+        mine = null
+        s.live.replan()
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.room, "the bar's Push holds the room")
+        assertEquals("testbot", s.live.state.value.pushReadyIn, "a press goes out at once: the ring isn't grey")
+        assertEquals(0, s.transport.leaves)
+        // For as long as the bar shows it, with nobody talking.
+        advanceTimeBy(10 * 60_000L)
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.pushReadyIn)
+        // The screen turned off under the bar (or the bar went): nothing holds the room in the back.
+        s.live.pushShowing(null)
+        runCurrent()
+        assertNull(s.live.state.value.room)
+        assertNull(s.live.state.value.pushReadyIn)
+        assertEquals(1, s.transport.leaves)
+        // Unlocked again, the bar still there: joined again for its Push, ready once the microphone is.
+        s.live.pushShowing("testbot")
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.pushReadyIn)
+        assertEquals(2, s.transport.joins.size)
+    }
+
+    @Test
+    fun theFloatingBarsPushHoldsNoRoomWithoutTheRightToSound() = runTest {
+        // Off screen without the right to play (Android 17): a room there would be muted by Android, so the bar's Push
+        // holds none, its ring stays grey, and only my own press joins.
+        val s = Setup(this)
+        s.live.forOthers = { false }
+        s.live.pushShowing("testbot")
+        runCurrent()
+        assertNull(s.live.state.value.room)
+        assertNull(s.live.state.value.pushReadyIn)
+        s.live.burst("testbot", null)
+        runCurrent()
+        assertEquals("testbot", s.live.state.value.room, "my press joins for itself")
     }
 
     @Test
@@ -405,6 +588,7 @@ class LiveTalkTest {
         s.transport.listener!!.joined("sharon.1")
         runCurrent()
         assertEquals(2, s.sent.size)
+        assertContentEquals(key.key, s.sent.last().second.talkKey!!.key)
     }
 
     @Test
@@ -418,14 +602,17 @@ class LiveTalkTest {
     @Test
     fun othersKeysAreSetAndKeptForTheNextRoom() = runTest {
         val s = Setup(this)
-        s.live.takeKey("sharon.1", TalkKeyContent(ByteArray(32) { 7 }, 3))
-        s.live.takeKey("bad.1", TalkKeyContent(ByteArray(5), 1))
-        s.live.takeKey("bad.2", TalkKeyContent(ByteArray(32), LiveTalk.KEY_RING))
-        assertEquals(setOf("sharon.1"), s.transport.keys.keys)
-        s.transport.keys.clear()
+        s.live.takeKey("sharon", "sharon.1", TalkKeyContent(ByteArray(32) { 7 }, 3))
+        s.live.takeKey("sharon", "bad.1", TalkKeyContent(ByteArray(5), 1))
+        s.live.takeKey("sharon", "bad.2", TalkKeyContent(ByteArray(32), LiveTalk.KEY_RING))
+        assertTrue(s.transport.keys.isEmpty(), "not in her room: kept for it")
         s.live.show("sharon")
         runCurrent()
+        assertEquals(setOf("sharon.1"), s.transport.keys.keys)
         assertEquals(3, s.transport.keys["sharon.1"]!!.second)
+        // In the room: a key that comes is set at once.
+        s.live.takeKey("sharon", "sharon.2", TalkKeyContent(ByteArray(32) { 8 }, 4))
+        assertEquals(4, s.transport.keys["sharon.2"]!!.second)
     }
 
     @Test
@@ -447,12 +634,141 @@ class LiveTalkTest {
     @Test
     fun theKeyIndexGoesRoundInTheKeyRing() = runTest {
         val s = Setup(this)
+        // Each chat's key takes the slot after my newest; a chat's own key keeps its slot.
         repeat(LiveTalk.KEY_RING + 1) { i ->
-            s.live.show(if (i % 2 == 0) "a" else "b")
+            s.live.show("chat$i")
             runCurrent()
         }
         assertTrue(s.transport.joins.all { it.second in 0 until LiveTalk.KEY_RING })
-        assertEquals(1, s.transport.joins.last().second)
+        assertEquals((1..LiveTalk.KEY_RING).map { it % LiveTalk.KEY_RING } + 1, s.transport.joins.map { it.second })
+        s.live.show("chat0")
+        runCurrent()
+        assertEquals(1, s.transport.joins.last().second, "chat0's key, kept")
+    }
+
+    /** Leaves [chat]'s room (off screen, a while after) and opens it again: a new join. */
+    private fun TestScope.rejoin(s: Setup, chat: String) {
+        s.live.show(null)
+        advanceTimeBy(LiveTalk.STAY_AFTER_BURST * 2)
+        runCurrent()
+        assertNull(s.live.state.value.room)
+        s.live.show(chat)
+        runCurrent()
+        assertEquals(chat, s.live.state.value.room)
+    }
+
+    @Test
+    fun aNewKeyIsSentBeforeTheJoinAndAKeptOneAfterIt() = runTest {
+        // 2026-11-30: a new key per join, sent after it; a push right after opening the chat lost its first second.
+        val s = Setup(this)
+        s.live.show("sharon")
+        runCurrent()
+        assertEquals(1, s.transport.joins.size)
+        assertEquals(listOf(0), s.sentAtJoin, "the new key went before the join")
+        assertContentEquals(s.transport.joinKeys.single(), s.sent.single().second.talkKey!!.key)
+        rejoin(s, "sharon")
+        assertEquals(2, s.transport.joins.size)
+        assertContentEquals(s.transport.joinKeys[0], s.transport.joinKeys[1], "a re-join keeps the chat's key")
+        assertEquals(s.transport.joins[0].second, s.transport.joins[1].second, "and its slot")
+        assertEquals(listOf(0, 2), s.sentAtJoin, "a kept key is told again after the join")
+        assertContentEquals(s.transport.joinKeys[0], s.sent.last().second.talkKey!!.key)
+    }
+
+    @Test
+    fun theKeyIsKeptAcrossARestart() = runTest {
+        val store = MemoryStore()
+        val first = Setup(this, store = store)
+        first.live.show("sharon")
+        runCurrent()
+        first.live.takeKey("sharon", "dana.1", TalkKeyContent(ByteArray(32) { 4 }, 5))
+        val again = Setup(this, store = store)
+        again.live.show("sharon")
+        runCurrent()
+        assertContentEquals(first.transport.joinKeys.single(), again.transport.joinKeys.single())
+        assertEquals(listOf(1), again.sentAtJoin, "kept: told after the join")
+        assertContentEquals(ByteArray(32) { 4 }, again.transport.ring["dana.1" to 5], "theirs kept too")
+    }
+
+    private fun TestScope.assertRotates(chat: String, change: Setup.() -> Unit) {
+        val s = Setup(this)
+        s.live.show(chat)
+        runCurrent()
+        val old = s.transport.joinKeys.single()
+        s.change()
+        rejoin(s, chat)
+        val new = s.transport.joinKeys.last()
+        assertFalse(old.contentEquals(new), "a new key")
+        assertTrue(s.transport.joins[0].second != s.transport.joins[1].second, "in another slot")
+        assertEquals(1, s.sentAtJoin.last(), "sent before the second join")
+        assertContentEquals(new, s.sent.last().second.talkKey!!.key)
+        // From then on the new one stays.
+        rejoin(s, chat)
+        assertContentEquals(new, s.transport.joinKeys.last())
+    }
+
+    @Test
+    fun aGroupReaderLeavingMakesANewKey() = runTest {
+        assertRotates("#trip") { audience = "dana,hen,noa" }
+    }
+
+    @Test
+    fun aDeviceLostOrReplacedMakesANewKey() = runTest {
+        assertRotates("sharon") { audience = "sharon.1:12" }
+        assertRotates("sharon") { audience = "" }
+    }
+
+    @Test
+    fun aKeyIsReplacedAfterSevenDays() = runTest {
+        assertRotates("sharon") { advanceTimeBy(LiveTalk.KEY_LIFE) }
+    }
+
+    @Test
+    fun aReplacedKeyStillOpensAPushKeptUnderIt() = runTest {
+        val s = Setup(this)
+        val old = ByteArray(32) { 1 }
+        val newer = ByteArray(32) { 3 }
+        s.live.takeKey("hen", "hen.3", TalkKeyContent(old, 1))
+        // Hen's key in our chat replaced (slot 3): a push the server kept under the old one still opens with it.
+        s.live.takeKey("hen", "hen.3", TalkKeyContent(newer, 3))
+        assertContentEquals(old, s.live.keyOf("hen", "hen.3", 1))
+        assertContentEquals(newer, s.live.keyOf("hen", "hen.3"), "the last that came")
+        s.live.show("hen")
+        runCurrent()
+        assertEquals(setOf(1, 3), s.transport.ring.keys.filter { it.first == "hen.3" }.map { it.second }.toSet(), "both set on a join")
+        // A beat sealed with either opens.
+        var beats = 0
+        s.live.onBeat = { _, _ -> beats++ }
+        s.transport.listener!!.beat("hen.3", TalkBeat.seal(old, "b1", Random(2)))
+        s.transport.listener!!.beat("hen.3", TalkBeat.seal(newer, "b1", Random(2)))
+        runCurrent()
+        assertEquals(2, beats)
+    }
+
+    @Test
+    fun aDevicesKeysInTwoChatsOnOneSlotDontOverwriteEachOther() = runTest {
+        // Past 16 chats a talker's keys go round the ring: its pair key and a group key can share a slot. Each room
+        // gets only its own chat's keys.
+        val s = Setup(this)
+        val pair = ByteArray(32) { 1 }
+        val group = ByteArray(32) { 2 }
+        s.live.takeKey("hen", "hen.3", TalkKeyContent(pair, 5))
+        s.live.takeKey("#trip", "hen.3", TalkKeyContent(group, 5))
+        assertContentEquals(pair, s.live.keyOf("hen", "hen.3"))
+        assertContentEquals(group, s.live.keyOf("#trip", "hen.3"))
+        s.live.show("hen")
+        runCurrent()
+        assertContentEquals(pair, s.transport.ring["hen.3" to 5], "our chat's room: the pair key")
+        // The group's key comes again while this phone is in our chat's room: not set there.
+        s.live.takeKey("#trip", "hen.3", TalkKeyContent(group, 5))
+        assertContentEquals(pair, s.transport.ring["hen.3" to 5])
+        s.live.show("#trip")
+        runCurrent()
+        assertEquals("#trip", s.live.state.value.room)
+        assertContentEquals(group, s.transport.ring["hen.3" to 5], "the group's room: the group key")
+        // Kept per chat across a restart too.
+        val again = Setup(this, store = s.store)
+        assertContentEquals(pair, again.live.keyOf("hen", "hen.3"))
+        assertContentEquals(group, again.live.keyOf("#trip", "hen.3"))
     }
 
     @Test
@@ -556,5 +872,83 @@ class LiveTalkTest {
         s.transport.listener!!.liveAudio("sharon.1")
         runCurrent()
         assertEquals(240L, s.live.state.value.lastLatencyMs)
+    }
+
+    // ---- "Playing now" through the room (RoomHeard).
+
+    @Test
+    fun aHeardSignalInTheMainRoomIsSealedWithTheTalkersKeyAndMyIdentity() = runTest {
+        val s = Setup(this)
+        val talkerKey = ByteArray(32) { 6 }
+        s.live.takeKey("testbot", "testbot.1", TalkKeyContent(talkerKey, 2))
+        s.live.show("testbot")
+        runCurrent()
+        assertTrue(s.live.tellHeard("testbot", "testbot.1", "b1", HeardStatus.HEARING))
+        val sent = s.transport.heardSent.single()
+        assertEquals(RoomHeard.Heard("b1", HeardStatus.HEARING), RoomHeard.open(talkerKey, "hen.1", sent))
+        assertNull(RoomHeard.open(s.transport.joinKeys.last(), "hen.1", sent), "not with my own key")
+    }
+
+    @Test
+    fun oneCopyGoesPerDistinctKeyOfTheTalker() = runTest {
+        val s = Setup(this)
+        val old = ByteArray(32) { 1 }
+        val newer = ByteArray(32) { 3 }
+        s.live.takeKey("testbot", "testbot.1", TalkKeyContent(old, 1))
+        s.live.takeKey("testbot", "testbot.1", TalkKeyContent(newer, 3))
+        s.live.takeKey("testbot", "testbot.1", TalkKeyContent(newer.copyOf(), 4))
+        s.live.show("testbot")
+        runCurrent()
+        assertTrue(s.live.tellHeard("testbot", "testbot.1", "b1", HeardStatus.HEARING))
+        assertEquals(2, s.transport.heardSent.size)
+        assertEquals(setOf(old.toList(), newer.toList()), listOf(old, newer).filter { k -> s.transport.heardSent.any { RoomHeard.open(k, "hen.1", it) != null } }.map { it.toList() }.toSet())
+    }
+
+    @Test
+    fun noHeardSignalWithoutTheTalkersKeyOrOutsideTheRoom() = runTest {
+        val s = Setup(this)
+        s.live.show("testbot")
+        runCurrent()
+        assertFalse(s.live.tellHeard("testbot", "testbot.1", "b1", HeardStatus.HEARING), "no key of theirs")
+        s.live.takeKey("other", "testbot.1", TalkKeyContent(ByteArray(32) { 6 }, 2))
+        s.live.takeKey("testbot", "testbot.1", TalkKeyContent(ByteArray(32) { 6 }, 2))
+        assertFalse(s.live.tellHeard("other", "testbot.1", "b1", HeardStatus.HEARING), "not in that room")
+        assertTrue(s.transport.heardSent.isEmpty())
+    }
+
+    @Test
+    fun aHeardSignalFromAListeningRoomGoesOnThatTransportWithNoKeyOfMine() = runTest {
+        val s = Setup(this)
+        val second = mutableListOf<FakeTransport>()
+        s.live.listenTransport = { FakeTransport().also { second += it } }
+        val talkerKey = ByteArray(32) { 6 }
+        s.live.takeKey("dana", "dana.1", TalkKeyContent(talkerKey, 2))
+        s.live.show("testbot")
+        runCurrent()
+        s.live.burst("dana", "dana")
+        runCurrent()
+        assertTrue(s.live.tellHeard("dana", "dana.1", "b2", HeardStatus.HEARD_URGENT_DND))
+        assertTrue(s.transport.heardSent.isEmpty())
+        val sent = second.single().heardSent.single()
+        assertEquals(RoomHeard.Heard("b2", HeardStatus.HEARD_URGENT_DND), RoomHeard.open(talkerKey, "hen.1", sent))
+        assertNull(RoomHeard.open(second.single().joinKeys.last(), "hen.1", sent))
+    }
+
+    @Test
+    fun theTalkersHeardFiresOnlyForItsOwnKeyAndTheTrueSender() = runTest {
+        val s = Setup(this)
+        s.live.show("testbot")
+        runCurrent()
+        val mine = s.transport.joinKeys.last()
+        val got = mutableListOf<List<Any>>()
+        s.live.onHeard = { chat, who, burst, status -> got += listOf(chat, who, burst, status) }
+        val l = s.transport.listener!!
+        l.heard("testbot2.1", RoomHeard.seal(mine, "testbot2.1", "b1", HeardStatus.HEARING, Random(1)))
+        l.heard("testbot2.1", RoomHeard.seal(ByteArray(32) { 9 }, "testbot2.1", "b1", HeardStatus.HEARING, Random(2)))
+        l.heard("testbot3.1", RoomHeard.seal(mine, "testbot2.1", "b1", HeardStatus.HEARING, Random(3)))
+        l.heard("testbot2.1", RoomHeard.seal(mine, "testbot2.1", "b1", HeardStatus.SAVED_DND, Random(4)))
+        l.heard("testbot2.1", RoomHeard.seal(mine, "testbot2.1", "b1", 0, Random(5)))
+        runCurrent()
+        assertEquals(listOf(listOf<Any>("testbot", "testbot2.1", "b1", HeardStatus.HEARING), listOf<Any>("testbot", "testbot2.1", "b1", HeardStatus.SAVED_DND)), got)
     }
 }

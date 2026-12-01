@@ -151,6 +151,8 @@ internal fun hearReason(status: Int, hear: Hear): String? = when (status) {
     HeardStatus.SAVED_IN_CALL -> stringResource(R.string.hear_in_call)
     HeardStatus.SAVED_URGENT_NOT_ALLOWED -> stringResource(R.string.heard_saved_urgent)
     HeardStatus.SAVED_DISMISSED -> stringResource(R.string.hear_dismissed)
+    HeardStatus.SAVED_ASLEEP -> stringResource(R.string.hear_asleep)
+    HeardStatus.SAVED_LOW_BATTERY -> stringResource(R.string.hear_low_battery)
     else -> when (hear) {
         Hear.DISMISSED -> stringResource(R.string.hear_dismissed)
         Hear.DND -> stringResource(R.string.hear_dnd)
@@ -167,9 +169,11 @@ internal fun heardLabel(status: Int, urgent: Boolean): String? = when (status) {
     HeardStatus.SAVED_SILENT -> stringResource(R.string.heard_saved_silent)
     HeardStatus.SAVED_IN_CALL -> stringResource(R.string.heard_saved_call)
     HeardStatus.SAVED_URGENT_NOT_ALLOWED -> stringResource(R.string.heard_saved_urgent)
+    HeardStatus.SAVED_ASLEEP -> stringResource(R.string.heard_saved_asleep)
     HeardStatus.HEARD_URGENT_DND -> stringResource(R.string.heard_urgent_dnd)
     HeardStatus.HEARD_URGENT_SILENT -> stringResource(R.string.heard_urgent_silent)
     HeardStatus.SAVED_DISMISSED -> stringResource(R.string.heard_saved_dismissed)
+    HeardStatus.SAVED_LOW_BATTERY -> stringResource(R.string.heard_saved_low_battery)
     HeardStatus.HEARD_URGENT_DISMISSED -> stringResource(R.string.heard_urgent_dismissed)
     HeardStatus.HEARING -> if (urgent) stringResource(R.string.heard_urgent) else null
     else -> null

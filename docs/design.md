@@ -124,7 +124,7 @@ the phones read it), padded to a multiple of 160 bytes (a 0x80 byte, then zeros)
 `read`, `ids`), `typing` (5: `typing`), and on the copies for the sender's own devices `destination` (15). Later
 fields are added the same way and older apps skip them; among them `about` (27: the app version) and `colors` (28:
 `ColorsContent` `mine`, `theirs`, `at`; the chat colours the sender chose for a one-to-one chat, in the sender's
-words, sent with `PushKind.NONE` when they change; see docs/screens/conversation.md, Chat colours), and `reply_to` (36: `ReplyToContent` `id`, `item`; beside a `text`, the message, or the one picture of it, that the text answers; also kept in a history item, 9; see docs/screens/conversation.md, Replies).
+words, sent with `PushKind.NONE` when they change; see docs/screens/conversation.md, Chat colours), and `reply_to` (36: `ReplyToContent` `id`, `item`; beside a `text`, the message, or the one picture of it, that the text answers; also kept in a history item, 9; see docs/screens/conversation.md, Replies). `battery_ask` (41: `BatteryAskContent`, empty; the sender has the chat open and asks for the receiver's battery, answered with `battery` only where it is shared; both ephemeral with `PushKind.NONE`; see docs/screens/contacts.md, Battery). `battery` (40: `BatteryContent` `percent`, `charging`; the sender's battery to a chat they share it with, -1 when they stopped; `PushKind.NONE`, queued, sent only when its step changes; see docs/screens/contacts.md, Battery), and on `clip` `save_battery` (8: the talker's phone saw the listener's shared battery low, so the push isn't to bring them into the room).
 
 ### Pairing
 
@@ -382,15 +382,39 @@ what was shown (the server sends HIGH only to phones that registered notificatio
     session, and the live room is joined with its audio as call audio (`TalkAudio.playAsCall`, LiveKit's
     `CallAudioType`), since a call session mutes media too. When its chat comes on screen, a room joined that way is
     joined again as media (`TalkTransport.stale`).
+    **Heard honestly** (2026-11-30, measured on Android 17 emulators: a room warmed in the background without rights
+    was muted by Android for the whole push, the server kept nothing for a phone in the room, and the talker was told
+    HEARING). One answer to "may Talk sound now" (`SoundRights`, Android's: Stay connected, or Talk is ready with its
+    rights, which a later start from the background no longer clears; Android's own mute reports on the app's players,
+    `TalkMuteWatch`), and the rules on it (`HeardRules`, tested): no room for others' sake off screen without rights
+    (no warm-up, no room for their push, no linger: `RoomInputs.forOthers`), so the server keeps the push for this phone
+    and it plays by its clip; HEARING goes to the talker only once the sound plays unmuted (the room: on screen or with
+    rights; a clip off screen: after its first 300 ms played, `MUTE_SETTLE`); a push that can't sound is saved
+    (`HeardStatus.SAVED_ASLEEP`, 10, "Saved: phone asleep"; older apps skip it) with the loud "pushed to you · tap to
+    play" notice. Off screen without rights a push opens Talk full screen with the screen off, the way a call does
+    (the Open Talk when someone talks path, whatever that setting says; Do Not Disturb, a muted chat and low battery
+    still stop it), which gives the rights, and it plays once they come (within 10 s); with the screen on (or Talk not
+    opening in time) the call session plays the saved push whole, late, by itself (2026-11-30, hen: "plays late by
+    itself"), and only a push that can't sound there gets the notice ([notifications.md](screens/notifications.md),
+    "Pushed to you"). That part is
+    Android's own (`AndroidTalkHost.prepareToPlay`): iOS has no such mute. Shared, for both: HEARING only when
+    audible, the saved status, the notice's kind and the room plan's input. A burst being readied keeps the woken
+    connection (`Talk.busy`). After a restart or an update (`BOOT_COMPLETED`, `MY_PACKAGE_REPLACED`), with the right to
+    draw over other apps (the floating bar's), Talk opens an invisible screen for an instant (`RightsOnBoot`,
+    `RightsActivity`, allowed from the background by that right): Talk is ready started from it has the rights, so
+    nothing waits for the app to be opened (2026-11-30, hen: "launch the app in background on boot or on update"; on
+    the emulator the rights came after both, and a warmed push then played live as media). A kill by the system sends
+    nothing, so the rest above still covers that.
   - **The call session** when Talk is ready isn't running (after a restart until the app is opened, or stopped) or focus is refused: a Telecom talk session (Core-Telecom `CallsManager.addCall`, an incoming audio
     call the app answers itself, "Talk · Family", run by `TalkSessionService` as a phone-call service), in which the
     burst plays as the call's voice (`TalkAudio.inCallSession`: Android mutes media during a call) on the loudspeaker
     (`requestEndpointChange`), quieter than media. It ends 20 s after the last burst.
   - The "Talk playing" notification while it plays, Talk back from it, and the 30 s reply window for hardware talk
     buttons ([notifications.md](screens/notifications.md), "Talk (background)"; `TalkPlaying`, `TalkReply`).
-  - **Open Talk when someone talks to me** (off by default, 1.2.5): with the screen off, the playing notification's
-    full-screen intent opens that Talk screen over the lock screen, and closes it 3 s after the bursts if untouched
-    ([talk.md](screens/talk.md), "Opened when someone talks").
+  - **Open Talk when someone talks to me** (off by default, 1.2.5): with the screen off, a voice or video push turns
+    it on; on a locked phone the lock view shows the floating window's pieces over black with Dismiss, Push and Hang
+    up (2026-12-01, hen; `talk/live/LockWake`, `FrontEvent.LockView`, `FloatingWindows.enterLock`;
+    [talk.md](screens/talk.md), "Woken by a push").
   - **The talk widget** ([widget.md](screens/widget.md), 1.2.5): one conversation per home-screen widget; a tap talks
     through `TalkReadyService` (the tap grants the microphone in the background), the next tap sends.
   - logcat `TalkHost` says which path ran; `TalkPlayer` logs the track's usage, route, Android's playback record and
@@ -420,9 +444,24 @@ through ptt-server's `/rtc` (mTLS, like `/ws`), and `serverInfo.liveTalk` says w
   mode, through `MessagingController.openChat`), or of a burst that just started; it leaves 60 s after the last burst
   once that conversation is off screen. `LIVE_OFF`, a refused token or an unreachable LiveKit leave talk on the clip
   path, which always runs.
-- **Talk keys.** Each join makes a fresh random 32-byte key for this device's audio (index 0–15, round LiveKit's key
-  ring) and sends it end to end to the conversation (`Content.talkKey`, field 10, no push), and again whenever
-  someone joins. Keys that come are kept by `user.device` and set on every join. LiveKit relays only ciphertext.
+- **Talk keys** (2026-11-30, hen: one voice key per chat). Each device has one random 32-byte key for its audio per
+  chat (index 0–15 of LiveKit's key ring, the slot after its newest key), kept in the encrypted store (`talk_keys`)
+  and used for every join of that chat's room. It goes end to end to the conversation (`Content.talkKey`, field 10,
+  no push, inside the Signal or group sender-key ciphertext; never in LiveKit's metadata): a new key before the join,
+  so the others hold it before the first words; a kept one again after each join, and whenever someone joins. A new
+  key is made when the chat's readers or their devices changed (a group's readers and the devices its Send goes to, a
+  pair's devices with a session and their registration ids: a reader removed, a device lost, replaced or added; the
+  same triggers that replace a group's sender key), and once it is 7 days old (`KEY_LIFE`), checked at each join.
+  Keys that come are kept by chat, `user.device` and slot (`talk_keys_in`; the key message is the chat's), and a
+  chat's room is given only that chat's keys, on its join and as they come: past 16 chats a device's keys in two
+  chats can share a slot, and one would overwrite the other in a shared key ring. A push the server kept opens with
+  its chat's key in the frame's slot (its last byte), so one kept under a key replaced since still opens. LiveKit relays only ciphertext. Before, each join made a new key sent after it, and a push right after
+  opening a chat lost about its first second (the listener held the old slot only).
+  **The trade-off:** one key covers up to 7 days of a chat's pushes, not one join. Someone who recorded LiveKit's
+  ciphertext and later takes a member's key (a stolen, unlocked phone with its store) opens every push under it in
+  that period. A removed member or a revoked device gets no new key; the one it held opens what it can still capture
+  until the next join of each talker (the change is seen then; the server also refuses it a talk token). Calls keep
+  their own fresh key per call.
 - **`TalkTransport`** is the carrier, so phase 7's QUIC would only replace it. On Android,
   **`talk/LiveKitTalkTransport.kt`**: LiveKit 2.30 with the same mTLS OkHttp client (pinned key and the server's CA),
   frame encryption per sender (`BaseKeyProvider`, no shared key, frames dropped while a cryptor isn't ready), no
@@ -446,6 +485,45 @@ through ptt-server's `/rtc` (mTLS, like `/ws`), and `serverInfo.liveTalk` says w
   unmute, on the thread that also asks for the floor. The log says how long each took ("microphone live in the
   room, N ms after the press reached it", "speakerphone tuning took N ms"). The track is disabled before it is
   published, so nothing of the microphone leaves the phone between the publish and its mute.
+  **Nothing but a push is sent** (2026-11-30, hen: no audio packet, not even silence, unless the UI shows me live). The
+  engine opens its recorder when the send stream starts, after the pre-publish disable, and Opus DTX sent a silence
+  packet about every 400 ms until the first press. `LiveKitTalkTransport.quietNow` ends it: the device module's microphone
+  mute around two enabled edges (the second makes the engine stop native recording). It runs on the published track's
+  first audio buffer while no press is on (`QuietOnFirstBuffer`, once per publish, off the recorder's thread), because
+  the engine started its recorder after the old fixed 150 ms in 3 of 9 publishes (emulators) and packets left until the
+  watchdog; the 150 ms timer stays as the fallback when no buffer came by then.
+  `probeAudio` is the watchdog: every 2 s it reads the outbound `packetsSent` and `bytesSent`, muted or not; growth with
+  no push of mine live (and none ended in the last 2.5 s: the 300 ms tail) is logged as a warning and made quiet again;
+  debug builds log each quiet tick (`quiet: +0 packets, +0 bytes`). The transport tells LiveTalk when its microphone
+  appears or goes (`TalkTransportListener.micChanged`), so `micReady` and Push's ring follow it.
+  **The recorder is prewarmed** (Settings › Talk › Keep the microphone ready while Push shows, on by default; hen:
+  "every time the button is visible, open the mic to be able to push quickly"): `LiveKitTalkTransport.prewarm` calls
+  the device module's `prewarmRecording()`, which starts the Java AudioRecord and its thread without the native and
+  client flags, so no sample reaches the engine or the encoder until a press, and nothing is sent (the engine's own held-recorder path, `requestStartRecording`, leaked
+  packets and aborted the app on a native stop; it is gone). It runs when `quietNow` has finished (after a publish,
+  by the first buffer or the timer, and after the watchdog's quiet, 100 ms later because the edges' native stop lands after `quietNow` returns and would close a recorder prewarmed before it) and at the end of every push's muting job in
+  `setTalking(false)`, which every end arrives at: a release, the Mute button (it stops transmission) and a
+  hands-free stop. So the microphone is ready again after each push. It runs off the main thread (the call blocked
+  122 to 749 ms on the emulator), one at a time, never while a push is on, without the quiet lock, and logs "microphone
+  prewarmed (...): result, N ms". `disableAudioPrewarming` stays true (LiveKit's own room-level prewarm is not used;
+  the transport calls the device module directly). `releaseMic`, `leave` and `listenOnly(true)` call
+  `requestStopRecording()`, which closes a prewarmed recorder; the switch turned off does the same
+  (`keepReadyChanged`, from `TalkApp`), turned on it prewarms. A prewarm buffer may fire `QuietOnFirstBuffer` once after
+  a timer fallback; that edge is harmless. Where Push shows is `RoomPlan` → `LiveTalk.prepareMic` → `prepareAudio(on)`;
+  with the bar gone, or the screen off or locked, `Messaging.pushShowing(null)` releases the microphone, so the green
+  dot goes with the button. The floating bar's Push also keeps the microphone service type while it shows
+  (`PushRuns.holdMic`, from `Messaging.pushShowing`), so the recorder isn't silenced in the background. Off, the
+  recorder opens only on a press.
+  **Later: Talk owns the microphone.** Instead of LiveKit's recorder, Talk keeps its own AudioRecord (voice-communication
+  source) open while Push shows and reads it into a one-second ring; LiveKit's device module opens no recorder
+  (`setAudioRecordEnabled(false)`) and takes 10 ms at a time from the ring through the track's audio buffer callback,
+  only while a push is live. Tried on the emulator on 2026-12-01 (scratch only, never committed): on the emulator its
+  best presses were about 10 ms faster than prewarm's; the medians (20 vs 65 ms) are within that emulator's noise. Its
+  real gain is that the recorder never closes between pushes, so a press right after a release never waits for it to
+  reopen. No packet left the phone while idle (24 idle checks); no crash. About 300 lines, all Android-only
+  (`LiveKitTalkTransport`). Not chosen now because prewarm is LiveKit's own path and far smaller. Before it can ship it
+  needs an S25 test: echo cancelling with the room on the speaker, Bluetooth and wired headsets, another app taking the
+  microphone, and a longer idle run (150+ checks).
 - **Hearing.** A listener in the room with the talker waits up to 400 ms at STARTED for the talker's live audio to
   decrypt (`hearsLive`); if it does, the burst's clip is kept but not played (and acked). If the clip's segments have
   come by then, the clip plays, from its first segment, and that talker's live track for this burst is silenced, so
@@ -459,8 +537,7 @@ through ptt-server's `/rtc` (mTLS, like `/ws`), and `serverInfo.liveTalk` says w
   (STARTED to the first decrypted live audio on this phone).
 
 Not done yet from the plan's 5b: R3 on the real setup (LiveKit on hen-server, UDP 7882 from 4G, the microphone
-indicator), the 4G press-to-hear against 0.3 s, and the packet capture; a new talk key when membership changes and
-every 7 days (now: one per join).
+indicator), the 4G press-to-hear against 0.3 s, and the packet capture.
 
 ## Phase 6: calls
 
@@ -926,20 +1003,19 @@ from this phone, or fetched to it, or a preview that shows all of it; otherwise 
 
 ## Pushes as text (2026-11-30, hen: "ignored voices i send turn into a text message with ability to hear what i sent")
 
-A push someone missed shows on their phone as its words, with a small Play line over them that plays the voice (mock A,
+A voice bubble (a missed push, a voice message) shows as its words, with a small Play line over them that plays the voice (mock A,
 `mockups/push-to-text/push-to-text.png` in the project files; [conversation.md](screens/conversation.md)).
 
-- **Written out by the talker's phone**, never the server's and never the listener's: when my push ends (a burst that
-  went live, or a voice message), `Talk.finish` hands its id to `PushTexts.ended`, which opens my own copy of the clip
-  (`clipContents`: the Opus packets, never the live microphone), has `SpeechToText` write it out, keeps the words on my
-  message (`Clip.text`, `Clip.textStarts`) and sends them to the chat in an encrypted message (`Content.pushText`,
-  `PushTextContent`: the clip's id, the text, each word's start in ms). The server sees ciphertext only, as always.
-  Every push of 1 s or more is written out and sent, since the talker doesn't always know who missed it (a listener
-  away, or muted without telling); the listener's phone shows the words only where the push shows as a bubble (a
-  missed or kept one). A push heard live stays the quiet line it was.
-- **The listener** keeps the words by clip id (`MessagingStore.putPushText`, space `push_texts`), from that talker
-  only; a clip's message made before or after them gets them (`putMessage`). A missed push's notification shows the
-  words (`TalkNotifications.words`, which re-posts it silently if it is still up).
+- **Each phone writes out its own** (2026-12-01, hen: "everyone transcribing for itself", "it happens automatically,
+  it can be disabled from settings", and not everything I send; first built, 2026-11-30, on the talker's phone, which
+  sent the words to the chat as `Content.pushText`, dropped: field 39 stays unused). `PushTexts.bubble` opens this
+  phone's copy of a clip (`clipContents`: the Opus packets), has `SpeechToText` write it out and keeps the words on its
+  bubble (`Clip.text`, `Clip.textStarts`). It runs for the clips this phone shows as bubbles: a push kept as missed
+  (`Talk.keep`: neither played nor heard live), a voice message that came (`Talk.receiveClip`) and one sent (`Talk.finish`).
+  A push heard live, or sent live, stays the quiet line it was and isn't written out; neither are clips of under 1 s or
+  ones that already have words. Nothing is sent: the audio is the same on both phones but each writes its own words, so
+  they may differ a little. A phone without the model (or iOS, for now) shows its bubbles without words. A missed
+  push's notification shows the words (`TalkNotifications.words`, which re-posts it silently if it is still up).
 - **The model** (Android, `speech/PushSpeech.kt` in androidApp): ivrit.ai's Zipformer2 66M streaming Hebrew model
   (CC-BY-4.0, Yakov Kolani), the one hen's Audio Logs app (`transcriptor-kmp`) runs. No onnxruntime and no sherpa-onnx
   since 2026-11-30 (hen: "Qualcomm NPU directly", and "support cpu for phones without Qualcomm"): Talk does what
@@ -947,25 +1023,42 @@ A push someone missed shows on their phone as its words, with a small Play line 
   sherpa's settings (checked against kaldi-native-fbank), 1.5 s of quiet after the push, the encoder over chunks of
   141 frames every 128 with its 98 state tensors fed back, and greedy search (blank 0, a context of 2 tokens, 40 ms a
   frame). The graphs are behind `TransducerGraphs`:
-  - **NPU** on the Snapdragon 8 Elite (`Build.SOC_MODEL` SM8750, the S25): `QnnTransducer`, a small JNI bridge
-    (`src/main/cpp/qnn_transducer.cpp`, 0.2 MB) that loads the context binaries (QAIRT 2.40, 155 MB,
-    hencohen83/zipformer2-66m-streaming-he-qnn-sm8750) with Qualcomm's QNN 2.40 libraries (in the APK, 16 MB; they
-    must be files on the phone: useLegacyPackaging; `libcdsprpc.so` asked for in the manifest) and votes the HTP to
-    burst for the push (the default clock is about five times slower). The QNN headers are read at build time out of
-    Qualcomm's public SDK zip by HTTP ranges and checked against a pinned sha256 (`qnnHeaders`).
-  - **CPU** everywhere else, and on SM8750 once the NPU failed to load there: `LiteRtTransducer`, LiteRT from Google
+  - **NPU** on the Snapdragon 8 Elite (`Build.SOC_MODEL` SM8750, the S25), by one of two engines, switched in
+    Settings › Talk › Advanced to compare them (2026-12-01, hen: "add litert on npu too, i want to compare them both"):
+    - **Qualcomm directly** (the default): `QnnTransducer`, a small JNI bridge (`src/main/cpp/qnn_transducer.cpp`,
+      0.2 MB) that loads the context binaries (compiled with QAIRT 2.40, 155 MB,
+      hencohen83/zipformer2-66m-streaming-he-qnn-sm8750) and votes the HTP to burst for the push (the default clock
+      is about five times slower). The QNN headers (2.40) are read at build time out of Qualcomm's public SDK zip by
+      HTTP ranges and checked against a pinned sha256 (`qnnHeaders`).
+    - **LiteRT on the NPU**: `LiteRtNpuTransducer`, LiteRT 2.4.1's `CompiledModel` (NPU only, burst) on graphs
+      converted with litert-torch and compiled ahead for the chip with QAIRT 2.52 (156 MB,
+      hencohen83/zipformer2-66m-streaming-he-litert-sm8750), through Qualcomm's LiteRT dispatch library.
+    Both load one set of Qualcomm's libraries, QAIRT 2.52's (`com.qualcomm.qti:qnn-runtime`, only the CPU side and
+    Hexagon V79; they must be files on the phone: useLegacyPackaging; `libcdsprpc.so` asked for in the manifest):
+    LiteRT 2.4.1 needs 2.52, and 2.52 loads the 2.40 context binaries. LiteRT's Kotlin API and libraries are taken
+    out of its AARs by the build (`unpackLitertLibs`, `litertKotlinApi`) without their `org.tensorflow.lite`
+    classes: as a dependency, litert-api 2.4.1 replaces the 1.4.1 Play services' LiteRT needs, which then opens no
+    model (the CPU's speech model, Silero, the face models).
+  - **CPU** everywhere else, and on SM8750 once the chosen NPU engine failed to load there (until it is chosen
+    again): `LiteRtTransducer`, LiteRT from Google
     Play services (the runtime Silero already uses: nothing added to the APK), with the graphs converted with
     litert-torch (int8 weights for the encoder: 76 MB in all, hencohen83/zipformer2-66m-streaming-he-litert).
-  On the S25 a 30 s clip takes 0.44 s on the NPU (sherpa-onnx took 2.4 s) and 0.9 s on the CPU. The NPU path gives
-  the text sherpa's did (one word apart in 3 clips); the CPU's int8 weights move a few words. Downloaded once on Wi-Fi
-  from its publisher at a pinned commit, sha256-checked, into noBackupFiles/speech; kept loaded 2 minutes after a
-  push. The whole push is fed at once (48 kHz decoded with Android's Opus, low-passed and taken to 16 kHz by
+  On the S25 (2026-12-01, a 20 s clip, the model loaded): Qualcomm directly 0.29 s, LiteRT on the NPU 0.58 s, the CPU
+  0.7 to 0.9 s. The encoder takes the same on both NPU engines (about 0.2 s); LiteRT's extra time is in the decoder and
+  joiner, hundreds of small calls at about 0.5 ms more each. Loading takes about 0.3 s on each; the app's memory (PSS)
+  grows about 25 MB on either NPU engine and about 190 MB on the CPU; battery wasn't measured. Both NPU engines wrote
+  the same text. A 30 s clip on sherpa-onnx took 2.4 s. The NPU path gives the text sherpa's did (one word apart in
+  3 clips); the CPU's int8 weights move a few words. A model downloads from its publisher at a pinned commit,
+  sha256-checked, into noBackupFiles/speech: by itself on Wi-Fi, or on any network from Download in Settings › Talk ›
+  Speech model, which shows the model in use, its size and progress. It is kept loaded 2 minutes after a clip is
+  written out. The whole clip is fed at once (48 kHz decoded with Android's Opus, low-passed and taken to 16 kHz by
   `SpeechDownsample`); words and their starts come from the model's pieces (`SpokenWords`). Hebrew only for now, and
   no punctuation of its own. Debug builds: `am broadcast -n com.chencohen.ptt/.DebugTriggers -a transcribe --es wav
-  <file in files/> --es engine npu|cpu` writes out a 16 kHz WAV (logcat PushSpeech).
-- **Settings › Talk › Write out my missed pushes**: on by default (`PttSettings.writeOutPushes`).
+  <file in files/> --es engine qnn|litert_npu|cpu` writes out a 16 kHz WAV (logcat PushSpeech).
+- **Settings › Talk › Write out voice bubbles**: on by default (`PttSettings.writeOutPushes`); the Speech model row
+  under it and, on SM8750, the engine in Advanced (screens/settings.md).
 - iOS: no `SpeechToText` yet (the shared fbank and search are ready for it; the graphs would need a runtime there);
-  it shows the words it is sent.
+  its bubbles show without words.
 - Not yet: Edit text on my bubble, Copy text, writing out again in another language, the listener writing out a push
   from an older app, the words in the Chats list's preview.
 
@@ -984,8 +1077,7 @@ chat a `ChatLive`: `talkers` (everyone else talking to me, by start, never this 
 `showsTalking`'s mute and urgent rules; the rest `silenced`), `them` (them rather than my other phone, P10), `mine`
 (my push, held or hands-free), `myHandsFreeSince`, `callSince`, `joined` (`Joined`), `mutedUntil`, `mutedBy`,
 `cantHear` (`CanHearRules.cantHear`), `hungUp`, and the talk buttons' `bar` (`BarButtons`, now shared and pure, read by the floating bar and the chat: Stop sending
-alone while I'm hands-free, then Push with End call while the call goes on; a call is on while the chat's call time
-runs). `LiveView.live`/`order`/`target` (with the bar's `TalkTarget` memory
+in Push's place while I'm hands-free, and Silence beside every Push; Hang up is one per chat live to me, `HangUps`). `LiveView.live`/`order`/`target` (with the bar's `TalkTarget` memory
 as `LiveRuns`) and `heard` (the notification's "heard in the room"). A talker's video is decided once
 (`LiveInputs.video`: pictures arriving, or the message says so). The notification, the widget, the floating window,
 the chat, the Talk tab (`TalkLine` for the button's words), full screen's renewal loop, the woken screen and iOS read
@@ -1044,7 +1136,10 @@ chat, Main (may publish), Listening or None. Main is a call's chat, else my push
 waiting for its room), else the chat on screen, else a warm one, else the room this phone is in while it lingers, else
 the newest chat with a live talker. Listening is my paused hands-free runs' chats (`PushRuns.pausedChats`, so I keep
 hearing A while my push is in B, hen 2026-11-30), every other chat with a live talker that isn't muted or hung up, the
-chat on screen beside my push elsewhere, and a warm chat beside the main one. Android holds four rooms, iOS one (only
+chat on screen beside my push elsewhere, and a warm chat beside the main one. Since 2026-11-30 the chat the floating
+bar's Push shows for is an input too (`RoomInputs.pushShown`): Main after the chat on screen, so a press on the bar
+goes out at once and its ring isn't grey (hen's S25: the room was left 0.4 s after a hands-free Stop on the bar;
+docs/screens/talk.md, "The floating bar's Push holds its chat's room"). Android holds four rooms, iOS one (only
 Main). `LiveTalk`'s reconciler compares the plan with its rooms after each event (show, warm, cool, a burst, a push's
 end, my runs changing, mute, Hang up, a linger running out) and joins, leaves, promotes or demotes: when the main room
 moves from A to B with A still live, A's transport is kept and demoted (`TalkTransport.listenOnly(true)`: microphone
@@ -1068,10 +1163,12 @@ touches into events (`makeBar`; its window is `FloatingWindows.addPill`'s); `Flo
 (LiveLayout, LiveMotion, its own window); `FloatingPills` its drawing pieces; `FloatingLook` the sizes and colours.
 `TalkBubble` is the small door the rest of the app calls. P5's four movers of the bar's place (`foldMove`, `slideOff`'s
 own animator, the settle and arrival animations) are one `BarPose` (shown, folded, away, dragging; shared, with what
-each ask does from each pose, the bar's beat and each pose's offset) and one animator (`FloatingWindows.glide`): a fold
+each ask does from each pose and each pose's offset) and one animator (`FloatingWindows.glide`): a fold
 can no longer stop a swipe away, or the fade into the chat, half way. `FloatDock` (docking, the drop rule, the swipe
 speed, the fold rule, where the videos rest) moved to sharedLogic with its tests. Recordings before and after on the
-testbots: `oneclock-video/tests/step5-before`, `step5-after`. Left: the bar's own drawing flags (`burstLive`, `talking`,
+testbots: `oneclock-video/tests/step5-before`, `step5-after`. The quiet fold and its beat (`FloatDock.QUIET_MS`,
+`BarPose.beat`) were removed on 2026-11-30 (hen: "remove this auto hide feature"); the keyboard, full-screen and
+by-hand folds stay. Left: the bar's own drawing flags (`burstLive`, `talking`,
 `locked`, `outside`) beside the shared view, `pillMorph` (the bar's shape) and `joinAnim` (the row's joined pill), which
 move other things than the bar's place. Next: step 6, calls and Telecom.
 
@@ -1104,7 +1201,7 @@ the UI; `CallSession.ringing` (keeping the process for a ringing call) is still 
 cases in `TalkTest`; docs/screens/talk.md, "One mute with a duration"). One mute with a duration (D10, hen's decision
 4: merge): the playing notification's Mute <name> 1 h was an Android preference of its own (`TalkPlaying.mute`, read
 in `prepareToPlay` and the wake-up); it is now `Talk.dismiss` for `MuteLength.HOUR`, so it is the one state every
-mute is (`TalkUiState.dismissed`, `ChatLive.mutedUntil`): the bar's Mute toggle shows it for the hour, a countdown
+mute is (`TalkUiState.dismissed`, `ChatLive.mutedUntil`): the bar's Silence shows it for the hour, a countdown
 "<name> muted for 1 h" has Undo, the talker is told (their word taken for up to an hour, `MuteLength.heard`; it was cut
 at ten minutes), its pushes are saved, its room left, and urgent pushes come through (they didn't under the old hour).
 The visible options are as before (Dismiss · 5 min, Mute 1 h, a volume key, the bar's Mute). Decision 5 (a muted
@@ -1177,11 +1274,24 @@ and saying what to do (`Down`, `Up(tap)`, `Lock(kind)`, `Urgent`, `Target`, `War
 (`toSide`, `toLock`, `bell`, `urgent`). `PushOffer` says where the targets lie (`PushAxes`: the screen's lock above,
 side target left; the bar's from its edge, with a swipe toward the edge) and what is offered (iOS: no video yet). The
 chat's feel is the reference: thresholds 72 dp to the side target and to the lock (`SIDE_DP`, `LOCK_DP`; the bar had 48
-and 56), 16 dp for the camera's warm-up and the bar's swipe from Push (`WARM_DP`, `EDGE_DP`), a target once reached
-kept, the bell turning the press urgent under the thumb (the bar kept the microphone), the camera asked once per
-press. The floating bar's own touches (a 400 ms hold or a drag lifting it, a swipe toward its edge, folded tap or
+and 56), 16 dp for the camera's warm-up and the bar's swipe from Push (`WARM_DP`, `EDGE_DP`), a target only lighting
+while the finger is on it and taking the press only when the finger lets go on it (2026-12-01, hen: the video lock
+switched at once on the slide over; now sliding off a target before letting go aborts it, `Step.Leave`; the bell turns
+the press urgent on release, `Lock(URGENT)`), the camera asked once per press. The floating bar's own touches (a 400 ms hold or a drag lifting it, a swipe toward its edge, folded tap or
 swipe in, the grip) are the shared `BarTouch` beside it. iOS feeds `IosPush` (the gesture with the controller's
 events) and gains the side target and Stop sending.
+
+**Mute's slide** (2026-12-01, hen; `talk/live/MuteGesture.kt`, `MuteGestureTest`). While I send hands-free, Mute
+(Stop sending) takes a slide beside its tap, fed like Push's gesture and decided in one state machine, `MuteGesture`:
+voice offers **camera on** where Push's video lock is, video offers **camera off** where Push's side target is
+(`PushAxes`: on a screen up and left, left in either language; on the floating bar toward the screen's inside and in
+Chat's place, up on a bar standing upright). The target lights past 72 dp (`TARGET_DP`, one buzz) while the finger
+heads for it (more along than across), goes out when the finger slides off, and only letting go on it switches: the
+store's `Lock(VIDEO)` or `Lock(VOICE)`, so it is one run and one call time, urgent stays urgent, and nothing about
+sending changes. Letting go anywhere else after a slide (past 16 dp), a cancelled touch or the screen going off
+changes nothing; a tap stops sending as before. Toward the camera the camera warms past 16 dp (`WARM_DP`); without
+the permission it is asked once per press, the target never lights and my sending goes on. No slide in a call, while
+my run is paused for a push elsewhere (`MuteGesture.offerFor`), or on iOS (no video push there yet).
 
 **Step 8, second sweep** (the inventory's "later" items, moved with both apps reading them; where Android and iOS did
 something differently, Android's way for both, 2026-11-30). Small and pure: byte sizes (`util/ByteSizes`: the chat's
@@ -1218,7 +1328,7 @@ The call screen's layout (group, normal, solo or plain; when the controls hide; 
 say it) is `calls/CallLayout`, and full screen's "microphone off turns the camera off, the camera on turns the
 microphone on" `MicCamera` (`CallLayoutTest`).
 The playing notification's rules are `talk/PlayingNotice` (`PlayingNoticeTest`): why a push doesn't wake the screen
-(Open Talk off, the screen on, Do Not Disturb, muted, the battery low), only video waking it once per push, a quiet
+(Open Talk off, the screen on, Do Not Disturb, muted, the battery low), a push (voice or video) waking it once, a quiet
 record or a heads-up, and when a volume key mutes the push playing; TalkNotices keeps the notification itself and the
 waking (Android's windows and intents).
 The update state machine is `update/UpdateMachine` with `UpdateState` (moved from AppUpdates; `UpdateMachineTest`):
@@ -1270,9 +1380,16 @@ and comes back when the microphone is free and Push still shows (MicGuard, Audio
 ## The camera only while the slide-up shows (2026-11-25, standing rule)
 
 hen: "the camera should open only when the slide-to-video is appearing on screen". The camera (and its encoder and the
-room's video track reading it) is open only while a press holds Push with the slide-up-to-video target showing (with
-Settings › Talk › Get camera ready while talking on), or while video is live. Letting go without sliding up closes it at
-once (no linger); a quick press again opens it anew one step at a time, so it never comes up black. A camera another app
+room's video track reading it) is open only from the moment the finger starts sliding up toward the video target (PushGesture's `Warm`, 16 dp up;
+2026-12-01: a plain push never opens it; the old Settings › Talk › Get camera ready while talking switch is gone), or while video is live. Sliding back down, letting go or turning aside closes it (the bar at once, the chat after
+`COOL_AFTER_MS`, 1.5 s; the room's own linger is none); the video box grows open only after the camera's first picture (`firstFrame`, Android
+side; a failed camera never grows it); a quick press again opens it anew one step at a time, so it never comes up black. The room's camera track follows
+the same rule (2026-12-01, hen: "the camera was on while I wasn't live"): it is published only from the slide up or
+while video is live (`VideoGate`, shared), not when the room is joined or Push shows; sliding back, a Stop or a release
+with no video live closes it (`closeVideo`: muted, not enabled, not read, unpublished, stopped), and a watchdog in the
+room's probe closes it if its outgoing video still grows 2.5 s after nothing wanted it (`VideoLeak`; log "video left
+while nothing is pushed"). A push let go before its floor was asked for ends at once, so no stale own push keeps the
+"you" box and the camera. A camera another app
 holds is not taken (CameraManager's availability): the slide up stays voice only and says "The camera is in use by
 another app".
 
@@ -1356,6 +1473,13 @@ after the server's word; waited for up to 5 s), its frames are added in order an
 made (2026-11-30: added each on a coroutine of its own, the push was kept as nothing), and a kept push told without
 its burst id more than 10 s after it began is left alone (it can't be matched; kept before the server noted ids).
 
+**Which way up.** The server's copy loses the rotation that rode beside each picture in the room. The pictures can be
+the camera's own, on their side (wider than tall), or already upright (taller than wide). The phone gives them the
+usual front camera's 270 unless the talker's camera said it is sideways, including when it hasn't said (a phone just
+woken or restarted), and whenever a clip is read, a VP8 or H.265 key frame that was encoded taller than wide is not
+turned a quarter (`TalkVideo.Splitter`, `CodedSize`; 2026-12-01, hen: a portrait video was sideways on the other
+phone). So clips already kept that way show upright too.
+
 **The sender's bubble, and taking a push back.** A push someone didn't hear live shows on the sender's phone too, as a
 voice or video message bubble made from its own recording, with its state (waiting, delivered, played; per member in
 a group). The sender can delete it for everyone before or after it is played: deleteTalkBuffer(id) (its talker only)
@@ -1388,3 +1512,20 @@ comes while it can't hear is saved (CanHearRules), the talker told end to end (T
 pushes through Do Not Disturb with the contact's switch and Do Not Disturb access (AndroidDndGate). Screens:
 docs/screens/talk.md, "Who can hear you". The listener's live state follows the talker's room beats (TalkBeat,
 LiveSigns): docs/screens/talk.md, "Live for exactly as long as they transmit".
+**Heard through the room** (2026-12-01, hen: "i want to be able to know if she is not hearing me, and make this through the
+room if she is in the room. but i can assume that if i see her in room, she can hear me"): seeing someone in the talk
+room (`LiveState.present`, the header avatar's "in room") already says they hear me, so while I hold Push my face's ring
+goes solid by presence alone (`HeardFace.of(listeners, told, present)`, `LiveInputs.present`: PLAYING when each listener who
+can hear is there or told a heard status; no buzz on that, the buzz is for a told status). What the room carries is the
+exception, `RoomHeard`: a tiny data message on the room's reliable channel (topic `heard`, plaintext "burst|status", any
+`HeardStatus` 1..10, AES-GCM with a 12-byte nonce, aad "talk heard v1|" + the sender's "user.device"), sealed with the
+TALKER's room key for that chat (one copy per distinct key of theirs, normally one), which the listener holds. `Talk.tell`
+sends it (`LiveTalk.tellHeard`, from the Main room or a room only listened in) once per status change of a burst, only
+the news: a push saved there (Do Not Disturb, silent, in a call, dismissed, asleep, urgent not allowed), or a played one
+after a saved one (an urgent push let through), which clears it; the first HEARING goes by the chat message only.
+With "tell when I mute" off a silent mute sends nothing. The talker opens it with its own key and the true sender
+(`LiveTalk.onHeard`, `Talk.onRoomHeard`) and applies it in the order it comes, for a burst of mine in that chat, never
+for my other device, in memory only (never `clip.heardBy`). The chat message (`takeHeard`) is unchanged, always applies,
+and is the stored record. Who can't hear (`ChatLive.unheardBy`: can't hear and in the room, or told saved) gets a small
+crossed speaker on my face (a group: a row of their own small faces below mine) and one rejecting buzz per burst (`cantHearBuzz`). Android-only: the badge drawing
+(`LocalMyUnheard`, `LocalMyUnheardFaces`, `GlowRing.unheard`, `FloatingPills.UnheardRow`), the haptic, and `LiveKitTalkTransport`.

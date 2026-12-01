@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.chencohen.ptt.R
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chencohen.ptt.messaging.TalkSettings
 import com.chencohen.ptt.talk.CatchUpMode
 import com.chencohen.ptt.ui.style.PageNote
@@ -33,6 +34,15 @@ internal fun TalkSettingsScreen(
     back: () -> Unit,
     change: (TalkSettings) -> Unit,
 ) {
+    // The speech model and its engine (PushSpeech), read again each time the page comes up.
+    val speech = (androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.chencohen.ptt.TalkApp)?.pushSpeech
+    val speechState = speech?.state?.let { flow ->
+        flow.collectAsStateWithLifecycle().value
+    }
+    androidx.lifecycle.compose.LifecycleResumeEffect(speech) {
+        speech?.refresh()
+        onPauseOrDispose {}
+    }
     SettingsScaffold(stringResource(R.string.settings_talk_title), back) {
         SectionTitle(stringResource(R.string.talk_catch_up_title))
         SettingsCard {
@@ -112,11 +122,6 @@ internal fun TalkSettingsScreen(
             // Follow face on push-to-video (2026-11-23, hen: "optional, off by default"); calls keep their own.
             val followPrefs = androidx.compose.runtime.remember { context.getSharedPreferences("call_view", android.content.Context.MODE_PRIVATE) }
             var followTalk by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(followPrefs.getBoolean(com.chencohen.ptt.ui.talk.FOLLOW_TALK, false)) }
-            // Get camera ready while talking (2026-11-24, hen: on by default): off, the camera opens when the slide up starts.
-            SwitchRow(stringResource(R.string.talk_camera_ready), stringResource(R.string.talk_camera_ready_body), settings.cameraReady) { on ->
-                change(settings.copy(cameraReady = on))
-            }
-            RowDivider()
             SwitchRow(stringResource(R.string.talk_follow_face), stringResource(R.string.talk_follow_face_body), followTalk) { on ->
                 followTalk = on
                 followPrefs.edit().putBoolean(com.chencohen.ptt.ui.talk.FOLLOW_TALK, on).apply()
@@ -138,10 +143,16 @@ internal fun TalkSettingsScreen(
                 change(settings.copy(lowerOthersForTalk = it))
             }
             RowDivider()
-            // Missed pushes as text (2026-11-30, hen; on by default): written out on this phone, sent end to end.
+            // On by default (2026-11-30, hen): LiveKit's prewarm opens the recorder while a Push button shows, so a press is live at once.
+            SwitchRow(stringResource(R.string.talk_keep_mic), stringResource(R.string.talk_keep_mic_body), settings.keepMicReady) {
+                change(settings.copy(keepMicReady = it))
+            }
+            RowDivider()
+            // Voice bubbles as text (2026-11-30, hen; on by default): each phone writes out its own; nothing is sent.
             SwitchRow(stringResource(R.string.talk_write_out), stringResource(R.string.talk_write_out_body), settings.writeOutPushes) {
                 change(settings.copy(writeOutPushes = it))
             }
+            if (settings.writeOutPushes && speech != null && speechState != null) SpeechModelRow(speechState) { speech.download() }
             RowDivider()
             // Tell people when I mute them (2026-11-29, hen: "the user should know he is being mute", on by default):
             // off, Mute, Hang up and Dismiss silence them here and tell them nothing. A chat's page can choose its own.
@@ -168,6 +179,7 @@ internal fun TalkSettingsScreen(
                 ChoiceRow(name, null, settings.defaultChat == chat) { change(settings.copy(defaultChat = chat)) }
             }
         }
+        if (settings.writeOutPushes && speechState?.npuChip == true) SpeechEngineSection(speechState) { speech?.choose(it) }
     }
 }
 

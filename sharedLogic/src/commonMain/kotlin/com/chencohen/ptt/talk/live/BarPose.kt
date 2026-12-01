@@ -12,9 +12,9 @@ enum class BarPose {
 
     /** What asks the bar to move. */
     enum class Ask {
-        /** Into its edge: quiet for a while, the keyboard up, an app full screen, or pushed a third of the way. */
+        /** Into its edge: the keyboard up, an app full screen, or pushed a third of the way. */
         FOLD,
-        /** Out of its edge: a tap or a swipe in on the handle, or someone talking. */
+        /** Out of its edge: a tap or a swipe in on the handle. */
         UNFOLD,
         /** A finger swipes it toward its edge. */
         DRAG,
@@ -44,17 +44,6 @@ enum class BarPose {
     }
 
     companion object {
-        /**
-         * What the bar's own beat (16 times a second) asks of its pose: out of its edge the moment talk starts
-         * ([started]: someone talks now and didn't a beat ago), into it once [FloatDock.folds] says so; nothing while
-         * the bar is in a hand or already moving ([held]: lifted, swiped, or the pose's move still running).
-         */
-        fun beat(pose: BarPose, started: Boolean, folds: Boolean, held: Boolean): Ask? = when {
-            pose == FOLDED && started -> Ask.UNFOLD
-            pose != FOLDED && !held && folds -> Ask.FOLD
-            else -> null
-        }
-
         /**
          * Where the bar rests in [pose], counted toward its edge in pixels: at its place, all but its peek into the edge
          * ([reach]), or past the screen's edge ([off]). Dragging: where the finger has it ([drag]).

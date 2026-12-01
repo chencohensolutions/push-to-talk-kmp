@@ -42,10 +42,9 @@ and each time the connection's state changes.
 
 A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Settings › Talk (`TalkSettingsScreen.kt`):
 
-- **Get camera ready while talking** (2026-11-24, hen: on by default): "Video starts instantly when you slide up. The
-  camera light shows while you hold Push." On, the camera opens unseen as the finger goes down on Push (the chat and
-  the floating window), feeding the talk room's muted camera track, and is let go 2 s after the finger lifts without
-  sliding up; off, it opens when the slide up starts.
+- (No "Get camera ready while talking" row any more: 2026-12-01, hen, "it no longer needed". The camera opens only as
+  the finger starts sliding up toward the video target, and the talk room publishes its track only from the slide up
+  or live video.)
 - (No "Send through the server when they're away" row any more: 2026-11-27, hen, decision 9, "push = LiveKit only, no
   upload fallback". A push goes into the talk room only; the server's buffer keeps it for whoever isn't there.)
 - **Catch up to live**: Shorten pauses and speed up (the default), Shorten pauses only, or Off, with a line under
@@ -80,8 +79,8 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
 - **Calls › Save calls to** (2026-11-22, hen): **Choose a folder** opens Android's folder picker (the phone, an SD
   card or a USB drive), kept with a lasting permission; under it, the folder's name, or Downloads › Talk.
   **Use Downloads instead** goes back. Save as file on a kept call writes there.
-- **In the background › Open Talk when someone talks to me** (off by default): with the screen off it turns on with
-  that Talk screen over the lock screen. Android 14 and later ask for "full-screen notifications" first; while that
+- **In the background › Open Talk when someone talks to me** (off by default): with the screen off a voice or video
+  push turns it on, a locked phone showing the lock view (talk.md, "Woken by a push"). Android 14 and later ask for "full-screen notifications" first; while that
   isn't allowed, a row in the warning color, "Allow Talk to open over the lock screen", opens Android's page for it
   (2026-11-22: without it nothing opened). "Display over other apps" (the floating window's) does as well: with it the
   Talk screen is started straight away, which Android allows such apps from the background; else a new notification
@@ -91,7 +90,7 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   false unless a call rang, undoing the wake-up; and Android 15+ starts an activity from the background for an app
   that may draw over others only while one of its windows shows: a tiny invisible one is shown for it. With
   full-screen notifications allowed, one is posted as well; the app asks once for them while this is on, and a row
-  shows until they are. A video burst that woke the phone fills the Talk screen (cropped to fill) while it plays.
+  shows until they are. A video push that woke the phone fills the screen (cropped to fill) while it plays, the floating bar over it.
 - **In the background › Reply bubble over other apps** (on by default since 2026-11-22, hen; a phone that had it off
   before that, most likely never chosen, starts with it on once; since then only a changed setting is stored): the bar at the bottom of the screen with a
   Talk button while the phone is in use ([notifications.md](notifications.md), "Reply bubble"). Turning it on opens
@@ -114,10 +113,26 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   else's push is heard, music and videos in other apps go quieter (transient audio focus, "may duck"; `TalkDuck`) and
   come back 2 s after the last one ends. Off: no audio focus is taken for talk, other apps play at full volume. Some
   music apps pause instead of dimming.
-- **In the background › Write out my missed pushes** (on by default; 2026-11-30, hen): my pushes are written out on
-  this phone (Hebrew, ivrit.ai's Zipformer: on the S25's NPU, on the CPU on any other phone) and their words sent end
-  to end, so whoever missed one reads it, with Play to hear it. The model (about 160 MB on the S25, 76 MB elsewhere)
-  downloads once, on Wi-Fi (design.md, "Pushes as text").
+- **Keep the microphone ready while Push shows** (on by default; 2026-11-30, hen: "every time the button is visible,
+  open the mic to be able to push quickly"): on every surface (the chat, the Talk tab, the floating chat and bar,
+  idle after Stop too) the recorder is prewarmed (LiveKit's `prewarmRecording`) while a Push button shows, and again
+  after every push, the Mute button's and a hands-free stop included, so a press is live at once. Android's green
+  microphone dot stays on while Push shows, and nothing is sent until the press (`LiveKitTalkTransport.quietNow` and its
+  watchdog keep it so); the dot goes when the button does, at the screen lock too. On the bar it also keeps the
+  microphone service type after a run (`PushRuns.holdMic`). Turning the switch off closes the recorder at once, on
+  turns it on at once. Off: the recorder opens only on a press, on every surface, and closes after the push; the ring
+  still shows ready (the track is published muted).
+- **In the background › Write out voice bubbles** (on by default; 2026-11-30, hen; 2026-12-01: each phone for itself): the
+  pushes I miss and the voice messages I send or get are written out on this phone (Hebrew, ivrit.ai's Zipformer: on the
+  S25's NPU, on the CPU on any other phone), with Play to hear them. Nothing is sent: the talker's words and mine may
+  differ a little. It needs the Speech model below (design.md, "Pushes as text").
+- **In the background › Speech model** (under that switch while it is on; 2026-12-01): the model this phone uses: On
+  this phone, Not on this phone yet (it downloads by itself on Wi-Fi) with **Download** (any network), Downloading with
+  a bar and the MB so far, or The download didn't finish with **Try again**.
+- **Advanced** (the page's last section, on a Snapdragon 8 Elite only, while the switch is on; 2026-12-01, hen): the
+  NPU engine, **Qualcomm directly (QNN)** (the default) or **LiteRT on the NPU**, each with its own model and the last voice
+  bubble it wrote out (the voice's length, the time, model load and memory), to compare them. A note says when the chosen
+  engine didn't load and the CPU writes out; choosing it again retries.
 - **In the background › Tell people when I mute them** (on by default; 2026-11-29, hen): Mute and Hang up in the
   floating bar, the notification's Dismiss and the volume key tell the muted talkers (talk.md, "Dismiss a push"); off,
   they are muted here all the same and told nothing. A contact's or group's page can choose its own (As in Settings,

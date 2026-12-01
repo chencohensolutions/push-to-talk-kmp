@@ -65,12 +65,15 @@ data class PushOffer(val axes: PushAxes, val sides: Boolean, val video: Boolean)
  * - **Down**: the press starts (the surface sends PushDown). A quick tap is nothing: let go within [TAP_MS] without
  *   reaching a target, [Step.Up] says `tap` (the store lets it go unsent by its own clock, PushRuns).
  * - **Hold**: the finger stays down; letting go sends ([Step.Up]).
- * - **The side target** ([SIDE_DP] toward it, once reached it stays reached): [Step.Target] (one buzz); while someone
- *   can't hear ([down]'s and [hearing]'s `cantHear`) it is the red bell and the press turns urgent there
- *   ([Step.Urgent]). Let go on it: [Step.Lock] VOICE, or URGENT (urgent, or someone can't hear as it lifts).
- * - **The slide up** (more toward the lock than the side target, and not once on the side target): past [WARM_DP]
- *   the camera warms ([Step.Warm]), at [LOCK_DP] hands-free video ([Step.Lock] VIDEO; without the camera allowed,
- *   [Step.AskCamera] once per press and the press goes on held).
+ * - **Targets only take the press when the finger lets go on them** (2026-12-01, hen: "only when releasing the touch
+ *   switch the state ... it need to be possible to drag the finger out of the button to abort"). Sliding onto one only
+ *   lights it ([onTarget], [onLock], one buzz); sliding off it ([Step.Leave]) puts it out again, and letting go off any
+ *   target is the plain hold's end.
+ * - **The side target** ([SIDE_DP] toward it): [Step.Target] (one buzz); while someone can't hear ([down]'s and
+ *   [hearing]'s `cantHear`) it is the red bell. Let go on it: [Step.Lock] VOICE, or URGENT (someone can't hear then).
+ * - **The slide up** (more toward the lock than the side target, and not on the side target): past [WARM_DP]
+ *   the camera warms ([Step.Warm]), at [LOCK_DP] the lock lights ([Step.LockTarget]); let go on it: hands-free video
+ *   ([Step.Lock] VIDEO). Without the camera allowed, [Step.AskCamera] once per press and the press goes on held.
  * - **Toward the edge** (only where [PushAxes.edge]): past [EDGE_DP], more than sideways, before any target: the press
  *   is let go ([Step.Up]) and the finger swipes the bar from there ([Step.Swipe], [Step.SwipeEnd]).
  * - **Cancel** (the system took the touch): as a lift, but a swipe goes back. **Lost** (the screen went off): a held
@@ -83,9 +86,6 @@ class PushGesture(private val offer: PushOffer) {
 
         /** Held: talking (on the side target or not). */
         HELD,
-
-        /** Slid up to the lock: hands-free video already; the finger lifting changes nothing. */
-        LOCKED,
 
         /** Slid toward the bar's edge: the press is let go and the finger moves the bar. */
         SWIPING,
@@ -102,11 +102,14 @@ class PushGesture(private val offer: PushOffer) {
         /** Hands-free from here: Lock(kind). */
         data class Lock(val kind: LockKind) : Step
 
-        /** The press turned urgent (on the bell): MarkUrgent. */
-        data object Urgent : Step
-
-        /** The side target was reached (one buzz). */
+        /** The side target was reached (one buzz); it takes the press only if the finger lets go on it. */
         data object Target : Step
+
+        /** The lock (hands-free video) was reached (one buzz); it takes the press only if the finger lets go on it. */
+        data object LockTarget : Step
+
+        /** The finger left the target it was on, without letting go: nothing was taken. */
+        data object Leave : Step
 
         /** The camera warms ([on]) as the slide up starts, or may cool (back down, let go). */
         data class Warm(val on: Boolean) : Step
@@ -132,13 +135,16 @@ class PushGesture(private val offer: PushOffer) {
     var side: Float = 0f
         private set
 
-    /** The side target was reached (it stays so until the finger lifts). */
+    /** The finger is on the side target now (letting go here hands-free voice, or the bell's). */
     var onTarget: Boolean = false
         private set
 
-    /** This press is urgent (slid onto the bell). */
-    var urgent: Boolean = false
+    /** The finger is on the lock now (letting go here is hands-free video). */
+    var onLock: Boolean = false
         private set
+
+    /** Letting go now would be urgent: on the bell. */
+    val urgent: Boolean get() = onTarget && cantHear
 
     /** Someone can't hear now: the side target is the bell. */
     var cantHear: Boolean = false
@@ -157,7 +163,7 @@ class PushGesture(private val offer: PushOffer) {
     val bell: Boolean get() = cantHear || urgent
 
     /** How near the lock the finger is, 0 to 1 (the target fills with it). */
-    val toLock: Float get() = (lift / LOCK_DP).coerceIn(0f, 1f)
+    val toLock: Float get() = if (onLock) 1f else (lift / LOCK_DP).coerceIn(0f, 1f)
 
     /** How near the side target the finger is, 0 to 1; 1 once reached. */
     val toSide: Float get() = if (onTarget) 1f else (side / SIDE_DP).coerceIn(0f, 1f)
@@ -185,13 +191,11 @@ class PushGesture(private val offer: PushOffer) {
 
     /**
      * Someone stopped hearing (or hears again) while Push is held: the target turns into the bell (and back); with
-     * the thumb already on it, the press turns urgent now.
+     * the thumb on it, letting go is urgent. Nothing is said until then.
      */
     fun hearing(cantHear: Boolean): List<Step> {
         this.cantHear = cantHear
-        if (phase != Phase.HELD || !onTarget || urgent || !cantHear) return emptyList()
-        urgent = true
-        return listOf(Step.Urgent)
+        return emptyList()
     }
 
     /** The finger is [dx], [dy] dp from where it went down (the screen's x right, y down), at [at]. */
@@ -204,11 +208,6 @@ class PushGesture(private val offer: PushOffer) {
             Phase.SWIPING -> {
                 edge = -up
                 return listOf(Step.Swipe(edge - EDGE_DP))
-            }
-            Phase.LOCKED -> {
-                lift = up.coerceAtLeast(0f)
-                side = sideways.coerceAtLeast(0f)
-                return emptyList()
             }
             Phase.HELD -> Unit
         }
@@ -228,19 +227,12 @@ class PushGesture(private val offer: PushOffer) {
         }
         lift = up.coerceAtLeast(0f)
         side = sideways.coerceAtLeast(0f)
-        // Sideways first, so the slide up knows which way the thumb is going.
-        if (offer.sides && side >= SIDE_DP && !onTarget) {
-            onTarget = true
-            steps += Step.Target
-        }
-        // On the bell (reached as the bell, or it turned into one under the thumb): urgent now.
-        if (onTarget && cantHear && !urgent) {
-            urgent = true
-            steps += Step.Urgent
-        }
-        // Heading for the side target (more sideways than up), or on it already: never the lock's video (2026-11-26,
-        // hen: "when swiping to urgent stay the transmission on until pushing stop"; a thumb's arc reached the lock).
-        val towardsSide = onTarget || side > lift
+        // Where the finger is now (nothing sticks: sliding off a target puts it out, 2026-12-01).
+        val overSide = offer.sides && side >= SIDE_DP
+        // Heading for the side target (more sideways than up), or on it: never the lock's video (2026-11-26, hen:
+        // "when swiping to urgent stay the transmission on until pushing stop"; a thumb's arc reached the lock).
+        val towardsSide = overSide || side > lift
+        var overLock = false
         if (offer.video) {
             val warming = lift > WARM_DP && !towardsSide
             if (warming != warm) {
@@ -248,15 +240,18 @@ class PushGesture(private val offer: PushOffer) {
                 steps += Step.Warm(warming)
             }
             if (lift >= LOCK_DP && !towardsSide) {
-                if (canVideo) {
-                    phase = Phase.LOCKED
-                    steps += Step.Lock(LockKind.VIDEO)
-                } else if (!asked) {
+                if (canVideo) overLock = true
+                else if (!asked) {
                     asked = true
                     steps += Step.AskCamera
                 }
             }
         }
+        if ((onTarget && !overSide) || (onLock && !overLock)) steps += Step.Leave
+        if (overSide && !onTarget) steps += Step.Target
+        if (overLock && !onLock) steps += Step.LockTarget
+        onTarget = overSide
+        onLock = overLock
         return steps
     }
 
@@ -278,7 +273,6 @@ class PushGesture(private val offer: PushOffer) {
                 steps += Step.Up(false)
             }
             Phase.SWIPING -> steps += Step.SwipeEnd(edge - EDGE_DP, true)
-            Phase.LOCKED -> if (warm) steps += Step.Warm(false)
             Phase.IDLE -> Unit
         }
         reset()
@@ -291,7 +285,7 @@ class PushGesture(private val offer: PushOffer) {
         lift = 0f
         side = 0f
         onTarget = false
-        urgent = false
+        onLock = false
         warm = false
         asked = false
         edge = 0f
@@ -302,15 +296,20 @@ class PushGesture(private val offer: PushOffer) {
         when (phase) {
             Phase.IDLE -> return emptyList()
             Phase.SWIPING -> steps += Step.SwipeEnd(edge - EDGE_DP, cancelled)
-            Phase.LOCKED -> if (warm) steps += Step.Warm(false)
             Phase.HELD -> {
-                if (warm) steps += Step.Warm(false)
-                // Let go on the side target: the push goes on hands-free until Stop (2026-11-26, hen), voice on the
-                // microphone, urgent voice on the bell (as the target is at that moment).
-                steps += when {
-                    onTarget && (urgent || cantHear) -> Step.Lock(LockKind.URGENT)
-                    onTarget -> Step.Lock(LockKind.VOICE)
-                    else -> Step.Up(at - downAt < TAP_MS)
+                // Let go on a target: only now the push goes hands-free until Stop (2026-11-26, hen), voice on the
+                // microphone, urgent voice on the bell (as the target is at that moment), or video on the lock
+                // (2026-12-01, hen: the state switches on release). Let go anywhere else: a plain hold's end.
+                if (onLock) {
+                    steps += Step.Lock(LockKind.VIDEO)
+                    if (warm) steps += Step.Warm(false)
+                } else {
+                    if (warm) steps += Step.Warm(false)
+                    steps += when {
+                        onTarget && cantHear -> Step.Lock(LockKind.URGENT)
+                        onTarget -> Step.Lock(LockKind.VOICE)
+                        else -> Step.Up(at - downAt < TAP_MS)
+                    }
                 }
             }
         }
@@ -383,14 +382,22 @@ class BarTouch(private val slop: Float) {
     var mode: Mode = Mode.NONE
         private set
 
-    /** The bar has the touch now (an Android parent intercepts it from its buttons). */
-    val takes: Boolean get() = mode == Mode.FOLDED || mode == Mode.LIFTED || mode == Mode.SWIPING
+    /**
+     * The bar has the touch now (an Android parent intercepts it from its buttons): from the down for the grip and the
+     * bar's empty part, which no button takes (a tap there does nothing, a drag moves the bar), else once lifted or swiped.
+     */
+    val takes: Boolean get() = mode == Mode.FOLDED || mode == Mode.LIFTED || mode == Mode.SWIPING ||
+        (mode == Mode.PRESSED && (spot == BarSpot.GRIP || spot == BarSpot.EMPTY))
+
+    /** Push has this touch (never from the grip or the empty part, never folded): the surface lets Push's own gesture see it. */
+    val pushes: Boolean get() = mode != Mode.NONE && mode != Mode.FOLDED && spot == BarSpot.PUSH
 
     /** When a hold lifts the bar (ms; -1 none): the surface calls [time] then. */
     var longPressAt: Long = -1L
         private set
 
     private var edge = DockEdge.BOTTOM
+    private var spot = BarSpot.EMPTY
     private var onPush = false
     private var grip = false
     private var far = false
@@ -399,12 +406,15 @@ class BarTouch(private val slop: Float) {
     private var oy = 0f
 
     /**
-     * Down at [at] on the bar at [edge]: [folded] (only its handle shows), [onPush] (Push has its own gesture),
-     * [grip] (the unseen grip past its inside edge), [canLift] (not while Push is held or a call rings).
+     * Down at [at] on the bar at [edge]: [folded] (only its handle shows), [spot] (what is under the finger, [BarGrip.spot]:
+     * Push has its own gesture, a button its click, the grip and the empty part are the bar's own: a hold or a drag
+     * lifts it, a move toward its edge swipes it), [grip] (the unseen grip past its inside edge, which has no swipe),
+     * [canLift] (not while Push is held or a call rings).
      */
-    fun down(at: Long, edge: DockEdge, folded: Boolean, onPush: Boolean, grip: Boolean, canLift: Boolean) {
+    fun down(at: Long, edge: DockEdge, folded: Boolean, spot: BarSpot, grip: Boolean, canLift: Boolean) {
         this.edge = edge
-        this.onPush = onPush
+        this.spot = if (folded) BarSpot.EMPTY else spot
+        this.onPush = spot == BarSpot.PUSH
         this.grip = grip
         far = false
         unfolded = false
@@ -486,5 +496,84 @@ class BarTouch(private val slop: Float) {
     companion object {
         /** A hold this long (ms) anywhere on the bar but Push lifts it. */
         const val LONG_PRESS_MS = 400L
+    }
+}
+
+/** A round button on the bar, as the bar sees it: its centre ([cx], [cy]) and radius ([r]) in dp from the bar's top left. */
+data class BarCircle(val cx: Float, val cy: Float, val r: Float) {
+    fun contains(x: Float, y: Float): Boolean = hypot(x - cx, y - cy) <= r
+}
+
+/** What is under a finger on the bar. */
+enum class BarSpot { PUSH, BUTTON, GRIP, EMPTY }
+
+/**
+ * The grip (2026-11-27, hen: "make the gripper a little bigger, not visually, just to grip and drag more easily"; 2026-12-01:
+ * "a drag from the grip must never start a push"). The handle drawn on the side of the bar that faces the screen's inside
+ * ([line]), and the touch area around it ([area]): [MORE_DP] more on every side inside the bar, and a strip [OUT_DP] deep
+ * beyond the bar's inside edge along all of it. Where the area meets Push, the grip wins Push's top [PUSH_TOP_DP] under the
+ * handle; Push's own touch area is its circle, not its square. All in dp, from the bar's top left, [w] by [h]; [edge] is the
+ * edge the bar rests on (the handle is on its inside).
+ */
+object BarGrip {
+    const val MORE_DP = 10f
+    const val OUT_DP = 18f
+    const val PUSH_TOP_DP = 6f
+
+    /** The drawn handle's length and thickness, and how far in from the bar's inside edge. */
+    const val LENGTH_DP = 26f
+    const val THICK_DP = 3f
+    const val IN_DP = 5f
+
+    /** The handle as drawn: [LENGTH_DP] by [THICK_DP], [IN_DP] in from the inside edge, centred along the bar. */
+    fun line(edge: DockEdge, w: Float, h: Float): ScreenRect = when (edge) {
+        DockEdge.BOTTOM -> ScreenRect((w - LENGTH_DP) / 2, IN_DP, (w + LENGTH_DP) / 2, IN_DP + THICK_DP)
+        DockEdge.TOP -> ScreenRect((w - LENGTH_DP) / 2, h - IN_DP - THICK_DP, (w + LENGTH_DP) / 2, h - IN_DP)
+        DockEdge.LEFT -> ScreenRect(w - IN_DP - THICK_DP, (h - LENGTH_DP) / 2, w - IN_DP, (h + LENGTH_DP) / 2)
+        DockEdge.RIGHT -> ScreenRect(IN_DP, (h - LENGTH_DP) / 2, IN_DP + THICK_DP, (h + LENGTH_DP) / 2)
+    }
+
+    /** The grip's touch area: the handle with [MORE_DP] on every side, and the outward strip along the whole bar. */
+    fun area(edge: DockEdge, w: Float, h: Float): List<ScreenRect> {
+        val l = line(edge, w, h)
+        val handle = ScreenRect(l.left - MORE_DP, l.top - MORE_DP, l.right + MORE_DP, l.bottom + MORE_DP)
+        val strip = when (edge) {
+            DockEdge.BOTTOM -> ScreenRect(0f, -OUT_DP, w, 0f)
+            DockEdge.TOP -> ScreenRect(0f, h, w, h + OUT_DP)
+            DockEdge.LEFT -> ScreenRect(w, 0f, w + OUT_DP, h)
+            DockEdge.RIGHT -> ScreenRect(-OUT_DP, 0f, 0f, h)
+        }
+        return listOf(handle, strip)
+    }
+
+    private fun ScreenRect.has(x: Float, y: Float) = x >= left && x <= right && y >= top && y <= bottom
+
+    /** How far ([x], [y]) is from the circle's side that faces the bar's inside, into the circle (negative: not past it). */
+    private fun underHandle(x: Float, y: Float, edge: DockEdge, c: BarCircle): Float = when (edge) {
+        DockEdge.BOTTOM -> y - (c.cy - c.r)
+        DockEdge.TOP -> (c.cy + c.r) - y
+        DockEdge.LEFT -> (c.cx + c.r) - x
+        DockEdge.RIGHT -> x - (c.cx - c.r)
+    }
+
+    /**
+     * Is ([x], [y]) in the grip's touch area as it is with Push: [area]'s rectangles, but where they run into [main] (Push's
+     * circle) only its top [PUSH_TOP_DP] under the handle is the grip's; the rest of Push is Push's.
+     */
+    fun inArea(x: Float, y: Float, edge: DockEdge, w: Float, h: Float, main: BarCircle?): Boolean {
+        if (!area(edge, w, h).any { it.has(x, y) }) return false
+        return main == null || !main.contains(x, y) || underHandle(x, y, edge, main) < PUSH_TOP_DP
+    }
+
+    /**
+     * What is under the finger at ([x], [y]): the handle itself is always the grip; the grip area wins the top
+     * [PUSH_TOP_DP] of [main] (Push's circle; null when it isn't shown) under it; else Push, else another button's
+     * circle ([others]), else the grip's area, else the bar's empty part.
+     */
+    fun spot(x: Float, y: Float, edge: DockEdge, w: Float, h: Float, main: BarCircle?, others: List<BarCircle>): BarSpot {
+        if (line(edge, w, h).has(x, y)) return BarSpot.GRIP
+        if (inArea(x, y, edge, w, h, main)) return BarSpot.GRIP
+        if (main != null && main.contains(x, y)) return BarSpot.PUSH
+        return if (others.any { it.contains(x, y) }) BarSpot.BUTTON else BarSpot.EMPTY
     }
 }

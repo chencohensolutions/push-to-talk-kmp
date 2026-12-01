@@ -47,4 +47,39 @@ class TalkVideoTest {
         TalkVideo.Splitter().split(listOf(byteArrayOf(TalkVideo.FACE, 0, 0)), {}) { got += it }
         assertEquals(0, got.size)
     }
+
+    /** A VP8 key frame's first bytes, saying [w] by [h]. */
+    private fun vp8Key(w: Int, h: Int) =
+        byteArrayOf(0x10, 0, 0, 0x9d.toByte(), 0x01, 0x2a, w.toByte(), (w shr 8).toByte(), h.toByte(), (h shr 8).toByte())
+
+    private fun rotationsRead(vararg frames: TalkVideo.Frame): List<Int> {
+        val got = mutableListOf<Int>()
+        val splitter = TalkVideo.Splitter()
+        frames.forEachIndexed { i, f -> splitter.split(TalkVideo.pieces(i, f), { got += it.rotation }) }
+        return got
+    }
+
+    @Test
+    fun aFrameEncodedUprightIsNotTurnedAgain() {
+        val delta = byteArrayOf(0x11, 2, 3)
+        assertEquals(
+            listOf(0, 0),
+            rotationsRead(TalkVideo.Frame(0, true, 270, vp8Key(180, 240)), TalkVideo.Frame(33, false, 270, delta)),
+            "portrait as encoded: shown as it is, its delta frames too",
+        )
+        assertEquals(
+            listOf(270, 270),
+            rotationsRead(TalkVideo.Frame(0, true, 270, vp8Key(640, 480)), TalkVideo.Frame(33, false, 270, delta)),
+            "a camera's own frame keeps its turn",
+        )
+        assertEquals(listOf(180), rotationsRead(TalkVideo.Frame(0, true, 180, vp8Key(480, 640))), "upside down is still turned")
+    }
+
+    @Test
+    fun aBufferedCameraFrameIsTurnedUnlessItsCameraIsSideways() {
+        assertEquals(270, TalkVideo.bufferRotation(null), "not said yet: the usual front camera")
+        assertEquals(270, TalkVideo.bufferRotation(750))
+        assertEquals(0, TalkVideo.bufferRotation(1333))
+    }
 }
+
