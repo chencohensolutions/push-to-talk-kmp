@@ -121,13 +121,15 @@ object TalkPlaying {
             who
         }
         val seconds = playedMs / 1000
-        // Only video wakes the screen, once per push; with the screen off otherwise it stays dark (PlayingNotice).
+        // A push wakes the screen (to the lock view), once per push; when it may not, it stays dark (PlayingNotice).
         val asleep = !app.getSystemService(android.os.PowerManager::class.java).isInteractive
-        when (com.chencohen.ptt.talk.PlayingNotice.screen(live, lastClip, wokeFor, video, asleep) { wakes(app, chat) }) {
+        when (com.chencohen.ptt.talk.PlayingNotice.screen(live, lastClip, wokeFor, asleep) { wakes(app, chat) }) {
             com.chencohen.ptt.talk.PlayingScreen.WAKE -> {
                 wokeFor = lastClip
                 quiet = true
-                wake(app, chat, title, from)
+                // The wake-up's window over other apps is made on the main thread (hen's S25: "no window for the
+                // wake-up", Can't create handler).
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { wake(app, chat, title, from) }
             }
             com.chencohen.ptt.talk.PlayingScreen.DARK -> {
                 if (lastClip != dark) Log.i(TAG, "${if (video) "video" else "voice"} burst while the screen is off, not woken: a silent notification without heads-up")
@@ -224,6 +226,9 @@ object TalkPlaying {
     }
 
     @Volatile private var woken = false
+
+    /** Debug builds (DebugTriggers): the lock view stays though nothing real is live, until it closes. */
+    @Volatile var debugHold = false
 
     private fun fullScreenNotice(app: TalkApp, chat: String, title: String, from: String, intent: Intent) {
         NotificationManagerCompat.from(app).cancel(WAKE_ID)

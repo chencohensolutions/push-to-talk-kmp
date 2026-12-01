@@ -124,7 +124,7 @@ the phones read it), padded to a multiple of 160 bytes (a 0x80 byte, then zeros)
 `read`, `ids`), `typing` (5: `typing`), and on the copies for the sender's own devices `destination` (15). Later
 fields are added the same way and older apps skip them; among them `about` (27: the app version) and `colors` (28:
 `ColorsContent` `mine`, `theirs`, `at`; the chat colours the sender chose for a one-to-one chat, in the sender's
-words, sent with `PushKind.NONE` when they change; see docs/screens/conversation.md, Chat colours), and `reply_to` (36: `ReplyToContent` `id`, `item`; beside a `text`, the message, or the one picture of it, that the text answers; also kept in a history item, 9; see docs/screens/conversation.md, Replies).
+words, sent with `PushKind.NONE` when they change; see docs/screens/conversation.md, Chat colours), and `reply_to` (36: `ReplyToContent` `id`, `item`; beside a `text`, the message, or the one picture of it, that the text answers; also kept in a history item, 9; see docs/screens/conversation.md, Replies). `battery` (39: `BatteryContent` `percent`, `charging`; the sender's battery to a chat they share it with, -1 when they stopped; `PushKind.NONE`, queued, sent only when its step changes; see docs/screens/contacts.md, Battery), and on `clip` `save_battery` (8: the talker's phone saw the listener's shared battery low, so the push isn't to bring them into the room).
 
 ### Pairing
 
@@ -411,9 +411,10 @@ what was shown (the server sends HIGH only to phones that registered notificatio
     (`requestEndpointChange`), quieter than media. It ends 20 s after the last burst.
   - The "Talk playing" notification while it plays, Talk back from it, and the 30 s reply window for hardware talk
     buttons ([notifications.md](screens/notifications.md), "Talk (background)"; `TalkPlaying`, `TalkReply`).
-  - **Open Talk when someone talks to me** (off by default, 1.2.5): with the screen off, the playing notification's
-    full-screen intent opens that Talk screen over the lock screen, and closes it 3 s after the bursts if untouched
-    ([talk.md](screens/talk.md), "Opened when someone talks").
+  - **Open Talk when someone talks to me** (off by default, 1.2.5): with the screen off, a voice or video push turns
+    it on; on a locked phone the lock view shows the floating window's pieces over black with Dismiss, Push and Hang
+    up (2026-12-01, hen; `talk/live/LockWake`, `FrontEvent.LockView`, `FloatingWindows.enterLock`;
+    [talk.md](screens/talk.md), "Woken by a push").
   - **The talk widget** ([widget.md](screens/widget.md), 1.2.5): one conversation per home-screen widget; a tap talks
     through `TalkReadyService` (the tap grants the microphone in the background), the next tap sends.
   - logcat `TalkHost` says which path ran; `TalkPlayer` logs the track's usage, route, Android's playback record and
@@ -1300,7 +1301,7 @@ The call screen's layout (group, normal, solo or plain; when the controls hide; 
 say it) is `calls/CallLayout`, and full screen's "microphone off turns the camera off, the camera on turns the
 microphone on" `MicCamera` (`CallLayoutTest`).
 The playing notification's rules are `talk/PlayingNotice` (`PlayingNoticeTest`): why a push doesn't wake the screen
-(Open Talk off, the screen on, Do Not Disturb, muted, the battery low), only video waking it once per push, a quiet
+(Open Talk off, the screen on, Do Not Disturb, muted, the battery low), a push (voice or video) waking it once, a quiet
 record or a heads-up, and when a volume key mutes the push playing; TalkNotices keeps the notification itself and the
 waking (Android's windows and intents).
 The update state machine is `update/UpdateMachine` with `UpdateState` (moved from AppUpdates; `UpdateMachineTest`):

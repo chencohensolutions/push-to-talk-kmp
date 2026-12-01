@@ -92,6 +92,9 @@ internal interface PushEngine {
     fun markUrgent()
     fun endCall(chat: String)
 
+    /** [chat]'s press can't begin, the last one still not over: that one is dropped, and the new one shown failed. */
+    fun cantBegin(chat: String)
+
     /** A call carries the media now (a call, or the talk room turned into one): no push touches it. */
     fun inCall(): Boolean
 
@@ -359,7 +362,17 @@ internal class PushRuns(
             }
             if (pause > 0) delay(pause)
             if (active !== run) return@launch
-            pressNow(run)
+            if (engine.pressing) {
+                // Pressed now it would be ignored: the run ends shown as failed, never dropped without a word.
+                say("couldn't begin: the last press isn't over after ${waited + pause} ms ${run.tag()}")
+                cancel(run)
+                active = null
+                engine.cantBegin(run.chat)
+                resume()
+                quietMic()
+            } else {
+                pressNow(run)
+            }
             publish()
         }
     }

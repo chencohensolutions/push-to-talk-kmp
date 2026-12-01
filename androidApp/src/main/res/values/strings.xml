@@ -903,7 +903,7 @@
     <string name="talking_send">Send</string>
     <string name="talking_cancel">Cancel</string>
     <string name="talk_open_on_talk">Open Talk when someone talks to me</string>
-    <string name="talk_open_on_talk_body">When the screen is off, it turns on with their Talk screen over the lock screen. With the screen on you get the notification only. Not in Do Not Disturb or for muted chats.</string>
+    <string name="talk_open_on_talk_body">When the screen is off, it turns on over the lock screen, with the buttons to talk, dismiss or hang up. With the screen on you get the notification only. Not in Do Not Disturb or for muted chats.</string>
     <string name="widget_label">Talk to…</string>
     <string name="widget_description">Push-to-talk to one contact or group from the home screen</string>
     <string name="widget_description_for">Talk to %1$s</string>
@@ -1186,4 +1186,24 @@
     <string name="media_share_wait">The original is still coming. Share again once it is here.</string>
     <string name="media_share">Share</string>
     <string name="media_remove_item">Remove from the message</string>
+    <!-- A contact's shared battery (2026-11-30, hen; ui/talk/BatteryParts.kt). -->
+    <string name="battery_title">Battery</string>
+    <string name="battery_percent">%1$d%%</string>
+    <string name="battery_level">Battery %1$d%%</string>
+    <string name="battery_charging">charging</string>
+    <string name="battery_not_charging">not charging</string>
+    <string name="battery_share">Share my battery</string>
+    <string name="battery_share_body">Only this chat sees it, end-to-end encrypted.</string>
+    <string name="battery_share_body_m">Only he sees it, end-to-end encrypted.</string>
+    <string name="battery_share_body_f">Only she sees it, end-to-end encrypted.</string>
+    <string name="battery_header">Show their battery in the chat header</string>
+    <string name="battery_header_m">Show his battery in the chat header</string>
+    <string name="battery_header_f">Show her battery in the chat header</string>
+    <string name="battery_header_body" formatted="false">Always, beside their picture. Off: only at 10% or less.</string>
+    <string name="battery_save">Save their battery when it\'s low</string>
+    <string name="battery_save_m">Save his battery when it\'s low</string>
+    <string name="battery_save_f">Save her battery when it\'s low</string>
+    <string name="battery_save_body" formatted="false">At 10% or less: not invited to the room (your pushes wait as messages), and live typing stops both ways.</string>
+    <string name="hear_low_battery">Battery low</string>
+    <string name="heard_saved_low_battery">Saved: battery low</string>
 </resources>

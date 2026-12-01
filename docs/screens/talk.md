@@ -8,9 +8,8 @@
 Removed 2026-11-23 (hen): there is no per-contact Talk screen any more. Push-to-talk lives in the
 [conversation](conversation.md)'s bottom row (hold the big button; Video sends the camera too, live in the chat).
 What opened it now opens the conversation: a talk notification's tap and Talk back, the reply bubble's name and its
-"allow the camera" step, Android Contacts' Talk action, and Open Talk when someone talks (in the app). A phone woken for
-a video burst opens the conversation under a full-screen layer over the lock screen: the video while it plays, black
-otherwise (then the black curtain, as before). Hardware buttons, the Talk tab's pages, the reply bubble and the talk
+"allow the camera" step, Android Contacts' Talk action, and Open Talk when someone talks (in the app). A locked phone
+woken by a push shows the lock view ("Woken by a push"), and opens the conversation once unlocked. Hardware buttons, the Talk tab's pages, the reply bubble and the talk
 session (Telecom) work as before.
 
 ## Clips in the chat
@@ -45,13 +44,12 @@ notification, "Talk is connected", with **Turn off**.
 ## Opened when someone talks
 
 Settings › Talk › **Open Talk when someone talks to me** (off by default; turning it on asks Android for full-screen
-notifications on Android 14+). When a burst wakes the phone with the screen **off**, the "Talk playing" notification's
-full-screen intent turns the screen on with that conversation's Talk screen over the lock screen; it plays there, and
-a press asks to unlock first. With the screen on (another app, or just the lock screen) only the heads-up notification
-shows. With Talk in front, someone's burst switches to their Talk screen. Never in Do Not Disturb or for a muted chat.
-These rules, and the notification's quiet record or heads-up, are shared (`PlayingNotice`).
-If nobody touched or unlocked the phone, 3 s after the bursts end the screen leaves the lock screen and closes; Android
-then turns the screen off after its own short lock-screen timeout (a few seconds).
+notifications on Android 14+). When a push wakes the phone with the screen **off**, the screen turns on: a locked
+phone shows the lock view ("Woken by a push" below), one not locked yet that conversation. With the screen on (another
+app, or just the lock screen) only the heads-up notification shows. With Talk in front, someone's burst switches to
+their Talk screen. Never in Do Not Disturb or for a muted or dismissed chat (an urgent push the user lets through Do
+Not Disturb opens it while it plays, so it wakes). These rules, and the notification's quiet record or heads-up, are
+shared (`PlayingNotice`).
 
 The talk button grows (up to 1.25 times) and glows with the voice: the one playing, or the microphone's while talking
 (`VoiceLevel`: -50 to -10 dBFS, 60 ms up and 200 ms down, read once a frame).
@@ -80,23 +78,40 @@ The talk button grows (up to 1.25 times) and glows with the voice: the one playi
   (a third of the box, 280 ms), and grows back to its place when it ends (2026-11-22, hen); it is the same view
   throughout, so the camera isn't opened again.
 
-## Woken by a burst (2026-11-23, hen)
+## Woken by a push (2026-12-01, hen)
 
-With Open Talk when someone talks to me on and the screen off, a **video** burst opens the Talk screen over the lock
-screen, its video filling the screen (cropped to fill). A voice-only burst leaves the screen off (hen: "if it's only
-voice PTT, the screen should stay off"): it plays as before, its notification quiet (no heads-up); one that turns into
-video wakes it then. **Don't turn the screen on when battery is low** (Settings › Talk, on by default): under 20% and
-not charging, checked at the burst, a video burst plays like a voice one. While it plays there is no notification, sound or bubble: only the
-burst's own sound; messages that come meanwhile are held. When it ends, and nothing else of talk goes on (a push
-beside it or waiting its turn, someone talking to me, my own push running or connecting: `NoticeRules.wokenScreenStays`):
+With Open Talk when someone talks to me on and the screen off, a **voice or video** push turns the screen on (from
+2026-11-23 to 2026-12-01 only video did). **Don't turn the screen on when battery is low** (Settings › Talk, on by
+default): under 20% and not charging, checked at the push, it plays with the screen dark. While it plays there is no
+notification, sound or bubble: only the push's own sound; messages that come meanwhile are held.
+
+**The lock view.** On the locked phone nothing of the app shows: a black screen with the floating window's own pieces
+([notifications.md](notifications.md), "Floating window"), over the lock screen, so a push can be answered, dismissed
+or hung up without unlocking. It needs neither "Display over other apps" nor the Reply bubble setting.
+
+- **Voice:** their voice pill (face and ring, no words) at the top.
+- **Video:** their video fills the screen (cropped to fill), no box or pill of it. Their pill stays until the first
+  picture is there, so the screen is never black with nothing on it.
+- **It follows what is live:** voice that turns into video fills the screen as the picture comes.
+- **The bar**, at the bottom whatever dock it has elsewhere: **Dismiss · 5 min** in Chat's place (the one dismiss,
+  "Dismiss a push": they are told, urgent still comes through; my own sending ends too), **Push** (hold for voice, slide up for hands-free
+  video, as on the bar; sliding to video does nothing while the camera isn't allowed, as Android can't ask over the
+  lock screen) and **Hang up** in their colour, always there (the bar's End call). No Mute toggle.
+- It isn't moved, folded or swiped away, a pill's tap doesn't open the chat, and nothing under it is touched or read
+  (TalkBack included). Back goes to the lock screen. Unlocking opens the push's chat.
+
+**It closes** (`LockWake`): at once on Dismiss or Hang up; and when the push ends with nothing else of talk going on
+(a push beside it or waiting its turn, someone talking to me, my own push running or connecting:
+`NoticeRules.wokenScreenStays`): at once after a video; after voice, 5 s later (`LockWake.lingerMs`, `LiveRun.GAP_MS`),
+as voice that turns into video ends before the video starts (2026-12-01). Unless it was touched: then it stays until the screen goes off. A call ringing takes
+over with the call screen. When it closes:
 
 - With **Turn the screen off right after talk** (Settings › Talk, off by default; Android's device admin, force-lock
   only; turn it off before uninstalling Talk): the phone locks at once and the screen goes off.
 - Otherwise a **black curtain** (2026-11-23, hen: "the screen should be blank on video end"): the moment it ends the
   woken screen is pure black, the bars hidden, the brightness at its lowest, over the lock screen, never the app's own
   screens; Android turns the panel off after its timeout and the app goes behind. A tap or the power button shows the
-  normal lock screen; a new burst brings the full-screen video back. Until the first picture comes, the woken screen is
-  black too.
+  normal lock screen; a new push, from a clip or through the talk room, brings the lock view back (not a muted or dismissed chat's).
 - In the shade, quietly (a low channel, no sound or heads-up): the burst's record and the messages held meanwhile.
 
 Each step from the push to the first decoded frame is logged as the "wake timeline", to see where the time goes.
@@ -397,6 +412,9 @@ and service sends events and draws what comes back: `PushDown(chat, video?)`, `P
   more for the camera (`RENEW_PAUSE_MS`), taken again; `since` and `handsFreeSince` are kept, and the run shows
   live through the moment between (Renewing). The slide up's switch to video (and full screen's camera on or off)
   is the same step. The chat's, the floating bar's and full screen's own loops are gone, and `TalkRun`.
+  The next press waits at most 4 s (`FREE_WAIT_MS`) for the last one to be over. If it still isn't (its start stuck
+  on its way to the server), the stuck one is dropped and the new one ends shown as failed, never dropped without a
+  word with the screen still live; the log says "couldn't begin". Talk also logs any press it ignores.
 - **Video per press**: the press says it (`PushDown(chat, video)`, `Lock(VIDEO)`); the chat no longer writes its
   Voice | Video setting and back for the lock (D13).
 - **The background microphone** (decision 10): at the lock, still on screen, and at a press from outside the app,
