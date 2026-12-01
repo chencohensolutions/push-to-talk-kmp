@@ -29,6 +29,10 @@ import com.chencohen.ptt.FloatingLook.LETTER_INK
 import com.chencohen.ptt.FloatingLook.MARK_DP
 import com.chencohen.ptt.FloatingLook.MARK_END_DP
 import com.chencohen.ptt.FloatingLook.PILL_CORNER_DP
+import com.chencohen.ptt.FloatingLook.VIDEO_CLOCK_ROW_DP
+import com.chencohen.ptt.FloatingLook.VIDEO_PICTURE_CORNER_DP
+import com.chencohen.ptt.FloatingLook.VIDEO_PILL_PAD_DP
+import com.chencohen.ptt.FloatingLook.VIDEO_PILL_CORNER_DP
 import com.chencohen.ptt.FloatingLook.PILL_OUTLINE
 import com.chencohen.ptt.FloatingLook.PILL_PAD_DP
 import com.chencohen.ptt.FloatingLook.PILL_TIMER_UP_DP
@@ -72,10 +76,45 @@ internal object FloatingPills {
         var tag: View? = null
 
         /**
+         * One to one, a video is a pill round its picture (2026-12-01, hen: "the timer and the video inside a pill"): the
+         * picture inset [VIDEO_PILL_PAD_DP] with rounded corners, the call time under it. Not on the bar's card or in a group.
+         */
+        var videoPill = false
+        /** Hands-free (a video pill joins another hands-free side). */
+        var free = false
+        /** How far this cell is in a video join, 0 to 1: its own shell and timer give way to the union's. */
+        var vJoin = 0f
+        /** Once joined: the picture's slot's left edge in this cell, and the voice's face centre in it, in px (-1: not known). */
+        var slotX = -1f
+        var faceX = -1f
+        var faceY = -1f
+        private var shellAlpha = 1f
+
+        /**
          * On the top-docked card's video (option A): the talker's face pill on the video's bottom corner at the start
          * side, left whatever the language (the row is laid out left to right). It shows as far as the frame is a box.
          */
         val corner = FaceRing(context)
+
+        /** A video pill's call time under its picture. */
+        val videoTimer = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 11.5f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 600, false)
+            fontFeatureSettings = "tnum"
+            includeFontPadding = false
+            maxLines = 1
+            visibility = View.GONE
+        }
+
+        fun timerInk(color: Int) = videoTimer.setTextColor(color)
+
+        /** The video timer's time, from [since] (0: now). */
+        fun tickVideoTimer(since: Long) {
+            if (videoTimer.visibility != View.VISIBLE) return
+            val t = com.chencohen.ptt.util.Elapsed.since(since.takeIf { it > 0 } ?: System.currentTimeMillis(), System.currentTimeMillis())
+            if (videoTimer.text.toString() != t) videoTimer.text = t
+        }
         private val cornerPill = FrameLayout(context).apply {
             visibility = View.GONE
             alpha = 0f
@@ -164,10 +203,21 @@ internal object FloatingPills {
             edge.setStroke(kotlin.math.round(density).toInt().coerceAtLeast(1), color)
             view.foreground = edge
             view.outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(v: View, outline: android.graphics.Outline) = outline.setRoundRect(0, 0, v.width, v.height, radius.coerceAtLeast(0f))
+                override fun getOutline(v: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, v.width, v.height, radius.coerceAtLeast(0f))
+                    // The shadow goes with the shell: in a video join the one pill's takes over.
+                    outline.alpha = shellAlpha
+                }
             }
             view.clipToOutline = true
-            view.addView(box, FrameLayout.LayoutParams((120 * density).toInt(), (160 * density).toInt(), Gravity.CENTER))
+            // At the frame's top, centred sideways: the picture's place in it is [place]'s translation (inset, or a join's slot).
+            view.addView(box, FrameLayout.LayoutParams((120 * density).toInt(), (160 * density).toInt(), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+            box.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, outline: android.graphics.Outline) = outline.setRoundRect(0, 0, v.width, v.height, VIDEO_PICTURE_CORNER_DP * density)
+            }
+            view.addView(videoTimer, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = ((VIDEO_CLOCK_ROW_DP - 14) / 2 * density).toInt()
+            })
             // At the frame's top (its top edge stays put in every move): a pill growing down for its timer keeps its face.
             view.addView(pill.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
             both?.let { view.addView(it.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)) }
@@ -211,7 +261,8 @@ internal object FloatingPills {
             view.translationX = left.toFloat()
             view.translationY = rest + rect.y
             val p = rect.video.coerceIn(0f, 1f)
-            val r = (PILL_CORNER_DP - 14 * p) * density
+            val pillVideo = videoPill && (video || p > 0f)
+            val r = (PILL_CORNER_DP - (if (pillVideo) PILL_CORNER_DP - VIDEO_PILL_CORNER_DP else 14f) * p) * density
             if (r != radius) {
                 radius = r
                 fill.cornerRadius = r
@@ -222,8 +273,8 @@ internal object FloatingPills {
             // switched on and off at once, uncovered or left behind by the frame): it fades and grows in beside the
             // face as the frame widens for it, and out as the frame narrows, in the frame's own move.
             val mark = rect.mark.coerceIn(0f, 1f)
-            pill.showMark(mark)
-            val a = 1f - 0.6f * p
+            pill.showMark(mark, if (p > 0f) 0f else vJoin)
+            val a = 1f - (if (pillVideo) 0f else 0.6f) * p
             if (a != edgeAlpha) {
                 edgeAlpha = a
                 drawEdge()
@@ -242,12 +293,44 @@ internal object FloatingPills {
             val fit = if (slides && rect.w < own - 0.5f) rect.w + (own - rect.w) * p else own
             val dir = if (pill.view.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1 else 1
             pill.view.translationX = if (pillFull > 0) (pillFull - fit) / 2 * dir else 0f
-            fill.setColor(androidx.core.graphics.ColorUtils.blendARGB(raised, Color.BLACK, p))
+            // A voice beside a video in one pill: its face glides to the picture's height and the slot's middle (the face
+            // is at the pill view's top centre; the pill is centred in its frame).
+            if (!video && vJoin > 0f && faceX >= 0f && faceY >= 0f) {
+                pill.view.translationX += vJoin * (faceX - rect.w / 2f)
+                pill.view.translationY = vJoin * (faceY - (PILL_PAD_DP + FACE_BOX_DP / 2f) * density)
+            } else pill.view.translationY = 0f
+            // A video pill stays the pill's grey (no black); its shell and shadow fade as a join's one pill comes (vJoin).
+            val shell = if (videoPill) 1f - vJoin else 1f
+            fill.setColor(if (pillVideo) raised else androidx.core.graphics.ColorUtils.blendARGB(raised, Color.BLACK, p))
+            fill.alpha = (255 * shell).toInt().coerceIn(0, 255)
+            if (shell != shellAlpha) {
+                shellAlpha = shell
+                view.invalidateOutline()
+            }
             box.alpha = p
+            // The picture: inset by the padding at the frame's top (in a join, in its slot), its corners rounded; while the
+            // frame still grows from a pill it is uncovered from the frame's centre, as the box always was.
+            val pad = VIDEO_PILL_PAD_DP * density
+            val bh = box.layoutParams.height.toFloat()
+            val bw = box.layoutParams.width.toFloat()
+            val centreY = (rect.h - bh) / 2f
+            val centreX = (rect.w - bw) / 2f
+            if (pillVideo) {
+                val slotNow = pad + ((if (slotX >= 0f) slotX else pad) - pad) * vJoin
+                box.translationX = (slotNow - centreX) * p
+                box.translationY = centreY + (pad - centreY) * p
+            } else {
+                box.translationX = 0f
+                box.translationY = centreY
+            }
+            box.clipToOutline = pillVideo
+            val timerShows = if (pillVideo && p > 0f && vJoin < 1f) View.VISIBLE else View.GONE
+            if (videoTimer.visibility != timerShows) videoTimer.visibility = timerShows
+            videoTimer.alpha = p * (1f - vJoin)
             // The box's inside is at its full size, centred, so its top is above the frame's while the frame is still
             // (or again) smaller: the tag keeps its place under the frame's top edge and fades with the box, where the
             // frame's edge used to cut it off before the rest (2026-11-29, hen: "fix animations").
-            tag?.translationY = ((box.layoutParams.height - rect.h) / 2f).coerceAtLeast(0f)
+            tag?.translationY = (-centreY).coerceAtLeast(0f)
             val boxShows = if (p > 0f) View.VISIBLE else View.GONE
             if (box.visibility != boxShows) box.visibility = boxShows
             // The face pill on the card's video: as far as the frame is a box (the video grows out of the face and back).
@@ -273,6 +356,107 @@ internal object FloatingPills {
                 if (j.visibility != shows) j.visibility = shows
             }
             view.alpha = fade
+            if (view.visibility != View.VISIBLE) view.visibility = View.VISIBLE
+        }
+    }
+
+    /**
+     * One pill round a joined video (2026-12-01, hen): the grey, the shadow, the one clock centred under all and, between
+     * two videos, a name under each picture. Drawn under the cells, whose own shells give way to it as the frames glide
+     * together (LiveCell.vJoin): the same move. Placed at the bounding frame of the joined cells ([show]).
+     */
+    internal class UnionShell(context: Context) {
+        private val density = context.resources.displayMetrics.density
+        val view = FrameLayout(context)
+        private val fill = GradientDrawable()
+        private val clock = TextView(context)
+        private val names = listOf(TextView(context), TextView(context))
+        private var shownKey: List<Any?>? = null
+
+        init {
+            view.layoutDirection = View.LAYOUT_DIRECTION_LTR
+            view.visibility = View.GONE
+            view.elevation = 6 * density
+            fill.cornerRadius = VIDEO_PILL_CORNER_DP * density
+            fill.setColor(RAISED_DARK)
+            view.background = fill
+            view.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, outline: android.graphics.Outline) = outline.setRoundRect(0, 0, v.width, v.height, VIDEO_PILL_CORNER_DP * density)
+            }
+            view.clipToOutline = false
+            clock.apply {
+                textSize = 11.5f
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 600, false)
+                fontFeatureSettings = "tnum"
+                includeFontPadding = false
+                maxLines = 1
+            }
+            view.addView(clock, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = ((VIDEO_CLOCK_ROW_DP - 14) / 2 * density).toInt()
+            })
+            names.forEach { n ->
+                n.apply {
+                    textSize = 12f
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER
+                    includeFontPadding = false
+                    visibility = View.GONE
+                }
+                view.addView(n, FrameLayout.LayoutParams(0, (14 * density).toInt(), Gravity.BOTTOM or Gravity.LEFT).apply { bottomMargin = ((VIDEO_CLOCK_ROW_DP - 14) / 2 * density).toInt() })
+            }
+        }
+
+        fun colors(raised: Int, ink: Int) {
+            fill.setColor(raised)
+            clock.setTextColor(ink)
+            names.forEach { it.setTextColor(ink) }
+        }
+
+        /** The clock's time, from [since]. */
+        fun tick(since: Long) {
+            val t = com.chencohen.ptt.util.Elapsed.since(since.takeIf { it > 0 } ?: System.currentTimeMillis(), System.currentTimeMillis())
+            if (clock.text.toString() != t) clock.text = t
+        }
+
+        /**
+         * The pill at [r] ([rest] below the window's top), as far as it shows ([alpha]); null hides it. [named]: a name
+         * under each picture, centred at x with at most that width (two videos), else none.
+         */
+        fun show(r: LiveRect?, rest: Int, alpha: Float, named: List<Triple<String, Float, Float>>) {
+            if (r == null || alpha <= 0f) {
+                if (view.visibility != View.GONE) view.visibility = View.GONE
+                return
+            }
+            val w = kotlin.math.round(r.w).toInt()
+            val h = kotlin.math.round(r.h).toInt()
+            val lp = view.layoutParams
+            if (lp.width != w || lp.height != h) {
+                lp.width = w
+                lp.height = h
+                view.layoutParams = lp
+            }
+            view.translationX = r.x
+            view.translationY = rest + r.y
+            view.alpha = alpha
+            names.forEachIndexed { i, n ->
+                val item = named.getOrNull(i)
+                if (item == null) {
+                    if (n.visibility != View.GONE) n.visibility = View.GONE
+                    return@forEachIndexed
+                }
+                val (text, centre, width) = item
+                if (n.text.toString() != text) n.text = text
+                val nl = n.layoutParams as FrameLayout.LayoutParams
+                val nw = width.toInt().coerceAtLeast(0)
+                val nx = kotlin.math.round(centre - r.x - nw / 2f).toInt()
+                if (nl.width != nw || nl.leftMargin != nx) {
+                    nl.width = nw
+                    nl.leftMargin = nx
+                    n.layoutParams = nl
+                }
+                if (n.visibility != View.VISIBLE) n.visibility = View.VISIBLE
+            }
             if (view.visibility != View.VISIBLE) view.visibility = View.VISIBLE
         }
     }
@@ -364,9 +548,10 @@ internal object FloatingPills {
          * the face to its place (half its room's width), so it is inside the frame all the way while the frame
          * widens for it, never cut by the frame's edge. (With [HANDS_FREE_FILL], the ring fills as far instead.)
          */
-        fun showMark(shown: Float) {
-            face.fill(if (HANDS_FREE_FILL) shown else 0f)
-            timer.alpha = shown
+        fun showMark(shown: Float, join: Float = 0f) {
+            // [join]: in a video join the face's circle fills (2026-12-01, hen) and its timer gives way to the pill's.
+            face.fill(maxOf(if (HANDS_FREE_FILL) shown else 0f, join))
+            timer.alpha = shown * (1f - join)
             if (shown == 0f && !marked && timer.visibility != View.GONE) timer.visibility = View.GONE
             if (markShown == shown || !HANDS_FREE_MARK) return
             // Said aloud only while it is there.

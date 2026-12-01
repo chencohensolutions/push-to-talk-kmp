@@ -90,6 +90,11 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     the pill itself grows into the box, one frame growing about its own centre with its top edge still, straight to
     the picture's known shape (300 ms), and back if video stops while the voice goes on. The bottom pill stays
     Chat · Push · Close (Stop while hands-free).
+  - **Video pills** (2026-12-01, hen): one to one, a video is a grey pill (corners 28 dp) round its picture (inset 6 dp,
+    22 dp corners, the same size) with its time under it: no name tag, no dot. A held push beside a hands-free video is its
+    own pill and goes without moving it; both hands-free (video and voice, or two videos), one pill round both, the
+    cells abutting, the one clock at its centre and a name under each of two pictures (`UnionShell`, `VideoPill`);
+    one 300 ms move in and out. On the bar's top card (option A) the video keeps its own look.
   - **Video**: a box at the top centre slides in from the very top edge of the screen and comes to rest just below
     the status bar (2026-11-24, hen: "enter from the edge of the screen and start just below the notification bar";
     250 ms; a swipe up sends it back out the same way): 23.6% of the screen high and as wide as

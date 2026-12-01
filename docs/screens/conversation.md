@@ -121,8 +121,7 @@ keyboard. The chat itself opens and leaves in one move over the page under it (2
 sent or received, is a video bubble at its time: its first picture (decoded from the clip kept on the phone, in
 memory only), its length ("live" while it is said), a play mark; a tap plays it full screen over the chat (Follow face
 as set), Back or a tap closes it; a long press saves it as a file. Voice bursts stay voice bubbles.
-Push-to-video from the chat (2026-11-23, hen; since 2026-11-24 only hands-free, from sliding up to the lock): holding Push-to-talk puts this phone's camera live in an outlined bubble at the end of the chat (red dot,
-time); on release the same bubble stays and becomes the sent video (first picture, length, status circle). Their
+Push-to-video from the chat (2026-11-23, hen; since 2026-11-24 only hands-free, from sliding up to the lock): holding Push-to-talk puts this phone's camera live in an outlined bubble at the end of the chat (no red dot, no name; the video pill below has its time under the picture); on release the same bubble stays and becomes the sent video (first picture, length, status circle). Their
 push-to-video plays live in their bubble the same way, then stays as the video. No separate preview over the chat.
 
 **Both pushing at once:** both are live at once; nothing waits for the other (2026-11-27, hen: "remove this logic").
@@ -416,8 +415,14 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   frame's top, which stays put). Hands-free ending, the timer fades out while the frame shrinks over it, in the same
   300 ms move: it stays drawn while it fades, its room no longer counted in the pill's size (it had gone at once,
   leaving the frame's bottom empty while it shrank). Holding Push: the face only. Both hands-free: the pills glide into one, both faces
-  side by side (their rings apart) and one timer centred below, from the FIRST of the two hands-free starts, when the
-  call began (`HandsFreeClock.joined`; it had been the later one). The floating window's pills are the same.
+  side by side (their rings apart) and one timer centred below, from the LATER of the two hands-free starts, when the
+  second of them went hands-free (`HandsFreeClock.joined`; 2026-11-29 the later, 2026-11-30 the first of them, the
+  call's time, and again the later from 2026-12-01). The floating window's pills are the same.
+  **Video pills** (2026-12-01, hen): in the live row a video is a grey pill, 28 dp corners, round its picture (inset 6 dp,
+  22 dp corners) with its time under it, no name and no dot; a held push beside it is its own pill (it comes and goes without
+  moving the video); both hands-free, a video and a voice, or two videos, share ONE pill (the pictures 6 dp apart, the
+  voice a filled face in a slot, one clock at the centre, a name under each picture between two videos), joined
+  and parted in the row's one 300 ms move (see talk.md, "Video pills").
   **Hands-free fills the ring** (before "A"; 2026-11-29, hen picked "B": "on hands-free in the talk pill, the avatar circle should
   be filled with the user colour", "the face have transparent background, it should be on top the color"): a push
   locked until Stop shows its face on a disc of its ring's colour (the whole circle filled, the face drawn on it),

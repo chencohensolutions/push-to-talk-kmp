@@ -340,6 +340,23 @@ enum class FaceRing {
  */
 object Joined {
     fun of(theirs: Boolean, mine: Boolean): Boolean = theirs && mine
+
+    /** What joins (2026-12-01, hen): two voices (one pill, both faces), a video and a voice, or two videos (one pill). */
+    enum class Kind { NONE, VOICES, VIDEO_VOICE, VIDEOS }
+
+    /** One side as the row shows it: live ([on]), as a video box or a voice pill, hands-free or holding Push. */
+    data class Side(val on: Boolean, val video: Boolean, val handsFree: Boolean)
+
+    /**
+     * Joined only when both are on and both are hands-free; a push still held is its own pill (2026-12-01, hen: "video
+     * handsfree and another push should appear in separate pills, only both handsfree in one pill").
+     */
+    fun kind(theirs: Side, mine: Side): Kind = when {
+        !theirs.on || !mine.on || !theirs.handsFree || !mine.handsFree -> Kind.NONE
+        theirs.video && mine.video -> Kind.VIDEOS
+        theirs.video || mine.video -> Kind.VIDEO_VOICE
+        else -> Kind.VOICES
+    }
 }
 
 /**

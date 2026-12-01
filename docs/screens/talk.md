@@ -307,6 +307,23 @@ The floating window's bottom pill is a bar that stands out over any app, and is 
   screen into the conversation ([conversation.md](conversation.md), "From floating to the chat, one move").
 - Debug builds: `adb shell am broadcast -n com.chencohen.ptt/.DebugTriggers -a bubble --es chat <user>` shows the bar.
 
+## Video pills (2026-12-01, hen, mock https://claude.ai/artifact/RpHGPuCyAwoS2QpU9z96PG)
+
+One to one, a video is a **pill**, not a bare box: the same grey as the voice pill (no black), corners 28 dp, the picture
+inset 6 dp (top and sides) with 22 dp corners, the same size as before, and under it a row for the call time (24 dp, 11.5 sp
+semibold: its own hands-free time, or the push's while held). No name tag and no red dot (a group's boxes keep theirs).
+- **Separate pills** while a push is only held: my hands-free video is one pill, her held voice another beside it, a
+  thin ring in her bubble colour. When she lets go her pill goes and mine does not move (`LiveItem.guest`: the others are
+  centred as if it weren't there; with no room beside, everything is centred together as before).
+- **Both hands-free: one pill** (`Joined.kind`: VOICES, VIDEO_VOICE, VIDEOS): one grey pill round both, pictures 6 dp
+  apart (the same 6 dp as at its edge), a voice only as a face with its circle filled in a slot as high as the picture,
+  one clock at the centre of the whole pill, and between two videos a name under each picture, the clock between them
+  ("You" for mine, ellipsized before the clock). The clock counts from the later hands-free start (below). Both
+  videos: their order is the language's, as always (`VideoPill.joined`, in `LiveLayout.kt`).
+- **Joining and leaving is one move** (300 ms, the row's curve): the frames glide until they abut, their own shells and
+  shadows fade as the one pill's comes in; one leaving goes up while the survivor re-centres. The bar's video card
+  (the floating window, docked at the top) keeps its own look.
+
 ## The hands-free timer (2026-11-29, hen picked "A")
 
 A voice pill shows a timer under the face while that person is hands-free. Holding Push has no timer.
@@ -317,8 +334,11 @@ has one call start, the moment the first hands-free in it began, mine or theirs 
 `CallStarts`, kept up on every change of the talk state). Renewals never move it (each talker's start is kept by
 "user.device", and the call start only ever takes the earlier), nor does someone joining or a pill splitting while
 anyone stays hands-free, nor leaving the chat or opening Full screen. It ends when nobody in the chat is hands-free,
-5 s after (a renewal's moment isn't an end). Every timer reads it: a single pill's, the joined pill's, the floating
-window's pills (other chats' too) and the Full-screen call screen's time. Before, each counted on its own: a single
+5 s after (a renewal's moment isn't an end). Every timer reads it: a single pill's, the floating
+window's pills (other chats' too) and the Full-screen call screen's time. **The joined pill's clock is the exception**
+(2026-11-29, hen, decided again 2026-12-01): it counts from the SECOND of the two going hands-free, the later of
+their own hands-free starts (`HandsFreeClock.joined` is the later; before 2026-12-01 it was the earliest, and the chat's
+call time won, so it counted from the first). Before, each counted on its own: a single
 pill from that talker's start, the joined one from the later and then the first of two, the floating window from its
 own burst times (reset after a gap), and Full screen from when it was opened; a talker whose hands-free beat came
 late after a renewal fell back to that push's own start, so the timer jumped.

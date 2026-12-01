@@ -53,7 +53,8 @@ data class TalkRowLive(
             val them = if (group) null else live.chat
             val theirs = live.talkers.filter { !group && it.handsFree && !it.video }
             val clock = if (layout != RowLive.JOINED) 0L
-            else live.callSince ?: HandsFreeClock.joined(
+            // The joined pill's clock: from the later of the two hands-free starts (2026-11-29, hen), not the chat's call time.
+            else HandsFreeClock.joined(
                 theirs.map { it.handsFreeSince to it.since } + listOf(mine!!.handsFreeSince to mine.since),
             )
             return TalkRowLive(

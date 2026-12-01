@@ -188,12 +188,13 @@ class TalkTest {
     }
 
     @Test
-    fun aSinglePillsTimerIsItsOwnHandsFreeStartAndAJoinedOnesTheFirst() {
-        // 2026-11-29, hen ("A"): the timer under the face; joined, one timer from the first hands-free start.
+    fun aSinglePillsTimerIsItsOwnHandsFreeStartAndAJoinedOnesTheLaterOfTheTwo() {
+        // 2026-11-29, hen ("A"): the timer under the face; joined, one timer from the later hands-free start (the second of them going hands-free).
         assertEquals(5_000L, HandsFreeClock.single(5_000, fallback = 1_000))
         assertEquals(1_000L, HandsFreeClock.single(0, fallback = 1_000), "not known: the push's own start")
-        assertEquals(3_000L, HandsFreeClock.joined(listOf(3_000L to 2_000L, 8_000L to 7_000L)))
-        assertEquals(2_000L, HandsFreeClock.joined(listOf(0L to 2_000L, 8_000L to 7_000L)))
+        assertEquals(8_000L, HandsFreeClock.joined(listOf(3_000L to 2_000L, 8_000L to 7_000L)))
+        assertEquals(8_000L, HandsFreeClock.joined(listOf(0L to 2_000L, 8_000L to 7_000L)))
+        assertEquals(2_000L, HandsFreeClock.joined(listOf(0L to 2_000L, 1_000L to 500L)), "not known: the push's own start")
         assertEquals(0L, HandsFreeClock.joined(emptyList()))
     }
 
@@ -260,9 +261,9 @@ class TalkTest {
         theyStart(hen, "cd".repeat(16))
         runCurrent()
         assertEquals(first, hen.talk.state.value.callSince["testbot"])
-        // Every timer reads it: the pill's own and the joined pill's clocks give it too.
+        // A single pill's timer reads it; the joined pill's clock is the later of the two hands-free starts.
         assertEquals(first, HandsFreeClock.single(hen.talk.state.value.callSince.getValue("testbot"), hen.clock))
-        assertEquals(first, HandsFreeClock.joined(listOf(hen.talk.state.value.callSince.getValue("testbot") to 0L, hen.talk.state.value.myHandsFreeSince.getValue("testbot") to 0L)))
+        assertEquals(maxOf(first, hen.talk.state.value.myHandsFreeSince.getValue("testbot")), HandsFreeClock.joined(listOf(hen.talk.state.value.callSince.getValue("testbot") to 0L, hen.talk.state.value.myHandsFreeSince.getValue("testbot") to 0L)))
         hen.stop()
         bot.stop()
     }
