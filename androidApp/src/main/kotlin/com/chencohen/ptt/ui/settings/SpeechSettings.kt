@@ -10,8 +10,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chencohen.ptt.R
+import com.chencohen.ptt.messaging.TalkSettings
 import com.chencohen.ptt.speech.PushSpeech
+import com.chencohen.ptt.talk.SpeechLanguage
+import com.chencohen.ptt.talk.SpeechLanguages
 import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryType
 import com.chencohen.ptt.ui.style.PageNote
@@ -30,9 +34,9 @@ private fun megabytes(bytes: Long) = ((bytes + 500_000) / 1_000_000).toInt()
  * here.
  */
 @Composable
-internal fun SpeechModelRow(state: PushSpeech.State, download: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("speech-model")) {
-        Text(stringResource(R.string.speech_model_title), color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
+internal fun SpeechModelRow(language: SpeechLanguage, state: PushSpeech.LanguageModel, download: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("speech-model-${language.code}")) {
+        Text(stringResource(R.string.speech_model_for, speechLanguageName(language)), color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
         val status = state.status
         val size = megabytes(state.size)
         val words = when (status) {
@@ -40,6 +44,7 @@ internal fun SpeechModelRow(state: PushSpeech.State, download: () -> Unit) {
             is PushSpeech.ModelStatus.Downloading -> stringResource(R.string.speech_model_downloading, megabytes(status.done), size)
             PushSpeech.ModelStatus.Failed -> stringResource(R.string.speech_model_failed, size)
             PushSpeech.ModelStatus.NotDownloaded -> stringResource(R.string.speech_model_missing, size)
+            PushSpeech.ModelStatus.Unavailable -> stringResource(R.string.speech_model_unavailable)
         }
         Text(
             words,
@@ -53,8 +58,103 @@ internal fun SpeechModelRow(state: PushSpeech.State, download: () -> Unit) {
             SecondaryButton(
                 stringResource(if (status == PushSpeech.ModelStatus.Failed) R.string.speech_model_retry else R.string.speech_model_download),
                 download,
-                Modifier.padding(top = 8.dp).testTag("speech-download"),
+                Modifier.padding(top = 8.dp).testTag("speech-download-${language.code}"),
             )
+        }
+    }
+}
+
+/** A language's name in the app's language. */
+@Composable
+internal fun speechLanguageName(language: SpeechLanguage): String =
+    stringResource(if (language == SpeechLanguage.ENGLISH) R.string.speech_language_en else R.string.speech_language_he)
+
+/** Each language's model as this phone has it (PushSpeech), read again when the page comes up; null: no speech here. */
+@Composable
+internal fun rememberSpeechModels(): Map<SpeechLanguage, PushSpeech.LanguageModel>? {
+    val speech = (androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.chencohen.ptt.TalkApp)?.pushSpeech
+    androidx.lifecycle.compose.LifecycleResumeEffect(speech) {
+        speech?.refresh()
+        onPauseOrDispose {}
+    }
+    return speech?.state?.collectAsStateWithLifecycle()?.value?.models
+}
+
+/** Whether [language]'s model is not on this phone (without speech state nothing is told). */
+internal fun speechModelMissing(language: SpeechLanguage, models: Map<SpeechLanguage, PushSpeech.LanguageModel>?): Boolean =
+    models != null && models[language]?.status != PushSpeech.ModelStatus.Downloaded
+
+/** "Now: English", and when its model isn't here: that there are no words until it comes (it downloads on Wi-Fi). */
+@Composable
+internal fun speechLanguageNow(language: SpeechLanguage, models: Map<SpeechLanguage, PushSpeech.LanguageModel>?): String =
+    stringResource(
+        if (speechModelMissing(language, models)) R.string.speech_language_now_missing else R.string.speech_language_now,
+        speechLanguageName(language),
+    )
+
+/**
+ * One language of a Speech language picker (2026-12-01, hen: "it should be greyed with explanation"): greyed and not
+ * selectable while its model isn't on this phone (SpeechLanguages.selectable), with what to do under it; one already
+ * [chosen] stays shown as chosen, with the same words if its model is gone. [tag] marks the row, `<tag>-needs` the words.
+ */
+@Composable
+internal fun SpeechLanguageRow(
+    language: SpeechLanguage,
+    chosen: String?,
+    models: Map<SpeechLanguage, PushSpeech.LanguageModel>?,
+    tag: String,
+    choose: () -> Unit,
+) {
+    val onPhone = if (models == null) SpeechLanguage.entries.toSet() else models.filterValues { it.status == PushSpeech.ModelStatus.Downloaded }.keys
+    val enabled = SpeechLanguages.selectable(language, chosen, onPhone)
+    val missing = language !in onPhone
+    val note = if (missing) {
+        val status = models?.get(language)?.status
+        when {
+            status == PushSpeech.ModelStatus.Unavailable -> stringResource(R.string.speech_model_unavailable)
+            status is PushSpeech.ModelStatus.Downloading -> stringResource(R.string.speech_language_needs_downloading, speechLanguageName(language))
+            else -> stringResource(R.string.speech_language_needs, speechLanguageName(language), megabytes(models?.get(language)?.size ?: 0))
+        }
+    } else {
+        null
+    }
+    Column(Modifier.testTag(tag)) {
+        ChoiceRow(speechLanguageName(language), note, chosen == language.code, enabled = enabled, bodyTag = if (note != null) "$tag-needs" else null) { choose() }
+    }
+}
+
+/**
+ * Settings › Talk › Speech language (2026-12-01, hen: "default as system language and allowed to change in global
+ * settings"): the phone's language (the default), English or Hebrew, and each language's model with its own Download.
+ */
+@Composable
+internal fun SpeechLanguageSection(settings: TalkSettings, models: Map<SpeechLanguage, PushSpeech.LanguageModel>?, change: (TalkSettings) -> Unit, download: (SpeechLanguage) -> Unit) {
+    val phone = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language
+    SectionTitle(stringResource(R.string.speech_language_title))
+    SettingsCard {
+        Column(Modifier.testTag("speech-language-phone")) {
+            val now = SpeechLanguages.forPhone(phone)
+            ChoiceRow(
+                stringResource(R.string.speech_language_phone),
+                speechLanguageNow(now, models),
+                settings.speechLanguage == SpeechLanguages.PHONE,
+                bodyTag = if (speechModelMissing(now, models)) "speech-language-phone-missing" else null,
+            ) { change(settings.copy(speechLanguage = SpeechLanguages.PHONE)) }
+        }
+        SpeechLanguage.entries.sortedBy { it != SpeechLanguage.ENGLISH }.forEach { language ->
+            RowDivider()
+            SpeechLanguageRow(language, settings.speechLanguage, models, "speech-language-${language.code}") { change(settings.copy(speechLanguage = language.code)) }
+        }
+    }
+    PageNote(stringResource(R.string.speech_language_note))
+    if (models != null) {
+        SectionTitle(stringResource(R.string.speech_models_title))
+        SettingsCard {
+            // Every language's, so one that isn't here yet can be downloaded before it is chosen.
+            SpeechLanguage.entries.sortedBy { it != SpeechLanguage.ENGLISH }.forEachIndexed { i, language ->
+                if (i > 0) RowDivider()
+                models[language]?.let { SpeechModelRow(language, it) { download(language) } }
+            }
         }
     }
 }
@@ -79,7 +179,7 @@ internal fun SpeechEngineSection(state: PushSpeech.State, choose: (PushSpeech.En
         }
     }
     // The chosen engine didn't load: the CPU's runs meanwhile.
-    if (state.using == PushSpeech.Engine.CPU) PageNote(stringResource(R.string.speech_engine_fell_back))
+    if (state.models.values.any { it.using == PushSpeech.Engine.CPU }) PageNote(stringResource(R.string.speech_engine_fell_back))
     PageNote(stringResource(R.string.speech_engine_note))
 }
 

@@ -792,6 +792,7 @@ fun HomeApp(
                         inChat = {
                             com.chencohen.ptt.ui.talk.KeepInChatCard(Group.chatOf(id), messagingState.talkSettings, onTalkSettings)
                             com.chencohen.ptt.ui.talk.TellMutedCard(Group.chatOf(id), messagingState.talkSettings, onTalkSettings)
+                            com.chencohen.ptt.ui.talk.SpeechLanguageCard(Group.chatOf(id), messagingState.talkSettings, onTalkSettings)
                             com.chencohen.ptt.ui.talk.ChatColorsCard(Group.chatOf(id), messagingState.talkSettings, onTalkSettings)
                             com.chencohen.ptt.ui.talk.VideosAtOnceCard(Group.chatOf(id), messagingState.talkSettings, onTalkSettings)
                             com.chencohen.ptt.ui.media.ChatStorageCard(Group.chatOf(id), messaging::chatStorage, messaging::clearChatStorage, messaging::originalRequests, nameOf)
@@ -907,6 +908,14 @@ fun HomeApp(
                             setEmail = { email -> messaging.setContactEmail(user, email) },
                             acceptKeyChange = { messaging.acceptKeyChange(user) },
                             openSafetyNumber = { push("safety/$user") },
+                            // Voice call / Video call (2026-12-01, hen): back to the chat, hands-free there (video in
+                            // Full screen), the microphone and camera asked for first as for Full screen's own.
+                            talk = { video ->
+                                callPermissions(video) { allowed ->
+                                    if (stack.getOrNull(stack.size - 2) == "chat/$user") pop() else push("chat/$user")
+                                    messaging.talkFromContact(user, video && allowed)
+                                }
+                            },
                             setBlocked = { blocked ->
                                 messaging.setBlocked(user, blocked) { result ->
                                     messages.post(
@@ -946,6 +955,7 @@ fun HomeApp(
                             com.chencohen.ptt.ui.talk.BatteryCard(user, messagingState.talkSettings, onTalkSettings)
                             com.chencohen.ptt.ui.talk.KeepInChatCard(user, messagingState.talkSettings, onTalkSettings)
                             com.chencohen.ptt.ui.talk.TellMutedCard(user, messagingState.talkSettings, onTalkSettings)
+                            com.chencohen.ptt.ui.talk.SpeechLanguageCard(user, messagingState.talkSettings, onTalkSettings)
                             com.chencohen.ptt.ui.talk.ChatColorsCard(user, messagingState.talkSettings, onTalkSettings)
                             com.chencohen.ptt.ui.talk.VideosAtOnceCard(user, messagingState.talkSettings, onTalkSettings)
                             com.chencohen.ptt.ui.media.ChatStorageCard(user, messaging::chatStorage, messaging::clearChatStorage, messaging::originalRequests, nameOf)

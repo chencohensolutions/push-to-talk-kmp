@@ -42,6 +42,8 @@ class DebugTriggers : BroadcastReceiver() {
                 QuickReplyWindow.arrived(context, chat)
             }
             "bubble_clear" -> QuickReplyWindow.debugMessages.value = emptyList()
+            // The chats' user ids with their names, to the log (the id `quick_reply` and `bubble_add` take).
+            "contacts" -> Log.i("DebugTriggers", messagingState(context.applicationContext).value.contacts.joinToString { "${it.user}=${it.name} paired=${it.paired}" })
             // With `--es push voice|video` it also pretends the push on the lock view (nothing sent or heard).
             "wake" -> {
                 val app = context.applicationContext

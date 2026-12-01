@@ -72,5 +72,11 @@ class QuickReply {
 
         fun idle(now: Long, touchedAt: Long, typed: String, talking: Boolean): Boolean =
             !talking && typed.isBlank() && now - touchedAt >= IDLE_MS
+
+        /**
+         * The drawer lost the keys (a tap on the app below, another app, the shade) and closes (2026-12-01, hen: "close
+         * on blur"): never while the user holds Push or has something written in the line.
+         */
+        fun closesOnBlur(typed: String, talking: Boolean): Boolean = !talking && typed.isBlank()
     }
 }

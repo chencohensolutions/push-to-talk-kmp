@@ -1017,8 +1017,23 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   ones that already have words. Nothing is sent: the audio is the same on both phones but each writes its own words, so
   they may differ a little. A phone without the model (or iOS, for now) shows its bubbles without words. A missed
   push's notification shows the words (`TalkNotifications.words`, which re-posts it silently if it is still up).
-- **The model** (Android, `speech/PushSpeech.kt` in androidApp): ivrit.ai's Zipformer2 66M streaming Hebrew model
-  (CC-BY-4.0, Yakov Kolani), the one hen's Audio Logs app (`transcriptor-kmp`) runs. No onnxruntime and no sherpa-onnx
+- **The language** (2026-12-01, hen: "the model language should be selected per chat, default as system language and
+  allowed to change in global settings"): `SpeechLanguage` (Hebrew, English; sharedLogic `talk/SpeechLanguage.kt`) and
+  `SpeechLanguages.of`: the chat's own choice (`TalkSettings.speechLanguageFor`, set by `ChatSwitches.withSpeechLanguage`,
+  on its contact's or group's page), else Settings › Talk's Speech language (`speechLanguage`: the phone's language, the
+  default, English or Hebrew), else the phone's (Hebrew on a Hebrew phone, English on any other: those are the models there
+  are). `PushTexts.bubble` asks `SpeechToText.transcribe(opus, language)` for its chat's. English comes out of its model in
+  capitals with no punctuation (LibriSpeech's transcripts): `SpokenWords.of` lowercases it and capitalises the first
+  letter and the word I. A language's model not on the phone gives no words yet and downloads on Wi-Fi (Settings
+  shows each language's model with its own Download). The pickers (Settings, a chat's page) grey a language whose
+  model isn't here and say what to do (`SpeechLanguages.selectable`); the phone's language and As in Settings stay selectable. English's graphs have the Hebrew ones' shapes (141-frame chunks
+  every 128, 98 states, 512-wide frames; the vocabulary, 500 tokens, is read from the joiner), checked on the
+  litert-torch conversion. English QNN is published (hencohen83/zipformer2-66m-streaming-en-qnn-sm8750); English on
+  LiteRT is published too (2026-12-01, hen): hencohen83/zipformer2-66m-streaming-en-litert (CPU, 72 MB) and
+  ...-en-litert-sm8750 (NPU, compiled like the Hebrew one; not yet run on a phone).
+- **The Hebrew model** (Android, `speech/PushSpeech.kt` in androidApp): ivrit.ai's Zipformer2 66M streaming Hebrew model
+  (CC-BY-4.0, Yakov Kolani), the one hen's Audio Logs app (`transcriptor-kmp`) runs. **The English model** is icefall's
+  streaming Zipformer2 66M, the same architecture (Zengwei Yao and k2-fsa, Apache-2.0, trained on LibriSpeech, CC-BY-4.0). No onnxruntime and no sherpa-onnx
   since 2026-11-30 (hen: "Qualcomm NPU directly", and "support cpu for phones without Qualcomm"): Talk does what
   sherpa did itself, in sharedLogic (`talk/Fbank.kt`, `talk/Transducer.kt`, tested): Kaldi's 80-band fbank with
   sherpa's settings (checked against kaldi-native-fbank), 1.5 s of quiet after the push, the encoder over chunks of
@@ -1054,14 +1069,13 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   sha256-checked, into noBackupFiles/speech: by itself on Wi-Fi, or on any network from Download in Settings › Talk ›
   Speech model, which shows the model in use, its size and progress. It is kept loaded 2 minutes after a clip is
   written out. The whole clip is fed at once (48 kHz decoded with Android's Opus, low-passed and taken to 16 kHz by
-  `SpeechDownsample`); words and their starts come from the model's pieces (`SpokenWords`). Hebrew only for now, and
-  no punctuation of its own. Debug builds: `am broadcast -n com.chencohen.ptt/.DebugTriggers -a transcribe --es wav
+  `SpeechDownsample`); words and their starts come from the model's pieces (`SpokenWords`). No punctuation of its own. Debug builds: `am broadcast -n com.chencohen.ptt/.DebugTriggers -a transcribe --es wav
   <file in files/> --es engine qnn|litert_npu|cpu` writes out a 16 kHz WAV (logcat PushSpeech).
-- **Settings › Talk › Write out voice bubbles**: on by default (`PttSettings.writeOutPushes`); the Speech model row
-  under it and, on SM8750, the engine in Advanced (screens/settings.md).
+- **Settings › Talk › Write out voice bubbles**: on by default (`PttSettings.writeOutPushes`); the Speech language and
+  Speech models sections under the switches and, on SM8750, the engine in Advanced (screens/settings.md).
 - iOS: no `SpeechToText` yet (the shared fbank and search are ready for it; the graphs would need a runtime there);
   its bubbles show without words.
-- Not yet: Edit text on my bubble, Copy text, writing out again in another language, the listener writing out a push
+- Not yet: Edit text on my bubble, Copy text, writing out again in another language (a chat's language applies to bubbles written from now on), the listener writing out a push
   from an older app, the words in the Chats list's preview.
 
 ## The live talk code's refactor (2026-11-30, hen: "clever layers sound good")

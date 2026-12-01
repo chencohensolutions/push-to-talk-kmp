@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -60,6 +61,11 @@ class ContactActions(
     val setEmail: (String) -> Unit = {},
     /** Let their urgent pushes through Do Not Disturb (2026-11-25, hen; off by default). */
     val setUrgentThroughDnd: (Boolean) -> Unit = {},
+    /**
+     * Voice call ([video] false) or Video call (2026-12-01, hen): the chat opens and my push there goes hands-free,
+     * video in Full screen (ContactTalk). Nothing rings.
+     */
+    val talk: (video: Boolean) -> Unit = {},
 )
 
 /**
@@ -88,6 +94,19 @@ internal fun ContactScreen(user: String, contact: Contact?, actions: ContactActi
                 textAlign = TextAlign.Center,
             )
             if (battery != null) com.chencohen.ptt.ui.talk.BatteryUnderName(battery)
+        }
+        // Voice call and Video call (2026-12-01, hen): hands-free in the chat, video in Full screen; nothing rings.
+        if (contact.paired && !contact.blocked) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                com.chencohen.ptt.ui.style.SecondaryButton(
+                    stringResource(R.string.call_voice), { actions.talk(false) },
+                    Modifier.weight(1f).testTag("contact-voice-call"), icon = com.chencohen.ptt.ui.style.LibraryIcons.Call,
+                )
+                com.chencohen.ptt.ui.style.SecondaryButton(
+                    stringResource(R.string.call_video), { actions.talk(true) },
+                    Modifier.weight(1f).testTag("contact-video-call"), icon = com.chencohen.ptt.ui.style.LibraryIcons.Video,
+                )
+            }
         }
         if (contact.changedKey != null) {
             HomeCard(
