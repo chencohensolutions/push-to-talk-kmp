@@ -137,7 +137,6 @@ private fun OptionsCard(ui: ChatOptionsUi, reading: LayoutDirection, close: () -
                 OptionRow(R.string.chat_option_urgent, view.urgent, "chat-options-urgent") { ui.set(ChatOption.URGENT, it) }
                 androidx.compose.animation.AnimatedVisibility(view.urgent) { Lengths(view.length, ui.setLength) }
                 OptionRow(R.string.chat_option_show_read, view.showRead, "chat-options-show-read") { ui.set(ChatOption.SHOW_READ, it) }
-                OptionRow(R.string.chat_option_quick, view.quick, "chat-options-quick") { ui.set(ChatOption.QUICK, it) }
                 Row(
                     Modifier.fillMaxWidth().testTag("chat-options-more").clickable(role = Role.Button) { close(); ui.more() }.padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,

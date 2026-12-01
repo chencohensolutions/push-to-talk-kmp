@@ -1196,7 +1196,6 @@
 "chat_option_quiet" = "Send quietly";
 "chat_option_urgent" = "Send urgent";
 "chat_option_show_read" = "Show I’ve read";
-"chat_option_quick" = "Quick talk";
 "chat_option_more" = "More…";
 "chat_tone_next" = "Next message";
 "chat_tone_hour" = "1 hour";

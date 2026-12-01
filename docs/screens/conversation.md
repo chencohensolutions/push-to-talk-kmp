@@ -1081,14 +1081,13 @@ it; **no long press anywhere**), with switches:
   the other is one simultaneous move (the old line folds as the new one opens): **Next message**, **1 hour**,
   **Until I turn it off** (`chat-options-len-next/-hour/-off`). Urgent starts at the next message, quiet at 1 hour.
 - **Show I've read** (on; `chat-options-show-read`): off, my read receipts to this chat aren't sent (it is still read here).
-- **Quick talk** (`chat-options-quick`; the same name as on the page, 2026-12-01): the contact's or group's Quick talk page switch.
 - **More…** (`chat-options-more`): the contact's or group's page, with mute, colour, direction and search.
 
 It applies to **everything sent from the chat while it is on** (2026-12-01, hen: faces went loud while Quiet was on): texts, faces, pictures, videos and files, voice messages and pushes, each with the same 🔕/🔔 by its time and the same silent or urgent notification at the receiver (a voice message carries it in its clip, `quiet` or `urgent`). "Next message" is used up by the first of them. The choice is local to this phone, per chat, and ends by itself (an hour passes, or the next message goes out). Nothing of
 it is kept on the server; the receiver is told only inside the encrypted message (`tone`, see docs/design.md).
 
 **The button's look** (`ChatTones.look`): the plain ⚙ at rest; ⚙ with a small teal dot when another switch differs from a new
-chat's (Live typing unlike Settings', or Show I've read off; Quick talk doesn't count, 2026-12-01, hen: her chats are on the Talk tab on purpose, so the dot was always on); the crossed bell on a light teal fill with a dot
+chat's (Live typing unlike Settings', or Show I've read off; Quick talk was taken out of the card, 2026-12-01, hen: it stays on the contact or group page); the crossed bell on a light teal fill with a dot
 while **quiet**; a white bell on red while **urgent**. **Send**'s arrow gets a teal outline and a small crossed-bell badge
 while quiet, and turns red with a white-bell badge while urgent; Push carries the same badge on its corner. The header's line
 (where "typing…" goes; a group's line too) says **Quiet until 21:40**, **Quiet · next message**, **Urgent · next message** (`chat-tone-line`).

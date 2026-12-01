@@ -211,7 +211,7 @@ class SilentMessagesTest {
         val none = com.chencohen.ptt.messaging.TalkSettings()
         fun look(talk: com.chencohen.ptt.messaging.TalkSettings) = com.chencohen.ptt.messaging.ChatOptions.view(talk, "a", now).look
         assertEquals(ChatTones.Look.PLAIN, look(none))
-        assertEquals(ChatTones.Look.PLAIN, look(none.copy(quickTalk = listOf("a"))), "on the Talk tab on purpose")
+        assertEquals(ChatTones.Look.PLAIN, look(none.copy(quickTalk = listOf("a"))), "Quick talk is not in the card")
         assertEquals(ChatTones.Look.DOT, look(none.copy(hideRead = setOf("a"))))
         assertEquals(ChatTones.Look.DOT, look(none.copy(liveTypingFor = mapOf("a" to true))), "unlike Settings' off")
         assertEquals(ChatTones.Look.PLAIN, look(none.copy(liveTyping = true, liveTypingFor = mapOf("a" to true))), "like Settings")
