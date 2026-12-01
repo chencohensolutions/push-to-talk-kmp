@@ -11,6 +11,7 @@ import com.chencohen.ptt.talk.LiteRtSpeechDetector
 import com.chencohen.ptt.talk.LiteRtTransducer
 import com.chencohen.ptt.talk.OpusDecoder
 import com.chencohen.ptt.talk.SpeechDownsample
+import com.chencohen.ptt.talk.SpeechLanguage
 import com.chencohen.ptt.talk.SpeechToText
 import com.chencohen.ptt.talk.Spoken
 import com.chencohen.ptt.talk.SpokenWords
@@ -41,7 +42,8 @@ import java.util.concurrent.ConcurrentHashMap
  * and greedy search (ZipformerTranscriber, sharedLogic). On the Snapdragon 8 Elite (SM8750, the S25) it runs on the NPU, by one of two engines chosen in Settings to compare them (2026-12-01,
  * hen): Qualcomm's QNN directly (QnnTransducer) or LiteRT (LiteRtNpuTransducer). Anywhere else, or once the NPU
  * engine failed to load here, LiteRT from Play services runs its CPU build (LiteRtTransducer; hen: "support cpu for
- * phones without Qualcomm"). No onnxruntime. A model downloads once, from its publisher at a pinned commit, checked
+ * phones without Qualcomm"). English (2026-12-01, hen: the language is chosen per chat) is icefall's streaming
+ * Zipformer2 66M with the same engines. No onnxruntime. A model downloads once, from its publisher at a pinned commit, checked
  * against its sha256: by itself on Wi-Fi, or from Settings' Download button on any network; nothing is sent anywhere
  * else.
  */
@@ -55,7 +57,13 @@ class PushSpeech(private val context: Context) : SpeechToText {
         data class Downloading(val done: Long) : ModelStatus
         data object Failed : ModelStatus
         data object Downloaded : ModelStatus
+
+        /** No build of this language's model for this phone's engine is published yet. */
+        data object Unavailable : ModelStatus
     }
+
+    /** One language's model on this phone: the engine it runs on, its size in bytes, and where it stands. */
+    data class LanguageModel(val using: Engine, val size: Long, val status: ModelStatus)
 
     /** One written-out voice bubble on an engine, to compare them: its voice's length, the model's load (0: it was loaded), the writing out, and the app's memory it added. */
     data class Run(val audioMs: Long, val loadMs: Long, val runMs: Long, val memoryMb: Long)
@@ -65,17 +73,21 @@ class PushSpeech(private val context: Context) : SpeechToText {
         val npuChip: Boolean,
         /** The chosen NPU engine (Settings › Talk › Advanced). */
         val chosen: Engine,
-        /** The engine in use: the chosen one, or the CPU's (not this chip, or the chosen one didn't load). */
-        val using: Engine,
-        /** The size of [using]'s model, in bytes, and where it stands. */
-        val size: Long,
-        val status: ModelStatus,
+        /** Each language's model, on the engine in use (the chosen one, or the CPU's when this isn't the chip or the chosen one didn't load). */
+        val models: Map<SpeechLanguage, LanguageModel>,
         /** Each engine's last written-out voice bubble on this phone. */
         val runs: Map<Engine, Run>,
     )
 
     private class ModelFile(val name: String, val url: String, val sha256: String, val size: Long)
-    private class Model(val id: String, val files: List<ModelFile>, val engine: Engine) {
+    private class Model(
+        val id: String,
+        val files: List<ModelFile>,
+        val engine: Engine,
+        val language: SpeechLanguage = SpeechLanguage.HEBREW,
+        /** False until its files are on Hugging Face (nothing may point at a repo that isn't there). */
+        val published: Boolean = true,
+    ) {
         val size = files.sumOf { it.size }
     }
 
@@ -110,28 +122,51 @@ class PushSpeech(private val context: Context) : SpeechToText {
     /** Debug builds: an engine by hand (DebugTriggers, comparing them); null: this phone's choice. */
     var forced: Engine? = null
 
-    /** The model for this phone: the chosen NPU engine's on its chip until that failed there, else the CPU's. */
-    private fun model(): Model = modelOf(forced ?: if (onNpuChip && !npuFailed(chosen)) chosen else Engine.CPU)
+    /**
+     * The model of [language] for this phone: the chosen NPU engine's on its chip until that failed there (or its build
+     * of this language isn't published: then Qualcomm's own, if that is), else the CPU's.
+     */
+    private fun model(language: SpeechLanguage): Model {
+        forced?.let { return modelOf(language, it) }
+        if (onNpuChip) {
+            for (engine in listOf(chosen, Engine.QNN)) {
+                val m = modelOf(language, engine)
+                if (!npuFailed(engine) && m.published) return m
+            }
+        }
+        return modelOf(language, Engine.CPU)
+    }
 
-    private fun modelOf(engine: Engine) = when (engine) {
-        Engine.QNN -> QNN
-        Engine.LITERT_NPU -> LITERT_NPU
-        Engine.CPU -> CPU
+    private fun modelOf(language: SpeechLanguage, engine: Engine): Model = when (language) {
+        SpeechLanguage.HEBREW -> when (engine) {
+            Engine.QNN -> QNN
+            Engine.LITERT_NPU -> LITERT_NPU
+            Engine.CPU -> CPU
+        }
+        SpeechLanguage.ENGLISH -> when (engine) {
+            Engine.QNN -> EN_QNN
+            Engine.LITERT_NPU -> EN_LITERT_NPU
+            Engine.CPU -> EN_CPU
+        }
     }
 
     private val mutableState = MutableStateFlow(read())
     val state: StateFlow<State> = mutableState.asStateFlow()
 
     private fun read(): State {
-        val model = model()
-        val status = when {
-            downloaded(model) -> ModelStatus.Downloaded
-            synchronized(downloads) { downloads[model.id]?.isActive == true } -> ModelStatus.Downloading(progress[model.id] ?: 0)
-            model.id in failed -> ModelStatus.Failed
-            else -> ModelStatus.NotDownloaded
+        val models = SpeechLanguage.entries.associateWith { language ->
+            val model = model(language)
+            val status = when {
+                downloaded(model) -> ModelStatus.Downloaded
+                !model.published -> ModelStatus.Unavailable
+                synchronized(downloads) { downloads[model.id]?.isActive == true } -> ModelStatus.Downloading(progress[model.id] ?: 0)
+                model.id in failed -> ModelStatus.Failed
+                else -> ModelStatus.NotDownloaded
+            }
+            LanguageModel(model.engine, model.size, status)
         }
         val runs = Engine.entries.mapNotNull { e -> lastRun(e)?.let { e to it } }.toMap()
-        return State(onNpuChip, chosen, model.engine, model.size, status, runs)
+        return State(onNpuChip, chosen, models, runs)
     }
 
     /** Reads the state again (Settings coming up: files may have come or gone). */
@@ -159,18 +194,18 @@ class PushSpeech(private val context: Context) : SpeechToText {
         c.getNetworkCapabilities(c.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
     }.getOrDefault(false)
 
-    /** Gets this phone's model in the background when it isn't here and the phone is on Wi-Fi. */
-    fun prepare() {
+    /** Gets this phone's models for [languages] (the ones Settings and the chats use) in the background when they aren't here and the phone is on Wi-Fi. */
+    fun prepare(languages: Set<SpeechLanguage> = setOf(SpeechLanguage.HEBREW)) {
         if (OLD_FAILED_KEYS.any(prefs::contains)) prefs.edit().apply { OLD_FAILED_KEYS.forEach(::remove) }.apply()
         // The sherpa-onnx CPU build a first version downloaded (2026-11-30, 72 MB): not used any more.
         File(context.noBackupFilesDir, "speech/ivrit-zipformer2-66m-streaming").takeIf { it.exists() }?.deleteRecursively()
-        if (unmetered()) download()
+        if (unmetered()) for (language in languages) download(language)
     }
 
-    /** Gets this phone's model now, on any network (Settings' Download button; [prepare] only on Wi-Fi). */
-    fun download() {
-        val model = model()
-        if (downloaded(model)) return refresh()
+    /** Gets this phone's model for [language] now, on any network (Settings' Download button; [prepare] only on Wi-Fi). */
+    fun download(language: SpeechLanguage) {
+        val model = model(language)
+        if (!model.published || downloaded(model)) return refresh()
         synchronized(downloads) {
             if (downloads[model.id]?.isActive == true) return
             failed -= model.id
@@ -230,23 +265,23 @@ class PushSpeech(private val context: Context) : SpeechToText {
         Log.i(TAG, "${model.id} downloaded")
     }
 
-    override suspend fun transcribe(opus: List<ByteArray>): Spoken? = withContext(Dispatchers.Default) {
+    override suspend fun transcribe(opus: List<ByteArray>, language: SpeechLanguage): Spoken? = withContext(Dispatchers.Default) {
         val samples = decode(opus) ?: return@withContext null
-        transcribeSamples(samples)
+        transcribeSamples(samples, language)
     }
 
-    /** [samples]: 16 kHz, -1..1. */
-    suspend fun transcribeSamples(samples: FloatArray): Spoken? = withContext(Dispatchers.Default) {
+    /** [samples]: 16 kHz, -1..1, said in [language]. */
+    suspend fun transcribeSamples(samples: FloatArray, language: SpeechLanguage = SpeechLanguage.HEBREW): Spoken? = withContext(Dispatchers.Default) {
         lock.withLock {
             val memoryBefore = if (this@PushSpeech.graphs == null) Debug.getPss() else memoryAtLoad
             val loading = System.currentTimeMillis()
             val wasLoaded = this@PushSpeech.graphs != null
-            val graphs = graphs() ?: return@withLock null
+            val graphs = graphs(language) ?: return@withLock null
             val started = System.currentTimeMillis()
             memoryAtLoad = memoryBefore
             try {
                 val tokens = transcriber!!.transcribe(graphs, samples)
-                val spoken = SpokenWords.of(tokens)
+                val spoken = SpokenWords.of(tokens, language)
                 val run = Run(
                     audioMs = samples.size * 1000L / SAMPLE_RATE,
                     loadMs = if (wasLoaded) 0 else started - loading,
@@ -293,11 +328,11 @@ class PushSpeech(private val context: Context) : SpeechToText {
     }.onFailure { Log.w(TAG, "a push's voice not decoded", it) }.getOrNull()
 
     /** The loaded graphs, loading them (and, from an NPU engine that fails, the CPU's) as needed; null: no model yet. */
-    private fun graphs(): TransducerGraphs? {
-        val model = model()
+    private fun graphs(language: SpeechLanguage): TransducerGraphs? {
+        val model = model(language)
         graphs?.let { if (loaded === model) return it else release() }
         if (!downloaded(model)) {
-            prepare()
+            prepare(setOf(language))
             return null
         }
         return try {
@@ -311,8 +346,9 @@ class PushSpeech(private val context: Context) : SpeechToText {
             Log.w(TAG, "${model.id} didn't load, so the CPU's until the app is updated or the engine chosen again: $e", e)
             prefs.edit().putString(failedKey(model.engine), install).apply()
             refresh()
-            if (downloaded(CPU)) runCatching { load(CPU) }.onFailure { Log.w(TAG, "${CPU.id} didn't load", it) }.getOrNull() else {
-                prepare()
+            val cpu = modelOf(language, Engine.CPU)
+            if (downloaded(cpu)) runCatching { load(cpu) }.onFailure { Log.w(TAG, "${cpu.id} didn't load", it) }.getOrNull() else {
+                prepare(setOf(language))
                 null
             }
         }
@@ -412,6 +448,54 @@ class PushSpeech(private val context: Context) : SpeechToText {
                 ModelFile("tokens.txt", "$LITERT_NPU_URL/tokens.txt", "e4ebb5e72a6aeef47437a55fa2308ebbedb7c51c557de7a89bf965c23ea9af4a", 17_086),
             ),
             engine = Engine.LITERT_NPU,
+        )
+
+        // English (2026-12-01, hen: the model language is chosen per chat): icefall's streaming Zipformer2 66M
+        // (Zengwei Yao and k2-fsa, Apache-2.0, trained on LibriSpeech) from its full-precision checkpoint, the same
+        // graphs and chunks as the Hebrew one (141 frames every 128, 98 states, 500 tokens: all read from the graphs).
+        // Its words come out in capitals with no punctuation (SpokenWords lowercases them).
+        private const val EN_TOKENS_SHA = "49e3c2646595fd907228b3c6787069658f67b17377c60aeb8619c4551b2316fb"
+
+        // Qualcomm's own build for the S25, published by hen on 2026-11-15, at its first commit.
+        private const val EN_QNN_URL = "https://huggingface.co/hencohen83/zipformer2-66m-streaming-en-qnn-sm8750/resolve/b485d680298101aa1f24ca7602232f994c4903d9"
+        val EN_QNN = Model(
+            "icefall-zipformer2-66m-streaming-en-npu-sm8750",
+            listOf(
+                ModelFile("encoder.bin", "$EN_QNN_URL/encoder.bin", "3eb6f7cf877ec4aa3051df7221be472064a59986823a517bd979106d31470528", 154_628_096),
+                ModelFile("decoder.bin", "$EN_QNN_URL/decoder.bin", "bf5a6a8d7f129cd56da9c1ccaca5941650b5e115afbcfa90024e7f9b65819591", 1_163_264),
+                ModelFile("joiner.bin", "$EN_QNN_URL/joiner.bin", "bdf0d6511d2539cf80517c398256caab3b86eec0fa873569baa4ff92921b4541", 581_632),
+                ModelFile("tokens.txt", "$EN_QNN_URL/tokens.txt", EN_TOKENS_SHA, 5_048),
+            ),
+            engine = Engine.QNN,
+            language = SpeechLanguage.ENGLISH,
+        )
+
+        // English on LiteRT, published by hen (2026-12-01), at their first commits: hencohen83/zipformer2-66m-streaming-en-litert
+        // (CPU) and ...-en-litert-sm8750 (NPU, compiled ahead with QAIRT 2.52; not yet run on a phone).
+        private const val EN_CPU_URL = "https://huggingface.co/hencohen83/zipformer2-66m-streaming-en-litert/resolve/cef34450bfcafa3059aedac632b8a6f52525baff"
+        val EN_CPU = Model(
+            "icefall-zipformer2-66m-streaming-en-litert",
+            listOf(
+                ModelFile("encoder.int8.tflite", "$EN_CPU_URL/encoder.int8.tflite", "4e465492f85ba2c5e5dfcfc012fdf032fde20106084664b1dd7a6dd2ded00891", 68_686_448),
+                ModelFile("decoder.tflite", "$EN_CPU_URL/decoder.tflite", "46edfc923036671b69b85b9b704d14e26fcc7063d8fef1819e24aafd816f97e9", 2_097_900),
+                ModelFile("joiner.tflite", "$EN_CPU_URL/joiner.tflite", "81019e8ca1873fead5450c403a594ea8daee7a0d9482c961c7fe3ff6e6b11fde", 1_027_432),
+                ModelFile("tokens.txt", "$EN_CPU_URL/tokens.txt", EN_TOKENS_SHA, 5_048),
+            ),
+            engine = Engine.CPU,
+            language = SpeechLanguage.ENGLISH,
+        )
+
+        private const val EN_LITERT_NPU_URL = "https://huggingface.co/hencohen83/zipformer2-66m-streaming-en-litert-sm8750/resolve/65a760caf48b14d69b0d9fffe4fbf84076576e94"
+        val EN_LITERT_NPU = Model(
+            "icefall-zipformer2-66m-streaming-en-litert-npu-sm8750",
+            listOf(
+                ModelFile("encoder.tflite", "$EN_LITERT_NPU_URL/encoder.tflite", "45e5f8dd679d8588a286fe9a79e27418e4e4cc1ed9b049175e07bf2c2babd3d4", 152_220_560),
+                ModelFile("decoder.tflite", "$EN_LITERT_NPU_URL/decoder.tflite", "57e1a113df8de5618fa926a4f0b1de28614bd5f7fa3518bbf56fbcc7502e98b0", 1_168_880),
+                ModelFile("joiner.tflite", "$EN_LITERT_NPU_URL/joiner.tflite", "6826e2e1da89a00d8fb4e5e061313b90e06f4df2c693f566e127c4de5ff9b6e9", 587_232),
+                ModelFile("tokens.txt", "$EN_LITERT_NPU_URL/tokens.txt", EN_TOKENS_SHA, 5_048),
+            ),
+            engine = Engine.LITERT_NPU,
+            language = SpeechLanguage.ENGLISH,
         )
     }
 }
