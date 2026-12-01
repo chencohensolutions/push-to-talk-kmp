@@ -56,14 +56,6 @@ sealed interface ChatRow {
     }
 
     /**
-     * The message a live draft became, in the draft's own row ([key] is the draft's): [lastDraft] is what the draft said
-     * last, [time] the message's own, written as the draft's was (only its digits change if the minute did).
-     */
-    data class Landed(override val key: String, val message: TextMessage, val who: String?, val lastDraft: String?, val time: String) : ChatRow {
-        override val type: String get() = "live"
-    }
-
-    /**
      * A message as its bubble shows it: whether the sender's name is over it (a group: the first of their run), how
      * far mine got, whether it is being said now (a burst: [liveSince] when this phone's own started), and its time.
      */
@@ -79,6 +71,7 @@ sealed interface ChatRow {
      * A message of the chat's own flow. [marks]: the faces in the gap under it (mine). [threads]: its threads by item
      * ("" the whole message's). [keptReply]: my last reply that stayed under it, with the faces of its gap ([keptMarks]).
      * [live]: their live drafts written in its thread, at its tray's end (a tray of their own while it has no replies).
+     * [landing]: it was their live draft on screen, so it has the draft's row.
      */
     data class Message(
         val bubble: Bubble,
@@ -87,10 +80,20 @@ sealed interface ChatRow {
         val keptReply: String?,
         val keptMarks: List<ReadMarks.Mark>,
         val live: List<LiveDraft>,
+        val landing: Landing? = null,
     ) : ChatRow {
-        override val key: String get() = bubble.message.id
-        override val type: String get() = typeOf(bubble.message, threads.isNotEmpty())
+        override val key: String get() = landing?.key ?: bubble.message.id
+        override val group: String get() = bubble.message.id
+        // (A landed one keeps the draft's kind too: a list makes a row of another kind anew, and the draft turns into it in place.)
+        override val type: String get() = if (landing != null) "live" else typeOf(bubble.message, threads.isNotEmpty())
     }
+
+    /**
+     * That a [Message] was a live draft: [key] is the draft's row's, which it keeps; [who] the name the draft showed
+     * (a group's), [lastDraft] what it said last. The app draws the draft turning into the message, then the message
+     * as any other: swiped to reply, selected, with its replies (2026-12-01, hen: only mine could be swiped).
+     */
+    data class Landing(val key: String, val who: String?, val lastDraft: String?)
 
     /**
      * A message of pictures, videos or files is several rows, so that one as tall as many screens is never made and
@@ -429,7 +432,8 @@ class ChatRows private constructor(
                     // draft started keeps the draft's part row.
                     val key = draftKey(from.who)
                     if (newest.id !in replies.inThread) {
-                        landedKey = landedKey + (newest.id to key)
+                        // (A picture message is rows of its own: it never takes the draft's.)
+                        if (newest.media == null) landedKey = landedKey + (newest.id to key)
                         landedText = landedText + (newest.id to from.text)
                     } else if (threadOf(from.replyTo, byId)?.first?.id == replies.rootOf(newest)) {
                         landedChip = landedChip + (newest.id to key)
@@ -553,11 +557,6 @@ class ChatRows private constructor(
                     continue
                 }
                 if (input.liveElsewhere && clip != null && !message.deleted && liveNow(message)) continue
-                val landed = landedKey[message.id]
-                if (landed != null) {
-                    rows += ChatRow.Landed(landed, message, if (members != null) message.author else null, landedText[message.id], words.time(message.at))
-                    continue
-                }
                 val keptReply = replies.threads[message.id]?.values?.flatten()?.filter { it.id in timeline.kept && it.outgoing }?.maxByOrNull { it.at }
                 val threads = replies.threads[message.id]?.mapValues { (item, thread) ->
                     ChatRow.Thread(item, thread, timeline.piecesOf(message.id, item).map { ChatRow.Part(partKey(it), it.at, it.replies.first().id) })
@@ -588,8 +587,11 @@ class ChatRows private constructor(
                     rows += ChatRow.MediaTop(b)
                     continue
                 }
+                val landing = landedKey[message.id]?.let { ChatRow.Landing(it, if (members != null) message.author else null, landedText[message.id]) }
                 rows += ChatRow.Message(
-                    bubble = bubble(message),
+                    // (A landed one keeps the name its draft showed, so nothing moves as it settles.)
+                    bubble = bubble(message).let { if (landing?.who != null) it.copy(showAuthor = true) else it },
+                    landing = landing,
                     marks = own,
                     threads = threads,
                     keptReply = keptReply?.id,
@@ -629,7 +631,11 @@ class ChatRows private constructor(
             val before = previous?.byKey
             val kept = if (before == null) rows else rows.map { row -> before[row.key]?.takeIf { it == row } ?: row }
             val index = HashMap<String, Int>(kept.size * 2)
-            kept.forEachIndexed { i, row -> index[row.key] = i }
+            // A landed message is found by its own id too, as every message is.
+            kept.forEachIndexed { i, row ->
+                index[row.key] = i
+                if (row is ChatRow.Message && row.landing != null) index[row.bubble.message.id] = i
+            }
             return ChatRows(
                 kept, index, messages = messages, window = input.window, more = start > 0, readers = readerMessages,
                 drafts = kept.filterIsInstance<ChatRow.LiveDraft>(), threadDrafts = shownThreadDrafts, captionClosesAt = captionClosesAt, reaches = reaches, places = places, marks = marks, replies = replies, timeline = timeline, live = live,
@@ -730,7 +736,7 @@ class ChatRows private constructor(
      * thread", their face and ↑; a tap goes to [ThreadDraft.row]). One at the chat's end isn't hinted at.
      */
     fun threadHints(inView: Set<String>, open: ReplyRef?): List<ThreadDraft> = threadDrafts.filter { d ->
-        d.row != null && d.row !in inView && !(open != null && open.id == d.root && open.item == d.item)
+        d.row != null && d.row !in inView && live.landedKey[d.row] !in inView && !(open != null && open.id == d.root && open.item == d.item)
     }
 
     /** The live drafts written in the thread on message [id]'s [item] ("" the whole message): its page shows them at its end. */
@@ -751,6 +757,6 @@ class ChatRows private constructor(
     /** A later part's row key ([ChatRow.Piece.key]): the row of the draft that started it, else its own. */
     fun partKey(piece: Replies.Piece): String = live.landedPart[piece.replies.first().id] ?: piece.key
 
-    /** Whether message [id] was a live draft on screen and has the draft's row (a [ChatRow.Landed]). */
+    /** Whether message [id] was a live draft on screen and has the draft's row ([ChatRow.Message.landing]). */
     fun landed(id: String): Boolean = id in live.landedKey
 }

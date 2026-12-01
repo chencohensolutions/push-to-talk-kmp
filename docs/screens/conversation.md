@@ -560,6 +560,12 @@ where it is: no remove and insert, no scroll. When their draft's end comes befor
 for up to 1.5 s, so the message lands in its place instead of the draft going and the message coming anew. Start and end
 are the language's (the bubble at the start side, the grow origin at its bottom start corner, right in Hebrew).
 
+Once it has turned into the message (just after the 250-ms move) the row, still under the draft's key, is the message's
+own row, like any other: swiped to reply, selected by a long press, with its replies, reactions and live edits
+(2026-12-01, hen: only my messages could be swiped to reply; theirs, written live while the chat was open, stayed drawn
+as the draft until the chat was opened again). In a group it keeps the name over it that the draft showed. The same on a
+thread's page. Pictures sent after a draft don't take its row (`ChatRow.Message.landing`).
+
 ## Their read face beside the bubble (2026-11-26, hen: "the little avatar is misplacing often and makes problems")
 
 One to one, their small face is no longer an item of the list. It sits beside the last message of mine they read: on

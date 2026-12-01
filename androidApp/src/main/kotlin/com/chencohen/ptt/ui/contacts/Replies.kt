@@ -655,10 +655,14 @@ internal fun ThreadPage(
                     androidx.compose.runtime.key(e.key) {
                         val m = e.message
                         val d = e.draft
-                        // A draft, or the reply a draft became: the same item, drawn the one way.
+                        // A draft, or the reply a draft became while it turns into it: the same item, drawn the one way.
+                        // Then the reply is drawn as any reply, swiped to reply and selected.
+                        val landed = m != null && e.key != m.id
+                        var settled by remember { mutableStateOf(false) }
+                        if (landed) LaunchedEffect(Unit) { kotlinx.coroutines.delay(LANDED_SETTLE_MS); settled = true }
                         val line = when {
                             d != null -> LiveLine.Draft(d.who, d.text, d.caret, d.time)
-                            m != null && e.key != m.id -> LiveLine.Message(m, m.author, m.body, remember(m.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(m.at)) })
+                            m != null && landed && !settled -> LiveLine.Message(m, m.author, m.body, remember(m.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(m.at)) })
                             else -> null
                         }
                         if (line != null) liveRow(line, Modifier.padding(horizontal = 12.dp)) else reply(m!!, Modifier.padding(horizontal = 12.dp))

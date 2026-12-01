@@ -115,7 +115,7 @@ class ChatRowsTest {
         val under = theirs("under", 2).copy(replyTo = ReplyRef("root"))
         val later = theirs("later", 6).copy(replyTo = ReplyRef("root"))
         val chat = listOf(root, under, theirs("a", 3), theirs("b", 4), theirs("c", 5), later)
-        fun flow(rows: ChatRows) = rows.rows.mapNotNull { (it as? ChatRow.Message)?.bubble?.message?.id ?: (it as? ChatRow.Landed)?.message?.id }
+        fun flow(rows: ChatRows) = rows.rows.mapNotNull { (it as? ChatRow.Message)?.bubble?.message?.id }
         // The window starts at the reply that stays under its message: it has no row until its message shows.
         val cut = build(input(chat, window = 5))
         assertEquals(listOf("c", "b", "a"), flow(cut))
@@ -174,6 +174,22 @@ class ChatRowsTest {
     }
 
     @Test
+    fun aMessageThatWasADraftShowsItsRepliesUnderIt() {
+        // 2026-12-01, hen: a message they wrote live couldn't be replied to; replied to, its thread is under it.
+        val chat = listOf(mine("a", 1))
+        val writing = build(input(chat, drafts = listOf(ChatDraftLine(null, "hel", 3 to 3, null))))
+        val key = writing.rows.first().key
+        val sent = chat + theirs("b", 2).copy(body = "hello")
+        val landed = build(input(sent), writing)
+        val replied = build(input(sent + mine("r", 3).copy(replyTo = ReplyRef("b"))), landed)
+        val row = assertIs<ChatRow.Message>(replied.row(key))
+        assertEquals(listOf("r"), row.threads.getValue("").replies.map { it.id })
+        assertEquals(replied.keys().indexOf(key), replied.place("b", ""))
+        // The chat opened again: the message's own row.
+        assertIs<ChatRow.Message>(build(input(sent)).row("b"))
+    }
+
+    @Test
     fun aDraftThatBecomesItsMessageKeepsOneKey() {
         val chat = listOf(mine("a", 1))
         val writing = build(input(chat, drafts = listOf(ChatDraftLine(null, "hel", 3 to 3, null))))
@@ -183,9 +199,13 @@ class ChatRowsTest {
         val sent = chat + theirs("b", 2).copy(body = "hello")
         val landed = build(input(sent, drafts = listOf(ChatDraftLine(null, "hel", 3 to 3, null))), writing)
         assertEquals(listOf(draft.key, "a", "day@0"), landed.keys())
-        val row = assertIs<ChatRow.Landed>(landed.row(draft.key))
-        assertEquals("b", row.message.id)
-        assertEquals("hel", row.lastDraft)
+        val row = assertIs<ChatRow.Message>(landed.row(draft.key))
+        assertEquals("b", row.bubble.message.id)
+        assertEquals(ChatRow.Landing(draft.key, null, "hel"), row.landing)
+        // A message like any other (swiped to reply, selected), found by its own id too; the draft's kind of row.
+        assertEquals("b", row.group)
+        assertEquals("live", row.type)
+        assertEquals(0, landed.place("b", ""))
         // The draft's end comes: still that row, the very one.
         val done = build(input(sent), landed)
         assertSame(row, done.row(draft.key))
@@ -208,7 +228,7 @@ class ChatRowsTest {
         assertEquals(3 to 3, draft.caret)
         // Landed, the same row shows the message's own time, written the same way.
         val landed = build(input(chat + theirs("b", 2).copy(body = "hello"), drafts = listOf(ChatDraftLine(null, "hel", 3 to 3, null))), writing)
-        assertEquals("t2", assertIs<ChatRow.Landed>(landed.row(draft.key)).time)
+        assertEquals("t2", assertIs<ChatRow.Message>(landed.row(draft.key)).bubble.time)
     }
 
     @Test

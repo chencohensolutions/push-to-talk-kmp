@@ -1123,6 +1123,8 @@ private fun ConversationScreenIn(
         // line (2026-11-24, hen: "Push-to-talk · testbot ×5, you ×4 · 21:40–21:45"), a tap lists them. Open ones by
         // their row's key (the run's first burst), which stays as bursts join the run.
         val openSessions = remember(user) { androidx.compose.runtime.mutableStateListOf<String>() }
+        // The messages that were live drafts and have turned into themselves (by their row's key): drawn as any message.
+        val settledDrafts = remember(user) { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
         // A swipe to reply on a message that is several rows pulls them all (SwipeShare), by message.
         val swipes = remember(user) { MessageSwipes(scope) }
         // The draft and the buttons float over the chat (2026-11-23, hen: no band behind them): the list scrolls
@@ -1332,11 +1334,12 @@ private fun ConversationScreenIn(
                         }
                         // (What this phone sends with its camera shows in the panel above the buttons now.)
                         // Their draft and the message it became: one row, so the draft fills into the message in place.
-                        row is ChatRow.LiveDraft || row is ChatRow.Landed -> Isolated {
-                            val line = when (row) {
-                                is ChatRow.LiveDraft -> LiveLine.Draft(row.who, row.text, row.caret, row.time)
-                                is ChatRow.Landed -> LiveLine.Message(row.message, row.who, row.lastDraft, row.time)
-                            }
+                        // Once turned into it, the row is the message's own (below): swiped to reply, selected, with its replies.
+                        row is ChatRow.LiveDraft || (row is ChatRow.Message && row.landing != null && settledDrafts[row.key] != true) -> Isolated {
+                            val landing = (row as? ChatRow.Message)?.landing
+                            if (landing != null) LaunchedEffect(row.key) { delay(LANDED_SETTLE_MS); settledDrafts[row.key] = true }
+                            val line = if (row is ChatRow.Message) LiveLine.Message(row.bubble.message, landing?.who, landing?.lastDraft, row.bubble.time)
+                            else (row as ChatRow.LiveDraft).let { LiveLine.Draft(it.who, it.text, it.caret, it.time) }
                             // A draft that comes grows in from nothing as it fades in, so the messages above slide up by its height
                             // in the same 200 ms (2026-11-26, hen: "calm, one move"); the list stays pinned to its end.
                             // (Only a draft grows in: the message it became, scrolled away and back, comes whole.)
@@ -2731,6 +2734,9 @@ internal suspend fun androidx.compose.foundation.lazy.LazyListState.glideToEnd()
 }
 
 internal const val MORPH_MS = 250
+
+/** When a message that was a live draft is drawn as any message: just after its draft turned into it. */
+internal const val LANDED_SETTLE_MS = MORPH_MS + 50L
 
 @Preview
 @Composable
