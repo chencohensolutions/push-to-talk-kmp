@@ -43,6 +43,11 @@ class LiveInputs(
      * grey dashes until then. Not asked outside that room (a push by its clip has no such moment).
      */
     val sending: Boolean = true,
+    /**
+     * "Keep the microphone ready" is on (TalkSettings.keepMicReady; 2026-12-01, hen: "remove the grey circle when mic
+     * is ready, it is pointless"): the microphone is there from the press, so my face doesn't wait for [sending].
+     */
+    val micReady: Boolean = false,
 ) {
     /**
      * [t]'s push in [chat] is video: its pictures are arriving in the room, or its message says so (2026-11-25, hen: a
@@ -272,7 +277,7 @@ data class ChatLive(
             val present = if (inputs.room == chat) inputs.present else emptySet()
             val listeners = inputs.hears(chat).keys.filter { it != me.user && it !in cantHear }
             // In the room, grey dashes until my microphone is live there and sending (LiveState.sending).
-            val sending = inputs.sending || inputs.room != chat
+            val sending = inputs.sending || inputs.micReady || inputs.room != chat
             val heardMe = heldPush?.let { if (sending) HeardFace.of(listeners, told, present) else HeardFace.WAITING }
             val unheardBy = if (heldPush == null) emptySet() else cantHear.filter { it in present || (told[it] ?: 0) in CanHearRules.SAVED }.toSet()
             val theirHandsFree = talkers.any { it.handsFree }

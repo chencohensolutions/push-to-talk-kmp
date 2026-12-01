@@ -114,7 +114,7 @@ object IosViews {
     private fun live(state: MessagingState, chat: String, me: String): ChatLive =
         ChatLive.of(
             chat, state.talk,
-            LiveInputs(LiveMe(me, -1), kotlin.time.Clock.System.now().toEpochMilliseconds(), room = state.live.room?.takeIf { !state.live.joining }, present = state.live.present, sending = state.live.sending),
+            LiveInputs(LiveMe(me, -1), kotlin.time.Clock.System.now().toEpochMilliseconds(), room = state.live.room?.takeIf { !state.live.joining }, present = state.live.present, sending = state.live.sending, micReady = state.talkSettings.keepMicReady),
         )
 
     /**

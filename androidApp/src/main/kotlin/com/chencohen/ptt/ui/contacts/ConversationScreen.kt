@@ -409,7 +409,8 @@ private fun ConversationScreenIn(
     // The room this phone is in (Push's ring reads it through the live view).
     val roomHere by remember { com.chencohen.ptt.liveState(liveContext) }.collectAsState()
     val roomNow = roomHere.room?.takeIf { !roomHere.joining }
-    val here = remember(user, talk, arriving, allMessages, pushVideo, hearHere, group?.members, roomNow, roomHere.present, roomHere.sending) {
+    val keepMic by remember { com.chencohen.ptt.messagingState(liveContext).map { it.talkSettings.keepMicReady }.distinctUntilChanged() }.collectAsState(true)
+    val here = remember(user, talk, arriving, allMessages, pushVideo, hearHere, group?.members, roomNow, roomHere.present, roomHere.sending, keepMic) {
         val people = group?.members ?: listOf(user)
         com.chencohen.ptt.talk.live.ChatLive.of(
             user, talk,
@@ -421,6 +422,7 @@ private fun ConversationScreenIn(
                 room = roomNow,
                 present = if (roomNow == user) roomHere.present else emptySet(),
                 sending = roomHere.sending,
+                micReady = keepMic,
             ),
         )
     }

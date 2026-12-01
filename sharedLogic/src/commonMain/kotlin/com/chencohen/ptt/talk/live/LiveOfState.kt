@@ -31,6 +31,7 @@ fun MessagingState.liveInputs(me: LiveMe, now: Long, arriving: Set<String>): Liv
     room = live.pushReadyIn,
     present = if (live.room != null && live.room == live.pushReadyIn) live.present else emptySet(),
     sending = live.sending,
+    micReady = talkSettings.keepMicReady,
 )
 
 /** The live view of the whole state ([liveInputs]). */

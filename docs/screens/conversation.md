@@ -344,7 +344,8 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   and the floating bar's live row (`paintRings`, the same `GlowRing.cantHear` morph). In a group the ring turns solid
   only when every member who can hear has played it; no row of member faces yet. Not yet iOS.
   **Grey dashes until my microphone sends** (2026-12-01, hen: "show my avatar with grey dashes circle until the
-  microphone is on and livekit sending audio", prewarm on or off): in the chat's room my face's ring is grey dashes from
+  microphone is on and livekit sending audio"; then "remove the grey circle when mic is ready, it is pointless": with
+  Keep the microphone ready on, there is no such wait, `LiveInputs.micReady`): in the chat's room, with that switch off, my face's ring is grey dashes from
   the press until my microphone is live there and its audio goes out (`LiveState.sending`, set when `LiveTalk.talking`
   took); only then can it turn solid, by presence or a told status, and the buzz waits for it too (`LiveInputs.sending`,
   `LiveViewTest`). A push by its clip has no such moment.
