@@ -22,6 +22,9 @@ Sharon. `tools/emu.sh open` refuses any other name.
 | `expect <key=value> [secs]` | until the state line has it, e.g. `expect pill=joined` |
 | `open <chat>` | Chats tab, then that chat's row |
 
+`ui` dumps every window (`uiautomator dump --windows`): a plain dump has only the active one and never shows the
+floating bar over another app. The status bar and keyboard are left out.
+
 `uiautomator dump` can fail while an animation never idles (the pills' rings); `emu.sh` retries. If it still fails,
 `state` is the source of truth.
 
@@ -48,8 +51,11 @@ the same change**; names are `area-control`, kebab-case, never translated.
 | `chat-push`, `chat-stop-sending`, `chat-end-call`, `chat-input`, `chat-send` | the chat's Push, Stop, Hang up beside Push, writing field, send |
 | `live-pill-mine`, `live-pill-theirs-<user>`, `live-pill-joined`, `live-pill-other` | the voice pills (mine, theirs, both hands-free, another chat's) |
 | `home-tab-talk`, `home-tab-chats`, `home-tab-calls` | the home tabs |
-| `call-mute`, `call-camera`, `call-flip`, `call-hangup`, `call-answer`, `call-decline` | the call screen and Full screen |
+| `call-mute`, `call-camera`, `call-flip`, `call-hangup`, `call-answer`, `call-decline` | the call screen |
 | `float_push`, `float_chat`, `float_stop`, `float_hang`, `float_decline` | the floating bar (views: Push, Chat, Stop, Hang up / Mute, Decline) |
+
+Full screen (`LiveFullScreen`, drawn with the call screen's buttons) has no tag of its own to open it: its button was
+removed on 2026-12-01 and nothing in the app opens it now (docs/screens/calls.md).
 
 ## Maestro
 

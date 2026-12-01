@@ -19,7 +19,8 @@ ADB=(adb ${ADB_SERIAL:+-s "$ADB_SERIAL"})
 dump() {  # prints tab-separated nodes: id text desc cx cy flags
   local xml i
   for i in 1 2 3; do
-    xml=$("${ADB[@]}" exec-out uiautomator dump /dev/tty 2>/dev/null | sed 's/UI hierchary dumped.*//;s/UI hierarchy dumped.*//') && [[ "$xml" == *"<hierarchy"* ]] && break
+    # --windows: without it only the active window is dumped, so the floating bar (an overlay) is never seen.
+    xml=$("${ADB[@]}" exec-out uiautomator dump --windows /dev/tty 2>/dev/null | sed 's/UI hierchary dumped.*//;s/UI hierarchy dumped.*//') && [[ "$xml" == *"<hierarchy"* ]] && break
     sleep 1   # the dump fails while an animation never idles
   done
   python3 -I - "$xml" <<'PY'
@@ -28,6 +29,9 @@ raw = sys.argv[1]
 raw = raw[raw.index("<?xml"):] if "<?xml" in raw else raw
 root = ET.fromstring(raw)
 for n in root.iter("node"):
+    pkg = n.get("package", "")
+    if pkg == "com.android.systemui" or "inputmethod" in pkg:   # status bar, keyboard: noise
+        continue
     rid = n.get("resource-id", "").replace("com.chencohen.ptt:id/", "")
     text, desc = n.get("text", ""), n.get("content-desc", "")
     if not (rid or text or desc):
