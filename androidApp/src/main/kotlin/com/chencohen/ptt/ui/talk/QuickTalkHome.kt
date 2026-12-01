@@ -436,8 +436,8 @@ private fun TalkRow(
 }
 
 /**
- * A guest row's Silence, as beside every Push, and its Hang up while it is live to me (the Hang ups' list), in its
- * bubble colour, ending the call with that chat alone.
+ * A guest row's Silence, as beside every Push, and its Hang up while it is live to me (HangUps' list), the same grey
+ * button, ending the call with that chat alone.
  */
 @Composable
 private fun GuestButtons(chat: String, silenced: Boolean) {
@@ -452,7 +452,7 @@ private fun GuestButtons(chat: String, silenced: Boolean) {
         AnimatedVisibility(look != null, enter = fadeIn(tween(300)), exit = fadeOut(tween(200))) {
             val shown = last[0] ?: return@AnimatedVisibility
             Box(Modifier.padding(start = 8.dp)) {
-                com.chencohen.ptt.ui.contacts.EndCallButton(44.dp, Color(shown.ring), chat, shown.name, "talk-guest-hang-up-$chat") { com.chencohen.ptt.endCall(context, chat) }
+                com.chencohen.ptt.ui.contacts.HangUpDisc(44.dp, "talk-guest-hang-up-$chat", com.chencohen.ptt.ui.contacts.hangUpLabel(listOf(shown)), null) { if (!com.chencohen.ptt.endPretended(chat)) com.chencohen.ptt.endCall(context, chat) }
             }
         }
     }

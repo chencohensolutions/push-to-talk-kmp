@@ -5,6 +5,6 @@ appId: com.chencohen.ptt
 - assertVisible:
     id: live-pill-joined
 - tapOn:
-    id: chat-hang-up-testbot
+    id: chat-hang-up
 - assertNotVisible:
     id: live-pill-joined

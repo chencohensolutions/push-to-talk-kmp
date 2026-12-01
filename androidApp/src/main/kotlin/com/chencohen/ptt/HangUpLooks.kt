@@ -11,6 +11,25 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
+/**
+ * Test builds only (DebugTriggers, "hang_fake"): chats the Hang up shows as if they were live, so it can be looked at
+ * with any number of them. Hanging up one of these only takes it off this list: nothing is sent. Empty in release.
+ */
+internal val pretendHangUps = kotlinx.coroutines.flow.MutableStateFlow<List<HangUp>>(emptyList())
+
+/** True when [chat] was only pretended: it is taken off, and no call is to be ended. */
+internal fun endPretended(chat: String): Boolean {
+    if (pretendHangUps.value.none { it.chat == chat }) return false
+    pretendHangUps.value = pretendHangUps.value.filter { it.chat != chat }
+    return true
+}
+
+/** [list] with the pretended ones after it. */
+internal fun withPretended(list: List<HangUp>): List<HangUp> {
+    val more = pretendHangUps.value
+    return if (more.isEmpty()) list else list.filter { h -> more.none { it.chat == h.chat } } + more
+}
+
 /** A [HangUp] as it is drawn: [chat]'s [name] and its bubble colour as ARGB ([ring]). */
 data class HangUpLook(val chat: String, val name: String, val ring: Int)
 
@@ -27,11 +46,11 @@ internal fun hangUpLooks(context: Context, state: MessagingState, list: List<Han
     }
 }
 
-/** The Hang ups beside Push on a chat's screen, as they change ([HangUps.watch]: also when a renewal's gap runs out). */
+/** The chats on the Hang up beside Push on a chat's screen, as they change ([HangUps.watch]: also when a renewal's gap runs out). */
 internal fun hangUpLookFlow(context: Context): Flow<List<HangUpLook>> {
     val app = context.applicationContext
     val states = messagingState(app)
     val list = HangUps.watch(states.map { liveView(app, it) }) { System.currentTimeMillis() }
-    return combine(list, states) { hangUps, state -> hangUpLooks(app, state, hangUps, com.chencohen.ptt.FloatingLook.lightPage(context)) }
+    return combine(list, states, pretendHangUps) { hangUps, state, _ -> hangUpLooks(app, state, withPretended(hangUps), com.chencohen.ptt.FloatingLook.lightPage(context)) }
         .distinctUntilChanged()
 }

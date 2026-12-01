@@ -976,6 +976,8 @@
     <string name="talk_silence">Silence</string>
     <string name="talk_unsilence">Unsilence</string>
     <string name="talk_hang_up_with">Hang up with %1$s</string>
+    <string name="talk_hang_up_menu">Hang up, %1$d calls</string>
+    <string name="talk_hang_up_all">Hang up all</string>
     <string name="talk_lock_hint">Slide up for hands-free video</string>
     <string name="talk_trace_my_video">You sent live video</string>
     <string name="talk_trace_my_voice">You talked</string>

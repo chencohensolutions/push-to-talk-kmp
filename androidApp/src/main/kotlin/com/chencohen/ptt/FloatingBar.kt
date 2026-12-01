@@ -18,7 +18,10 @@ import android.widget.TextView
 import androidx.compose.ui.graphics.asAndroidBitmap
 import com.chencohen.ptt.FloatingLook.BAR
 import com.chencohen.ptt.FloatingLook.BAR_SHADOW_ROOM_DP
-import com.chencohen.ptt.FloatingLook.HANG_NAME_DP
+import com.chencohen.ptt.FloatingLook.HANG_RED
+import com.chencohen.ptt.FloatingWindows.barSpan
+import com.chencohen.ptt.FloatingWindows.holdWindow
+import com.chencohen.ptt.FloatingWindows.placeRow
 import com.chencohen.ptt.FloatingLook.BAR_DP
 import com.chencohen.ptt.FloatingLook.CAPSULE
 import com.chencohen.ptt.FloatingLook.CARD_DIVIDER
@@ -108,7 +111,7 @@ internal object FloatingBar {
     internal var pillDecline = 0f
     /**
      * How far the bar's Mute button is there (2026-11-29, hen: "or mute, use a mute button"): part of the bar's one
-     * move. The Hang ups are their own ([hangs]).
+     * move. Left of Push; Hang up, right of it, is its own ([pillHang]).
      */
     internal var pillMute = 0f
     /** It belongs in the bar now ([updateHang]). */
@@ -121,25 +124,21 @@ internal object FloatingBar {
     internal var chatMuted = false
     internal var muteButton: FrameLayout? = null
 
-    // ---- A Hang up per chat live to me (HangUps, 2026-12-01, hen) -------------------------------------------------
+    // ---- The one Hang up, right of Push (HangUps, HangUpButton; 2026-12-01, hen) -----------------------------------
 
-    /** One chat's Hang up on the bar: its button with its name above, how far it is there, and whether it stays. */
-    internal class BarHang(val view: FrameLayout, val name: TextView) {
-        var share = 0f
-        var there = true
-        var ring = 0
-    }
+    internal var hangButton: FrameLayout? = null
+    private var hangBadge: TextView? = null
+    /** How far Hang up is there, and how far its number is: both part of the bar's one move ([morphPill]). */
+    internal var pillHang = 0f
+    internal var pillBadge = 0f
+    /** A chat is on it ([HangUps]), and there are several: where [pillHang] and [pillBadge] go. */
+    private var hangThere = false
+    private var hangSeveral = false
 
-    /** In the order they came, the ones on their way out too (they keep their place while they go). */
-    internal val hangs = LinkedHashMap<String, BarHang>()
-    /** The shared list of who gets one, held over a hands-free renewal's gap. */
+    /** The shared list of who is on it, held over a hands-free renewal's gap. */
     private val hangList = com.chencohen.ptt.talk.live.HangUps()
     private var hangLooks: List<com.chencohen.ptt.HangUpLook> = emptyList()
     private var looksOf: Any? = null
-    /** How far the names show above the Hang ups: with two or more only. */
-    internal var pillNames = 0f
-    private var namesGoal = 0f
-
     // ---- Two (or more) chats talking to me at once (2026-11-29, hen, option 2) ------------------------------------
 
     /** What the floating view last said for each chat ([showChat]): its title, live, with video, who. */
@@ -327,7 +326,7 @@ internal object FloatingBar {
     }
     /**
      * Stop sending in Push's place while I send hands-free (2026-11-30, hen: in place of Stop and Hang up; no red): grey
-     * with a crossed microphone, a tap stops my sending. Their Hang ups stay beside it ([hangs]).
+     * with a crossed microphone, a tap stops my sending. Hang up stays beside it ([hangButton]).
      */
     internal var stopPill: FrameLayout? = null
     /**
@@ -477,9 +476,9 @@ internal object FloatingBar {
              */
             private fun spotAt(e: MotionEvent): com.chencohen.ptt.talk.live.BarSpot {
                 // Stop sending while its slide offers the camera is as Push: its own touches (MuteGesture), so a slide on
-                // it neither moves the bar nor swipes it. The Hang ups and the Mute toggle are buttons of their own.
+                // it neither moves the bar nor swipes it. Hang up and Silence are buttons of their own.
                 val slides = stopShown && muteOffer(context) != null
-                val others = listOfNotNull(chatButton, closeButton, muteButton, stopPill.takeIf { !slides }) + faceViews.values.toList() + hangs.values.map { it.view }
+                val others = listOfNotNull(chatButton, closeButton, muteButton, stopPill.takeIf { !slides }, hangButton) + faceViews.values.toList()
                 return com.chencohen.ptt.talk.live.BarGrip.spot(
                     e.x / density, e.y / density, dock.edge, width / density, height / density,
                     circle(if (slides) stopPill else pushBox), others.mapNotNull { circle(it) },
@@ -629,7 +628,7 @@ internal object FloatingBar {
         // Decline, only while a call rings (the bar itself has no ✕).
         closeButton = round(R.drawable.ic_bubble_close, R.string.call_decline, dp(48), Color.RED) { closeOrDecline(context) }.apply { id = R.id.float_decline; visibility = View.INVISIBLE }
         // Mute (neutral, the speaker crossed out) while they only hold Push to me (2026-11-29, hen): beside Push,
-        // smaller, with the bar's own move. Each live chat's Hang up is made as it comes ([hangView]).
+        // smaller, with the bar's own move.
         fun icon(res: Int) = ImageView(context).apply {
             setImageResource(res)
             setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -644,8 +643,8 @@ internal object FloatingBar {
             addView(muteIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             setOnClickListener { mute(context) }
         }
-        hangs.clear()
         looksOf = null
+        hangButton = hangView(context)
         // The slide target, in the Chat button's own place while Push is held (2026-11-26, hen: no new target popping
         // up beside the bar): a teal microphone, "Hands-free" (voice until Stop), or, only while someone in the chat
         // can't hear now, the red bell, "Urgent". On the left of Push on the screen in either language (above it,
@@ -703,6 +702,7 @@ internal object FloatingBar {
         row.addView(stopPill, FrameLayout.LayoutParams(dp(PUSH_DP), dp(PUSH_DP), corner))
         row.addView(closeButton, FrameLayout.LayoutParams(dp(48), dp(48), corner))
         row.addView(muteButton, FrameLayout.LayoutParams(dp(48), dp(48), corner))
+        row.addView(hangButton, FrameLayout.LayoutParams(dp(48), dp(48), corner))
         // Beside the target (the window's own room around the bar).
         row.addView(sideLabel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, corner))
         // The lock, on the screen's inside of the push button while it is held (above it at the bottom). Its room is
@@ -742,10 +742,15 @@ internal object FloatingBar {
         muteButton = null
         pushSilenced = false
         unsilencing = false
-        hangs.clear()
+        FloatingHangMenu.close()
+        hangButton = null
+        hangBadge = null
+        pillHang = 0f
+        pillBadge = 0f
+        hangThere = false
+        hangSeveral = false
+        hangLooks = emptyList()
         looksOf = null
-        pillNames = 0f
-        namesGoal = 0f
         faceViews.clear()
         faceChats = emptyList()
         capsule = null
@@ -1363,26 +1368,31 @@ internal object FloatingBar {
     }
 
     /**
-     * The side target and its label, on Chat's place and put again on every frame of the bar's shaping ([shapePill]):
-     * Chat's place moves with the card, and they are never left where the press found it (2026-12-01, hen: my face
+     * The side target and its label, in the place right beside Push on its left (Silence's, which steps aside for it;
+     * Chat's where there is no Silence) and put again on every frame of the bar's shaping ([shapePill]):
+     * that place moves with the card, and they are never left where the press found it (2026-12-01, hen: my face
      * landed on the microphone). The label above the target at the top, under it at the bottom, above it upright.
      */
     internal fun placeSide() {
         val chat = chatButton ?: return
         val c = chat.context
-        listOf(micHint, bellHint, cameraOffHint).forEach { it?.translationX = chat.translationX; it?.translationY = chat.translationY }
+        // From Chat's place to the one right left of Push: past Chat (or the faces) as far as Silence is there.
+        val past = sideSlotAt(c) - dp(c, 8)
+        val x = chat.translationX + if (dock.edge.upright) 0f else past
+        val y = chat.translationY + if (dock.edge.upright) past else 0f
+        listOf(micHint, bellHint, cameraOffHint).forEach { it?.translationX = x; it?.translationY = y }
         val label = sideLabel ?: return
         if (label.visibility != View.VISIBLE) return
         label.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         if (dock.edge.upright) {
             // Above the target, centred on the bar.
             label.translationX = (dp(c, BAR_DP) - label.measuredWidth) / 2f
-            label.translationY = chat.translationY - label.measuredHeight - dp(c, 6)
+            label.translationY = y - label.measuredHeight - dp(c, 6)
         } else {
             // Centred on the target, 9 dp above it (the bar is at the top), else 9 dp under it.
-            label.translationX = chat.translationX + dp(c, 24) - label.measuredWidth / 2f
-            label.translationY = if (dock.edge == DockEdge.TOP) chat.translationY - label.measuredHeight - dp(c, 9)
-            else chat.translationY + dp(c, 48) + dp(c, 9)
+            label.translationX = x + dp(c, 24) - label.measuredWidth / 2f
+            label.translationY = if (dock.edge == DockEdge.TOP) y - label.measuredHeight - dp(c, 9)
+            else y + dp(c, 48) + dp(c, 9)
         }
     }
 
@@ -1439,6 +1449,7 @@ internal object FloatingBar {
             addUpdateListener {
                 hintsShown = it.animatedValue as Float
                 chatButton?.alpha = pillChat * barShown * (1f - hintsShown)
+                muteButton?.alpha = pillMute * barShown * (1f - hintsShown)
             }
             start()
         }
@@ -1502,8 +1513,10 @@ internal object FloatingBar {
         // Docked with the pills' card (the top, or the bottom with the pills there): its levels beside the buttons, as wide
         // as they need. The row is as tall as the bar and the card; the buttons are [down] in it.
         val card = if (upright) 0f else pillCard
-        val length = maxOf(barLength(context, pillStop, pillChat, pillDecline, pillMute, pillFaces), if (upright) 0 else (cardWidth.toInt() / 2) * 2)
+        val length = maxOf(barLength(context, pillStop, pillChat, pillDecline, pillMute, pillFaces, pillHang), if (upright) 0 else (cardWidth.toInt() / 2) * 2)
         fitBar(context, length)
+        // During a move the window keeps one size: the row goes where the bar is now in it, Push staying put.
+        placeRow(context, length)
         val lp = row.layoutParams
         val (w, h) = if (upright) bar to length else length to (bar + card.toInt())
         // At the top the card grows downward under the buttons ([pillDown] is how far down they are); at the bottom the
@@ -1522,7 +1535,7 @@ internal object FloatingBar {
                 v.translationX = (bar - across) / 2f
                 v.translationY = at
             } else {
-                v.translationX = at + (length - barLength(context, pillStop, pillChat, pillDecline, pillMute, pillFaces)) / 2f
+                v.translationX = at + (length - barLength(context, pillStop, pillChat, pillDecline, pillMute, pillFaces, pillHang)) / 2f
                 v.translationY = down + (bar - across) / 2f
             }
         }
@@ -1544,7 +1557,9 @@ internal object FloatingBar {
             line.alpha = (card / maxOf(cardGoal, card)).coerceIn(0f, 1f) * barShown
             line.visibility = View.VISIBLE
         } else line.visibility = View.INVISIBLE
-        val centre = pad + chat + middle / 2
+        // Push's start: past Chat (or the faces) and Silence.
+        val pushAt = pad + chat + (side + gap) * pillMute
+        val centre = pushAt + middle / 2
         chatButton?.let {
             put(it, pad.toFloat(), side)
             // While Push is held the slide target has its place ([showLockHint]). The faces take its place.
@@ -1586,43 +1601,22 @@ internal object FloatingBar {
             it.alpha = pillDecline * barShown
             it.visibility = if (pillDecline > 0f) View.VISIBLE else View.INVISIBLE
         }
-        // The Hang ups right after Push (under it, upright), then Mute: each as far in as the bar has grown for it.
-        var at = pad + chat + middle
-        // Silence first, right beside Push (under it, upright), always in the same place.
+        // Silence right before Push (above it, upright), always in the same place; it steps aside while the side target
+        // has that place.
         muteButton?.let {
-            put(it, at + gap * pillMute, side)
-            it.alpha = pillMute * barShown
+            put(it, (pad + chat).toFloat(), side)
+            it.alpha = pillMute * barShown * (1f - hintsShown)
             it.visibility = if (pillMute > 0f) View.VISIBLE else View.INVISIBLE
             (it.background as? GradientDrawable)?.setColor(androidx.core.graphics.ColorUtils.blendARGB(MUTE_FILL, MUTED_FILL, pillMuted))
         }
-        at += (gap + side) * pillMute
-        val sizes = hangSizes(context, hangs.values.sumOf { it.share.toDouble() }.toFloat())
-        // Names above them: along the bottom edge's bar the buttons move down a little for them; upright, each takes
-        // its name's room above itself.
-        val nameRoom = dp(context, HANG_NAME_DP) * pillNames
-        hangs.forEach { (_, h) ->
-            val v = h.view
-            val lead = sizes.gap + (if (upright) nameRoom else 0f)
-            val width = sizes.size.toInt()
-            if (v.layoutParams.width != width || v.layoutParams.height != width) {
-                v.layoutParams = v.layoutParams.apply { this.width = width; height = width }
-            }
-            val from = at + lead * h.share
-            put(v, from, width)
-            if (!upright) v.translationY += nameRoom / 2f
-            v.alpha = h.share * barShown
-            v.scaleX = 0.6f + 0.4f * h.share
-            v.scaleY = v.scaleX
-            v.visibility = if (h.share > 0f) View.VISIBLE else View.INVISIBLE
-            // Its name, just above it, as wide as its place.
-            val label = h.name
-            val labelW = if (upright) bar - dp(context, 4) else (sizes.size + sizes.gap - dp(context, 2)).toInt()
-            if (label.layoutParams.width != labelW) label.layoutParams = label.layoutParams.apply { this.width = labelW }
-            label.translationX = v.translationX + (width - labelW) / 2f
-            label.translationY = v.translationY - dp(context, HANG_NAME_DP)
-            label.alpha = pillNames * h.share * barShown
-            label.visibility = if (label.alpha > 0f) View.VISIBLE else View.INVISIBLE
-            at += (lead + sizes.size) * h.share
+        // Hang up right after Push (under it, upright), as far in as the bar has grown for it.
+        hangButton?.let {
+            put(it, pushAt + middle + gap * pillHang, side)
+            it.alpha = pillHang * barShown
+            it.scaleX = 0.6f + 0.4f * pillHang
+            it.scaleY = it.scaleX
+            it.visibility = if (pillHang > 0f) View.VISIBLE else View.INVISIBLE
+            hangBadge?.alpha = pillBadge
         }
         // The side target, its label and the lock keep Chat's and Push's place as the card moves.
         if (hintsOn) {
@@ -1641,14 +1635,27 @@ internal object FloatingBar {
         val gap = dp(context, 12)
         val side = dp(context, 48)
         val faceGap = dp(context, 6)
-        val len = barLength(context, pillStop, pillChat, pillDecline, pillMute, pillFaces).toFloat()
+        val len = barLength(context, pillStop, pillChat, pillDecline, pillMute, pillFaces, pillHang).toFloat()
         val faces = (side + faceGap) * (facesCount - 1).coerceAtLeast(0) * pillFaces * pillChat
         val chat = (side + gap) * pillChat + faces
         val stopLength = dp(context, PUSH_DP)
         val middle = dp(context, PUSH_DP) + (stopLength - dp(context, PUSH_DP)) * pillStop
+        // "Chat's place" to the card is the side target's: right left of Push (Silence's place).
         return com.chencohen.ptt.talk.live.BarSizes.at(
-            density, len, pad + side / 2f - len / 2f, pad + chat + middle / 2 - len / 2f,
+            density, len, sideSlotAt(context) + side / 2f - len / 2f, pad + chat + (side + gap) * pillMute + middle / 2 - len / 2f,
         )
+    }
+
+    /**
+     * Where the place right left of Push starts, from the bar's start: Silence's, Chat's without it. The side target
+     * and Mute's camera off show there.
+     */
+    private fun sideSlotAt(context: Context): Float {
+        val side = dp(context, 48)
+        val gap = dp(context, 12)
+        val faces = (side + dp(context, 6)) * (facesCount - 1).coerceAtLeast(0) * pillFaces * pillChat
+        val chat = (side + gap) * pillChat + faces
+        return dp(context, 8) + chat - (side + gap) * (1f - pillMute).coerceAtMost(pillChat)
     }
 
     /** The card gone at once (the bar is lifted, or a drag of it began): no move, the buttons where the bar alone has them. */
@@ -1714,8 +1721,9 @@ internal object FloatingBar {
 
     /**
      * The bar's buttons: Push, or Stop sending in its place while I send hands-free (the chat's live view: BarButtons);
-     * beside it Silence, always (2026-12-01, hen: the bar's chat's 5-minute mute, lit while it is on, Push grey then),
-     * then a Hang up for every chat live to me ([HangUps], shared and tested). Only a change moves the bar (morphPill).
+     * left of it Silence, always (2026-12-01, hen: the bar's chat's 5-minute mute, lit while it is on, Push grey then),
+     * right of it the one Hang up while any chat is live to me ([HangUps], shared and tested). Only a change moves the
+     * bar (morphPill).
      */
     internal fun updateHang(context: Context) {
         val shownNow = chat?.let { c ->
@@ -1732,144 +1740,113 @@ internal object FloatingBar {
         morphPill()
     }
 
-    /** The bar's Hang ups as they should be now; true when one comes or goes, or the names do. */
+    /** The bar's Hang up as it should be now; true when it comes or goes, or its number does. */
     private fun updateHangUps(context: Context): Boolean {
-        val row = pill ?: return false
-        val list = hangList.update(view(context), System.currentTimeMillis())
+        if (pill == null) return false
+        val list = com.chencohen.ptt.withPretended(hangList.update(view(context), System.currentTimeMillis()))
         // Names and colours again only when something changed (this runs on the pulse).
         val state = messagingState(context).value
         val key = listOf(list, state.talkSettings, state.contacts, state.groups, lightPage(context))
         if (key != looksOf) {
             looksOf = key
             hangLooks = com.chencohen.ptt.hangUpLooks(context, state, list, lightPage(context))
-            hangLooks.forEach { look -> hangs[look.chat]?.let { paintHang(context, it, look) } }
+            paintHang(context)
         }
-        var moved = false
-        val chats = hangLooks.map { it.chat }.toSet()
-        hangs.forEach { (c, h) ->
-            if (h.there != (c in chats)) {
-                h.there = c in chats
-                moved = true
-            }
-        }
-        for (look in hangLooks) {
-            if (look.chat in hangs) continue
-            val h = hangView(context, row, look.chat)
-            paintHang(context, h, look)
-            hangs[look.chat] = h
-            moved = true
-        }
-        val names = if (hangLooks.size > 1) 1f else 0f
-        if (names != namesGoal) {
-            namesGoal = names
-            moved = true
-        }
-        return moved
+        // A call that rings has its own buttons; an open menu closes with the last chat.
+        FloatingHangMenu.rows(if (ringing == null) hangLooks else emptyList())
+        val there = hangLooks.isNotEmpty()
+        // The number stays as it is while the button goes.
+        val several = if (there) com.chencohen.ptt.talk.live.HangUpButton.badge(hangLooks.size) != null else hangSeveral
+        if (there == hangThere && several == hangSeveral) return false
+        hangThere = there
+        hangSeveral = several
+        return true
     }
 
-    /** [chat]'s Hang up: a white handset on its bubble colour, its name's view above it. */
-    private fun hangView(context: Context, row: FrameLayout, chat: String): BarHang {
+    /**
+     * The one Hang up: Silence's grey disc with the flat handset in a soft red (2026-12-01, hen), and the number of
+     * chats on its corner with two or more.
+     */
+    private fun hangView(context: Context): FrameLayout {
+        fun dp(v: Int) = dp(context, v)
         val handset = ImageView(context).apply {
-            setImageResource(R.drawable.ic_bubble_call)
-            val pad = dp(context, 12)
+            setImageResource(R.drawable.ic_call_end)
+            val pad = dp(10)
             setPadding(pad, pad, pad, pad)
             scaleType = ImageView.ScaleType.FIT_CENTER
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        val button = FrameLayout(context).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PillRings.THEIRS_DEFAULT) }
-            visibility = View.INVISIBLE
-            alpha = 0f
-            addView(handset, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-            setOnClickListener {
-                if (hangs[chat]?.there != true) return@setOnClickListener
-                // The lock view closes with its last Hang up, unless my own sending goes on in the bar's chat (another
-                // chat hung up): its Stop stays, no microphone or camera stays on with nothing shown.
-                val last = hangs.none { it.key != chat && it.value.there }
-                endCall(context, chat)
-                if (last && !talking && !locked) lockHost?.acted?.invoke()
-            }
-            // Its id by chat, as the chat screen's tag (docs/emulator-driving.md): a view's own id can't be one per chat.
-            accessibilityDelegate = object : View.AccessibilityDelegate() {
-                override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
-                    super.onInitializeAccessibilityNodeInfo(host, info)
-                    info.viewIdResourceName = "${host.context.packageName}:id/float_hang_$chat"
-                }
-            }
-        }
-        val name = TextView(context).apply {
+        val badge = TextView(context).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(HANG_RED) }
             setTextColor(Color.WHITE)
-            textSize = 11f
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 11f)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             includeFontPadding = false
-            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            alpha = pillBadge
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        hangBadge = badge
+        return FrameLayout(context).apply {
+            id = R.id.float_hang
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(MUTE_FILL) }
             visibility = View.INVISIBLE
-        }
-        row.addView(button, FrameLayout.LayoutParams(dp(context, 48), dp(context, 48), Gravity.LEFT or Gravity.TOP))
-        row.addView(name, FrameLayout.LayoutParams(dp(context, 58), dp(context, HANG_NAME_DP), Gravity.LEFT or Gravity.TOP))
-        return BarHang(button, name)
-    }
-
-    private fun paintHang(context: Context, h: BarHang, look: com.chencohen.ptt.HangUpLook) {
-        h.name.text = look.name
-        h.view.contentDescription = context.getString(R.string.talk_hang_up_with, android.text.BidiFormatter.getInstance().unicodeWrap(look.name))
-        if (h.ring != look.ring) {
-            h.ring = look.ring
-            (h.view.background as? GradientDrawable)?.setColor(look.ring)
+            alpha = 0f
+            clipChildren = false
+            clipToPadding = false
+            addView(handset, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            // On its right corner in either language.
+            addView(badge, FrameLayout.LayoutParams(dp(18), dp(18), Gravity.TOP or Gravity.RIGHT).apply {
+                topMargin = -dp(3)
+                rightMargin = -dp(3)
+            })
+            setOnClickListener { tapHang(context) }
         }
     }
 
-    /** The Hang ups' move ended: the ones that went are taken out of the bar. */
-    private fun hangsSettled() {
-        val gone = hangs.filterValues { !it.there && it.share == 0f }
-        gone.forEach { (c, h) ->
-            (h.view.parent as? android.view.ViewGroup)?.let { it.removeView(h.view); it.removeView(h.name) }
-            hangs.remove(c)
+    private fun paintHang(context: Context) {
+        val button = hangButton ?: return
+        val first = hangLooks.firstOrNull() ?: return
+        val several = com.chencohen.ptt.talk.live.HangUpButton.badge(hangLooks.size)
+        if (several != null) hangBadge?.text = several.toString()
+        button.contentDescription = if (several != null) context.getString(R.string.talk_hang_up_menu, several)
+        else context.getString(R.string.talk_hang_up_with, android.text.BidiFormatter.getInstance().unicodeWrap(first.name))
+    }
+
+    /** A tap on Hang up ([com.chencohen.ptt.talk.live.HangUpButton]): the one call ends, or the menu opens or closes. */
+    private fun tapHang(context: Context) {
+        if (!hangThere || ringing != null || FloatingHangMenu.justClosed()) return
+        val button = hangButton ?: return
+        when (val tap = com.chencohen.ptt.talk.live.HangUpButton.tap(hangLooks.map { it.chat }, FloatingHangMenu.isOpen)) {
+            is com.chencohen.ptt.talk.live.HangUpButton.Tap.End -> hangUpFromBar(context, listOf(tap.chat))
+            is com.chencohen.ptt.talk.live.HangUpButton.Tap.Menu ->
+                if (tap.open) FloatingHangMenu.open(context, button, hangLooks) { chats -> hangUpFromBar(context, chats) }
+                else FloatingHangMenu.close()
+            com.chencohen.ptt.talk.live.HangUpButton.Tap.Nothing -> Unit
         }
     }
 
-    /** A Hang up's size and the gap before it, in pixels. */
-    internal data class HangSizes(val size: Float, val gap: Float)
-
-    /** [count] Hang ups' size: 48 dp each, smaller when the screen is too short for the bar with them. */
-    private fun hangSizes(context: Context, count: Float): HangSizes {
-        val full = HangSizes(dp(context, 48).toFloat(), dp(context, 12).toFloat())
-        if (count <= 1f) return full
-        val metrics = context.resources.displayMetrics
-        val screen = if (dock.edge.upright) metrics.heightPixels * 3 / 4 else metrics.widthPixels
-        // Chat or the faces, Push, the bar's ends and its shadow's room.
-        val faces = dp(context, 54) * (facesCount - 1).coerceAtLeast(0) * pillFaces
-        // Silence's 60 beside Push too: it never shrinks.
-        val fixed = dp(context, 16 + 60 + PUSH_DP + 60 + 2 * BAR_SHADOW_ROOM_DP) + faces
-        val names = if (dock.edge.upright) dp(context, HANG_NAME_DP) * namesGoal else 0f
-        val slot = ((screen - fixed) / count - names).coerceIn(dp(context, 36).toFloat(), full.size + full.gap)
-        val gap = (slot - full.size).coerceIn(dp(context, 4).toFloat(), full.gap)
-        return HangSizes(minOf(full.size, slot - gap), gap)
+    /** [chats]' calls end, each on its own. */
+    private fun hangUpFromBar(context: Context, chats: List<String>) {
+        // The lock view closes with its last call, unless my own sending goes on in the bar's chat (another chat hung
+        // up): its Stop stays, no microphone or camera stays on with nothing shown.
+        val last = hangLooks.none { it.chat !in chats }
+        chats.forEach { endCall(context, it) }
+        if (last && !talking && !locked) lockHost?.acted?.invoke()
     }
-
-    /** The bar's length its Hang ups take, as they are now, or ([atGoal]) as their move ends. */
-    private fun hangRoom(context: Context, atGoal: Boolean): Float {
-        val count = hangs.values.sumOf { (if (atGoal) goalOf(it) else it.share).toDouble() }.toFloat()
-        if (count == 0f) return 0f
-        val sizes = hangSizes(context, count)
-        val names = if (dock.edge.upright) dp(context, HANG_NAME_DP) * (if (atGoal) namesGoal else pillNames) else 0f
-        return count * (sizes.size + sizes.gap + names)
-    }
-
-    private fun goalOf(h: BarHang): Float = if (h.there && ringing == null) 1f else 0f
 
     /**
-     * Hang up [chat] (2026-11-30, hen: "just end the call with her, not mutes her"; 2026-12-01: one per live chat):
+     * Hang up [chat] (2026-11-30, hen: "just end the call with her, not mutes her"; one chat at a time):
      * Talk.endCall, the one shared call, does it all in its own order: my push there let go, what of theirs plays
      * stopped, that room left, they told so their hands-free ends; nobody muted. When it is the bar's own chat, the bar
      * only puts its own press away first, without letting go itself (a second let-go by the service raced it).
      */
     internal fun endCall(context: Context, chat: String) {
         Log.i(TAG, "hang up $chat")
-        if (chat == this.chat) dropMine(context)
-        com.chencohen.ptt.endCall(context, chat)
+        if (!endPretended(chat)) {
+            if (chat == this.chat) dropMine(context)
+            com.chencohen.ptt.endCall(context, chat)
+        }
         refreshTop(context)
         updateHang(context)
     }
@@ -1947,18 +1924,21 @@ internal object FloatingBar {
         // A call rings: Answer (the push button) and Decline, no Chat.
         val toChat = if (ringing == null) 1f else 0f
         val toDecline = 1f - toChat
-        // Mute: never while a call rings (Decline is there); the Hang ups neither ([goalOf]).
+        // Silence and Hang up: never while a call rings (Decline is there).
         val toMute = if (muteShown && ringing == null) 1f else 0f
         // While it comes in, it is already what it will be; while it goes, it stays what it was.
         val toMuted = if (muteShown) (if (chatMuted) 1f else 0f) else pillMuted
         if (pillMute == 0f && toMute > 0f) pillMuted = toMuted
-        val toNames = namesGoal
+        val toHang = if (hangThere && ringing == null) 1f else 0f
+        val toBadge = if (hangSeveral) 1f else 0f
+        // While it comes in, its number is already there.
+        if (pillHang == 0f && toHang > 0f) pillBadge = toBadge
         val toFaces = facesGoal
         val toAt = capsuleGoal
         pillMorph?.cancel()
         pillMorph = null
         if (pill == null || (pillStop == toStop && pillChat == toChat && pillDecline == toDecline && pillMute == toMute && pillMuted == toMuted &&
-                pillNames == toNames && hangs.values.all { it.there && it.share == goalOf(it) } &&
+                pillHang == toHang && pillBadge == toBadge &&
                 pillFaces == toFaces && capsuleAt == toAt && pillCard == cardGoal && pillDown == downGoal && cardWidth == cardWidthGoal)) {
             fitLocked = false
             return
@@ -1971,20 +1951,23 @@ internal object FloatingBar {
         val toDown = downGoal
         val fromCardW = cardWidth
         val toCardW = cardWidthGoal
-        // The window as long as the longer of where the bar is and where it is going, once, for the whole move; it is
-        // fitted to the bar again when the move ends (2026-11-29: the window refitted on every frame of a move).
+        // One window for the whole move, holding the bar where it is and where it is going; it is fitted to the bar
+        // again when the move ends (2026-11-29: the window refitted on every frame of a move).
         pill?.context?.let { c ->
             fitLocked = false
-            fitBar(c, maxOf(barLength(c, pillStop, pillChat, pillDecline, pillMute, pillFaces), barLength(c, toStop, toChat, toDecline, toMute, toFaces, hangsAtGoal = true), cardWidth.toInt(), cardWidthGoal.toInt()))
-            fitLocked = true
+            holdWindow(
+                c,
+                barSpan(c, maxOf(barLength(c, pillStop, pillChat, pillDecline, pillMute, pillFaces, pillHang), cardWidth.toInt()), pushFromCentre(c, pillStop, pillChat, pillDecline, pillMute, pillFaces, pillHang)),
+                barSpan(c, maxOf(barLength(c, toStop, toChat, toDecline, toMute, toFaces, toHang), cardWidthGoal.toInt()), pushFromCentre(c, toStop, toChat, toDecline, toMute, toFaces, toHang)),
+            )
         }
         val fromStop = pillStop
         val fromChat = pillChat
         val fromDecline = pillDecline
         val fromMute = pillMute
         val fromMuted = pillMuted
-        val fromNames = pillNames
-        val fromHangs = hangs.values.associateWith { it.share }
+        val fromHang = pillHang
+        val fromBadge = pillBadge
         pillMorph = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 300
             interpolator = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
@@ -1994,8 +1977,8 @@ internal object FloatingBar {
                 pillChat = fromChat + (toChat - fromChat) * f
                 pillDecline = fromDecline + (toDecline - fromDecline) * f
                 pillMute = fromMute + (toMute - fromMute) * f
-                pillNames = fromNames + (toNames - fromNames) * f
-                fromHangs.forEach { (h, from) -> h.share = from + (goalOf(h) - from) * f }
+                pillHang = fromHang + (toHang - fromHang) * f
+                pillBadge = fromBadge + (toBadge - fromBadge) * f
                 pillMuted = fromMuted + (toMuted - fromMuted) * f
                 pillFaces = fromFaces + (toFaces - fromFaces) * f
                 capsuleAt = fromAt + (toAt - fromAt) * f
@@ -2020,7 +2003,6 @@ internal object FloatingBar {
                     if (cancelled) return
                     fitLocked = false
                     facesSettled()
-                    hangsSettled()
                     shapePill()
                 }
             })
@@ -2032,7 +2014,7 @@ internal object FloatingBar {
     internal var fitLocked = false
 
     /** The bar's length along its edge for these shares of its parts (shapePill's sum). */
-    internal fun barLength(context: Context, stop: Float, chatShown: Float, decline: Float, mute: Float, faces: Float, hangsAtGoal: Boolean = false): Int {
+    internal fun barLength(context: Context, stop: Float, chatShown: Float, decline: Float, mute: Float, faces: Float, hang: Float): Int {
         val pad = dp(context, 8)
         val gap = dp(context, 12)
         val side = dp(context, 48)
@@ -2040,8 +2022,23 @@ internal object FloatingBar {
         val middle = dp(context, PUSH_DP) + (stopLength - dp(context, PUSH_DP)) * stop
         val faceRoom = (side + dp(context, 6)) * (facesCount - 1).coerceAtLeast(0) * faces * chatShown
         val chat = (side + gap) * chatShown + faceRoom
-        return ((pad + chat + middle + (gap + side) * mute + hangRoom(context, hangsAtGoal) + (gap + side) * decline + pad) / 2).toInt() * 2
+        return ((pad + chat + middle + (gap + side) * (mute + hang + decline) + pad) / 2).toInt() * 2
     }
+
+    /** Push's centre from the bar's centre, along its edge, for these shares of its parts. */
+    internal fun pushFromCentre(context: Context, stop: Float, chatShown: Float, decline: Float, mute: Float, faces: Float, hang: Float): Float {
+        val pad = dp(context, 8)
+        val gap = dp(context, 12)
+        val side = dp(context, 48)
+        val stopLength = dp(context, PUSH_DP)
+        val middle = dp(context, PUSH_DP) + (stopLength - dp(context, PUSH_DP)) * stop
+        val faceRoom = (side + dp(context, 6)) * (facesCount - 1).coerceAtLeast(0) * faces * chatShown
+        val chat = (side + gap) * chatShown + faceRoom
+        return pad + chat + (side + gap) * mute + middle / 2f - barLength(context, stop, chatShown, decline, mute, faces, hang) / 2f
+    }
+
+    /** [pushFromCentre] as the bar is now. */
+    internal fun pushNow(context: Context): Float = pushFromCentre(context, pillStop, pillChat, pillDecline, pillMute, pillFaces, pillHang)
 
     /** Test builds only (TestBubble): the pill as if locked hands-free ([on]) or not, nothing sent. */
     internal fun pretendLocked(on: Boolean) = main.post {

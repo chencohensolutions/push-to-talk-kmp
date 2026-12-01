@@ -1300,9 +1300,14 @@ object QuickReplyWindow {
                     },
                     playClip = { id -> CoroutineScope(Dispatchers.Default).launch { runCatching { playClip(context, id) } } },
                     stopClip = { CoroutineScope(Dispatchers.Default).launch { runCatching { stopTalkPlayback(context) } } },
-                    // The Hang ups beside Push (HangUps), as the floating bar's: Talk.endCall.
+                    // The Hang up beside Push (HangUps), as the floating bar's: Talk.endCall.
                     hangUps = hangUps,
-                    hangUp = { com.chencohen.ptt.endCall(context, it) },
+                    hangUp = { if (!endPretended(it)) com.chencohen.ptt.endCall(context, it) },
+                    // Its own touch, though in another window: not a tap outside, and the window is in use.
+                    ownTouch = {
+                        ownDownAt = android.os.SystemClock.uptimeMillis()
+                        touchedAt.longValue = System.currentTimeMillis()
+                    },
                     silence = { on -> com.chencohen.ptt.silence(context, current, on) },
                     startVoice = { startTalk(context, current, pushVideo) },
                     // A voice message needs the chat (its recording, its send).
@@ -1583,7 +1588,7 @@ object QuickReplyWindow {
     }
 
     /** A lifecycle for Compose in a window of its own (no activity). */
-    private class Owner : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
+    internal class Owner : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
         private val registry = LifecycleRegistry(this)
         private val saved = SavedStateRegistryController.create(this)
         override val lifecycle: Lifecycle get() = registry

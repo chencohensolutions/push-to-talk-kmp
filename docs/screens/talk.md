@@ -97,9 +97,9 @@ or hung up without unlocking. It needs neither "Display over other apps" nor the
   "Dismiss a push": they are told, urgent still comes through; my own sending ends too), **Push** (hold for voice, slide up for hands-free
   video, as on the bar; sliding to video does nothing while the camera isn't allowed, as Android can't ask over the
   lock screen; Stop sending in its place while I send hands-free, its slide switching the camera as on the bar,
-  "Mute's slide", and doing nothing toward a camera not allowed) and the bar's **Hang up** in their colour, one for
-  every chat live to me as everywhere (notifications.md, "A Hang up per live chat"; the view closes with the last one
-  tapped, unless my own sending goes on in its chat: Stop stays). No Silence (Dismiss is that mute).
+  "Mute's slide", and doing nothing toward a camera not allowed) and the bar's one **Hang up** right of Push, as
+  everywhere (notifications.md, "One Hang up": its menu with several chats live; the view closes with the last call
+  ended, unless my own sending goes on in its chat: Stop stays). No Silence (Dismiss is that mute).
 - It isn't moved, folded or swiped away, a pill's tap doesn't open the chat, and nothing under it is touched or read
   (TalkBack included). Back goes to the lock screen. Unlocking opens the push's chat.
 
@@ -452,13 +452,13 @@ those out, so the app's chat counted my hands-free from the press and missed a h
 
 ## End call (2026-11-30, hen: "first hangup just end the call with her, not mutes her for 5 minutes")
 
-Ending a call (a chat's Hang up beside Push in the floating bar and the chat, in its colour, or Full screen's Hang up) ends it only: my push there
+Ending a call (the Hang up beside Push in the floating bar and the chat, or its menu's row for that chat, or Full screen's Hang up) ends it only: my push there
 ends (my hands-free with it), what of theirs plays here stops, the chat's live room is left, and they are told end to
 end (Content `talkHungUp`, field 38; older apps skip it): their own push and hands-free there end too, in the chat,
 the floating bar and Full screen (`Talk.endCall`, `takeHungUp`,
 `TalkUiState.hungUp`). Whoever was live then sees the call-ended pill (below), no words. Nobody is muted, no `talkDismissed` goes: their next push comes as any (tested). The Mute
-toggle is the separate way to mute, for its 5 minutes. There is a Hang up for every chat live to me (`HangUps`;
-notifications.md, "A Hang up per live chat"), and it ends that chat's call alone. Every End call goes through `Talk.endCall` alone (the bar
+toggle is the separate way to mute, for its 5 minutes. There is one Hang up beside Push for every chat live to me (`HangUps`;
+notifications.md, "One Hang up"): with several, its menu ends one of them alone, or all. Every End call goes through `Talk.endCall` alone (the bar
 through `endCall` in AndroidPtt, the screens through `MessagingController.endCall`): it lets my push go itself, so
 neither the bar's service nor Full screen lets it go a second time.
 
