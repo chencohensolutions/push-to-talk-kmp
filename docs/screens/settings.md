@@ -122,10 +122,10 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   microphone service type after a run (`PushRuns.holdMic`). Turning the switch off closes the recorder at once, on
   turns it on at once. Off: the recorder opens only on a press, on every surface, and closes after the push; the ring
   still shows ready (the track is published muted).
-- **In the background › Write out my missed pushes** (on by default; 2026-11-30, hen): my pushes are written out on
-  this phone (Hebrew, ivrit.ai's Zipformer: on the S25's NPU, on the CPU on any other phone) and their words sent end
-  to end, so whoever missed one reads it, with Play to hear it. The model (about 160 MB on the S25, 76 MB elsewhere)
-  downloads once, on Wi-Fi (design.md, "Pushes as text").
+- **In the background › Write out voice bubbles** (on by default; 2026-11-30, hen; 2026-12-01: each phone for itself): the
+  pushes I miss and the voice messages I send or get are written out on this phone (Hebrew, ivrit.ai's Zipformer: on the
+  S25's NPU, on the CPU on any other phone), with Play to hear them. Nothing is sent: the talker's words and mine may
+  differ a little. The model (about 160 MB on the S25, 76 MB elsewhere) downloads once, on Wi-Fi (design.md, "Pushes as text").
 - **In the background › Tell people when I mute them** (on by default; 2026-11-29, hen): Mute and Hang up in the
   floating bar, the notification's Dismiss and the volume key tell the muted talkers (talk.md, "Dismiss a push"); off,
   they are muted here all the same and told nothing. A contact's or group's page can choose its own (As in Settings,
