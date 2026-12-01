@@ -15,6 +15,8 @@ import com.chencohen.ptt.relay.ClipSegment
 import com.chencohen.ptt.relay.ClipSegmentFrame
 import com.chencohen.ptt.relay.BufferedTalk
 import com.chencohen.ptt.relay.BufferedTalkFrame
+import com.chencohen.ptt.relay.TalkKept
+import com.chencohen.ptt.relay.TalkKeptFrame
 import com.chencohen.ptt.relay.FrameKind
 import com.chencohen.ptt.relay.PushKind
 import com.chencohen.ptt.relay.SendStatus
@@ -1344,9 +1346,10 @@ internal class Talk(
      */
     private fun onKept(k: TalkKept) {
         if (k.blobId.isEmpty() || !validId(k.blobId)) return
-        val chat = if (k.group.isNotEmpty()) Group.chatOf(k.group) else k.peer
-        val id = k.burstId.ifEmpty { outgoing?.takeIf { it.chat == chat }?.id.orEmpty() }
-        if (id.isEmpty()) return
+        // Without its burst id (a push kept before the server noted it) it can't be matched to a message: left alone,
+        // never guessed (a frame told again on connecting could land on the wrong push).
+        val id = k.burstId
+        if (!validId(id)) return
         val message = store.message(id)
         if (message?.clip == null || !message.outgoing) {
             if (keptPending.size > 50) keptPending.clear()
