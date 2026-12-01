@@ -119,7 +119,6 @@ internal object FloatingBar {
      */
     internal var pillMuted = 0f
     internal var chatMuted = false
-    internal var speakerIcon: ImageView? = null
     internal var muteButton: FrameLayout? = null
 
     // ---- A Hang up per chat live to me (HangUps, 2026-12-01, hen) -------------------------------------------------
@@ -273,6 +272,32 @@ internal object FloatingBar {
     /** The red Push's size now, as its ring has it (PushRing.redShare): whole in the room, inside the ring out of it. */
     private var pushScale = PushRing.redShare(0f)
 
+    /** Push is drawn silenced now: grey, a crossed microphone. */
+    private var pushSilenced = false
+
+    /** The finger went down on a silenced Push: nothing of it sends, and letting go on it turns the silence off. */
+    private var unsilencing = false
+
+    /** Push as silenced or not, as [chat]'s silence says (not under my own press, nor on the lock view). */
+    private fun silencedPush(context: Context, chat: String): Boolean =
+        !talking && !locked && ringing == null && lockHost == null && view(context).chat(chat).bar.pushSilenced
+
+    /** Draws it when it changed; true while Push is silenced. */
+    private fun updateSilencedPush(context: Context, chat: String): Boolean {
+        val now = silencedPush(context, chat)
+        if (now == pushSilenced) return now
+        pushSilenced = now
+        button?.let { b ->
+            (b.background as? GradientDrawable)?.setColor(if (now) com.chencohen.ptt.talk.live.BarButtons.STOP_GREY else if (urgent) URGENT else PINK)
+            if (ringing == null) b.setImageResource(if (now) R.drawable.ic_bubble_mic_off else R.drawable.ic_bubble_mic)
+            b.contentDescription = context.getString(if (now) R.string.talk_unsilence else R.string.bubble_talk_hint)
+        }
+        // The ring's own look is worked out again once the silence is off.
+        pushRingNow = null
+        pushGrey = false
+        return now
+    }
+
     /**
      * Push's ring as the chat's live view and the room say (PushRing): grey dashes out of the room, the red grown over
      * them in it, grey with a bell while someone can't hear. Only a change moves it (one 300 ms move).
@@ -280,6 +305,10 @@ internal object FloatingBar {
     internal fun updatePushRing(context: Context) {
         val ring = pushRing ?: return
         val c = chat ?: return
+        if (updateSilencedPush(context, c)) {
+            ring.visibility = View.INVISIBLE
+            return
+        }
         val now = view(context).chat(c).pushRing
         ring.visibility = if (locked || ringing != null) View.INVISIBLE else View.VISIBLE
         val grey = now == com.chencohen.ptt.talk.live.PushRing.CANT_HEAR && !talking && !urgent && ringing == null
@@ -602,15 +631,12 @@ internal object FloatingBar {
             setPadding(dp(12), dp(12), dp(12), dp(12))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        speakerIcon = icon(R.drawable.ic_bubble_speaker)
-        // Muted: dark on the white fill.
-        muteIcon = icon(R.drawable.ic_bubble_mute).apply { imageTintList = android.content.res.ColorStateList.valueOf(BAR) }
+        muteIcon = icon(R.drawable.ic_bubble_bell_off)
         muteButton = FrameLayout(context).apply {
             id = R.id.float_mute
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(MUTE_FILL) }
-            contentDescription = context.getString(R.string.talk_mute)
+            contentDescription = context.getString(R.string.talk_silence)
             visibility = View.INVISIBLE
-            addView(speakerIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(muteIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             setOnClickListener { mute(context) }
         }
@@ -710,6 +736,8 @@ internal object FloatingBar {
         button = null
         closeButton = null
         muteButton = null
+        pushSilenced = false
+        unsilencing = false
         hangs.clear()
         looksOf = null
         pillNames = 0f
@@ -724,7 +752,6 @@ internal object FloatingBar {
         capsuleGoal = 0f
         fitLocked = false
         muteIcon = null
-        speakerIcon = null
         pushBox = null
         pushRing = null
         pushRingNow = null
@@ -867,6 +894,16 @@ internal object FloatingBar {
         // Only a finger that went down on Push's own circle is Push's: the grip and the bar's empty part are the bar's, and
         // a drag or a tap that starts there never starts a push (2026-12-01, hen).
         if (e.actionMasked == MotionEvent.ACTION_DOWN && rowTouch?.pushes != true) return false
+        // A silenced Push (BarButtons.Press.UNSILENCE): this whole touch sends nothing; let go on it, the silence goes.
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) unsilencing = !folded && chat?.let { silencedPush(context, it) } == true
+        if (unsilencing) {
+            if (e.actionMasked == MotionEvent.ACTION_UP) {
+                unsilencing = false
+                if (e.x >= 0 && e.y >= 0 && e.x <= v.width && e.y <= v.height) chat?.let { com.chencohen.ptt.silence(context, it, false) }
+            }
+            if (e.actionMasked == MotionEvent.ACTION_CANCEL) unsilencing = false
+            return true
+        }
         val gesture = pushGesture ?: return true
         val density = context.resources.displayMetrics.density
         fun follow(steps: List<com.chencohen.ptt.talk.live.PushGesture.Step>) {
@@ -1547,6 +1584,14 @@ internal object FloatingBar {
         }
         // The Hang ups right after Push (under it, upright), then Mute: each as far in as the bar has grown for it.
         var at = pad + chat + middle
+        // Silence first, right beside Push (under it, upright), always in the same place.
+        muteButton?.let {
+            put(it, at + gap * pillMute, side)
+            it.alpha = pillMute * barShown
+            it.visibility = if (pillMute > 0f) View.VISIBLE else View.INVISIBLE
+            (it.background as? GradientDrawable)?.setColor(androidx.core.graphics.ColorUtils.blendARGB(MUTE_FILL, MUTED_FILL, pillMuted))
+        }
+        at += (gap + side) * pillMute
         val sizes = hangSizes(context, hangs.values.sumOf { it.share.toDouble() }.toFloat())
         // Names above them: along the bottom edge's bar the buttons move down a little for them; upright, each takes
         // its name's room above itself.
@@ -1574,14 +1619,6 @@ internal object FloatingBar {
             label.alpha = pillNames * h.share * barShown
             label.visibility = if (label.alpha > 0f) View.VISIBLE else View.INVISIBLE
             at += (lead + sizes.size) * h.share
-        }
-        muteButton?.let {
-            put(it, at + gap * pillMute, side)
-            it.alpha = pillMute * barShown
-            it.visibility = if (pillMute > 0f) View.VISIBLE else View.INVISIBLE
-            (it.background as? GradientDrawable)?.setColor(androidx.core.graphics.ColorUtils.blendARGB(MUTE_FILL, MUTED_FILL, pillMuted))
-            speakerIcon?.alpha = 1f - pillMuted
-            muteIcon?.alpha = pillMuted
         }
         // The side target, its label and the lock keep Chat's and Push's place as the card moves.
         if (hintsOn) {
@@ -1672,41 +1709,17 @@ internal object FloatingBar {
     }
 
     /**
-     * Someone else is live to me in [chat] now (their push plays, is heard in the room, or holds the floor there; or the
-     * floating chat says so), not already muted here: (live, hands-free).
-     */
-    internal fun othersLive(context: Context, chat: String): Pair<Boolean, Boolean> {
-        val live = view(context).chat(chat)
-        if (live.muted) return false to false
-        val (held, heldFree) = heldLive(chat)
-        return (live.othersLive || held) to (live.othersHandsFree || heldFree)
-    }
-
-    /**
-     * What the bar still holds itself of someone else live in [chat] beside the shared view (step 3 moves it in): their
-     * burst kept a moment over a renewal's gap ([burstLive]), the floating chat's row ([outside]): (live, hands-free).
-     */
-    internal fun heldLive(chat: String): Pair<Boolean, Boolean> {
-        val out = outside?.takeIf { outsideChat == chat }
-        return ((out != null && out.theirs != LiveKind.None) || (this.chat == chat && burstLive)) to (out?.theirHandsFree == true)
-    }
-
-    /**
      * The bar's buttons: Push, or Stop sending in its place while I send hands-free (the chat's live view: BarButtons);
-     * after it a Hang up for every chat live to me ([HangUps], shared and tested), then the Mute toggle while the bar's
-     * chat only holds Push to me, or is muted (2026-11-29, hen: "the mute button should be togglable"). Only a change
-     * moves the bar (morphPill).
+     * beside it Silence, always (2026-12-01, hen: the bar's chat's 5-minute mute, lit while it is on, Push grey then),
+     * then a Hang up for every chat live to me ([HangUps], shared and tested). Only a change moves the bar (morphPill).
      */
     internal fun updateHang(context: Context) {
-        val chat = chat
         val shownNow = chat?.let { c ->
-            val live = view(context).chat(c)
-            val (held, heldFree) = heldLive(c).takeIf { !live.muted } ?: (false to false)
-            val shown = live.barWith(held, heldFree)
+            val shown = view(context).chat(c).bar
             if (lockHost == null) shown else com.chencohen.ptt.talk.live.LockWake.bar(shown)
         } ?: com.chencohen.ptt.talk.live.BarButtons.NONE
-        val mute = shownNow.side != com.chencohen.ptt.talk.live.BarButtons.Side.NONE
-        val mutedNow = if (mute) shownNow.side == com.chencohen.ptt.talk.live.BarButtons.Side.MUTED else chatMuted
+        val mute = shownNow.silence != com.chencohen.ptt.talk.live.BarButtons.Silence.HIDDEN
+        val mutedNow = if (mute) shownNow.silence == com.chencohen.ptt.talk.live.BarButtons.Silence.ON else chatMuted
         val hung = updateHangUps(context)
         if (!hung && mute == muteShown && mutedNow == chatMuted && shownNow.main == barMain) return
         barMain = shownNow.main
@@ -1824,7 +1837,8 @@ internal object FloatingBar {
         val screen = if (dock.edge.upright) metrics.heightPixels * 3 / 4 else metrics.widthPixels
         // Chat or the faces, Push, the bar's ends and its shadow's room.
         val faces = dp(context, 54) * (facesCount - 1).coerceAtLeast(0) * pillFaces
-        val fixed = dp(context, 16 + 60 + PUSH_DP + 2 * BAR_SHADOW_ROOM_DP) + faces
+        // Silence's 60 beside Push too: it never shrinks.
+        val fixed = dp(context, 16 + 60 + PUSH_DP + 60 + 2 * BAR_SHADOW_ROOM_DP) + faces
         val names = if (dock.edge.upright) dp(context, HANG_NAME_DP) * namesGoal else 0f
         val slot = ((screen - fixed) / count - names).coerceIn(dp(context, 36).toFloat(), full.size + full.gap)
         val gap = (slot - full.size).coerceIn(dp(context, 4).toFloat(), full.gap)
@@ -1893,28 +1907,15 @@ internal object FloatingBar {
     }
 
     /**
-     * Mute, the button beside Push (2026-11-29, hen): everyone else live to me in the chat is muted with the dismiss
-     * flow (TalkDismiss: 5 minutes, told unless I chose not to tell, urgent still comes through), and the chat's room is
-     * left too when nothing of mine goes on in it. Muted, a tap unmutes. Ending a call is Hang up's ([endCall]); the
-     * side button's own Hang up went with the one button (2026-11-30, refactor step 0).
+     * Silence, beside Push: the bar's chat's 5-minute mute on, whether or not anyone is live there, or off ([silence],
+     * the chat screen's own). It ends no call and leaves no room (Hang up is [endCall]).
      */
     internal fun mute(context: Context) {
         val chat = chat ?: return
-        val app = context.applicationContext as? TalkApp ?: return
-        // Muted: a tap unmutes at once, as the countdown's Undo (TalkDismiss.undo: the notification goes, and they are
-        // told when this chat tells them).
-        if (chatMuted) {
-            Log.i(TAG, "unmute")
-            TalkDismiss.undo(app, chat)
-            return
-        }
-        Log.i(TAG, "mute")
-        if (othersLive(context, chat).first) TalkDismiss.dismiss(app, chat, "mute")
-        if (!talking && !locked) app.scope.launch { com.chencohen.ptt.hangUpTalk(app, chat) }
-        // The bar stays, its toggle shown muted (updateHang, as the mute takes) so it can be undone there.
+        Log.i(TAG, if (chatMuted) "unsilence" else "silence")
+        com.chencohen.ptt.silence(context, chat, !chatMuted)
         refreshTop(context)
-        talkStarted = 0L
-        runStarted = 0L
+        updateHang(context)
     }
 
     /**
@@ -1998,7 +1999,10 @@ internal object FloatingBar {
                 pillDown = fromDown + (toDown - fromDown) * f
                 cardWidth = fromCardW + (toCardW - fromCardW) * f
                 updateStop()
-                muteButton?.let { b -> b.contentDescription = b.context.getString(if (pillMuted >= 0.5f) R.string.talk_unmute else R.string.talk_mute) }
+                muteButton?.let { b ->
+                    b.contentDescription = b.context.getString(if (pillMuted >= 0.5f) R.string.talk_unsilence else R.string.talk_silence)
+                    b.isSelected = pillMuted >= 0.5f
+                }
                 shapePill()
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
@@ -2032,7 +2036,7 @@ internal object FloatingBar {
         val middle = dp(context, PUSH_DP) + (stopLength - dp(context, PUSH_DP)) * stop
         val faceRoom = (side + dp(context, 6)) * (facesCount - 1).coerceAtLeast(0) * faces * chatShown
         val chat = (side + gap) * chatShown + faceRoom
-        return ((pad + chat + middle + hangRoom(context, hangsAtGoal) + (gap + side) * mute + (gap + side) * decline + pad) / 2).toInt() * 2
+        return ((pad + chat + middle + (gap + side) * mute + hangRoom(context, hangsAtGoal) + (gap + side) * decline + pad) / 2).toInt() * 2
     }
 
     /** Test builds only (TestBubble): the pill as if locked hands-free ([on]) or not, nothing sent. */

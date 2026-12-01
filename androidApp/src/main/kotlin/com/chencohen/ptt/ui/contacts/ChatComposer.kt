@@ -1,5 +1,6 @@
 package com.chencohen.ptt.ui.contacts
 
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.layout.layout
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -386,6 +387,10 @@ internal fun ChatButtons(
      */
     hangUps: List<com.chencohen.ptt.HangUpLook> = emptyList(),
     hangUp: (chat: String) -> Unit = {},
+    /** This chat is silenced: Push is grey with a crossed microphone, and a tap on it only turns the silence off. */
+    silenced: Boolean = false,
+    /** Silence beside Push, always there (2026-12-01, hen); on or off. Null: none. */
+    silence: ((on: Boolean) -> Unit)? = null,
     /**
      * Push before it is pressed (the shared PushRing; 2026-11-30, hen): a grey dashed ring until I'm in this chat's room,
      * the red growing over it once I am; grey with a bell while someone can't hear.
@@ -608,8 +613,10 @@ internal fun ChatButtons(
             // The dashed ring is Push's whole size and the red sits inside it out of the room; in the room the red is
             // the whole of it, the Mute button's size (PushRing.red, the bar's rule), never bigger.
             val red = PushRing.red(cover).dp
+            // Not under a finger that holds Push: a mute that comes then (a volume key) shows once it lifts.
+            val pushSilenced = silenced && silence != null && !handsFree && !talking && lifting < 0f
             Box(Modifier.size(big).drawBehind {
-                if (handsFree || cover >= 1f) return@drawBehind
+                if (handsFree || pushSilenced || cover >= 1f) return@drawBehind
                 val stroke = PushRing.RING_DP.dp.toPx()
                 val r = size.minDimension / 2 - stroke / 2
                 val period = (2 * Math.PI * r / PUSH_RING_DASHES).toFloat()
@@ -629,6 +636,8 @@ internal fun ChatButtons(
                             onCancel = { _ -> followMute(mute.cancel()) },
                         ),
                     )
+                } else if (pushSilenced) {
+                    SilencedPush(big) { silence?.invoke(false) }
                 } else Box(
                     Modifier.fillMaxSize()
                         .testTag("chat-push")
@@ -732,11 +741,20 @@ internal fun ChatButtons(
             // The Hang ups beside Push, on its right, one per chat live to me. In the right half, so Push stays in the
             // middle of the screen (2026-11-28, hen: "make the push to talk centered when possible"); on one line the
             // line grows for them.
+            // Silence first, right beside Push, always in the same place; the Hang ups grow out after it.
+            val beside: @Composable () -> Unit = {
+                if (silence != null) Box(Modifier.padding(start = HANG_UP_START)) {
+                    SilenceButton(small, silenced, "chat-silence") { silence(!silenced) }
+                }
+            }
+            val hangStart = if (silence != null) HANG_UP_GAP else HANG_UP_START
             if (oneLine) {
                 Spacer(Modifier.width(4.dp))
-                HangUpButtons(hangUps, small, reading, hangUp)
+                beside()
+                HangUpButtons(hangUps, small, reading, hangStart, hangUp)
             } else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                HangUpButtons(hangUps, small, reading, hangUp, Modifier.weight(1f))
+                beside()
+                HangUpButtons(hangUps, small, reading, hangStart, hangUp, Modifier.weight(1f))
                 if (close != null) {
                     // Out of the way while Push is held or hands-free, as + is.
                     Box(Modifier.graphicsLayer { alpha = 1f - aside }) {
@@ -760,6 +778,8 @@ private fun HangUpButtons(
     list: List<com.chencohen.ptt.HangUpLook>,
     size: Dp,
     reading: androidx.compose.ui.unit.LayoutDirection,
+    /** The room before the first: from Push, or from Silence beside it. */
+    start: Dp,
     hangUp: (chat: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -783,7 +803,7 @@ private fun HangUpButtons(
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
         val count = list.size.coerceAtLeast(1)
         // One line (the floating chat) has no half to fit: its own size.
-        val room = if (constraints.hasBoundedWidth && constraints.maxWidth > 0) (maxWidth - HANG_UP_START) / count - HANG_UP_GAP else size
+        val room = if (constraints.hasBoundedWidth && constraints.maxWidth > 0) (maxWidth - start) / count - HANG_UP_GAP else size
         val each by animateDpAsState(minOf(size, maxOf(room, HANG_UP_LEAST)), tween(HANG_UP_MS), label = "hang up size")
         Row(verticalAlignment = Alignment.CenterVertically) {
             kept.forEach { k ->
@@ -796,7 +816,7 @@ private fun HangUpButtons(
                             androidx.compose.animation.shrinkHorizontally(tween(HANG_UP_MS), shrinkTowards = Alignment.Start, clip = false),
                     ) {
                         // The first starts a step in from Push; each has its gap before it, which goes with it.
-                        val before = if (k === kept.firstOrNull()) HANG_UP_START else HANG_UP_GAP
+                        val before = if (k === kept.firstOrNull()) start else HANG_UP_GAP
                         Box(Modifier.padding(start = before)) {
                             val look = k.look
                             EndCallButton(each, Color(look.ring), look.chat, look.name) { if (k.visible.targetState) hangUp(look.chat) }
@@ -808,6 +828,52 @@ private fun HangUpButtons(
                 }
             }
         }
+    }
+}
+
+/**
+ * Silence (2026-12-01, hen, the approved mock): a bell crossed out, grey; lit teal while the chat is silenced. One size,
+ * one place: only its colours change, in one short fade.
+ */
+@Composable
+internal fun SilenceButton(size: Dp, on: Boolean, tag: String, toggle: () -> Unit) {
+    val lit by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, tween(200), label = "silence")
+    val label = stringResource(if (on) R.string.talk_unsilence else R.string.talk_silence)
+    Box(
+        Modifier.size(size)
+            .shadow(6.dp, CircleShape)
+            .background(androidx.compose.ui.graphics.lerp(LibraryColors.Raised, LibraryColors.Accent, lit), CircleShape)
+            .testTag(tag)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = toggle)
+            .semantics {
+                contentDescription = label
+                selected = on
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            LibraryIcons.BellOff, null,
+            tint = androidx.compose.ui.graphics.lerp(LibraryColors.Muted, LibraryColors.Background, lit), modifier = Modifier.size(size * 0.46f),
+        )
+    }
+}
+
+/** Push while its chat is silenced: grey with a crossed microphone. A tap turns the silence off and sends nothing. */
+@Composable
+private fun SilencedPush(size: Dp, unsilence: () -> Unit) {
+    val label = stringResource(R.string.talk_unsilence)
+    Box(
+        Modifier.size(size).shadow(10.dp, CircleShape)
+            .background(Color(com.chencohen.ptt.talk.live.BarButtons.STOP_GREY), CircleShape)
+            .testTag("chat-push")
+            .clickable(role = Role.Button, onClickLabel = label, onClick = unsilence)
+            .semantics {
+                contentDescription = label
+                stateDescription = "silenced"
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_bubble_mic_off), null, Modifier.size(size * 0.42f).graphicsLayer { alpha = 0.75f })
     }
 }
 

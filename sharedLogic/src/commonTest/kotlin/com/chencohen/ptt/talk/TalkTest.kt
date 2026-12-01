@@ -475,7 +475,7 @@ class TalkTest {
         assertEquals(bot.clock + MuteLength.HOUR.ms, bot.settings.talkDismissals["hen"], "kept for a phone woken from sleep")
         fun live(at: Long) = com.chencohen.ptt.talk.live.LiveView.of(bot.state.talk, com.chencohen.ptt.talk.live.LiveInputs(com.chencohen.ptt.talk.live.LiveMe("testbot", 1), at)).chat("hen")
         assertEquals(bot.clock + MuteLength.HOUR.ms, live(bot.clock).mutedUntil)
-        assertEquals(com.chencohen.ptt.talk.live.BarButtons.Side.MUTED, live(bot.clock + 59 * 60_000L).bar.side, "the bar's toggle for the whole hour")
+        assertEquals(com.chencohen.ptt.talk.live.BarButtons.Silence.ON, live(bot.clock + 59 * 60_000L).bar.silence, "the bar's toggle for the whole hour")
         assertNull(live(bot.clock + MuteLength.HOUR.ms + 1).mutedUntil)
         // hen is told the whole hour (it was cut at ten minutes there).
         assertEquals(hen.clock + MuteLength.HOUR.ms, hen.state.talk.dismissedBy["testbot"]?.get("testbot"))
