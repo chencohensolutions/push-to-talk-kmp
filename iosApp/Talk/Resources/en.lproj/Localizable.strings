@@ -713,8 +713,8 @@
 "talk_keep_mic" = "Keep the microphone ready while Push shows";
 "talk_keep_mic_body" = "Push goes live at once. The microphone is open, and Android's green dot stays on, while Push shows. Nothing is sent until you press.";
 "talk_lower_others" = "Lower other audio while someone talks";
-"talk_write_out" = "Write out the pushes I miss";
-"talk_write_out_body" = "When I don't hear a push, this phone writes it out (Hebrew) and sends the words to the chat, encrypted like a message, so the talker and I see the same text, with Play to hear it. The speech model (about 160 MB on phones with a Snapdragon 8 Elite, 76 MB on others) downloads once, on Wi-Fi.";
+"talk_write_out" = "Write out voice bubbles";
+"talk_write_out_body" = "Pushes I miss and voice messages are written out as text on this phone (Hebrew), with Play to hear them. Nothing is sent: each phone writes its own words. The speech model (about 160 MB on phones with a Snapdragon 8 Elite, 76 MB on others) downloads once, on Wi-Fi.";
 "talk_lower_others_body" = "Music and videos in other apps get quieter while you hear someone, and come back 2 seconds after they stop.";
 "quick_reply_open" = "Open the chat";
 "quick_reply_close" = "Close";

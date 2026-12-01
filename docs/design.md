@@ -1003,21 +1003,18 @@ from this phone, or fetched to it, or a preview that shows all of it; otherwise 
 
 ## Pushes as text (2026-11-30, hen: "ignored voices i send turn into a text message with ability to hear what i sent")
 
-A push someone missed shows on their phone as its words, with a small Play line over them that plays the voice (mock A,
+A voice bubble (a missed push, a voice message) shows as its words, with a small Play line over them that plays the voice (mock A,
 `mockups/push-to-text/push-to-text.png` in the project files; [conversation.md](screens/conversation.md)).
 
-- **Written out by the phone that missed it** (2026-12-01, hen: "it should happen on the receiver end, and after
-  transcribing send the transcript back so both see the same message"; first built, 2026-11-30, on the talker's phone,
-  which wrote out every push since it couldn't know who missed it): when an incoming push is kept as a missed one
-  (`Talk.keep`: neither played nor heard live), `PushTexts.missed` opens this phone's copy of the clip (`clipContents`:
-  the Opus packets), has `SpeechToText` write it out, keeps the words on the bubble (`Clip.text`, `Clip.textStarts`)
-  and sends them to the chat in an encrypted message (`Content.pushText`, `PushTextContent`: the clip's id, the text,
-  each word's start in ms). The server sees ciphertext only, as always. Pushes of under 1 s, ones heard live, and ones
-  that already have words aren't written out; the talker's phone writes nothing out.
-- **Everyone else in the chat**, the talker first, keeps the words by clip id (`MessagingStore.putPushText`, space
-  `push_texts`) from any member of that chat; the first words to arrive win (in a group several members may miss one
-  and each write it out; the same speech, so the rest are dropped; each waits up to 4 s at random first, and stops when words came, so mostly one hidden message goes out per push). A clip's message made before or after them gets
-  them (`putMessage`), so the talker's own push and the listener's bubble show the same audio and words. A missed
+- **Each phone writes out its own** (2026-12-01, hen: "everyone transcribing for itself", "it happens automatically,
+  it can be disabled from settings", and not everything I send; first built, 2026-11-30, on the talker's phone, which
+  sent the words to the chat as `Content.pushText`, dropped: field 39 stays unused). `PushTexts.bubble` opens this
+  phone's copy of a clip (`clipContents`: the Opus packets), has `SpeechToText` write it out and keeps the words on its
+  bubble (`Clip.text`, `Clip.textStarts`). It runs for the clips this phone shows as bubbles: a push kept as missed
+  (`Talk.keep`: neither played nor heard live), a voice message that came (`Talk.receiveClip`) and one sent (`Talk.finish`).
+  A push heard live, or sent live, stays the quiet line it was and isn't written out; neither are clips of under 1 s or
+  ones that already have words. Nothing is sent: the audio is the same on both phones but each writes its own words, so
+  they may differ a little. A phone without the model (or iOS, for now) shows its bubbles without words. A missed
   push's notification shows the words (`TalkNotifications.words`, which re-posts it silently if it is still up).
 - **The model** (Android, `speech/PushSpeech.kt` in androidApp): ivrit.ai's Zipformer2 66M streaming Hebrew model
   (CC-BY-4.0, Yakov Kolani), the one hen's Audio Logs app (`transcriptor-kmp`) runs. No onnxruntime and no sherpa-onnx
@@ -1042,7 +1039,7 @@ A push someone missed shows on their phone as its words, with a small Play line 
   `SpeechDownsample`); words and their starts come from the model's pieces (`SpokenWords`). Hebrew only for now, and
   no punctuation of its own. Debug builds: `am broadcast -n com.chencohen.ptt/.DebugTriggers -a transcribe --es wav
   <file in files/> --es engine npu|cpu` writes out a 16 kHz WAV (logcat PushSpeech).
-- **Settings › Talk › Write out the pushes I miss**: on by default (`PttSettings.writeOutPushes`).
+- **Settings › Talk › Write out voice bubbles**: on by default (`PttSettings.writeOutPushes`).
 - iOS: no `SpeechToText` yet (the shared fbank and search are ready for it; the graphs would need a runtime there);
   it shows the words it is sent.
 - Not yet: Edit text on my bubble, Copy text, writing out again in another language, the listener writing out a push

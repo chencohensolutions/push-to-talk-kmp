@@ -1,18 +1,11 @@
 package com.chencohen.ptt.talk
 
-import com.chencohen.ptt.messaging.Content
-import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.messaging.MessagingStore
-import com.chencohen.ptt.messaging.PushText
-import com.chencohen.ptt.messaging.PushTextContent
-import com.chencohen.ptt.relay.PushKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.random.Random
 
 /** What was said in a push: its words, and when each starts, in milliseconds from the push's start. */
 data class Spoken(val text: String, val starts: List<Int>)
@@ -65,25 +58,24 @@ object SpokenWords {
 }
 
 /**
- * Missed pushes as text (2026-11-30, hen; docs/design.md, "Pushes as text"). Changed 2026-12-01 (hen: "it should happen
- * on the receiver end, and after transcribing send the transcript back so both see the same message"): the phone that
- * missed a push (a kept bubble, neither played nor heard live) writes it out from its own copy of the voice, keeps the
- * words on the bubble and sends them end to end to the chat. The talker's phone, and any other member's, keeps them by
- * the clip's id; the first words to come win. A push heard live is never written out. Pushes shorter than [MIN_MS]
- * aren't written out.
+ * Voice bubbles as text (2026-11-30, hen; docs/design.md, "Pushes as text"). Changed 2026-12-01 (hen: "everyone
+ * transcribing for itself", "it happens automatically, it can be disabled from settings", not everything I send): each
+ * phone writes out, from its own copy of the voice, the clips it shows as bubbles: a push it missed (kept, neither
+ * played nor heard live), a voice message it got, a voice message it sent. Nothing is sent: another phone's words may
+ * differ a little, since each writes its own. Pushes heard live, or sent live, stay the quiet line they were; pushes
+ * shorter than [MIN_MS] aren't written out.
  */
 internal class PushTexts(
     private val scope: CoroutineScope,
     private val store: MessagingStore,
     /** A clip's voice, opened (Talk.clipContents). */
     private val voice: suspend (id: String) -> List<ByteArray>?,
-    private val sendContent: suspend (chat: String, content: Content, pushKind: Int) -> Unit,
     private val publish: () -> Unit,
 ) {
     /** Writes out pushes on this phone; null: it can't (iOS for now). */
     var speech: SpeechToText? = null
 
-    /** Settings › Talk › Write out my missed pushes (on by default). */
+    /** Settings › Talk › Write out voice (on by default). */
     var enabled: () -> Boolean = { true }
 
     /** A missed push's words came: its notification may show them (Android: TalkNotifications). */
@@ -92,18 +84,13 @@ internal class PushTexts(
     /** One at a time: the model is one. */
     private val running = Mutex()
 
-    /** Push [id] of [from] in [chat] was kept here as missed ([durationMs] long): written out, kept on its bubble and sent to the chat. */
-    fun missed(id: String, chat: String, from: String, durationMs: Long) {
+    /** Clip [id] (from [from], [durationMs] long) shows as a bubble in [chat] here: written out and kept on it. */
+    fun bubble(id: String, chat: String, from: String, durationMs: Long) {
         val speech = speech ?: return
         if (!enabled() || durationMs < MIN_MS) return
         scope.launch {
             try {
-                // In a group, members who missed the same push wait a random while first: the first words to come stop
-                // the others, so the chat gets one hidden message per push, not one per member (2026-12-01, hen).
-                if (Group.idOf(chat) != null) delay(Random.nextLong(GROUP_WAIT_MS))
-                if (store.message(id)?.clip?.text != null) return@launch
                 val spoken = running.withLock {
-                    // Words may have come from another member while this waited its turn.
                     if (store.message(id)?.clip?.text != null) return@launch
                     val opus = voice(id) ?: return@launch
                     speech.transcribe(opus)
@@ -114,40 +101,18 @@ internal class PushTexts(
                 if (clip.text != null) return@launch
                 store.putMessage(message.copy(clip = clip.copy(text = spoken.text, textStarts = spoken.starts)))
                 publish()
-                if (!clip.heard) onText(message.user, from, id, spoken.text)
-                sendContent(message.user, Content(pushText = PushTextContent(id, spoken.text, spoken.starts)), PushKind.NONE)
+                if (!message.outgoing && !clip.heard) onText(message.user, from, id, spoken.text)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                println("PushTexts: push $id not written out: $e")
+                println("PushTexts: clip $id not written out: $e")
             }
         }
-    }
-
-    /** [from] (in [chat]: a user, or a group's chat) sent the words of a push, theirs or another member's. */
-    fun take(chat: String, from: String, content: PushTextContent) {
-        if (!Talk.validId(content.id) || content.text.isBlank() || content.text.length > MAX_TEXT) return
-        val starts = content.starts.takeIf { it.size <= MAX_WORDS }.orEmpty()
-        // Kept first: a clip's message made later has them (putMessage). The first words win.
-        if (store.pushText(content.id) == null) store.putPushText(content.id, PushText(from, content.text, starts))
-        val message = store.message(content.id) ?: return
-        val clip = message.clip ?: return
-        if (clip.text != null) return
-        if (message.user != chat && Group.idOf(message.user) == null) return
-        store.putMessage(message.copy(clip = clip.copy(text = content.text, textStarts = starts)))
-        publish()
-        val talker = message.author ?: message.user
-        if (!message.outgoing && !clip.heard) onText(message.user, talker, content.id, content.text)
     }
 
     companion object {
         /** Shorter pushes aren't written out (a tap, a cough). */
         const val MIN_MS = 1_000L
-
-        /** A group member waits up to this long before writing out a push, so the words of one who was quicker arrive first. */
-        const val GROUP_WAIT_MS = 4_000L
-        const val MAX_TEXT = 4_000
-        const val MAX_WORDS = 1_000
     }
 }
 
