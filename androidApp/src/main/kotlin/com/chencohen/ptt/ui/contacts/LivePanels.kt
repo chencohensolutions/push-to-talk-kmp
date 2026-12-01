@@ -282,9 +282,7 @@ internal fun LivePanel(
     }
     if (theirs || theirVoice != null) last[0] = theirVoice ?: VoiceSide(theirUser, who ?: theirName, false, theirSince)
     if (mine || myVoice != null) last[1] = myVoice ?: VoiceSide("", me, true, mySince)
-    // The pill grows once its picture's shape is known (2026-11-25, hen): until then it stays the pill, so the box
-    // never grows to a guessed size and then changes again.
-    // Not on their camera's said shape (2026-12-01, hen: "the animation should start only when video is ready"): that
+    // The pill grows once its first picture has come (2026-11-25, hen: it never grows to a guessed size). Not on their camera's said shape (2026-12-01, hen: "the animation should start only when video is ready"): that
     // is known before any picture, and the box grew over the face with nothing to show. It grows once their first
     // frame has come (through the room, or the clip path's).
     val ready = room != null || s != null
