@@ -498,7 +498,8 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
 - **One gesture everywhere** (2026-11-30, refactor step 8's B13): the chat's Push, the Talk tab's (the chat's own
   screen) and the floating chat's draw the shared `PushGesture` (`talk/live/PushGesture.kt`, `PushGestureTest`): the
   side target and the lock at 72 dp, the camera warming past 16 dp up, a thumb more sideways than up never reaching the
-  lock, the side target kept once reached, the bell turning the press urgent as soon as the thumb is on it, the tap
+  lock, the targets lighting under the thumb and taking the press only when it lets go on them (2026-12-01, hen: dragging
+  off the hands-free voice or video target before letting go aborts it; the bell is urgent on release), the tap
   rule (`PushRuns.TAP_MS`). The floating bar and iOS feed the same machine (notifications.md, ios.md).
 - **Nothing waits** (2026-11-27, hen: "what is the waiting for? ... search all app and remove this logic"): there is
   no standby, no queued press and no "Waiting for …" anywhere. Every talker has a floor of their own, so a press is

@@ -65,25 +65,48 @@ class PushGestureTest {
     // The side target.
 
     @Test
-    fun theSideTargetIsReachedAtItsThresholdAndStays() {
+    fun theSideTargetIsReachedAtItsThresholdAndOnlyTakesOnRelease() {
         val g = chat()
         assertEquals(emptyList(), g.move(-(side - 0.5f), 0f, 1_100))
         assertEquals(listOf(Step.Target), g.move(-side, 0f, 1_200))
         assertEquals(1f, g.toSide)
-        // Coming back doesn't leave it (once reached it stays, as the chat's did), and it buzzes once.
-        assertEquals(emptyList(), g.move(0f, 0f, 1_300))
+        // It buzzes once, and nothing else is said while the finger stays on it.
+        assertEquals(emptyList(), g.move(-side - 5, 0f, 1_250))
         assertTrue(g.onTarget)
         assertEquals(listOf(Step.Lock(LockKind.VOICE)), g.up(1_400))
+    }
+
+    @Test
+    fun draggingOffTheSideTargetAbortsIt() {
+        val g = chat()
+        g.move(-side, 0f, 1_100)
+        // Off it: it goes out, and letting go is the plain hold's end.
+        assertEquals(listOf(Step.Leave), g.move(0f, 0f, 1_300))
+        assertFalse(g.onTarget)
+        assertEquals(listOf(Step.Up(false)), g.up(1_400))
+        // Back on it again: it buzzes again and takes.
+        val h = chat()
+        h.move(-side, 0f, 1_100)
+        h.move(0f, 0f, 1_200)
+        assertEquals(listOf(Step.Target), h.move(-side, 0f, 1_300))
+        assertEquals(listOf(Step.Lock(LockKind.VOICE)), h.up(1_400))
     }
 
     @Test
     fun theSideTargetIsTheBellWhileSomeoneCantHear() {
         val g = chat(cantHear = true)
         assertTrue(g.bell)
-        assertEquals(listOf(Step.Target, Step.Urgent), g.move(-side, 0f, 1_100))
+        // Nothing urgent is said until it is let go on the bell.
+        assertEquals(listOf(Step.Target), g.move(-side, 0f, 1_100))
         assertTrue(g.urgent)
         assertEquals(emptyList(), g.move(-side - 10, 0f, 1_200))
         assertEquals(listOf(Step.Lock(LockKind.URGENT)), g.up(1_300))
+        // Dragged off the bell: not urgent, nothing taken.
+        val a = chat(cantHear = true)
+        a.move(-side, 0f, 1_100)
+        assertEquals(listOf(Step.Leave), a.move(0f, 0f, 1_200))
+        assertFalse(a.urgent)
+        assertEquals(listOf(Step.Up(false)), a.up(1_300))
     }
 
     @Test
@@ -91,21 +114,21 @@ class PushGestureTest {
         val g = chat()
         g.move(-side, 0f, 1_100)
         assertFalse(g.urgent)
-        assertEquals(listOf(Step.Urgent), g.hearing(true))
         assertEquals(emptyList(), g.hearing(true))
+        assertTrue(g.urgent)
         assertEquals(listOf(Step.Lock(LockKind.URGENT)), g.up(1_300))
     }
 
     @Test
-    fun theBellTurnsBackButAnUrgentPressStaysUrgent() {
+    fun theBellTurnsBackToTheMicrophone() {
         val g = chat(cantHear = true)
         assertEquals(emptyList(), g.hearing(false))
         assertFalse(g.bell)
         g.hearing(true)
         g.move(-side, 0f, 1_100)
         g.hearing(false)
-        assertTrue(g.bell)
-        assertEquals(listOf(Step.Lock(LockKind.URGENT)), g.up(1_300))
+        assertFalse(g.bell)
+        assertEquals(listOf(Step.Lock(LockKind.VOICE)), g.up(1_300))
     }
 
     @Test
@@ -147,8 +170,9 @@ class PushGestureTest {
     @Test
     fun aLockThenTheLiftNeverWarmsAgain() {
         val g = chat()
-        assertEquals(listOf(Step.Warm(true), Step.Lock(LockKind.VIDEO)), g.move(0f, -lock, 1_100))
-        val after = g.up(1_200) + g.move(0f, -lock, 1_300) + g.move(0f, -(lock + 20), 1_400) + g.up(1_500)
+        assertEquals(listOf(Step.Warm(true), Step.LockTarget), g.move(0f, -lock, 1_100))
+        assertEquals(listOf(Step.Lock(LockKind.VIDEO), Step.Warm(false)), g.up(1_200))
+        val after = g.up(1_250) + g.move(0f, -lock, 1_300) + g.move(0f, -(lock + 20), 1_400) + g.up(1_500)
         assertFalse(after.any { it is Step.Warm && it.on }, "warmed after the lock and the lift: $after")
         assertEquals(Phase.IDLE, g.phase)
     }
@@ -165,16 +189,35 @@ class PushGestureTest {
     }
 
     @Test
-    fun theLockIsHandsFreeVideoAndTheLiftChangesNothing() {
+    fun theLockLightsOnSlideAndIsHandsFreeVideoOnlyOnRelease() {
         val g = chat()
         assertEquals(listOf(Step.Warm(true)), g.move(0f, -(lock - 0.5f), 1_100))
-        assertEquals(listOf(Step.Lock(LockKind.VIDEO)), g.move(0f, -lock, 1_200))
-        assertEquals(Phase.LOCKED, g.phase)
-        assertFalse(g.showsTargets)
-        // Past it, or onto the side target now: nothing more.
-        assertEquals(emptyList(), g.move(-300f, -300f, 1_300))
-        assertEquals(listOf(Step.Warm(false)), g.up(1_400))
+        assertEquals(listOf(Step.LockTarget), g.move(0f, -lock, 1_200))
+        // Still held: the press goes on, nothing is hands-free yet.
+        assertEquals(Phase.HELD, g.phase)
+        assertTrue(g.onLock)
+        assertEquals(1f, g.toLock)
+        assertTrue(g.showsTargets)
+        // Past it: nothing more.
+        assertEquals(emptyList(), g.move(0f, -300f, 1_300))
+        assertEquals(listOf(Step.Lock(LockKind.VIDEO), Step.Warm(false)), g.up(1_400))
         assertEquals(Phase.IDLE, g.phase)
+    }
+
+    @Test
+    fun draggingOffTheLockAbortsTheVideo() {
+        val g = chat()
+        g.move(0f, -lock, 1_100)
+        // Off the video button (back down, or away sideways): it goes out, and the release is a plain hold's end.
+        assertEquals(listOf(Step.Warm(false), Step.Leave), g.move(0f, -10f, 1_200))
+        assertFalse(g.onLock)
+        assertEquals(listOf(Step.Up(false)), g.up(1_300))
+        // Back on it: buzzes again and takes.
+        val h = chat()
+        h.move(0f, -lock, 1_100)
+        h.move(0f, -10f, 1_200)
+        assertEquals(listOf(Step.Warm(true), Step.LockTarget), h.move(0f, -lock, 1_300))
+        assertEquals(listOf(Step.Lock(LockKind.VIDEO), Step.Warm(false)), h.up(1_400))
     }
 
     @Test
@@ -184,14 +227,15 @@ class PushGestureTest {
         assertEquals(emptyList(), g.move(-(side - 1), -(side - 2), 1_100))
         assertEquals(listOf(Step.Target), g.move(-side - 2, -lock - 1, 1_150))
         // On the side target: straight up from there neither.
-        assertEquals(emptyList(), g.move(0f, -200f, 1_200))
-        assertEquals(listOf(Step.Lock(LockKind.VOICE)), g.up(1_300))
+        // Straight up from there: the thumb left the side target (it goes out); more up than sideways now is the lock's.
+        assertEquals(listOf(Step.Warm(true), Step.Leave, Step.LockTarget), g.move(0f, -200f, 1_200))
+        assertEquals(listOf(Step.Lock(LockKind.VIDEO), Step.Warm(false)), g.up(1_300))
     }
 
     @Test
     fun asMuchUpAsSidewaysGoesUp() {
         val g = chat()
-        assertEquals(listOf(Step.Warm(true), Step.Lock(LockKind.VIDEO)), g.move(-(side - 1), -lock, 1_100))
+        assertEquals(listOf(Step.Warm(true), Step.LockTarget), g.move(-(side - 1), -lock, 1_100))
     }
 
     @Test
@@ -202,7 +246,8 @@ class PushGestureTest {
         assertEquals(Phase.HELD, g.phase)
         // Allowed now: the next move locks.
         g.camera(true)
-        assertEquals(listOf(Step.Lock(LockKind.VIDEO)), g.move(0f, -lock - 21, 1_300))
+        assertEquals(listOf(Step.LockTarget), g.move(0f, -lock - 21, 1_300))
+        assertEquals(listOf(Step.Lock(LockKind.VIDEO), Step.Warm(false)), g.up(1_400))
     }
 
     @Test
@@ -238,7 +283,7 @@ class PushGestureTest {
         assertEquals(listOf(Step.Warm(false), Step.Up(false)), w.lost())
         val l = chat()
         l.move(0f, -lock, 1_100)
-        assertEquals(listOf(Step.Warm(false)), l.lost())
+        assertEquals(listOf(Step.Warm(false), Step.Up(false)), l.lost())
     }
 
     @Test
@@ -274,7 +319,8 @@ class PushGestureTest {
             Triple(DockEdge.RIGHT, -1f to 0f, 0f to -1f),
         )) {
             val g = bar(edge)
-            assertEquals(listOf(Step.Warm(true), Step.Lock(LockKind.VIDEO)), g.move(lockDir.first * lock, lockDir.second * lock, 1_100), "$edge lock")
+            assertEquals(listOf(Step.Warm(true), Step.LockTarget), g.move(lockDir.first * lock, lockDir.second * lock, 1_100), "$edge lock")
+            assertEquals(listOf(Step.Lock(LockKind.VIDEO), Step.Warm(false)), g.up(1_200), "$edge release")
             val s = bar(edge)
             assertEquals(listOf(Step.Target), s.move(sideDir.first * side, sideDir.second * side, 1_100), "$edge side")
         }
@@ -287,7 +333,7 @@ class PushGestureTest {
         assertEquals(listOf(Step.Target), g.move(-side, 0f, 1_200))
         val h = bar()
         assertEquals(listOf(Step.Warm(true)), h.move(0f, -(lock - 1), 1_100))
-        assertEquals(listOf(Step.Lock(LockKind.VIDEO)), h.move(0f, -lock, 1_200))
+        assertEquals(listOf(Step.LockTarget), h.move(0f, -lock, 1_200))
     }
 
     @Test

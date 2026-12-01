@@ -485,7 +485,6 @@ internal fun ChatButtons(
             var onTarget by remember { androidx.compose.runtime.mutableStateOf(false) }
             var urgentNow by remember { androidx.compose.runtime.mutableStateOf(false) }
             val cantHearNow by androidx.compose.runtime.rememberUpdatedState(cantHear)
-            val onUrgent by androidx.compose.runtime.rememberUpdatedState(actions.markUrgent)
             val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
             val context = androidx.compose.ui.platform.LocalContext.current
             val canAsk = androidx.activity.compose.LocalActivityResultRegistryOwner.current != null
@@ -508,12 +507,14 @@ internal fun ChatButtons(
                         microphone(onPress)
                     }
                     com.chencohen.ptt.talk.live.PushGesture.Step.Target -> haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                    com.chencohen.ptt.talk.live.PushGesture.Step.Urgent -> onUrgent()
+                    com.chencohen.ptt.talk.live.PushGesture.Step.LockTarget -> haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    // Sliding off a target: it is drawn from the gesture's state; nothing was taken.
+                    com.chencohen.ptt.talk.live.PushGesture.Step.Leave -> Unit
                     is com.chencohen.ptt.talk.live.PushGesture.Step.Warm -> onSliding(step.on)
                     com.chencohen.ptt.talk.live.PushGesture.Step.AskCamera -> askCamera?.launch(android.Manifest.permission.CAMERA) ?: actions.micDenied()
                     is com.chencohen.ptt.talk.live.PushGesture.Step.Lock -> {
                         if (step.kind == com.chencohen.ptt.talk.live.LockKind.VIDEO) {
-                            // Hands-free video at the lock; the finger lifting later changes nothing.
+                            // Let go on the lock: hands-free video (2026-12-01, hen: only on release).
                             heldNow = false
                             onLock()
                         } else {

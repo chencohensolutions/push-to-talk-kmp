@@ -48,8 +48,8 @@ class IosPush(private val controller: MessagingController, private val chat: Str
             PushGesture.Step.Down -> controller.pressTalk(chat)
             is PushGesture.Step.Up -> controller.releaseTalk(true)
             is PushGesture.Step.Lock -> controller.lockTalk(step.kind)
-            PushGesture.Step.Urgent -> controller.markUrgent()
             PushGesture.Step.Target -> buzz = true
+            PushGesture.Step.LockTarget, PushGesture.Step.Leave -> Unit
             // No video, no edge on iOS.
             is PushGesture.Step.Warm, PushGesture.Step.AskCamera, is PushGesture.Step.Swipe, is PushGesture.Step.SwipeEnd -> Unit
         }

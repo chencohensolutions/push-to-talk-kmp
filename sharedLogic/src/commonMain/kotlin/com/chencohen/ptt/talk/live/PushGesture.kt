@@ -65,12 +65,15 @@ data class PushOffer(val axes: PushAxes, val sides: Boolean, val video: Boolean)
  * - **Down**: the press starts (the surface sends PushDown). A quick tap is nothing: let go within [TAP_MS] without
  *   reaching a target, [Step.Up] says `tap` (the store lets it go unsent by its own clock, PushRuns).
  * - **Hold**: the finger stays down; letting go sends ([Step.Up]).
- * - **The side target** ([SIDE_DP] toward it, once reached it stays reached): [Step.Target] (one buzz); while someone
- *   can't hear ([down]'s and [hearing]'s `cantHear`) it is the red bell and the press turns urgent there
- *   ([Step.Urgent]). Let go on it: [Step.Lock] VOICE, or URGENT (urgent, or someone can't hear as it lifts).
- * - **The slide up** (more toward the lock than the side target, and not once on the side target): past [WARM_DP]
- *   the camera warms ([Step.Warm]), at [LOCK_DP] hands-free video ([Step.Lock] VIDEO; without the camera allowed,
- *   [Step.AskCamera] once per press and the press goes on held).
+ * - **Targets only take the press when the finger lets go on them** (2026-12-01, hen: "only when releasing the touch
+ *   switch the state ... it need to be possible to drag the finger out of the button to abort"). Sliding onto one only
+ *   lights it ([onTarget], [onLock], one buzz); sliding off it ([Step.Leave]) puts it out again, and letting go off any
+ *   target is the plain hold's end.
+ * - **The side target** ([SIDE_DP] toward it): [Step.Target] (one buzz); while someone can't hear ([down]'s and
+ *   [hearing]'s `cantHear`) it is the red bell. Let go on it: [Step.Lock] VOICE, or URGENT (someone can't hear then).
+ * - **The slide up** (more toward the lock than the side target, and not on the side target): past [WARM_DP]
+ *   the camera warms ([Step.Warm]), at [LOCK_DP] the lock lights ([Step.LockTarget]); let go on it: hands-free video
+ *   ([Step.Lock] VIDEO). Without the camera allowed, [Step.AskCamera] once per press and the press goes on held.
  * - **Toward the edge** (only where [PushAxes.edge]): past [EDGE_DP], more than sideways, before any target: the press
  *   is let go ([Step.Up]) and the finger swipes the bar from there ([Step.Swipe], [Step.SwipeEnd]).
  * - **Cancel** (the system took the touch): as a lift, but a swipe goes back. **Lost** (the screen went off): a held
@@ -83,9 +86,6 @@ class PushGesture(private val offer: PushOffer) {
 
         /** Held: talking (on the side target or not). */
         HELD,
-
-        /** Slid up to the lock: hands-free video already; the finger lifting changes nothing. */
-        LOCKED,
 
         /** Slid toward the bar's edge: the press is let go and the finger moves the bar. */
         SWIPING,
@@ -102,11 +102,14 @@ class PushGesture(private val offer: PushOffer) {
         /** Hands-free from here: Lock(kind). */
         data class Lock(val kind: LockKind) : Step
 
-        /** The press turned urgent (on the bell): MarkUrgent. */
-        data object Urgent : Step
-
-        /** The side target was reached (one buzz). */
+        /** The side target was reached (one buzz); it takes the press only if the finger lets go on it. */
         data object Target : Step
+
+        /** The lock (hands-free video) was reached (one buzz); it takes the press only if the finger lets go on it. */
+        data object LockTarget : Step
+
+        /** The finger left the target it was on, without letting go: nothing was taken. */
+        data object Leave : Step
 
         /** The camera warms ([on]) as the slide up starts, or may cool (back down, let go). */
         data class Warm(val on: Boolean) : Step
@@ -132,13 +135,16 @@ class PushGesture(private val offer: PushOffer) {
     var side: Float = 0f
         private set
 
-    /** The side target was reached (it stays so until the finger lifts). */
+    /** The finger is on the side target now (letting go here hands-free voice, or the bell's). */
     var onTarget: Boolean = false
         private set
 
-    /** This press is urgent (slid onto the bell). */
-    var urgent: Boolean = false
+    /** The finger is on the lock now (letting go here is hands-free video). */
+    var onLock: Boolean = false
         private set
+
+    /** Letting go now would be urgent: on the bell. */
+    val urgent: Boolean get() = onTarget && cantHear
 
     /** Someone can't hear now: the side target is the bell. */
     var cantHear: Boolean = false
@@ -157,7 +163,7 @@ class PushGesture(private val offer: PushOffer) {
     val bell: Boolean get() = cantHear || urgent
 
     /** How near the lock the finger is, 0 to 1 (the target fills with it). */
-    val toLock: Float get() = (lift / LOCK_DP).coerceIn(0f, 1f)
+    val toLock: Float get() = if (onLock) 1f else (lift / LOCK_DP).coerceIn(0f, 1f)
 
     /** How near the side target the finger is, 0 to 1; 1 once reached. */
     val toSide: Float get() = if (onTarget) 1f else (side / SIDE_DP).coerceIn(0f, 1f)
@@ -185,13 +191,11 @@ class PushGesture(private val offer: PushOffer) {
 
     /**
      * Someone stopped hearing (or hears again) while Push is held: the target turns into the bell (and back); with
-     * the thumb already on it, the press turns urgent now.
+     * the thumb on it, letting go is urgent. Nothing is said until then.
      */
     fun hearing(cantHear: Boolean): List<Step> {
         this.cantHear = cantHear
-        if (phase != Phase.HELD || !onTarget || urgent || !cantHear) return emptyList()
-        urgent = true
-        return listOf(Step.Urgent)
+        return emptyList()
     }
 
     /** The finger is [dx], [dy] dp from where it went down (the screen's x right, y down), at [at]. */
@@ -204,11 +208,6 @@ class PushGesture(private val offer: PushOffer) {
             Phase.SWIPING -> {
                 edge = -up
                 return listOf(Step.Swipe(edge - EDGE_DP))
-            }
-            Phase.LOCKED -> {
-                lift = up.coerceAtLeast(0f)
-                side = sideways.coerceAtLeast(0f)
-                return emptyList()
             }
             Phase.HELD -> Unit
         }
@@ -228,19 +227,12 @@ class PushGesture(private val offer: PushOffer) {
         }
         lift = up.coerceAtLeast(0f)
         side = sideways.coerceAtLeast(0f)
-        // Sideways first, so the slide up knows which way the thumb is going.
-        if (offer.sides && side >= SIDE_DP && !onTarget) {
-            onTarget = true
-            steps += Step.Target
-        }
-        // On the bell (reached as the bell, or it turned into one under the thumb): urgent now.
-        if (onTarget && cantHear && !urgent) {
-            urgent = true
-            steps += Step.Urgent
-        }
-        // Heading for the side target (more sideways than up), or on it already: never the lock's video (2026-11-26,
-        // hen: "when swiping to urgent stay the transmission on until pushing stop"; a thumb's arc reached the lock).
-        val towardsSide = onTarget || side > lift
+        // Where the finger is now (nothing sticks: sliding off a target puts it out, 2026-12-01).
+        val overSide = offer.sides && side >= SIDE_DP
+        // Heading for the side target (more sideways than up), or on it: never the lock's video (2026-11-26, hen:
+        // "when swiping to urgent stay the transmission on until pushing stop"; a thumb's arc reached the lock).
+        val towardsSide = overSide || side > lift
+        var overLock = false
         if (offer.video) {
             val warming = lift > WARM_DP && !towardsSide
             if (warming != warm) {
@@ -248,15 +240,18 @@ class PushGesture(private val offer: PushOffer) {
                 steps += Step.Warm(warming)
             }
             if (lift >= LOCK_DP && !towardsSide) {
-                if (canVideo) {
-                    phase = Phase.LOCKED
-                    steps += Step.Lock(LockKind.VIDEO)
-                } else if (!asked) {
+                if (canVideo) overLock = true
+                else if (!asked) {
                     asked = true
                     steps += Step.AskCamera
                 }
             }
         }
+        if ((onTarget && !overSide) || (onLock && !overLock)) steps += Step.Leave
+        if (overSide && !onTarget) steps += Step.Target
+        if (overLock && !onLock) steps += Step.LockTarget
+        onTarget = overSide
+        onLock = overLock
         return steps
     }
 
@@ -278,7 +273,6 @@ class PushGesture(private val offer: PushOffer) {
                 steps += Step.Up(false)
             }
             Phase.SWIPING -> steps += Step.SwipeEnd(edge - EDGE_DP, true)
-            Phase.LOCKED -> if (warm) steps += Step.Warm(false)
             Phase.IDLE -> Unit
         }
         reset()
@@ -291,7 +285,7 @@ class PushGesture(private val offer: PushOffer) {
         lift = 0f
         side = 0f
         onTarget = false
-        urgent = false
+        onLock = false
         warm = false
         asked = false
         edge = 0f
@@ -302,15 +296,20 @@ class PushGesture(private val offer: PushOffer) {
         when (phase) {
             Phase.IDLE -> return emptyList()
             Phase.SWIPING -> steps += Step.SwipeEnd(edge - EDGE_DP, cancelled)
-            Phase.LOCKED -> if (warm) steps += Step.Warm(false)
             Phase.HELD -> {
-                if (warm) steps += Step.Warm(false)
-                // Let go on the side target: the push goes on hands-free until Stop (2026-11-26, hen), voice on the
-                // microphone, urgent voice on the bell (as the target is at that moment).
-                steps += when {
-                    onTarget && (urgent || cantHear) -> Step.Lock(LockKind.URGENT)
-                    onTarget -> Step.Lock(LockKind.VOICE)
-                    else -> Step.Up(at - downAt < TAP_MS)
+                // Let go on a target: only now the push goes hands-free until Stop (2026-11-26, hen), voice on the
+                // microphone, urgent voice on the bell (as the target is at that moment), or video on the lock
+                // (2026-12-01, hen: the state switches on release). Let go anywhere else: a plain hold's end.
+                if (onLock) {
+                    steps += Step.Lock(LockKind.VIDEO)
+                    if (warm) steps += Step.Warm(false)
+                } else {
+                    if (warm) steps += Step.Warm(false)
+                    steps += when {
+                        onTarget && cantHear -> Step.Lock(LockKind.URGENT)
+                        onTarget -> Step.Lock(LockKind.VOICE)
+                        else -> Step.Up(at - downAt < TAP_MS)
+                    }
                 }
             }
         }

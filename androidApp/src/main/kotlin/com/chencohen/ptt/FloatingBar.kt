@@ -818,15 +818,20 @@ internal object FloatingBar {
                     runStarted = talkStarted
                     showLockHint(true)
                 }
-                // Slid onto the side target. The bell (someone can't hear now): this push is urgent from here
-                // ([Step.Urgent] follows). The microphone (everyone hears): it goes on hands-free, voice, once let go.
+                // Slid onto the side target: it only lights; the push goes hands-free (voice, or urgent on the bell) once
+                // let go on it, and sliding off puts it out (2026-12-01, hen).
                 com.chencohen.ptt.talk.live.PushGesture.Step.Target -> {
                     v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                     if (!gesture.urgent) sideVoice = true
                     // Taken: the target swells a little.
                     (if (gesture.bell) bellHint else micHint)?.animate()?.scaleX(1.15f)?.scaleY(1.15f)?.setDuration(120)?.start()
                 }
-                com.chencohen.ptt.talk.live.PushGesture.Step.Urgent -> becomeUrgent(context)
+                com.chencohen.ptt.talk.live.PushGesture.Step.LockTarget ->
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                com.chencohen.ptt.talk.live.PushGesture.Step.Leave -> {
+                    sideVoice = false
+                    listOf(bellHint, micHint).forEach { it?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(120)?.start() }
+                }
                 // Starting to slide up: the camera opens now, so the video starts fast at the lock.
                 // Sliding back down (or away, or let go) closes it again; the chat's camera lets go after COOL_AFTER_MS.
                 is com.chencohen.ptt.talk.live.PushGesture.Step.Warm -> if (step.on) {
@@ -845,6 +850,7 @@ internal object FloatingBar {
                 is com.chencohen.ptt.talk.live.PushGesture.Step.Lock -> if (talking && !locked) {
                     locked = true
                     lockSince = System.currentTimeMillis()
+                    if (step.kind == com.chencohen.ptt.talk.live.LockKind.URGENT) becomeUrgent(context)
                     if (step.kind == com.chencohen.ptt.talk.live.LockKind.VIDEO) {
                         // At the lock: hands-free video until Stop. The voice so far goes as it is; the video burst
                         // follows, one run (the store's: it renews it).
@@ -1127,8 +1133,8 @@ internal object FloatingBar {
             val lock = lockHint ?: return
             if (!hintsOn || pillWindow == null) return
             val bell = someoneCantHear(lock.context)
-            // The shared gesture hears of it too: with the thumb on the microphone, the press turns urgent now.
-            if (pushGesture?.hearing(bell)?.isNotEmpty() == true) becomeUrgent(lock.context)
+            // The shared gesture hears of it too: with the thumb on the microphone, letting go is urgent.
+            pushGesture?.hearing(bell)
             if (bell != sideBell && !urgent && !sideVoice) {
                 sideBell = bell
                 micHint?.animate()?.alpha(if (bell) 0f else 1f)?.setDuration(220)?.start()
