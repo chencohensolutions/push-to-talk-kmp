@@ -174,8 +174,11 @@ internal class FakeRoom : TalkTransport {
 
     /** Publishing the camera's track never returns (2026-12-01, hen's S25). */
     var cameraStuck = false
+    /** The room's camera goes out. */
+    var video = false
     override suspend fun setVideo(on: Boolean) {
         if (on && cameraStuck) kotlinx.coroutines.awaitCancellation()
+        video = on && joined && !onlyListening
     }
 
     override val talkingLive get() = live

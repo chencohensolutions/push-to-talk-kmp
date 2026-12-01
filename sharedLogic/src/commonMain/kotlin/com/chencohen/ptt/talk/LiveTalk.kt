@@ -373,6 +373,9 @@ internal class LiveTalk(
      */
     var forOthers: () -> Boolean = { true }
 
+    /** A push from [chat] going on now is, or may be, saved for this phone's battery (Talk.savingFrom). */
+    var savingFor: (chat: String) -> Boolean = { false }
+
     /** What the plan reads now. */
     internal fun inputs(): RoomInputs {
         val t = now()
@@ -392,7 +395,8 @@ internal class LiveTalk(
             hungUp = hungUp.toSet(),
             phoneCall = phoneCall(),
             forOthers = forOthers(),
-            pushShown = pushShowing,
+            // Not for a push being saved for this phone's battery: the bar shows its talker, which alone would join.
+            pushShown = pushShowing?.takeIf { !savingFor(it) },
         )
     }
 

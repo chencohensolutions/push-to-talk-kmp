@@ -78,3 +78,16 @@ The page as it was, kept for its history; the stage above replaced it.
   "Video off" / "Video on" (asks for the camera the first time), then Chat, Voice call, Video call. Centred above the
   big button: this phone's front camera while Video is on (the camera stays open while the screen shows, so a press
   sends it with the voice at once), or someone's video burst while it plays, upright, in step with their voice.
+
+## A chat that isn't on the tab, live to me (2026-12-01)
+
+(hen: "when someone push to me and i am in talk screen and his not on the list, there is no indication who it is or how
+to dismiss".) A chat that isn't one of the tab's gets a **guest row** at the end of the list while it is live to me:
+its face and name, its line saying who talks, and at the row's end **Silence** (as beside every Push: the 5-minute
+mute, lit teal while on, a tap turns it off; the chosen guest stays while silenced; its notification
+with Undo) and **Hang up** in its bubble colour (talk.md, "End call": that chat only, nobody muted). The list scrolls
+to it, and like any chat someone starts talking in, it is chosen (never while my push runs), so Push talks back to it.
+The chosen guest stays after its push ended, for a reply, without the two buttons, until another row is chosen; one not
+chosen goes with its push (a hands-free one after a renewal's gap, `LiveRun.GAP_MS`). Hang up (or silencing one that isn't chosen) takes the row
+away. It is never kept as the tab's chat for next time. The rule is shared (`TalkTabGuests`, tested).
+

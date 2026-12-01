@@ -5,7 +5,7 @@ enum class WakeSkip { SETTING_OFF, SCREEN_ON, DO_NOT_DISTURB, MUTED, LOW_BATTERY
 
 /** What a push playing off screen does to the screen ([PlayingNotice.screen]). */
 enum class PlayingScreen {
-    /** Open the chat over the lock screen, the screen turned on (Open Talk when someone talks to me). */
+    /** Turn the screen on with the lock view over the lock screen (Open Talk when someone talks to me). */
     WAKE,
 
     /** The screen stays off: a silent record, no heads-up. */
@@ -20,8 +20,8 @@ enum class PlayingChannel { ALERT, RECORD }
 
 /**
  * The playing notification's rules (refactor step 8, second sweep: Android's TalkNotices decided them in place; iOS will
- * need its own notification with the same rules). Only video wakes the screen (2026-11-23, hen: "if it's only voice
- * PTT, the screen should stay off"); a voice push that turns into video wakes it then.
+ * need its own notification with the same rules). Voice and video both wake the screen, to the lock view
+ * (2026-12-01, hen; from 2026-11-23 only video did).
  */
 object PlayingNotice {
     /** Under this battery level, not charging: low (Don't turn the screen on when battery is low). */
@@ -45,10 +45,10 @@ object PlayingNotice {
 
     /**
      * What the push [clip] does to the screen: wake it once per push ([wokeFor], the push it last woke for) when it is
-     * [live] video and [wakes] (asked only then); else, with the screen off ([asleep]), it stays dark.
+     * [live] and [wakes] (asked only then); else, with the screen off ([asleep]), it stays dark.
      */
-    fun screen(live: Boolean, clip: String?, wokeFor: String?, video: Boolean, asleep: Boolean, wakes: () -> Boolean): PlayingScreen = when {
-        live && clip != wokeFor && video && wakes() -> PlayingScreen.WAKE
+    fun screen(live: Boolean, clip: String?, wokeFor: String?, asleep: Boolean, wakes: () -> Boolean): PlayingScreen = when {
+        live && clip != wokeFor && wakes() -> PlayingScreen.WAKE
         live && asleep && clip != wokeFor -> PlayingScreen.DARK
         else -> PlayingScreen.AS_IS
     }

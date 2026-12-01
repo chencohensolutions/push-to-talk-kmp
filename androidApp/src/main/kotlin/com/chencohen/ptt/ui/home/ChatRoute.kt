@@ -240,7 +240,9 @@ internal fun ChatRoute(
             micDenied = { host.messages.post(resources.getString(R.string.talk_mic_denied)) },
             call = { video -> host.now.call(chat, video) },
             sendLiveWaiting = { waiting -> messaging.sendLiveWaiting(chat, waiting) },
-            endCall = { messaging.endCall(chat) },
+            hangUps = com.chencohen.ptt.hangUpLookFlow(context),
+            hangUp = { messaging.endCall(it) },
+            silence = { on -> com.chencohen.ptt.silence(context, chat, on) },
             floatingAllowed = { com.chencohen.ptt.TalkBubble.allowed(context) },
             callInChat = {
                 // In the talk room already: it becomes the call at once. Without a room to turn, a
@@ -309,7 +311,22 @@ internal fun ChatRoute(
             },
         ) { other -> host.now.push("chat/$other") }
     }
+    // Their shared battery when it is low (2026-11-30, hen): the header's line and the pill's badge. Looked at again
+    // each minute, so a low that grew old goes.
+    val batteries by remember(messaging) { messaging.state.map { it.battery }.distinctUntilChanged() }.collectAsStateWithLifecycle(emptyMap())
+    val batterySettings by remember(messaging) { messaging.state.map { it.talkSettings }.distinctUntilChanged() }.collectAsStateWithLifecycle(remember(messaging) { messaging.state.value.talkSettings })
+    var minute by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000)
+            minute = System.currentTimeMillis()
+        }
+    }
+    val lowBattery = remember(batteries, minute) { { u: String -> batteries[u]?.takeIf { it.low(System.currentTimeMillis()) } } }
+    val headerBattery = remember(batteries, batterySettings, minute) { { u: String -> batterySettings.headerBattery(u, batteries[u], System.currentTimeMillis()) } }
     CompositionLocalProvider(
+        com.chencohen.ptt.ui.talk.LocalLowBattery provides lowBattery,
+        com.chencohen.ptt.ui.talk.LocalHeaderBattery provides headerBattery,
         com.chencohen.ptt.ui.talk.LocalHear provides hear,
         com.chencohen.ptt.ui.talk.LocalDismissedUntil provides dismissedUntil,
         com.chencohen.ptt.ui.contacts.LocalOtherChats provides others,

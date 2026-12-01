@@ -33,7 +33,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   sender (and the group), "Talking… 0:04", "Hold your headset button to reply", with **Talk back**, **Stop** (what plays
   and what waits) and **Mute <name> 1 h**: the same mute as Dismiss · 5 min, for an hour (refactor step 7, one mute
   with a duration, `MuteLength`; talk.md, "Dismiss a push"): their plain pushes are saved as silent missed pushes,
-  they are told, the countdown "<name> muted for 1 h" has Undo, the floating bar's Mute toggle shows muted for the
+  they are told, the countdown "<name> muted for 1 h" has Undo, the floating bar's Silence shows lit for the
   hour, and urgent pushes still come through. Before, it was an Android preference of its own the rest of the app
   didn't know. A tap opens that conversation's Talk screen. When it ends it goes at once (2026-11-25, hen: "show
   notification only if i missed the stream"): a push that was heard, played or live in the room, leaves nothing in
@@ -43,7 +43,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   not on screen). "Missed push from Sharon" ("Missed video push from Sharon", "… in Family" in a group), "Tap to open
   the chat"; a tap opens the chat, with **Play**, **Reply**, a typed reply and Mark as read. One per chat (the newest
   replaces it), and it goes when the chat is read, here or on another phone of the user.
-  When the talker's phone wrote the push out (2026-11-30, hen), its words are the text instead of "Tap to open the
+  When this phone wrote the push out (nothing comes from the talker) (2026-11-30, hen), its words are the text instead of "Tap to open the
   chat"; words that come after the notification change it without a sound (design.md, "Pushes as text").
 - **Pushed to you** (the Talk channel, its sound; 2026-11-30, hen): a push that reached the phone but couldn't sound,
   because Android muted it (Talk with no right to play from the background, after a restart, an update or the app
@@ -59,6 +59,10 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   Android's "Display over other apps", asked for when it's turned on). While the phone is in use and unlocked and the
   app isn't on screen, someone talking shows two small floating pieces; the app beneath stays usable, and a touch
   outside closes nothing (only Close, or a swipe up on the top box).
+  - **On the lock view** (2026-12-01, hen; talk.md, "Woken by a push") these same pieces are windows inside the app's
+    own over the lock screen, where windows over other apps are hidden (`FloatingWindows.enterLock`): the bar fixed at
+    the bottom with Dismiss in Chat's place and the Hang ups beside Push (one per chat live to me, as below), their voice pill at the top, no box of their video
+    (it fills the screen behind).
   - **At the bottom**, right above the navigation bar or Android's gesture area (4 dp; "Above Android's gestures" below), one pill: Chat (34 dp) · Push-to-talk (46 dp) · Close
     (34 dp). Hold Push for voice push-to-talk and let go to send (a quick tap is nothing since 2026-11-29: talk.md); it glows while
     held. A camera-and-lock target shows above it while held: sliding up to it (72 dp, the chat's, from the shared `PushGesture` since 2026-11-30; it was 56 dp) sends the voice so far and
@@ -66,8 +70,8 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     the finger starts to slide), and the button becomes a coral "■ Stop", no time (2026-11-29, hen: the pills at the top have it) (renewed at 55 s by my push's
     shared store, PushRuns, as the server ends a floor at 60 s; the bar's own renewal and tap timers went in refactor
     step 2, and the bar's presses, locks and Stop are events to it: a press through Talk is ready first, for the
-    microphone's rights). No Voice | Video switch and no hands-free voice any more. A ring around the pill pulses with the
-    voice. A call ringing turns the pill into Answer (the push button, green) and Decline (Close, red).
+    microphone's rights). No Voice | Video switch and no hands-free voice any more. The pill's rim is still (2026-12-01,
+    hen: "dont change the border"; a ring round it pulsed with the voice before). A call ringing turns the pill into Answer (the push button, green) and Decline (Close, red).
     **One frame, one move** (2026-11-25, hen: "the bottom pill transition is juggling when morphing"): the pill is one
     frame that grows and shrinks about its centre in 300 ms with an ease, Chat at its left end and Close at its right
     gliding with it, and Stop widening out of the Push button's own circle; the same in Hebrew and English (each
@@ -82,8 +86,9 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     showing through as Stop goes); the lock, the side target and its label fade out, and Chat's face back in, in
     the same 300 ms and curve (`shapePill`, `showLockHint`, `showMode`).
   - **Voice** (2026-11-24, hen, "B, a slim pill at the top"): a slim pill at the top centre, entering like the video
-    box (from the top edge, resting just below the status bar): their face in a teal ring that glows with their voice
-    (brightness, glow and thickness follow the level, 60 ms up and 200 ms down; no wave), "Sharon is talking" and the
+    box (from the top edge, resting just below the status bar): their face in a teal ring (still since 2026-12-01, hen:
+    "dont change the border": one 2 dp width at full colour, whatever the voice does; it glowed with the voice before;
+    no wave), "Sharon is talking" and the
     time. My own voice push the same with my face in a coral ring and one line, "You · 0:03". Both at once: two pills
     side by side; a pill beside a video box when one side is on video (top-aligned). A tap opens the chat, a swipe up
     puts it away. "The pill becomes the video": when voice turns into video (sliding up to hands-free video, or theirs),
@@ -153,31 +158,28 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     pill's clock under the faces. A face whose person can't hear me has that same ring in still grey dashes, no glow
     (2026-11-30, hen; `ChatLive.ringOf`, read on each tick: `GlowRing.cantHear`; conversation.md, "Dashed grey while
     they can't hear me").
-  - **Hang up and Mute** (2026-11-29, hen: "add a hang-up button in the floating bar", "it should be also when the
-    other end send voice without hands free", "or mute, use a mute button"): a round 48 dp button right after Push
-    (under it, upright), while I'm hands-free or anyone else is live to me in the bar's chat; not while only I hold
-    Push (letting go ends that). While a hands-free call is on (mine or theirs) it is **Hang up**, red with the handset
-    turned down: my hands-free stops as Stop does, everyone live to me there is muted with the dismiss flow (talk.md,
-    "Dismiss a push": 5 minutes, urgent still comes through, told unless I chose not to), the chat's live room is left
-    (`LiveTalk.hangUp`); the floating window goes only when nobody was muted (only my hands-free ended), else the bar
-    stays with the toggle below shown muted. While they only hold Push it is **Mute**, the bar's neutral round button
-    with the plain speaker: the same muting, the room left only when nothing of mine goes on in it. **Mute is a
-    toggle** (2026-11-29, hen: "in the floating bar the mute button should be togglable"): while the chat is muted here
-    (by Mute, the notification's Dismiss or Mute 1 h, or a volume key) it stays in the bar for as long as it lasts (5
-    minutes, or the hour), whoever
-    talks or not, filled white with the speaker crossed out ("Unmute" to TalkBack); a tap unmutes at once, as the
-    countdown's Undo (`TalkDismiss.undo`: the notification goes, and they are told when "Tell people when I mute them"
-    applies). It comes and goes with the bar's own 300 ms move (`morphPill`), the bar's window fitted to the new
-    length, and Hang up, Mute and muted cross-fade into each other in the same move.
+  - **Silence** (2026-12-01, hen: "on the recording button, it looks now as silent, tap it again to unsilent, add
+    silent button near the record button so i can silent even when he didn't send audio"; it replaced the Mute toggle
+    that showed only while they held Push): a round 48 dp button **right beside Push, always** (under it, upright),
+    before the Hang ups, a crossed-out bell, grey. It is the bar's chat's **5-minute mute** ("Dismiss a push",
+    talk.md: urgent still comes through, what they push is saved as voice messages from its first word, they are told
+    when "Tell people when I mute them" applies), whether or not anyone is live. It only stops me hearing that chat: it
+    ends no call, leaves no room (Hang up is the other button) and leaves my own sending alone. **While it is on** it is
+    lit teal and **Push is silenced**: grey with a crossed microphone, no ring. A tap on either turns it off at once, as
+    the countdown's Undo (`TalkDismiss.undo`); that touch on Push sends nothing, however long it is held. It shows the
+    same however the chat was muted (the notification's Dismiss or Mute 1 h, a volume key, the lock view's Dismiss), for
+    as long as that lasts. Not on the lock view (its Dismiss is this mute). Only colours change (the bar's own move).
+    The chat's screen, the Talk tab and the floating chat have the same button beside their Push (conversation.md). The
+    rule is shared (`BarButtons.Silence`, `pushSilenced`, `press`; tested).
   - **Two or more chats talking to me** (2026-11-29, hen, option 2): the bar shows a face for each, in the order
     they started, where the chat button is (each in a ring of its bubble colour), a light capsule (#3A3940) behind
-    the chosen one and the others dimmed to 0.7. Push, Mute and Hang up are the chosen chat's. The chosen one is the
+    the chosen one and the others dimmed to 0.7. Push and Silence are the chosen chat's (each Hang up its own chat's). The chosen one is the
     latest to START, until a face is tapped (a run of hands-free renewals is one start, kept through their moment's gap:
     2026-11-29, the S25's capsule had switched by itself every few seconds, each renewal taken for a new start;
     `TalkTarget`, tested), and the faces keep their places in that order; a tap sticks while two or more are live, and while I talk to one it stays
     (the floating window's shared store keeps it since refactor step 3: `FloatingStore`, its `TalkTarget` remembering,
     `LiveView.pick` deciding, `FloatingView.bar` read by the bar; `FloatingViewTest`). A tap on the chosen face opens its chat. The capsule slides to the tapped face, faces come
-    and go and the bar's length changes in one 300 ms move together with anything else changing (Hang up into Mute):
+    and go and the bar's length changes in one 300 ms move together with anything else changing (a Hang up coming or going):
     one animator (`morphPill`), the window sized once for the move to the longer of before and after and fitted to the
     bar when it ends (it had been refitted on every frame, and the faces ran on a second animator that kept starting
     over: 640 ms of sliding in the S25's recording). Upright on a side, the faces stack
@@ -185,27 +187,41 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     always (joined when both of us are hands-free), and each other chat talking to me as its own voice pill after them,
     in its own bubble colour, at 85% (`otherChatsLive`), coming and going in the row's one move. The chosen chat is
     never one of them (`OtherChatPills`, shared), and they keep a steady order.
-  - **Hang up only with someone else** (2026-11-29, hen: "no need for a hang-up button if I'm the only one sending
-    audio, I already have the Stop button"): only while someone else is live to me in the bar's chat; alone, held or
-    hands-free, just Stop. The Mute toggle still shows while the chat is muted.
-  - **Stop sending, then Push with End call** (2026-11-30, hen: "the red button is alarming"; "show also the record
-    button when she is still transmitting"): in every dock, while I send hands-free, Push's place is a calm grey round
-    button (`BarButtons.STOP_GREY`, #3A3940) with a crossed microphone, alone: a tap stops my sending. After I stop,
-    while the other side is still on the call (hands-free, or still live after a hands-free call), Push is back (hold
-    or slide to talk again, as always) and beside it, in the Mute toggle's place and smaller (48 dp to Push's 60), End
-    call in their bubble colour with a white handset, sliding in with the bar's one move: a tap ends the call
-    (talk.md, "End call": nobody muted). Nobody else live: Push alone. No red, no words, no timer on them; the separate
-    red Hang up and the pink "■ Stop" are gone. The Mute toggle is beside Push while they only hold Push, or while the
-    chat is muted (then it keeps its place over End call). The rule is shared (`ChatLive.bar`, `BarButtons` in
-    sharedLogic, tested): `pushShown`, `stopSendingShown`, `endCallShown`, the toggle's `side`; the chat draws the
-    same rule (conversation.md). How End call goes with Push is one constant, `BarButtons.END_CALL_LOOK`: `BESIDE`
-    (built), hen's B (a handset badge on Push's corner) and C (one capsule, Push | End call) are named there, not built.
-    A call is "on" while the chat's call
-    time runs (`TalkUiState.callSince`: someone hands-free, and its 5 s grace; my Stop or a Hang up ends it at once), the same call time every timer shows
-    (refactor step 1; the bar had its own memory of the call, kept until they went quiet). Its tap goes through `Talk.endCall` alone, the same call as
-    Full screen's Hang up, which lets my push go itself; the bar only puts its own press away (2026-11-30, refactor
-    step 0: the bar's own let-go through the service had raced it). The Mute toggle is only Mute now: the side
-    button's old Hang up, with its muting, went with the one button.
+  - **What I hear is always seen** (2026-12-01, hen: "when leaving app, i don't see the floating layout, i still hear
+    him"): a chat floats while someone is talking to me there **or their live push still plays here** after they
+    stopped talking (played from behind: `HangUps.liveToMe`), with their pill in the row. And a view that couldn't be
+    drawn (the screen off or locked, or quiet for a woken video) is drawn on the next step, and at once when the screen
+    comes on or is unlocked, though nothing else changed (before, the bar waited for the talk state to change). A bar
+    swiped away stays away as before (until their next push).
+  - **A Hang up per live chat** (2026-12-01, hen, mockups/hang-up-per-chat; it replaced 2026-11-30's one End call):
+    right after Push (under it, upright), one round button for **every chat live to me** (someone else there in a
+    hands-free call or just holding Push), the bar's chat or another: 48 dp to Push's 60, that chat's bubble colour, a
+    white handset. A tap ends the call with that chat only (talk.md, "End call": its room left, my hands-free there
+    stopped, they see I hung up, nobody muted). With **two or more**, each chat's name stands above its button (upright
+    too, one under another); back at one, the names fade. Buttons come, go and move the others, and the names fade, in
+    the bar's one 300 ms move (`morphPill`); the bar grows sideways, or downward docked at a side. They shrink
+    (to no less than 36 dp's room each) only when the screen is too narrow for them. My own hands-free with nobody else
+    live there has no Hang up (Stop sending ends it); a room that is a call, or ringing, has the call's own buttons; a
+    muted chat has none (its urgent push does). It goes as my tap lands, though their side still has to hear of it. The
+    list is shared (`HangUps`, tested): in the order they came, a chat last heard hands-free kept through a renewal's
+    gap (`LiveRun.GAP_MS`), a held push gone as they let go; the chat's screen draws the same list.
+  - **Stop sending and Mute** (2026-11-30, hen: "the red button is alarming"): in every dock, while I send hands-free,
+    Push's place is a calm grey round button (`BarButtons.STOP_GREY`, #3A3940) with a crossed microphone: a tap stops
+    my sending, and Silence and the Hang ups stay beside it. The rule is shared (`ChatLive.bar`, `BarButtons`:
+    `pushShown`, `stopSendingShown`, `silence`). A Hang up goes through `Talk.endCall` alone, the same call as Full
+    screen's Hang up, which lets my push go itself; when it is the bar's own chat, the bar only puts its own press away
+    (2026-11-30, refactor step 0: the bar's own let-go through the service had raced it).
+  - **Mute's slide** (2026-12-01, hen; "Mute" is the grey Stop sending button here, not Silence): while I send
+    hands-free, hold Stop sending and slide to switch the camera, sending on (design.md, "Mute's slide"). On voice, the
+    camera shows at the lock's place (above Push at the bottom; toward the screen's inside in other docks; on the top
+    and bottom cards where the lock is); on video, a crossed camera takes Chat's place with "Camera off" (left of Stop
+    sending; above it on a bar standing upright), on the other side from the Hang ups, which stay where they are. They
+    fill faintly as the thumb nears, turn full and swell only while on them, and switch only on release there: my pill
+    grows into the box, or the box goes back into my face in the pill, in the row's one move. A tap still stops. While
+    the slide offers something, a drag from Stop sending neither lifts nor swipes the bar. Without the camera allowed,
+    the chat opens where Android asks, my hands-free going on (on the lock view the slide up does nothing then, as
+    Push's: Android can't ask over the lock screen; its camera off covers Dismiss in Chat's place). View ids
+    `float_camera_on`, `float_camera_off`.
   - **Docked at the top, one card** (2026-11-30, hen picked "B: card with two levels"): the bar and the voice pills
     are one card: the live pills on its top level (drawn by the row's own window, over the card), a thin divider, the
     bar's buttons below. Idle, only the buttons. The card grows and shrinks in the bar's one 300 ms move, as wide as
@@ -216,7 +232,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     bottom corner at the start side (left whatever the language); the call clock under the video (the chat's call
     time, else from the hands-free starts: joined, the first of them; one, its own; a held push has none); then the
     thin line and the buttons row, the chat button and the one button (Push; the grey crossed microphone while I'm
-    sending, my voice push there having no pill of its own on the card; Push with End call in her colour). The video
+    sending, my voice push there having no pill of its own on the card; Push; the Hang ups beside either). The video
     grows out of her face and shrinks back into it in the row's one move; a plain held push with video is the same
     card, Push below. Two videos (hers and mine), or a video beside another live
     chat: no card, the videos in their own place as before. The videos' own place moved away from the top: the card stays the buttons only and the row is where it was. The top dock (and, with the
@@ -265,7 +281,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     moves a bar on its way away.
   - **A hands-free call ending keeps the bar** (2026-11-29, hen: "if there was a hands-free call and it ended, keep the
     bar on"): my Stop, their stop or Hang up morph the bar back to its idle state (the chat's face and Push, and the
-    Mute toggle while someone is muted) in one move, ready to push again.
+    Silence lit while the chat is muted) in one move, ready to push again.
   - **Swiped away, it goes** (2026-11-29, hen: "when swiping down the floating bar it gets stuck half out of the
     screen, it shouldn't, it should go away"): let go after a swipe toward its edge, a fling (its speed over the
     swipe's last 100 ms, not only the last two touches, which a finger slowing as it lifts kept under the fling's) or a
@@ -373,7 +389,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     crossed microphone in Push's place while I send hands-free (Stop sending), 60 dp, and Push is exactly that
     everywhere it shows: here, in the chat, on the Talk tab, in the floating chat and on iOS. One shared size,
     `PushRing.SIZE_DP`, which Push, its ring and Mute all read (`FloatingLook.PUSH_DP` on the bar), so they can't
-    drift apart; End call, the Mute toggle, Chat and the faces stay 48 dp. Out of the chat's room the grey dashed ring
+    drift apart; the Hang ups, Silence, Chat and the faces stay 48 dp. Out of the chat's room the grey dashed ring
     is those 60 dp and the red sits inside it, 50 dp (the ring's 2 dp and a 3 dp gap each side); joining the room
     grows the red over the ring in the ring's one 300 ms move until it is the whole 60 dp, leaving shrinks it back
     (`PushRing.red`, `redShare`; `LiveViewTest`). It never grows past Mute's size but with my voice while I talk: that
@@ -406,7 +422,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     once (2026-11-30, hen: a fast drag from the bar's empty middle did nothing; the bar had the touch itself there and
     only checked its grip, an 18 dp strip along its inside edge, when a button had it): any move past the touch slop
     but toward its edge (that swipe folds it or sends it away) lifts it, from its empty part or from a button (Chat, a
-    face, End call: the button gets a cancel, not a click), as a hold does (`FloatDock.dragLifts`). A tap stays a tap,
+    face, a Hang up: the button gets a cancel, not a click), as a hold does (`FloatDock.dragLifts`). A tap stays a tap,
     and Push keeps its own touches (a hold talks, a slide locks). These touches are one shared rule, `BarTouch` (beside
     Push's `PushGesture`; docs/design.md, "One Push gesture"); lifted by a hold and let go without moving, the bar now
     settles where it is (before, it could stay lifted until the next touch). Just past its inside edge, 18 dp, an unseen grip moves
@@ -451,6 +467,9 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   instead of Buttons talk in; while Talk is ready runs, those buttons work with the screen off.
 
 ## Quick reply window
+
+**Since 2026-12-01 its top part is a name pill and separate bubbles** ("The floating chat in two parts", below); what
+this section and the next say about its header, message list and card is history.
 
 - **2026-11-23 (hen):** only the message that opens the window sounds; the ones that come while it shows are
   quiet (until it closes). A new message glides into view and slides in. "typing…" shows as three rising dots at the
@@ -519,38 +538,55 @@ lifecycle on the window's root view), so it never showed; fixed.
 
 ## The floating chat in two parts (2026-11-29, hen: "the textbox should be floating from the bottom with dismiss button, the chat should enter from the top of the screen")
 
-hen picked "A. Card from the top" (project files `mockups/floating-chat/split-options.png`).
+**The top part is separate bubbles** (2026-12-01, hen picked A of `mockups/floating-chat-v2/floating-bubbles.png`): no
+card behind the messages. It replaces the card of 2026-11-29 (the whole conversation with its header, 36% of the
+screen, a border in their colour, a grab bar) and what only it had: scrolling back, live drafts, selecting, threads.
 
-- **The card, at the top**: the header (the face and the name; a tap opens the chat) and the messages, in a card 8 dp in
-  from the sides, rounded, with a shadow and a 2 dp border in their colour (their bubbles' hue; 2026-11-29, hen: "add
-  border around the floating window, the color is the recipient color"), under the status bar and the live row (`FloatingRow.topRoom`). At most 36% of
-  the screen's height, shorter when the bottom part and the keyboard leave less. It comes down from the top edge as the
-  bottom part comes up from the bottom one, in the same move; it goes up and away as that goes down. Pulled up (its
-  header, or the grab bar at its bottom edge) past a third of its height it goes, as ×.
+- **The name pill**, centred under the status bar and the live row (`FloatingRow.topRoom`): their face (28 dp) and
+  name, in the page's colour; "typing…" after the name while they type. A tap opens the chat; pulled up 40 dp it sends
+  the whole floating chat away.
+- **The bubbles**, under it, 8 dp apart: the last **4** messages as the chat's own bubbles, theirs and **mine** (my
+  colour, on the opposite side, as in the chat; the chat's direction picks the sides, and nothing in the geometry is
+  mirrored). 12 dp in from the screen's sides. Each, and the pill, has a mild shadow (3 dp, ambient alpha 0.10, spot
+  0.16) and a 0.5 dp hairline. A long text is cut at 6 lines; shared media is a bubble of one line ("Picture", or the
+  caption). A tap on a bubble opens the chat; a voice message's play button plays it there.
+- **Which messages** (`FloatingBubbles.shown`, shared, tested): none **15 minutes** old or older; one that turns 15
+  minutes old while showing drops out, and with none left only the pill shows. No deleted ones, no calls' lines, no
+  push still being said (the live row has it), and a push only where the chat keeps it as a bubble. Nothing else
+  fades on a timer.
+- **One move** (`FloatingBubbles.move`, one animator, 300 ms): the older ones shift up as the oldest, with a fifth
+  coming, fades out where it is (alpha only); a new one fades in, gliding down into its place. With too little room
+  above the bottom part (a keyboard up, long texts) the oldest give way.
+- **A window each** (`QuickReplyBubbles`): the pill and every bubble is a window only as big as itself, so the app in
+  use takes the touches beside them. Android drops a touch that reaches another app through an overlay window's frame,
+  so each frame leaves little room for the shadow (5 dp at the sides, 1 dp over, 4 dp under): of the 8 dp between two
+  bubbles, 3 dp reach the app below, and a touch in those margins does nothing.
+- **Arrival and leaving**: they come down from above the screen's top edge together as the bottom part comes up from
+  the bottom one, in one move (it starts once they are measured, 600 ms at most), and go up and away as that goes down.
 - **The bottom part**: one line (2026-11-29, hen: "it all need be in one line"): the chat's writing bubble, filling the
   line, with a faint grey dashed outline, writing or not ("the textbox border should be gray", "more faint and
   dashed"), then Push with room round it inside the card's border ("the red border should wrap around the red button") (with its slides; its side target comes out
   over the bubble while held). No × ("remove the x button") and no face of mine to send ("remove my avatar button from
-  there"). In a card of its own like the top one (the page's colour, rounded, a shadow, a border in **my** colour in the
+  there"). In a card of its own (the page's colour, rounded, a shadow, a border in **my** colour in the
   chat: "the bottom bar border should be my color in the chat"; with nothing behind them the app under them showed
   through and read as one muddled bar). It rides on the keyboard as the floating chat did, Push staying beside the
   bubble. Its window is as tall as the line measures at its own height (the first build measured it in the window's
   first, shorter guess, and the buttons were squeezed out: hen, "fix the bottom bar").
-- **A tap outside both parts sends it away** (2026-11-29, hen: "tapping outside the floating window should dismiss"),
-  as a swipe or Back do; the tap goes on to the app under it. Both windows watch for touches outside them, and only a
-  touch outside both (each told within 150 ms) counts. Not while a keyboard is up: Android doesn't say where another
-  app's touch was, and a tap on the keyboard is outside both too.
-- **Two windows**, so the app between them still takes touches (Android drops a touch that reaches another app through
-  an overlay window's frame). The conversation screen is composed once, in the card, and hands the bottom part to the
-  other window (`SplitBottom`, with the chat's direction and colours carried along). The card never takes the keys:
-  editing a message from it opens the chat.
-- **Into the chat** (the header, or the floating bar's Chat button): the card's window takes the screen and the card
-  grows into the chat in one move, its top to the screen's top, its sides and corners away, its bottom down to the
-  buttons, which stay where they are, the page's colour coming in behind them; then the app's chat takes over as
+- **A tap outside sends it all away** (2026-11-29, hen: "tapping outside the floating window should dismiss"), as the
+  pill's pull or Back do; the tap goes on to the app under it. The bottom window watches for touches outside it, and one
+  that neither the pill nor a bubble was given counts. Not while a keyboard is up: Android doesn't say where another
+  app's touch was, and a tap on the keyboard is outside too.
+- **The conversation screen** is still composed once, in a window of its own over the whole screen, wholly clear and
+  untouchable while the chat floats; it hands the bottom part to the bottom window (`SplitBottom`, with the chat's
+  direction and colours carried along) and says which messages are bubbles. It never takes the keys.
+- **Into the chat** (the pill, a bubble, or the floating bar's Chat button): that window shows, and the chat grows out
+  of the pill's and bubbles' place in one move, its top to the screen's top, its sides and corners away, its bottom down
+  to the buttons, which stay where they are, as the pill and bubbles fade away in it; then the app's chat takes over as
   before. Back from that chat to the floating chat is the same move the other way. Out of the floating bar's pill it is
   still one window growing over the screen.
-- `QuickReplyWindow` (`addCard`, `placeCard`, `Bottom`, `dragCard`, `outside`), `ConversationScreen` (`split`,
-  `SplitBottom`, `DraftLine`), `ChatButtons` (`oneLine`), `ComposeBubble` (`LocalDraftFills`, `LocalDraftBorder`).
+- `QuickReplyWindow` (`addCard`, `placeStack`, `Feed`, `Piece`, `Bottom`, `dragStack`, `outside`), `QuickReplyBubbles`,
+  `FloatingBubbles` (shared), `ConversationScreen` (`split`, `SplitBottom`, `DraftLine`, `Bubble`'s `fit`),
+  `ChatButtons` (`oneLine`), `ComposeBubble` (`LocalDraftFills`, `LocalDraftBorder`).
 
 ## Dismissed until quiet (2026-11-26, hen: "after dismissing, new text messages should appear as notifications until the chat goes quiet")
 
