@@ -44,7 +44,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -66,7 +65,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
@@ -122,11 +120,6 @@ internal fun ComposeBubble(
     hint: String? = null,
     /** A tap opens the chat (the Talk tab): the field takes no focus here. */
     opens: Boolean = false,
-    /**
-     * Send is the round arrow inside the bubble (the floating chat, the Talk tab); false in the app's chat, where Send
-     * is in the dock's right slot, + turning into it (2026-12-02, hen: one dock).
-     */
-    sendInside: Boolean = true,
 ) {
     // The field's own value, composition included, kept as the keyboard gives it (2026-11-24, hen: suggestions and
     // autocorrect didn't take when it was rebuilt from the text each time): set from outside only when the text
@@ -148,9 +141,7 @@ internal fun ComposeBubble(
     // From 38.2% of the row (1 − 0.618, the golden ratio) growing with the text, at once, up to 85%, then wrapping;
     // past 6 lines it scrolls inside with the caret in view.
     // Never narrower than its resting words (2026-11-24: "Write a message…" was cut to "Write a" in English).
-    // Its chrome: the paddings, and Send with its gap where it is inside.
-    val chrome = 14.dp + 8.dp + if (sendInside) 8.dp + 36.dp else 0.dp
-    val width = maxOf(draftWidth(text, style, chrome = chrome), draftWidth(hint, style, chrome = chrome))
+    val width = maxOf(draftWidth(text, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp), draftWidth(hint, style, chrome = 14.dp + 8.dp + 8.dp + 36.dp))
     // Resting, a muted dashed outline; with a chat colour for my messages, dashed in that colour (2026-11-27, hen).
     val dash = LocalDraftBorder.current?.copy(alpha = 0.6f) ?: if (coral == com.chencohen.ptt.ui.style.Pink) LibraryColors.Muted.copy(alpha = 0.6f) else coral.copy(alpha = 0.85f)
     val line = LocalDraftBorder.current ?: coral
@@ -225,7 +216,6 @@ internal fun ComposeBubble(
                         }
                     },
             )
-            if (sendInside) {
             Spacer(Modifier.width(8.dp))
             // Quiet or urgent (2026-12-01, hen): a teal outline and a crossed bell; red with a white bell.
             val tone = LocalChatOptions.current?.view?.tone ?: com.chencohen.ptt.messaging.Tone.NORMAL
@@ -246,165 +236,7 @@ internal fun ComposeBubble(
                 Icon(LibraryIcons.ArrowUp, label, tint = Color.White, modifier = Modifier.size(18.dp))
                 ToneBadge(tone, Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp), size = 16.dp)
             }
-            }
         }
-    }
-}
-
-/**
- * What + attaches (Gallery, Camera, File, and my faces, the tray over the writing bubble): the dock's + and the options
- * drawer's Attach row open the same menu ([AttachMenuItems]).
- */
-internal class ChatAttach(
-    /** A picture or video from the gallery ([true]) or any file. */
-    val pick: (gallery: Boolean) -> Unit,
-    val camera: (() -> Unit)?,
-    /** My own face, for Send a face; null: no faces to send. */
-    val myFace: androidx.compose.ui.graphics.ImageBitmap?,
-    /** Opens or closes my faces' tray over the writing bubble. */
-    val faces: (() -> Unit)?,
-)
-
-/** +'s menu: Gallery, Camera, File, Send a face; [done] closes it (and what it was opened from). */
-@Composable
-internal fun AttachMenuItems(attach: ChatAttach, done: () -> Unit) {
-    androidx.compose.material3.DropdownMenuItem(
-        text = { Text(stringResource(R.string.chat_attach_gallery)) },
-        leadingIcon = { Icon(LibraryIcons.Photo, null) },
-        modifier = Modifier.testTag("chat-attach-gallery"),
-        onClick = { done(); attach.pick(true) },
-    )
-    attach.camera?.let { camera ->
-        androidx.compose.material3.DropdownMenuItem(
-            text = { Text(stringResource(R.string.chat_attach_camera)) },
-            leadingIcon = { Icon(LibraryIcons.Video, null) },
-            modifier = Modifier.testTag("chat-attach-camera"),
-            onClick = { done(); camera() },
-        )
-    }
-    androidx.compose.material3.DropdownMenuItem(
-        text = { Text(stringResource(R.string.chat_attach_file)) },
-        leadingIcon = { Icon(LibraryIcons.Paste, null) },
-        modifier = Modifier.testTag("chat-attach-file"),
-        onClick = { done(); attach.pick(false) },
-    )
-    val faces = attach.faces
-    val face = attach.myFace
-    if (faces != null && face != null) {
-        androidx.compose.material3.DropdownMenuItem(
-            text = { Text(stringResource(R.string.face_send)) },
-            leadingIcon = { androidx.compose.foundation.Image(face, null, Modifier.size(24.dp)) },
-            modifier = Modifier.testTag("chat-attach-face"),
-            onClick = { done(); faces() },
-        )
-    }
-}
-
-/** How long + and Send take to turn into each other: one move, icon and fill together. */
-private const val PLUS_SEND_MS = 220
-
-/** + turning into Send as text comes into the writing bubble ([send] 0 to 1), the one progress both draw from. */
-@Composable
-internal fun rememberSendMorph(hasText: Boolean): Float {
-    val s by androidx.compose.animation.core.animateFloatAsState(
-        if (hasText) 1f else 0f, tween(PLUS_SEND_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "plus send",
-    )
-    return s
-}
-
-/**
- * Send, the dock's (2026-12-02, hen: one dock): an off-white disc with the up arrow, red with a white arrow while
- * urgent, a teal ring while quiet, the tone's badge on its corner. [morph] 0 to 1: it grows in and fades in.
- */
-@Composable
-private fun SendDisc(morph: Float, modifier: Modifier = Modifier, onPage: Boolean = false) {
-    val tone = LocalChatOptions.current?.view?.tone ?: com.chencohen.ptt.messaging.Tone.NORMAL
-    val urgent = tone == com.chencohen.ptt.messaging.Tone.URGENT
-    Box(
-        modifier.size(SEND_DISC).graphicsLayer {
-            alpha = morph
-            scaleX = 0.6f + 0.4f * morph
-            scaleY = scaleX
-        }
-            // On the page (the writing line, keyboard up) the off-white disc needs its own edge: a soft shadow.
-            .then(if (onPage) Modifier.shadow(6.dp, CircleShape) else Modifier)
-            .background(if (urgent) LibraryColors.Error else LibraryColors.Paper, CircleShape)
-            .then(if (tone == com.chencohen.ptt.messaging.Tone.QUIET) Modifier.border(2.dp, LibraryColors.Accent, CircleShape) else Modifier)
-            .semantics { if (tone != com.chencohen.ptt.messaging.Tone.NORMAL) stateDescription = if (urgent) "urgent" else "quiet" },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(LibraryIcons.ArrowUp, null, tint = if (urgent) Color.White else LibraryColors.PaperInk, modifier = Modifier.size(20.dp))
-        ToneBadge(tone, Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp), size = 16.dp)
-    }
-}
-
-private val SEND_DISC = 40.dp
-
-/**
- * The dock's right slot (2026-12-02, hen: one dock): + (attach, its menu) while the writing bubble is empty, Send
- * while it has text, one turning into the other in one move ([rememberSendMorph]: the plus turns and fades as the disc
- * grows in, together). [tagged]: it carries `chat-send` (not while the keyboard is up and Send is on the writing line).
- */
-@Composable
-internal fun PlusOrSend(size: Dp, hasText: Boolean, attach: ChatAttach?, send: () -> Unit, tagged: Boolean = true) {
-    val morph = rememberSendMorph(hasText)
-    var menu by remember { androidx.compose.runtime.mutableStateOf(false) }
-    val sendLabel = stringResource(R.string.chat_send)
-    val plusLabel = stringResource(R.string.chat_attach)
-    val sending = hasText
-    if (attach == null && morph <= 0f) {
-        Spacer(Modifier.size(size))
-        return
-    }
-    Box {
-        Box(
-            Modifier.size(size)
-                .then(if (sending) Modifier.then(if (tagged) Modifier.testTag("chat-send") else Modifier) else Modifier.testTag("chat-attach"))
-                .clickable(
-                    enabled = sending || attach != null,
-                    role = Role.Button, onClickLabel = if (sending) sendLabel else plusLabel,
-                ) { if (sending) send() else menu = true }
-                .semantics { contentDescription = if (sending) sendLabel else plusLabel },
-            contentAlignment = Alignment.Center,
-        ) {
-            // The plus turns a quarter and fades as the disc comes; the same clock, never one after the other.
-            if (morph < 1f && attach != null) Icon(
-                LibraryIcons.Plus, null, tint = LibraryColors.OnBackground,
-                modifier = Modifier.size(size * 0.5f).graphicsLayer {
-                    alpha = 1f - morph
-                    rotationZ = 90f * morph
-                    scaleX = 1f - 0.4f * morph
-                    scaleY = scaleX
-                },
-            )
-            if (morph > 0f) SendDisc(morph)
-        }
-        if (attach != null) com.chencohen.ptt.ui.style.OffDock {
-            androidx.compose.material3.DropdownMenu(expanded = menu && !sending, onDismissRequest = { menu = false }) {
-                AttachMenuItems(attach) { menu = false }
-            }
-        }
-    }
-}
-
-/**
- * Send at the end of the writing line while the keyboard is up (the dock folds away with it): the same disc and the
- * same morph, as far in as the dock is folded ([shown] 0 to 1), there only while the bubble has text.
- */
-@Composable
-internal fun LineSend(shown: Float, hasText: Boolean, send: () -> Unit) {
-    val morph = rememberSendMorph(hasText)
-    val k = shown * morph
-    val label = stringResource(R.string.chat_send)
-    // Its room opens with it, so nothing jumps: the bubble's line narrows by as much as the disc is in.
-    Box(Modifier.width((SEND_DISC + 8.dp) * k).height(SEND_DISC + 8.dp), contentAlignment = Alignment.CenterEnd) {
-        if (k > 0.01f) Box(
-            Modifier.wrapContentWidth(Alignment.End, unbounded = true).size(SEND_DISC + 8.dp)
-                .then(if (hasText && shown > 0.5f) Modifier.testTag("chat-send") else Modifier)
-                .clickable(enabled = hasText && shown > 0.5f, role = Role.Button, onClickLabel = label, onClick = send)
-                .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
-        ) { SendDisc(k, onPage = true) }
     }
 }
 
@@ -574,17 +406,7 @@ internal fun ChatButtons(
      * the red growing over it once I am; grey with a bell while someone can't hear.
      */
     ring: com.chencohen.ptt.talk.live.PushRing = com.chencohen.ptt.talk.live.PushRing.IN_ROOM,
-    /** The writing bubble has text to send: the dock's + is Send. */
-    hasText: Boolean = false,
-    /** Sends what the writing bubble holds, as its own Send did (the flight, the tone). */
-    sendDraft: () -> Unit = {},
-    /** The dock's Send carries `chat-send` (not while the keyboard is up: then the writing line's does). */
-    sendTagged: Boolean = true,
 ) {
-    // The app's chat (where its options are): one dock (2026-12-02, hen: layout B). The floating chat and the Talk tab
-    // keep their own rows.
-    val dockUi = LocalChatOptions.current?.takeIf { !oneLine }
-    val dock = dockUi != null
     val microphone = rememberMicrophone(actions.micDenied)
     // Push's one size everywhere (PushRing.SIZE_DP, 60 dp: the Mute button's, which stands in its place while I send
     // hands-free; 2026-11-30, hen on the S25: "the push button should be the size as the mute button, across all
@@ -597,32 +419,15 @@ internal fun ChatButtons(
     // voice message just left of it (2026-11-25, hen: "make the push button in center and the voice message button on
     // its left").
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
-        // The dock: a full-width rounded surface, 12 dp from the sides, right above the navigation bar or the gesture
-        // area (the same inset rule as the row's below); Push rises half out of its top edge. Drawn first, under
-        // everything in it, and clipping nothing: Push and its targets come out of it whole.
-        Box(
-            if (dock) Modifier.fillMaxWidth()
-                .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp)
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom)))
-            else Modifier,
-        ) {
-        if (dock) Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(DOCK_HEIGHT)
-                .shadow(8.dp, androidx.compose.foundation.shape.RoundedCornerShape(50))
-                .background(com.chencohen.ptt.ui.style.dockSurface(), androidx.compose.foundation.shape.RoundedCornerShape(50))
-                .testTag("chat-dock"),
-        )
         Row(
             // Right above the navigation bar or Android's bottom gesture area, whichever is taller (2026-11-30, hen:
             // "make sure the button is above the system navigation", then "make the button right above the gesture
             // area, i think its too far"; on the S25 the gesture area is 90 px, its navigation bar 42 px, and a touch
             // on Push's lower part went to the home swipe). The floating bar's rule: FloatDock.bottomInset, and
             // BOTTOM_GAP_DP above it, nothing else under Push.
-            if (dock) Modifier.fillMaxWidth()
-            else (if (oneLine) Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 10.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp))
+            (if (oneLine) Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 10.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp))
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))),
-            // In the dock the glyphs sit on its middle line and Push stands up out of it.
-            verticalAlignment = if (dock) Alignment.Bottom else Alignment.CenterVertically,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             // Held: -1 not held, else how far up the finger is.
             var lifting by remember { androidx.compose.runtime.mutableFloatStateOf(-1f) }
@@ -646,7 +451,16 @@ internal fun ChatButtons(
             }
             // The row's two halves either side of Push are as wide as each other, so Push is in the middle of the screen.
             val leftSide: @Composable () -> Unit = {
-            if (close != null && !oneLine) Spacer(Modifier.size(small))
+            if (close != null && LocalChatOptions.current == null && !oneLine) Spacer(Modifier.size(small))
+            // The chat's options (2026-12-01, hen): far left of the bottom row, where + was (+ now sits in the writing line,
+            // in my face's place: PinnedDraft). Out of the way while Push is held or hands-free.
+            LocalChatOptions.current?.let { ui ->
+                if (!oneLine) {
+                    Box(Modifier.graphicsLayer { alpha = 1f - aside }) {
+                        if (aside < 0.99f) OptionsButton(small, ui, reading) else Spacer(Modifier.size(small))
+                    }
+                }
+            }
             if (!oneLine) Row(Modifier.fillMaxWidth().padding(end = if (silence != null) BESIDE_PUSH else 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 val sideLine = pushTo?.takeIf { !handsFree && lifting < 0f }?.let { stringResource(R.string.talk_push_to, android.text.BidiFormatter.getInstance().unicodeWrap(it)) }
                 if (sideLine != null) {
@@ -674,19 +488,7 @@ internal fun ChatButtons(
                 }
             }
             }
-            if (dockUi != null) Row(Modifier.weight(1f).height(DOCK_HEIGHT).padding(start = 8.dp, end = BESIDE_PUSH), verticalAlignment = Alignment.CenterVertically) {
-                // The options button, or its state pill, at the far left (2026-12-01, hen), a plain glyph on the dock;
-                // the pill grows toward Push but never past this half. Out of the way while Push is held or
-                // hands-free (the side target comes out over this half).
-                Box(Modifier.weight(1f).graphicsLayer { alpha = 1f - aside }, contentAlignment = Alignment.CenterStart) {
-                    com.chencohen.ptt.ui.style.OnDock { if (aside < 0.99f) OptionsButton(small, dockUi, reading) else Spacer(Modifier.size(small)) }
-                }
-                if (recording) {
-                    Box(Modifier.graphicsLayer { alpha = 1f - aside; scaleX = 1f - 0.2f * aside; scaleY = 1f - 0.2f * aside }) {
-                        RoundButton(LibraryIcons.ArrowUp, stringResource(R.string.voice_send), small, filled = true) { actions.finishVoice(true) }
-                    }
-                }
-            } else if (oneLine) {
+            if (oneLine) {
                 leftSide()
                 silenceSlot()
                 if (silence != null) Spacer(Modifier.width(BESIDE_PUSH))
@@ -818,8 +620,7 @@ internal fun ChatButtons(
             val red = PushRing.red(cover).dp
             // Not under a finger that holds Push: a mute that comes then (a volume key) shows once it lifts.
             val pushSilenced = silenced && silence != null && !handsFree && !talking && lifting < 0f
-            // In the dock, half out of its top edge: its middle on the dock's edge.
-            Box(Modifier.then(if (dock) Modifier.padding(bottom = DOCK_HEIGHT - big / 2) else Modifier).size(big).drawBehind {
+            Box(Modifier.size(big).drawBehind {
                 if (handsFree || pushSilenced || cover >= 1f) return@drawBehind
                 val stroke = PushRing.RING_DP.dp.toPx()
                 val r = size.minDimension / 2 - stroke / 2
@@ -862,10 +663,7 @@ internal fun ChatButtons(
                             .shadow(10.dp, CircleShape)
                             .background(
                                 androidx.compose.ui.graphics.lerp(
-                                    if (urgent || urgentNow) LibraryColors.Error else if (talking) com.chencohen.ptt.ui.style.Pink
-                                    // On the dock, solid: half of it over the dock must not look darker than the half over the page.
-                                    else if (dock) com.chencohen.ptt.ui.style.Pink.copy(alpha = 0.9f).compositeOver(LibraryColors.Background)
-                                    else com.chencohen.ptt.ui.style.Pink.copy(alpha = 0.9f),
+                                    if (urgent || urgentNow) LibraryColors.Error else if (talking) com.chencohen.ptt.ui.style.Pink else com.chencohen.ptt.ui.style.Pink.copy(alpha = 0.9f),
                                     dashInk, grey,
                                 ),
                                 CircleShape,
@@ -959,15 +757,10 @@ internal fun ChatButtons(
                     exit = androidx.compose.animation.fadeOut(tween(HANG_UP_MS)) + androidx.compose.animation.scaleOut(tween(HANG_UP_MS), targetScale = 0.6f) +
                         androidx.compose.animation.shrinkHorizontally(tween(HANG_UP_MS), shrinkTowards = Alignment.Start, clip = false),
                 ) {
-                    Box(Modifier.padding(start = BESIDE_PUSH)) { ChatHangUp(hangUps, small, reading, hangUp, ownTouch, fill = if (dock) DOCK_GREY else null) }
+                    Box(Modifier.padding(start = BESIDE_PUSH)) { ChatHangUp(hangUps, small, reading, hangUp, ownTouch) }
                 }
             }
-            if (dock) Row(Modifier.weight(1f).height(DOCK_HEIGHT).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Hang up beside Push in calls, then + (or Send while there is text) at the far right.
-                hang()
-                Spacer(Modifier.weight(1f))
-                com.chencohen.ptt.ui.style.OnDock { PlusOrSend(small, hasText, dockUi?.attach, sendDraft, sendTagged) }
-            } else if (oneLine) {
+            if (oneLine) {
                 hang()
             } else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 hang()
@@ -981,13 +774,8 @@ internal fun ChatButtons(
                 }
             }
         }
-        }
     }
 }
-
-/** The dock's height (2026-12-02, hen: one dock), and Hang up's neutral grey disc on it. */
-private val DOCK_HEIGHT = 64.dp
-private val DOCK_GREY = Color(0xFF3A4442)
 
 /**
  * Silence (2026-12-01, hen, the approved mock): a bell crossed out, grey; lit teal while the chat is silenced. One size,
