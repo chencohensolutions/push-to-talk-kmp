@@ -89,13 +89,24 @@ Live talk, voice, in the foreground (push-to-talk in LiveKit rooms, through Live
   (docs/screens/conversation.md, "On iOS"). A push goes into the room only (hen, 2026-11-27), so nothing is recorded
   on the phone: the transport's `capture` gives no packets.
 
+Media, pictures and videos in chats (docs/screens/conversation.md, "Shared pictures, videos and files"):
+
+- **Says it takes media.** `IosPtt` sets `ContentCodec.myCaps` to `CAPS_SAID or CAPS_MEDIA`, so others send previews and
+  originals instead of the text fallback (not `CAPS_HEVC10` yet: iOS asks SDR previews until video is built).
+- **Receiving.** `IosMediaViews` (Kotlin) flattens a message's items (`IosMediaItem`: kind, size, words, shape, place)
+  and wraps the suspend preview call with a callback; `observeProgress` and `observeOriginals` follow the shared
+  flows. Swift: `MediaProgress` (the one observer), `Parts/MediaImage.swift` (a preview from the shared code, decoded by
+  ImageIO, which opens JPEG XL on iOS 17+, off the main thread, kept in an `NSCache`; the shape is held in Raised until it
+  is there) and `Screens/Media/MediaInChat.swift` (each item as wide as the screen between the chat's side padding, the
+  words above it, the transfer cloud, a video's length chip, a file as a row).
+
 ## What is next
 
 - **Live talk**, the rest of it: push-to-video's camera, playing clips and voice messages (`TalkPlayer`, Opus), the
   floating bar's iOS form, the Talk tab, hands-free and the urgent bell, talking from the background (the audio
   background mode and the PushToTalk framework, with notifications below).
 - **Calls** in CallKit (`CallTransport`, `CallHost`), saved calls.
-- **Media**: pictures and videos in chats (`MediaPreparer`, the viewer, the share extension).
+- **Media**: sending, the viewer, originals, videos, crop, the share extension (the rest of the media list above).
 - **Notifications.** The server pushes through FCM only. iOS needs APNs: a notification service extension that
   decrypts a message on the phone, PushKit for calls, and the PushToTalk framework for talk. This needs an APNs
   sender in `ptt-server` and a paid Apple Developer account.
