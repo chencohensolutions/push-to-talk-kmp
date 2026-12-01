@@ -123,28 +123,12 @@ internal data class Content(
      * the receiver's own hands-free there ends too, and it shows who hung up. Nothing is muted. Older apps skip it.
      */
     @ProtoNumber(38) val talkHungUp: TalkHungUpContent? = null,
-    /**
-     * What the talker said in a push, written out on the talker's own phone (2026-11-30, hen: "ignored voices i send
-     * turn into a text message with ability to hear what i sent"). A missed push shows it as a text with Play. Older
-     * apps skip it.
-     */
-    @ProtoNumber(39) val pushText: PushTextContent? = null,
+    // 39 was the words of a push sent between phones (2026-11-30, dropped 2026-12-01: each phone writes its own).
     /**
      * The sender's battery, to a chat they share it with (2026-11-30, hen; Battery.kt), or that they stopped sharing it.
      * Older apps skip it.
      */
     @ProtoNumber(40) val battery: BatteryContent? = null,
-)
-
-/**
- * The words of push [id] (the clip's id) as its talker's phone heard them, and when each word starts, in milliseconds
- * from the push's start ([starts], one per word of [text] split at spaces; may be empty).
- */
-@Serializable
-internal data class PushTextContent(
-    @ProtoNumber(1) val id: String = "",
-    @ProtoNumber(2) val text: String = "",
-    @ProtoNumber(3) val starts: List<Int> = emptyList(),
 )
 
 /** The call in this chat was ended by the sender. */

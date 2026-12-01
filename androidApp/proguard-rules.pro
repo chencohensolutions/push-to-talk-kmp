@@ -17,3 +17,11 @@
 
 # The QNN bridge's native methods are found by name (missed pushes as text, QnnTransducer).
 -keepclasseswithmembernames class com.chencohen.ptt.speech.QnnTransducer { native <methods>; }
+
+# LiteRT's Kotlin API (the NPU path, LiteRtNpuTransducer): its native side makes these classes and exceptions by name.
+-keep class com.google.ai.edge.litert.** { *; }
+# Its own downloading of NPU libraries (BuiltinNpuAcceleratorProvider, AiPackModelProvider) isn't used, and what that
+# needs isn't here.
+-dontwarn com.google.android.play.core.aipacks.**
+-dontwarn com.google.common.util.concurrent.**
+-dontwarn com.google.ai.edge.litert.**

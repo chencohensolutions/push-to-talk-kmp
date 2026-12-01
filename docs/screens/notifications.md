@@ -43,7 +43,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   not on screen). "Missed push from Sharon" ("Missed video push from Sharon", "… in Family" in a group), "Tap to open
   the chat"; a tap opens the chat, with **Play**, **Reply**, a typed reply and Mark as read. One per chat (the newest
   replaces it), and it goes when the chat is read, here or on another phone of the user.
-  When the talker's phone wrote the push out (2026-11-30, hen), its words are the text instead of "Tap to open the
+  When this phone wrote the push out (nothing comes from the talker) (2026-11-30, hen), its words are the text instead of "Tap to open the
   chat"; words that come after the notification change it without a sound (design.md, "Pushes as text").
 - **Pushed to you** (the Talk channel, its sound; 2026-11-30, hen): a push that reached the phone but couldn't sound,
   because Android muted it (Talk with no right to play from the background, after a restart, an update or the app
