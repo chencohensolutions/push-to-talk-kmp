@@ -270,6 +270,35 @@ internal fun carriedChatColors(): @Composable (@Composable () -> Unit) -> Unit {
     }
 }
 
+/**
+ * The chat's dock (2026-12-02, hen: layout B, "one dock"): a dark surface in both themes, the dark palette's raised
+ * on the dark page (a step lighter than it) and a calm dark neutral on the light one.
+ */
+@Composable
+internal fun dockSurface(): Color =
+    if (LocalLibraryPalette.current.Background.luminance() > 0.5f) Color(0xFF26302E) else DarkLibraryPalette.Raised
+
+/** The page's palette, kept while something is drawn [OnDock], for what opens from it (a drawer, a menu). */
+private val LocalPagePalette = staticCompositionLocalOf<LibraryPalette?> { null }
+
+/** [content] on the dock: the dark palette's colours (light ink) in both themes, the chat's own colours kept. */
+@Composable
+internal fun OnDock(content: @Composable () -> Unit) {
+    val page = LocalLibraryPalette.current
+    val dock = androidx.compose.runtime.remember(page) {
+        val d = DarkLibraryPalette
+        LibraryPalette(d.Background, d.Raised, d.OnBackground, d.Muted, d.Accent, d.Inverse, d.OnInverse, d.OnInverseMuted, d.Warning, d.Error, page.Mine, page.OnMine, page.MineLine, d.Raised, d.OnBackground, page.Writing, page.TheirLine)
+    }
+    CompositionLocalProvider(LocalPagePalette provides (LocalPagePalette.current ?: page), LocalLibraryPalette provides dock, content = content)
+}
+
+/** [content] back in the page's palette (a drawer or a menu opened from the dock). */
+@Composable
+internal fun OffDock(content: @Composable () -> Unit) {
+    val page = LocalPagePalette.current ?: LocalLibraryPalette.current
+    CompositionLocalProvider(LocalPagePalette provides null, LocalLibraryPalette provides page, content = content)
+}
+
 /** [content] with their colour as hue [i] (a group member's), in this theme's shade; mine as it is. */
 @Composable
 internal fun TheirHue(i: Int, content: @Composable () -> Unit) {
