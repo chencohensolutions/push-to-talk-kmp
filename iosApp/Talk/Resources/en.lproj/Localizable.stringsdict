@@ -98,5 +98,21 @@
 			<string>%ld replies</string>
 		</dict>
 	</dict>
+	<key>download_many</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Getting %ld original</string>
+			<key>other</key>
+			<string>Getting %ld originals</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

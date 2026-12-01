@@ -338,6 +338,16 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_LIVE_TYPING_FOR)?.let { runCatching { json.decodeFromString<Map<String, Boolean>>(it) }.getOrNull() }.orEmpty()
         set(value) = store.putString(KEY_LIVE_TYPING_FOR, json.encodeToString(value))
 
+    /** Each chat's Send quietly or Send urgent now (TalkSettings.tones; this phone only), as [com.chencohen.ptt.messaging.ChatTone] JSON. */
+    var chatTones: Map<String, com.chencohen.ptt.messaging.ChatTone>
+        get() = store.getString(KEY_CHAT_TONES)?.let { runCatching { json.decodeFromString<Map<String, com.chencohen.ptt.messaging.ChatTone>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_CHAT_TONES, json.encodeToString(value))
+
+    /** The chats whose read receipts aren't sent (Show I've read off; TalkSettings.hideRead). */
+    var hideReadChats: Set<String>
+        get() = store.getString(KEY_HIDE_READ)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_HIDE_READ, json.encodeToString(value.sorted()))
+
     /** Settings › Storage › Cache limit in GB (TalkSettings.mediaCacheGb): 10 unless set, 1 at least. */
     var mediaCacheGb: Int
         get() = store.getString(KEY_MEDIA_CACHE_GB)?.toIntOrNull()?.coerceAtLeast(1) ?: 10
@@ -444,6 +454,8 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_CONTACT_SCREENS = "contact_screens"
         private const val KEY_LIVE_TYPING = "live_typing"
         private const val KEY_LIVE_TYPING_FOR = "live_typing_for"
+        private const val KEY_CHAT_TONES = "chat_tones"
+        private const val KEY_HIDE_READ = "hide_read_chats"
         private const val KEY_MY_GENDER = "my_gender"
         private const val KEY_LIVE_TYPING_KNOWN = "live_typing_known"
         private const val KEY_MEDIA_CACHE_GB = "media_cache_gb"

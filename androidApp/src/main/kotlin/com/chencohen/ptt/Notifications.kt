@@ -18,6 +18,7 @@ import com.chencohen.ptt.messaging.Contact
 import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.messaging.MessageNotifier
 import com.chencohen.ptt.messaging.TextMessage
+import com.chencohen.ptt.messaging.Tone
 import kotlinx.coroutines.launch
 
 /**
@@ -32,7 +33,7 @@ class Notifications(private val context: Context) : MessageNotifier {
         val me = Person.Builder().setName(context.getString(R.string.notify_you)).build()
         val style = NotificationCompat.MessagingStyle(me)
         unread.takeLast(MAX_LINES).forEach { style.addMessage(lineOf(it), it.at, sender) }
-        showOrHold(contact.user, style, unread.size)
+        showOrHold(contact.user, style, unread.size, toneOf(unread, contact.user, contact.user))
     }
 
     /**
@@ -40,8 +41,20 @@ class Notifications(private val context: Context) : MessageNotifier {
      * (MessageAlert); one is posted, silently, if the window closes without a reply or the chat opened. Otherwise (the
      * window off, not allowed, the chat open in front, the screen off) the notification as always.
      */
-    private fun showOrHold(chat: String, style: NotificationCompat.MessagingStyle, count: Int) {
+    private fun showOrHold(chat: String, style: NotificationCompat.MessagingStyle, count: Int, tone: Int = Tone.NORMAL) {
         if (count == 0) return
+        // Sent quietly (2026-12-01, hen): no sound, no vibration, no heads-up, no quick-reply window: only the shade.
+        if (tone == Tone.QUIET) {
+            android.util.Log.i(TAG, "message for $chat: quiet notification")
+            show(chat, style, count, silent = true, tone = tone)
+            return
+        }
+        // Urgent (a contact let through Do Not Disturb): straight to the shade on its own channel, no window.
+        if (tone == Tone.URGENT) {
+            android.util.Log.i(TAG, "message for $chat: urgent notification")
+            show(chat, style, count, tone = tone)
+            return
+        }
         // Held while a woken push plays, held by the quick reply window, or the shade: shared (QuickReplyHold).
         when (hold.arrive(chat, style to count, TalkPlaying.quiet) { QuickReplyWindow.arrive(context, chat) }) {
             com.chencohen.ptt.messaging.MessagePlace.HELD_WHILE_WOKEN -> android.util.Log.i(TAG, "message for $chat: held while a woken burst plays")
@@ -52,9 +65,21 @@ class Notifications(private val context: Context) : MessageNotifier {
             com.chencohen.ptt.messaging.MessagePlace.WINDOW_HAS_IT -> android.util.Log.i(TAG, "message for $chat: in the quick-reply window, no notification")
             com.chencohen.ptt.messaging.MessagePlace.SHADE -> {
                 android.util.Log.i(TAG, "message for $chat: notification")
-                show(chat, style, count)
+                show(chat, style, count, tone = tone)
             }
         }
+    }
+
+    /**
+     * What the newest unread says about its sending: quiet, urgent (only an urgent one of a contact the user lets
+     * through Do Not Disturb counts; otherwise it is an ordinary message, [chat] or [from] being the contact), or
+     * ordinary.
+     */
+    private fun toneOf(unread: List<TextMessage>, chat: String, from: String): Int {
+        val tone = unread.lastOrNull()?.tone ?: return Tone.NORMAL
+        if (tone != Tone.URGENT) return tone
+        val allowed = messagingState(context).value.talkSettings.urgentThroughDnd
+        return if (chat in allowed || from in allowed) Tone.URGENT else Tone.NORMAL
     }
 
     /** The window closed with [chat] unanswered: its notification now, silent. */
@@ -88,11 +113,11 @@ class Notifications(private val context: Context) : MessageNotifier {
             val author = m.author.orEmpty()
             style.addMessage(lineOf(m), m.at, Person.Builder().setName(com.chencohen.ptt.messaging.ChatNames.user(state, author)).setKey(author).build())
         }
-        showOrHold(group.chat, style, unread.size)
+        showOrHold(group.chat, style, unread.size, toneOf(unread, group.chat, unread.lastOrNull()?.author.orEmpty()))
     }
 
     /** [user]: the conversation's key (a contact, or a group's chat). */
-    private fun show(user: String, style: NotificationCompat.MessagingStyle, count: Int, silent: Boolean = false) {
+    private fun show(user: String, style: NotificationCompat.MessagingStyle, count: Int, silent: Boolean = false, tone: Int = Tone.NORMAL) {
         if (count == 0) return
         if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val id = idOf(user)
@@ -105,13 +130,21 @@ class Notifications(private val context: Context) : MessageNotifier {
         val reply = replyAction(context, user, id)
         val read = readAction(context, user, id)
         val soft = messagingState(context).value.talkSettings.softMessage
-        val notification = NotificationCompat.Builder(context, if (soft) SOFT_CHANNEL else CHANNEL)
+        val channel = when {
+            tone == Tone.QUIET -> QUIET_CHANNEL
+            tone == Tone.URGENT -> urgentChannelId(context)
+            soft -> SOFT_CHANNEL
+            else -> CHANNEL
+        }
+        val notification = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setStyle(style)
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(if (tone == Tone.QUIET) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
+            // "🔕 silent" in the top line (2026-12-01, hen).
+            .apply { if (tone == Tone.QUIET) setSubText(context.getString(R.string.notify_silent_label)) }
             .addAction(reply)
             .addAction(read)
             .setNumber(count)
@@ -163,6 +196,14 @@ class Notifications(private val context: Context) : MessageNotifier {
          * (2026-11-23, hen: "too alarming"), since a channel's sound can't change; the old one's settings carry over.
          */
         const val SOFT_CHANNEL = "messages_tone"
+        /** Texts sent quietly (2026-12-01, hen): in the shade only, no sound, no vibration, no heads-up. */
+        const val QUIET_CHANNEL = "messages_quiet"
+        /**
+         * Urgent texts of a contact the user lets through Do Not Disturb (2026-12-01, hen): Talk's message sound, and it
+         * breaks through Do Not Disturb (the app has been given the policy access it asks for there).
+         */
+        const val URGENT_CHANNEL = "messages_urgent"
+        private const val URGENT_DND_CHANNEL = "messages_urgent_dnd"
         /** Earlier channels whose sound can't change: their settings carry over, then they go. */
         private val OLD_SOFT_CHANNELS = listOf("messages_calm", "messages_soft")
         const val ACTION_OPEN = "com.chencohen.ptt.OPEN_CHAT"
@@ -175,6 +216,32 @@ class Notifications(private val context: Context) : MessageNotifier {
 
         /** Even ids, so a conversation's Mark as read (id + 1) never meets another's; a missed push's too (NoticeRules). */
         private fun idOf(user: String): Int = com.chencohen.ptt.talk.NoticeRules.chatId(user)
+
+        private fun urgentChannel(context: Context, id: String, bypass: Boolean) =
+            NotificationChannel(id, context.getString(R.string.notify_channel_urgent), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = context.getString(R.string.notify_channel_urgent_description)
+                setSound(
+                    android.net.Uri.parse("android.resource://${context.packageName}/${R.raw.message_tone}"),
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                )
+                // Only an app given Do Not Disturb access can set this; a channel's setting can't change afterwards.
+                if (bypass) setBypassDnd(true)
+            }
+
+        /**
+         * The urgent texts' channel: one that breaks through Do Not Disturb once the app has its access (given after the
+         * first channel was made: a new one, as a channel can't change).
+         */
+        fun urgentChannelId(context: Context): String {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            if (!manager.isNotificationPolicyAccessGranted) return URGENT_CHANNEL
+            if (manager.getNotificationChannel(URGENT_CHANNEL)?.canBypassDnd() != false) return URGENT_CHANNEL
+            if (manager.getNotificationChannel(URGENT_DND_CHANNEL) == null) manager.createNotificationChannel(urgentChannel(context, URGENT_DND_CHANNEL, bypass = true))
+            return URGENT_DND_CHANNEL
+        }
 
         fun createChannel(context: Context) {
             val manager = context.getSystemService(NotificationManager::class.java)
@@ -202,6 +269,14 @@ class Notifications(private val context: Context) : MessageNotifier {
                 }
             }
             manager.createNotificationChannel(soft)
+            manager.createNotificationChannel(
+                NotificationChannel(QUIET_CHANNEL, context.getString(R.string.notify_channel_quiet), NotificationManager.IMPORTANCE_LOW).apply {
+                    description = context.getString(R.string.notify_channel_quiet_description)
+                    setSound(null, null)
+                    enableVibration(false)
+                },
+            )
+            manager.createNotificationChannel(urgentChannel(context, URGENT_CHANNEL, bypass = manager.isNotificationPolicyAccessGranted))
             OLD_SOFT_CHANNELS.forEach { id -> if (manager.getNotificationChannel(id) != null) manager.deleteNotificationChannel(id) }
         }
     }
