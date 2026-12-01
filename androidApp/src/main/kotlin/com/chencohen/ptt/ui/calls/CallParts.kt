@@ -587,11 +587,13 @@ fun CallScreen(
                                 if (call.microphone) LibraryIcons.Mic else LibraryIcons.MicOff,
                                 stringResource(if (call.microphone) R.string.call_mute else R.string.call_unmute),
                                 Color.White.copy(alpha = 0.18f),
+                                "call-mute",
                             ) { actions.setMicrophone(!call.microphone) }
                             RoundButton(
                                 if (call.camera) LibraryIcons.Video else LibraryIcons.VideoOff,
                                 stringResource(if (call.camera) R.string.call_camera_off else R.string.call_camera_on),
                                 Color.White.copy(alpha = 0.18f),
+                                "call-camera",
                             ) { actions.setCamera(!call.camera) }
                             if (call.camera && canFlip) RoundButton(LibraryIcons.Flip, stringResource(R.string.call_flip), Color.White.copy(alpha = 0.18f), "call-flip", actions.switchCamera)
                             RoundButton(LibraryIcons.Call, stringResource(R.string.call_hang_up), LibraryColors.Error, "call-hangup", actions.hangUp)

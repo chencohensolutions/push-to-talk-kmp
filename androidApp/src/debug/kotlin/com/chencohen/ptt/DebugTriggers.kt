@@ -19,7 +19,10 @@ import kotlinx.coroutines.launch
 class DebugTriggers : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == "transcribe") return transcribe(context, intent)
-        if (intent.action == "state") return Log.i(TalkStateLog.TAG, TalkStateLog.line(context.applicationContext as TalkApp))
+        if (intent.action == "state") {
+            Log.i(TalkStateLog.TAG, TalkStateLog.line(context.applicationContext as TalkApp))
+            return
+        }
         val chat = intent.getStringExtra("chat") ?: return
         Log.i("DebugTriggers", "${intent.action} $chat")
         when (intent.action) {
