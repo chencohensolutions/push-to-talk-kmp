@@ -100,14 +100,14 @@ private const val HANG_MS = 300
  * corner is the right one on the screen in either language.
  */
 @Composable
-internal fun HangUpDisc(size: Dp, tag: String, label: String, badge: Int?, onClick: () -> Unit) {
+internal fun HangUpDisc(size: Dp, tag: String, label: String, badge: Int?, fill: Color? = null, onClick: () -> Unit) {
     val shown by animateFloatAsState(if (badge != null) 1f else 0f, tween(HANG_MS), label = "hang up count")
     // The last number, while it fades.
     val last = remember { intArrayOf(badge ?: 2) }
     if (badge != null) last[0] = badge
     Box(Modifier.size(size)) {
         Box(
-            Modifier.size(size).shadow(6.dp, CircleShape).background(LibraryColors.Raised, CircleShape)
+            Modifier.size(size).then(if (fill == null) Modifier.shadow(6.dp, CircleShape) else Modifier).background(fill ?: LibraryColors.Raised, CircleShape)
                 .testTag(tag)
                 .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
                 .semantics {
@@ -143,7 +143,7 @@ internal fun hangUpLabel(list: List<HangUpLook>): String =
  * the menu (the floating chat, which a touch outside it sends away, knows this one was its own).
  */
 @Composable
-internal fun ChatHangUp(list: List<HangUpLook>, size: Dp, reading: LayoutDirection, hangUp: (String) -> Unit, ownTouch: () -> Unit) {
+internal fun ChatHangUp(list: List<HangUpLook>, size: Dp, reading: LayoutDirection, hangUp: (String) -> Unit, ownTouch: () -> Unit, fill: Color? = null) {
     var menu by remember { mutableStateOf(false) }
     if (menu && !HangUpButton.menuStays(menu, list.size)) menu = false
     // The tap that closes the menu from outside reaches the button too: it doesn't open it again.
@@ -153,7 +153,8 @@ internal fun ChatHangUp(list: List<HangUpLook>, size: Dp, reading: LayoutDirecti
     if (list.isNotEmpty()) last[0] = list
     val shown = last[0]
     Box {
-        HangUpDisc(size, "chat-hang-up", hangUpLabel(shown), HangUpButton.badge(shown.size)) {
+        // [fill]: its disc on the chat's dock (a neutral grey, flat on it).
+        HangUpDisc(size, "chat-hang-up", hangUpLabel(shown), HangUpButton.badge(shown.size), fill) {
             if (android.os.SystemClock.uptimeMillis() - closedAt[0] < MENU_AGAIN_MS) return@HangUpDisc
             when (val tap = HangUpButton.tap(list.map { it.chat }, menu)) {
                 is HangUpButton.Tap.End -> hangUp(tap.chat)

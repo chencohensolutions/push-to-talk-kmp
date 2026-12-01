@@ -31,6 +31,12 @@ Material mapping: primary = Inverse (onPrimary = OnInverse), secondary and terti
   keeps its outline (mine coral), and mine fills into the teal bubble on Send. Coral stays for the talk button and
   actions.
 
+- **The chat's dock** (2026-12-02, hen: layout B, "one dock"; conversation.md): dark in both themes, so it reads as a
+  dock: the dark palette's `Raised` (#1E2725) on the dark page, a calm dark neutral (#26302E) on the light one
+  (`dockSurface()`), with a soft shadow. What sits on it is drawn in the dark palette in both themes (`OnDock { }`: light
+  ink, plain glyphs with no discs of their own); a drawer or menu opened from it is the page's again (`OffDock { }`).
+  Send on it is an off-white disc (`Paper`) with a dark arrow; Hang up a neutral grey disc.
+
 ## Buttons
 
 - **PrimaryButton**: filled ink, full pill. One per screen or card: Get started, Continue, Register phone, Open

@@ -1862,13 +1862,32 @@ private fun ConversationScreenIn(
                         size = androidx.compose.ui.geometry.Size(size.width, 1f), alpha = rowShown,
                     )
                 }
+                // The app's chat has the dock (2026-12-02, hen: layout B, "one dock"): + and Send in its right slot, + turning
+                // into Send while the writing bubble has text; the floating chat and the Talk tab keep their own rows.
+                val docked = split == null && LocalChatOptions.current != null
+                val hasText = canWrite && draft.text.isNotBlank() && !recordingVoice && actions.mediaDraft == null && actions.mediaCaption == null
+                val myFaceNow = com.chencohen.ptt.ui.face.faceOf("")
+                val chatAttach = remember(actions.attach, actions.camera, actions.sendFace, myFaceNow) {
+                    actions.attach?.let { pick ->
+                        ChatAttach(
+                            pick = pick, camera = actions.camera, myFace = myFaceNow,
+                            faces = if (actions.sendFace != null && myFaceNow != null) ({ draft.faces = !draft.faces }) else null,
+                        )
+                    }
+                }
                 DraftLine(oneLine = split != null, under = stripUnder) {
                 if (canWrite) {
                     // Its place comes straight from the keyboard's animated insets (the column's imePadding): no size or
                     // position animation of its own, so it rises and sinks with the keyboard, frame by frame.
                     // Over the buttons' strip (drawn at zIndex 1 in the page's colour), so the strip doesn't cover the lower
                     // part of its shadow (2026-11-29, hen: "the shadow around the text box is clipped").
-                    Box(Modifier.zIndex(1.5f).fillMaxWidth().padding(start = 12.dp, end = if (split != null) 0.dp else 12.dp, top = 6.dp, bottom = 6.dp)) {
+                    // Laid out left to right, as the dock is: Send on the writing line (keyboard up) sits at the right, over
+                    // the dock's own Send, in Hebrew too; the bubble keeps the chat's direction inside.
+                    val reading = androidx.compose.ui.platform.LocalLayoutDirection.current
+                    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+                    Row(Modifier.zIndex(1.5f).fillMaxWidth().padding(start = 12.dp, end = if (split != null) 0.dp else 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides reading) {
                         androidx.compose.animation.AnimatedContent(
                             recordingVoice,
                             // Not clipped to its own size (AnimatedContent's default), which cut the writing bubble's shadow
@@ -1879,8 +1898,13 @@ private fun ConversationScreenIn(
                             },
                             label = "draft or recording",
                         ) { recording ->
-                            if (recording) RecordingStrip { actions.finishVoice(false) } else PinnedDraft(draft, focus, actions, writing = { edits.abort() }, hint = writeHint, opens = writeOpens, flyMedia = { shot, from -> if (split == null) flight.start("", from, newest?.id, shot) }) { body, from -> if (split == null) flight.start(body, from, newest?.id) }
+                            if (recording) RecordingStrip { actions.finishVoice(false) } else PinnedDraft(draft, focus, actions, writing = { edits.abort() }, hint = writeHint, opens = writeOpens, flyMedia = { shot, from -> if (split == null) flight.start("", from, newest?.id, shot) }, dock = docked) { body, from -> if (split == null) flight.start(body, from, newest?.id) }
                         }
+                    }
+                    }
+                    // With the keyboard up the dock folds away: Send comes to the end of this line as far as it folds.
+                    if (docked) LineSend(1f - rowShown, hasText) { draft.send() }
+                    }
                     }
                 }
                 // With the keyboard up only the chat and the draft (hen: "don't show the bottom row at all"); Back puts
@@ -1907,6 +1931,10 @@ private fun ConversationScreenIn(
                         // Someone here can't hear a push now (as the grey chip under my pill says it): Push's side
                         // target is then the Urgent bell instead of the hands-free microphone.
                         val someoneCantHear = here.cantHear.isNotEmpty()
+                        // What + attaches, for the dock's + and the options drawer's Attach row.
+                        val options = LocalChatOptions.current
+                        val withAttach = remember(options, chatAttach) { options?.withAttach(chatAttach) }
+                        androidx.compose.runtime.CompositionLocalProvider(LocalChatOptions provides withAttach) {
                         ChatButtons(
                             false, talkingHere, recordingVoice, actions, video = false, handsFree = handsFree,
                             pushTo = pushTo,
@@ -1974,7 +2002,11 @@ private fun ConversationScreenIn(
                                     PushLock.NONE -> actions.finishVoice(true)
                                 }
                             },
+                            hasText = hasText,
+                            sendDraft = { draft.send() },
+                            sendTagged = rowShown >= 0.5f,
                         )
+                        }
                     }
                 }
                 }
@@ -2791,6 +2823,10 @@ internal class ChatDraft {
     var lastTyping = 0L
     /** Where the draft bubble is on the screen (for the send's flight). */
     var bounds: androidx.compose.ui.geometry.Rect? = null
+    /** My faces' tray is open over the writing bubble (+'s Send a face). */
+    var faces by mutableStateOf(false)
+    /** Sends what it holds, as its bubble's Send does (the dock's Send and the writing line's call it). */
+    var send: () -> Unit = {}
 }
 
 internal const val FLIGHT_MS = 300
@@ -3305,6 +3341,11 @@ private fun PinnedDraft(
     opens: (() -> Unit)? = null,
     /** Pictures sent from their writing box: a picture of it and where it was, to fly into the chat. */
     flyMedia: (androidx.compose.ui.graphics.ImageBitmap, androidx.compose.ui.geometry.Rect) -> Unit = { _, _ -> },
+    /**
+     * The app's chat, with the dock (2026-12-02, hen: one dock): no + or face beside the bubble and no Send inside it;
+     * they are the dock's (+ turning into Send) and the options drawer's Attach.
+     */
+    dock: Boolean = false,
     sent: (String, androidx.compose.ui.geometry.Rect?) -> Unit,
 ) {
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -3335,6 +3376,19 @@ private fun PinnedDraft(
             }
         }
     }
+    // Send, the one way: the bubble's own arrow, or the dock's and the writing line's (draft.send).
+    val send: () -> Unit = {
+        val body = draft.text.trim()
+        if (body.isNotEmpty()) {
+            sent(body, draft.bounds)
+            sends++
+            actions.send(body)
+            actions.draft("", -1, -1)
+            draft.text = ""
+            draft.lastTyping = 0L
+        }
+    }
+    androidx.compose.runtime.SideEffect { draft.send = send }
     // Pictures picked here: the writing bubble holds them, the caption written under them (2026-11-28, hen).
     actions.mediaDraft?.let { mediaDraft ->
         androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalTransfers provides actions.transfers, com.chencohen.ptt.ui.media.LocalClips provides actions.mediaClip, com.chencohen.ptt.ui.media.LocalEncoding provides actions.encoding) {
@@ -3346,21 +3400,22 @@ private fun PinnedDraft(
         com.chencohen.ptt.ui.media.MediaCaptionBox(caption)
         return
     }
-    var faces by remember { mutableStateOf(false) }
     val sendFace = actions.sendFace
     val myFace = com.chencohen.ptt.ui.face.faceOf("")
     androidx.compose.foundation.layout.Column {
     if (sendFace != null && myFace != null) {
-        androidx.compose.animation.AnimatedVisibility(faces) {
+        androidx.compose.animation.AnimatedVisibility(draft.faces) {
             com.chencohen.ptt.ui.face.FaceTray(current = null) { code ->
-                faces = false
+                draft.faces = false
                 sendFace(code, com.chencohen.ptt.face.Expression.of(code)?.emoji ?: "")
             }
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
     val attach = actions.attach
-    if (attach != null) {
+    if (dock) {
+        // Nothing beside the bubble: + and Send are the dock's.
+    } else if (attach != null) {
         // + (2026-12-01, hen): in my face's old place, beside the writing bubble. Gallery, Camera, File, and my faces
         // (the tray above), which my face's button opened before.
         var menu by remember { mutableStateOf(false) }
@@ -3395,7 +3450,7 @@ private fun PinnedDraft(
                     androidx.compose.material3.DropdownMenuItem(
                         text = { Text(stringResource(R.string.face_send)) },
                         leadingIcon = { androidx.compose.foundation.Image(myFace, null, Modifier.size(24.dp)) },
-                        onClick = { menu = false; faces = !faces },
+                        onClick = { menu = false; draft.faces = !draft.faces },
                     )
                 }
             }
@@ -3405,7 +3460,7 @@ private fun PinnedDraft(
         val label = stringResource(R.string.face_send)
         androidx.compose.foundation.Image(
             myFace, label, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-            modifier = Modifier.padding(start = 8.dp).size(40.dp).clickable(role = Role.Button, onClickLabel = label) { faces = !faces },
+            modifier = Modifier.padding(start = 8.dp).size(40.dp).clickable(role = Role.Button, onClickLabel = label) { draft.faces = !draft.faces },
         )
     }
     Box(Modifier.weight(1f)) {
@@ -3418,6 +3473,7 @@ private fun PinnedDraft(
         },
         hint = hint,
         opens = opens != null,
+        sendInside = !dock,
         focused = writing,
         modifier = Modifier.graphicsLayer {
             alpha = appear.value
@@ -3440,17 +3496,7 @@ private fun PinnedDraft(
                 draft.lastTyping = now
             }
         },
-        send = {
-            val body = draft.text.trim()
-            if (body.isNotEmpty()) {
-                sent(body, draft.bounds)
-                sends++
-                actions.send(body)
-                actions.draft("", -1, -1)
-                draft.text = ""
-                draft.lastTyping = 0L
-            }
-        },
+        send = send,
     )
     }
     }

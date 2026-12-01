@@ -79,7 +79,15 @@ internal class ChatOptionsUi(
     val setSilence: (voice: Boolean, messages: Boolean, length: Int) -> Unit,
     /** "More about <name>": the contact's or group's page, with mute, colour, direction and search. */
     val more: () -> Unit,
-)
+    /**
+     * What + attaches (2026-12-02, hen: one dock): the drawer's Attach row opens the same menu, so it is there while
+     * the writing bubble has text and + is Send. Set by the chat's screen ([withAttach]); null where nothing attaches.
+     */
+    val attach: ChatAttach? = null,
+) {
+    /** The same, with [attach] (the chat's screen knows what attaches). */
+    fun withAttach(attach: ChatAttach?) = ChatOptionsUi(view, name, user, face, set, setLength, setSilence, more, attach)
+}
 
 internal val LocalChatOptions = androidx.compose.runtime.staticCompositionLocalOf<ChatOptionsUi?> { null }
 
@@ -108,14 +116,15 @@ internal fun OptionsButton(size: Dp, ui: ChatOptionsUi, reading: LayoutDirection
         OptionChipKind.URGENT -> LibraryColors.Error
         OptionChipKind.QUIET -> LibraryColors.Accent.copy(alpha = 0.16f)
         OptionChipKind.SILENCE -> LibraryColors.Warning.copy(alpha = 0.18f)
-        null -> LibraryColors.Raised
+        null -> Color.Transparent
     }
     val shape = RoundedCornerShape(50)
     Box(
         Modifier.heightIn(min = size)
             // One smooth move sideways as it opens into a pill or folds back to the round button.
             .animateContentSize(tween(220))
-            .shadow(6.dp, shape)
+            // On the dock (2026-12-02, hen: one dock): a plain glyph at Normal, no disc of its own; the pill's fill only
+            // while something is on.
             .background(fill, shape)
             .then(
                 when (first?.kind) {
@@ -142,7 +151,8 @@ internal fun OptionsButton(size: Dp, ui: ChatOptionsUi, reading: LayoutDirection
                 Row(Modifier.heightIn(min = size).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val ink = chipInk(first.kind, filled = true)
                     Icon(chipIcon(first.kind), null, tint = ink, modifier = Modifier.size(size * 0.4f))
-                    Text(chipShort(first, now), color = ink, style = LibraryType.Caption, maxLines = 1, modifier = Modifier.testTag("chat-options-pill"))
+                    // Never past its half of the dock (Push and its side target are beyond it): the words give way first.
+                    Text(chipShort(first, now), color = ink, style = LibraryType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).testTag("chat-options-pill"))
                     chips.getOrNull(1)?.let { second ->
                         Box(
                             Modifier.size(22.dp).background(if (second.kind == OptionChipKind.URGENT) LibraryColors.Error else LibraryColors.Raised, CircleShape),
@@ -155,7 +165,8 @@ internal fun OptionsButton(size: Dp, ui: ChatOptionsUi, reading: LayoutDirection
             }
         }
     }
-    if (open) OptionsDrawer(ui, reading) { open = false }
+    // The drawer is the page's, not the dock's colours.
+    if (open) com.chencohen.ptt.ui.style.OffDock { OptionsDrawer(ui, reading) { open = false } }
 }
 
 @Composable
@@ -224,6 +235,11 @@ private fun OptionsDrawer(ui: ChatOptionsUi, reading: LayoutDirection, close: ()
                 Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }.testTag("chat-options-card")
                     .verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
             ) {
+                // Attach, first (2026-12-02, hen: one dock): the same menu as +, which is Send while there is text.
+                ui.attach?.let { attach ->
+                    AttachRow(attach, close)
+                    Divider()
+                }
                 MyHalf(ui)
                 Divider()
                 TheirHalf(ui)
@@ -241,6 +257,32 @@ private fun OptionsDrawer(ui: ChatOptionsUi, reading: LayoutDirection, close: ()
                     Text(more, color = LibraryColors.OnBackground, style = LibraryType.RowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Icon(LibraryIcons.ChevronRight, null, tint = LibraryColors.Muted, modifier = Modifier.size(18.dp))
                 }
+            }
+        }
+    }
+}
+
+/** The drawer's Attach row: a tap opens +'s menu on it (Gallery, Camera, File, Send a face); a pick closes the drawer. */
+@Composable
+private fun AttachRow(attach: ChatAttach, close: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    val title = stringResource(R.string.chat_attach)
+    Box {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("chat-options-attach")
+                .clickable(role = Role.Button) { menu = true }
+                .semantics { contentDescription = title }
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(LibraryIcons.Plus, null, tint = LibraryColors.OnBackground, modifier = Modifier.size(20.dp))
+            Text(title, color = LibraryColors.OnBackground, style = LibraryType.RowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
+        androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            AttachMenuItems(attach) {
+                menu = false
+                close()
             }
         }
     }
