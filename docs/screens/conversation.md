@@ -314,6 +314,8 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   floor holder's face and name. When one side is on video and the other on voice, the pill sits beside the video box,
   top-aligned, and its time is the longer of the two (the box shows no time): one clock. Voice turning into video: the
   pill itself grows into the box (above), here and in the floating window.
+  **The floating window's ring is still** (2026-12-01, hen: "dont change the border"): there the face's ring keeps one
+  2 dp width at full colour; the glow with the voice described here is the chat's.
   **Face only** (2026-11-29, hen: "remove the text and time from pills"): since then a voice pill shows only the face in
   its glowing ring, no name, "is talking" or time, here and in the floating window. The words above describe it as it
   was. **The ring is the person's bubble colour** (2026-11-29, hen: "the circle around the avatar in the pill should
@@ -444,7 +446,7 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   In a group, two or more hands-free voices in view join the same way: up to four faces, "+N".
   The floating window's row does the same (`FloatingPills.JoinedPill` in their cell, `FloatingRow.joinTop`): theirs grows into the
   joined pill while mine glides into it and fades; one to one only there. Its pills are the chat's exactly, in the
-  same dp: 2 dp round a 52 dp face box (a 56 dp pill), the ring 18 dp out, 2 to 4.5 dp thick with a 7 dp glow, a
+  same dp: 2 dp round a 52 dp face box (a 56 dp pill), the ring 18 dp out (in the chat 2 to 4.5 dp thick with a 7 dp glow; the floating window's a still 2 dp), a
   face as large as its circle lets it (2026-11-29, hen: "the face should be bigger"; it was 32 dp, the letter circle
   30): 34 dp held, filling the thin ring's inside, and 36 dp hands-free, the disc less 1 dp, so the colour shows only
   through the picture's clear parts (scaled with the fill, in the same move), a 1 dp outline, 32 dp corners, a 6 dp shadow, the page's raised colour in the

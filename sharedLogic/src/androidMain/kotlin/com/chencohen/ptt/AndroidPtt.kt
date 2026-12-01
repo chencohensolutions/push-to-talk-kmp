@@ -149,6 +149,21 @@ private fun hub(context: Context): Messaging {
                     ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
             }.getOrDefault(false)
         }
+        // This phone's battery, for the chats it is shared with (2026-11-30, hen; BatteryContent): the system's sticky
+        // news of it, as it changes.
+        runCatching {
+            val hub = it
+            val receiver = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: android.content.Context, intent: android.content.Intent) {
+                    val level = intent.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+                    val scale = intent.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+                    val plugged = intent.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0
+                    if (level >= 0) hub.setBattery(level * 100 / scale, plugged)
+                }
+            }
+            context.applicationContext.registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+                ?.let { sticky -> receiver.onReceive(context.applicationContext, sticky) }
+        }
         // This phone's app version, told to contacts (AboutContent).
         it.appVersion = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
         it.talk.capture = com.chencohen.ptt.talk.AndroidTalkCapture(com.chencohen.ptt.talk.SpeakerphoneMic(context))

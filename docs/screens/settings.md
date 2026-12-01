@@ -79,8 +79,8 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
 - **Calls › Save calls to** (2026-11-22, hen): **Choose a folder** opens Android's folder picker (the phone, an SD
   card or a USB drive), kept with a lasting permission; under it, the folder's name, or Downloads › Talk.
   **Use Downloads instead** goes back. Save as file on a kept call writes there.
-- **In the background › Open Talk when someone talks to me** (off by default): with the screen off it turns on with
-  that Talk screen over the lock screen. Android 14 and later ask for "full-screen notifications" first; while that
+- **In the background › Open Talk when someone talks to me** (off by default): with the screen off a voice or video
+  push turns it on, a locked phone showing the lock view (talk.md, "Woken by a push"). Android 14 and later ask for "full-screen notifications" first; while that
   isn't allowed, a row in the warning color, "Allow Talk to open over the lock screen", opens Android's page for it
   (2026-11-22: without it nothing opened). "Display over other apps" (the floating window's) does as well: with it the
   Talk screen is started straight away, which Android allows such apps from the background; else a new notification
@@ -90,7 +90,7 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   false unless a call rang, undoing the wake-up; and Android 15+ starts an activity from the background for an app
   that may draw over others only while one of its windows shows: a tiny invisible one is shown for it. With
   full-screen notifications allowed, one is posted as well; the app asks once for them while this is on, and a row
-  shows until they are. A video burst that woke the phone fills the Talk screen (cropped to fill) while it plays.
+  shows until they are. A video push that woke the phone fills the screen (cropped to fill) while it plays, the floating bar over it.
 - **In the background › Reply bubble over other apps** (on by default since 2026-11-22, hen; a phone that had it off
   before that, most likely never chosen, starts with it on once; since then only a changed setting is stored): the bar at the bottom of the screen with a
   Talk button while the phone is in use ([notifications.md](notifications.md), "Reply bubble"). Turning it on opens

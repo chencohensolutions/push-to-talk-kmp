@@ -294,6 +294,11 @@ class MessagingController internal constructor(
         }
     }
 
+    /** The lock view covers the app, or went (FrontEvent.LockView): no chat counts as on screen under it. */
+    fun lockView(on: Boolean) {
+        scope.launch { withContext(work) { messaging.lockView(on) } }
+    }
+
     /** The conversation with [user] is on screen ([user] null: none is): its texts are read as they come. Showing(CHAT). */
     fun openChat(user: String?) = showing(com.chencohen.ptt.talk.live.Surface.CHAT, user)
 

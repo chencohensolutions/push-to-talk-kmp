@@ -59,6 +59,10 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   Android's "Display over other apps", asked for when it's turned on). While the phone is in use and unlocked and the
   app isn't on screen, someone talking shows two small floating pieces; the app beneath stays usable, and a touch
   outside closes nothing (only Close, or a swipe up on the top box).
+  - **On the lock view** (2026-12-01, hen; talk.md, "Woken by a push") these same pieces are windows inside the app's
+    own over the lock screen, where windows over other apps are hidden (`FloatingWindows.enterLock`): the bar fixed at
+    the bottom with Dismiss in Chat's place and the Hang ups beside Push (one per chat live to me, as below), their voice pill at the top, no box of their video
+    (it fills the screen behind).
   - **At the bottom**, right above the navigation bar or Android's gesture area (4 dp; "Above Android's gestures" below), one pill: Chat (34 dp) · Push-to-talk (46 dp) · Close
     (34 dp). Hold Push for voice push-to-talk and let go to send (a quick tap is nothing since 2026-11-29: talk.md); it glows while
     held. A camera-and-lock target shows above it while held: sliding up to it (72 dp, the chat's, from the shared `PushGesture` since 2026-11-30; it was 56 dp) sends the voice so far and
@@ -66,8 +70,8 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     the finger starts to slide), and the button becomes a coral "■ Stop", no time (2026-11-29, hen: the pills at the top have it) (renewed at 55 s by my push's
     shared store, PushRuns, as the server ends a floor at 60 s; the bar's own renewal and tap timers went in refactor
     step 2, and the bar's presses, locks and Stop are events to it: a press through Talk is ready first, for the
-    microphone's rights). No Voice | Video switch and no hands-free voice any more. A ring around the pill pulses with the
-    voice. A call ringing turns the pill into Answer (the push button, green) and Decline (Close, red).
+    microphone's rights). No Voice | Video switch and no hands-free voice any more. The pill's rim is still (2026-12-01,
+    hen: "dont change the border"; a ring round it pulsed with the voice before). A call ringing turns the pill into Answer (the push button, green) and Decline (Close, red).
     **One frame, one move** (2026-11-25, hen: "the bottom pill transition is juggling when morphing"): the pill is one
     frame that grows and shrinks about its centre in 300 ms with an ease, Chat at its left end and Close at its right
     gliding with it, and Stop widening out of the Push button's own circle; the same in Hebrew and English (each
@@ -82,8 +86,9 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     showing through as Stop goes); the lock, the side target and its label fade out, and Chat's face back in, in
     the same 300 ms and curve (`shapePill`, `showLockHint`, `showMode`).
   - **Voice** (2026-11-24, hen, "B, a slim pill at the top"): a slim pill at the top centre, entering like the video
-    box (from the top edge, resting just below the status bar): their face in a teal ring that glows with their voice
-    (brightness, glow and thickness follow the level, 60 ms up and 200 ms down; no wave), "Sharon is talking" and the
+    box (from the top edge, resting just below the status bar): their face in a teal ring (still since 2026-12-01, hen:
+    "dont change the border": one 2 dp width at full colour, whatever the voice does; it glowed with the voice before;
+    no wave), "Sharon is talking" and the
     time. My own voice push the same with my face in a coral ring and one line, "You · 0:03". Both at once: two pills
     side by side; a pill beside a video box when one side is on video (top-aligned). A tap opens the chat, a swipe up
     puts it away. "The pill becomes the video": when voice turns into video (sliding up to hands-free video, or theirs),

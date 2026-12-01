@@ -1,5 +1,6 @@
 package com.chencohen.ptt.talk
 
+import com.chencohen.ptt.talk.live.AudioLeak
 import com.chencohen.ptt.talk.live.VideoGate
 import com.chencohen.ptt.talk.live.VideoLeak
 import com.chencohen.ptt.util.logFailures
@@ -28,6 +29,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import livekit.org.webrtc.AudioTrackSink
 import livekit.org.webrtc.audio.JavaAudioDeviceModule
 import okhttp3.OkHttpClient
@@ -64,6 +66,8 @@ class LiveKitTalkTransport(
     @Volatile private var onlyListening = listenOnly
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + logFailures)
+
+    @Volatile override var msSinceShownLive: () -> Long = { 0L }
 
     override var listener: TalkTransportListener? = null
 
@@ -538,6 +542,7 @@ class LiveKitTalkTransport(
         camera?.let { return it }
         if (this.room !== room) return null
         val local = room.localParticipant
+        Log.i(TAG, "camera track: making and publishing it")
         val track = runCatching {
             local.createVideoTrack(
                 "talk-camera",
@@ -549,17 +554,21 @@ class LiveKitTalkTransport(
             Log.w(TAG, "no camera track for the room", it)
             return null
         }
+        // Never waited for without an end: it holds [preparing], which every later camera ask goes through (2026-12-01,
+        // hen's S25: a publish that never returned, and no camera in any room until the app was stopped).
         val published = runCatching {
-            local.publishVideoTrack(
-                track,
-                io.livekit.android.room.participant.VideoTrackPublishOptions(
-                    name = "talk-camera",
-                    simulcast = true,
-                    source = Track.Source.CAMERA,
-                    degradationPreference = livekit.org.webrtc.RtpParameters.DegradationPreference.MAINTAIN_FRAMERATE,
-                ),
-            )
-        }.getOrDefault(false)
+            withTimeoutOrNull(PUBLISH_CAMERA_MS) {
+                local.publishVideoTrack(
+                    track,
+                    io.livekit.android.room.participant.VideoTrackPublishOptions(
+                        name = "talk-camera",
+                        simulcast = true,
+                        source = Track.Source.CAMERA,
+                        degradationPreference = livekit.org.webrtc.RtpParameters.DegradationPreference.MAINTAIN_FRAMERATE,
+                    ),
+                )
+            }
+        }.getOrNull() ?: false
         if (!published) {
             Log.w(TAG, "the camera wasn't published")
             runCatching { track.stop() }
@@ -835,6 +844,13 @@ class LiveKitTalkTransport(
                 val delta = packets - (last.put("out", packets) ?: packets)
                 val bytesDelta = bytes - (last.put("outBytes", bytes) ?: bytes)
                 if (delta > 0 && !pub.muted) Log.i(PROBE, "out: +${delta.toInt()} packets, microphone level ${source?.let { num(it, "audioLevel") }}")
+                // First by what the screens show, whatever this transport believes (AudioLeak; 2026-12-01: a stuck mute
+                // left [liveNow] set, so the look below saw nothing wrong while the microphone sent for minutes).
+                if (!onlyListening && AudioLeak.leaked(delta > 0 && !pub.muted, msSinceShownLive())) {
+                    Log.w(TAG, "audio left while the screen shows nothing live: +${delta.toInt()} packets (talking $talkingNow, live $liveNow); muted")
+                    muteUnshown()
+                    return@forEach
+                }
                 // Nothing may leave while nothing is pushed: more than a tick since the last live moment and still it grew.
                 val quiet = !talkingNow && !liveNow && android.os.SystemClock.elapsedRealtime() - liveEdge > 2_500
                 if (quiet && (delta > 0 || bytesDelta > 0)) {
@@ -845,6 +861,23 @@ class LiveKitTalkTransport(
                 }
             }
         }
+    }
+
+    /**
+     * Mutes the microphone at once, past every flag and lock a press goes through ([AudioLeak]): what the screens show
+     * is the rule. A press shown live by now is left alone.
+     */
+    private fun muteUnshown() {
+        val room = room ?: return
+        if (!AudioLeak.leaked(true, msSinceShownLive())) return
+        talkingNow = false
+        muting?.cancel()
+        room.localParticipant.getTrackPublication(Track.Source.MICROPHONE)?.muted = true
+        synchronized(quietLock) { mic?.enabled = false }
+        liveNow = false
+        liveEdge = android.os.SystemClock.elapsedRealtime()
+        synchronized(tuning) { if (!talkingNow) speakerphone.end() }
+        quietNow()
     }
 
     /** Talkers whose live audio is silenced now (their clip plays instead), until their next burst. */
@@ -1204,6 +1237,8 @@ class LiveKitTalkTransport(
         const val MIC_RETRY_MAX_MS = 60_000L
         const val PROBE = "TalkAudioProbe"
         const val TAG = "LiveKitTalk"
+        /** The longest the camera's track may take to be published into the room. */
+        const val PUBLISH_CAMERA_MS = 10_000L
 
         /** How much of the moment before a press the clip starts with (as the app's own warm microphone). */
         const val BEFORE_MS = 300

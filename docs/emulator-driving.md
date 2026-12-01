@@ -54,6 +54,7 @@ the same change**; names are `area-control`, kebab-case, never translated.
 | `call-mute`, `call-camera`, `call-flip`, `call-hangup`, `call-answer`, `call-decline` | the call screen |
 | `talk-guest-mute-<chat>`, `talk-guest-hang-up-<chat>` | the Talk tab's guest row (a chat not on the tab, live to me): Mute, Hang up |
 | `float_push`, `float_chat`, `float_stop`, `float_hang_<chat>`, `float_mute`, `float_decline` | the floating bar (views: Push, Chat, Stop, a live chat's Hang up, Mute, Decline) |
+| `float_dismiss`, `lock-push`, `lock-push-video` | the lock view: Dismiss (in Chat's place), its black screen, their video on it. Lock the emulator (`input keyevent 223`), then `-a wake --es chat <testbot> --es push voice\|video` pretends it (Open Talk when someone talks to me on) |
 
 Full screen (`LiveFullScreen`, drawn with the call screen's buttons) has no tag of its own to open it: its button was
 removed on 2026-12-01 and nothing in the app opens it now (docs/screens/calls.md).
