@@ -240,7 +240,6 @@ internal fun ChatRoute(
             micDenied = { host.messages.post(resources.getString(R.string.talk_mic_denied)) },
             call = { video -> host.now.call(chat, video) },
             sendLiveWaiting = { waiting -> messaging.sendLiveWaiting(chat, waiting) },
-            fullScreen = { messaging.openFullScreen(chat, fromFloating = false) },
             endCall = { messaging.endCall(chat) },
             floatingAllowed = { com.chencohen.ptt.TalkBubble.allowed(context) },
             callInChat = {

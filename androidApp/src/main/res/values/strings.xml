@@ -956,7 +956,6 @@
     <string name="talk_panel_hands_free">live, hands-free</string>
     <string name="talk_hands_free_mark">Hands-free</string>
     <string name="talk_more_talking">+%1$d talking · %2$s</string>
-    <string name="talk_full_screen">Full screen</string>
     <string name="talk_minimize">Back to the small view</string>
     <string name="talk_call_no_room">Can\u2019t make this a call right now</string>
     <string name="talk_mute">Mute</string>

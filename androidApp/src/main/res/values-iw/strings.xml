@@ -967,7 +967,6 @@
     <string name="talk_panel_hands_free">בשידור, בלי ידיים</string>
     <string name="talk_hands_free_mark">ללא ידיים</string>
     <string name="talk_more_talking">+%1$d מדברים · %2$s</string>
-    <string name="talk_full_screen">מסך מלא</string>
     <string name="talk_minimize">חזרה לתצוגה הקטנה</string>
     <string name="talk_call_no_room">אי אפשר להפוך לשיחה כרגע</string>
     <string name="talk_mute">השתק</string>

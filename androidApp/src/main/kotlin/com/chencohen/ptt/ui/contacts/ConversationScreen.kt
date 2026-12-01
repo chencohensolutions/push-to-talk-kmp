@@ -165,11 +165,6 @@ class ConversationActions(
     val sendLiveWaiting: ((Boolean) -> Unit)? = null,
     /** Both live: the talk room becomes the call (the call screen); null: no calls here. */
     val callInChat: (() -> Unit)? = null,
-    /**
-     * The live talk full screen (2026-11-27, hen: instead of "Make it a call"); null: not here. My run here goes on
-     * there as it is (the store's: FullScreen.lockAtOpen).
-     */
-    val fullScreen: (() -> Unit)? = null,
     /** End call in this chat (BarButtons' End call beside Push): Talk.endCall, nobody muted. */
     val endCall: (() -> Unit)? = null,
     /**
@@ -534,7 +529,6 @@ private fun ConversationScreenIn(
         // PushGesture's Warm); a plain push never opens it (2026-12-01, hen).
         // Both live, and the call it can become: worked out further down, shown here under the panel.
         var bothLiveNow by remember(user) { mutableStateOf(false) }
-        val fullScreenNow = remember(user) { arrayOf<() -> Unit>({}) }
         // Slid up to the lock: the voice burst ends and the video one follows, and the pill is already the box (2026-11-25,
         // hen: "the voice pill should transition to video, not leave the screen and enter again"): the run is video
         // from the lock (MyPush.video), through the moment between the two. Nothing waits for anyone's floor.
@@ -677,11 +671,7 @@ private fun ConversationScreenIn(
                     voices = voicesNow,
                     myUrgent = myUrgent,
                 ) }
-                // Full screen (2026-11-27, hen: "'Full screen' is enough"): while their video or both of us are live; my
-                // push ends (full screen starts muted).
-                FullScreenChip((bothShown || theirVideo) && actions.fullScreen != null) {
-                    fullScreenNow[0]()
-                }
+                // No "Full screen" button under the panel any more (2026-12-01, hen: "remove the full screen button").
             }
             if (!liveElsewhere) {
                 // Who can hear me while I push (2026-11-25, hen): under my pill, from what they told of this push, else
@@ -1035,16 +1025,8 @@ private fun ConversationScreenIn(
             lockedHere[0] = false
             actions.callInChat?.invoke()
         }
-        val goFullScreen: () -> Unit = {
-            // Live now: the same run goes on there, my microphone (and camera) still on (2026-11-27, hen: "when
-            // transmitting my camera or only voice and entering full screen my camera or microphone should stay on"):
-            // the store's (FullScreen.lockAtOpen).
-            lockedHere[0] = false
-            actions.fullScreen?.invoke()
-        }
         androidx.compose.runtime.SideEffect {
             bothLiveNow = bothLive
-            fullScreenNow[0] = goFullScreen
         }
         Isolated {
         // The call ended (2026-11-30, End call): mine here ended in the store too (Talk.endCall), and who hung up shows.

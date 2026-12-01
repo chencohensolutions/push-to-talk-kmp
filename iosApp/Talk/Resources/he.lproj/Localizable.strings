@@ -904,7 +904,6 @@
 "talk_panel_hands_free" = "בשידור, בלי ידיים";
 "talk_hands_free_mark" = "ללא ידיים";
 "talk_more_talking" = "+%1$ld מדברים · %2$@";
-"talk_full_screen" = "מסך מלא";
 "talk_minimize" = "חזרה לתצוגה הקטנה";
 "talk_call_no_room" = "אי אפשר להפוך לשיחה כרגע";
 "talk_mute" = "השתק";

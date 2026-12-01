@@ -180,7 +180,6 @@ internal object FloatingRow {
     internal var mySurface: android.view.Surface? = null
     internal var myTag: TextView? = null
     internal var myFace: ImageView? = null
-    internal var bothChip: TextView? = null
 
     /** The call clock under the card's video (option A); placed under the video's cell ([showTop]). */
     internal var cardClock: TextView? = null
@@ -343,16 +342,14 @@ internal object FloatingRow {
         // My hands-free push counts too, though the shared view may not have it yet: the card doesn't fold at the lock.
         val live = floating.card != null || held || (FloatingBar.talking && FloatingBar.locked)
         val on = side != CardSide.NONE && pillWindow != null && !moving && topTouch?.dragging != true && live && pills.isNotEmpty() &&
-            (withVideo || (!chipOn && pills.all { it.video == 0f }))
-        if (on != cardOn || withVideo != cardVideo) Log.i(TAG, "card: ${if (on) "on" else "off"}${if (withVideo) " with video" else ""} (dock ${dock.edge}, moving $moving, videos ${videoPlace.height}, chip $chipOn, pills ${pills.size}, held $held)")
+            (withVideo || pills.all { it.video == 0f })
+        if (on != cardOn || withVideo != cardVideo) Log.i(TAG, "card: ${if (on) "on" else "off"}${if (withVideo) " with video" else ""} (dock ${dock.edge}, moving $moving, videos ${videoPlace.height}, pills ${pills.size}, held $held)")
         val before = FloatingBar.cardLevels
         cardOn = on
         val wasVideo = cardVideo
         cardVideo = on && withVideo
         if (cardVideo != wasVideo) {
             paintCard(context)
-            // The chip goes as the card takes the video, and comes back when it lets it go.
-            showChip(chipWanted)
         }
         val clockRoom = if (cardVideo && (videoCard()?.clockSince ?: 0L) > 0L) dp(context, CARD_CLOCK_DP).toFloat() else 0f
         val sizes = FloatingBar.barSizes(context)
@@ -414,7 +411,6 @@ internal object FloatingRow {
         val maxX = goals.maxOf { it.x + it.w }
         val minY = goals.minOf { it.y }
         var maxY = goals.maxOf { it.bottom }
-        if (chipOn) chipRect()?.let { maxY += dp(context, 8) + it.height() }
         val at = windowAt()
         val left0 = at[0] + minX
         val top0 = at[1] + restTop + minY
@@ -828,9 +824,6 @@ internal object FloatingRow {
         paintRings(context)
         paintCard(context)
         myCell?.edgeColor(if (urgentNow) URGENT else myPill?.ringColor ?: PillRings.MINE_DEFAULT)
-        // Full screen while both are live or a video shows.
-        // Not while my Push is held: the card, and the buttons in it, stay as they are under the finger.
-        showChip((bothLive(context) || theirCell?.let { it.on && it.video } == true || myCell?.let { it.on && it.video } == true) && !heldHere())
         placeTop(context)
         pickPreview()
         main.removeCallbacks(topTick)
@@ -1104,7 +1097,6 @@ internal object FloatingRow {
                 if (chip.visibility != View.VISIBLE) chip.visibility = View.VISIBLE
             }
         }
-        bothChip?.takeIf { it.visibility == View.VISIBLE }?.translationY = restTop + (rects.values.maxOfOrNull { it.bottom } ?: 0f) + dp(topCard?.context ?: return, 8)
         // The card's clock under its video, centred on it, as far as the video is there.
         cardClock?.let { clock ->
             val r = videoCardKey()?.let { rects[it] }?.takeIf { cardVideo && (videoCard()?.clockSince ?: 0L) > 0L }
@@ -1146,66 +1138,6 @@ internal object FloatingRow {
                 if (clock.text.toString() != t) clock.text = t
             }
         }
-    }
-
-    /** "Full screen" under the row belongs there now ([showChip]); how far it shows, 0 to 1. */
-    internal var chipOn = false
-
-    /** The chip is wanted by the row (both live, or a video), whether or not the video card keeps it off. */
-    internal var chipWanted = false
-    internal var chipShown = 0f
-    internal var chipFade: android.animation.ValueAnimator? = null
-
-    /**
-     * "Full screen" under the row comes ([on]) or goes: it fades in or out in the row's own 300 ms and curve while it
-     * rides under the items ([showTop]), so it is part of their move (2026-11-29, hen: "fix animations"; it had popped
-     * in under the pill at once, before the pill grew into the box). Where it counts for the row's place and touches
-     * is [chipOn], from the move's first frame.
-     */
-    internal fun showChip(want: Boolean) {
-        chipWanted = want
-        // Not on the card with a video (option A): the card is the whole of it there.
-        val on = want && !cardVideo
-        if (chipOn == on) return
-        chipOn = on
-        val chip = bothChip ?: return
-        chipFade?.cancel()
-        if (on) chip.visibility = View.VISIBLE
-        chipFade = android.animation.ValueAnimator.ofFloat(chipShown, if (on) 1f else 0f).apply {
-            duration = 300
-            interpolator = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
-            addUpdateListener {
-                chipShown = it.animatedValue as Float
-                if (bothChip !== chip) return@addUpdateListener
-                chip.alpha = chipShown
-                if (!chipOn && chipShown <= 0f) chip.visibility = View.GONE
-            }
-            // Gone with nothing else moving: the window gives up the chip's room now ([cropTop] kept it while it faded).
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                private var cancelled = false
-                override fun onAnimationCancel(animation: android.animation.Animator) {
-                    cancelled = true
-                }
-
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    if (!cancelled && chipFade === animation && topWindow != null && !topHiding && !topMotion.running && !topGlide.running) touchTop()
-                }
-            })
-            start()
-        }
-    }
-
-    /** The chip's frame in the row where it is now (null: none); measured by hand before its first layout. */
-    internal fun chipRect(): android.graphics.Rect? {
-        val chip = bothChip ?: return null
-        val across = topFull?.width() ?: return null
-        if (chip.width == 0) chip.measure(View.MeasureSpec.makeMeasureSpec(across, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        val w = if (chip.width > 0) chip.width else chip.measuredWidth
-        val h = if (chip.height > 0) chip.height else chip.measuredHeight
-        if (w <= 0 || h <= 0) return null
-        val left = if (chip.width > 0) chip.left else (across - w) / 2
-        val top = chip.top + chip.translationY.toInt()
-        return android.graphics.Rect(left, top, left + w, top + h)
     }
 
     internal var topFrames = false
@@ -1268,14 +1200,6 @@ internal object FloatingRow {
             region.union(android.graphics.Rect(r.x.toInt(), (restTop + r.y).toInt().coerceAtLeast(edge), (r.x + r.w).toInt() + 1, (restTop + r.bottom).toInt().coerceAtLeast(edge) + 1))
         }
         // The group's "+N talking" chip is one of the rects (LiveGroupLayout.MORE), so it takes touches already.
-        // "Full screen": where it is and where it will rest under the items, while it belongs there.
-        val chipAt = if (chipOn) chipRect() else null
-        if (chipAt != null) {
-            region.union(chipAt)
-            topMotion.goals.filterKeys { !topMotion.leaving(it) }.values.maxOfOrNull { it.bottom }?.let { bottom ->
-                region.union(android.graphics.Rect(chipAt).apply { offsetTo(left, (restTop + bottom).toInt() + dp(window.context, 8)) })
-            }
-        }
         val crop = cropTop(window.context, region)
         val inWindow = android.graphics.Region(region).also { it.translate(-crop.left, -crop.top) }
         // Only when it changed: setting it asks the window for a layout.
@@ -1308,7 +1232,7 @@ internal object FloatingRow {
         val next = when {
             // Nothing showed (the window just added, or emptied and waiting to go): only what is wanted now.
             now == null || (now.width() <= 1 && now.height() <= 1) -> want
-            topMotion.running || topGlide.running || chipFade?.isRunning == true || topTouch?.dragging == true -> android.graphics.Rect(now).also { it.union(want) }
+            topMotion.running || topGlide.running || topTouch?.dragging == true -> android.graphics.Rect(now).also { it.union(want) }
             // At rest: down to the items, unless that only saves a little.
             now.contains(want) && now.width() - want.width() < pad / 3 && now.height() - want.height() < pad / 3 -> now
             // A new frame is always a new size too: Android then puts the window in its new place together with the
@@ -1634,36 +1558,6 @@ internal object FloatingRow {
             addView(theirItem.view, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
             addView(myItem.view, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
         }
-        // "⤢ Full screen" under the boxes (2026-11-27, hen: it's not "make it a call", two people talking already is
-        // one; "'Full screen' is enough"): a tap opens the same live talk full screen in the app, nothing dialled, me
-        // muted there; shrinking it brings this floating layout back.
-        val chip = TextView(context).apply {
-            visibility = View.GONE
-            alpha = 0f
-            text = "⤢  " + context.getString(R.string.talk_full_screen)
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(0xF2191D1C.toInt()); setStroke(dp(1), TEAL) }
-            setOnClickListener {
-                val chat = rowChat() ?: return@setOnClickListener
-                // Live now: the same press goes on in full screen, my microphone (and camera) still on (2026-11-27,
-                // hen); this window only stops holding it.
-                val mic = talking && FloatingBar.chat == chat
-                if (mic) letGoOfPress(context)
-                else if (talking) {
-                    locked = false
-                    endTalk(context, send = true)
-                }
-                // The store's (Messaging.openFullScreen): a press still held goes on there hands-free (FullScreen.lockAtOpen).
-                com.chencohen.ptt.openFullScreen(context, chat, fromFloating = true)
-                openChat(context, chat)
-                if (outside != null) QuickReplyWindow.close(context)
-                dismissNow()
-            }
-        }
-        stage.addView(chip, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         // A group's "+2 talking · Dana" (2026-11-25, hen): a tap brings Dana into view in the quietest one's place.
         val more = TextView(context).apply {
             visibility = View.GONE
@@ -1740,10 +1634,6 @@ internal object FloatingRow {
         topCrop = null
         topOrigin = intArrayOf(0, 0)
         topGlide.jump(0f, 0f)
-        chipFade?.cancel()
-        chipOn = false
-        chipWanted = false
-        chipShown = 0f
         topWindow = holder
         topCard = stage
         theirCell = theirItem
@@ -1752,7 +1642,6 @@ internal object FloatingRow {
         myPill = myVoice
         theirBox = theirs
         myBox = mine
-        bothChip = chip
         moreChip = more
         // The card's call clock (option A): under the video, the pills' timer type, the page's text.
         cardClock = TextView(context).apply {
@@ -2007,7 +1896,6 @@ internal object FloatingRow {
         theirCell?.on = false
         myCell?.on = false
         groupCells.values.forEach { it.cell.on = false }
-        showChip(false)
         topRoom.intValue = 0
         // The window stays where it is on the screen while they go.
         topGlide.stop()
@@ -2022,11 +1910,6 @@ internal object FloatingRow {
         main.removeCallbacks(topPulse)
         topMotion.clear()
         topGlide.jump(0f, 0f)
-        chipFade?.cancel()
-        chipFade = null
-        chipOn = false
-        chipWanted = false
-        chipShown = 0f
         touchable = null
         topRoom.intValue = 0
         videoSurface?.let { com.chencohen.ptt.talk.AndroidTalkVideoOut.detach(it) }
@@ -2058,7 +1941,6 @@ internal object FloatingRow {
         myFace = null
         theirPill = null
         myPill = null
-        bothChip = null
         groupCells.values.forEach { dropGroupCell(it) }
         groupCells.clear()
         groupCast = LiveCast()

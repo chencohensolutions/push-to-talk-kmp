@@ -100,10 +100,10 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     250 ms; a swipe up sends it back out the same way): 23.6% of the screen high and as wide as
     the picture's own shape (no crop, no bars), rounded 18 dp with a thin teal outline, "Name · 0:04" inside its
     bottom-start corner. While I send video my camera shows the same way (coral outline, "● You · LIVE 0:03", one line),
-    side by side with theirs when both are live, and (since 2026-11-27) "⤢ Full screen" under them while a video
-    shows or both are live, which opens the live talk full screen in the app (docs/screens/calls.md); before that
-    "You're both live · Make it a call" under them (a tap turns
-    the talk room into the call, no ringing, and opens the chat with it; without a room to turn, a short word). Drag moves it; a swipe up puts it away until their next burst; a tap opens the chat.
+    side by side with theirs when both are live. (From 2026-11-27 to 2026-12-01 a "⤢ Full screen" button under them
+    opened the live talk full screen in the app, docs/screens/calls.md; hen: "remove the full screen button". Before
+    that "You're both live · Make it a call" under them (a tap turns
+    the talk room into the call, no ringing, and opens the chat with it; without a room to turn, a short word).) Drag moves it; a swipe up puts it away until their next burst; a tap opens the chat.
   - **The row's places and moves** (2026-11-25, hen: "every combined animation in one move"; his phone is in Hebrew,
     where items came in at the wrong side and moved in steps). The row's window is as wide as the screen and as tall
     as the tallest row, once: nothing that shows in it moves or resizes it, and only the items themselves take touches
@@ -135,9 +135,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     its place lagged behind what had just been asked of it). When the videos' resting place changes with a move
     (beside the bar, at the bottom), the window glides there on the items' own curve, length and frames
     (`LiveGlide`, begun with the move: one move; it had its own 250 ms and curve); with nothing in the row yet it is
-    there first, so what comes in drops straight into its place. "⤢ Full screen" fades in and out over the same
-    300 ms as it rides under the items (it had popped in under the pill before the pill grew), and the window no
-    longer keeps the chip's old place once it is gone. A box's tag keeps under the frame's top edge while a pill
+    there first, so what comes in drops straight into its place. A box's tag keeps under the frame's top edge while a pill
     grows into the box or the box shrinks back (the frame's edge had cut it off first).
     **Option A** (2026-11-29, hen): the pills as in the chat (conversation.md, "The pill, option A"): grey of their own
     (#24272B, #ECEAEF light), no coloured outline, the face's thin ring in that person's colour, a hands-free timer under
@@ -217,9 +215,8 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     thin line and the buttons row, the chat button and the one button (Push; the grey crossed microphone while I'm
     sending, my voice push there having no pill of its own on the card; Push with End call in her colour). The video
     grows out of her face and shrinks back into it in the row's one move; a plain held push with video is the same
-    card, Push below. The "Full screen" chip isn't on it. Two videos (hers and mine), or a video beside another live
-    chat: no card, the videos in their own place as before. The videos' own place moved away from the top, or the
-    "Full screen" chip with voice: the card stays the buttons only and the row is where it was. The top dock (and, with the
+    card, Push below. Two videos (hers and mine), or a video beside another live
+    chat: no card, the videos in their own place as before. The videos' own place moved away from the top: the card stays the buttons only and the row is where it was. The top dock (and, with the
     pills at the bottom, the bottom dock, below): other docks as before; dragging the bar away splits them. Dropped at the top mid-call, the bar's window is a new one
     and Android stacks it over the row's: the row's window is put back over it (`restackTop`), or the pills stayed
     under the card until the row was next made (2026-11-30, hen: "I tried to move the floating bar up when I was in a
@@ -235,8 +232,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     buttons below it. Letting go: the lower level folds away, the buttons don't move. If their pill is already on the
     card (they are live) when I press, the buttons stay where they were (the level above stays), my face joins theirs
     there and the lock hangs under the buttons; pills coming or going during the hold don't move the buttons (the card
-    keeps the height it had at the press), and the "Full screen" chip is held back until I let go (`heldHere`;
-    before, it turned the card off and the buttons jumped up). The side target and its label are put again on every
+    keeps the height it had at the press (`heldHere`; before, the Full screen chip turned the card off and the buttons jumped up). The side target and its label are put again on every
     frame of the bar's shaping (before, they stayed where the press found them and my face landed on the microphone).
     The lock is drawn over the card (`translationZ`). In the lower level, my pill comes and goes tucked: from no height
     at the buttons' edge, not from the screen's top edge (`FloatingRow.moveTop`). The card closes at once when the bar is

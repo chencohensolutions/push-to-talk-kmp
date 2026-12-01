@@ -505,9 +505,9 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   live at once. A Busy with my own floor (my last burst's end not yet taken) lets go of my recent bursts and asks
   again, unseen (`Talk.OWN_FLOOR_RETRIES`); a Busy from anyone else (an older server) ends the press as busy, nothing
   sent or kept.
-- **Full screen** (2026-11-27, hen; docs/screens/calls.md, "Live talk full screen"): "⤢ Full screen" shows just
-  under the live panel while their video or both of us are live, instead of "Make it a call"; a tap ends my push and
-  opens the live talk full screen, me muted. Before that:
+- **Full screen** (2026-11-27, hen; docs/screens/calls.md, "Live talk full screen"): the "⤢ Full screen" button
+  under the live panel is gone (2026-12-01, hen: "remove the full screen button"). It had ended my push and opened the
+  live talk full screen, me muted, instead of "Make it a call". Before that:
 - **Both live** (the chip "You're both live · Make it a call" and the call inside the chat are gone, refactor step 6:
   nothing called them any more). With "Both live becomes a call" on for the chat (off by default), 10 s of both live
   turns the talk room into the call, with no ringing (`startRoomCall`); when there is no shared room to turn, a short
