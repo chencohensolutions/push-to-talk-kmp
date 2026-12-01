@@ -6,3 +6,8 @@
 "ios_clip_sound" = "Sound";
 "ios_media_text_for" = "Words above picture %d";
 "ios_media_remove" = "Take picture %d out";
+"ios_media_remove_draft" = "Leave out";
+"ios_attach" = "Add";
+"ios_attach_photos" = "Photos and videos";
+"ios_attach_files" = "Files";
+"ios_media_unreadable" = "Talk couldn't read what you picked.";

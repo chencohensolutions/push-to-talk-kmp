@@ -113,6 +113,19 @@ object IosMediaViews {
         }
     }
 
+    /** Reads what was picked for [chat] into drafts (shown in the chat before they are sent); [done] gets them. */
+    fun draft(controller: MessagingController, chat: String, sources: List<String>, done: (List<TextMessage>) -> Unit) {
+        controller.draftMedia(chat, sources, done)
+    }
+
+    /** Sends the drafts with [caption] (nothing taken out but the [removed] items; no words above any). */
+    fun sendDraft(controller: MessagingController, drafts: List<TextMessage>, caption: String, removed: List<String>, texts: Map<String, String>) {
+        controller.sendDraft(drafts, caption, removed.toSet(), texts)
+    }
+
+    /** Drops drafts that won't be sent. */
+    fun dropDraft(controller: MessagingController, drafts: List<TextMessage>) = controller.dropDraft(drafts)
+
     /** What this phone keeps of [chat]'s shared media; [done] on the main thread. */
     fun storage(controller: MessagingController, chat: String, done: (com.chencohen.ptt.media.ChatStorage) -> Unit) {
         scope.launch { done(controller.chatStorage(chat)) }

@@ -6,3 +6,8 @@
 "ios_clip_sound" = "צליל";
 "ios_media_text_for" = "מילים מעל תמונה %d";
 "ios_media_remove" = "הוצאת תמונה %d";
+"ios_media_remove_draft" = "להשאיר בחוץ";
+"ios_attach" = "הוספה";
+"ios_attach_photos" = "תמונות וסרטונים";
+"ios_attach_files" = "קבצים";
+"ios_media_unreadable" = "Talk לא הצליחה לקרוא את מה שנבחר.";

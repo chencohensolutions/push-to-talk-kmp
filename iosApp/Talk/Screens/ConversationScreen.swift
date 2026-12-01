@@ -1,6 +1,8 @@
 import SharedLogic
+import PhotosUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// A conversation with a contact or in a group (docs/screens/contacts.md): the messages, oldest at the top, and the
 /// line to write in. My own messages show how far they got by their look alone: a dashed outline while sending, a
@@ -17,6 +19,12 @@ struct ConversationScreen: View {
     @State var lastTypingAt: Int64 = 0
     @FocusState var writing: Bool
     @State var viewing: ViewerTarget?
+    @State var drafts: [TextMessage] = []
+    @State var draftRemoved: Set<String> = []
+    @State var draftTexts: [String: String] = [:]
+    @State var picking = false
+    @State var pickedPhotos: [PhotosPickerItem] = []
+    @State var importingFiles = false
 
     private var controller: MessagingController { model.ptt.messaging }
     private var isGroup: Bool { IosViews.shared.isGroup(chat: chat) }
@@ -83,6 +91,7 @@ struct ConversationScreen: View {
             if now > 0 { controller.openChat(user: chat) }
         }
         .onDisappear {
+            if !drafts.isEmpty { IosMediaViews.shared.dropDraft(controller: controller, drafts: drafts); drafts = [] }
             if !text.isEmpty { controller.typing(user: chat, typing: false) }
             controller.openChat(user: nil)
         }
@@ -150,7 +159,46 @@ struct ConversationScreen: View {
     // MARK: Composer
 
     private var composer: some View {
+        VStack(spacing: 0) {
+            if !drafts.isEmpty { MediaDraftBox(drafts: drafts, removed: $draftRemoved, texts: $draftTexts) }
+            composerLine
+        }
+        .photosPicker(isPresented: $picking, selection: $pickedPhotos, matching: .any(of: [.images, .videos]), photoLibrary: .shared())
+        .fileImporter(isPresented: $importingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            guard case .success(let urls) = result else { return }
+            addSources(urls.compactMap { MediaPickers.copy(fileAt: $0) })
+        }
+        .onChange(of: pickedPhotos) { _, items in
+            guard !items.isEmpty else { return }
+            pickedPhotos = []
+            Task {
+                var sources: [String] = []
+                for item in items {
+                    // The library's identifier keeps the original there; without it (limited access) a copy is made.
+                    if let id = item.itemIdentifier { sources.append("ph://" + id) } else if let copy = await MediaPickers.copy(of: item) { sources.append(copy) }
+                }
+                addSources(sources)
+            }
+        }
+    }
+
+    private func addSources(_ sources: [String]) {
+        guard !sources.isEmpty else { return }
+        IosMediaViews.shared.draft(controller: controller, chat: chat, sources: sources) { made in
+            if made.isEmpty { messages.error(L("ios_media_unreadable")) } else { drafts += made }
+        }
+    }
+
+    private var composerLine: some View {
         HStack(alignment: .bottom, spacing: 8) {
+            Menu {
+                Button { picking = true } label: { Label(L("ios_attach_photos"), systemImage: "photo.on.rectangle") }
+                Button { importingFiles = true } label: { Label(L("ios_attach_files"), systemImage: "doc") }
+            } label: {
+                Image(systemName: "plus").font(.system(size: 18, weight: .semibold)).foregroundStyle(Palette.onBackground)
+                    .frame(width: 44, height: 44).background(Palette.raised, in: Circle())
+            }
+            .accessibilityLabel(L("ios_attach"))
             TextField(L("chat_write_hint"), text: $text, axis: .vertical)
                 .lineLimit(1...6)
                 .font(.system(size: 16))
@@ -175,7 +223,7 @@ struct ConversationScreen: View {
         .background(Palette.background)
     }
 
-    private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !drafts.isEmpty }
 
     /// "typing…" goes out at most every three seconds while writing, and stops when the line is emptied. With Live
     /// typing on, the shared logic also sends the line itself (it decides; the screen only reports it).
@@ -192,6 +240,14 @@ struct ConversationScreen: View {
 
     private func send() {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Pictures picked go as one message with these words as their caption.
+        if !drafts.isEmpty {
+            IosMediaViews.shared.sendDraft(controller: controller, drafts: drafts, caption: body, removed: Array(draftRemoved), texts: draftTexts)
+            drafts = []; draftRemoved = []; draftTexts = [:]
+            text = ""; lastTypingAt = 0
+            controller.draftDone(user: chat)
+            return
+        }
         guard !body.isEmpty else { return }
         text = ""
         lastTypingAt = 0

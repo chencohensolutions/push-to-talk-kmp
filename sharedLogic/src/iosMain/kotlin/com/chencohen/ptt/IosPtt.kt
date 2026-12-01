@@ -166,6 +166,14 @@ class IosPtt(
     /** This phone's user name (empty before enrolling). */
     val myUser: String get() = settings.device?.user.orEmpty()
 
+    /**
+     * What Swift does for sharing media (facts, previews, clips, the original's file): from now on pictures and videos
+     * can be shared. Set once, when the app starts.
+     */
+    fun setMediaHost(host: com.chencohen.ptt.ios.IosMediaHost) {
+        hub.media.preparer = com.chencohen.ptt.media.IosMediaPreparer(host)
+    }
+
     /** Who shows notifications for texts that come in, and takes them down when read. */
     fun setMessageNotifier(notifier: MessageNotifier) {
         hub.notifier = notifier
