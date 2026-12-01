@@ -168,6 +168,8 @@ class ConversationActions(
     val callInChat: (() -> Unit)? = null,
     /** The Hang ups beside Push, one per chat live to me (HangUps), as they change; null: none here. */
     val hangUps: kotlinx.coroutines.flow.Flow<List<com.chencohen.ptt.HangUpLook>>? = null,
+    /** Silence beside Push: this chat's 5-minute mute on ([on]) or off (TalkDismiss); null: no Silence here. */
+    val silence: ((on: Boolean) -> Unit)? = null,
     /** End the call with one of them (Talk.endCall: that chat only, nobody muted). */
     val hangUp: ((chat: String) -> Unit)? = null,
     /**
@@ -1915,6 +1917,8 @@ private fun ConversationScreenIn(
                             hangUps = remember(actions.hangUps) { actions.hangUps ?: kotlinx.coroutines.flow.emptyFlow() }
                                 .collectAsStateWithLifecycle(emptyList()).value,
                             hangUp = actions.hangUp ?: {},
+                            silenced = here.muted,
+                            silence = actions.silence,
                             // At the lock: the voice so far is sent, and a video burst follows, hands-free until Stop
                             // (the store's: Lock(VIDEO)).
                             lock = {

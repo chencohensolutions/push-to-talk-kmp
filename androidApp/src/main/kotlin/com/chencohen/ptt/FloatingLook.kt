@@ -149,8 +149,8 @@ internal object FloatingLook {
     /** The light capsule behind the chosen face on the dark bar, and how dim the other faces are. */
     internal const val CAPSULE = 0xFF3A3940.toInt()
     internal const val FACE_DIM = 0.7f
-    /** The toggle muted: filled white, the crossed speaker dark on it. */
-    internal const val MUTED_FILL = 0xFFFFFFFF.toInt()
+    /** Silence lit while the chat is silenced: teal, its crossed bell white on it. */
+    internal const val MUTED_FILL = 0xFF1F8A75.toInt()
     /** Room at each end of the bar's window: for the side target's label while it shows, else only for the shadow. */
     internal const val BAR_LABEL_ROOM_DP = 24
     internal const val BAR_SHADOW_ROOM_DP = 8

@@ -241,14 +241,6 @@ data class ChatLive(
         get() = talkers.isEmpty() && silenced.isEmpty() && playing == null && mine == null && !paused && myHandsFreeSince == null &&
             callSince == null && mutedUntil == null && mutedBy.isEmpty() && call == null
 
-    /**
-     * [bar] with what the floating window still holds itself beside the state (its burst held a moment over a
-     * renewal's gap, a drawing matter left for step 5): someone else live, hands-free, there too.
-     */
-    fun barWith(alsoLive: Boolean, alsoHandsFree: Boolean): BarButtons.Shown =
-        if (!alsoLive && !alsoHandsFree) bar
-        else BarButtons.decide(meHandsFree, othersLive || alsoLive, othersHandsFree || alsoHandsFree, muted)
-
     private fun them(list: List<LiveTalker>): LiveTalker? = list.lastOrNull { it.user != myUser } ?: list.lastOrNull()
 
     /** [user]'s face's one ring in this chat's pills ([FaceRing]): "" (mine) is always their own colour. */
@@ -292,7 +284,6 @@ data class ChatLive(
             val heardMe = heldPush?.let { if (sending) HeardFace.of(listeners, told, present) else HeardFace.WAITING }
             val unheardBy = if (heldPush == null) emptySet() else cantHear.filter { it in present || (told[it] ?: 0) in CanHearRules.SAVED }.toSet()
             val theirHandsFree = talkers.any { it.handsFree }
-            val othersLive = talkers.isNotEmpty() || playing?.let { it.live && it.from != me.user } == true
             return ChatLive(
                 chat = chat,
                 talkers = talkers,
@@ -310,7 +301,7 @@ data class ChatLive(
                 mutedBy = mutedBy,
                 cantHear = cantHear,
                 hungUp = talk.hungUp[chat],
-                bar = BarButtons.decide(myHandsFree != null, othersLive, theirHandsFree, mutedUntil != null),
+                bar = BarButtons.decide(myHandsFree != null, mutedUntil != null),
                 call = talk.roomCall?.takeIf { it.chat == chat },
                 myUser = me.user,
                 told = told,
@@ -373,33 +364,37 @@ object Joined {
  *   hen: one button in place of Stop and Hang up, "the red button is alarming"; "the mute icon should be in the chat
  *   screen also, not a stop button");
  * - else Push;
- * - beside Push the Mute toggle while they only hold Push, or while the chat is muted.
+ * - beside every Push, always, Silence (2026-12-01, hen: "add silent button near the record button so i can silent even
+ *   when he didn't send audio"): this chat's 5-minute mute (Talk.dismiss), off or on. While it is on, Push shows
+ *   silenced (grey, a crossed microphone) and a tap on either turns it off.
  * Hang up isn't the chat's own button: there is one beside Push for every chat live to me ([HangUps]).
  */
 object BarButtons {
     enum class Main { PUSH, STOP_MINE }
-    enum class Side { NONE, MUTE, MUTED }
 
-    /** Push or Stop sending in Push's place ([main]), and the Mute toggle ([side]). */
-    data class Shown(val main: Main, val side: Side) {
+    /** Silence beside Push: [OFF], [ON] (this chat is muted), or not there ([HIDDEN]: the lock view, its Dismiss). */
+    enum class Silence { OFF, ON, HIDDEN }
+
+    /** What a finger going down on Push does: a push as ever, or only the silence off (nothing is sent by it). */
+    enum class Press { SEND, UNSILENCE }
+
+    /** Push or Stop sending in Push's place ([main]), and Silence ([silence]). */
+    data class Shown(val main: Main, val silence: Silence) {
         val pushShown: Boolean get() = main == Main.PUSH
         val stopSendingShown: Boolean get() = main == Main.STOP_MINE
+
+        /** Push as silenced: grey, a crossed microphone. */
+        val pushSilenced: Boolean get() = main == Main.PUSH && silence == Silence.ON
+        val press: Press get() = if (pushSilenced) Press.UNSILENCE else Press.SEND
     }
 
     /** Stop sending's grey (no red), on every surface, as ARGB. */
     const val STOP_GREY: Int = 0xFF3A3940.toInt()
 
-    val NONE: Shown = Shown(Main.PUSH, Side.NONE)
+    val NONE: Shown = Shown(Main.PUSH, Silence.OFF)
 
-    fun decide(meHandsFree: Boolean, othersLive: Boolean, othersHandsFree: Boolean, muted: Boolean): Shown {
-        val main = if (meHandsFree) Main.STOP_MINE else Main.PUSH
-        val side = when {
-            muted -> Side.MUTED
-            othersLive && !meHandsFree && !othersHandsFree -> Side.MUTE
-            else -> Side.NONE
-        }
-        return Shown(main, side)
-    }
+    fun decide(meHandsFree: Boolean, muted: Boolean): Shown =
+        Shown(if (meHandsFree) Main.STOP_MINE else Main.PUSH, if (muted) Silence.ON else Silence.OFF)
 }
 
 /**

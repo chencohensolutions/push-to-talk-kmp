@@ -83,10 +83,11 @@ The page as it was, kept for its history; the stage above replaced it.
 
 (hen: "when someone push to me and i am in talk screen and his not on the list, there is no indication who it is or how
 to dismiss".) A chat that isn't one of the tab's gets a **guest row** at the end of the list while it is live to me:
-its face and name, its line saying who talks, and at the row's end **Mute** (the 5-minute dismiss, its notification
+its face and name, its line saying who talks, and at the row's end **Silence** (as beside every Push: the 5-minute
+mute, lit teal while on, a tap turns it off; the chosen guest stays while silenced; its notification
 with Undo) and **Hang up** in its bubble colour (talk.md, "End call": that chat only, nobody muted). The list scrolls
 to it, and like any chat someone starts talking in, it is chosen (never while my push runs), so Push talks back to it.
 The chosen guest stays after its push ended, for a reply, without the two buttons, until another row is chosen; one not
-chosen goes with its push (a hands-free one after a renewal's gap, `LiveRun.GAP_MS`). Hang up or Mute takes the row
+chosen goes with its push (a hands-free one after a renewal's gap, `LiveRun.GAP_MS`). Hang up (or silencing one that isn't chosen) takes the row
 away. It is never kept as the tab's chat for next time. The rule is shared (`TalkTabGuests`, tested).
 

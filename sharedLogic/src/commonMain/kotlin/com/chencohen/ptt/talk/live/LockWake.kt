@@ -39,7 +39,7 @@ object LockWake {
 
     /**
      * The bar on the lock view, from what it would show elsewhere: Push (or Stop while I'm hands-free), the Hang ups
-     * beside it as everywhere ([HangUps]), and no Mute toggle: Dismiss, in Chat's place, is that mute.
+     * beside it as everywhere ([HangUps]), and no Silence: Dismiss, in Chat's place, is that mute.
      */
-    fun bar(shown: BarButtons.Shown): BarButtons.Shown = BarButtons.Shown(shown.main, BarButtons.Side.NONE)
+    fun bar(shown: BarButtons.Shown): BarButtons.Shown = BarButtons.Shown(shown.main, BarButtons.Silence.HIDDEN)
 }

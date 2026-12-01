@@ -1077,7 +1077,7 @@ chat a `ChatLive`: `talkers` (everyone else talking to me, by start, never this 
 `showsTalking`'s mute and urgent rules; the rest `silenced`), `them` (them rather than my other phone, P10), `mine`
 (my push, held or hands-free), `myHandsFreeSince`, `callSince`, `joined` (`Joined`), `mutedUntil`, `mutedBy`,
 `cantHear` (`CanHearRules.cantHear`), `hungUp`, and the talk buttons' `bar` (`BarButtons`, now shared and pure, read by the floating bar and the chat: Stop sending
-in Push's place while I'm hands-free, and the Mute toggle; Hang up is one per chat live to me, `HangUps`). `LiveView.live`/`order`/`target` (with the bar's `TalkTarget` memory
+in Push's place while I'm hands-free, and Silence beside every Push; Hang up is one per chat live to me, `HangUps`). `LiveView.live`/`order`/`target` (with the bar's `TalkTarget` memory
 as `LiveRuns`) and `heard` (the notification's "heard in the room"). A talker's video is decided once
 (`LiveInputs.video`: pictures arriving, or the message says so). The notification, the widget, the floating window,
 the chat, the Talk tab (`TalkLine` for the button's words), full screen's renewal loop, the woken screen and iOS read
@@ -1201,7 +1201,7 @@ the UI; `CallSession.ringing` (keeping the process for a ringing call) is still 
 cases in `TalkTest`; docs/screens/talk.md, "One mute with a duration"). One mute with a duration (D10, hen's decision
 4: merge): the playing notification's Mute <name> 1 h was an Android preference of its own (`TalkPlaying.mute`, read
 in `prepareToPlay` and the wake-up); it is now `Talk.dismiss` for `MuteLength.HOUR`, so it is the one state every
-mute is (`TalkUiState.dismissed`, `ChatLive.mutedUntil`): the bar's Mute toggle shows it for the hour, a countdown
+mute is (`TalkUiState.dismissed`, `ChatLive.mutedUntil`): the bar's Silence shows it for the hour, a countdown
 "<name> muted for 1 h" has Undo, the talker is told (their word taken for up to an hour, `MuteLength.heard`; it was cut
 at ten minutes), its pushes are saved, its room left, and urgent pushes come through (they didn't under the old hour).
 The visible options are as before (Dismiss · 5 min, Mute 1 h, a volume key, the bar's Mute). Decision 5 (a muted

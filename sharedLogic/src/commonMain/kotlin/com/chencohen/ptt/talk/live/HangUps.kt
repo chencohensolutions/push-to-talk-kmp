@@ -57,8 +57,11 @@ class HangUps {
     }
 
     companion object {
-        /** Someone else is live to me in [c] now, and a Hang up can end it. */
-        fun liveToMe(c: ChatLive): Boolean = c.othersLive && c.call == null && !c.hungUpHere
+        /**
+         * Someone else is live to me in [c] now, and a Hang up can end it. Silenced, only who is still heard counts (an
+         * urgent push: [ChatLive.talkers]), not what is left of a push still playing out.
+         */
+        fun liveToMe(c: ChatLive): Boolean = c.othersLive && c.call == null && !c.hungUpHere && (!c.muted || c.talkers.isNotEmpty())
 
         /**
          * The Hang ups as [views] change, for a screen with no clock of its own: a chat held over a gap goes when its

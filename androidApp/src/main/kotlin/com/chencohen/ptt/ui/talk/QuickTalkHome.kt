@@ -388,7 +388,7 @@ private fun TalkRow(
                     modifier = Modifier.background(com.chencohen.ptt.ui.style.Pink, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
-            if (item.guest) GuestButtons(item.chat)
+            if (item.guest) GuestButtons(item.chat, live.muted)
             // My face's room at the row's end (A).
             Spacer(Modifier.width(ROW_FACE_BOX * endP))
         }
@@ -436,33 +436,24 @@ private fun TalkRow(
 }
 
 /**
- * A guest row's Mute and Hang up, while it is live to me (the Hang ups' list): Mute is the 5-minute dismiss (its
- * notification has Undo), Hang up ends the call with that chat alone, in its bubble colour.
+ * A guest row's Silence, as beside every Push, and its Hang up while it is live to me (the Hang ups' list), in its
+ * bubble colour, ending the call with that chat alone.
  */
 @Composable
-private fun GuestButtons(chat: String) {
+private fun GuestButtons(chat: String, silenced: Boolean) {
     val context = LocalContext.current
     val looks by remember { com.chencohen.ptt.hangUpLookFlow(context) }.collectAsState(emptyList())
     val look = looks.firstOrNull { it.chat == chat }
-    // Kept while they go.
+    // Kept while it goes.
     val last = remember { arrayOf(look) }
     if (look != null) last[0] = look
-    AnimatedVisibility(look != null, enter = fadeIn(tween(300)), exit = fadeOut(tween(200))) {
-        val shown = last[0] ?: return@AnimatedVisibility
-        Row(Modifier.padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            val mute = stringResource(R.string.talk_mute)
-            Box(
-                Modifier.size(44.dp).background(LibraryColors.Background, CircleShape)
-                    .testTag("talk-guest-mute-$chat")
-                    .clickable(role = Role.Button, onClickLabel = mute) {
-                        (context.applicationContext as? com.chencohen.ptt.TalkApp)?.let { com.chencohen.ptt.TalkDismiss.dismiss(it, chat, "talk tab") }
-                    }
-                    .semantics { contentDescription = mute },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_bubble_speaker), null, tint = LibraryColors.OnBackground, modifier = Modifier.size(22.dp))
+    Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        com.chencohen.ptt.ui.contacts.SilenceButton(44.dp, silenced, "talk-guest-mute-$chat") { com.chencohen.ptt.silence(context, chat, !silenced) }
+        AnimatedVisibility(look != null, enter = fadeIn(tween(300)), exit = fadeOut(tween(200))) {
+            val shown = last[0] ?: return@AnimatedVisibility
+            Box(Modifier.padding(start = 8.dp)) {
+                com.chencohen.ptt.ui.contacts.EndCallButton(44.dp, Color(shown.ring), chat, shown.name, "talk-guest-hang-up-$chat") { com.chencohen.ptt.endCall(context, chat) }
             }
-            com.chencohen.ptt.ui.contacts.EndCallButton(44.dp, Color(shown.ring), chat, shown.name, "talk-guest-hang-up-$chat") { com.chencohen.ptt.endCall(context, chat) }
         }
     }
 }

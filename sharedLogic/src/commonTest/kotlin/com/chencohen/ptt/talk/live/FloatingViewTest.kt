@@ -59,6 +59,23 @@ class FloatingViewTest {
     }
 
     @Test
+    fun silencedTheBarStaysToTurnItOff() {
+        // Their push playing out from behind (the bar not "live" by a talker), then I silence them from the bar.
+        val behind = TalkUiState(playing = NowPlaying("testbot", "b1", "testbot", live = true))
+        val store = FloatingStore()
+        assertEquals("testbot", store.update(view(behind, 2_000), Front(), 2_000).bar?.chat)
+        // What is left of it still playing doesn't count once silenced: no Hang up, no pill; the bar stays.
+        val muted = behind.copy(dismissed = mapOf("testbot" to 300_000L))
+        assertFalse(HangUps.liveToMe(view(muted, 2_100).chat("testbot")))
+        val still = store.update(view(muted, 2_100), Front(), 2_100)
+        assertEquals("testbot", still.bar?.chat)
+        assertTrue(still.barStays && still.row.isEmpty())
+        val later = store.update(view(TalkUiState(dismissed = muted.dismissed), 9_000), Front(), 9_000)
+        assertEquals("testbot", later.bar?.chat)
+        assertTrue(later.bar!!.buttons.pushSilenced)
+    }
+
+    @Test
     fun aChatOpenedTakesItsItemsOutOfTheRow() {
         val store = FloatingStore()
         assertEquals("testbot", store.update(view(theyTalk, 2_000), Front(), 2_000).bar?.chat)
