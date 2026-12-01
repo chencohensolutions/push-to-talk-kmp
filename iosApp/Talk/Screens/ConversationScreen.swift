@@ -358,9 +358,7 @@ private struct MessageRow: View {
                 .font(.system(size: 15))
                 .foregroundStyle(message.call?.outcome == CallOutcome.missed ? Palette.error : textColor)
         } else if message.clip != nil {
-            Label(Lines.preview(message), systemImage: message.clip?.video == true ? "video.circle" : "waveform")
-                .font(.system(size: 15))
-                .foregroundStyle(textColor)
+            VoiceBubble(message: message, ink: textColor, muted: textColor.opacity(0.65))
         } else {
             let words = message.body.isEmpty ? Lines.preview(message) : message.body
             Text(words)
