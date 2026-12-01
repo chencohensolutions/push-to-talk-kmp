@@ -1558,6 +1558,87 @@ class TalkTest {
 
     private fun TalkPhone.live(burst: String = burstX) = state.talk.talking["testbot"].orEmpty().any { it.clip == burst }
 
+    /** testbot's floor ends on hen's phone as released (a renewal and a Stop look the same). */
+    private fun TestScope.theyRelease(hen: TalkPhone, burst: String = burstX) {
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.ENDED, burst, "testbot", 1, peer = "testbot", endReason = com.chencohen.ptt.relay.TalkEndReason.RELEASED)))
+        runCurrent()
+    }
+
+    private fun TalkPhone.theirs() = state.talk.talking["testbot"].orEmpty()
+
+    @Test
+    fun aHandsFreeRenewalKeepsThemOnTheRowAndHandsFree() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        theyStart(hen)
+        hen.talk.onBeat("testbot.1", burstX, handsFree = true)
+        runCurrent()
+        val since = hen.theirs().single().handsFreeSince
+        // No hands-free beat for longer than the run's gap: only the held floor says they are hands-free.
+        hen.clock += 6_000
+        theyRelease(hen)
+        assertTrue(hen.theirs().single().handsFree, "still shown right after the floor's end")
+        // The room's "stopped" and a late beat of the ended burst change nothing.
+        hen.talk.onStopped("testbot.1")
+        hen.talk.onBeat("testbot.1", burstX, handsFree = true)
+        hen.clock += 900
+        advanceTimeBy(900)
+        assertEquals(1, hen.theirs().size)
+        val renewal = "cd".repeat(16)
+        theyStart(hen, renewal)
+        val after = hen.theirs().single()
+        assertEquals(renewal, after.clip)
+        assertTrue(after.handsFree)
+        assertEquals(since, after.handsFreeSince)
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(renewal, hen.theirs().single().clip, "the old floor's hold takes nothing of the new one")
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun theRoomSayingTheyStoppedBeforeTheFloorsEndStillHoldsThem() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        theyStart(hen)
+        hen.talk.onBeat("testbot.1", burstX, handsFree = true)
+        runCurrent()
+        hen.talk.onStopped("testbot.1")
+        runCurrent()
+        hen.clock += 100
+        theyRelease(hen)
+        assertTrue(hen.theirs().single().handsFree)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aHandsFreeStopEndsAfterTheHold() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        theyStart(hen)
+        hen.talk.onBeat("testbot.1", burstX, handsFree = true)
+        runCurrent()
+        theyRelease(hen)
+        advanceTimeBy(Talk.RENEW_HOLD_MS - 100)
+        runCurrent()
+        assertTrue(hen.live())
+        advanceTimeBy(200)
+        runCurrent()
+        assertFalse(hen.live())
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aHeldDownVoicePushEndsAtOnce() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        theyStart(hen)
+        seconds(hen, 1, beating = true)
+        theyRelease(hen)
+        assertFalse(hen.live())
+        hen.stop()
+        bot.stop()
+    }
+
     @Test
     fun aSilentHoldStaysLiveWhileItsBeatsCome() = runTest {
         val (_, hen, bot) = paired("testbot")
