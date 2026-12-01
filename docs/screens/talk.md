@@ -397,6 +397,9 @@ and service sends events and draws what comes back: `PushDown(chat, video?)`, `P
   more for the camera (`RENEW_PAUSE_MS`), taken again; `since` and `handsFreeSince` are kept, and the run shows
   live through the moment between (Renewing). The slide up's switch to video (and full screen's camera on or off)
   is the same step. The chat's, the floating bar's and full screen's own loops are gone, and `TalkRun`.
+  The next press waits at most 4 s (`FREE_WAIT_MS`) for the last one to be over. If it still isn't (its start stuck
+  on its way to the server), the stuck one is dropped and the new one ends shown as failed, never dropped without a
+  word with the screen still live; the log says "couldn't begin". Talk also logs any press it ignores.
 - **Video per press**: the press says it (`PushDown(chat, video)`, `Lock(VIDEO)`); the chat no longer writes its
   Voice | Video setting and back for the lock (D13).
 - **The background microphone** (decision 10): at the lock, still on screen, and at a press from outside the app,

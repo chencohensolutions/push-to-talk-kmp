@@ -601,6 +601,7 @@ internal class Talk(
             this@Talk.markUrgent()
         }
         override fun endCall(chat: String) = this@Talk.endCall(chat)
+        override fun cantBegin(chat: String) = this@Talk.cantBegin(chat)
         override fun inCall(): Boolean = this@Talk.inCall()
         override fun inBackground(): Boolean = !foreground()
         override fun keepMic(on: Boolean, camera: Boolean) {
@@ -731,7 +732,10 @@ internal class Talk(
     fun startVoice(chat: String) = begin(chat, voiceOnly = true)
 
     private fun begin(chat: String, voiceOnly: Boolean, video: Boolean? = null, urgent: Boolean = false, waited: Boolean = false) {
-        if (outgoing != null || connecting != null) return
+        if (outgoing != null || connecting != null) {
+            why("press in ${chat.takeLast(6)} ignored: ${outgoing?.let { "push ${it.id.takeLast(6)} isn't over (released ${it.released}, floor asked ${it.asked}, answered ${it.decided})" } ?: "a press is still connecting"}")
+            return
+        }
         // Never taken from a call or another app (2026-11-25, hen: "don't hijack it"): refused, so nothing looks live.
         if (micBusy()) return refuse(chat, OwnTalk.MIC)
         // In the conversation's room with its microphone track there (published, muted): this press can go live in
@@ -852,6 +856,19 @@ internal class Talk(
     private fun refuse(chat: String, refusal: Int) {
         _state.update { it.copy(own = OwnTalk(chat, "", TalkPhase.REFUSED, now(), refusal = refusal)) }
         clearOwnLater()
+    }
+
+    /**
+     * A new press in [chat] waited for the last one and it still isn't over (PushRuns): let go, its floor never answered
+     * (its start stuck on its way). It goes, with its floor let go of behind the start, so it holds back nothing more;
+     * the new press is shown as failed.
+     */
+    private fun cantBegin(chat: String) {
+        outgoing?.takeIf { it.released && !it.decided }?.let { stuck ->
+            lost(stuck, TalkPhase.OFFLINE)
+            if (stuck.asked) scope.launch { endFloor(stuck.id) }
+        }
+        refuse(chat, OwnTalk.ROOM)
     }
 
     /**
