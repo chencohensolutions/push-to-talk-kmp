@@ -90,7 +90,9 @@ notification, sound or bubble: only the push's own sound; messages that come mea
 or hung up without unlocking. It needs neither "Display over other apps" nor the Reply bubble setting.
 
 - **Voice:** their voice pill (face and ring, no words) at the top.
-- **Video:** their video fills the screen (cropped to fill), black until its first picture; no box or pill of it.
+- **Video:** their video fills the screen (cropped to fill), no box or pill of it. Their pill stays until the first
+  picture is there, so the screen is never black with nothing on it.
+- **It follows what is live:** voice that turns into video fills the screen as the picture comes.
 - **The bar**, at the bottom whatever dock it has elsewhere: **Dismiss · 5 min** in Chat's place (the one dismiss,
   "Dismiss a push": they are told, urgent still comes through; my own sending ends too), **Push** (hold for voice, slide up for hands-free
   video, as on the bar; sliding to video does nothing while the camera isn't allowed, as Android can't ask over the
@@ -100,7 +102,8 @@ or hung up without unlocking. It needs neither "Display over other apps" nor the
 
 **It closes** (`LockWake`): at once on Dismiss or Hang up; and when the push ends with nothing else of talk going on
 (a push beside it or waiting its turn, someone talking to me, my own push running or connecting:
-`NoticeRules.wokenScreenStays`), unless it was touched: then it stays until the screen goes off. A call ringing takes
+`NoticeRules.wokenScreenStays`): at once after a video; after voice, 5 s later (`LockWake.lingerMs`, `LiveRun.GAP_MS`),
+as voice that turns into video ends before the video starts (2026-12-01). Unless it was touched: then it stays until the screen goes off. A call ringing takes
 over with the call screen. When it closes:
 
 - With **Turn the screen off right after talk** (Settings › Talk, off by default; Android's device admin, force-lock
@@ -108,7 +111,7 @@ over with the call screen. When it closes:
 - Otherwise a **black curtain** (2026-11-23, hen: "the screen should be blank on video end"): the moment it ends the
   woken screen is pure black, the bars hidden, the brightness at its lowest, over the lock screen, never the app's own
   screens; Android turns the panel off after its timeout and the app goes behind. A tap or the power button shows the
-  normal lock screen; a new push brings the lock view back (not a muted or dismissed chat's).
+  normal lock screen; a new push, from a clip or through the talk room, brings the lock view back (not a muted or dismissed chat's).
 - In the shade, quietly (a low channel, no sound or heads-up): the burst's record and the messages held meanwhile.
 
 Each step from the push to the first decoded frame is logged as the "wake timeline", to see where the time goes.

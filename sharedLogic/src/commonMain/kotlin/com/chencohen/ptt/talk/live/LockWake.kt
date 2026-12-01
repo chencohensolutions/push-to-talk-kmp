@@ -19,15 +19,23 @@ object LockWake {
 
     /**
      * What the view does now: unlocked ([locked] false), the app takes over; Dismiss or Hang up ([acted]) close it at
-     * once; once nothing of talk goes on ([goingOn] false, NoticeRules.wokenScreenStays) it closes, unless it was
-     * [touched]: then it stays until the screen goes off.
+     * once; once nothing of talk has gone on for [lingerMs] ([quietMs]: since NoticeRules.wokenScreenStays turned
+     * false, 0 while it holds) it closes, unless it was [touched]: then it stays until the screen goes off. [video]:
+     * what went on last was video.
      */
-    fun next(locked: Boolean, acted: Boolean, touched: Boolean, goingOn: Boolean): Next = when {
+    fun next(locked: Boolean, acted: Boolean, touched: Boolean, goingOn: Boolean, quietMs: Long, video: Boolean): Next = when {
         !locked -> Next.UNLOCKED
         acted -> Next.CLOSE
-        !goingOn && !touched -> Next.CLOSE
+        !goingOn && !touched && quietMs >= lingerMs(video) -> Next.CLOSE
         else -> Next.STAY
     }
+
+    /**
+     * A video that ends closes the view at once. Voice may turn into video: the talker's voice burst ends before the
+     * video one starts (2026-12-01, hen's S25: nothing live for a moment, and with Turn the screen off right after
+     * talk the phone locked in it), so the view waits out the one gap that still counts as the same run.
+     */
+    fun lingerMs(video: Boolean): Long = if (video) 0L else LiveRun.GAP_MS
 
     /**
      * The bar on the lock view, from what it would show elsewhere: Push (or Stop while I'm hands-free) with Hang up

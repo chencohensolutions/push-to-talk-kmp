@@ -4,8 +4,24 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class LockWakeTest {
-    private fun next(locked: Boolean = true, acted: Boolean = false, touched: Boolean = false, goingOn: Boolean = true) =
-        LockWake.next(locked, acted, touched, goingOn)
+    private fun next(
+        locked: Boolean = true, acted: Boolean = false, touched: Boolean = false, goingOn: Boolean = true,
+        quietMs: Long = LiveRun.GAP_MS, video: Boolean = false,
+    ) = LockWake.next(locked, acted, touched, goingOn, quietMs, video)
+
+    @Test
+    fun voiceThatEndsWaitsForItsVideo() {
+        // The gap between the voice burst and the video one it turns into.
+        assertEquals(LockWake.Next.STAY, next(goingOn = false, quietMs = 0))
+        assertEquals(LockWake.Next.STAY, next(goingOn = false, quietMs = 2_100))
+        assertEquals(LockWake.Next.CLOSE, next(goingOn = false, quietMs = LiveRun.GAP_MS))
+        assertEquals(LockWake.Next.CLOSE, next(acted = true, goingOn = false, quietMs = 0), "Dismiss doesn't wait")
+    }
+
+    @Test
+    fun videoThatEndsClosesAtOnce() {
+        assertEquals(LockWake.Next.CLOSE, next(goingOn = false, quietMs = 0, video = true))
+    }
 
     @Test
     fun staysWhileThePushGoesOnAndClosesAtItsEnd() {

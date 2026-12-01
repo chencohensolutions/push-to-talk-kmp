@@ -877,9 +877,10 @@ internal object FloatingRow {
         val everyone = if (group && !topPutAway) groupMembers(context) else if (!topPutAway) otherChatsLive(context) else emptyList()
         // On the lock view their video is the full screen behind the window: no box or pill of it in the row.
         val members = if (lockHost == null) everyone else everyone.filterNot { it.video }
+        // On the lock view their pill stays until their picture is there to fill the screen: never black with nothing.
         val theirOn = !group && ended == null && (burstLive || (out != null && out.theirs != LiveKind.None)) && !topPutAway &&
-            !(lockHost != null && theirVideoWanted())
-        val theirsVideo = theirOn && theirVideoWanted() && (theirPictureReady(context) || !theirWasPill)
+            !(lockHost != null && theirVideoWanted() && theirPictureShows(context))
+        val theirsVideo = theirOn && lockHost == null && theirVideoWanted() && (theirPictureReady(context) || !theirWasPill)
         // Mine stays a box from the lock to Stop, through the moment between a hands-free floor and its renewal.
         // Nothing waits for a floor (2026-11-27, hen: "remove this logic"; before: "only when the UI
         // says it's transmitting, then transmit"): no pill or box of mine until its turn comes.
@@ -983,6 +984,13 @@ internal object FloatingRow {
     }
 
     /** Their video's shape is known (said with their key, or from a first picture, through the room or the clip). */
+    internal fun theirPictureShows(context: Context): Boolean {
+        val talker = theirTalker(context)
+        return talker?.let { com.chencohen.ptt.talk.LiveTalkVideo.arriving.value["${it.user}.${it.device}"] } != null ||
+            com.chencohen.ptt.talk.AndroidTalkVideoOut.shown.value != null
+    }
+
+    /** Their video can open: its picture is there, or its shape is known. */
     internal fun theirPictureReady(context: Context): Boolean {
         val talker = theirTalker(context)
         val room = talker?.let { com.chencohen.ptt.talk.LiveTalkVideo.arriving.value["${it.user}.${it.device}"] }

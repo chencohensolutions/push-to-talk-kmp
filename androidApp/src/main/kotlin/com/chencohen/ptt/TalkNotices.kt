@@ -127,7 +127,9 @@ object TalkPlaying {
             com.chencohen.ptt.talk.PlayingScreen.WAKE -> {
                 wokeFor = lastClip
                 quiet = true
-                wake(app, chat, title, from)
+                // The wake-up's window over other apps is made on the main thread (hen's S25: "no window for the
+                // wake-up", Can't create handler).
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { wake(app, chat, title, from) }
             }
             com.chencohen.ptt.talk.PlayingScreen.DARK -> {
                 if (lastClip != dark) Log.i(TAG, "${if (video) "video" else "voice"} burst while the screen is off, not woken: a silent notification without heads-up")

@@ -424,6 +424,9 @@ class MainActivity : ComponentActivity() {
      */
     private suspend fun backAfterWake() {
         WakeTimeline.mark("Talk screen up")
+        // Since when nothing of talk goes on (0: something does), and whether what went on last was video.
+        var quietSince = 0L
+        var video = false
         while (wokeForTalk) {
             kotlinx.coroutines.delay(100)
             val state = viewModel.messaging.state.value
@@ -435,7 +438,11 @@ class MainActivity : ComponentActivity() {
             }
             val locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
             val goingOn = com.chencohen.ptt.talk.NoticeRules.wokenScreenStays(state.talk) || TalkPlaying.debugHold
-            when (com.chencohen.ptt.talk.live.LockWake.next(locked, lockActed, touched, goingOn)) {
+            val now = android.os.SystemClock.uptimeMillis()
+            quietSince = if (goingOn) 0L else quietSince.takeIf { it > 0 } ?: now
+            talkingNow(state)?.let { video = it.video }
+            val quiet = if (quietSince > 0) now - quietSince else 0L
+            when (com.chencohen.ptt.talk.live.LockWake.next(locked, lockActed, touched, goingOn, quiet, video)) {
                 // Kept on while the push that woke it goes on (2026-11-25, hen: "the video appeared and in 2 s the
                 // screen turned off": the lock screen's own short timeout); let go the moment it ends.
                 com.chencohen.ptt.talk.live.LockWake.Next.STAY ->
@@ -476,12 +483,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** What someone says to me now: the clip that plays, else the push heard through the talk room (it never "plays"). */
+    private fun talkingNow(state: com.chencohen.ptt.messaging.MessagingState) =
+        state.talk.playing ?: com.chencohen.ptt.liveView(applicationContext, state).heard
+
     /** While the dim after-talk screen shows: a new burst brings the Talk screen back, full screen. */
     private suspend fun watchAfterTalk() {
         while (afterTalk) {
             kotlinx.coroutines.delay(300)
-            val talk = viewModel.messaging.state.value.talk
-            val playing = talk.playing
+            val state = viewModel.messaging.state.value
+            val talk = state.talk
+            // A video heard only through the room brings the view back too (2026-12-01, hen).
+            val playing = talkingNow(state)
             // Not a dismissed or muted chat's.
             if (playing != null && !talk.muted(playing.chat, System.currentTimeMillis())) {
                 android.util.Log.i("MainActivity", "after talk: a new burst, back to the lock view")
