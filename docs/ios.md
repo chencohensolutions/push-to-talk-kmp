@@ -96,9 +96,11 @@ Live talk, voice, in the foreground (push-to-talk in LiveKit rooms, through Live
   background mode and the PushToTalk framework, with notifications below).
 - **Calls** in CallKit (`CallTransport`, `CallHost`), saved calls.
 - **Media**: pictures and videos in chats (`MediaPreparer`, the viewer, the share extension).
-- **Notifications.** The server pushes through FCM only. iOS needs APNs: a notification service extension that
-  decrypts a message on the phone, PushKit for calls, and the PushToTalk framework for talk. This needs an APNs
-  sender in `ptt-server` and a paid Apple Developer account.
+- **Notifications.** The server can push through APNs (`registerApplePush`, in `push.graphqls`; the server's
+  docs/messaging.md, "Push to iPhones"): an alert for a message, a VoIP push for a ringing call, a PushToTalk push
+  for talk, background pushes for the rest. The app still needs to register its tokens, a notification service
+  extension that decrypts a message on the phone, PushKit ringing through CallKit, and the PushToTalk framework.
+  This needs the paid Apple Developer account (the server's key, and the capabilities).
 - **TestFlight**: signing, the App Store Connect record, the release workflow.
 - Voice messages and clips, the Talk tab, chat colours, pictures (faces), editing a message, the widget.
 
