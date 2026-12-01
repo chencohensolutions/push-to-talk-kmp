@@ -298,6 +298,17 @@ struct ContactScreen: View {
                 Label(L("contacts_action_message", contact.name), systemImage: "bubble.left")
             }
             .buttonStyle(.primary)
+            // Calls start here (the chat has no call buttons, 2026-11-25, hen).
+            HStack(spacing: 12) {
+                Button { CallStart.call(contact.user, video: false, model: model, messages: messages) } label: {
+                    Label(L("call_voice"), systemImage: "phone")
+                }
+                .buttonStyle(.secondary)
+                Button { CallStart.call(contact.user, video: true, model: model, messages: messages) } label: {
+                    Label(L("call_video"), systemImage: "video")
+                }
+                .buttonStyle(.secondary)
+            }
         }
 
         Card {

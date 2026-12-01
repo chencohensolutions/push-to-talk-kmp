@@ -89,12 +89,31 @@ Live talk, voice, in the foreground (push-to-talk in LiveKit rooms, through Live
   (docs/screens/conversation.md, "On iOS"). A push goes into the room only (hen, 2026-11-27), so nothing is recorded
   on the phone: the transport's `capture` gives no packets.
 
+Calls, in the foreground (Calls.kt's rules, over LiveKit like live talk):
+
+- **The shared side.** `IosCallTransport` (iosMain) is the shared `CallTransport` over `IosCallRoom`, which
+  `Host/CallRoom.swift` implements; `IosPtt.setCalls` takes it and the platform's `CallHost` once, from `TalkModel`.
+- **The room** (`CallRoom`): the same loopback pipe to `/rtc` as live talk, every frame encrypted with the call's one
+  shared key (as Android's `LiveKitCallTransport`: a shared-key `BaseKeyProvider`, frames without it dropped), the
+  camera's own 4:3 picture uncropped, VP8. The microphone and camera open after the join is told, so a slow or
+  missing one doesn't hold the call. Its video tracks are kept for the call screen. The audio session is a call's
+  while one is on (`TalkAudioSession.call`): play-and-record, voice chat at the ear, video chat on the loudspeaker,
+  not mixed with music.
+- **CallKit** (`Host/CallKitHost.swift`): a ringing call is reported to the system, a placed one is started through
+  it, and its end reported; answering, hanging up and muting in the system's UI go to the shared code. The app's own
+  call screen shows whatever CallKit does (a simulator refuses CallKit's calls).
+- **Screens**: the call screen, the Calls tab and the call buttons on a contact's page (docs/screens/calls.md, "On
+  iOS"). The camera and microphone are asked for when a call starts or is answered.
+- Not on iOS yet: ringing while the app is closed or locked (PushKit's VoIP push: an APNs sender in `ptt-server` and
+  a paid Apple Developer account), saving calls on the phone (the server can still keep a call), H.265, face hints and
+  Follow face, the save prompt and the kept calls' player.
+
 ## What is next
 
 - **Live talk**, the rest of it: push-to-video's camera, playing clips and voice messages (`TalkPlayer`, Opus), the
-  floating bar's iOS form, the Talk tab, hands-free and the urgent bell, talking from the background (the audio
-  background mode and the PushToTalk framework, with notifications below).
-- **Calls** in CallKit (`CallTransport`, `CallHost`), saved calls.
+  floating bar's iOS form, the Talk tab, Silence and Hang up beside Push, Send quietly, talking from the background
+  (the audio background mode and the PushToTalk framework, with notifications below).
+- **Calls**, the rest: ringing while the app is closed (PushKit, with notifications below), saved calls, Follow face.
 - **Media**: pictures and videos in chats (`MediaPreparer`, the viewer, the share extension).
 - **Notifications.** The server pushes through FCM only. iOS needs APNs: a notification service extension that
   decrypts a message on the phone, PushKit for calls, and the PushToTalk framework for talk. This needs an APNs

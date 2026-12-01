@@ -38,6 +38,7 @@ struct ConversationScreen: View {
                 state: state,
                 loadEarlier: { shown += 120 },
                 retry: { controller.retry(id: $0) },
+                callBack: { video in CallStart.call(chat, video: video, model: model, messages: messages) },
                 delete: { id, everyone in controller.deleteMessages(ids: [id], forEveryone: everyone) }
             )
             // Live talk's pills float over the chat, under the header (docs/screens/conversation.md, "Voice pills").
@@ -211,6 +212,7 @@ private struct MessageList: View {
     let state: MessagingState
     let loadEarlier: () -> Void
     let retry: (String) -> Void
+    let callBack: (Bool) -> Void
     let delete: (String, Bool) -> Void
 
     var body: some View {
@@ -235,6 +237,7 @@ private struct MessageList: View {
                                 ? message.author.map { IosViews.shared.nameOf(state: state, user: $0) } : nil,
                             startsRun: previous == nil || previous!.outgoing != message.outgoing || previous!.author != message.author,
                             retry: retry,
+                            callBack: callBack,
                             delete: delete
                         )
                         if message.id == lastRead {
@@ -300,6 +303,7 @@ private struct MessageRow: View {
     let authorName: String?
     let startsRun: Bool
     let retry: (String) -> Void
+    let callBack: (Bool) -> Void
     let delete: (String, Bool) -> Void
 
     var body: some View {
@@ -344,7 +348,14 @@ private struct MessageRow: View {
         .overlay(outline)
         .animation(.easeInOut(duration: 0.35), value: status)
         .contentShape(RoundedRectangle(cornerRadius: 18))
-        .onTapGesture { if failed { retry(message.id) } }
+        .onTapGesture {
+            if failed {
+                retry(message.id)
+            } else if let call = message.call {
+                // A call's bubble calls back the same way (docs/screens/calls.md).
+                callBack(call.video)
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityValue(statusWords)
     }
