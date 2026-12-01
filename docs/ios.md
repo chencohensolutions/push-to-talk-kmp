@@ -103,6 +103,16 @@ Media, pictures and videos in chats (docs/screens/conversation.md, "Shared pictu
   with a thumbnail strip, zoom whose numbers are the shared `ZoomMath` (commonMain, with tests), the original asked for
   and swapped in, the details sheet (MapKit, `CLGeocoder`, EXIF through ImageIO, `IosMediaViews.keeping`), Share (the
   share sheet) and Save (`PHPhotoLibrary`, add-only: `NSPhotoLibraryAddUsageDescription`).
+- **Sending and the rest.** `IosMediaHost` (Kotlin, implemented by `Host/MediaWork.swift`: PhotoKit facts, ImageIO
+  previews and EXIF, AVAssetReader/Writer clips, the original's file) under `IosMediaPreparer` (shared rules, as
+  Android's), set with `IosPtt.setMediaHost`. The picker and the draft strip are in `ConversationScreen` and
+  `Screens/Media/MediaDraftBox.swift`. The share extension (`iosApp/TalkShare`, app group `group.com.chencohen.ptt`)
+  leaves files in the group's `inbox`; `ShareInbox` and `ShareTargets` (commonMain) and `IosShareInbox` do the rest.
+  The crop editor is the shared `CropMath` (`IosCropEditor`). Playing a video: `Parts/ClipPlayer.swift`.
+  **JPEG XL encoding** (`Host/JxlEncoding.swift`) is a stub that answers nil: the system's ImageIO opens JPEG XL
+  but doesn't write it (checked on the iOS 27 simulator), so it needs a libjxl wrapper (the plan: `awxkee/jxl-coder-swift`,
+  the same author as Android's library); pictures can't be sent from iOS until it is there. Not built: streaming an
+  original video, the video poster for a clip being made on the sender's phone's progress, the Android hero move into the viewer.
 
 ## What is next
 

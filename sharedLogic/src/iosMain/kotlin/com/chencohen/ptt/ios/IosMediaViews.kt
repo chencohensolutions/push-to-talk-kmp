@@ -260,3 +260,102 @@ class IosShareInbox(directory: String) {
         }
     }
 }
+
+/** What the crop editor draws now: the picture, the frame (all in points of the editor's area), the point and the sizes. */
+class IosCropFrame(
+    val imageLeft: Double, val imageTop: Double, val imageW: Double, val imageH: Double,
+    val frameLeft: Double, val frameTop: Double, val frameW: Double, val frameH: Double,
+    val sides: Boolean,
+    val hasFocus: Boolean, val focusX: Double, val focusY: Double,
+    val sharpW: Int, val sharpH: Int, val fills: Int, val blurry: Boolean,
+)
+
+/**
+ * The crop editor's state for some pictures of a message (docs/screens/viewer.md, "Crop and focus"): each one's
+ * composition ([com.chencohen.ptt.messaging.CropContent]) and the frame rules ([com.chencohen.ptt.media.CropMath]); the
+ * SwiftUI editor only draws [frame] and passes the fingers in.
+ */
+class IosCropEditor(private val controller: MessagingController, val items: List<IosMediaItem>, start: Int) {
+    private val originals = items.map { i ->
+        controller.mediaMessage(i.messageId)?.media?.items?.firstOrNull { it.id == i.id }?.crop
+    }
+    private val crops = originals.map { it ?: com.chencohen.ptt.messaging.CropContent() }.toMutableList()
+    var index: Int = start.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+        private set
+    private var math: com.chencohen.ptt.media.CropMath? = null
+    private var boxW = 0f
+    private var boxH = 0f
+
+    private val item get() = items[index]
+
+    /** The editor's area is [width] by [height] points (again after a rotation or a different picture). */
+    fun layout(width: Double, height: Double) {
+        boxW = width.toFloat(); boxH = height.toFloat()
+        build()
+    }
+
+    private fun build() {
+        if (boxW <= 0f || boxH <= 0f) return
+        val i = item
+        val ratio = if (i.width > 0 && i.height > 0) i.width.toFloat() / i.height else 1f
+        math = com.chencohen.ptt.media.CropMath(boxW, boxH, ratio, i.width, i.height).also { it.reset(crops[index]) }
+    }
+
+    fun select(i: Int) { index = i.coerceIn(0, items.size - 1); build() }
+
+    /** The whole picture back. */
+    fun reset() { crops[index] = com.chencohen.ptt.messaging.CropContent(); math?.reset(crops[index]) }
+
+    /** This picture's composition on all of them. */
+    fun sameForAll() { for (i in crops.indices) crops[i] = crops[index] }
+
+    /** Whether picture [i] has a composition set now. */
+    fun isSet(i: Int): Boolean = crops[i].clean() != null
+
+    /** Which drag a finger down at [y] starts: 0 the top line, 1 the bottom line, 2 the picture. */
+    fun down(y: Double): Int = math?.hit(y.toFloat(), crops[index])?.ordinal ?: 2
+
+    fun drag(mode: Int, dx: Double, dy: Double) {
+        val m = math ?: return
+        crops[index] = m.drag(com.chencohen.ptt.media.CropMath.Drag.entries[mode], crops[index], dx.toFloat(), dy.toFloat())
+    }
+
+    fun pinch(zoom: Double, cx: Double, cy: Double, panX: Double, panY: Double) {
+        val m = math ?: return
+        crops[index] = m.pinch(crops[index], zoom.toFloat(), cx.toFloat(), cy.toFloat(), panX.toFloat(), panY.toFloat())
+    }
+
+    fun tap(x: Double, y: Double) {
+        val m = math ?: return
+        crops[index] = m.tap(crops[index], x.toFloat(), y.toFloat())
+    }
+
+    /** Where the frame glides to after a gesture: (width, top), or null when it is there. */
+    fun glideTarget(): List<Double>? = math?.glideTarget(crops[index])?.map { it.toDouble() }
+
+    fun glideTo(width: Double, top: Double) { math?.glideTo(width.toFloat(), top.toFloat()) }
+
+    fun frame(): IosCropFrame? {
+        val m = math ?: return null
+        val c = crops[index]
+        val whole = com.chencohen.ptt.messaging.CropContent.WHOLE.toDouble()
+        return IosCropFrame(
+            m.imageLeft(c).toDouble(), m.imageTop(c).toDouble(), m.drawnW(c).toDouble(), m.drawnH(c).toDouble(),
+            m.frameLeft().toDouble(), m.frameTop.toDouble(), m.frameW.toDouble(), m.frameH(c).toDouble(),
+            c.left > 0 || c.right > 0 || m.frameW < m.boxW,
+            c.hasFocus, m.imageLeft(c) + m.drawnW(c) * c.focusX / whole, m.imageTop(c) + m.drawnH(c) * c.focusY / whole,
+            m.sharpWidth(c), m.sharpHeight(c), m.fills(c), m.blurry(c),
+        )
+    }
+
+    /** Changes the pictures whose composition differs from what they had (null: the whole picture); [done] on the main thread. */
+    fun apply(done: () -> Unit) {
+        val changed = mutableMapOf<Pair<String, String>, com.chencohen.ptt.messaging.CropContent?>()
+        for (i in items.indices) {
+            val now = crops[i].clean()
+            if (now != originals[i]) changed[items[i].messageId to items[i].id] = now
+        }
+        if (changed.isEmpty()) return done()
+        controller.recrop(changed) { done() }
+    }
+}

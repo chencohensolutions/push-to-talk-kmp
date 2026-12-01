@@ -28,6 +28,7 @@ struct MediaViewer: View {
     @State private var details = false
     @State private var shareFile: ShareFile?
     @State private var notice: String?
+    @State private var cropping = false
 
     private var controller: MessagingController { model.ptt.messaging }
     private var message: TextMessage? { controller.mediaMessage(id: target.messageId) }
@@ -70,6 +71,11 @@ struct MediaViewer: View {
             if let current { ViewerDetails(item: current, message: message).presentationDetents([.medium, .large]) }
         }
         .sheet(item: $shareFile) { file in ShareSheet(url: file.url) }
+        .fullScreenCover(isPresented: $cropping, onDismiss: {
+            items = message.map { IosMediaViews.shared.items(message: $0) } ?? items
+        }) {
+            if let current { CropEditor(messageId: current.messageId, startItem: current.id, close: { cropping = false }) }
+        }
     }
 
     private var topBar: some View {
@@ -83,6 +89,10 @@ struct MediaViewer: View {
             }
             Spacer(minLength: 0)
             if items.count > 1 { Text("\(index + 1) / \(items.count)").font(.small.weight(.semibold)).padding(.trailing, 4) }
+            if current?.kind == 1 {
+                Button { cropping = true } label: { Image(systemName: "crop").foregroundStyle(current?.hasCrop == true ? Palette.accent : .white).frame(width: 40, height: 44) }
+                    .accessibilityLabel(L("media_crop"))
+            }
             Button { details = true } label: { Image(systemName: "info.circle").frame(width: 40, height: 44) }.accessibilityLabel(L("media_info"))
             Button(action: share) { Image(systemName: "square.and.arrow.up").frame(width: 40, height: 44) }.accessibilityLabel(L("media_share"))
             if current?.kind != 3 {

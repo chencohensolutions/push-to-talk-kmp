@@ -125,5 +125,12 @@ place named on this phone (`CLGeocoder`), when, then Info as Android's (the orig
 tag once the original is here, what this phone keeps, who has what). Share sends the original when it is here, else
 the preview as a JPEG, through the share sheet. Save adds it to Photos (add-only permission, asked on the first Save).
 
-Not yet on iOS: the minimap and the sharp detail while zoomed, the crop icon, the log of requests for the original,
+The crop icon (teal once a picture has a composition) opens the **crop editor**, `Screens/Media/CropEditor.swift`: black,
+icons only, as above. The rules are the shared `CropMath` (commonMain, tested) through `IosCropEditor`: the frame, the
+trim by a line dragged near the frame's top or bottom, the picture moved under the frame, a pinch for the sides, a tap for
+the point of interest, the glide back to the middle, the size pills ("1200 × 800", "1080p" or "< 1080p" in red). Anyone in the
+chat can edit; the pictures change quietly for everyone. Not yet on iOS: the filmstrip's copy of one crop to all is there,
+but the expanding-open move when the original arrives is not.
+
+Not yet on iOS: the minimap and the sharp detail while zoomed, the log of requests for the original,
 the Stream original and Get original videos choices (videos are not built yet).
