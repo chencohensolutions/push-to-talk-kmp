@@ -962,9 +962,6 @@
     <string name="talk_unmute">Unmute</string>
     <string name="talk_stop_sending">Stop sending</string>
     <string name="talk_end_call">End call</string>
-    <string name="talk_hung_up">%1$s hung up</string>
-    <string name="talk_hung_up_m">%1$s hung up</string>
-    <string name="talk_hung_up_f">%1$s hung up</string>
     <string name="talk_lock_hint">Slide up for hands-free video</string>
     <string name="talk_trace_my_video">You sent live video</string>
     <string name="talk_trace_my_voice">You talked</string>

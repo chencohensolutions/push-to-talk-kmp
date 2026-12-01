@@ -107,20 +107,14 @@ class FloatingViewTest {
     }
 
     @Test
-    fun aHungUpCallShowsHungUpOnTheBar() {
+    fun aHungUpCallKeepsTheBarForAReply() {
         val call = TalkUiState(talking = mapOf("testbot" to listOf(bot("b1", 1_000, handsFree = true))), callSince = mapOf("testbot" to 1_000L))
         val store = FloatingStore()
         store.update(view(call, 2_000), Front(), 2_000)
         val ended = TalkUiState(hungUp = mapOf("testbot" to HungUp("testbot", 8_000)))
-        val bar = store.update(view(ended, 8_100), Front(), 8_100).bar
-        assertNotNull(bar)
-        assertEquals(HungUp("testbot", 8_000), bar.hungUp, "testbot hung up")
+        assertNotNull(store.update(view(ended, 8_100), Front(), 8_100).bar)
         assertTrue(store.view.barStays)
-        assertNull(store.update(view(ended, 8_000 + FloatingView.HUNG_UP_MS + 1), Front(), 8_000 + FloatingView.HUNG_UP_MS + 1).bar?.hungUp, "only a moment")
-        // My own End call says nothing here.
-        val mine = FloatingStore()
-        mine.update(view(call, 2_000), Front(), 2_000)
-        assertNull(mine.update(view(TalkUiState(hungUp = mapOf("testbot" to HungUp("", 8_000))), 8_100), Front(), 8_100).bar?.hungUp)
+        assertNull(store.view.ended, "I only listened: no call-ended pill (CallEndedTest)")
     }
 
     @Test

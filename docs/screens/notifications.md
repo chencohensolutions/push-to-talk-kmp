@@ -319,9 +319,9 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   - **The bar stays for a reply** after a push or a hands-free call ended off screen (`FloatingView.barStays`), until it
     is swiped away or closed, its chat comes on screen, a chat screen opens, or the app comes to the front with nothing
     live elsewhere. Swiped away, nothing of its chats shows until their next push or until its chat is opened in the app.
-  - **"Dana hung up"** (2026-11-30, hen: the floating window shows the call's end as the chat does): when they end the
-    call, the bar (staying for a reply) says it for a moment (a short word over the screen, `FloatingView.bar.hungUp`,
-    5 s).
+  - **They ended the call** (2026-12-01, hen: no words): if my push there was live, the top row shows the call-ended
+    pill for 2 s or until it is tapped, as the chat does (talk.md, "The call-ended pill"; `FloatingView.ended`); the
+    bar stays for a reply. No toast.
   - **Hands-free goes on** (2026-11-27, hen: "when I'm transmitting hands-free from the chat screen and exit to the
     home screen it should keep transmitting with the floating layout"): leaving the app, or the chat, while my push
     there is hands-free (voice, video or urgent), the floating window takes that same press over as it is, locked as

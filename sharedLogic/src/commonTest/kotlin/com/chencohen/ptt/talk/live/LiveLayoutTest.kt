@@ -524,5 +524,14 @@ class LiveLayoutTest {
         assertFalse(LiveLayout.MINE in steps.last())
         assertEquals(b.w, b.w)
     }
+
+    @Test
+    fun aDroppedItemIsGoneAtOnce() {
+        val motion = LiveMotion()
+        motion.target(mapOf("a" to LiveRect(0f, 0f, 10f, 10f, 0f), "b" to LiveRect(20f, 0f, 10f, 10f, 0f)), offTop = 5f, inPlace = true)
+        motion.drop("a")
+        assertEquals(setOf("b"), motion.rects.keys)
+        assertEquals(setOf("b"), motion.goals.keys)
+    }
 }
 

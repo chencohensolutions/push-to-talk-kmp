@@ -600,9 +600,24 @@ private fun ConversationScreenIn(
             // Pretended hands-free, as a voice push that goes on by itself is.
             val pretendVoice = if (pretend == LiveKind.Voice) VoiceSide(user, contact?.name ?: user, false, theirSince.takeIf { it > 0 } ?: System.currentTimeMillis(), handsFree = true) else null
             LaunchedEffect(pretend) { if (pretend != LiveKind.None && theirSince == 0L) theirSince = System.currentTimeMillis() }
-            val theirVoiceNow = theirVoice ?: pretendVoice ?: theirVoiceHeld?.takeIf { theirClip == null && pretend == LiveKind.None }
-            val voicesNow = listOfNotNull(theirVoiceNow, myVoice)
-            val theirVideo = (theirClip != null && fullVideo == null) || pretend == LiveKind.Video
+            // They ended the call while I was live (CallEnded): for a moment only my call-ended pill shows here; a tap or
+            // its time sends it up off the screen.
+            var endedTapped by remember(user) { androidx.compose.runtime.mutableLongStateOf(0L) }
+            var endedOver by remember(user) { androidx.compose.runtime.mutableIntStateOf(0) }
+            val ended = remember(here, endedTapped, endedOver) { com.chencohen.ptt.talk.live.CallEnded.showing(here, System.currentTimeMillis(), endedTapped) }
+            LaunchedEffect(ended?.at) {
+                val end = ended ?: return@LaunchedEffect
+                // What was held over of theirs goes with their call: it doesn't come back after the pill.
+                theirVoiceHeld = null
+                delay(com.chencohen.ptt.talk.live.CallEnded.left(end, System.currentTimeMillis()))
+                endedOver++
+            }
+            val endedLabel = youLabel(false)
+            val endedPill = ended?.let { end -> EndedLook(end.at) { endedTapped = end.at } }
+            val theirVoiceNow = if (ended != null) null else theirVoice ?: pretendVoice ?: theirVoiceHeld?.takeIf { theirClip == null && pretend == LiveKind.None }
+            val voicesNow = if (endedPill != null) listOf(VoiceSide("", endedLabel, true, endedPill.at, ended = endedPill)) else listOfNotNull(theirVoiceNow, myVoice)
+            val theirVideo = ended == null && ((theirClip != null && fullVideo == null) || pretend == LiveKind.Video)
+            val myBox = ended == null && myPanel
             val theirSinceNow = theirSince.takeIf { it > 0 } ?: System.currentTimeMillis()
             val mySinceNow = runSince.takeIf { it > 0 } ?: sendingVideo?.startedAt ?: System.currentTimeMillis()
             val theirUser = here.onScreen?.user ?: theirs?.from ?: user
@@ -653,12 +668,16 @@ private fun ConversationScreenIn(
                     else -> null
                 }
                 if (!inRows) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting, LocalFaceRings provides faceRings, LocalMyHeard provides myHeard, LocalMyUnheard provides (myUnheard && group == null), LocalMyUnheardFaces provides (if (group != null) here.unheardBy.toList() else emptyList())) {
-                    GroupLivePanel(heldTalkers(user, others + listOfNotNull(mine)), myUrgent = myUrgent)
+                    GroupLivePanel(
+                        if (endedPill != null) listOf(GroupTalker(com.chencohen.ptt.ui.live.LiveLayout.MINE, "", endedLabel, false, endedPill.at, mine = true, ended = endedPill))
+                        else heldTalkers(user, others + listOfNotNull(mine)),
+                        myUrgent = myUrgent,
+                    )
                 }
             } else {
                 if (!inRows) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting, LocalFaceRings provides faceRings, LocalMyHeard provides myHeard, LocalMyUnheard provides (myUnheard && group == null), LocalMyUnheardFaces provides (if (group != null) here.unheardBy.toList() else emptyList())) { LivePanel(
                     theirVideo, if (group != null) (theirs?.from ?: talker?.user) else null, theirSinceNow,
-                    myPanel, mySinceNow,
+                    myBox, mySinceNow,
                     handsFree,
                     // Hands-free video (2026-12-01, hen): the video pill's timer, and joining the other hands-free side.
                     theirFree = FreeSide(talker?.handsFree == true, here.callSince ?: talker?.handsFreeSince ?: 0L),
@@ -1029,19 +1048,14 @@ private fun ConversationScreenIn(
             bothLiveNow = bothLive
         }
         Isolated {
-        // The call ended (2026-11-30, End call): mine here ended in the store too (Talk.endCall), and who hung up shows.
+        // The call ended (2026-11-30, End call): mine here ended in the store too (Talk.endCall). When they ended it, the
+        // live row says it with the call-ended pill (CallEnded), no words.
         val hungUp = here.hungUp
-        val hungUpMessages = com.chencohen.ptt.ui.style.LocalMessages.current
-        val hungUpContext = androidx.compose.ui.platform.LocalContext.current
         val seenHangUp = remember(user) { arrayOf(hungUp) }
         LaunchedEffect(hungUp) {
             if (hungUp == null || hungUp == seenHangUp[0]) return@LaunchedEffect
             seenHangUp[0] = hungUp
             lockedHere[0] = false
-            if (hungUp.by.isNotEmpty()) {
-                val name = if (group != null) hungUp.by else contact?.name ?: hungUp.by
-                hungUpMessages.post(com.chencohen.ptt.Gendered.string(hungUpContext, R.string.talk_hung_up, hungUp.by, name))
-            }
         }
         // Home takes a video call from this chat at once while I'm hands-free here (BothLive.takesAtOnce). Both live
         // becomes a call (the setting) after BothLive.AUTO_CALL_MS both live on this screen.

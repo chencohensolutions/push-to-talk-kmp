@@ -327,6 +327,14 @@ class LiveMotion(private val ms: Long = 300L) {
     /** A move is under way: [frame] wants calling each frame. */
     val running: Boolean get() = began != IDLE
 
+    /**
+     * [key] is gone at once, with no way out: another item has taken over where it was drawn (the call-ended pill, which
+     * draws the joined pill's other face leaving by itself, as it narrows).
+     */
+    fun drop(key: String) {
+        if (moves.remove(key) != null) publish()
+    }
+
     /** [key] is on its way out. */
     fun leaving(key: String): Boolean = moves[key]?.leaving == true
 

@@ -481,6 +481,9 @@ class LiveView private constructor(
     val order: List<String>,
     val target: String?,
 ) {
+    /** The calls ended, by chat (TalkUiState.hungUp): a chat with nothing else live isn't among [chats]. */
+    val hungUps: Map<String, HungUp> get() = talk.hungUp
+
     /** [chat]'s live side, quiet or not. */
     fun chat(chat: String): ChatLive = chats[chat] ?: ChatLive.of(chat, talk, inputs)
 

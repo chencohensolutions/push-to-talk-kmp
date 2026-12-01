@@ -76,6 +76,8 @@ import com.chencohen.ptt.FloatingPills.JoinedPill
 import com.chencohen.ptt.FloatingPills.LiveCell
 import com.chencohen.ptt.FloatingPills.VoicePill
 import com.chencohen.ptt.FloatingWindows.barRest
+import com.chencohen.ptt.FloatingWindows.burstOver
+import com.chencohen.ptt.FloatingWindows.frontNow
 import com.chencohen.ptt.FloatingWindows.burstLive
 import com.chencohen.ptt.FloatingWindows.burstSince
 import com.chencohen.ptt.FloatingWindows.burstVideo
@@ -723,19 +725,93 @@ internal object FloatingRow {
         myCell?.vJoin = v
     }
 
+    // ---- The call-ended pill (CallEnded; the chat's is in LivePanels) ------------------------------------------------
+
+    /** The call-ended pill is the row's "mine" now: that call end's time, else 0. */
+    internal fun endedShown(): Long = myPill?.endedAt?.takeIf { myCell?.on == true } ?: 0L
+
+    /**
+     * The call end the row shows as the call-ended pill now, or null: CallEnded's rule, for a row that shows my pill (it
+     * was live here) or shows the ended pill already. Not while my press here still stands: the bar lets it go first
+     * (followHangUp), and a new press ends the pill at once.
+     */
+    internal fun endedNow(context: Context): com.chencohen.ptt.talk.HungUp? {
+        if (talking || goingLive || topPutAway) return null
+        val c = floating.ended?.chat ?: rowChat() ?: return null
+        if (frontNow.chatScreen != null || frontNow.onScreen(c)) return null
+        val end = com.chencohen.ptt.talk.live.CallEnded.showing(view(context).chat(c), System.currentTimeMillis(), FloatingWindows.store.endedTapped) ?: return null
+        return end.takeIf { myCell?.on == true || myPill?.endedAt == it.at }
+    }
+
+    /**
+     * My pill becomes the call-ended pill. From the joined pill: their cell is gone at once and my cell, which rested
+     * under it, takes over where it is; my pill draws their face leaving while the frame narrows (one move).
+     */
+    private fun beginEnded(context: Context, end: com.chencohen.ptt.talk.HungUp) {
+        val mine = myCell ?: return
+        val pill = myPill ?: return
+        if (pill.endedAt == end.at) return
+        val light = lightPage(context)
+        val ink = if (light) ON_RAISED_LIGHT else ON_RAISED_DARK
+        var other: VoicePill.Leaver? = null
+        var clock = if (pill.marked) pill.shownSince else 0L
+        val both = theirCell?.both
+        if (joinedNow && both != null) {
+            val who = theirPill?.shown ?: rowFrom()
+            other = VoicePill.Leaver(who, rowTitle(), both.theirs.ring.color, pill.ringColor, LETTER_INK)
+            clock = both.shownSince
+            topMotion.drop(LiveLayout.THEIRS)
+            joinAnim?.cancel()
+            joinMerge = 0f
+            joinKind = com.chencohen.ptt.talk.live.Joined.Kind.NONE
+            joinShown = com.chencohen.ptt.talk.live.Joined.Kind.NONE
+            joinedNow = false
+            theirCell?.on = false
+            applyJoin()
+        }
+        // My box turns back into the pill, with its last picture while it does.
+        if (mine.video) freezeMineUnlessLive()
+        pill.urgent = false
+        pill.handsFree = false
+        pill.end(end.at, other, clock, topRtl, ink)
+        // What was held of their push goes with the call: it doesn't come back after the pill.
+        burstLive = false
+        burstVideo = false
+        main.removeCallbacks(burstOver)
+        endedApp = context.applicationContext
+        main.removeCallbacks(endedOver)
+        main.postDelayed(endedOver, com.chencohen.ptt.talk.live.CallEnded.left(end, System.currentTimeMillis()))
+        Log.i(TAG, "${end.by} ended the call: the call-ended pill")
+    }
+
+    private var endedApp: Context? = null
+
+    /** The call-ended pill's time is up: it goes up off the screen. */
+    private val endedOver = Runnable { endedApp?.let { refreshTop(it) } }
+
+    /** The call-ended pill was tapped: it goes now. */
+    internal fun tapEnded(context: Context, at: Long) {
+        FloatingWindows.store.tapEnded(at)
+        refreshTop(context)
+        (context.applicationContext as? TalkApp)?.let { FloatingWindows.refloat(it) }
+    }
+
     /**
      * What the row shows now: for each side nothing, a voice pill or a video box (side by side when both, with the
      * both-live chip under two boxes). Whatever changed, everything moves to its new place in one move ([placeTop]).
      */
     internal fun refreshTop(context: Context) {
-        val out = outside
+        val ended = endedNow(context)
+        if (ended != null) beginEnded(context, ended)
+        // With the call-ended pill, only it shows of this chat.
+        val out = outside.takeIf { ended == null }
         // Their video shows once its picture's shape is known: until then their pill stays, so the pill grows once,
         // straight to the right size (2026-11-25, hen: "the video size aspect ratio that comes in delay").
         val theirWasPill = theirCell?.let { it.on && !it.video } == true
         // A group's row shows every member live as their own cell (groupCells), not the window's one burst.
         val group = groupRow()
         val members = if (group && !topPutAway) groupMembers(context) else if (!topPutAway) otherChatsLive(context) else emptyList()
-        val theirOn = !group && (burstLive || (out != null && out.theirs != LiveKind.None)) && !topPutAway
+        val theirOn = !group && ended == null && (burstLive || (out != null && out.theirs != LiveKind.None)) && !topPutAway
         val theirsVideo = theirOn && theirVideoWanted() && (theirPictureReady(context) || !theirWasPill)
         // Mine stays a box from the lock to Stop, through the moment between a hands-free floor and its renewal.
         // Nothing waits for a floor (2026-11-27, hen: "remove this logic"; before: "only when the UI
@@ -744,10 +820,12 @@ internal object FloatingRow {
         val voiceLock = locked && (urgent || sideVoice)
         // The box grows open only once the camera's first picture is there (2026-12-01, hen); until then my pill stays
         // (topTick asks again), and a camera that fails never grows it.
-        val mineWanted = (sendingVideo || goingLive || (locked && !voiceLock)) || out?.mine == LiveKind.Video
+        val mineWanted = ended == null && ((sendingVideo || goingLive || (locked && !voiceLock)) || out?.mine == LiveKind.Video)
         val cameraFrame = cameraReady()
         val mine = mineWanted && cameraFrame
-        val myVoice = !mine && !topPutAway && ((talking || voiceLock || mineWanted) || out?.mine == LiveKind.Voice)
+        val myVoice = ended != null || (!mine && !topPutAway && ((talking || voiceLock || mineWanted) || out?.mine == LiveKind.Voice))
+        // A push of mine shows again: a pill of a push. (An ended pill going up keeps its look.)
+        if (ended == null && (mine || myVoice)) myPill?.clearEnd()
         main.removeCallbacks(hideSoon)
         val groupOn = members.isNotEmpty() || groupCells.values.any { it.cell.on }
         if (!theirOn && !mine && !myVoice && !groupOn) {
@@ -783,8 +861,11 @@ internal object FloatingRow {
         // said to the pills here: the handset itself shows as far as each pill's frame has it (LiveRect.mark), so it
         // comes with the frame's widening and a pill sent away goes up as it looked, handset and all (hen: "fix
         // animations"; at Stop it had vanished at once and the pill went up wide and empty).
-        val theirFree = theirOn && (theirTalker(context)?.handsFree == true || out?.theirHandsFree == true)
-        val myFree = myVoice && (voiceLock || out?.myHandsFree == true)
+        // Between the end of their push and the word that they hung up, what is held of it stays as it was, hands-free
+        // too (the chat's held voice): the joined pill doesn't come apart a moment before the call-ended pill takes it.
+        val held = theirOn && burstLive && theirTalker(context) == null && theirPill?.handsFree == true
+        val theirFree = theirOn && (theirTalker(context)?.handsFree == true || out?.theirHandsFree == true || held)
+        val myFree = ended == null && myVoice && (voiceLock || out?.myHandsFree == true)
         theirPill?.handsFree = theirFree
         myPill?.handsFree = myFree
         // Each timer from its own hands-free start (HandsFreeClock.single).
@@ -809,7 +890,7 @@ internal object FloatingRow {
         )
         if (joinedNow) theirCell?.both?.show(context, rowFrom(), rowTitle())
         // My push urgent: "You · Urgent" in red (2026-11-25, hen).
-        val urgentNow = urgent || outside?.myUrgent == true
+        val urgentNow = ended == null && (urgent || outside?.myUrgent == true)
         myPill?.urgent = urgentNow
         myCell?.edgeColor(if (urgentNow) URGENT else myPill?.ringColor ?: PillRings.MINE_DEFAULT)
         // Their words as they are now, before the pills are measured: a pill comes in at its real width.
@@ -1337,6 +1418,8 @@ internal object FloatingRow {
             if (myCell?.let { it.on && !it.video } == true && !topPutAway && cameraReady() &&
                 (sendingVideo || goingLive || (locked && !(urgent || sideVoice)) || outside?.mine == LiveKind.Video)
             ) refreshTop(window.context)
+            // The call-ended pill is over (something live again, or its time up): the row follows.
+            if (endedShown() != 0L && endedNow(window.context) == null) refreshTop(window.context)
             // Their picture's shape came while their pill waited for it: now the pill grows into the box.
             if (theirVideoWanted() && theirCell?.let { it.on && !it.video } == true && theirPictureReady(window.context)) refreshTop(window.context)
             pickPreview()
@@ -1736,7 +1819,10 @@ internal object FloatingRow {
                     dragging = false
                     val now = videosNow()
                     when {
-                        !moved -> if (e.actionMasked == MotionEvent.ACTION_UP) rowChat()?.let { intoChat(context, it) }
+                        !moved -> if (e.actionMasked == MotionEvent.ACTION_UP) {
+                            val ended = endedShown()
+                            if (ended != 0L) tapEnded(context, ended) else rowChat()?.let { intoChat(context, it) }
+                        }
                         // Flicked up from the top, or dragged up past the screen's top: put away.
                         (atTop && fast && dy < -dp(context, 40)) || (now != null && now.top < floatScreen(context).topInset - dp(context, 24)) -> {
                             topPutAway = true
