@@ -35,8 +35,9 @@ object ChatOptions {
         val liveTyping = talk.liveTypingTo(chat)
         val showRead = chat !in talk.hideRead
         val quick = chat in talk.quickTalk
-        // Different from a chat nobody changed: Live typing from Settings' own, read receipts shown, no Quick chat.
-        val differs = (talk.liveTypingFor[chat]?.let { it != talk.liveTyping } ?: false) || !showRead || quick
+        // Different from a chat nobody changed: Live typing unlike Settings', read receipts hidden.
+        // Quick talk doesn't count (2026-12-01, hen: "this blue dot is always on": her chats are on the Talk tab on purpose).
+        val differs = (talk.liveTypingFor[chat]?.let { it != talk.liveTyping } ?: false) || !showRead
         return ChatOptionsView(
             liveTyping = liveTyping, tone = mode, length = tone?.length ?: ChatTones.defaultLength(Tone.QUIET),
             endsAt = ChatTones.endsAt(talk.tones, chat, now), showRead = showRead, quick = quick,

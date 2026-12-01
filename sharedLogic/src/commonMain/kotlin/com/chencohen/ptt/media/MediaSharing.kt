@@ -8,6 +8,7 @@ import com.chencohen.ptt.messaging.MessageStatus
 import com.chencohen.ptt.messaging.MessagingStore
 import com.chencohen.ptt.messaging.PartContent
 import com.chencohen.ptt.messaging.TextMessage
+import com.chencohen.ptt.messaging.Tone
 import com.chencohen.ptt.talk.BlobApi
 import com.chencohen.ptt.talk.BlobException
 import com.chencohen.ptt.messaging.Content
@@ -322,6 +323,10 @@ internal class MediaSharing(
 ) {
     var preparer: MediaPreparer? = null
 
+    /** A chat's Send quietly or urgent now ([Tone]; the options card), and a send that used it ("just the next one"). */
+    var toneOf: (chat: String) -> Int = { Tone.NORMAL }
+    var toneUsed: (chat: String) -> Unit = {}
+
     private val _originals = MutableStateFlow<Map<String, OriginalState>>(emptyMap())
 
     /** The originals asked for on this phone, by "message/item". */
@@ -366,16 +371,19 @@ internal class MediaSharing(
             }
         }
         val out = mutableListOf<TextMessage>()
+        // Sent quietly or urgent, as texts are (2026-12-01, hen): every message of this send carries the chat's tone.
+        val tone = toneOf(chat)
         items.chunked(MAX_ITEMS).forEachIndexed { i, chunk ->
             val id = newId()
             val at = now()
             val text = if (i == 0) caption.trim().take(MAX_CAPTION) else ""
             val attachments = chunk.map { item -> if (item is Again) again(id, item) else seal(id, item as PreparedItem) }
             val media = MediaContent(id, at, text, attachments, keepDays = MediaContent.FOREVER)
-            val message = TextMessage(id, chat, outgoing = true, body = fallback(media), at = at, status = MessageStatus.PENDING, media = media)
+            val message = TextMessage(id, chat, outgoing = true, body = fallback(media), at = at, status = MessageStatus.PENDING, media = media, tone = tone)
             if (keep) store.putMessage(message) else drafts[id] = message
             out += message
         }
+        if (tone != Tone.NORMAL) toneUsed(chat)
         // A draft's previews go up while the caption is written (2026-11-28, hen: "start sending the images to server
         // before writing"); the message that names them goes only on Send, and a dropped draft's are deleted.
         // Videos' clips are made meanwhile too (2026-11-28, hen: "the encoding should happen while writing a message with

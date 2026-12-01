@@ -1088,7 +1088,7 @@ The choice is local to this phone, per chat, and ends by itself (an hour passes,
 it is kept on the server; the receiver is told only inside the encrypted message (`tone`, see docs/design.md).
 
 **The button's look** (`ChatTones.look`): the plain ⚙ at rest; ⚙ with a small teal dot when another switch differs from a new
-chat's (Live typing unlike Settings, Show I've read off, Quick talk on); the crossed bell on a light teal fill with a dot
+chat's (Live typing unlike Settings', or Show I've read off; Quick talk doesn't count, 2026-12-01, hen: her chats are on the Talk tab on purpose, so the dot was always on); the crossed bell on a light teal fill with a dot
 while **quiet**; a white bell on red while **urgent**. **Send**'s arrow gets a teal outline and a small crossed-bell badge
 while quiet, and turns red with a white-bell badge while urgent; Push carries the same badge on its corner. The header's line
 (where "typing…" goes; a group's line too) says **Quiet until 21:40**, **Quiet · next message**, **Urgent · next message** (`chat-tone-line`).

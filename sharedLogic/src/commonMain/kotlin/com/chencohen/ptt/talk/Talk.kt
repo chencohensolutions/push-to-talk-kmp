@@ -713,6 +713,8 @@ internal class Talk(
         var pendingAudio = 0
         /** A quiet push (Send quietly): its listeners keep it unless the chat is open there. */
         var quiet = false
+        /** The chat's Tone when it began, for a voice message. */
+        var tone = 0
         /** An urgent push (the red bell). */
         var urgent = false
     }
@@ -792,9 +794,11 @@ internal class Talk(
         // In the conversation's room, the room's microphone feeds the clip too.
         val mic = captureOverride ?: (if (voiceOnly) null else live?.captureFor(chat)) ?: capture ?: return refuse(chat, OwnTalk.MIC)
         val out = Outgoing(chat, voiceOnly, roomMode)
-        val tone = if (voiceOnly) 0 else pushTone(chat)
+        val tone = pushTone(chat)
         out.urgent = (urgent || tone == com.chencohen.ptt.messaging.Tone.URGENT) && !voiceOnly
-        out.quiet = tone == com.chencohen.ptt.messaging.Tone.QUIET && !out.urgent
+        out.quiet = tone == com.chencohen.ptt.messaging.Tone.QUIET && !out.urgent && !voiceOnly
+        // A voice message carries it too (kept on the message, sent in its clip).
+        out.tone = tone
         out.mic = mic
         // One to one, both talk at once: what they say now goes on playing while I talk (2026-11-25, hen). Anything
         // else playing (an older clip, a group's burst) stops.
@@ -1115,8 +1119,10 @@ internal class Talk(
                         out.id, out.chat, outgoing = true, body = "", at = out.startedAt, status = MessageStatus.PENDING,
                         author = if (Group.idOf(out.chat) != null) me()?.user else null,
                         clip = Clip(out.id, Base64.encode(out.key), ClipKind.VOICE, duration, kept = true, video = out.video),
+                        tone = out.tone,
                     )
                 )
+                if (out.tone != 0) toneUsed(out.chat)
                 publish()
                 scope.launch { deliverVoice(out.id) }
                 texts.bubble(out.id, out.chat, me()?.user.orEmpty(), duration)
@@ -1144,7 +1150,7 @@ internal class Talk(
                 store.putMessage(message.copy(clip = clip.copy(uploaded = true)))
             }
             val key = Base64.decode(clip.key)
-            sendContent(message.user, Content(clip = ClipContent(id, key, ClipContent.VOICE, message.at, clip.durationMs, video = clip.video)), PushKind.MESSAGE)
+            sendContent(message.user, Content(clip = ClipContent(id, key, ClipContent.VOICE, message.at, clip.durationMs, video = clip.video, urgent = message.tone == com.chencohen.ptt.messaging.Tone.URGENT, quiet = message.tone == com.chencohen.ptt.messaging.Tone.QUIET)), PushKind.MESSAGE)
             MessageStatus.SENT
         } catch (e: CancellationException) {
             throw e
@@ -1988,6 +1994,8 @@ internal class Talk(
                     status = MessageStatus.SENT, read = outgoingCopy,
                     author = if (Group.idOf(chat) != null) from else null,
                     clip = Clip(clip.id, Base64.encode(clip.key), kind, clip.durationMs, video = clip.video, urgent = clip.urgent),
+                    // A voice message sent quietly or urgent (2026-12-01, hen), shown and notified as a text is.
+                    tone = if (kind != ClipKind.VOICE) 0 else if (clip.quiet) com.chencohen.ptt.messaging.Tone.QUIET else if (clip.urgent) com.chencohen.ptt.messaging.Tone.URGENT else 0,
                 )
             )
         } else {
