@@ -90,6 +90,8 @@ class LiveStageTest {
     private fun frame(): Map<String, Seen> {
         seen.clear()
         shadowOf(android.os.Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS)
+        // A loaded machine (the whole check at once) gives the recomposer's other threads a moment to hand their work back.
+        Thread.sleep(1)
         // No display here to ask for the layout: asked by hand, as Compose's own tests do.
         fun find(v: android.view.View): androidx.compose.ui.platform.ViewRootForTest? =
             v as? androidx.compose.ui.platform.ViewRootForTest ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
