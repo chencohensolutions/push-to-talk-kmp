@@ -1,10 +1,13 @@
-# Builds and tests only when started by hand (Actions > Build > Run workflow); development builds happen on the
-# owner's Mac, so pushes and pull requests no longer start it. It builds: the shared logic's tests on the JVM, its compile for iOS, and the
+# Builds and tests every pull request into main (so main's branch protection can require it to be green, hen 2026-12-01)
+# and when started by hand (Actions > Build > Run workflow). Pushes to branches don't start it: development builds
+# happen on the owner's Mac, so a branch is pushed only once it compiles. It builds: the shared logic's tests on the JVM, its compile for iOS, and the
 # Android debug APK. The machine this project is often written on can't download the Android SDK, so this is where
 # the Android build is checked. Actions are pinned by commit, as in journal-client-kmp.
 name: Build
 
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
