@@ -334,7 +334,11 @@ has one call start, the moment the first hands-free in it began, mine or theirs 
 `CallStarts`, kept up on every change of the talk state). Renewals never move it (each talker's start is kept by
 "user.device", and the call start only ever takes the earlier), nor does someone joining or a pill splitting while
 anyone stays hands-free, nor leaving the chat or opening Full screen. It ends when nobody in the chat is hands-free,
-5 s after (a renewal's moment isn't an end). Every timer reads it: a single pill's, the joined pill's, the floating
+5 s after (a renewal's moment isn't an end). **Restart within 5 s** (2026-12-01, hen: "when I end the call and start
+again within 5 seconds the timer should resume as if the call never ended"): a call that ends (Stop, Hang up, or the
+5 s over) and begins again in the same chat within `CallStarts.RESUME_MS` (5 s) of ending goes on with its old start.
+Each phone does it alone, no message: both read the first hands-free start, theirs from their beats; a hang-up from
+before the restart no longer ends it. Every timer reads it: a single pill's, the joined pill's, the floating
 window's pills (other chats' too) and the Full-screen call screen's time. Before, each counted on its own: a single
 pill from that talker's start, the joined one from the later and then the first of two, the floating window from its
 own burst times (reset after a gap), and Full screen from when it was opened; a talker whose hands-free beat came

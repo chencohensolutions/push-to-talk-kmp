@@ -241,6 +241,28 @@ class TalkTest {
     }
 
     @Test
+    fun aCallThatRestartsWithinFiveSecondsKeepsItsTime() {
+        // 2026-12-01, hen: ending the call and starting again within 5 seconds resumes the timer.
+        val c = CallStarts()
+        c.update(emptyMap(), mapOf("bot" to 1_000L), emptyMap(), now = 1_000)
+        assertEquals(emptyMap<String, Long>(), c.update(emptyMap(), emptyMap(), emptyMap(), now = 20_000), "Stop")
+        assertEquals(mapOf("bot" to 1_000L), c.update(emptyMap(), mapOf("bot" to 24_000L), emptyMap(), now = 24_000))
+        // Theirs: a hang-up ends it at once; the same hang-up is history once it restarts within 5 s.
+        val t = CallStarts()
+        val old = mapOf("bot" to HungUp("bot", 5_000L))
+        t.update(mapOf("bot" to 1_000L), emptyMap(), emptyMap(), now = 1_000)
+        assertEquals(emptyMap<String, Long>(), t.update(emptyMap(), emptyMap(), old, now = 5_000))
+        assertEquals(mapOf("bot" to 1_000L), t.update(mapOf("bot" to 7_000L), emptyMap(), old, now = 7_000))
+        assertEquals(mapOf("bot" to 1_000L), t.update(emptyMap(), emptyMap(), old, now = 7_500), "the old hang-up is history")
+        assertEquals(emptyMap<String, Long>(), t.update(emptyMap(), emptyMap(), mapOf("bot" to HungUp("bot", 8_000L)), now = 8_000))
+        // After more than 5 seconds it is a new call.
+        val late = CallStarts()
+        late.update(emptyMap(), mapOf("bot" to 1_000L), emptyMap(), now = 1_000)
+        late.update(emptyMap(), emptyMap(), emptyMap(), now = 20_000)
+        assertEquals(mapOf("bot" to 26_000L), late.update(emptyMap(), mapOf("bot" to 26_000L), emptyMap(), now = 26_000))
+    }
+
+    @Test
     fun theCallTimeIsOneForTheChatWhoeverWentHandsFreeFirstAndRenewalsDontMoveIt() = runTest {
         val (_, hen, bot) = paired("testbot")
         // testbot hands-free first.
