@@ -90,6 +90,10 @@ internal interface PushEngine {
     fun press(chat: String, video: Boolean?, urgent: Boolean)
     fun release(send: Boolean)
     fun markUrgent()
+
+    /** The live voice burst turns video in place (no new burst); false: it can't, renew instead. */
+    fun upgradeVideo(): Boolean = false
+
     fun endCall(chat: String)
 
     /** A call carries the media now (a call, or the talk room turned into one): no push touches it. */
@@ -281,8 +285,11 @@ internal class PushRuns(
         // next burst on the other one follows at once, one run, one time.
         if ((run.video == true) != video) {
             run.video = video
-            // Not pressed yet (waiting for the last press to let go): it starts on the new one by itself.
-            if (!run.starting) renew(run)
+            // Not pressed yet (waiting for the last press to let go): it starts on the new one by itself. Voice into
+            // video inside the live burst keeps its clip and floor (2026-12-01, hen); else the next burst follows.
+            if (!run.starting) {
+                if (video && run.clip.isNotEmpty() && engine.upgradeVideo()) scheduleRenewal(run) else renew(run)
+            }
         } else {
             run.video = video
             scheduleRenewal(run)
