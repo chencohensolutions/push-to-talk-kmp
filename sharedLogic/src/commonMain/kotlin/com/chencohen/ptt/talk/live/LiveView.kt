@@ -54,7 +54,8 @@ class LiveInputs(
      * voice push turned video by the slide up, heard through the room, kept a voice pill until the pictures counted).
      * The one place for it (refactor step 1, D4: it was written out in six).
      */
-    fun video(chat: String, t: Talker): Boolean = "${t.user}.${t.device}" in arriving || clipIsVideo(chat, t.clip)
+    fun video(chat: String, t: Talker): Boolean =
+        t.videoCarried || "${t.user}.${t.device}" in arriving || clipIsVideo(chat, t.clip)
 }
 
 /** Someone talking to me in a chat now: [identity] "user.device", their push's start and hands-free, on [video]. */

@@ -1334,7 +1334,7 @@ internal class Messaging(
         live.mineIn = { talk.runs.activeChat }
         live.pausedIn = { talk.runs.pausedChats }
         // Live for exactly as long as they transmit (2026-11-25, hen): their beats, and their microphone going quiet.
-        live.onBeat = { identity, beat -> talk.onBeat(identity, beat.burstId, beat.handsFree, beat.handsFreeAgeMs) }
+        live.onBeat = { identity, beat -> talk.onBeat(identity, beat.burstId, beat.handsFree, beat.handsFreeAgeMs, beat.stopped) }
         talk.tellsMuted = { chat -> _state.value.talkSettings.tellsMuted(chat) }
         // "Playing now" through the room (RoomHeard), ahead of the chat message that says it.
         live.onHeard = { c, i, b, s -> talk.onRoomHeard(c, i, b, s) }
