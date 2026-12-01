@@ -910,7 +910,7 @@
 "talk_mute" = "Mute";
 "talk_unmute" = "Unmute";
 "talk_stop_sending" = "Stop sending";
-"talk_end_call" = "End call";
+"talk_hang_up_with" = "Hang up with %1$@";
 "talk_lock_hint" = "Slide up for hands-free video";
 "talk_trace_my_video" = "You sent live video";
 "talk_trace_my_voice" = "You talked";

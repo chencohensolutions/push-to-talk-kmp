@@ -1231,6 +1231,7 @@ object QuickReplyWindow {
                   }
                   .graphicsLayer { alpha = ((grow.floatValue - 0.15f) / 0.5f).coerceIn(0f, 1f) },
           ) {
+            val hangUps = androidx.compose.runtime.remember(context) { com.chencohen.ptt.hangUpLookFlow(context) }
             ConversationScreen(
                 user = current,
                 contact = state.contacts.firstOrNull { it.user == current },
@@ -1299,8 +1300,9 @@ object QuickReplyWindow {
                     },
                     playClip = { id -> CoroutineScope(Dispatchers.Default).launch { runCatching { playClip(context, id) } } },
                     stopClip = { CoroutineScope(Dispatchers.Default).launch { runCatching { stopTalkPlayback(context) } } },
-                    // End call beside Push (BarButtons), as the floating bar's: Talk.endCall.
-                    endCall = { com.chencohen.ptt.endCall(context, current) },
+                    // The Hang ups beside Push (HangUps), as the floating bar's: Talk.endCall.
+                    hangUps = hangUps,
+                    hangUp = { com.chencohen.ptt.endCall(context, it) },
                     startVoice = { startTalk(context, current, pushVideo) },
                     // A voice message needs the chat (its recording, its send).
                     startVoiceMessage = { openChat(context, current) },

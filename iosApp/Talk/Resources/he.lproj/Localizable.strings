@@ -909,7 +909,7 @@
 "talk_mute" = "השתק";
 "talk_unmute" = "בטל השתקה";
 "talk_stop_sending" = "הפסקת שידור";
-"talk_end_call" = "סיום שיחה";
+"talk_hang_up_with" = "סיום השיחה עם %1$@";
 "talk_lock_hint" = "להחליק למעלה לשידור וידאו רציף";
 "talk_trace_my_video" = "שלחת וידאו חי";
 "talk_trace_my_voice" = "דיברת";

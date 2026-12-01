@@ -33,7 +33,7 @@ floating bar over another app. The status bar and keyboard are left out.
 The debug build logs one `TalkState` line whenever what the live surfaces show changes (`androidApp/src/debug/.../TalkStateLog.kt`):
 
 ```
-TalkState: target=testbot chat=testbot pill=joined push=LIVE mode=HANDS_FREE_VOICE talkers=1 paused=false muted=false call=false bar=STOP_MINE/NONE/end=true
+TalkState: target=testbot chat=testbot pill=joined push=LIVE mode=HANDS_FREE_VOICE talkers=1 paused=false muted=false call=false bar=STOP_MINE/NONE/hang=true
 ```
 
 `pill` is `joined`, `both`, `mine`, `theirs` or `none`; `push` is my push's state (`CONNECTING`, `LIVE`, `RENEWING`, `none`);
@@ -51,14 +51,15 @@ the same change**; names are `area-control`, kebab-case, never translated.
 
 | Tag | Control |
 |---|---|
-| `chat-push`, `chat-stop-sending`, `chat-end-call`, `chat-input`, `chat-send` | the chat's Push, Stop, Hang up beside Push, writing field, send |
+| `chat-push`, `chat-stop-sending`, `chat-hang-up-<chat>`, `chat-hang-up-name-<chat>`, `chat-input`, `chat-send` | the chat's Push, Stop, a live chat's Hang up beside Push and its name (two or more), writing field, send |
 | `live-pill-mine`, `live-pill-theirs-<user>`, `live-pill-joined`, `live-pill-other`, `live-pill-call-ended` | the voice pills (mine, theirs, both hands-free, another chat's, mine after they ended the call) |
 | `home-tab-talk`, `home-tab-chats`, `home-tab-calls` | the home tabs |
 | `quick-pill`, `quick-bubble-<message id>` | the floating chat's name pill and message bubbles |
 | `call-mute`, `call-camera`, `call-flip`, `call-hangup`, `call-answer`, `call-decline` | the call screen |
 | `chat-mute-camera-on`, `chat-mute-camera-off` | Stop sending's slide targets, only while it is held (`emu.sh slide chat-stop-sending 0 -300`) |
+| `talk-guest-mute-<chat>`, `talk-guest-hang-up-<chat>` | the Talk tab's guest row (a chat not on the tab, live to me): Mute, Hang up |
 | `float_camera_on`, `float_camera_off` | the floating bar's Stop's slide targets, while held |
-| `float_push`, `float_chat`, `float_stop`, `float_hang`, `float_decline` | the floating bar (views: Push, Chat, Stop, Hang up / Mute, Decline) |
+| `float_push`, `float_chat`, `float_stop`, `float_hang_<chat>`, `float_mute`, `float_decline` | the floating bar (views: Push, Chat, Stop, a live chat's Hang up, Mute, Decline) |
 | `float_dismiss`, `lock-push`, `lock-push-video` | the lock view: Dismiss (in Chat's place), its black screen, their video on it. Lock the emulator (`input keyevent 223`), then `-a wake --es chat <testbot> --es push voice\|video` pretends it (Open Talk when someone talks to me on) |
 
 Full screen (`LiveFullScreen`, drawn with the call screen's buttons) has no tag of its own to open it: its button was
