@@ -129,7 +129,7 @@ internal fun SpeechLanguageRow(
  */
 @Composable
 internal fun SpeechLanguageSection(settings: TalkSettings, models: Map<SpeechLanguage, PushSpeech.LanguageModel>?, change: (TalkSettings) -> Unit, download: (SpeechLanguage) -> Unit) {
-    val phone = java.util.Locale.getDefault().language
+    val phone = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language
     SectionTitle(stringResource(R.string.speech_language_title))
     SettingsCard {
         Column(Modifier.testTag("speech-language-phone")) {

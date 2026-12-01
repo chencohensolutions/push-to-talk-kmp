@@ -528,7 +528,7 @@ internal fun TellMutedCard(chat: String, talk: com.chencohen.ptt.messaging.TalkS
  */
 @Composable
 internal fun SpeechLanguageCard(chat: String, talk: com.chencohen.ptt.messaging.TalkSettings, set: (com.chencohen.ptt.messaging.TalkSettings) -> Unit) {
-    val phone = java.util.Locale.getDefault().language
+    val phone = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language
     val models = com.chencohen.ptt.ui.settings.rememberSpeechModels()
     com.chencohen.ptt.ui.style.SectionTitle(stringResource(R.string.contact_speech_language_title))
     com.chencohen.ptt.ui.style.SettingsCard {
