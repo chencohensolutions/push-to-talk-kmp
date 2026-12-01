@@ -129,6 +129,11 @@ internal data class Content(
      * Older apps skip it.
      */
     @ProtoNumber(40) val battery: BatteryContent? = null,
+    /**
+     * The sender has this chat open and asks for the receiver's battery now (2026-12-01, hen; Battery.kt). Answered
+     * with [battery] only where the receiver shares it with them; live only. Older apps skip it.
+     */
+    @ProtoNumber(41) val batteryAsk: BatteryAskContent? = null,
 )
 
 /** The call in this chat was ended by the sender. */

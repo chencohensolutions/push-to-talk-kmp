@@ -8,7 +8,8 @@ import kotlinx.serialization.protobuf.ProtoNumber
 
 // Sharing the battery with a contact (2026-11-30, hen: "show the other peer what are my battery status"). Each chat's
 // own switch, off by default (its settings page, "Share my battery"). The level goes end to end, inside a message, so
-// the server never sees it; only when its step changes (BatteryRules.step) or charging starts or stops.
+// the server never sees it; when its step changes (BatteryRules.step) or charging starts or stops, and when a contact
+// who has the chat open asks (BatteryAskContent, every minute while it is open).
 
 /** The sender's battery: [percent] 0..100, or -1 when they stopped sharing it; [charging]. */
 @Serializable
@@ -16,6 +17,10 @@ internal data class BatteryContent(
     @ProtoNumber(1) val percent: Int = -1,
     @ProtoNumber(2) val charging: Boolean = false,
 )
+
+/** Asks for the receiver's battery now (Content.batteryAsk). */
+@Serializable
+internal data class BatteryAskContent(@ProtoNumber(1) val now: Boolean = true)
 
 /** A contact's battery as they last shared it, and when it came (ms). */
 data class PeerBattery(val percent: Int, val charging: Boolean, val at: Long) {
@@ -29,6 +34,18 @@ object BatteryRules {
 
     /** A low level older than this isn't trusted any more (it was never told again: the phone went quiet). */
     const val FRESH_MS = 2 * 60 * 60_000L
+
+    /** While a chat is open and the app in front, its contact's battery is asked for this often (2026-12-01, hen). */
+    const val ASK_EVERY_MS = 60_000L
+
+    /**
+     * A contact who never told this phone their battery is asked this many times without an answer, then no more
+     * until the chat is opened again (most contacts don't share it).
+     */
+    const val ASKS_UNANSWERED = 3
+
+    /** One contact's asks are answered no more often than this. */
+    const val ANSWER_EVERY_MS = 20_000L
 
     /**
      * The step [percent] is in, told again only when it changes: tens above [LOW] (the contact page's number stays
