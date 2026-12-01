@@ -74,7 +74,14 @@ struct ConversationScreen: View {
                 .buttonStyle(.plain)
             }
         }
-        .onAppear { controller.openChat(user: chat) }
+        .onAppear {
+            controller.openChat(user: chat)
+            // A contact's Voice call or Video call: hands-free here, now that the chat is on screen.
+            if let talk = model.talkOnOpen, talk.chat == chat {
+                model.talkOnOpen = nil
+                controller.talkFromContact(chat: chat, video: talk.video)
+            }
+        }
         // A message that came while it is on screen is read now, as on Android (HomeApp): opened again, so the shared
         // code marks it read and tells them.
         .onChange(of: state.unread[chat]?.int32Value ?? 0) { _, now in

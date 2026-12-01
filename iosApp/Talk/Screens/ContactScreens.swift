@@ -267,8 +267,13 @@ struct ContactScreen: View {
     /// first, and the camera for video (without it, hands-free voice).
     private func talk(_ user: String, video: Bool) {
         let start = { (camera: Bool) in
-            path = [.conversation(user)]
-            controller.talkFromContact(chat: user, video: camera)
+            model.talkOnOpen = (user, camera)
+            // Back to the chat under this page, else the chat on its own (from Settings or a new chat).
+            if path.count >= 2, path[path.count - 2] == .conversation(user) {
+                path.removeLast()
+            } else {
+                path = [.conversation(user)]
+            }
         }
         let withCamera = {
             guard video else { return start(false) }

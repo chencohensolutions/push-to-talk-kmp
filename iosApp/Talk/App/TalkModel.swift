@@ -23,6 +23,10 @@ final class TalkModel: ObservableObject {
     /// Home's tab: Chats or Calls.
     @Published var tab: HomeTab = .chats
 
+    /// A contact's Voice call or Video call waits for its chat to be on screen (ContactTalk): the conversation starts it
+    /// once it shows, so the room is being joined for it, as on Android where the chat opens first.
+    var talkOnOpen: (chat: String, video: Bool)?
+
     /// The enrollment wizard is on screen: a phone without an identity, or Register again.
     @Published var showWizard: Bool
 
