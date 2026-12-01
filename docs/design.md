@@ -411,9 +411,10 @@ what was shown (the server sends HIGH only to phones that registered notificatio
     (`requestEndpointChange`), quieter than media. It ends 20 s after the last burst.
   - The "Talk playing" notification while it plays, Talk back from it, and the 30 s reply window for hardware talk
     buttons ([notifications.md](screens/notifications.md), "Talk (background)"; `TalkPlaying`, `TalkReply`).
-  - **Open Talk when someone talks to me** (off by default, 1.2.5): with the screen off, the playing notification's
-    full-screen intent opens that Talk screen over the lock screen, and closes it 3 s after the bursts if untouched
-    ([talk.md](screens/talk.md), "Opened when someone talks").
+  - **Open Talk when someone talks to me** (off by default, 1.2.5): with the screen off, a voice or video push turns
+    it on; on a locked phone the lock view shows the floating window's pieces over black with Dismiss, Push and Hang
+    up (2026-12-01, hen; `talk/live/LockWake`, `FrontEvent.LockView`, `FloatingWindows.enterLock`;
+    [talk.md](screens/talk.md), "Woken by a push").
   - **The talk widget** ([widget.md](screens/widget.md), 1.2.5): one conversation per home-screen widget; a tap talks
     through `TalkReadyService` (the tap grants the microphone in the background), the next tap sends.
   - logcat `TalkHost` says which path ran; `TalkPlayer` logs the track's usage, route, Android's playback record and
@@ -1060,8 +1061,7 @@ chat a `ChatLive`: `talkers` (everyone else talking to me, by start, never this 
 `showsTalking`'s mute and urgent rules; the rest `silenced`), `them` (them rather than my other phone, P10), `mine`
 (my push, held or hands-free), `myHandsFreeSince`, `callSince`, `joined` (`Joined`), `mutedUntil`, `mutedBy`,
 `cantHear` (`CanHearRules.cantHear`), `hungUp`, and the talk buttons' `bar` (`BarButtons`, now shared and pure, read by the floating bar and the chat: Stop sending
-alone while I'm hands-free, then Push with End call while the call goes on; a call is on while the chat's call time
-runs). `LiveView.live`/`order`/`target` (with the bar's `TalkTarget` memory
+in Push's place while I'm hands-free, and the Mute toggle; Hang up is one per chat live to me, `HangUps`). `LiveView.live`/`order`/`target` (with the bar's `TalkTarget` memory
 as `LiveRuns`) and `heard` (the notification's "heard in the room"). A talker's video is decided once
 (`LiveInputs.video`: pictures arriving, or the message says so). The notification, the widget, the floating window,
 the chat, the Talk tab (`TalkLine` for the button's words), full screen's renewal loop, the woken screen and iOS read
@@ -1265,6 +1265,18 @@ the press urgent on release, `Lock(URGENT)`), the camera asked once per press. T
 swipe in, the grip) are the shared `BarTouch` beside it. iOS feeds `IosPush` (the gesture with the controller's
 events) and gains the side target and Stop sending.
 
+**Mute's slide** (2026-12-01, hen; `talk/live/MuteGesture.kt`, `MuteGestureTest`). While I send hands-free, Mute
+(Stop sending) takes a slide beside its tap, fed like Push's gesture and decided in one state machine, `MuteGesture`:
+voice offers **camera on** where Push's video lock is, video offers **camera off** where Push's side target is
+(`PushAxes`: on a screen up and left, left in either language; on the floating bar toward the screen's inside and in
+Chat's place, up on a bar standing upright). The target lights past 72 dp (`TARGET_DP`, one buzz) while the finger
+heads for it (more along than across), goes out when the finger slides off, and only letting go on it switches: the
+store's `Lock(VIDEO)` or `Lock(VOICE)`, so it is one run and one call time, urgent stays urgent, and nothing about
+sending changes. Letting go anywhere else after a slide (past 16 dp), a cancelled touch or the screen going off
+changes nothing; a tap stops sending as before. Toward the camera the camera warms past 16 dp (`WARM_DP`); without
+the permission it is asked once per press, the target never lights and my sending goes on. No slide in a call, while
+my run is paused for a push elsewhere (`MuteGesture.offerFor`), or on iOS (no video push there yet).
+
 **Step 8, second sweep** (the inventory's "later" items, moved with both apps reading them; where Android and iOS did
 something differently, Android's way for both, 2026-11-30). Small and pure: byte sizes (`util/ByteSizes`: the chat's
 storage card, the viewer's Info and its "Get the original (N MB)", Storage's cache in GiB, each its own rule as
@@ -1300,7 +1312,7 @@ The call screen's layout (group, normal, solo or plain; when the controls hide; 
 say it) is `calls/CallLayout`, and full screen's "microphone off turns the camera off, the camera on turns the
 microphone on" `MicCamera` (`CallLayoutTest`).
 The playing notification's rules are `talk/PlayingNotice` (`PlayingNoticeTest`): why a push doesn't wake the screen
-(Open Talk off, the screen on, Do Not Disturb, muted, the battery low), only video waking it once per push, a quiet
+(Open Talk off, the screen on, Do Not Disturb, muted, the battery low), a push (voice or video) waking it once, a quiet
 record or a heads-up, and when a volume key mutes the push playing; TalkNotices keeps the notification itself and the
 waking (Android's windows and intents).
 The update state machine is `update/UpdateMachine` with `UpdateState` (moved from AppUpdates; `UpdateMachineTest`):
@@ -1444,6 +1456,13 @@ that moment). The server's copy is read only once the talker's room key is here 
 after the server's word; waited for up to 5 s), its frames are added in order and all before the last segment is
 made (2026-11-30: added each on a coroutine of its own, the push was kept as nothing), and a kept push told without
 its burst id more than 10 s after it began is left alone (it can't be matched; kept before the server noted ids).
+
+**Which way up.** The server's copy loses the rotation that rode beside each picture in the room. The pictures can be
+the camera's own, on their side (wider than tall), or already upright (taller than wide). The phone gives them the
+usual front camera's 270 unless the talker's camera said it is sideways, including when it hasn't said (a phone just
+woken or restarted), and whenever a clip is read, a VP8 or H.265 key frame that was encoded taller than wide is not
+turned a quarter (`TalkVideo.Splitter`, `CodedSize`; 2026-12-01, hen: a portrait video was sideways on the other
+phone). So clips already kept that way show upright too.
 
 **The sender's bubble, and taking a push back.** A push someone didn't hear live shows on the sender's phone too, as a
 voice or video message bubble made from its own recording, with its state (waiting, delivered, played; per member in

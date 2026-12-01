@@ -914,7 +914,7 @@
     <string name="talking_send">לשלוח</string>
     <string name="talking_cancel">ביטול</string>
     <string name="talk_open_on_talk">לפתוח את Talk כשמישהו מדבר אליי</string>
-    <string name="talk_open_on_talk_body">כשהמסך כבוי, הוא נדלק עם מסך הדיבור שלו מעל מסך הנעילה. כשהמסך דלוק מגיעה התראה בלבד. לא במצב נא לא להפריע ולא בצ׳אטים מושתקים.</string>
+    <string name="talk_open_on_talk_body">כשהמסך כבוי, הוא נדלק מעל מסך הנעילה, עם כפתורים לדיבור, להשתקה ולניתוק. כשהמסך דלוק מגיעה התראה בלבד. לא במצב נא לא להפריע ולא בצ׳אטים מושתקים.</string>
     <string name="widget_label">לדבר אל…</string>
     <string name="widget_description">לחיצה לדיבור אל איש קשר או קבוצה ממסך הבית</string>
     <string name="widget_description_for">לדבר אל %1$s</string>
@@ -972,7 +972,7 @@
     <string name="talk_mute">השתק</string>
     <string name="talk_unmute">בטל השתקה</string>
     <string name="talk_stop_sending">הפסקת שידור</string>
-    <string name="talk_end_call">סיום שיחה</string>
+    <string name="talk_hang_up_with">סיום השיחה עם %1$s</string>
     <string name="talk_lock_hint">להחליק למעלה לשידור וידאו רציף</string>
     <string name="talk_trace_my_video">שלחת וידאו חי</string>
     <string name="talk_trace_my_voice">דיברת</string>
@@ -1206,6 +1206,10 @@
     <string name="battery_share_body">רק הצ\'אט הזה רואה אותה, מוצפן מקצה לקצה.</string>
     <string name="battery_share_body_m">רק הוא רואה אותה, מוצפן מקצה לקצה.</string>
     <string name="battery_share_body_f">רק היא רואה אותה, מוצפן מקצה לקצה.</string>
+    <string name="battery_header">להציג את הסוללה של איש הקשר בכותרת הצ\'אט</string>
+    <string name="battery_header_m">להציג את הסוללה שלו בכותרת הצ\'אט</string>
+    <string name="battery_header_f">להציג את הסוללה שלה בכותרת הצ\'אט</string>
+    <string name="battery_header_body" formatted="false">תמיד, ליד התמונה. כשכבוי: רק ב-10% ומטה.</string>
     <string name="battery_save">לחסוך לו/לה סוללה כשהיא חלשה</string>
     <string name="battery_save_m">לחסוך לו סוללה כשהיא חלשה</string>
     <string name="battery_save_f">לחסוך לה סוללה כשהיא חלשה</string>

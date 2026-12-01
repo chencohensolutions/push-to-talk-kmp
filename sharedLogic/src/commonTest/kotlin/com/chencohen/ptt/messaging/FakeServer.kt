@@ -498,7 +498,32 @@ internal class FakeServer {
 
     private fun devicesOf(user: String) = connections.keys.filter { it.user == user }
 
+    /** Every start a phone asked a floor with, in order (answered or not). */
+    val talkStarts = mutableListOf<String>()
+
+    /** Starts held back (a slow answer) while true: [answerHeldStarts] takes them, in order. */
+    var holdStarts = false
+    private val heldStarts = mutableListOf<Pair<DeviceAddress, TalkStart>>()
+
+    fun answerHeldStarts() {
+        holdStarts = false
+        val held = heldStarts.toList()
+        heldStarts.clear()
+        held.forEach { (from, start) -> talkStart(from, start) }
+    }
+
+    /** A phone's send of a start doesn't return until this completes (a stalled connection). */
+    var stallStarts: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** This many of the next TalkEnds are lost on the way: their floor stays held. */
+    var loseTalkEnds = 0
+
     private fun talkStart(from: DeviceAddress, start: TalkStart) {
+        if (start.burstId !in talkStarts) talkStarts += start.burstId
+        if (holdStarts) {
+            heldStarts += from to start
+            return
+        }
         val key = floorKey(from.user, start)
         val held = floors[key]
         val group = groups[start.group]
@@ -652,11 +677,14 @@ internal class FakeServer {
             when (val kind = Frames.decode(bytes)?.kind) {
                 is AckFrame -> queues[device]?.removeAll { it.id in kind.ack.ids }
                 is SendFrame -> incoming.trySend(Frames.encode(Frame(SendResultFrame(send(device, kind.send)))))
-                is TalkStartFrame -> talkStart(device, kind.talkStart)
+                is TalkStartFrame -> {
+                    stallStarts?.await()
+                    talkStart(device, kind.talkStart)
+                }
                 is ClipSegmentFrame -> clipSegment(device, kind.clipSegment)
                 is TalkAckFrame -> talkAcks += device to kind.talkAck.burstId
                 is com.chencohen.ptt.relay.HearStateFrame -> hears[device.user] = com.chencohen.ptt.talk.Hear.fromProto(kind.hearState.hear)
-                is TalkEndFrame -> floors.entries.firstOrNull { it.value.id == kind.talkEnd.burstId && it.value.talker == device }?.let { endFloor(it.key) }
+                is TalkEndFrame -> if (loseTalkEnds > 0) loseTalkEnds-- else floors.entries.firstOrNull { it.value.id == kind.talkEnd.burstId && it.value.talker == device }?.let { endFloor(it.key) }
                 else -> Unit
             }
         }

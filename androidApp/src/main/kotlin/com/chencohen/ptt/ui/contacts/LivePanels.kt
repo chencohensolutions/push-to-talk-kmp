@@ -1,5 +1,7 @@
 package com.chencohen.ptt.ui.contacts
 
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
@@ -1685,12 +1687,18 @@ private const val PDI = "\u2069"
  * microphone, no words, no red. A tap stops my sending.
  */
 @Composable
-internal fun StopSending(size: Dp, stop: () -> Unit) {
+internal fun StopSending(size: Dp, stop: () -> Unit, touch: Modifier) {
     val label = stringResource(R.string.talk_stop_sending)
     Box(
         Modifier.size(size).shadow(10.dp, CircleShape).background(Color(com.chencohen.ptt.talk.live.BarButtons.STOP_GREY), CircleShape)
             .testTag("chat-stop-sending")
-            .clickable(role = Role.Button, onClickLabel = label, onClick = stop).semantics { contentDescription = label },
+            .then(touch)
+            // The finger's tap and slides are [touch]'s (the shared MuteGesture); this is TalkBack's click.
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+                onClick(label) { stop(); true }
+            },
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_bubble_mic_off), null, Modifier.size(size * 0.42f))
@@ -1698,16 +1706,15 @@ internal fun StopSending(size: Dp, stop: () -> Unit) {
 }
 
 /**
- * End call beside Push (2026-11-30, hen: "show also the record button when she is still transmitting"), the floating
- * bar's own: [ring], their bubble colour, with the white handset; smaller than Push. A tap ends the call (Talk.endCall:
- * "hung up", nobody muted).
+ * One Hang up beside Push (HangUps), the floating bar's own: [ring], [chat]'s bubble colour, with the white handset;
+ * smaller than Push. A tap ends the call with that chat (Talk.endCall: "hung up", nobody muted).
  */
 @Composable
-internal fun EndCallButton(size: Dp, ring: Color, end: () -> Unit) {
-    val label = stringResource(R.string.talk_end_call)
+internal fun EndCallButton(size: Dp, ring: Color, chat: String, name: String, tag: String = "chat-hang-up-$chat", end: () -> Unit) {
+    val label = stringResource(R.string.talk_hang_up_with, android.text.BidiFormatter.getInstance().unicodeWrap(name))
     Box(
         Modifier.size(size).shadow(6.dp, CircleShape).background(ring, CircleShape)
-            .testTag("chat-end-call")
+            .testTag(tag)
             .clickable(role = Role.Button, onClickLabel = label, onClick = end).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

@@ -213,6 +213,93 @@ class PushRunTest {
         }
     }
 
+    /** hen slides a voice push up to video; [before] sets the room and server, [atLock] is when the slide comes. */
+    private fun voiceSlidUpToVideo(atLock: Long = 1_000, before: (FakeServer, FakeRoom) -> Unit = { _, _ -> }, afterLock: suspend TestScope.(FakeServer) -> Unit = {}) =
+        withPhones("testbot") { (hen, bot) ->
+            hen.server.liveTalk = true
+            val room = FakeRoom().also { hen.messaging.live.transport = it }
+            before(hen.server, room)
+            hen.send(PushEvent.PushDown("testbot", false))
+            advanceTimeBy(atLock)
+            hen.clock += atLock
+            if (room.mic.onPacket != null) room.mic.say(0, 10)
+            hen.send(PushEvent.Lock(LockKind.VIDEO))
+            hen.send(PushEvent.PushUp(true))
+            advanceTimeBy(200)
+            afterLock(hen.server)
+            advanceTimeBy(6_000)
+            val mine = hen.mine("testbot")
+            val log = hen.host.logged.joinToString("\n")
+            assertEquals(PushState.LIVE, mine?.state, log)
+            assertEquals(true, mine?.video, log)
+            assertEquals(true, hen.state.talk.own?.video, log)
+            val burst = hen.state.talk.own!!.clip
+            assertEquals(burst, hen.server.talkStarts.last(), "the video's floor was asked for\n$log")
+            assertTrue(hen.server.floors.values.any { it.id == burst }, "and given\n$log")
+            assertTrue(room.live, "my microphone in the room")
+            assertTrue(room.video, "my camera in the room")
+            assertTrue(bot.hears(hen))
+            assertEquals(true, bot.chat("hen").lastOrNull { it.clip != null }?.clip?.video, "the other phone has the video's burst")
+            hen.send(PushEvent.Stop("testbot"))
+            advanceTimeBy(2_000)
+            assertFalse(room.live)
+            assertFalse(room.video)
+        }
+
+    @Test
+    fun aVoicePushSlidUpToVideoAsksForTheVideosFloorAndSendsIt() = voiceSlidUpToVideo()
+
+    @Test
+    fun aSlideUpBeforeTheVoiceWentLiveStillSendsTheVideo() =
+        voiceSlidUpToVideo(atLock = 300, before = { _, room -> room.joinTakes = 1_000 })
+
+    @Test
+    fun aSlideUpWhileTheUnmuteIsSlowStillSendsTheVideo() =
+        voiceSlidUpToVideo(atLock = 300, before = { _, room -> room.unmuteTakes = 900 })
+
+    @Test
+    fun aSlideUpWhileTheVoicesFloorIsNotAnsweredStillSendsTheVideo() =
+        voiceSlidUpToVideo(before = { server, _ -> server.holdStarts = true }, afterLock = { server ->
+            advanceTimeBy(1_500)
+            server.answerHeldStarts()
+        })
+
+    @Test
+    fun aVideoRefusedForMyOwnVoiceFloorLetsItGoAndSendsTheVideo() =
+        voiceSlidUpToVideo(before = { server, _ -> server.loseTalkEnds = 1 })
+
+    @Test
+    fun aVideoPressThatCantBeginIsShownAsFailedNeverDroppedSilently() = withPhones("testbot") { (hen, bot) ->
+        // The voice's start never gets out (a stalled connection), so the voice press never finishes. The video's
+        // press waits for it, gives up, and says so; before, Talk ignored it and the run vanished without a word.
+        hen.server.liveTalk = true
+        val room = FakeRoom().also { hen.messaging.live.transport = it }
+        val stall = kotlinx.coroutines.CompletableDeferred<Unit>()
+        hen.server.stallStarts = stall
+        hen.send(PushEvent.PushDown("testbot", false))
+        advanceTimeBy(1_000)
+        hen.send(PushEvent.Lock(LockKind.VIDEO))
+        hen.send(PushEvent.PushUp(true))
+        advanceTimeBy(PushRuns.FREE_WAIT_MS + PushRuns.RENEW_PAUSE_MS + 500)
+        val log = hen.host.logged.joinToString("\n")
+        assertNull(hen.mine("testbot")?.takeIf { it.live }, log)
+        assertTrue(hen.state.talk.runs.isEmpty(), log)
+        assertEquals(TalkPhase.REFUSED, hen.state.talk.own?.phase, log)
+        assertTrue(hen.host.logged.any { "couldn't begin" in it }, log)
+        assertFalse(room.live)
+        assertFalse(room.video)
+        stall.complete(Unit)
+        advanceTimeBy(10_000)
+        assertFalse(bot.hears(hen))
+        // The next push goes out as usual.
+        hen.send(PushEvent.PushDown("testbot", true))
+        advanceTimeBy(1_000)
+        assertEquals(PushState.LIVE, hen.mine("testbot")?.state)
+        assertTrue(bot.hears(hen))
+        hen.send(PushEvent.PushUp(true))
+        advanceTimeBy(2_000)
+    }
+
     @Test
     fun voiceTurningVideoInTheRoomKeepsTheSameBurst() = withPhones("testbot") { (hen, bot) ->
         // 2026-12-01, hen: the voice stopped for a second and the pill left and came back at the slide up (the burst

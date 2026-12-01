@@ -26,6 +26,8 @@ import com.chencohen.ptt.talk.live.BarCard
 import com.chencohen.ptt.talk.live.CardLevels
 import com.chencohen.ptt.talk.live.CardPlan
 import com.chencohen.ptt.talk.live.CardSide
+import com.chencohen.ptt.FloatingWindows.lockHost
+import com.chencohen.ptt.FloatingWindows.onHost
 import com.chencohen.ptt.FloatingWindows.cardCentreX
 import com.chencohen.ptt.FloatingBar.cardVideo
 import com.chencohen.ptt.FloatingBar.cardWidthGoal
@@ -223,7 +225,7 @@ internal object FloatingRow {
     internal fun pretendMembers(context: Context, chat: String) = main.post {
         val app = context.applicationContext
         pretendChat = if (LivePretend.members.value.isEmpty()) null else chat
-        if (pretendChat != null && !Settings.canDrawOverlays(app)) return@post
+        if (pretendChat != null && lockHost == null && !Settings.canDrawOverlays(app)) return@post
         refreshTop(app)
     }
 
@@ -872,14 +874,19 @@ internal object FloatingRow {
         val theirWasPill = theirCell?.let { it.on && !it.video } == true
         // A group's row shows every member live as their own cell (groupCells), not the window's one burst.
         val group = groupRow()
-        val members = if (group && !topPutAway) groupMembers(context) else if (!topPutAway) otherChatsLive(context) else emptyList()
-        val theirOn = !group && ended == null && (burstLive || (out != null && out.theirs != LiveKind.None)) && !topPutAway
-        val theirsVideo = theirOn && theirVideoWanted() && (theirPictureReady(context) || !theirWasPill)
+        val everyone = if (group && !topPutAway) groupMembers(context) else if (!topPutAway) otherChatsLive(context) else emptyList()
+        // On the lock view their video is the full screen behind the window: no box or pill of it in the row.
+        val members = if (lockHost == null) everyone else everyone.filterNot { it.video }
+        // On the lock view their pill stays until their picture is there to fill the screen: never black with nothing.
+        val theirOn = !group && ended == null && (burstLive || (out != null && out.theirs != LiveKind.None)) && !topPutAway &&
+            !(lockHost != null && theirVideoWanted() && theirPictureShows(context))
+        val theirsVideo = theirOn && lockHost == null && theirVideoWanted() && (theirPictureReady(context) || !theirWasPill)
         // Mine stays a box from the lock to Stop, through the moment between a hands-free floor and its renewal.
         // Nothing waits for a floor (2026-11-27, hen: "remove this logic"; before: "only when the UI
         // says it's transmitting, then transmit"): no pill or box of mine until its turn comes.
         // A lock from the side target is voice: my pill, staying through its renewals, never a box.
-        val voiceLock = locked && (urgent || sideVoice)
+        // Unless Mute's slide turned the camera on since.
+        val voiceLock = locked && (urgent || sideVoice) && !sendingVideo
         // The box grows open only once the camera's first picture is there (2026-12-01, hen); until then my pill stays
         // (topTick asks again), and a camera that fails never grows it.
         val mineWanted = ended == null && ((sendingVideo || goingLive || (locked && !voiceLock)) || out?.mine == LiveKind.Video)
@@ -960,8 +967,8 @@ internal object FloatingRow {
         myPill?.urgent = urgentNow
         myCell?.edgeColor(if (urgentNow) URGENT else myPill?.ringColor ?: PillRings.MINE_DEFAULT)
         // Their words as they are now, before the pills are measured: a pill comes in at its real width.
-        theirPill?.tick(0f)
-        myPill?.tick(0f)
+        theirPill?.tick()
+        myPill?.tick()
         // A group's members; else the other chats talking to me now, each its own pill beside this chat's (2026-11-29,
         // hen: the row shows every live chat), a little fainter than the chosen chat's.
         syncGroup(context, members)
@@ -975,6 +982,13 @@ internal object FloatingRow {
         pickPreview()
         main.removeCallbacks(topTick)
         main.post(topTick)
+    }
+
+    /** Their first picture is there (through the room or the clip). */
+    internal fun theirPictureShows(context: Context): Boolean {
+        val talker = theirTalker(context)
+        return talker?.let { com.chencohen.ptt.talk.LiveTalkVideo.arriving.value["${it.user}.${it.device}"] } != null ||
+            com.chencohen.ptt.talk.AndroidTalkVideoOut.shown.value != null
     }
 
     /** Their first picture is there (through the room or the clip), so their box may grow. */
@@ -1522,11 +1536,11 @@ internal object FloatingRow {
         }
     }
 
-    /** The voice pills' rings glow with the voice, theirs and mine, and their times count. */
+    /** The voice pills' times count, theirs and mine. */
     internal val topPulse = object : Runnable {
         override fun run() {
             if (topWindow == null) return
-            theirPill?.tick(com.chencohen.ptt.talk.TalkAudio.playLevel)
+            theirPill?.tick()
             // My push still connecting (its room isn't ready; 2026-11-27, hen: shown in the pill, without words, nothing
             // spinning): my pill and its frame in still grey dashes, no time, until the push is live.
             val connecting = topWindow?.context?.let { c -> messagingState(c).value.talk.own?.takeIf { it.chat == chat }?.connecting } == true
@@ -1535,13 +1549,13 @@ internal object FloatingRow {
             myCell?.connecting(connecting)
             // Live now, and hands-free: the handset comes in, its pill widening for it, in one move.
             if (myPill?.marked != marked && !topHiding) topWindow?.context?.let { placeTop(it) }
-            myPill?.tick(com.chencohen.ptt.talk.TalkAudio.micLevel)
-            theirCell?.both?.tick(com.chencohen.ptt.talk.TalkAudio.playLevel, com.chencohen.ptt.talk.TalkAudio.micLevel, joinedSince())
+            myPill?.tick()
+            theirCell?.both?.tick(joinedSince())
             // A video pill's own time, and a video join's one clock.
             theirCell?.tickVideoTimer(com.chencohen.ptt.talk.HandsFreeClock.single(theirPill?.timerSince ?: 0L, theirPill?.timerFallback ?: 0L))
             myCell?.tickVideoTimer(com.chencohen.ptt.talk.HandsFreeClock.single(myPill?.timerSince ?: 0L, myPill?.timerFallback ?: 0L))
             if (videoJoined && joinMerge > 0f) unionShell?.tick(joinedSince())
-            groupCells.values.forEach { it.cell.pill.tick(com.chencohen.ptt.talk.TalkAudio.playLevel) }
+            groupCells.values.forEach { it.cell.pill.tick() }
             main.postDelayed(this, 60)
         }
     }
@@ -1683,6 +1697,8 @@ internal object FloatingRow {
                     tag = "video"
                     surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
                         override fun onSurfaceTextureAvailable(texture: android.graphics.SurfaceTexture, width: Int, height: Int) {
+                            // On the lock view their video is the full screen behind: this box never takes it.
+                            if (lockHost != null) return
                             videoSurface = android.view.Surface(texture).also { com.chencohen.ptt.talk.AndroidTalkVideoOut.attach(it) }
                         }
 
@@ -1773,7 +1789,7 @@ internal object FloatingRow {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
-        ).apply {
+        ).onHost().apply {
             gravity = Gravity.TOP or Gravity.LEFT
             x = 0
             y = 0
@@ -1875,6 +1891,11 @@ internal object FloatingRow {
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouch(v: View, e: MotionEvent): Boolean {
+            // On the lock view the pills only show: no way into the chat, nothing moved.
+            lockHost?.let {
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) it.touched()
+                return true
+            }
             val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -1956,7 +1977,7 @@ internal object FloatingRow {
             g.cell.pill.handsFree = m.handsFree
             g.cell.pill.timerSince = callSinceOf(context, g.member.key) ?: m.handsFreeSince
             g.cell.pill.timerFallback = m.since
-            g.cell.pill.tick(0f)
+            g.cell.pill.tick()
             val name = android.text.BidiFormatter.getInstance().unicodeWrap(m.user)
             if (g.tag.text.toString() != name) g.tag.text = name
         }

@@ -1,5 +1,6 @@
 package com.chencohen.ptt.ui.contacts
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chencohen.ptt.ui.media.bleed
 import com.chencohen.ptt.ui.media.MediaBottomPart
 import com.chencohen.ptt.ui.media.MediaTrayPart
@@ -165,8 +166,10 @@ class ConversationActions(
     val sendLiveWaiting: ((Boolean) -> Unit)? = null,
     /** Both live: the talk room becomes the call (the call screen); null: no calls here. */
     val callInChat: (() -> Unit)? = null,
-    /** End call in this chat (BarButtons' End call beside Push): Talk.endCall, nobody muted. */
-    val endCall: (() -> Unit)? = null,
+    /** The Hang ups beside Push, one per chat live to me (HangUps), as they change; null: none here. */
+    val hangUps: kotlinx.coroutines.flow.Flow<List<com.chencohen.ptt.HangUpLook>>? = null,
+    /** End the call with one of them (Talk.endCall: that chat only, nobody muted). */
+    val hangUp: ((chat: String) -> Unit)? = null,
     /**
      * The floating window may show now (the setting, the permission, the screen on and unlocked): my hands-free run then
      * goes on there as the chat goes off the screen (FloatingStore draws it; refactor step 3, nothing is handed over).
@@ -1908,10 +1911,10 @@ private fun ConversationScreenIn(
                             urgent = here.mine?.urgent == true,
                             cantHear = someoneCantHear,
                             ring = here.pushRing,
-                            // The shared rule (ChatLive.bar, BarButtons): End call beside Push after I stop, while
-                            // they are still on the call, in the bubble colour of the one on it.
-                            endCall = actions.endCall?.takeIf { here.bar.endCallShown && !handsFree },
-                            endCallWith = here.them?.user,
+                            // A Hang up beside Push for every chat live to me, this one or another (HangUps).
+                            hangUps = remember(actions.hangUps) { actions.hangUps ?: kotlinx.coroutines.flow.emptyFlow() }
+                                .collectAsStateWithLifecycle(emptyList()).value,
+                            hangUp = actions.hangUp ?: {},
                             // At the lock: the voice so far is sent, and a video burst follows, hands-free until Stop
                             // (the store's: Lock(VIDEO)).
                             lock = {
@@ -1926,6 +1929,17 @@ private fun ConversationScreenIn(
                             sliding = { sliding = it },
                             // One preview at a time: while the panel shows my camera, the button's corner doesn't.
                             thumb = !myPanel,
+                            // Mute's slide while I send hands-free (the shared MuteGesture): the camera on or off,
+                            // sending on.
+                            muteTarget = com.chencohen.ptt.talk.live.MuteGesture.offerFor(handsFree, here.mine?.state, here.mine?.video == true, chatLive.anyCall),
+                            switchCamera = { on ->
+                                say("mute slide: camera ${if (on) "on" else "off"}")
+                                // The camera is another app's: voice only, and said so.
+                                if (on && com.chencohen.ptt.talkVideoCapture?.cameraBusy?.value == true) {
+                                    android.widget.Toast.makeText(lockContext, cameraBusyNote, android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                                actions.lockPush(if (on) com.chencohen.ptt.talk.live.LockKind.VIDEO else com.chencohen.ptt.talk.live.LockKind.VOICE)
+                            },
                             // Stop is final (the store's): nothing of the run starts after it.
                             stopLive = {
                                 say("Stop (run ${here.mine?.state})")
@@ -2342,17 +2356,18 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
                 } else {
                     // Can't hear now (2026-11-25, hen): "Do Not Disturb", "Silent · hears it later", "In a call".
                     val hearNow = com.chencohen.ptt.ui.talk.hearLine(com.chencohen.ptt.ui.talk.LocalHear.current(user), com.chencohen.ptt.ui.talk.LocalDismissedUntil.current(user))
-                    // Their shared battery at 10% or less (2026-11-30, hen: "show indicator in chat screen"), beside it.
-                    val lowBattery = com.chencohen.ptt.ui.talk.LocalLowBattery.current(user)
+                    // Their shared battery beside it: at 10% or less (2026-11-30, hen: "show indicator in chat screen"), or
+                    // always with the chat's "Show their battery in the chat header" on (2026-12-01).
+                    val headerBattery = com.chencohen.ptt.ui.talk.LocalHeaderBattery.current(user)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         androidx.compose.animation.AnimatedVisibility(hearNow != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
                             val shown = remember { arrayOf("") }
                             if (hearNow != null) shown[0] = hearNow
                             Text(shown[0], color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1)
                         }
-                        androidx.compose.animation.AnimatedVisibility(lowBattery != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
+                        androidx.compose.animation.AnimatedVisibility(headerBattery != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
                             val shown = remember { arrayOf<com.chencohen.ptt.messaging.PeerBattery?>(null) }
-                            if (lowBattery != null) shown[0] = lowBattery
+                            if (headerBattery != null) shown[0] = headerBattery
                             shown[0]?.let { com.chencohen.ptt.ui.talk.BatteryLine(it) }
                         }
                     }

@@ -272,9 +272,18 @@ data class TalkSettings(
      * doesn't bring theirs into the talk room (no warm-up, a push kept for them) and live typing stops both ways.
      */
     val saveBatteryOff: Set<String> = emptySet(),
+    /**
+     * Show their battery in the chat header (2026-12-01, hen; off by default): the contacts whose shared battery shows
+     * there always, not only at 10% or less.
+     */
+    val batteryHeader: Set<String> = emptySet(),
 ) {
     /** Whether [chat]'s "Save her battery when it's low" is on (one to one only). */
     fun savesBatteryOf(chat: String): Boolean = Group.idOf(chat) == null && chat !in saveBatteryOff
+
+    /** [chat]'s shared [battery] as its header shows it: always with [batteryHeader] on, else only while low; null: none. */
+    fun headerBattery(chat: String, battery: PeerBattery?, now: Long): PeerBattery? =
+        battery?.takeIf { chat in batteryHeader || it.low(now) }
 
     /** Whether [clip]'s burst in [chat] stays as a message (voice messages always do). */
     fun keeps(chat: String, clip: Clip): Boolean = clip.kind == ClipKind.VOICE || (if (clip.video) chat in keepVideo else chat in keepVoice)
@@ -798,6 +807,14 @@ internal class Messaging(
         showing(com.chencohen.ptt.talk.live.Surface.FULL_SCREEN, null)
     }
 
+    private var lockView = false
+
+    /** The lock view covers the app, or went (FrontEvent.LockView). */
+    fun lockView(on: Boolean) {
+        lockView = on
+        publishFront()
+    }
+
     private fun publishFront() {
         val shown = buildMap {
             openChat?.let { put(com.chencohen.ptt.talk.live.Surface.CHAT, it) }
@@ -805,7 +822,7 @@ internal class Messaging(
             floatingChat?.let { put(com.chencohen.ptt.talk.live.Surface.FLOATING_CHAT, it) }
             fullScreenChat?.let { put(com.chencohen.ptt.talk.live.Surface.FULL_SCREEN, it) }
         }
-        val front = com.chencohen.ptt.talk.live.Front(foreground, shown)
+        val front = com.chencohen.ptt.talk.live.Front(foreground, shown, lockView)
         chatInFront = front.chatInFront
         if (_state.value.front != front) _state.update { it.copy(front = front) }
     }
@@ -1721,6 +1738,7 @@ internal class Messaging(
         bothLiveCall = settings.bothLiveCallChats,
         batteryShare = settings.batteryShareChats,
         saveBatteryOff = settings.saveBatteryOffChats,
+        batteryHeader = settings.batteryHeaderChats,
         liveTyping = settings.liveTyping,
         liveTypingFor = settings.liveTypingFor,
         liveTypingKnown = settings.liveTypingKnown,
@@ -1779,6 +1797,7 @@ internal class Messaging(
         settings.keepVideoChats = talk.keepVideo
         settings.bothLiveCallChats = talk.bothLiveCall
         if (talk.saveBatteryOff != before.saveBatteryOff) settings.saveBatteryOffChats = talk.saveBatteryOff
+        if (talk.batteryHeader != before.batteryHeader) settings.batteryHeaderChats = talk.batteryHeader
         if (talk.batteryShare != before.batteryShare) {
             settings.batteryShareChats = talk.batteryShare
             // Turned on: told now; turned off: told it stopped (shareBattery reads the new set).

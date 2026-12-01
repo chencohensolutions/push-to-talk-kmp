@@ -113,7 +113,11 @@ data class FloatingView(
             val c = view.chat(chat)
             val theirs = c.talkers.map { t -> RowItem(chat, t.user, t.device, false, t.video, t.handsFree, t.since, t.handsFreeSince, t.urgent) }
             val mine = c.mine?.takeIf { it.live }?.let { m -> RowItem(chat, "", 0, true, m.video, m.handsFree, m.since, m.handsFreeSince, m.urgent, toVideo = m.mode == PushMode.HANDS_FREE_VIDEO) }
-            return theirs + listOfNotNull(mine)
+            // Their sound still playing after they stopped talking here (played from behind): an item for it too, so
+            // what I hear is always seen.
+            val playing = c.playing?.takeIf { theirs.isEmpty() && HangUps.liveToMe(c) }
+                ?.let { p -> RowItem(chat, p.from, 0, false, p.video, false, view.live[chat] ?: 0L, 0L, false) }
+            return theirs + listOfNotNull(playing, mine)
         }
     }
 }
@@ -176,7 +180,9 @@ class FloatingStore {
         // Came to the front: what stayed for a reply goes (nothing live elsewhere keeps it).
         if (front.appOn && !prevFront.appOn) stays = null
         stays?.let { if (front.onScreen(it)) stays = null }
-        val theirs = live.live.keys
+        // Live to me: talking to me, or their live push still playing here though they stopped (2026-12-01, hen: "when
+        // leaving app, i don't see the floating layout, i still hear him").
+        val theirs = (live.live.keys + live.chats.values.filter { HangUps.liveToMe(it) }.map { it.chat }).toSet()
         val mineChats = live.chats.values.filter { it.mine != null }.map { it.chat }
         // A hands-free call goes on through its renewals' gaps (TalkUiState.callSince, kept for a renewal's grace).
         val calls = live.chats.values.filter { it.callSince != null }.map { it.chat }

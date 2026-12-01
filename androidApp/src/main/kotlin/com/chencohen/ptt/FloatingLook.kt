@@ -68,6 +68,7 @@ internal object FloatingLook {
     internal const val PILL_PAD_DP = 2
     internal const val FACE_BOX_DP = 52
     internal const val RING_RADIUS_DP = 18f
+    internal const val RING_THICK_DP = 2f
     internal const val FACE_PHOTO_DP = 36
     internal const val FACE_LETTER_DP = 36
     internal const val JOINED_OVERLAP_DP = 10
@@ -131,6 +132,8 @@ internal object FloatingLook {
      * inside the bar all round.
      */
     internal const val PUSH_DP = com.chencohen.ptt.talk.live.PushRing.SIZE_DP
+    /** A Hang up's name's height above it. */
+    internal const val HANG_NAME_DP = 14
     /** Mute's fill: the bar's neutral round button (Chat's). */
     internal const val MUTE_FILL = 0x33FFFFFF
     /** The card's divider between the pills and the buttons, and the room round its pills. */
