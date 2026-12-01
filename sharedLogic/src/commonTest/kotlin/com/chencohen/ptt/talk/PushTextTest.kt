@@ -1,8 +1,11 @@
 package com.chencohen.ptt.talk
 
+import com.chencohen.ptt.relay.TalkKept
+import com.chencohen.ptt.relay.TalkKeptFrame
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -98,6 +101,74 @@ class PushTextTest {
         advanceUntilIdle()
         assertEquals("שלום", hen.chat("dana").single().clip?.text)
         assertEquals("שלום!", dana.chat("hen").single().clip?.text, "its own words, as its own model wrote them")
+        hen.stop()
+        dana.stop()
+    }
+
+    private fun keptFrame(id: String, blob: String) =
+        TalkKeptFrame(TalkKept(blobId = blob, burstId = id, peer = "dana", media = "audio"))
+
+    @Test
+    fun myLivePushTheServerKeptIsWrittenOutOnceAndOneNotKeptIsNot() = runTest {
+        val (_, hen, dana) = pairedPhones()
+        val speech = FakeSpeech(Spoken("אני בדרך", listOf(0, 350)))
+        hen.talk.texts.speech = speech
+        val notKept = push(hen, 60)
+        assertTrue(speech.heard.isEmpty(), "heard live by everyone: no bubble, no words")
+        val kept = push(hen, 60)
+        hen.work.launch {
+            hen.talk.onFrame(keptFrame(kept, "a".repeat(32)))
+            hen.talk.onFrame(keptFrame(kept, "a".repeat(32)))
+            hen.talk.onFrame(keptFrame(kept, "b".repeat(32)))
+        }
+        advanceUntilIdle()
+        assertEquals(1, speech.heard.size, "once, however many blobs and tellings")
+        val mine = hen.chat("dana").associate { it.id to it.clip?.text }
+        assertEquals("אני בדרך", mine[kept])
+        assertNull(mine[notKept])
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun myPushTheServerKeptBeforeItEndedIsWrittenOutAtItsEnd() = runTest {
+        val (_, hen, dana) = pairedPhones()
+        val speech = FakeSpeech(Spoken("שלום", listOf(0)))
+        hen.talk.texts.speech = speech
+        hen.work.launch { hen.talk.press("dana") }
+        advanceUntilIdle()
+        val id = hen.state.talk.own!!.clip
+        hen.mic.say(0, 60)
+        hen.work.launch { hen.talk.onFrame(keptFrame(id, "a".repeat(32))) }
+        advanceUntilIdle()
+        assertTrue(speech.heard.isEmpty(), "still talking")
+        hen.work.launch { hen.talk.release() }
+        advanceUntilIdle()
+        assertEquals(1, speech.heard.size)
+        assertEquals("שלום", hen.chat("dana").single().clip?.text)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun myPushTheServerKeptBeforeItsMessageExistedIsWrittenOutAtItsEnd() = runTest {
+        val (server, hen, dana) = pairedPhones()
+        val speech = FakeSpeech(Spoken("שלום", listOf(0)))
+        hen.talk.texts.speech = speech
+        server.holdStarts = true
+        hen.work.launch { hen.talk.press("dana") }
+        runCurrent()
+        val id = hen.state.talk.own!!.clip
+        assertTrue(hen.chat("dana").isEmpty(), "the floor not given yet: no message to put the blob on")
+        hen.talk.onFrame(keptFrame(id, "a".repeat(32)))
+        server.answerHeldStarts()
+        advanceUntilIdle()
+        hen.mic.say(0, 60)
+        hen.work.launch { hen.talk.release() }
+        advanceUntilIdle()
+        assertEquals(1, speech.heard.size)
+        assertEquals(listOf("a".repeat(32)), hen.chat("dana").single().clip?.keptBlobs)
+        assertEquals("שלום", hen.chat("dana").single().clip?.text)
         hen.stop()
         dana.stop()
     }
