@@ -174,6 +174,9 @@ internal interface MessagingApi {
     /** A LiveKit token for the conversation's talk room (phase 5b); LIVE_OFF without LiveKit. */
     suspend fun talkToken(peer: String?, group: String?): LiveToken = throw ApiException("LIVE_OFF", "No live talk")
 
+    /** Deletes the push buffer [id] the server kept for someone away (its talker only); NOT_FOUND when there is none. */
+    suspend fun deleteTalkBuffer(id: String): Boolean = false
+
     /** A LiveKit token for [call]'s own room (phase 6). */
     suspend fun callToken(call: String, peer: String?, group: String?): LiveToken = throw ApiException("LIVE_OFF", "No live talk")
 
@@ -343,6 +346,9 @@ internal class ApolloMessagingApi(private val http: ServerHttp) : MessagingApi {
     override suspend fun talkToken(peer: String?, group: String?): LiveToken =
         run { it.mutation(com.chencohen.ptt.graphql.TalkTokenMutation(Optional.presentIfNotNull(peer), Optional.presentIfNotNull(group))).execute() }
             .talkToken.let { LiveToken(it.token, it.room, it.identity, it.path, it.expiresAt.toString()) }
+
+    override suspend fun deleteTalkBuffer(id: String): Boolean =
+        run { it.mutation(com.chencohen.ptt.graphql.DeleteTalkBufferMutation(id)).execute() }.deleteTalkBuffer
 
     override suspend fun callToken(call: String, peer: String?, group: String?): LiveToken =
         run { it.mutation(com.chencohen.ptt.graphql.CallTokenMutation(call, Optional.presentIfNotNull(peer), Optional.presentIfNotNull(group))).execute() }

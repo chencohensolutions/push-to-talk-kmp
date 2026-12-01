@@ -270,10 +270,10 @@ fun setPushSpeech(context: Context, speech: com.chencohen.ptt.talk.SpeechToText,
     talk.texts.onText = onText
 }
 
-/** The words of push [clip] as its talker sent them, if they came (for its notification). */
+/** The words of push [clip] as this phone wrote them, if they came (for its notification). */
 fun pushTextOf(context: Context, clip: String): String? {
     val store = hub(context).store
-    return store.message(clip)?.clip?.text ?: store.pushText(clip)?.text
+    return store.message(clip)?.clip?.text
 }
 
 /** Who keeps the process, quietly, while another phone has a chat with this one open (the silent warm-up). */

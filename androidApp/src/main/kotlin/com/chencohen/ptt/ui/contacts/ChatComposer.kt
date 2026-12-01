@@ -1,5 +1,7 @@
 package com.chencohen.ptt.ui.contacts
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.layout.layout
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
@@ -347,6 +349,13 @@ internal fun ChatButtons(
     /** The finger went down on Push ([true]) or lifted. */
     pressed: (Boolean) -> Unit = {},
     stopLive: () -> Unit = {},
+    /**
+     * What a slide on Mute (Stop sending, in Push's place) does now (the shared MuteGesture.offerFor; 2026-12-01,
+     * hen): the camera on (voice) or off (video); null: only the tap. [switchCamera] takes it; [sliding] warms the
+     * camera on the way to it.
+     */
+    muteTarget: com.chencohen.ptt.talk.live.MuteGesture.Target? = null,
+    switchCamera: (on: Boolean) -> Unit = {},
     /** Pressed and let go (on the side target: the push goes on hands-free, see [PushLock]), in place of starting and ending a burst directly. */
     press: (() -> Unit)? = null,
     release: ((lock: PushLock) -> Unit)? = null,
@@ -373,12 +382,17 @@ internal fun ChatButtons(
      */
     oneLine: Boolean = false,
     /**
-     * End call beside Push (BarButtons: after I stop, while they are still on the call; 2026-11-30, hen: "show also the
-     * record button when she is still transmitting"): null, not shown. Smaller than Push, in [endCallWith]'s bubble
-     * colour with a white handset.
+     * The chats live to me (HangUps): the one Hang up right of Push while there is any, with their number and a menu
+     * when there are several (2026-12-01, hen).
      */
-    endCall: (() -> Unit)? = null,
-    endCallWith: String? = null,
+    hangUps: List<com.chencohen.ptt.HangUpLook> = emptyList(),
+    hangUp: (chat: String) -> Unit = {},
+    /** This chat is silenced: Push is grey with a crossed microphone, and a tap on it only turns the silence off. */
+    silenced: Boolean = false,
+    /** Silence left of Push, always there (2026-12-01, hen); on or off. Null: none. */
+    silence: ((on: Boolean) -> Unit)? = null,
+    /** A finger came down on the Hang up's menu, which is a window of its own over this row's. */
+    ownTouch: () -> Unit = {},
     /**
      * Push before it is pressed (the shared PushRing; 2026-11-30, hen): a grey dashed ring until I'm in this chat's room,
      * the red growing over it once I am; grey with a bell while someone can't hear.
@@ -409,11 +423,26 @@ internal fun ChatButtons(
         ) {
             // Held: -1 not held, else how far up the finger is.
             var lifting by remember { androidx.compose.runtime.mutableFloatStateOf(-1f) }
+            // The Mute slide's target under the finger (below, [followMute]).
+            var muteHeld by remember { androidx.compose.runtime.mutableStateOf<com.chencohen.ptt.talk.live.MuteGesture.Target?>(null) }
             // While Push is held, the side target stands where Voice message is (left of Push): Voice message steps
             // aside for it, and comes back when the finger lifts.
             // Hands-free (voice or video, until Stop; 2026-11-26, hen): Voice message is hidden the same way, and comes
             // back when the push stops.
             val aside by androidx.compose.animation.core.animateFloatAsState(if (lifting >= 0f || handsFree) 1f else 0f, tween(180), label = "voice message aside")
+            // Silence, right beside Push on its left. It steps aside only while a target takes its place under the
+            // finger: Push's side target while it is held, Mute's camera off.
+            val silenceAside by androidx.compose.animation.core.animateFloatAsState(
+                if ((lifting >= 0f && !handsFree) || muteHeld == com.chencohen.ptt.talk.live.MuteGesture.Target.CAMERA_OFF) 1f else 0f,
+                tween(180), label = "silence aside",
+            )
+            val silenceSlot: @Composable () -> Unit = {
+                if (silence != null) Box(Modifier.graphicsLayer { alpha = 1f - silenceAside; scaleX = 1f - 0.2f * silenceAside; scaleY = scaleX }) {
+                    SilenceButton(small, silenced, "chat-silence") { if (silenceAside < 0.5f) silence(!silenced) }
+                }
+            }
+            // The row's two halves either side of Push are as wide as each other, so Push is in the middle of the screen.
+            val leftSide: @Composable () -> Unit = {
             if (close != null && actions.attach == null && !oneLine) Spacer(Modifier.size(small))
             // +: share pictures, videos or files here (2026-11-28, hen): Gallery (Samsung's, else Android's photo
             // picker) or File. Out of the way while Push is held or hands-free, as Voice message.
@@ -448,7 +477,7 @@ internal fun ChatButtons(
                     }
                 }
             }
-            if (!oneLine) Row(Modifier.weight(1f).padding(end = 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            if (!oneLine) Row(Modifier.fillMaxWidth().padding(end = if (silence != null) BESIDE_PUSH else 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 val sideLine = pushTo?.takeIf { !handsFree && lifting < 0f }?.let { stringResource(R.string.talk_push_to, android.text.BidiFormatter.getInstance().unicodeWrap(it)) }
                 if (sideLine != null) {
                     Text(
@@ -460,17 +489,26 @@ internal fun ChatButtons(
                         modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                     )
                 }
-                Box(Modifier.graphicsLayer { alpha = 1f - aside; scaleX = 1f - 0.2f * aside; scaleY = 1f - 0.2f * aside }) {
-                    if (recording) {
+                if (recording) {
+                    Box(Modifier.graphicsLayer { alpha = 1f - aside; scaleX = 1f - 0.2f * aside; scaleY = 1f - 0.2f * aside }) {
                         RoundButton(LibraryIcons.ArrowUp, stringResource(R.string.voice_send), small, filled = true) { actions.finishVoice(true) }
-                    } else {
-                        // No Voice message button (2026-11-27, hen: "remove the microphone button, keep only the push
-                        // to transmit button"): its place is kept for the side target while Push is held, so nothing
-                        // moves.
-                        Spacer(Modifier.size(small))
                     }
+                } else if (silence != null) {
+                    // Beside the side line (whom a push goes to), which keeps a step from it.
+                    silenceSlot()
+                } else {
+                    // No Voice message button (2026-11-27, hen: "remove the microphone button, keep only the push
+                    // to transmit button"): its place is kept for the side target while Push is held, so nothing
+                    // moves.
+                    Spacer(Modifier.size(small))
                 }
             }
+            }
+            if (oneLine) {
+                leftSide()
+                silenceSlot()
+                if (silence != null) Spacer(Modifier.width(BESIDE_PUSH))
+            } else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { leftSide() }
             val talkLabel = stringResource(R.string.talk_button)
             // The gesture itself is the shared one (PushGesture, the floating bar's and iOS's too; docs/design.md, "One
             // Push gesture"): the thresholds, the side target (hands-free voice, or the urgent bell while someone
@@ -554,6 +592,39 @@ internal fun ChatButtons(
                 context.registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF))
                 onDispose { runCatching { context.unregisterReceiver(receiver) } }
             }
+            // Mute's slide (the shared MuteGesture): the camera on or off while I send hands-free.
+            val mute = remember { com.chencohen.ptt.talk.live.MuteGesture(com.chencohen.ptt.talk.live.PushAxes.SCREEN) }
+            var muteNear by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+            val muteTargetNow by androidx.compose.runtime.rememberUpdatedState(muteTarget)
+            val switchNow by androidx.compose.runtime.rememberUpdatedState(switchCamera)
+            val warmNow by androidx.compose.runtime.rememberUpdatedState(sliding)
+            val stopNow by androidx.compose.runtime.rememberUpdatedState(stopLive)
+            fun followMute(steps: List<com.chencohen.ptt.talk.live.MuteGesture.Step>) {
+                for (step in steps) when (step) {
+                    com.chencohen.ptt.talk.live.MuteGesture.Step.Stop -> stopNow()
+                    com.chencohen.ptt.talk.live.MuteGesture.Step.Light -> haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    com.chencohen.ptt.talk.live.MuteGesture.Step.Leave -> Unit
+                    is com.chencohen.ptt.talk.live.MuteGesture.Step.Camera -> switchNow(step.on)
+                    is com.chencohen.ptt.talk.live.MuteGesture.Step.Warm -> warmNow(step.on)
+                    com.chencohen.ptt.talk.live.MuteGesture.Step.AskCamera -> {
+                        mute.reset()
+                        warmNow(false)
+                        askCamera?.launch(android.Manifest.permission.CAMERA) ?: actions.micDenied()
+                    }
+                }
+                muteHeld = mute.target.takeIf { mute.held }
+                muteNear = mute.toTarget
+            }
+            // My run changed under the finger (it ended, paused, the camera switched elsewhere): the slide is over.
+            LaunchedEffect(muteTarget) { followMute(mute.offers(muteTarget)) }
+            // Mute left the screen under the finger, or the screen went off: nothing is taken, the camera cools.
+            if (muteHeld != null) androidx.compose.runtime.DisposableEffect(Unit) {
+                val receiver = object : android.content.BroadcastReceiver() {
+                    override fun onReceive(c: android.content.Context, i: android.content.Intent) = followMute(mute.lost())
+                }
+                context.registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF))
+                onDispose { runCatching { context.unregisterReceiver(receiver) } }
+            }
             // The ring around Push: the red grows outward over the grey dashes as I come into the room, one continuous
             // move (300 ms), and shrinks back as I leave it (PushRing.cover).
             val cover by androidx.compose.animation.core.animateFloatAsState(ring.cover, tween(300), label = "push ring")
@@ -563,15 +634,31 @@ internal fun ChatButtons(
             // The dashed ring is Push's whole size and the red sits inside it out of the room; in the room the red is
             // the whole of it, the Mute button's size (PushRing.red, the bar's rule), never bigger.
             val red = PushRing.red(cover).dp
+            // Not under a finger that holds Push: a mute that comes then (a volume key) shows once it lifts.
+            val pushSilenced = silenced && silence != null && !handsFree && !talking && lifting < 0f
             Box(Modifier.size(big).drawBehind {
-                if (handsFree || cover >= 1f) return@drawBehind
+                if (handsFree || pushSilenced || cover >= 1f) return@drawBehind
                 val stroke = PushRing.RING_DP.dp.toPx()
                 val r = size.minDimension / 2 - stroke / 2
                 val period = (2 * Math.PI * r / PUSH_RING_DASHES).toFloat()
                 drawCircle(dashInk, radius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(period * 0.55f, period * 0.45f))))
             }) {
                 if (handsFree) {
-                    StopSending(big, stopLive)
+                    // A tap stops; a slide to the lit target switches the camera, sending on (MuteGesture).
+                    StopSending(
+                        big, stopLive,
+                        Modifier.pushGesture(
+                            onDown = { _ -> followMute(mute.down(muteTargetNow, cameraAllowed())) },
+                            onMove = { dx, dy, _ ->
+                                mute.camera(cameraAllowed())
+                                followMute(mute.move(dx, dy))
+                            },
+                            onUp = { _ -> followMute(mute.up()) },
+                            onCancel = { _ -> followMute(mute.cancel()) },
+                        ),
+                    )
+                } else if (pushSilenced) {
+                    SilencedPush(big) { silence?.invoke(false) }
                 } else Box(
                     Modifier.fillMaxSize()
                         .testTag("chat-push")
@@ -628,6 +715,34 @@ internal fun ChatButtons(
                         }
                     }
                 }
+                // Mute's targets, while it is held: the camera on over it (voice), or the camera off on its left
+                // (video), as far as the thumb nears it, full while on it.
+                if (handsFree && muteHeld == com.chencohen.ptt.talk.live.MuteGesture.Target.CAMERA_ON) {
+                    val near = muteNear
+                    val ink = if (near >= 1f) Color.White else LibraryColors.OnBackground
+                    val label = stringResource(R.string.call_camera_on)
+                    Box(
+                        Modifier.align(Alignment.TopCenter).offset(y = -(72.dp + 16.dp * near)).size(44.dp, 72.dp)
+                            .shadow(4.dp, androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                            .background(muteFill(near), androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                            .testTag("chat-mute-camera-on")
+                            .semantics { contentDescription = label },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(LibraryIcons.Video, null, tint = ink, modifier = Modifier.size(22.dp)) }
+                }
+                if (handsFree && muteHeld == com.chencohen.ptt.talk.live.MuteGesture.Target.CAMERA_OFF) {
+                    val near = muteNear
+                    val ink = if (near >= 1f) Color.White else LibraryColors.OnBackground
+                    val label = stringResource(R.string.call_camera_off)
+                    Box(
+                        Modifier.align(Alignment.CenterStart).offset(x = -(80.dp + 12.dp * near)).size(72.dp, 44.dp)
+                            .shadow(4.dp, androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                            .background(muteFill(near), androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                            .testTag("chat-mute-camera-off")
+                            .semantics { contentDescription = label },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(LibraryIcons.VideoOff, null, tint = ink, modifier = Modifier.size(22.dp)) }
+                }
                 // The target, over the button while it is held: a camera over a lock; it fills as the thumb nears it.
                 if (lifting >= 0f && !handsFree) {
                     val near = toLock
@@ -644,39 +759,92 @@ internal fun ChatButtons(
                     }
                 }
             }
-            // End call beside Push, on its right (BarButtons.END_CALL_LOOK: BESIDE), coming and going in one move. In the
-            // right side's room, as wide as the left side's, so the big button stays in the middle of the screen; on
-            // one line the line grows for it.
-            val endNow = remember { arrayOf(endCall) }
-            if (endCall != null) endNow[0] = endCall
-            val endRing = bubbleRings()(false, endCallWith)
-            val endButton: @Composable () -> Unit = {
+            // The Hang up right of Push, there while any chat is live to me. In the right half, so Push stays in the
+            // middle of the screen (2026-11-28, hen: "make the push to talk centered when possible"); on one line the
+            // line grows for it.
+            val hang: @Composable () -> Unit = {
+                // It comes and goes in one 300 ms move, laid out left to right like the row (the same in Hebrew).
                 androidx.compose.animation.AnimatedVisibility(
-                    endCall != null,
-                    enter = androidx.compose.animation.fadeIn(tween(300)) + androidx.compose.animation.scaleIn(tween(300), initialScale = 0.6f) +
-                        (if (oneLine) androidx.compose.animation.expandHorizontally(tween(300)) else androidx.compose.animation.EnterTransition.None),
-                    exit = androidx.compose.animation.fadeOut(tween(200)) + androidx.compose.animation.scaleOut(tween(200), targetScale = 0.6f) +
-                        (if (oneLine) androidx.compose.animation.shrinkHorizontally(tween(200)) else androidx.compose.animation.ExitTransition.None),
+                    hangUps.isNotEmpty(),
+                    enter = androidx.compose.animation.fadeIn(tween(HANG_UP_MS)) + androidx.compose.animation.scaleIn(tween(HANG_UP_MS), initialScale = 0.6f) +
+                        androidx.compose.animation.expandHorizontally(tween(HANG_UP_MS), expandFrom = Alignment.Start, clip = false),
+                    exit = androidx.compose.animation.fadeOut(tween(HANG_UP_MS)) + androidx.compose.animation.scaleOut(tween(HANG_UP_MS), targetScale = 0.6f) +
+                        androidx.compose.animation.shrinkHorizontally(tween(HANG_UP_MS), shrinkTowards = Alignment.Start, clip = false),
                 ) {
-                    EndCallButton(small, endRing) { endNow[0]?.invoke() }
+                    Box(Modifier.padding(start = BESIDE_PUSH)) { ChatHangUp(hangUps, small, reading, hangUp, ownTouch) }
                 }
             }
             if (oneLine) {
-                Spacer(Modifier.width(4.dp))
-                Box(Modifier.padding(end = if (endCall != null) 4.dp else 0.dp)) { endButton() }
-            } else Box(Modifier.weight(1f).padding(start = 12.dp), contentAlignment = Alignment.CenterStart) { endButton() }
-            // As wide as + on the left, so Push stays in the middle of the screen (2026-11-28, hen: "the voice button is
-            // not centered due to the plus button, make the push to talk centered when possible").
-            if (close != null) {
-                // Out of the way while Push is held or hands-free, as + is.
-                Box(Modifier.graphicsLayer { alpha = 1f - aside }) {
-                    if (aside < 0.99f) RoundButton(LibraryIcons.Close, stringResource(R.string.quick_reply_close), small) { close() }
-                    else Spacer(Modifier.size(small))
+                hang()
+            } else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                hang()
+                Spacer(Modifier.weight(1f))
+                if (close != null) {
+                    // Out of the way while Push is held or hands-free, as + is.
+                    Box(Modifier.graphicsLayer { alpha = 1f - aside }) {
+                        if (aside < 0.99f) RoundButton(LibraryIcons.Close, stringResource(R.string.quick_reply_close), small) { close() }
+                        else Spacer(Modifier.size(small))
+                    }
                 }
-            } else if (actions.attach != null) Spacer(Modifier.width(small))
+            }
         }
     }
 }
+
+/**
+ * Silence (2026-12-01, hen, the approved mock): a bell crossed out, grey; lit teal while the chat is silenced. One size,
+ * one place: only its colours change, in one short fade.
+ */
+@Composable
+internal fun SilenceButton(size: Dp, on: Boolean, tag: String, toggle: () -> Unit) {
+    val lit by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, tween(200), label = "silence")
+    val label = stringResource(if (on) R.string.talk_unsilence else R.string.talk_silence)
+    Box(
+        Modifier.size(size)
+            .shadow(6.dp, CircleShape)
+            .background(androidx.compose.ui.graphics.lerp(LibraryColors.Raised, LibraryColors.Accent, lit), CircleShape)
+            .testTag(tag)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = toggle)
+            .semantics {
+                contentDescription = label
+                selected = on
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            LibraryIcons.BellOff, null,
+            tint = androidx.compose.ui.graphics.lerp(LibraryColors.Muted, LibraryColors.Background, lit), modifier = Modifier.size(size * 0.46f),
+        )
+    }
+}
+
+/** Push while its chat is silenced: grey with a crossed microphone. A tap turns the silence off and sends nothing. */
+@Composable
+private fun SilencedPush(size: Dp, unsilence: () -> Unit) {
+    val label = stringResource(R.string.talk_unsilence)
+    Box(
+        Modifier.size(size).shadow(10.dp, CircleShape)
+            .background(Color(com.chencohen.ptt.talk.live.BarButtons.STOP_GREY), CircleShape)
+            .testTag("chat-push")
+            .clickable(role = Role.Button, onClickLabel = label, onClick = unsilence)
+            .semantics {
+                contentDescription = label
+                stateDescription = "silenced"
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_bubble_mic_off), null, Modifier.size(size * 0.42f).graphicsLayer { alpha = 0.75f })
+    }
+}
+
+/** The Hang up's come and go; the room between Push and the button on either side of it. */
+private const val HANG_UP_MS = 300
+private val BESIDE_PUSH = 12.dp
+
+/** A Mute target's fill: faint as the thumb nears it, the full colour only while on it ([near] 1). */
+@Composable
+private fun muteFill(near: Float): Color =
+    if (near >= 1f) com.chencohen.ptt.ui.style.Pink else androidx.compose.ui.graphics.lerp(LibraryColors.Background, com.chencohen.ptt.ui.style.Pink, near * 0.35f)
 
 /** The ring around Push before it is pressed: Push's own size, in 16 dashes (PushRing.red). */
 private const val PUSH_RING_DASHES = 16

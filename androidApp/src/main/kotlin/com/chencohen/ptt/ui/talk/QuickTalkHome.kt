@@ -1,5 +1,7 @@
 package com.chencohen.ptt.ui.talk
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.testTag
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -104,6 +106,8 @@ internal data class TalkListItem(
     val unread: Int = 0,
     /** A group's other members (who can't hear my push). */
     val members: List<String> = emptyList(),
+    /** Not one of the tab's: here while it is live to me (TalkTabGuests), with its Mute and Hang up. */
+    val guest: Boolean = false,
 )
 
 /** A chat for the "+" list: on the Talk tab or not. */
@@ -141,11 +145,6 @@ internal fun QuickTalkHome(
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
     if (adding) AddSheet(choices, setOn) { adding = false }
-    if (items.isEmpty()) {
-        if (loaded) Empty(modifier) { adding = true } else Box(modifier.fillMaxSize())
-        return
-    }
-    WarmMicrophone(warmMicrophone)
     var asked by rememberSaveable { mutableStateOf(startChat) }
     // My push runs (held, asking, waiting, or between hands-free renewals): the chosen row stays.
     // Who talks to me in each chat, and my push (the live view: refactor step 1).
@@ -163,6 +162,23 @@ internal fun QuickTalkHome(
             ),
         )
     }
+    // A chat that isn't on the tab, live to me: a guest row of its own (2026-12-01, hen; shared TalkTabGuests).
+    val guestList = remember { com.chencohen.ptt.talk.live.TalkTabGuests() }
+    var guestTick by remember { mutableStateOf(0) }
+    val guests = remember(view, asked, guestTick) { guestList.update(view, items.map { it.chat }, asked, System.currentTimeMillis()) }
+    // One held over a renewal's gap goes when the gap is over, though nothing else changed.
+    LaunchedEffect(guests, guestTick, view) {
+        guestList.until?.let { delay((it - System.currentTimeMillis()).coerceAtLeast(0L)); guestTick++ }
+    }
+    val rows = items + guests.map { c ->
+        val choice = choices.firstOrNull { it.chat == c }
+        TalkListItem(c, choice?.name ?: nameOf(c), choice?.group ?: (com.chencohen.ptt.messaging.Group.idOf(c) != null), choice?.groupPicture, guest = true)
+    }
+    if (rows.isEmpty()) {
+        if (loaded) Empty(modifier) { adding = true } else Box(modifier.fillMaxSize())
+        return
+    }
+    WarmMicrophone(warmMicrophone)
     // Which row is chosen is shared (TalkTabChoice): who just started talking to me, unless my push runs; else the
     // one asked for; else the first.
     val busy = com.chencohen.ptt.talk.live.TalkTabChoice.busy(view)
@@ -173,21 +189,24 @@ internal fun QuickTalkHome(
         started = com.chencohen.ptt.talk.live.TalkTabChoice.started(talkingTo, heardTalkers)
         heardTalkers = talkingTo
     }
-    val chosen = com.chencohen.ptt.talk.live.TalkTabChoice.chosen(items.map { it.chat }, busy, started, asked) ?: return
+    val chosen = com.chencohen.ptt.talk.live.TalkTabChoice.chosen(rows.map { it.chat }, busy, started, asked) ?: return
     LaunchedEffect(chosen) {
         asked = chosen
         started = null
-        pageShown(chosen)
+        // A guest isn't kept as the tab's chat for next time.
+        if (chosen !in guests) pageShown(chosen)
     }
     Here(chosen, setHere)
     val live by remember { com.chencohen.ptt.liveState(context) }.collectAsState()
     fun ringOf(c: String): Int =
         com.chencohen.ptt.talk.live.TalkTabChoice.ring(c, items.firstOrNull { it.chat == c }?.group == true, viewing(c), live.room, live.present)
     val list = rememberLazyListState()
+    // A guest is added at the end: brought into view, so who it is can be seen.
+    LaunchedEffect(guests.lastOrNull()) { if (guests.isNotEmpty()) list.animateScrollToItem(rows.lastIndex) }
     // What the rows show, read where they are drawn: they are drawn inside the chat's screen, which may hold on to an
     // older copy of the lambda that draws them.
     val ui = androidx.compose.runtime.rememberUpdatedState(
-        RowsUi(items, chosen, busy, talk, view, items.associate { it.chat to ringOf(it.chat) }),
+        RowsUi(rows, chosen, busy, talk, view, rows.associate { it.chat to ringOf(it.chat) }),
     )
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalLiveInRows provides true) {
@@ -364,11 +383,12 @@ private fun TalkRow(
                 }
             }
             when {
-                item.unread > 0 -> Text(
+                item.unread > 0 && !item.guest -> Text(
                     item.unread.toString(), color = Color.White, style = LibraryType.Tiny,
                     modifier = Modifier.background(com.chencohen.ptt.ui.style.Pink, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
+            if (item.guest) GuestButtons(item.chat, live.muted)
             // My face's room at the row's end (A).
             Spacer(Modifier.width(ROW_FACE_BOX * endP))
         }
@@ -410,6 +430,29 @@ private fun TalkRow(
                         PushVideoPreview(Modifier.fillMaxSize(), cover = true)
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * A guest row's Silence, as beside every Push, and its Hang up while it is live to me (HangUps' list), the same grey
+ * button, ending the call with that chat alone.
+ */
+@Composable
+private fun GuestButtons(chat: String, silenced: Boolean) {
+    val context = LocalContext.current
+    val looks by remember { com.chencohen.ptt.hangUpLookFlow(context) }.collectAsState(emptyList())
+    val look = looks.firstOrNull { it.chat == chat }
+    // Kept while it goes.
+    val last = remember { arrayOf(look) }
+    if (look != null) last[0] = look
+    Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        com.chencohen.ptt.ui.contacts.SilenceButton(44.dp, silenced, "talk-guest-mute-$chat") { com.chencohen.ptt.silence(context, chat, !silenced) }
+        AnimatedVisibility(look != null, enter = fadeIn(tween(300)), exit = fadeOut(tween(200))) {
+            val shown = last[0] ?: return@AnimatedVisibility
+            Box(Modifier.padding(start = 8.dp)) {
+                com.chencohen.ptt.ui.contacts.HangUpDisc(44.dp, "talk-guest-hang-up-$chat", com.chencohen.ptt.ui.contacts.hangUpLabel(listOf(shown)), null) { if (!com.chencohen.ptt.endPretended(chat)) com.chencohen.ptt.endCall(context, chat) }
             }
         }
     }

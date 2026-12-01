@@ -29,10 +29,9 @@ internal class AndroidBufferReader(private val blobs: BlobApi, private val live:
             codec.equals(LiveKitFrames.H264, ignoreCase = true) -> TalkVideo.H264
             else -> TalkVideo.VP8
         }
-        // The camera's pictures come unturned (the turn rode in an RTP header the recorder drops): upright as the
-        // talker's camera shape says (portrait: a front camera's usual 270).
-        val shape = LiveTalkVideo.shapes.value[talker]
-        val rotation = if (shape != null && shape < 1000) 270 else 0
+        // A camera frame that comes on its side lost its turn (it rode in an RTP header the recorder drops):
+        // TalkVideo.bufferRotation. One that comes upright is left so when the clip is read (TalkVideo.Splitter).
+        val rotation = TalkVideo.bufferRotation(LiveTalkVideo.shapes.value[talker])
         var pending = ByteArray(0)
         var frames = 0
         var failed = 0

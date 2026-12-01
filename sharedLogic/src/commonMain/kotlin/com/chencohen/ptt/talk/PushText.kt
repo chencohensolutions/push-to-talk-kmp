@@ -1,11 +1,6 @@
 package com.chencohen.ptt.talk
 
-import com.chencohen.ptt.messaging.Content
-import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.messaging.MessagingStore
-import com.chencohen.ptt.messaging.PushText
-import com.chencohen.ptt.messaging.PushTextContent
-import com.chencohen.ptt.relay.PushKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -63,23 +58,25 @@ object SpokenWords {
 }
 
 /**
- * Missed pushes as text (2026-11-30, hen; docs/design.md, "Pushes as text"). The talker's phone writes out each push
- * of theirs once it ends (from its own copy of the voice, never the live microphone) and sends the words end to end to
- * the chat. The listener keeps them by the clip's id; a push they missed (a kept bubble) shows them with Play, one they
- * heard live stays the quiet line it was. Pushes shorter than [MIN_MS] aren't written out.
+ * Voice bubbles as text (2026-11-30, hen; docs/design.md, "Pushes as text"). Changed 2026-12-01 (hen: "everyone
+ * transcribing for itself", "it happens automatically, it can be disabled from settings", not everything I send): each
+ * phone writes out, from its own copy of the voice, the clips it shows as bubbles: a push it missed (kept, neither
+ * played nor heard live), a voice message it got, a voice message it sent, a live push it sent that the server kept for
+ * someone away. Nothing is sent: another phone's words may differ a little, since each writes its own. Pushes heard
+ * live, and ones sent live that nobody missed, stay the quiet line they were; pushes shorter than [MIN_MS] aren't
+ * written out.
  */
 internal class PushTexts(
     private val scope: CoroutineScope,
     private val store: MessagingStore,
     /** A clip's voice, opened (Talk.clipContents). */
     private val voice: suspend (id: String) -> List<ByteArray>?,
-    private val sendContent: suspend (chat: String, content: Content, pushKind: Int) -> Unit,
     private val publish: () -> Unit,
 ) {
     /** Writes out pushes on this phone; null: it can't (iOS for now). */
     var speech: SpeechToText? = null
 
-    /** Settings › Talk › Write out my missed pushes (on by default). */
+    /** Settings › Talk › Write out voice (on by default). */
     var enabled: () -> Boolean = { true }
 
     /** A missed push's words came: its notification may show them (Android: TalkNotifications). */
@@ -88,51 +85,35 @@ internal class PushTexts(
     /** One at a time: the model is one. */
     private val running = Mutex()
 
-    /** My push [id] in [chat] ended ([durationMs] long): written out, kept on my message and sent to the chat. */
-    fun ended(id: String, chat: String, durationMs: Long) {
+    /** Clip [id] (from [from], [durationMs] long) shows as a bubble in [chat] here: written out and kept on it. */
+    fun bubble(id: String, chat: String, from: String, durationMs: Long) {
         val speech = speech ?: return
         if (!enabled() || durationMs < MIN_MS) return
         scope.launch {
             try {
                 val spoken = running.withLock {
+                    if (store.message(id)?.clip?.text != null) return@launch
                     val opus = voice(id) ?: return@launch
                     speech.transcribe(opus)
                 } ?: return@launch
                 if (spoken.text.isBlank()) return@launch
-                store.message(id)?.let { m ->
-                    val clip = m.clip ?: return@let
-                    store.putMessage(m.copy(clip = clip.copy(text = spoken.text, textStarts = spoken.starts)))
-                    publish()
-                }
-                sendContent(chat, Content(pushText = PushTextContent(id, spoken.text, spoken.starts)), PushKind.NONE)
+                val message = store.message(id) ?: return@launch
+                val clip = message.clip ?: return@launch
+                if (clip.text != null) return@launch
+                store.putMessage(message.copy(clip = clip.copy(text = spoken.text, textStarts = spoken.starts)))
+                publish()
+                if (!message.outgoing && !clip.heard) onText(message.user, from, id, spoken.text)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                println("PushTexts: push $id not written out: $e")
+                println("PushTexts: clip $id not written out: $e")
             }
         }
-    }
-
-    /** [from] (in [chat]: a user, or a group's chat) sent the words of their push. */
-    fun take(chat: String, from: String, content: PushTextContent) {
-        if (!Talk.validId(content.id) || content.text.isBlank() || content.text.length > MAX_TEXT) return
-        val starts = content.starts.takeIf { it.size <= MAX_WORDS }.orEmpty()
-        store.putPushText(content.id, PushText(from, content.text, starts))
-        // Its message here already: the words go on it now (putMessage adds them to one that comes later).
-        val message = store.message(content.id) ?: return
-        val clip = message.clip ?: return
-        if (message.outgoing || (message.author ?: message.user) != from) return
-        store.putMessage(message.copy(clip = clip.copy(text = content.text, textStarts = starts)))
-        publish()
-        val inChat = Group.idOf(message.user)?.let { message.user } ?: chat
-        if (!clip.heard) onText(inChat, from, content.id, content.text)
     }
 
     companion object {
         /** Shorter pushes aren't written out (a tap, a cough). */
         const val MIN_MS = 1_000L
-        const val MAX_TEXT = 4_000
-        const val MAX_WORDS = 1_000
     }
 }
 

@@ -240,7 +240,9 @@ internal fun ChatRoute(
             micDenied = { host.messages.post(resources.getString(R.string.talk_mic_denied)) },
             call = { video -> host.now.call(chat, video) },
             sendLiveWaiting = { waiting -> messaging.sendLiveWaiting(chat, waiting) },
-            endCall = { messaging.endCall(chat) },
+            hangUps = com.chencohen.ptt.hangUpLookFlow(context),
+            hangUp = { if (!com.chencohen.ptt.endPretended(it)) messaging.endCall(it) },
+            silence = { on -> com.chencohen.ptt.silence(context, chat, on) },
             floatingAllowed = { com.chencohen.ptt.TalkBubble.allowed(context) },
             callInChat = {
                 // In the talk room already: it becomes the call at once. Without a room to turn, a

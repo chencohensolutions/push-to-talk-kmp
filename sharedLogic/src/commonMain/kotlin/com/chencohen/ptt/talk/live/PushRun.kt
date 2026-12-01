@@ -88,9 +88,20 @@ internal interface PushEngine {
     val pressing: Boolean
 
     fun press(chat: String, video: Boolean?, urgent: Boolean)
-    fun release(send: Boolean)
+    /** [renewing]: this burst's next follows at once (nobody is told I stopped). */
+    fun release(send: Boolean, renewing: Boolean = false)
+
+    /** The run ends or pauses while [clip], let go for a renewal, still waits for its next: the others are told. */
+    fun stoppedRenewing(chat: String, clip: String) {}
     fun markUrgent()
+
+    /** The live voice burst turns video in place (no new burst); false: it can't, renew instead. */
+    fun upgradeVideo(): Boolean = false
+
     fun endCall(chat: String)
+
+    /** [chat]'s press can't begin, the last one still not over: that one is dropped, and the new one shown failed. */
+    fun cantBegin(chat: String)
 
     /** A call carries the media now (a call, or the talk room turned into one): no push touches it. */
     fun inCall(): Boolean
@@ -281,8 +292,11 @@ internal class PushRuns(
         // next burst on the other one follows at once, one run, one time.
         if ((run.video == true) != video) {
             run.video = video
-            // Not pressed yet (waiting for the last press to let go): it starts on the new one by itself.
-            if (!run.starting) renew(run)
+            // Not pressed yet (waiting for the last press to let go): it starts on the new one by itself. Voice into
+            // video inside the live burst keeps its clip and floor (2026-12-01, hen); else the next burst follows.
+            if (!run.starting) {
+                if (video && run.clip.isNotEmpty() && engine.upgradeVideo()) scheduleRenewal(run) else renew(run)
+            }
         } else {
             run.video = video
             scheduleRenewal(run)
@@ -359,7 +373,17 @@ internal class PushRuns(
             }
             if (pause > 0) delay(pause)
             if (active !== run) return@launch
-            pressNow(run)
+            if (engine.pressing) {
+                // Pressed now it would be ignored: the run ends shown as failed, never dropped without a word.
+                say("couldn't begin: the last press isn't over after ${waited + pause} ms ${run.tag()}")
+                cancel(run)
+                active = null
+                engine.cantBegin(run.chat)
+                resume()
+                quietMic()
+            } else {
+                pressNow(run)
+            }
             publish()
         }
     }
@@ -374,7 +398,7 @@ internal class PushRuns(
         run.gone = run.clip
         run.clip = ""
         if (run.since > 0) run.state = PushState.RENEWING
-        engine.release(true)
+        engine.release(true, renewing = true)
         pressWhenFree(run, RENEW_PAUSE_MS)
     }
 
@@ -398,6 +422,7 @@ internal class PushRuns(
     private fun pause(run: Run) {
         say("pause ${run.tag()}")
         cancel(run)
+        sayIfRenewing(run)
         val going = run.clip.isNotEmpty() || engine.own?.chat == run.chat
         run.gone = run.clip
         run.clip = ""
@@ -426,8 +451,13 @@ internal class PushRuns(
         say("finish ${run.tag()} send $send")
         val going = run.clip.isNotEmpty() || engine.own?.chat == run.chat
         cancel(run)
+        sayIfRenewing(run)
         if (active === run) active = null
         if (going) engine.release(send)
+    }
+
+    private fun sayIfRenewing(run: Run) {
+        if (run.state == PushState.RENEWING && run.gone.isNotEmpty()) engine.stoppedRenewing(run.chat, run.gone)
     }
 
     private fun cancel(run: Run) {

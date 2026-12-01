@@ -29,6 +29,10 @@ import kotlin.coroutines.resumeWithException
 class TalkApp : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** Voice bubbles as text: Settings › Talk shows its model and engine. */
+    var pushSpeech: com.chencohen.ptt.speech.PushSpeech? = null
+        private set
+
     override fun onCreate() {
         super.onCreate()
         TalkMuteWatch.start(this)
@@ -46,8 +50,8 @@ class TalkApp : Application() {
             override fun granted() = StayConnectedService.running || (TalkReadyService.running && TalkReadyService.withRights)
             override fun mutedNow() = TalkMuteWatch.mutedNow
         })
-        // Missed pushes as text (2026-11-30, hen): my pushes written out here; theirs' words put in their notification.
-        val speech = com.chencohen.ptt.speech.PushSpeech(this)
+        // Voice bubbles as text (2026-11-30, hen; 2026-12-01: each phone for itself): written out here; a missed push's words go in its notification.
+        val speech = com.chencohen.ptt.speech.PushSpeech(this).also { pushSpeech = it }
         setPushSpeech(this, speech) { chat, _, clip, text -> scope.launch { TalkNotifications.words(this@TalkApp, chat, clip, text) } }
         if (messagingState(this).value.talkSettings.writeOutPushes) speech.prepare()
         CallNotifications.createChannels(this)

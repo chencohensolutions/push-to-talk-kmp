@@ -6,6 +6,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -69,6 +70,94 @@ class BatteryShareTest {
         bot.messaging.setBattery(9, false)
         advanceUntilIdle()
         assertEquals(9, header(), "off: still shown at 10% or less")
+        hen.stop()
+        bot.stop()
+    }
+
+    /** One minute on, both phones' clocks with it. */
+    private fun TestScope.minute(vararg phones: TalkPhone) {
+        phones.forEach { it.clock += BatteryRules.ASK_EVERY_MS }
+        advanceTimeBy(BatteryRules.ASK_EVERY_MS)
+        runCurrent()
+    }
+
+    @Test
+    fun enteringTheChatAsksAndItIsAnsweredEachMinuteOnlyWhileItIsOpenAndInFront() = runTest {
+        val (server, hen, bot) = pairedPhones("testbot")
+        bot.share("hen", true)
+        bot.messaging.setBattery(55, false)
+        advanceUntilIdle()
+        // Moves within the step: nothing is told by itself.
+        bot.messaging.setBattery(52, false)
+        advanceUntilIdle()
+        assertEquals(55, hen.state.battery["testbot"]?.percent)
+
+        hen.clock += BatteryRules.ASK_EVERY_MS
+        bot.clock += BatteryRules.ASK_EVERY_MS
+        val before = server.pushKinds.size
+        hen.messaging.openChat = "testbot"
+        advanceTimeBy(1_000)
+        assertEquals(52, hen.state.battery["testbot"]?.percent, "asked on entering the chat")
+        assertTrue(server.pushKinds.drop(before).all { it == PushKind.NONE }, "never a wake-up")
+        val enteredAt = hen.state.battery.getValue("testbot").at
+
+        bot.messaging.setBattery(51, false)
+        minute(hen, bot)
+        assertEquals(51, hen.state.battery["testbot"]?.percent, "and again a minute on")
+        assertTrue(hen.state.battery.getValue("testbot").at > enteredAt)
+
+        // The app goes to the back: no more asks.
+        hen.messaging.stop()
+        bot.messaging.setBattery(53, false)
+        minute(hen, bot)
+        minute(hen, bot)
+        assertEquals(51, hen.state.battery["testbot"]?.percent)
+
+        // Back in front on the chat: asked at once; then the chat is left.
+        hen.work.launch { hen.messaging.start() }
+        advanceTimeBy(5_000)
+        assertEquals(53, hen.state.battery["testbot"]?.percent)
+        hen.messaging.openChat = null
+        bot.messaging.setBattery(54, false)
+        minute(hen, bot)
+        minute(hen, bot)
+        assertEquals(53, hen.state.battery["testbot"]?.percent, "left: not asked")
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun anAskIsAnsweredOnlyWhereSharedAndOneWhoNeverToldIsAskedThreeTimes() = runTest {
+        val (_, hen, bot) = pairedPhones("testbot")
+        bot.messaging.setBattery(55, false)
+        advanceUntilIdle()
+        hen.messaging.openChat = "testbot"
+        advanceTimeBy(1_000)
+        assertNull(hen.state.battery["testbot"], "not shared: nothing goes back")
+        repeat(3) { minute(hen, bot) }
+        // Shared now (told by itself), a move within the step not: after three unanswered asks no more are made.
+        bot.share("hen", true)
+        advanceTimeBy(1_000)
+        assertEquals(55, hen.state.battery["testbot"]?.percent)
+        bot.messaging.setBattery(52, false)
+        repeat(3) { minute(hen, bot) }
+        assertEquals(55, hen.state.battery["testbot"]?.percent, "stopped asking")
+
+        // The chat opened again: asked again.
+        hen.messaging.openChat = null
+        hen.messaging.openChat = "testbot"
+        advanceTimeBy(1_000)
+        assertEquals(52, hen.state.battery["testbot"]?.percent)
+
+        // Opened again within 20 s: not answered twice.
+        bot.messaging.setBattery(53, false)
+        hen.messaging.openChat = null
+        hen.messaging.openChat = "testbot"
+        advanceTimeBy(1_000)
+        assertEquals(52, hen.state.battery["testbot"]?.percent, "answers are limited")
+        minute(hen, bot)
+        assertEquals(53, hen.state.battery["testbot"]?.percent)
+        hen.messaging.openChat = null
         hen.stop()
         bot.stop()
     }

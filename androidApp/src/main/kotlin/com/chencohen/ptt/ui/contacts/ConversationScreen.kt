@@ -1,5 +1,6 @@
 package com.chencohen.ptt.ui.contacts
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chencohen.ptt.ui.media.bleed
 import com.chencohen.ptt.ui.media.MediaBottomPart
 import com.chencohen.ptt.ui.media.MediaTrayPart
@@ -165,8 +166,14 @@ class ConversationActions(
     val sendLiveWaiting: ((Boolean) -> Unit)? = null,
     /** Both live: the talk room becomes the call (the call screen); null: no calls here. */
     val callInChat: (() -> Unit)? = null,
-    /** End call in this chat (BarButtons' End call beside Push): Talk.endCall, nobody muted. */
-    val endCall: (() -> Unit)? = null,
+    /** The chats on the Hang up beside Push (HangUps: those live to me), as they change; null: none here. */
+    val hangUps: kotlinx.coroutines.flow.Flow<List<com.chencohen.ptt.HangUpLook>>? = null,
+    /** Silence beside Push: this chat's 5-minute mute on ([on]) or off (TalkDismiss); null: no Silence here. */
+    val silence: ((on: Boolean) -> Unit)? = null,
+    /** End the call with one of them (Talk.endCall: that chat only, nobody muted). */
+    val hangUp: ((chat: String) -> Unit)? = null,
+    /** A finger came down on a window of this screen's own, over its window (the Hang up's menu). */
+    val ownTouch: () -> Unit = {},
     /**
      * The floating window may show now (the setting, the permission, the screen on and unlocked): my hands-free run then
      * goes on there as the chat goes off the screen (FloatingStore draws it; refactor step 3, nothing is handed over).
@@ -1908,10 +1915,13 @@ private fun ConversationScreenIn(
                             urgent = here.mine?.urgent == true,
                             cantHear = someoneCantHear,
                             ring = here.pushRing,
-                            // The shared rule (ChatLive.bar, BarButtons): End call beside Push after I stop, while
-                            // they are still on the call, in the bubble colour of the one on it.
-                            endCall = actions.endCall?.takeIf { here.bar.endCallShown && !handsFree },
-                            endCallWith = here.them?.user,
+                            // The Hang up beside Push, for every chat live to me, this one or another (HangUps).
+                            hangUps = remember(actions.hangUps) { actions.hangUps ?: kotlinx.coroutines.flow.emptyFlow() }
+                                .collectAsStateWithLifecycle(emptyList()).value,
+                            hangUp = actions.hangUp ?: {},
+                            ownTouch = actions.ownTouch,
+                            silenced = here.muted,
+                            silence = actions.silence,
                             // At the lock: the voice so far is sent, and a video burst follows, hands-free until Stop
                             // (the store's: Lock(VIDEO)).
                             lock = {
@@ -1926,6 +1936,17 @@ private fun ConversationScreenIn(
                             sliding = { sliding = it },
                             // One preview at a time: while the panel shows my camera, the button's corner doesn't.
                             thumb = !myPanel,
+                            // Mute's slide while I send hands-free (the shared MuteGesture): the camera on or off,
+                            // sending on.
+                            muteTarget = com.chencohen.ptt.talk.live.MuteGesture.offerFor(handsFree, here.mine?.state, here.mine?.video == true, chatLive.anyCall),
+                            switchCamera = { on ->
+                                say("mute slide: camera ${if (on) "on" else "off"}")
+                                // The camera is another app's: voice only, and said so.
+                                if (on && com.chencohen.ptt.talkVideoCapture?.cameraBusy?.value == true) {
+                                    android.widget.Toast.makeText(lockContext, cameraBusyNote, android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                                actions.lockPush(if (on) com.chencohen.ptt.talk.live.LockKind.VIDEO else com.chencohen.ptt.talk.live.LockKind.VOICE)
+                            },
                             // Stop is final (the store's): nothing of the run starts after it.
                             stopLive = {
                                 say("Stop (run ${here.mine?.state})")
@@ -2440,7 +2461,7 @@ private fun lastSeen(at: Long): String {
 }
 
 @Composable
-private fun Bubble(message: TextMessage, actions: ConversationActions, calls: BubbleCalls, live: Boolean = false, showAuthor: Boolean = false, group: Boolean = false, reach: ReadMarks.Reach? = null, liveVideo: Boolean = false, liveSince: Long? = null, compact: Boolean = false, bubbleModifier: Modifier = Modifier,
+internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: BubbleCalls, live: Boolean = false, showAuthor: Boolean = false, group: Boolean = false, reach: ReadMarks.Reach? = null, liveVideo: Boolean = false, liveSince: Long? = null, compact: Boolean = false, bubbleModifier: Modifier = Modifier,
     /** Their text being edited live: its text as it stands (null: hidden), shown in place with a soft mark. */
     liveEdit: com.chencohen.ptt.messaging.LiveEdit? = null,
     /** Mine: a double tap edits it, the caret at the tapped character ([Int] the bubble's width now, in pixels). */
@@ -2457,6 +2478,10 @@ private fun Bubble(message: TextMessage, actions: ConversationActions, calls: Bu
     side: Alignment? = null,
     /** Its replies' line, in the bubble's darker foot under the time (given the bubble's ink). */
     foot: (@Composable (Color) -> Unit)? = null,
+    /** Only as wide as the bubble itself, not its row (the floating chat's bubbles, each in a window of its own). */
+    fit: Boolean = false,
+    /** A long text is cut after this many lines (there too). */
+    maxLines: Int = Int.MAX_VALUE,
 ) {
     // Shared media (2026-11-28, hen): as wide as the screen, outside a bubble.
     if (message.media != null && !message.deleted) {
@@ -2497,7 +2522,7 @@ private fun Bubble(message: TextMessage, actions: ConversationActions, calls: Bu
         null -> null
     }
     Box(
-        Modifier.fillMaxWidth().background(highlight, RoundedCornerShape(10.dp))
+        (if (fit) Modifier else Modifier.fillMaxWidth()).background(highlight, RoundedCornerShape(10.dp))
             .then(if (selecting && select != null) Modifier.clickable(role = Role.Checkbox, onClick = select) else Modifier),
         contentAlignment = side ?: if (mine) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
@@ -2573,6 +2598,7 @@ private fun Bubble(message: TextMessage, actions: ConversationActions, calls: Bu
                     liveEdit?.text ?: message.body,
                     color = if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs, style = LibraryType.Message,
                     onTextLayout = { textLayout = it },
+                    maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.onGloballyPositioned { textPlace[1] = it }
                         .then(if (liveEdit?.text != null && liveEdit.selEnd >= 0) Modifier.liveCaret(textLayout, liveEdit.selStart, liveEdit.selEnd) else Modifier),
                 )

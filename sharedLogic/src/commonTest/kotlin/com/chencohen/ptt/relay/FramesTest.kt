@@ -12,6 +12,14 @@ import kotlin.test.assertNull
  */
 class FramesTest {
     @Test
+    fun decodesTheTalkKeptFrameTheServerEncoded() {
+        // Go: Frame{TalkKept{BlobId: "b1", BurstId: "x"}} (field 16)
+        val kept = assertIs<TalkKeptFrame>(Frames.decode(hex("8201070a026231120178"))?.kind).talkKept
+        assertEquals("b1", kept.blobId)
+        assertEquals("x", kept.burstId)
+    }
+
+    @Test
     fun decodesAnEnvelopeTheServerEncoded() {
         val frame = Frames.decode(hex("0a400a203031323334353637383961626364656630313233343536373839616263646566120464616e611802220368656e280130013a04010203ff40f3818081a034"))
         val envelope = assertIs<EnvelopeFrame>(frame?.kind).envelope

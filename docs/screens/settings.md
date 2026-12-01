@@ -79,8 +79,8 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
 - **Calls › Save calls to** (2026-11-22, hen): **Choose a folder** opens Android's folder picker (the phone, an SD
   card or a USB drive), kept with a lasting permission; under it, the folder's name, or Downloads › Talk.
   **Use Downloads instead** goes back. Save as file on a kept call writes there.
-- **In the background › Open Talk when someone talks to me** (off by default): with the screen off it turns on with
-  that Talk screen over the lock screen. Android 14 and later ask for "full-screen notifications" first; while that
+- **In the background › Open Talk when someone talks to me** (off by default): with the screen off a voice or video
+  push turns it on, a locked phone showing the lock view (talk.md, "Woken by a push"). Android 14 and later ask for "full-screen notifications" first; while that
   isn't allowed, a row in the warning color, "Allow Talk to open over the lock screen", opens Android's page for it
   (2026-11-22: without it nothing opened). "Display over other apps" (the floating window's) does as well: with it the
   Talk screen is started straight away, which Android allows such apps from the background; else a new notification
@@ -90,7 +90,7 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   false unless a call rang, undoing the wake-up; and Android 15+ starts an activity from the background for an app
   that may draw over others only while one of its windows shows: a tiny invisible one is shown for it. With
   full-screen notifications allowed, one is posted as well; the app asks once for them while this is on, and a row
-  shows until they are. A video burst that woke the phone fills the Talk screen (cropped to fill) while it plays.
+  shows until they are. A video push that woke the phone fills the screen (cropped to fill) while it plays, the floating bar over it.
 - **In the background › Reply bubble over other apps** (on by default since 2026-11-22, hen; a phone that had it off
   before that, most likely never chosen, starts with it on once; since then only a changed setting is stored): the bar at the bottom of the screen with a
   Talk button while the phone is in use ([notifications.md](notifications.md), "Reply bubble"). Turning it on opens
@@ -122,10 +122,17 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   microphone service type after a run (`PushRuns.holdMic`). Turning the switch off closes the recorder at once, on
   turns it on at once. Off: the recorder opens only on a press, on every surface, and closes after the push; the ring
   still shows ready (the track is published muted).
-- **In the background › Write out my missed pushes** (on by default; 2026-11-30, hen): my pushes are written out on
-  this phone (Hebrew, ivrit.ai's Zipformer: on the S25's NPU, on the CPU on any other phone) and their words sent end
-  to end, so whoever missed one reads it, with Play to hear it. The model (about 160 MB on the S25, 76 MB elsewhere)
-  downloads once, on Wi-Fi (design.md, "Pushes as text").
+- **In the background › Write out voice bubbles** (on by default; 2026-11-30, hen; 2026-12-01: each phone for itself): the
+  pushes I miss, the voice messages I send or get and my pushes kept for someone away are written out on this phone (Hebrew, ivrit.ai's Zipformer: on the
+  S25's NPU, on the CPU on any other phone), with Play to hear them. Nothing is sent: the talker's words and mine may
+  differ a little. It needs the Speech model below (design.md, "Pushes as text").
+- **In the background › Speech model** (under that switch while it is on; 2026-12-01): the model this phone uses: On
+  this phone, Not on this phone yet (it downloads by itself on Wi-Fi) with **Download** (any network), Downloading with
+  a bar and the MB so far, or The download didn't finish with **Try again**.
+- **Advanced** (the page's last section, on a Snapdragon 8 Elite only, while the switch is on; 2026-12-01, hen): the
+  NPU engine, **Qualcomm directly (QNN)** (the default) or **LiteRT on the NPU**, each with its own model and the last voice
+  bubble it wrote out (the voice's length, the time, model load and memory), to compare them. A note says when the chosen
+  engine didn't load and the CPU writes out; choosing it again, or installing the app again (an update), retries.
 - **In the background › Tell people when I mute them** (on by default; 2026-11-29, hen): Mute and Hang up in the
   floating bar, the notification's Dismiss and the volume key tell the muted talkers (talk.md, "Dismiss a push"); off,
   they are muted here all the same and told nothing. A contact's or group's page can choose its own (As in Settings,

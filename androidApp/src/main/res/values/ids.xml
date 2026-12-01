@@ -6,5 +6,9 @@
     <item name="float_chat" type="id" />
     <item name="float_stop" type="id" />
     <item name="float_decline" type="id" />
+    <item name="float_mute" type="id" />
     <item name="float_hang" type="id" />
+    <item name="float_camera_on" type="id" />
+    <item name="float_camera_off" type="id" />
+    <item name="float_dismiss" type="id" />
 </resources>

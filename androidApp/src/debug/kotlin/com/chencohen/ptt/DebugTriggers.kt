@@ -8,7 +8,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Debug builds only (adb): `am broadcast -n com.chencohen.ptt/.DebugTriggers -a quick_reply --es chat <user>` runs the
- * quick-reply window as an incoming message from <user> would; `-a wake --es chat <user>` the talk wake-up; `-a bubble
+ * quick-reply window as an incoming message from <user> would; `-a wake --es chat <user>` the talk wake-up (`--es push voice|video` with the
+ * push pretended on the lock view); `-a bubble
  * --es chat <user>` the floating window's pill; `-a mute --es chat <user> [--es length hour]` what the playing
  * notification's Dismiss · 5 min (or Mute 1 h) does, `-a unmute --es chat <user>` its countdown's Undo.
  * `-a end_call --es chat <user>` ends the call there (Talk.endCall).
@@ -30,7 +31,31 @@ class DebugTriggers : BroadcastReceiver() {
             "quick_reply" -> QuickReplyWindow.arrived(context, chat)
             // The same, keeping what a dismissal left: nothing shows until the chat was quiet for 5 minutes.
             "quick_reply_more" -> QuickReplyWindow.arrived(context, chat, fresh = false)
-            "wake" -> TalkPlaying.debugWake(context.applicationContext as TalkApp, chat)
+            // A made-up message in <user>'s floating chat, shown there only (nothing sent or kept): `--es text hi`,
+            // `--ez mine true`, `--el agoSeconds 880`; "bubble_clear" takes them all away.
+            "bubble_add" -> {
+                val now = System.currentTimeMillis()
+                QuickReplyWindow.debugMessages.value += com.chencohen.ptt.messaging.TextMessage(
+                    id = "debug-${System.nanoTime()}", user = chat, outgoing = intent.getBooleanExtra("mine", false),
+                    body = intent.getStringExtra("text") ?: "hello", at = now - intent.getLongExtra("agoSeconds", 0L) * 1_000,
+                )
+                QuickReplyWindow.arrived(context, chat)
+            }
+            "bubble_clear" -> QuickReplyWindow.debugMessages.value = emptyList()
+            // With `--es push voice|video` it also pretends the push on the lock view (nothing sent or heard).
+            "wake" -> {
+                val app = context.applicationContext
+                val push = intent.getStringExtra("push")
+                if (push != null) TalkPlaying.debugHold = true
+                TalkPlaying.debugWake(app as TalkApp, chat)
+                if (push != null) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                    { TalkBubble.pretendShow(app, chat, live = true, video = push == "video") }, 2_500,
+                )
+            }
+            // The Hang up as with these chats live to me, `--es chats testbot,hen` (none: as it really is): nothing is
+            // sent or heard, and hanging up one of them only takes it off.
+            "hang_fake" -> pretendHangUps.value = intent.getStringExtra("chats").orEmpty().split(',')
+                .filter { it.isNotBlank() }.map { com.chencohen.ptt.talk.live.HangUp(it, it) }
             // The floating window's pill, as after a push from <user> (`--ez live true`: while it goes on).
             // Growing into the chat stops at `--ef at 0.5` of the way, to be looked at (`--ef at -1`: as always again).
             "morph_hold" -> QuickReplyWindow.debugHold = intent.getFloatExtra("at", -1f).takeIf { it >= 0f }
@@ -70,7 +95,8 @@ class DebugTriggers : BroadcastReceiver() {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
             try {
                 val speech = com.chencohen.ptt.speech.PushSpeech(context.applicationContext)
-                speech.forced = engine?.let { it == "npu" }
+                // engine: qnn, litert_npu, cpu ("npu": qnn).
+                speech.forced = engine?.let { name -> com.chencohen.ptt.speech.PushSpeech.Engine.entries.first { it.key == if (name == "npu") "qnn" else name } }
                 val bytes = wav.readBytes()
                 val pcm = java.nio.ByteBuffer.wrap(bytes, 44, bytes.size - 44).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
                 val samples = FloatArray(pcm.remaining()) { pcm.get(it) / 32768f }

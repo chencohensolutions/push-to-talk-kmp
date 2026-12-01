@@ -68,6 +68,7 @@ internal object FloatingLook {
     internal const val PILL_PAD_DP = 2
     internal const val FACE_BOX_DP = 52
     internal const val RING_RADIUS_DP = 18f
+    internal const val RING_THICK_DP = 2f
     internal const val FACE_PHOTO_DP = 36
     internal const val FACE_LETTER_DP = 36
     internal const val JOINED_OVERLAP_DP = 10
@@ -131,6 +132,10 @@ internal object FloatingLook {
      * inside the bar all round.
      */
     internal const val PUSH_DP = com.chencohen.ptt.talk.live.PushRing.SIZE_DP
+    /** Hang up's number's fill: the soft red of its handset. */
+    internal const val HANG_RED = 0xFFE2686A.toInt()
+    /** Push's centre from the bar's, dp, with Chat, Silence and Push alone: where a side edge's `along` puts Push. */
+    internal const val IDLE_PUSH_DP = 60
     /** Mute's fill: the bar's neutral round button (Chat's). */
     internal const val MUTE_FILL = 0x33FFFFFF
     /** The card's divider between the pills and the buttons, and the room round its pills. */
@@ -146,8 +151,8 @@ internal object FloatingLook {
     /** The light capsule behind the chosen face on the dark bar, and how dim the other faces are. */
     internal const val CAPSULE = 0xFF3A3940.toInt()
     internal const val FACE_DIM = 0.7f
-    /** The toggle muted: filled white, the crossed speaker dark on it. */
-    internal const val MUTED_FILL = 0xFFFFFFFF.toInt()
+    /** Silence lit while the chat is silenced: teal, its crossed bell white on it. */
+    internal const val MUTED_FILL = 0xFF1F8A75.toInt()
     /** Room at each end of the bar's window: for the side target's label while it shows, else only for the shadow. */
     internal const val BAR_LABEL_ROOM_DP = 24
     internal const val BAR_SHADOW_ROOM_DP = 8
