@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chencohen.ptt.R
 import com.chencohen.ptt.messaging.TalkSettings
 import com.chencohen.ptt.speech.PushSpeech
@@ -68,6 +69,60 @@ internal fun SpeechModelRow(language: SpeechLanguage, state: PushSpeech.Language
 internal fun speechLanguageName(language: SpeechLanguage): String =
     stringResource(if (language == SpeechLanguage.ENGLISH) R.string.speech_language_en else R.string.speech_language_he)
 
+/** Each language's model as this phone has it (PushSpeech), read again when the page comes up; null: no speech here. */
+@Composable
+internal fun rememberSpeechModels(): Map<SpeechLanguage, PushSpeech.LanguageModel>? {
+    val speech = (androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.chencohen.ptt.TalkApp)?.pushSpeech
+    androidx.lifecycle.compose.LifecycleResumeEffect(speech) {
+        speech?.refresh()
+        onPauseOrDispose {}
+    }
+    return speech?.state?.collectAsStateWithLifecycle()?.value?.models
+}
+
+/** Whether [language]'s model is not on this phone (without speech state nothing is told). */
+internal fun speechModelMissing(language: SpeechLanguage, models: Map<SpeechLanguage, PushSpeech.LanguageModel>?): Boolean =
+    models != null && models[language]?.status != PushSpeech.ModelStatus.Downloaded
+
+/** "Now: English", and when its model isn't here: that there are no words until it comes (it downloads on Wi-Fi). */
+@Composable
+internal fun speechLanguageNow(language: SpeechLanguage, models: Map<SpeechLanguage, PushSpeech.LanguageModel>?): String =
+    stringResource(
+        if (speechModelMissing(language, models)) R.string.speech_language_now_missing else R.string.speech_language_now,
+        speechLanguageName(language),
+    )
+
+/**
+ * One language of a Speech language picker (2026-12-01, hen: "it should be greyed with explanation"): greyed and not
+ * selectable while its model isn't on this phone (SpeechLanguages.selectable), with what to do under it; one already
+ * [chosen] stays shown as chosen, with the same words if its model is gone. [tag] marks the row, `<tag>-needs` the words.
+ */
+@Composable
+internal fun SpeechLanguageRow(
+    language: SpeechLanguage,
+    chosen: String?,
+    models: Map<SpeechLanguage, PushSpeech.LanguageModel>?,
+    tag: String,
+    choose: () -> Unit,
+) {
+    val onPhone = if (models == null) SpeechLanguage.entries.toSet() else models.filterValues { it.status == PushSpeech.ModelStatus.Downloaded }.keys
+    val enabled = SpeechLanguages.selectable(language, chosen, onPhone)
+    val missing = language !in onPhone
+    val note = if (missing) {
+        val status = models?.get(language)?.status
+        when {
+            status == PushSpeech.ModelStatus.Unavailable -> stringResource(R.string.speech_model_unavailable)
+            status is PushSpeech.ModelStatus.Downloading -> stringResource(R.string.speech_language_needs_downloading, speechLanguageName(language))
+            else -> stringResource(R.string.speech_language_needs, speechLanguageName(language), megabytes(models?.get(language)?.size ?: 0))
+        }
+    } else {
+        null
+    }
+    Column(Modifier.testTag(tag)) {
+        ChoiceRow(speechLanguageName(language), note, chosen == language.code, enabled = enabled, bodyTag = if (note != null) "$tag-needs" else null) { choose() }
+    }
+}
+
 /**
  * Settings › Talk › Speech language (2026-12-01, hen: "default as system language and allowed to change in global
  * settings"): the phone's language (the default), English or Hebrew, and each language's model with its own Download.
@@ -78,26 +133,25 @@ internal fun SpeechLanguageSection(settings: TalkSettings, models: Map<SpeechLan
     SectionTitle(stringResource(R.string.speech_language_title))
     SettingsCard {
         Column(Modifier.testTag("speech-language-phone")) {
+            val now = SpeechLanguages.forPhone(phone)
             ChoiceRow(
                 stringResource(R.string.speech_language_phone),
-                stringResource(R.string.speech_language_now, speechLanguageName(SpeechLanguages.forPhone(phone))),
+                speechLanguageNow(now, models),
                 settings.speechLanguage == SpeechLanguages.PHONE,
+                bodyTag = if (speechModelMissing(now, models)) "speech-language-phone-missing" else null,
             ) { change(settings.copy(speechLanguage = SpeechLanguages.PHONE)) }
         }
         SpeechLanguage.entries.sortedBy { it != SpeechLanguage.ENGLISH }.forEach { language ->
             RowDivider()
-            Column(Modifier.testTag("speech-language-${language.code}")) {
-                ChoiceRow(speechLanguageName(language), null, settings.speechLanguage == language.code) { change(settings.copy(speechLanguage = language.code)) }
-            }
+            SpeechLanguageRow(language, settings.speechLanguage, models, "speech-language-${language.code}") { change(settings.copy(speechLanguage = language.code)) }
         }
     }
     PageNote(stringResource(R.string.speech_language_note))
     if (models != null) {
         SectionTitle(stringResource(R.string.speech_models_title))
         SettingsCard {
-            // The models this phone uses: Settings' language, and any a chat chose.
-            val inUse = settings.speechLanguagesInUse(phone)
-            SpeechLanguage.entries.sortedBy { it != SpeechLanguage.ENGLISH }.filter { it in inUse || models[it]?.status == PushSpeech.ModelStatus.Downloaded }.forEachIndexed { i, language ->
+            // Every language's, so one that isn't here yet can be downloaded before it is chosen.
+            SpeechLanguage.entries.sortedBy { it != SpeechLanguage.ENGLISH }.forEachIndexed { i, language ->
                 if (i > 0) RowDivider()
                 models[language]?.let { SpeechModelRow(language, it) { download(language) } }
             }

@@ -1025,7 +1025,8 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   are). `PushTexts.bubble` asks `SpeechToText.transcribe(opus, language)` for its chat's. English comes out of its model in
   capitals with no punctuation (LibriSpeech's transcripts): `SpokenWords.of` lowercases it and capitalises the first
   letter and the word I. A language's model not on the phone gives no words yet and downloads on Wi-Fi (Settings
-  shows each language's model with its own Download). English's graphs have the Hebrew ones' shapes (141-frame chunks
+  shows each language's model with its own Download). The pickers (Settings, a chat's page) grey a language whose
+  model isn't here and say what to do (`SpeechLanguages.selectable`); the phone's language and As in Settings stay selectable. English's graphs have the Hebrew ones' shapes (141-frame chunks
   every 128, 98 states, 512-wide frames; the vocabulary, 500 tokens, is read from the joiner), checked on the
   litert-torch conversion. English QNN is published (hencohen83/zipformer2-66m-streaming-en-qnn-sm8750); English on
   LiteRT is published too (2026-12-01, hen): hencohen83/zipformer2-66m-streaming-en-litert (CPU, 72 MB) and

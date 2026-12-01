@@ -722,6 +722,9 @@
 "speech_language_title" = "Speech language";
 "speech_language_phone" = "Phone's language";
 "speech_language_now" = "Now: %1$@";
+"speech_language_now_missing" = "Now: %1$@. Its model isn't on this phone yet, so there are no words until it downloads (on Wi-Fi).";
+"speech_language_needs" = "Download the %1$@ model first (%2$ld MB), under Speech models in Settings › Talk.";
+"speech_language_needs_downloading" = "The %1$@ model is downloading. It can be chosen once it is here.";
 "speech_language_en" = "English";
 "speech_language_he" = "Hebrew";
 "speech_language_note" = "The language voice bubbles are written out in. Each chat's page can choose its own. Each language has its own model; one that isn't on this phone downloads by itself on Wi-Fi, and until then its bubbles show no words.";
@@ -1178,3 +1181,9 @@
 "battery_save_body" = "At 10% or less: not invited to the room (your pushes wait as messages), and live typing stops both ways.";
 "hear_low_battery" = "Battery low";
 "heard_saved_low_battery" = "Saved: battery low";
+"download_channel" = "Downloads";
+"download_video_from" = "Video from %1$@";
+"download_photo_from" = "Photo from %1$@";
+"download_file_from" = "File from %1$@";
+"download_done" = "Downloaded · tap to open the chat";
+"download_cancel" = "Cancel";

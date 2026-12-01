@@ -50,6 +50,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.withStyle
@@ -528,17 +529,22 @@ internal fun TellMutedCard(chat: String, talk: com.chencohen.ptt.messaging.TalkS
 @Composable
 internal fun SpeechLanguageCard(chat: String, talk: com.chencohen.ptt.messaging.TalkSettings, set: (com.chencohen.ptt.messaging.TalkSettings) -> Unit) {
     val phone = java.util.Locale.getDefault().language
+    val models = com.chencohen.ptt.ui.settings.rememberSpeechModels()
     com.chencohen.ptt.ui.style.SectionTitle(stringResource(R.string.contact_speech_language_title))
     com.chencohen.ptt.ui.style.SettingsCard {
         val own = talk.speechLanguageFor[chat]
         fun choose(code: String?) = set(com.chencohen.ptt.messaging.ChatSwitches.withSpeechLanguage(talk, chat, code))
-        ChoiceRow(
-            stringResource(R.string.media_original_videos_follow),
-            stringResource(R.string.speech_language_now, com.chencohen.ptt.ui.settings.speechLanguageName(com.chencohen.ptt.talk.SpeechLanguages.of(talk.speechLanguage, null, phone))),
-            com.chencohen.ptt.talk.SpeechLanguages.parse(own) == null,
-        ) { choose(null) }
+        val now = com.chencohen.ptt.talk.SpeechLanguages.of(talk.speechLanguage, null, phone)
+        Column(Modifier.testTag("speech-language-chat-follow")) {
+            ChoiceRow(
+                stringResource(R.string.media_original_videos_follow),
+                com.chencohen.ptt.ui.settings.speechLanguageNow(now, models),
+                com.chencohen.ptt.talk.SpeechLanguages.parse(own) == null,
+                bodyTag = if (com.chencohen.ptt.ui.settings.speechModelMissing(now, models)) "speech-language-chat-follow-missing" else null,
+            ) { choose(null) }
+        }
         com.chencohen.ptt.talk.SpeechLanguage.entries.sortedBy { it != com.chencohen.ptt.talk.SpeechLanguage.ENGLISH }.forEach { language ->
-            ChoiceRow(com.chencohen.ptt.ui.settings.speechLanguageName(language), null, own == language.code) { choose(language.code) }
+            com.chencohen.ptt.ui.settings.SpeechLanguageRow(language, own, models, "speech-language-chat-${language.code}") { choose(language.code) }
         }
     }
 }
@@ -594,14 +600,14 @@ internal fun QuickTalkCard(on: Boolean, set: (Boolean) -> Unit) {
 
 /** One of several choices: a check on the chosen one. */
 @Composable
-internal fun ChoiceRow(title: String, body: String?, chosen: Boolean, onClick: () -> Unit) {
+internal fun ChoiceRow(title: String, body: String?, chosen: Boolean, enabled: Boolean = true, bodyTag: String? = null, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
-            if (body != null) Text(body, color = LibraryColors.Muted, style = LibraryType.Caption)
+            Text(title, color = if (enabled) LibraryColors.OnBackground else LibraryColors.Muted, style = LibraryType.RowTitle)
+            if (body != null) Text(body, color = LibraryColors.Muted, style = LibraryType.Caption, modifier = if (bodyTag != null) Modifier.testTag(bodyTag) else Modifier)
         }
         if (chosen) Icon(LibraryIcons.Check, stringResource(R.string.talk_chosen), tint = LibraryColors.Accent, modifier = Modifier.padding(start = 12.dp).size(20.dp))
     }

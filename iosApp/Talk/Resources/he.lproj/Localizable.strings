@@ -721,6 +721,9 @@
 "speech_language_title" = "שפת הכתיבה";
 "speech_language_phone" = "שפת הטלפון";
 "speech_language_now" = "כרגע: %1$@";
+"speech_language_now_missing" = "כרגע: %1$@. המודל שלה עדיין לא בטלפון, ולכן אין מילים עד שיורד (ב-Wi-Fi).";
+"speech_language_needs" = "קודם להוריד את מודל ה%1$@ (%2$ld MB), במודלי דיבור בהגדרות › דיבור.";
+"speech_language_needs_downloading" = "המודל של ה%1$@ יורד. אפשר לבחור בה כשהוא יגיע.";
 "speech_language_en" = "אנגלית";
 "speech_language_he" = "עברית";
 "speech_language_note" = "השפה שבה בועות קול נכתבות. בדף של כל צ׳אט אפשר לבחור שפה משלו. לכל שפה יש מודל משלה; מודל שעדיין לא בטלפון יורד לבד ב-Wi-Fi, ועד אז בועות הקול שלה מוצגות בלי מילים.";
@@ -1177,4 +1180,10 @@
 "battery_save_body" = "ב-10% ומטה: לא מזמינים לחדר (הדחיפות שלך מחכות כהודעה), והקלדה חיה נעצרת בשני הכיוונים.";
 "hear_low_battery" = "סוללה חלשה";
 "heard_saved_low_battery" = "נשמר: סוללה חלשה";
+"download_channel" = "הורדות";
+"download_video_from" = "סרטון מ־%1$@";
+"download_photo_from" = "תמונה מ־%1$@";
+"download_file_from" = "קובץ מ־%1$@";
+"download_done" = "ההורדה הסתיימה · הקשה לפתיחת הצ׳אט";
+"download_cancel" = "ביטול";
 "app_name" = "Talk";

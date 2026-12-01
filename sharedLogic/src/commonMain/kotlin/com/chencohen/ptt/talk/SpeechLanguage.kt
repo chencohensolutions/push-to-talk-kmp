@@ -26,6 +26,15 @@ object SpeechLanguages {
     fun forPhone(phoneLanguage: String): SpeechLanguage =
         if (phoneLanguage.lowercase().let { it == "he" || it == "iw" }) SpeechLanguage.HEBREW else SpeechLanguage.ENGLISH
 
+    /**
+     * Whether a picker lets [language] be chosen (2026-12-01, hen: "if user never downloaded English and set in contact on
+     * English? ... it should be greyed with explanation"): its model is on the phone ([onPhone]), or it is already what
+     * [chosen] (a chat's or Settings' code) says, which stays shown as chosen even when its model went. "Phone's language"
+     * and "As in Settings" aren't languages: they are always selectable.
+     */
+    fun selectable(language: SpeechLanguage, chosen: String?, onPhone: Set<SpeechLanguage>): Boolean =
+        language in onPhone || chosen == language.code
+
     /** The language for a chat: its own choice ([chatChoice], null: As in Settings), else [global], and [PHONE] means the phone's. */
     fun of(global: String, chatChoice: String?, phoneLanguage: String): SpeechLanguage =
         parse(chatChoice) ?: parse(global) ?: forPhone(phoneLanguage)

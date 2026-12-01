@@ -122,5 +122,23 @@
 			<string>%ld תגובות</string>
 		</dict>
 	</dict>
+	<key>download_many</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>קובץ אחד בהורדה</string>
+			<key>two</key>
+			<string>%ld קבצים בהורדה</string>
+			<key>other</key>
+			<string>%ld קבצים בהורדה</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

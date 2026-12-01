@@ -760,6 +760,9 @@
     <string name="speech_language_title">שפת הכתיבה</string>
     <string name="speech_language_phone">שפת הטלפון</string>
     <string name="speech_language_now">כרגע: %1$s</string>
+    <string name="speech_language_now_missing">כרגע: %1$s. המודל שלה עדיין לא בטלפון, ולכן אין מילים עד שיורד (ב-Wi-Fi).</string>
+    <string name="speech_language_needs">קודם להוריד את מודל ה%1$s (%2$d MB), במודלי דיבור בהגדרות › דיבור.</string>
+    <string name="speech_language_needs_downloading">המודל של ה%1$s יורד. אפשר לבחור בה כשהוא יגיע.</string>
     <string name="speech_language_en">אנגלית</string>
     <string name="speech_language_he">עברית</string>
     <string name="speech_language_note">השפה שבה בועות קול נכתבות. בדף של כל צ׳אט אפשר לבחור שפה משלו. לכל שפה יש מודל משלה; מודל שעדיין לא בטלפון יורד לבד ב-Wi-Fi, ועד אז בועות הקול שלה מוצגות בלי מילים.</string>

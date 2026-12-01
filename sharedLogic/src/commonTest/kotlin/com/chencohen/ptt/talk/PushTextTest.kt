@@ -74,6 +74,17 @@ class PushTextTest {
     }
 
     @Test
+    fun aLanguageWithoutItsModelCantBeChosenUnlessItAlreadyIs() {
+        val l = SpeechLanguages
+        val onlyHebrew = setOf(SpeechLanguage.HEBREW)
+        assertTrue(l.selectable(SpeechLanguage.HEBREW, null, onlyHebrew))
+        assertTrue(!l.selectable(SpeechLanguage.ENGLISH, null, onlyHebrew), "greyed: no model")
+        assertTrue(!l.selectable(SpeechLanguage.ENGLISH, l.PHONE, onlyHebrew), "Phone's language chosen is no language")
+        assertTrue(l.selectable(SpeechLanguage.ENGLISH, "en", onlyHebrew), "already chosen: stays, its model went later")
+        assertTrue(l.selectable(SpeechLanguage.ENGLISH, null, onlyHebrew + SpeechLanguage.ENGLISH), "downloaded")
+    }
+
+    @Test
     fun aChatsSpeechLanguageIsSetAndTakenOutAndTheModelsInUseFollow() {
         val base = com.chencohen.ptt.messaging.TalkSettings()
         assertEquals(setOf(SpeechLanguage.HEBREW), base.speechLanguagesInUse("he"))
