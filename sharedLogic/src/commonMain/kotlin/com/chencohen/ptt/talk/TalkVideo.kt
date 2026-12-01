@@ -23,6 +23,14 @@ object TalkVideo {
     const val PIECE = 3000
     private const val HEADER = 1 + 2 + 1 + 1 + 4 + 1 + 1
 
+    /**
+     * The turn for a camera frame the server's buffer kept (it drops the rotation that rode beside it in the room):
+     * the usual front camera's 270 for a talker whose camera is upright ([shape], width per 1000 of height, under 1000)
+     * or hasn't said (a phone just woken or restarted may not have heard it; 0 there leaves the frame on its side). A
+     * frame that came already upright is left as it is by [Splitter].
+     */
+    fun bufferRotation(shape: Int?): Int = if (shape == null || shape < 1000) 270 else 0
+
     const val VP8 = 0
     const val H265 = 1
     const val H264 = 2
@@ -90,6 +98,9 @@ object TalkVideo {
         private val pieces = HashMap<Int, ByteArray>()
         private var count = 0
 
+        /** The last key frame was encoded taller than wide: it is upright as it is, whatever turn it came with. */
+        private var portrait = false
+
         /** [faces] gets the sender's face positions (Follow face); anything else unknown is skipped. */
         fun split(packets: List<ByteArray>, frames: (Frame) -> Unit, faces: (Face) -> Unit = {}): List<ByteArray> {
             val audio = ArrayList<ByteArray>(packets.size)
@@ -119,7 +130,17 @@ object TalkVideo {
             val data = (0 until count).map { pieces[it] ?: return null }.fold(ByteArray(0)) { a, b -> a + b }
             pieces.clear()
             val pts = ((p[5].toLong() and 0xff) shl 24) or ((p[6].toLong() and 0xff) shl 16) or ((p[7].toLong() and 0xff) shl 8) or (p[8].toLong() and 0xff)
-            return Frame(pts, p[9].toInt() and 1 == 1, (p[10].toInt() and 3) * 90, data, (p[9].toInt() shr 4) and 3)
+            return uprightAsEncoded(Frame(pts, p[9].toInt() and 1 == 1, (p[10].toInt() and 3) * 90, data, (p[9].toInt() shr 4) and 3))
+        }
+
+        /**
+         * A camera's own frames are wider than tall and need their quarter turn. A portrait one came already turned
+         * (the server's buffer can hold such frames): turning it again lays it on its side (2026-12-01, hen: a portrait
+         * video was sideways on the other phone). Done on reading, so clips already kept that way show upright too.
+         */
+        private fun uprightAsEncoded(frame: Frame): Frame {
+            if (frame.key) CodedSize.of(frame)?.let { (w, h) -> portrait = h > w }
+            return if (portrait && VideoShape.turned(frame.rotation)) Frame(frame.ptsMs, frame.key, 0, frame.data, frame.codec) else frame
         }
     }
 }

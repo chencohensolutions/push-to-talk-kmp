@@ -1446,6 +1446,13 @@ after the server's word; waited for up to 5 s), its frames are added in order an
 made (2026-11-30: added each on a coroutine of its own, the push was kept as nothing), and a kept push told without
 its burst id more than 10 s after it began is left alone (it can't be matched; kept before the server noted ids).
 
+**Which way up.** The server's copy loses the rotation that rode beside each picture in the room. The pictures can be
+the camera's own, on their side (wider than tall), or already upright (taller than wide). The phone gives them the
+usual front camera's 270 unless the talker's camera said it is sideways, including when it hasn't said (a phone just
+woken or restarted), and whenever a clip is read, a VP8 or H.265 key frame that was encoded taller than wide is not
+turned a quarter (`TalkVideo.Splitter`, `CodedSize`; 2026-12-01, hen: a portrait video was sideways on the other
+phone). So clips already kept that way show upright too.
+
 **The sender's bubble, and taking a push back.** A push someone didn't hear live shows on the sender's phone too, as a
 voice or video message bubble made from its own recording, with its state (waiting, delivered, played; per member in
 a group). The sender can delete it for everyone before or after it is played: deleteTalkBuffer(id) (its talker only)
