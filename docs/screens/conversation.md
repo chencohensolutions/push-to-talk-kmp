@@ -343,7 +343,7 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   beside mine, on any surface. Hands-free, my face as before. The state is the live view's (`ChatLive.heardMe`,
   `heardBuzz`, `HeardFace`; `LiveViewTest`); the pill only draws it: the chat and the floating chat (`LocalMyHeard`),
   and the floating bar's live row (`paintRings`, the same `GlowRing.cantHear` morph). In a group the ring turns solid
-  only when every member who can hear has played it; no row of member faces yet. Not yet iOS.
+  only when every member who can hear has played it; no row of member faces yet. iOS draws it too (2026-12-01).
   **Grey dashes until my microphone sends** (2026-12-01, hen: "show my avatar with grey dashes circle until the
   microphone is on and livekit sending audio"; then "remove the grey circle when mic is ready, it is pointless": with
   Keep the microphone ready on, there is no such wait, `LiveInputs.micReady`): in the chat's room, with that switch off, my face's ring is grey dashes from
@@ -1098,7 +1098,7 @@ is saved as a voice message with a silent notice and Play (the Do Not Disturb pa
 quietly" for the talker); where the chat is open it plays live as usual. A quiet push heard by someone already in the room
 may leak its first moments before its clip start says it is quiet, then it is silenced.
 
-The iPhone's conversation has no **+** and no options button yet; the shared rules (`ChatOptions`, `ChatTones`) are ready for it.
+The iPhone's conversation has no **+** (no attachments yet), but it has the options button: a gear at the far left of the Push row, whose card (a popover, "This chat only") has Live typing, Send quietly, Send urgent with their duration line, and Show I've read, over the same shared rules (`ChatOptions`, `ChatTones`). Quick chat is Android's only. The button's look (red bell, crossed bell, dot) is `ChatOptionsView.look`.
 
 ## On iOS (2026-11-28; docs/ios.md, "Live talk")
 
@@ -1125,6 +1125,18 @@ The iPhone's conversation has push-to-talk, voice only, in the foreground:
   in a teal ring and "Dana is talking" (in their form in Hebrew), mine with a coral ring and "You · 0:03", counted
   from when my voice really started going out (my push's run's start, kept through renewals: `IosViews.pushSince`,
   and the one clock helper, `Elapsed`, as on Android; refactor step 7); while it connects, grey dashes and "You" without a time. Theirs
-  first, mine after, centred. Not yet on iOS: the glow with the voice, the video target (slide up), the voice
+  first, mine after, centred. **Mine is my own face alone** (2026-12-01, as Android): its ring grey dashes until every
+  listener plays my voice (`ChatLive.heardMe`), then the dashes grow into the solid coral ring with one buzz
+  (`IosViews.heardFace`, `heardBuzz`); no listener's face beside mine. **Call ended**: when they hang up on me while I was
+  live (`CallEnded`), my pill stays 2 s (or until tapped) with a crossed microphone where the clock was, then goes up.
+  Their pill is kept through a push renewal by the shared run, so iOS inherits it. A face of theirs with a low battery
+  has the small red battery on it. **The Push row**: options (far left), **Silence** (48 pt, beside Push on the left: the
+  5-minute mute through `dismissTalk`/`undismissTalk`; then Push is grey with the crossed microphone and a tap turns it
+  off), Push, and the one **Hang up** on its right (`HangUps`, `HangUpButton`: one chat ends at once, several carry their
+  number and open a menu with a row per chat and "Hang up all"). Laid out left to right in both languages; the options
+  button and Silence step aside while Push is held. **A press that can't begin** arrives as a refused press (the shared
+  `Talk.cantBegin`): one short buzz, nothing live. **Battery** (contacts.md): theirs in the header line; the chat's
+  Mute at Push size is Silence's. **My kept push** (a bubble with delete for everyone) is the shared message: iOS shows
+  it as a voice row and deletes it for everyone from its menu (no playing yet). Not yet on iOS: the glow with the voice, the video target (slide up), the voice
   message button, the live panel's videos.
 

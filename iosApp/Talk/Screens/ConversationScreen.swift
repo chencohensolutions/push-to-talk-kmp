@@ -46,15 +46,9 @@ struct ConversationScreen: View {
             }
             if canWrite(contact: contact, group: group) {
                 composer
-                // Push-to-talk in the middle, on its own strip below the line to write (docs/ios.md, "Live talk").
-                PushButton(
-                    chat: chat,
-                    push: push,
-                    handsFree: IosViews.shared.handsFree(state: state, chat: chat),
-                    cantHear: IosViews.shared.cantHear(state: state, chat: chat),
-                    urgent: IosViews.shared.pushUrgent(state: state, chat: chat),
-                    ring: IosViews.shared.pushRing(state: state, chat: chat)
-                )
+                // Push-to-talk in the middle of a strip of its own below the line to write, Silence and the options
+                // button on its left, the one Hang up on its right (docs/ios.md, "Live talk").
+                PushRow(chat: chat, state: state)
                     .padding(.vertical, 8)
                     .frame(maxWidth: .infinity)
                     .background(Palette.background)
@@ -96,6 +90,10 @@ struct ConversationScreen: View {
                 TimelineView(.periodic(from: .now, by: 2)) { _ in
                     if let line = subtitle(state: state, group: group) {
                         Text(line.text).font(.small).foregroundStyle(line.live ? Palette.accent : Palette.muted).lineLimit(1)
+                    }
+                    // Their shared battery: at 10% or less, or always with the chat's "Show their battery in the chat header".
+                    if !isGroup, let battery = IosViews.shared.headerBattery(state: state, chat: chat, now: Dates.nowMillis) {
+                        BatteryLine(battery: battery).transition(.opacity)
                     }
                 }
             }

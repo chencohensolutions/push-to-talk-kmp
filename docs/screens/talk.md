@@ -503,7 +503,7 @@ when it is over, `FloatingView.ended` is the floating window's. The screens only
 `LivePanels.kt`, `VoicePill.end` in `FloatingPills.kt`. From the joined pill, my frame, which rested under the joined
 one, takes over (`LiveMotion.drop` of the other) and draws his face leaving. Their push may end a moment before the
 word that they hung up comes: what each row holds of it stays joined meanwhile (about 1 s), so the pill doesn't come
-apart first. iOS doesn't draw the pill yet.
+apart first. iOS draws it in the conversation's pills (`TalkPills`).
 
 ## A tap on Push is nothing (2026-11-29, hen: "tap shouldn't do anything")
 

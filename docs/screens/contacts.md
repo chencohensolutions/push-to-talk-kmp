@@ -88,7 +88,7 @@ and what came of it; a count of the refused ones in red.
 - No shield for a verified contact anywhere; an amber shield shows only while a contact's safety number isn't verified,
   in Chats and the chat header, a tap opening the safety number.
 
-## Battery (2026-11-30, hen: "show the other peer what are my battery status")
+## Battery (iOS has all of it since 2026-12-01: `Parts/Battery.swift`, the phone's own level from `UIDevice` in `TalkModel`) (2026-11-30, hen: "show the other peer what are my battery status")
 
 Their level is under their name on the contact's page, and its switches are a card there, first in its chat settings
 (`ui/talk/BatteryParts.kt`, mocks in the project's `mockups/battery/`):

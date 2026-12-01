@@ -282,6 +282,7 @@ struct ContactScreen: View {
                 Text(line).font(.caption13).foregroundStyle(Palette.muted)
             }
             Text(statusLine(contact)).font(.caption13).foregroundStyle(Palette.muted)
+            if let battery = IosViews.shared.battery(state: state, user: contact.user) { BatteryUnderName(battery: battery) }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
@@ -333,6 +334,8 @@ struct ContactScreen: View {
                     .foregroundStyle(contact.verified ? Palette.accent : Palette.warning)
             }
         }
+
+        if contact.paired && !contact.blocked { BatteryCard(user: contact.user, state: state) }
 
         Card {
             CardRow(

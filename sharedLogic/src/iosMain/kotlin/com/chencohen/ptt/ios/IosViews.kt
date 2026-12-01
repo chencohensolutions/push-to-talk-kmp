@@ -4,6 +4,8 @@ import com.chencohen.ptt.talk.TalkPhase
 import com.chencohen.ptt.talk.live.ChatLive
 import com.chencohen.ptt.talk.live.LiveInputs
 import com.chencohen.ptt.talk.live.LiveMe
+import com.chencohen.ptt.talk.live.hearOf
+import com.chencohen.ptt.talk.live.peopleOf
 import com.chencohen.ptt.messaging.ByChat
 import com.chencohen.ptt.messaging.ChatList
 import com.chencohen.ptt.messaging.ChatNames
@@ -111,11 +113,81 @@ object IosViews {
 
     /** [chat]'s live side (ChatLive), for this phone's user [me] (its device isn't needed: its own push is Talk's). */
     @OptIn(kotlin.time.ExperimentalTime::class)
-    private fun live(state: MessagingState, chat: String, me: String): ChatLive =
-        ChatLive.of(
-            chat, state.talk,
-            LiveInputs(LiveMe(me, -1), kotlin.time.Clock.System.now().toEpochMilliseconds(), room = state.live.room?.takeIf { !state.live.joining }, present = state.live.present, sending = state.live.sending, micReady = state.talkSettings.keepMicReady),
-        )
+    private fun live(state: MessagingState, chat: String, me: String): ChatLive = ChatLive.of(chat, state.talk, inputs(state, me))
+
+    @OptIn(kotlin.time.ExperimentalTime::class)
+    private fun inputs(state: MessagingState, me: String): LiveInputs = LiveInputs(
+        LiveMe(me, -1), kotlin.time.Clock.System.now().toEpochMilliseconds(),
+        hears = { c -> state.peopleOf(c, me).associateWith { state.hearOf(c, it) } },
+        room = state.live.room?.takeIf { !state.live.joining }, present = state.live.present, sending = state.live.sending, micReady = state.talkSettings.keepMicReady,
+    )
+
+    /** My own face in my pill while I hold Push (ChatLive.heardMe): [HEARD_NONE], [HEARD_WAITING] (grey dashes), [HEARD_PLAYING] (the solid ring). */
+    fun heardFace(state: MessagingState, chat: String, me: String): Int =
+        when (live(state, chat, me).heardMe) { null -> HEARD_NONE; com.chencohen.ptt.talk.live.HeardFace.WAITING -> HEARD_WAITING; else -> HEARD_PLAYING }
+
+    /** The burst whose first heard moment gets one short buzz (ChatLive.heardBuzz); null: none. */
+    fun heardBuzz(state: MessagingState, chat: String, me: String): String? = live(state, chat, me).heardBuzz
+
+    const val HEARD_NONE = 0
+    const val HEARD_WAITING = 1
+    const val HEARD_PLAYING = 2
+
+    /** The call end [chat]'s pill shows now (CallEnded), or null; [tapped] is the [HungUp.at] of one already tapped away. */
+    fun callEnded(state: MessagingState, chat: String, me: String, now: Long, tapped: Long): com.chencohen.ptt.talk.HungUp? =
+        com.chencohen.ptt.talk.live.CallEnded.showing(live(state, chat, me), now, tapped)
+
+    /** Milliseconds until [end]'s pill is over by itself. */
+    fun callEndedLeft(end: com.chencohen.ptt.talk.HungUp, now: Long): Long = com.chencohen.ptt.talk.live.CallEnded.left(end, now)
+
+    /** I muted [chat] (Silence, 5 minutes): Push is grey with a crossed microphone. */
+    fun silenced(state: MessagingState, chat: String, me: String): Boolean = live(state, chat, me).muted
+
+    private val hangUpList = com.chencohen.ptt.talk.live.HangUps()
+
+    /** The chats on the one Hang up beside Push (HangUps), at [now]; [hangUpsUntil] says when to ask again. */
+    fun hangUps(state: MessagingState, me: String, now: Long): List<com.chencohen.ptt.talk.live.HangUp> =
+        hangUpList.update(com.chencohen.ptt.talk.live.LiveView.of(state.talk, inputs(state, me)), now)
+
+    /** When a chat held over a renewal's gap leaves the Hang up with nothing else changing; null: none. */
+    fun hangUpsUntil(): Long? = hangUpList.until
+
+    /** A tap on the Hang up with [chats]: [HANG_UP_NONE], [HANG_UP_END] (end the first chat) or [HANG_UP_MENU] toggled. */
+    fun hangUpTap(chats: List<String>, menuOpen: Boolean): Int = when (val t = com.chencohen.ptt.talk.live.HangUpButton.tap(chats, menuOpen)) {
+        is com.chencohen.ptt.talk.live.HangUpButton.Tap.End -> HANG_UP_END
+        is com.chencohen.ptt.talk.live.HangUpButton.Tap.Menu -> if (t.open) HANG_UP_MENU else HANG_UP_CLOSE
+        else -> HANG_UP_NONE
+    }
+
+    const val HANG_UP_NONE = 0
+    const val HANG_UP_END = 1
+    const val HANG_UP_MENU = 2
+    const val HANG_UP_CLOSE = 3
+
+    /** The number on the Hang up with [count] chats (two or more), else 0. */
+    fun hangUpBadge(count: Int): Int = com.chencohen.ptt.talk.live.HangUpButton.badge(count) ?: 0
+
+    /** [chat]'s options card (ChatOptions): the switches, the duration, how the button looks. */
+    fun chatOptions(state: MessagingState, chat: String, now: Long): com.chencohen.ptt.messaging.ChatOptionsView =
+        com.chencohen.ptt.messaging.ChatOptions.view(state.talkSettings, chat, now)
+
+    /** [user]'s shared battery, as their page shows it; null: none. */
+    fun battery(state: MessagingState, user: String): com.chencohen.ptt.messaging.PeerBattery? = state.battery[user]
+
+    /** [chat]'s battery as the header shows it (always with its switch on, else while low); null: none. */
+    fun headerBattery(state: MessagingState, chat: String, now: Long): com.chencohen.ptt.messaging.PeerBattery? =
+        state.talkSettings.headerBattery(chat, state.battery[chat], now)
+
+    /** Their battery while low (the badge on their face in the pill); null: not low or not shared. */
+    fun lowBattery(state: MessagingState, user: String, now: Long): com.chencohen.ptt.messaging.PeerBattery? =
+        state.battery[user]?.takeIf { it.low(now) }
+
+    /** [settings] with battery switch [which] (0 share, 1 header, 2 save) of [user] on or off. */
+    fun withBatterySwitch(settings: TalkSettings, user: String, which: Int, on: Boolean): TalkSettings = when (which) {
+        0 -> settings.copy(batteryShare = if (on) settings.batteryShare + user else settings.batteryShare - user)
+        1 -> settings.copy(batteryHeader = if (on) settings.batteryHeader + user else settings.batteryHeader - user)
+        else -> settings.copy(saveBatteryOff = if (on) settings.saveBatteryOff - user else settings.saveBatteryOff + user)
+    }
 
     /**
      * Push before it is pressed in [chat] (ChatLive.pushRing, 2026-11-30, hen): grey dashes out of the room, the red
