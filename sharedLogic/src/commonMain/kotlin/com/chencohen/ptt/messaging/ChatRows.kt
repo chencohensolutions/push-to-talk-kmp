@@ -446,7 +446,7 @@ class ChatRows private constructor(
 
             fun bubble(m: TextMessage) = ChatRow.Bubble(
                 m, showAuthor = m.id in named, reach = reaches[m.id], live = input.talkerClip == m.id || input.ownClip == m.id,
-                liveSince = input.ownStartedAt?.takeIf { input.ownClip == m.id }, time = words.time(m.at),
+                liveSince = input.ownStartedAt?.takeIf { input.ownClip == m.id }, time = ChatTones.stamp(m.tone, words.time(m.at)),
             )
             fun liveNow(m: TextMessage) = input.talkerClip == m.id || input.ownClip == m.id || (input.playingClip == m.id && input.playingLive)
 
@@ -555,7 +555,7 @@ class ChatRows private constructor(
                 if (input.liveElsewhere && clip != null && !message.deleted && liveNow(message)) continue
                 val landed = landedKey[message.id]
                 if (landed != null) {
-                    rows += ChatRow.Landed(landed, message, if (members != null) message.author else null, landedText[message.id], words.time(message.at))
+                    rows += ChatRow.Landed(landed, message, if (members != null) message.author else null, landedText[message.id], ChatTones.stamp(message.tone, words.time(message.at)))
                     continue
                 }
                 val keptReply = replies.threads[message.id]?.values?.flatten()?.filter { it.id in timeline.kept && it.outgoing }?.maxByOrNull { it.at }

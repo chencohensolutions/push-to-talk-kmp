@@ -1,7 +1,7 @@
 package com.chencohen.ptt.talk
 
 /** What a missed push's notification is titled by ([NoticeRules.missed]); a group's says the group too. */
-enum class MissedKind { VOICE, VIDEO, URGENT, PUSHED }
+enum class MissedKind { VOICE, VIDEO, URGENT, PUSHED, QUIET }
 
 /** How a message or a ring makes itself known ([NoticeRules.alert]). */
 enum class AlertMode { NONE, VIBRATE, SOUND }
@@ -22,6 +22,8 @@ object NoticeRules {
         status == HeardStatus.SAVED_URGENT_NOT_ALLOWED -> MissedKind.URGENT
         // Couldn't be played out loud (HeardStatus.SAVED_ASLEEP): "testbot pushed to you · tap to play".
         status == HeardStatus.SAVED_ASLEEP -> MissedKind.PUSHED
+        // Sent quietly (HeardStatus.SAVED_QUIET): kept as a voice message, "🔕 testbot sent you a voice message".
+        status == HeardStatus.SAVED_QUIET -> MissedKind.QUIET
         video -> MissedKind.VIDEO
         else -> MissedKind.VOICE
     }

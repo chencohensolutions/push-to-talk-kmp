@@ -205,6 +205,13 @@ data class TalkSettings(
     val liveTyping: Boolean = false,
     /** Live typing to each contact or group, its own switch (2026-11-23, hen; off unless turned on there). */
     val liveTypingFor: Map<String, Boolean> = emptyMap(),
+    /**
+     * Each chat's Send quietly or Send urgent now (2026-12-01, hen: the options button; [ChatTones]): local, expires by
+     * itself. Read through [ChatTones.mode], never directly: an expired one is still here until the next write.
+     */
+    val tones: Map<String, ChatTone> = emptyMap(),
+    /** The chats whose "Show I've read" is off: no read receipt goes to them (2026-12-01, hen). */
+    val hideRead: Set<String> = emptySet(),
     /** The chats there were when [liveTyping] (the default for new ones) was turned on: they keep their own choice. */
     val liveTypingKnown: Set<String> = emptySet(),
     /** Settings › Storage › Cache limit, in GB (2026-11-28, hen: 10 by default, 1 at least). */
@@ -1375,6 +1382,9 @@ internal class Messaging(
         talk.inCall = { com.chencohen.ptt.calls.CallStage.of(calls.state.value, talk.state.value.roomCall).carriesMedia }
         talk.foreground = { foreground }
         talk.saveBattery = { chat -> savesBattery(chat) }
+        talk.pushTone = { chat -> toneOf(chat) }
+        talk.toneUsed = { chat -> toneUsed(chat) }
+        talk.chatOnScreen = { chat -> readsAtOnce(chat) }
         talk.ownBatteryLow = { chat -> ownBatteryLowFor(chat) }
         live.savingFor = { chat -> talk.savingFrom(chat) }
         // No talk room while a call has the media (P9): the plan joins none, and looks again when it ends.
@@ -1844,6 +1854,8 @@ internal class Messaging(
         batteryHeader = settings.batteryHeaderChats,
         liveTyping = settings.liveTyping,
         liveTypingFor = settings.liveTypingFor,
+        tones = settings.chatTones,
+        hideRead = settings.hideReadChats,
         liveTypingKnown = settings.liveTypingKnown,
         mediaCacheGb = settings.mediaCacheGb,
         clearCacheWhenLow = settings.clearCacheWhenLow,
@@ -1911,6 +1923,8 @@ internal class Messaging(
         }
         settings.liveTyping = talk.liveTyping
         if (talk.liveTypingFor != before.liveTypingFor) settings.liveTypingFor = talk.liveTypingFor
+        if (talk.tones != before.tones) settings.chatTones = talk.tones
+        if (talk.hideRead != before.hideRead) settings.hideReadChats = talk.hideRead
         // The default turned on: the chats there are now keep theirs (off unless set), only new ones follow it.
         val known = if (talk.liveTyping && !before.liveTyping) knownChats() else talk.liveTypingKnown
         if (known != before.liveTypingKnown) settings.liveTypingKnown = known
@@ -2857,10 +2871,36 @@ internal class Messaging(
      * connected it waits in the outbox and goes when it is ([flushOutbox]).
      */
     suspend fun sendText(user: String, body: String): TextMessage {
-        val message = TextMessage(newId(), user, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = takeReplying(user))
+        val message = TextMessage(newId(), user, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = takeReplying(user), tone = takeTone(user))
         store.putMessage(message)
         publish()
         return deliver(message)
+    }
+
+    // --- Quiet and urgent (2026-12-01, hen: the options button; ChatTones) ------------------------------------------
+
+    /** [chat]'s Send quietly or Send urgent now ([Tone]). */
+    fun toneOf(chat: String): Int = ChatTones.mode(talkSettings().tones, chat, now())
+
+    /** Turns [chat]'s [mode] on with its default length, or off ([Tone.NORMAL]); the other one goes off with it. */
+    fun setTone(chat: String, mode: Int) = writeTones { ChatTones.set(it, chat, mode, now()) }
+
+    /** [option] of [chat]'s options card turned on or off (2026-12-01, hen). */
+    fun setChatOption(chat: String, option: ChatOption, on: Boolean) = setTalkSettings(ChatOptions.set(talkSettings(), chat, option, on, now()))
+
+    /** The length of what is on for [chat] ([ToneLength]). */
+    fun setToneLength(chat: String, length: Int) = setTalkSettings(ChatOptions.setLength(talkSettings(), chat, length, now()))
+
+    /** A message or push in [chat] used its tone: "just the next one" is over. */
+    internal fun toneUsed(chat: String) = writeTones { ChatTones.sent(it, chat, now()) }
+
+    /** [chat]'s tone for the message being sent now, and used. */
+    private fun takeTone(chat: String): Int = toneOf(chat).also { if (it != Tone.NORMAL) toneUsed(chat) }
+
+    private fun writeTones(change: (Map<String, ChatTone>) -> Map<String, ChatTone>) {
+        val talk = talkSettings()
+        val next = change(talk.tones)
+        if (next != talk.tones) setTalkSettings(talk.copy(tones = next))
     }
 
     /**
@@ -2905,7 +2945,7 @@ internal class Messaging(
             // Read again: pictures sent first may have had their caption written while they uploaded.
             val going = store.message(message.id) ?: message
             sentMedia = going.media
-            val text = Content(text = TextContent(going.body, going.at, going.id, face = going.face), media = going.media, replyTo = going.replyTo?.toContent())
+            val text = Content(text = TextContent(going.body, going.at, going.id, face = going.face, tone = going.tone), media = going.media, replyTo = going.replyTo?.toContent())
             val push = if (going.media?.quiet == true) PushKind.SYNC else PushKind.MESSAGE
             val group = Group.idOf(message.user)
             if (group != null) groups.send(group, text, push) else sender.send(message.user, text, pushKind = push)
@@ -2962,6 +3002,8 @@ internal class Messaging(
         unread.forEach { store.putMessage(it.copy(read = true)) }
         publish()
         notifier?.read(user)
+        // Show I've read off for this chat (2026-12-01, hen: the options card): read here, nothing is told.
+        if (user in settings.hideReadChats) return
         // In a group: one receipt to the members, end to end, no push (their circles; 2026-11-23, hen).
         Group.idOf(user)?.let { id ->
             try {
@@ -3640,7 +3682,7 @@ internal class Messaging(
             val to = content.destination.takeIf { it.isNotEmpty() } ?: return
             content.text?.let { text ->
                 val id = text.id.ifEmpty { envelope.id }
-                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = text.sentAt, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef()))
+                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = text.sentAt, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone)))
             }
             content.reaction?.let { takeReaction(to, null, it) }
             content.edit?.let { takeEdit(to, null, mine = true, it) }
@@ -3662,7 +3704,7 @@ internal class Messaging(
             val id = text.id.ifEmpty { envelope.id }
             if (store.message(id) != null) return
             val read = readsAtOnce(contact.user)
-            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef()))
+            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone)))
             _state.update { it.copy(typing = it.typing - contact.user, drafts = it.drafts - contact.user) }
             scope.launch {
                 // Shared media is received once its previews are on this phone (2026-11-28, hen): only then the face.

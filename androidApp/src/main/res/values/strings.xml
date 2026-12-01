@@ -1235,6 +1235,36 @@
     <string name="battery_save_body" formatted="false">At 10% or less: not invited to the room (your pushes wait as messages), and live typing stops both ways.</string>
     <string name="hear_low_battery">Battery low</string>
     <string name="heard_saved_low_battery">Saved: battery low</string>
+    <string name="hear_quiet">Sent quietly</string>
+    <string name="heard_saved_quiet">Saved: sent quietly</string>
+    <string name="talk_missed_quiet">🔕 %1$s sent you a voice message</string>
+    <string name="talk_missed_quiet_group">🔕 %1$s sent a voice message in %2$s</string>
+    <string name="notify_silent_label">🔕 silent</string>
+    <string name="notify_channel_quiet">Silent messages</string>
+    <string name="notify_channel_quiet_description">Messages sent quietly: in the shade, with no sound, no vibration and no pop-up.</string>
+    <string name="notify_channel_urgent">Urgent messages</string>
+    <string name="notify_channel_urgent_description">Urgent messages from contacts you let through Do Not Disturb.</string>
+    <string name="chat_options">Options for this chat</string>
+    <string name="chat_options_title">This chat only</string>
+    <string name="chat_option_live_typing">Live typing</string>
+    <string name="chat_option_quiet">Send quietly</string>
+    <string name="chat_option_urgent">Send urgent</string>
+    <string name="chat_option_show_read">Show I’ve read</string>
+    <string name="chat_option_quick">Quick chat</string>
+    <string name="chat_option_more">More…</string>
+    <string name="chat_tone_next">Next message</string>
+    <string name="chat_tone_hour">1 hour</string>
+    <string name="chat_tone_until_off">Until I turn it off</string>
+    <string name="chat_quiet_until">Quiet until %1$s</string>
+    <string name="chat_quiet_next">Quiet · next message</string>
+    <string name="chat_quiet_on">Quiet · until you turn it off</string>
+    <string name="chat_urgent_until">Urgent until %1$s</string>
+    <string name="chat_urgent_next">Urgent · next message</string>
+    <string name="chat_urgent_on">Urgent · until you turn it off</string>
+    <string name="chat_badge_quiet">Sending quietly</string>
+    <string name="chat_badge_urgent">Sending urgent</string>
+    <string name="chat_tone_silent_message">Sent quietly</string>
+    <string name="chat_tone_urgent_message">Sent urgent</string>
     <!-- A shared original on its way: its notification. -->
     <string name="download_channel">Downloads</string>
     <string name="download_video_from">Video from %1$s</string>

@@ -627,6 +627,8 @@ internal data class TextContent(
     @ProtoNumber(3) val id: String = "",
     /** One of the sender's own faces instead of words (2026-11-24, hen): its Expression code + 1; 0 none. [body] has an emoji for older apps. */
     @ProtoNumber(4) val face: Int = 0,
+    /** Sent quietly or urgent (2026-12-01, hen: the options button; [Tone]); 0 as always. Older apps skip it. */
+    @ProtoNumber(5) val tone: Int = 0,
 )
 
 /**
@@ -663,10 +665,15 @@ internal data class ClipContent(
      * kept for them as a saved push (HeardStatus.SAVED_LOW_BATTERY), unless urgent or they are in the room already.
      */
     @ProtoNumber(8) val saveBattery: Boolean = false,
+    /**
+     * A quiet push (2026-12-01, hen: Send quietly): never played out loud away from its chat's screen: kept for them as a
+     * saved push with a silent notice (HeardStatus.SAVED_QUIET), unless this chat is open there. Never with [urgent].
+     */
+    @ProtoNumber(9) val quiet: Boolean = false,
 ) {
     override fun equals(other: Any?): Boolean = other is ClipContent && id == other.id && key.contentEquals(other.key) &&
         kind == other.kind && sentAt == other.sentAt && durationMs == other.durationMs && video == other.video &&
-        urgent == other.urgent && saveBattery == other.saveBattery
+        urgent == other.urgent && saveBattery == other.saveBattery && quiet == other.quiet
 
     override fun hashCode(): Int = id.hashCode()
 

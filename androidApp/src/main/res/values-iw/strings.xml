@@ -1245,6 +1245,36 @@
     <string name="battery_save_body" formatted="false">ב-10% ומטה: לא מזמינים לחדר (הדחיפות שלך מחכות כהודעה), והקלדה חיה נעצרת בשני הכיוונים.</string>
     <string name="hear_low_battery">סוללה חלשה</string>
     <string name="heard_saved_low_battery">נשמר: סוללה חלשה</string>
+    <string name="hear_quiet">נשלח בשקט</string>
+    <string name="heard_saved_quiet">נשמר: נשלח בשקט</string>
+    <string name="talk_missed_quiet">🔕 %1$s שלח לך הודעה קולית</string>
+    <string name="talk_missed_quiet_group">🔕 %1$s שלח הודעה קולית ב%2$s</string>
+    <string name="notify_silent_label">🔕 שקטה</string>
+    <string name="notify_channel_quiet">הודעות שקטות</string>
+    <string name="notify_channel_quiet_description">הודעות שנשלחו בשקט: במגירת ההתראות, בלי צליל, בלי רטט ובלי חלון קופץ.</string>
+    <string name="notify_channel_urgent">הודעות דחופות</string>
+    <string name="notify_channel_urgent_description">הודעות דחופות מאנשים שהרשית להם לעבור את מצב נא לא להפריע.</string>
+    <string name="chat_options">אפשרויות לשיחה הזו</string>
+    <string name="chat_options_title">בשיחה הזו בלבד</string>
+    <string name="chat_option_live_typing">הקלדה חיה</string>
+    <string name="chat_option_quiet">שליחה בשקט</string>
+    <string name="chat_option_urgent">שליחה דחופה</string>
+    <string name="chat_option_show_read">להראות שקראתי</string>
+    <string name="chat_option_quick">שיחה מהירה</string>
+    <string name="chat_option_more">עוד…</string>
+    <string name="chat_tone_next">ההודעה הבאה</string>
+    <string name="chat_tone_hour">שעה</string>
+    <string name="chat_tone_until_off">עד שאכבה</string>
+    <string name="chat_quiet_until">שקט עד %1$s</string>
+    <string name="chat_quiet_next">שקט · ההודעה הבאה</string>
+    <string name="chat_quiet_on">שקט · עד שתכבה</string>
+    <string name="chat_urgent_until">דחוף עד %1$s</string>
+    <string name="chat_urgent_next">דחוף · ההודעה הבאה</string>
+    <string name="chat_urgent_on">דחוף · עד שתכבה</string>
+    <string name="chat_badge_quiet">שולח בשקט</string>
+    <string name="chat_badge_urgent">שולח דחוף</string>
+    <string name="chat_tone_silent_message">נשלחה בשקט</string>
+    <string name="chat_tone_urgent_message">נשלחה כדחופה</string>
     <!-- A shared original on its way: its notification. -->
     <string name="download_channel">הורדות</string>
     <string name="download_video_from">סרטון מ־%1$s</string>
