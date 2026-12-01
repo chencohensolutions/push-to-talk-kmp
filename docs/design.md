@@ -1258,9 +1258,10 @@ and saying what to do (`Down`, `Up(tap)`, `Lock(kind)`, `Urgent`, `Target`, `War
 (`toSide`, `toLock`, `bell`, `urgent`). `PushOffer` says where the targets lie (`PushAxes`: the screen's lock above,
 side target left; the bar's from its edge, with a swipe toward the edge) and what is offered (iOS: no video yet). The
 chat's feel is the reference: thresholds 72 dp to the side target and to the lock (`SIDE_DP`, `LOCK_DP`; the bar had 48
-and 56), 16 dp for the camera's warm-up and the bar's swipe from Push (`WARM_DP`, `EDGE_DP`), a target once reached
-kept, the bell turning the press urgent under the thumb (the bar kept the microphone), the camera asked once per
-press. The floating bar's own touches (a 400 ms hold or a drag lifting it, a swipe toward its edge, folded tap or
+and 56), 16 dp for the camera's warm-up and the bar's swipe from Push (`WARM_DP`, `EDGE_DP`), a target only lighting
+while the finger is on it and taking the press only when the finger lets go on it (2026-12-01, hen: the video lock
+switched at once on the slide over; now sliding off a target before letting go aborts it, `Step.Leave`; the bell turns
+the press urgent on release, `Lock(URGENT)`), the camera asked once per press. The floating bar's own touches (a 400 ms hold or a drag lifting it, a swipe toward its edge, folded tap or
 swipe in, the grip) are the shared `BarTouch` beside it. iOS feeds `IosPush` (the gesture with the controller's
 events) and gains the side target and Stop sending.
 
