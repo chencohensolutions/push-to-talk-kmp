@@ -44,6 +44,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.io.encoding.Base64
 import kotlin.random.Random
 import com.chencohen.ptt.talk.live.LiveRun
+import com.chencohen.ptt.talk.live.micShownLive
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.chencohen.ptt.talk.live.MyRun
 import com.chencohen.ptt.talk.live.PushEngine
 import com.chencohen.ptt.talk.live.PushEvent
@@ -551,6 +554,18 @@ internal class Talk(
         runs.sync()
     }
     val state: StateFlow<TalkUiState> = _state.asStateFlow()
+
+    /** When the screens last stopped showing my voice going out (the app's start: never shown yet). */
+    @kotlin.concurrent.Volatile private var micShownUntil = now()
+
+    init {
+        scope.launch {
+            _state.map { it.micShownLive }.distinctUntilChanged().collect { if (!it) micShownUntil = now() }
+        }
+    }
+
+    /** 0 while the screens show my voice going out ([micShownLive]), else how long ago they last did (AudioLeak). */
+    fun msSinceMicShownLive(): Long = if (_state.value.micShownLive) 0L else now() - micShownUntil
 
     /** A call carries the media now (a call, or the talk room turned into one): no push may touch it. */
     var inCall: () -> Boolean = { false }

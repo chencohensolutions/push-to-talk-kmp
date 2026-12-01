@@ -233,6 +233,46 @@ class PushRunTest {
     }
 
     @Test
+    fun theRoomIsToldWhenTheScreensStoppedShowingMeLive() = withPhones("testbot") { (hen, _) ->
+        // 2026-12-01, hen: transmit only while the UI shows live. The room's second watchdog (AudioLeak) asks what the
+        // screens show, not the microphone's own flags: here the mute never takes, as on hen's S25.
+        hen.server.liveTalk = true
+        val room = FakeRoom().also { hen.messaging.live.transport = it }
+        fun leaks() = com.chencohen.ptt.talk.live.AudioLeak.leaked(room.live, room.msSinceShownLive())
+        hen.send(PushEvent.PushDown("testbot", false))
+        advanceTimeBy(500)
+        hen.clock += 500
+        hen.send(PushEvent.Lock(LockKind.VOICE))
+        advanceTimeBy(500)
+        hen.clock += 10_000
+        assertEquals(0L, room.msSinceShownLive(), "shown live, however long")
+        assertFalse(leaks())
+        room.muteStuck = true
+        hen.send(PushEvent.Stop("testbot"))
+        advanceTimeBy(500)
+        assertTrue(room.live, "the transport still sends")
+        hen.clock += 1_000
+        assertFalse(leaks(), "a stop's tail")
+        hen.clock += 2_000
+        assertTrue(leaks(), "nothing shown live and the microphone still sends")
+        // A new press shown live: no longer a leak.
+        hen.send(PushEvent.PushDown("testbot", false))
+        advanceTimeBy(500)
+        assertFalse(leaks())
+        hen.send(PushEvent.PushUp(true))
+        advanceTimeBy(1_000)
+        // The room call's microphone counts as shown, off it doesn't.
+        hen.work.launch { hen.messaging.startRoomCall("testbot", video = false) }
+        advanceTimeBy(1_000)
+        hen.clock += 10_000
+        assertEquals(0L, room.msSinceShownLive())
+        hen.work.launch { hen.messaging.setRoomCallMedia(false, false) }
+        advanceTimeBy(1_000)
+        hen.clock += 3_000
+        assertTrue(room.msSinceShownLive() > com.chencohen.ptt.talk.live.AudioLeak.GRACE_MS)
+    }
+
+    @Test
     fun aPushLetGoBeforeItsFloorWasAskedForLeavesNoOwnPush() = withPhones("testbot") { (hen, _) ->
         // The room takes a while to be ready: the press is "requesting" while it joins.
         hen.send(PushEvent.PushDown("testbot", false))

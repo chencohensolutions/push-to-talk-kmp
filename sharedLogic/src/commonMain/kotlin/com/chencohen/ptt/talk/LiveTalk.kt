@@ -98,6 +98,14 @@ interface TalkTransport {
     /** The room's events: someone joined, someone's live audio started. */
     var listener: TalkTransportListener?
 
+    /**
+     * What the screens show, not what the transport believes: how long ago they last showed my voice going out (0:
+     * now). A room whose audio leaves after that is made quiet (talk.live.AudioLeak). LiveTalk sets it.
+     */
+    var msSinceShownLive: () -> Long
+        get() = { 0L }
+        set(_) {}
+
     /** While in a room, the clip records from the room's own microphone (so it isn't opened twice). */
     val capture: TalkCapture
 
@@ -261,7 +269,11 @@ internal class LiveTalk(
         set(value) {
             field = value
             value?.listener = events
+            value?.msSinceShownLive = { msSinceShownLive() }
         }
+
+    /** How long ago the screens last showed my voice going out (0: now): Talk's answer, for each room's [AudioLeak]. */
+    var msSinceShownLive: () -> Long = { 0L }
 
     private val _state = MutableStateFlow(LiveState())
     val state: StateFlow<LiveState> = _state.asStateFlow()

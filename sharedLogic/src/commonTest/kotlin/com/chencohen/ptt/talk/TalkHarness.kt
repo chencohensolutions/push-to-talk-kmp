@@ -159,9 +159,15 @@ internal class FakeRoom : TalkTransport {
     override suspend fun sendHeard(bytes: ByteArray) {
         heardSent += bytes
     }
+    override var msSinceShownLive: () -> Long = { 0L }
+
+    /** The mute never takes (2026-12-01: held back behind a hung camera). */
+    var muteStuck = false
+
     /** How long an unmute takes (2026-12-01, hen's S25: 315 ms, and more while the lock was held). */
     var unmuteTakes = 0L
     override suspend fun setTalking(on: Boolean) {
+        if (!on && muteStuck) return
         if (on && unmuteTakes > 0) kotlinx.coroutines.delay(unmuteTakes)
         live = on && joined && !onlyListening
     }

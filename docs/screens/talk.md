@@ -152,6 +152,13 @@ The box grows open only once the camera has delivered its first picture (`Androi
 completed capture; 2026-12-01, hen: "start the expanding animation only when camera is ready"): at the lock, my pill
 (the chat's live panel and the floating row's) stays as it is until then, and then grows into the box in one move. A
 camera that fails or is another app's never delivers one, so nothing grows and the push goes on as voice.
+**A second check against the screen** (2026-12-01, hen: transmit only while the UI shows live). The room's first audio
+watchdog trusts the transport's own "live" flags, which a held-back mute leaves set. The second asks what the screens
+draw (`micShownLive`: my push as `MyPush.live`, or the room call's microphone on): audio leaving more than 2.5 s after
+they last showed that is muted at once and logged ("audio left while the screen shows nothing live"). The room's
+statistics are looked at every 2 s, so such a leak lasts a few seconds at most. Android only: the iOS transport has no
+audio watchdog.
+
 **What hung the camera** (the S25 at 13:15:57, 2026-12-01): the app left the screen two seconds after a video push,
 so the camera was being closed while the room was left. Leaving ended the track's frame thread, and the close then
 asked that thread to stop (`SurfaceTextureHelper.stopListening`), which waits for it with no end. Stops of the

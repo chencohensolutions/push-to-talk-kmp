@@ -1,5 +1,6 @@
 package com.chencohen.ptt.talk
 
+import com.chencohen.ptt.talk.live.AudioLeak
 import com.chencohen.ptt.talk.live.VideoGate
 import com.chencohen.ptt.talk.live.VideoLeak
 import com.chencohen.ptt.util.logFailures
@@ -65,6 +66,8 @@ class LiveKitTalkTransport(
     @Volatile private var onlyListening = listenOnly
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + logFailures)
+
+    @Volatile override var msSinceShownLive: () -> Long = { 0L }
 
     override var listener: TalkTransportListener? = null
 
@@ -841,6 +844,13 @@ class LiveKitTalkTransport(
                 val delta = packets - (last.put("out", packets) ?: packets)
                 val bytesDelta = bytes - (last.put("outBytes", bytes) ?: bytes)
                 if (delta > 0 && !pub.muted) Log.i(PROBE, "out: +${delta.toInt()} packets, microphone level ${source?.let { num(it, "audioLevel") }}")
+                // First by what the screens show, whatever this transport believes (AudioLeak; 2026-12-01: a stuck mute
+                // left [liveNow] set, so the look below saw nothing wrong while the microphone sent for minutes).
+                if (!onlyListening && AudioLeak.leaked(delta > 0 && !pub.muted, msSinceShownLive())) {
+                    Log.w(TAG, "audio left while the screen shows nothing live: +${delta.toInt()} packets (talking $talkingNow, live $liveNow); muted")
+                    muteUnshown()
+                    return@forEach
+                }
                 // Nothing may leave while nothing is pushed: more than a tick since the last live moment and still it grew.
                 val quiet = !talkingNow && !liveNow && android.os.SystemClock.elapsedRealtime() - liveEdge > 2_500
                 if (quiet && (delta > 0 || bytesDelta > 0)) {
@@ -851,6 +861,23 @@ class LiveKitTalkTransport(
                 }
             }
         }
+    }
+
+    /**
+     * Mutes the microphone at once, past every flag and lock a press goes through ([AudioLeak]): what the screens show
+     * is the rule. A press shown live by now is left alone.
+     */
+    private fun muteUnshown() {
+        val room = room ?: return
+        if (!AudioLeak.leaked(true, msSinceShownLive())) return
+        talkingNow = false
+        muting?.cancel()
+        room.localParticipant.getTrackPublication(Track.Source.MICROPHONE)?.muted = true
+        synchronized(quietLock) { mic?.enabled = false }
+        liveNow = false
+        liveEdge = android.os.SystemClock.elapsedRealtime()
+        synchronized(tuning) { if (!talkingNow) speakerphone.end() }
+        quietNow()
     }
 
     /** Talkers whose live audio is silenced now (their clip plays instead), until their next burst. */
