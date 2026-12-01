@@ -60,6 +60,24 @@ class FloatDockTest {
     }
 
     @Test
+    fun videosNeverCoverTheAppsTabBarWhileItIsOnScreen() {
+        val bottom = VideoPlace(Lean.CENTRE, Height.BOTTOM, 0f)
+        // No tab bar: at the screen's bottom, above the system's bar and the margin.
+        assertEquals(2340f - 130f - 24f - 500f, FloatDock.videosAt(bottom, 400f, 500f, screen, null, null, 12f).second, 0.01f)
+        // The tab bar's top at 2100, 8 above it: the videos' bottom edge is at 2092.
+        val withBar = screen.copy(appBarTop = 2100f, appBarGap = 8f)
+        assertEquals(2092f - 500f, FloatDock.videosAt(bottom, 400f, 500f, withBar, null, null, 12f).second, 0.01f)
+        assertEquals(2092f, withBar.lowest, 0.01f)
+        // A tab bar lower than the system's room doesn't lift them past it.
+        assertEquals(2186f, screen.copy(appBarTop = 2300f, appBarGap = 8f).lowest, 0.01f)
+        // Dropped low (free), they are lifted off the bar; dropped above it, they stay.
+        assertEquals(2092f - 500f, FloatDock.videosAt(VideoPlace(Lean.CENTRE, Height.FREE, 2000f), 400f, 500f, withBar, null, null, 12f).second, 0.01f)
+        assertEquals(800f, FloatDock.videosAt(VideoPlace(Lean.CENTRE, Height.FREE, 800f), 400f, 500f, withBar, null, null, 12f).second, 0.01f)
+        // The top ones don't move.
+        assertEquals(100f, FloatDock.videosAt(VideoPlace.DEFAULT, 400f, 500f, withBar, null, null, 12f).second, 0.01f)
+    }
+
+    @Test
     fun videosJoinTheBarOnlyAtItsPlace() {
         // Bar at the top, videos at the top: under the bar.
         val topBar = ScreenRect(390f, 100f, 690f, 250f)

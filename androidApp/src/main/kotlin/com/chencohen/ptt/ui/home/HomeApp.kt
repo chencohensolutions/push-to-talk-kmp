@@ -45,6 +45,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chencohen.ptt.R
+import com.chencohen.ptt.reportsAppBottomBar
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -1407,7 +1408,8 @@ internal fun HomeScreen(state: HomeState, tab: HomeTab, selectTab: (HomeTab) -> 
             ),
             selected = tab,
             onSelect = selectTab,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarRoom().padding(bottom = if (androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) 4.dp else 16.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarRoom().padding(bottom = if (androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) 4.dp else 16.dp)
+                .reportsAppBottomBar(),
         )
     }
 }

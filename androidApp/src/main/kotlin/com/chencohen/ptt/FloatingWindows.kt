@@ -1061,7 +1061,10 @@ internal object FloatingWindows {
         val insets = wm.currentWindowMetrics.windowInsets
         val status = maxOf(insets.getInsets(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()).top, statusBarHeight(context))
         val nav = navGestureInsets(insets).bottom
-        return FloatScreen(bounds.width().toFloat(), bounds.height().toFloat(), (status + dp(context, 2)).toFloat(), nav.toFloat(), dp(context, 12).toFloat())
+        return FloatScreen(
+            bounds.width().toFloat(), bounds.height().toFloat(), (status + dp(context, 2)).toFloat(), nav.toFloat(), dp(context, 12).toFloat(),
+            appBarTop = AppBottomBar.top, appBarGap = dp(context, 8).toFloat(),
+        )
     }
 
     /** Where the bar and the videos rest, as last left (kept on the phone). */

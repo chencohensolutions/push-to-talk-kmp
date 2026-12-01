@@ -47,8 +47,21 @@ data class VideoPlace(val lean: Lean = Lean.CENTRE, val height: Height = Height.
     }
 }
 
-/** The screen as the floating window sees it: its size, and the room the status and navigation bars take. */
-data class FloatScreen(val w: Float, val h: Float, val topInset: Float, val bottomInset: Float, val margin: Float)
+/**
+ * The screen as the floating window sees it: its size, and the room the status and navigation bars take. [appBarTop]: the
+ * top of the app's own Talk / Chats / Calls tab bar on the screen while it is in front (negative: not there); the videos
+ * never cover it, [appBarGap] above it (2026-12-01, hen).
+ */
+data class FloatScreen(
+    val w: Float, val h: Float, val topInset: Float, val bottomInset: Float, val margin: Float,
+    val appBarTop: Float = -1f, val appBarGap: Float = 0f,
+) {
+    /** The lowest the videos' bottom edge may be: above the system's bar and, in front of the app's tab bar, above it. */
+    val lowest: Float get() {
+        val system = h - bottomInset - margin
+        return if (appBarTop >= 0f) minOf(system, appBarTop - appBarGap) else system
+    }
+}
 
 object FloatDock {
     const val ALONG_MIN = 0.12f
@@ -237,8 +250,9 @@ object FloatDock {
         }
         val y = when (place.height) {
             Height.TOP -> screen.topInset
-            Height.BOTTOM -> screen.h - screen.bottomInset - m - h
-            Height.FREE -> place.top
+            Height.BOTTOM -> screen.lowest - h
+            // Where it was left, but not over the app's tab bar.
+            Height.FREE -> if (screen.appBarTop >= 0f) minOf(place.top, screen.lowest - h).coerceAtLeast(screen.topInset) else place.top
         }
         val alone = ScreenRect(x, y, x + w, y + h)
         if (dock == null || bar == null || !joined(place, alone, dock, bar)) return x to y

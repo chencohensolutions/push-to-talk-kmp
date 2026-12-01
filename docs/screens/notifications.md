@@ -121,6 +121,9 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     My box keeps my face until my camera's picture really comes through the room, as theirs keeps their face until
     their first picture; mine stays a box from the lock to Stop, through a hands-free renewal. The both-live chip
     shows only while both items show.
+    **Never over the app's own tab bar** (2026-12-01, hen): while the app is in front on a home page, the videos rest 8 dp
+    above its Talk / Chats / Calls bar instead of at the screen's bottom (`FloatScreen.appBarTop`, the bar's measured top
+    reported by `HomeApp` through `AppBottomBar`, and cleared when the page or the app goes; the rule is `FloatDock.videosAt`).
     **The window around them, and one clock for it** (2026-11-29, hen: "read the video from my phone, fix the
     animations"). Since 2026-11-27 the window is cut down to the items at rest (Android drops a touch that reaches
     another app through an overlay's frame), growing for a move and shrinking after it. Android slid the window
