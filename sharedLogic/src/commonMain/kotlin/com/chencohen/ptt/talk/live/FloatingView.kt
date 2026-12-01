@@ -24,6 +24,8 @@ data class RowItem(
     val since: Long,
     val handsFreeSince: Long,
     val urgent: Boolean,
+    /** Mine, locked on video: while it is still a voice pill it shows no clock ([MyPush.clockOnVoicePill]). */
+    val toVideo: Boolean = false,
 ) {
     val key: String get() = if (mine) "$chat|" else "$chat|$user.$device"
 }
@@ -110,7 +112,7 @@ data class FloatingView(
         fun itemsOf(view: LiveView, chat: String): List<RowItem> {
             val c = view.chat(chat)
             val theirs = c.talkers.map { t -> RowItem(chat, t.user, t.device, false, t.video, t.handsFree, t.since, t.handsFreeSince, t.urgent) }
-            val mine = c.mine?.takeIf { it.live }?.let { m -> RowItem(chat, "", 0, true, m.video, m.handsFree, m.since, m.handsFreeSince, m.urgent) }
+            val mine = c.mine?.takeIf { it.live }?.let { m -> RowItem(chat, "", 0, true, m.video, m.handsFree, m.since, m.handsFreeSince, m.urgent, toVideo = m.mode == PushMode.HANDS_FREE_VIDEO) }
             return theirs + listOfNotNull(mine)
         }
     }

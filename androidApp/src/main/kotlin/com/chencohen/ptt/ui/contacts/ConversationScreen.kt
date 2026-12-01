@@ -535,7 +535,23 @@ private fun ConversationScreenIn(
         // The box grows open only once the camera's first picture is there (2026-12-01, hen: "start the expanding
         // animation only when camera is ready"): until then my pill stays; a camera that fails never grows it.
         val cameraFrame by (com.chencohen.ptt.talkVideoCapture?.firstFrame ?: kotlinx.coroutines.flow.MutableStateFlow(false)).collectAsState()
-        val myPanel = sendingVideo != null && cameraFrame
+        // And once that picture is really what the box would show (the room's track carries it, or the camera's own
+        // preview does), so the video comes in with the clock, in one move (2026-12-01, hen). Not waited for past
+        // MY_PICTURE_WAIT_MS; once open it stays open.
+        val roomTrack by com.chencohen.ptt.talk.LiveTalkVideo.local.collectAsState()
+        val roomPicture by com.chencohen.ptt.talk.LiveTalkVideo.localPicture.collectAsState()
+        val opening = sendingVideo != null && cameraFrame
+        var waited by remember(user) { mutableStateOf(false) }
+        LaunchedEffect(opening) {
+            waited = false
+            if (opening) {
+                delay(com.chencohen.ptt.MY_PICTURE_WAIT_MS)
+                waited = true
+            }
+        }
+        val wasOpen = remember(user) { booleanArrayOf(false) }
+        val myPanel = opening && (wasOpen[0] || roomTrack == null || roomPicture || waited)
+        androidx.compose.runtime.SideEffect { wasOpen[0] = myPanel }
         /**
          * Something live shows at the top of the chat now (a pill or a box): the floating day chip hides, and shows over
          * the pill only while the chat is scrolled (DayPill; 2026-11-30, hen).
@@ -577,8 +593,8 @@ private fun ConversationScreenIn(
                     VoiceSide(theirTalker.user, if (group != null) theirTalker.user else contact?.name ?: user, false, theirRun[0].takeIf { it > 0 } ?: theirTalker.since, handsFree = theirTalker.handsFree, handsFreeSince = here.callSince ?: theirTalker.handsFreeSince)
                 else -> null
             }
-            val myVoice = here.mine?.takeIf { !it.video || it.connecting || !cameraFrame }
-                ?.let { VoiceSide("", youLabel(it.urgent), true, runSince.takeIf { r -> r > 0 } ?: it.startedAt, handsFree = it.handsFree && !it.connecting, handsFreeSince = here.callSince ?: here.myHandsFreeSince ?: 0L) }
+            val myVoice = here.mine?.takeIf { !it.video || it.connecting || !myPanel }
+                ?.let { VoiceSide("", youLabel(it.urgent), true, runSince.takeIf { r -> r > 0 } ?: it.startedAt, handsFree = it.clockOnVoicePill, handsFreeSince = here.callSince ?: here.myHandsFreeSince ?: 0L) }
             // My push still connects (its room isn't ready; 2026-11-27, hen): my pill in still dashes, no time.
             val myConnecting = here.mine?.connecting == true
             // My push now is urgent (the red bell): "You · Urgent" in red, in the row and the floating window's.

@@ -299,7 +299,8 @@ internal object FloatingWindows {
             bothLive = theirs != null && mine != null,
             myUrgent = mine?.urgent == true,
             theirHandsFree = theirs?.let { !it.video && it.handsFree } == true,
-            myHandsFree = mine?.let { !it.video && it.handsFree } == true,
+            // Not while locked on video and still a pill: its clock comes with the video (MyPush.clockOnVoicePill).
+            myHandsFree = mine?.let { !it.video && !it.toVideo && it.handsFree } == true,
             theirHandsFreeSince = theirs?.handsFreeSince ?: 0L,
             myHandsFreeSince = mine?.handsFreeSince ?: 0L,
         )

@@ -63,4 +63,13 @@ class CallEndedTest {
         tapped.tapEnded(10_000)
         assertNull(tapped.update(view(ended(), 10_200), Front(), 10_200).ended)
     }
+
+    @Test
+    fun aPushLockedOnVideoShowsNoClockOnItsVoicePill() {
+        // 2026-12-01, hen: the clock was added to the pill first, and only then the video came in.
+        fun mine(mode: PushMode) = MyPush.of(MyRun("testbot", PushState.LIVE, mode, false, 1_000, 2_000, mode == PushMode.HANDS_FREE_VIDEO), null, false)!!
+        assertEquals(true, mine(PushMode.HANDS_FREE_VOICE).clockOnVoicePill)
+        assertEquals(false, mine(PushMode.HANDS_FREE_VIDEO).clockOnVoicePill)
+        assertEquals(false, mine(PushMode.HELD).clockOnVoicePill)
+    }
 }

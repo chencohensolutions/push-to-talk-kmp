@@ -284,16 +284,7 @@ internal fun LivePanel(
     // The pill grows once its picture's shape is known (2026-11-25, hen): until then it stays the pill, so the box
     // never grows to a guessed size and then changes again.
     val ready = room != null || s != null || said != null
-    // Mine without the room (the camera's own preview) is ready a moment after it starts.
     val local by com.chencohen.ptt.talk.LiveTalkVideo.local.collectAsState()
-    var settled by remember { androidx.compose.runtime.mutableStateOf(false) }
-    LaunchedEffect(mine) {
-        settled = false
-        if (mine) {
-            delay(700)
-            settled = true
-        }
-    }
     // A side that goes keeps its last picture while it slides up (2026-11-25, hen: "the camera turns black and then
     // slides up"): its track, gone by then, stays in its box until the box is out, and so does whether it had a picture.
     val heldRoom = remember { arrayOfNulls<com.chencohen.ptt.talk.LiveTalkVideo.Live>(1) }
@@ -310,7 +301,9 @@ internal fun LivePanel(
     val theirFade by androidx.compose.animation.core.animateFloatAsState(if (theirs) 0f else 1f, tween(300), label = "theirFade")
     val pictured = remember { booleanArrayOf(false, false) }
     if (theirs) pictured[0] = showRoom != null || shown != null
-    if (mine) pictured[1] = if (local != null) localPicture else settled
+    // Without the room's track, my box opens on the camera's own first picture (the chat waits for it), so its picture
+    // is there from the start of the move, with the clock (2026-12-01, hen; it had waited 0.7 s more).
+    if (mine) pictured[1] = local == null || localPicture
     // The handset: on a voice pill while its push goes on hands-free (mine not while it still connects).
     val connecting = LocalMyPushConnecting.current
     val theirVideoShown = theirs && ready
@@ -423,16 +416,6 @@ internal fun GroupLivePanel(talkers: List<GroupTalker>, myUrgent: Boolean = fals
     val people = talkers.map { com.chencohen.ptt.talk.live.LivePerson(it.key, it.since) }
     val inView = remember(people, chosen) { cast.update(people); cast.shown }
     val hidden = cast.hidden
-    // Mine without the room (the camera's own preview) is ready a moment after it starts.
-    val mineLive = talkers.any { it.mine && it.video }
-    var settled by remember { androidx.compose.runtime.mutableStateOf(false) }
-    LaunchedEffect(mineLive) {
-        settled = false
-        if (mineLive) {
-            delay(700)
-            settled = true
-        }
-    }
     val byKey = talkers.associateBy { it.key }
     val connecting = LocalMyPushConnecting.current
     val sides = inView.mapNotNull { k -> byKey[k]?.let { LiveSide(k, it.video, 3f / 4f, mark = !it.video && it.handsFree && !(it.mine && connecting), ended = it.ended?.at ?: 0L) } }
@@ -474,7 +457,7 @@ internal fun GroupLivePanel(talkers: List<GroupTalker>, myUrgent: Boolean = fals
             else -> me
         }
         val room = if (t.mine) null else arriving[t.key]
-        val pictured = side.video && if (t.mine) (if (local != null) localPicture else settled) else room != null
+        val pictured = side.video && if (t.mine) local == null || localPicture else room != null
         LiveBoxInside(voice, tag, w, h, p, pictured = pictured, tagged = true) { box ->
             if (t.mine) {
                 if (local != null) com.chencohen.ptt.ui.talk.LocalRoomVideo(local!!, box)

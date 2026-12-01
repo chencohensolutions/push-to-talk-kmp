@@ -246,6 +246,24 @@ internal object FloatingRow {
     internal fun cameraReady(): Boolean =
         com.chencohen.ptt.talkVideoCapture?.firstFrame?.value == true || (pretending && outside?.mine == LiveKind.Video)
 
+    /** When my camera's first picture was first seen for the box about to open (0: not waiting). */
+    private var cameraSince = 0L
+
+    /**
+     * My box may open: the camera's first picture is there and is what the box would show (the room's track carries it,
+     * or the camera's own preview does), so the video comes in with the clock in one move (2026-12-01, hen; the chat's
+     * rule). Not waited for past [MY_PICTURE_WAIT_MS]; open, it stays open.
+     */
+    internal fun myPictureReady(): Boolean {
+        if (!cameraReady()) {
+            cameraSince = 0L
+            return false
+        }
+        if (cameraSince == 0L) cameraSince = android.os.SystemClock.uptimeMillis()
+        return myCell?.let { it.on && it.video } == true || com.chencohen.ptt.talk.LiveTalkVideo.local.value == null ||
+            com.chencohen.ptt.talk.LiveTalkVideo.localPicture.value || android.os.SystemClock.uptimeMillis() - cameraSince >= MY_PICTURE_WAIT_MS
+    }
+
     /** Test builds only: the row as if the floating chat said [now] is live in [chat]. */
     internal fun pretendRow(context: Context, chat: String, now: LiveNow) = main.post {
         pretending = true
@@ -824,7 +842,7 @@ internal object FloatingRow {
         // The box grows open only once the camera's first picture is there (2026-12-01, hen); until then my pill stays
         // (topTick asks again), and a camera that fails never grows it.
         val mineWanted = ended == null && ((sendingVideo || goingLive || (locked && !voiceLock)) || out?.mine == LiveKind.Video)
-        val cameraFrame = cameraReady()
+        val cameraFrame = myPictureReady()
         val mine = mineWanted && cameraFrame
         val myVoice = ended != null || (!mine && !topPutAway && ((talking || voiceLock || mineWanted) || out?.mine == LiveKind.Voice))
         // A push of mine shows again: a pill of a push. (An ended pill going up keeps its look.)
@@ -1421,7 +1439,7 @@ internal object FloatingRow {
             // As sets: their order isn't a change (it had refreshed the row every 250 ms, its pills flipping).
             else if (!groupRow() && otherChatsLive(window.context).map { it.key }.toSet() != groupCells.filterValues { it.cell.on && it.goneAt == 0L }.keys) refreshTop(window.context)
             // My camera's first picture came while my pill waited for it: now the pill grows into the box.
-            if (myCell?.let { it.on && !it.video } == true && !topPutAway && cameraReady() &&
+            if (myCell?.let { it.on && !it.video } == true && !topPutAway && myPictureReady() &&
                 (sendingVideo || goingLive || (locked && !(urgent || sideVoice)) || outside?.mine == LiveKind.Video)
             ) refreshTop(window.context)
             // The call-ended pill is over (something live again, or its time up): the row follows.

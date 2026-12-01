@@ -92,6 +92,10 @@ Nothing is drawn below 11 sp. Text fields keep their own sizes.
   cover it, never stretched), so the grey rim grows with the frame; back into a pill the same. My own box shows no
   large face while its picture is a moment away (it opens on the camera's first frame): only if there is still none
   0.7 s later.
+- **The clock comes with the video** (2026-12-01, hen): a push locked on video shows no clock on the voice pill it
+  still is while the camera opens; the clock appears as the pill opens into the video, in that one move
+  (`MyPush.clockOnVoicePill`). The box opens once the camera's first picture is what it would show (the room's track
+  or the camera's preview; at most 1.5 s past the camera's first picture), so picture and clock come in together.
 - **A video that stops.** Mine: sending ends at the press, my box goes up showing my camera live, and the camera
   closes after. Theirs: their picture fades to black while their box goes up, in the same move (2026-11-25, hen).
   Their pill stays only about 1 s after their burst ends (a video may follow a slide up), never 3 s.
