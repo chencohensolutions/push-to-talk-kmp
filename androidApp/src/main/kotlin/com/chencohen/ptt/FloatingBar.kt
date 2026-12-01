@@ -759,6 +759,8 @@ internal object FloatingBar {
      * their picture, else the first letter of the chat's name on the button's circle (a group's always).
      */
     internal fun showChatFace(context: Context) {
+        // On the lock view that place is Dismiss, with its own icon.
+        if (lockHost != null) return
         val button = chatButton ?: return
         val chat = chat ?: return
         val key = "$chat|$title"
