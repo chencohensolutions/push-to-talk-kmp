@@ -382,15 +382,17 @@ internal fun ChatButtons(
      */
     oneLine: Boolean = false,
     /**
-     * The Hang ups beside Push, one per chat live to me (HangUps; 2026-12-01, hen): each smaller than Push, in that
-     * chat's bubble colour with a white handset; with two or more, each chat's name above its own.
+     * The chats live to me (HangUps): the one Hang up right of Push while there is any, with their number and a menu
+     * when there are several (2026-12-01, hen).
      */
     hangUps: List<com.chencohen.ptt.HangUpLook> = emptyList(),
     hangUp: (chat: String) -> Unit = {},
     /** This chat is silenced: Push is grey with a crossed microphone, and a tap on it only turns the silence off. */
     silenced: Boolean = false,
-    /** Silence beside Push, always there (2026-12-01, hen); on or off. Null: none. */
+    /** Silence left of Push, always there (2026-12-01, hen); on or off. Null: none. */
     silence: ((on: Boolean) -> Unit)? = null,
+    /** A finger came down on the Hang up's menu, which is a window of its own over this row's. */
+    ownTouch: () -> Unit = {},
     /**
      * Push before it is pressed (the shared PushRing; 2026-11-30, hen): a grey dashed ring until I'm in this chat's room,
      * the red growing over it once I am; grey with a bell while someone can't hear.
@@ -421,11 +423,24 @@ internal fun ChatButtons(
         ) {
             // Held: -1 not held, else how far up the finger is.
             var lifting by remember { androidx.compose.runtime.mutableFloatStateOf(-1f) }
+            // The Mute slide's target under the finger (below, [followMute]).
+            var muteHeld by remember { androidx.compose.runtime.mutableStateOf<com.chencohen.ptt.talk.live.MuteGesture.Target?>(null) }
             // While Push is held, the side target stands where Voice message is (left of Push): Voice message steps
             // aside for it, and comes back when the finger lifts.
             // Hands-free (voice or video, until Stop; 2026-11-26, hen): Voice message is hidden the same way, and comes
             // back when the push stops.
             val aside by androidx.compose.animation.core.animateFloatAsState(if (lifting >= 0f || handsFree) 1f else 0f, tween(180), label = "voice message aside")
+            // Silence, right beside Push on its left. It steps aside only while a target takes its place under the
+            // finger: Push's side target while it is held, Mute's camera off.
+            val silenceAside by androidx.compose.animation.core.animateFloatAsState(
+                if ((lifting >= 0f && !handsFree) || muteHeld == com.chencohen.ptt.talk.live.MuteGesture.Target.CAMERA_OFF) 1f else 0f,
+                tween(180), label = "silence aside",
+            )
+            val silenceSlot: @Composable () -> Unit = {
+                if (silence != null) Box(Modifier.graphicsLayer { alpha = 1f - silenceAside; scaleX = 1f - 0.2f * silenceAside; scaleY = scaleX }) {
+                    SilenceButton(small, silenced, "chat-silence") { if (silenceAside < 0.5f) silence(!silenced) }
+                }
+            }
             // The row's two halves either side of Push are as wide as each other, so Push is in the middle of the screen.
             val leftSide: @Composable () -> Unit = {
             if (close != null && actions.attach == null && !oneLine) Spacer(Modifier.size(small))
@@ -462,7 +477,7 @@ internal fun ChatButtons(
                     }
                 }
             }
-            if (!oneLine) Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            if (!oneLine) Row(Modifier.fillMaxWidth().padding(end = if (silence != null) BESIDE_PUSH else 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 val sideLine = pushTo?.takeIf { !handsFree && lifting < 0f }?.let { stringResource(R.string.talk_push_to, android.text.BidiFormatter.getInstance().unicodeWrap(it)) }
                 if (sideLine != null) {
                     Text(
@@ -474,19 +489,26 @@ internal fun ChatButtons(
                         modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                     )
                 }
-                Box(Modifier.graphicsLayer { alpha = 1f - aside; scaleX = 1f - 0.2f * aside; scaleY = 1f - 0.2f * aside }) {
-                    if (recording) {
+                if (recording) {
+                    Box(Modifier.graphicsLayer { alpha = 1f - aside; scaleX = 1f - 0.2f * aside; scaleY = 1f - 0.2f * aside }) {
                         RoundButton(LibraryIcons.ArrowUp, stringResource(R.string.voice_send), small, filled = true) { actions.finishVoice(true) }
-                    } else {
-                        // No Voice message button (2026-11-27, hen: "remove the microphone button, keep only the push
-                        // to transmit button"): its place is kept for the side target while Push is held, so nothing
-                        // moves.
-                        Spacer(Modifier.size(small))
                     }
+                } else if (silence != null) {
+                    // Beside the side line (whom a push goes to), which keeps a step from it.
+                    silenceSlot()
+                } else {
+                    // No Voice message button (2026-11-27, hen: "remove the microphone button, keep only the push
+                    // to transmit button"): its place is kept for the side target while Push is held, so nothing
+                    // moves.
+                    Spacer(Modifier.size(small))
                 }
             }
             }
-            if (oneLine) leftSide() else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { leftSide() }
+            if (oneLine) {
+                leftSide()
+                silenceSlot()
+                if (silence != null) Spacer(Modifier.width(BESIDE_PUSH))
+            } else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { leftSide() }
             val talkLabel = stringResource(R.string.talk_button)
             // The gesture itself is the shared one (PushGesture, the floating bar's and iOS's too; docs/design.md, "One
             // Push gesture"): the thresholds, the side target (hands-free voice, or the urgent bell while someone
@@ -572,7 +594,6 @@ internal fun ChatButtons(
             }
             // Mute's slide (the shared MuteGesture): the camera on or off while I send hands-free.
             val mute = remember { com.chencohen.ptt.talk.live.MuteGesture(com.chencohen.ptt.talk.live.PushAxes.SCREEN) }
-            var muteHeld by remember { androidx.compose.runtime.mutableStateOf<com.chencohen.ptt.talk.live.MuteGesture.Target?>(null) }
             var muteNear by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
             val muteTargetNow by androidx.compose.runtime.rememberUpdatedState(muteTarget)
             val switchNow by androidx.compose.runtime.rememberUpdatedState(switchCamera)
@@ -738,93 +759,32 @@ internal fun ChatButtons(
                     }
                 }
             }
-            // The Hang ups beside Push, on its right, one per chat live to me. In the right half, so Push stays in the
+            // The Hang up right of Push, there while any chat is live to me. In the right half, so Push stays in the
             // middle of the screen (2026-11-28, hen: "make the push to talk centered when possible"); on one line the
-            // line grows for them.
-            // Silence first, right beside Push, always in the same place; the Hang ups grow out after it.
-            val beside: @Composable () -> Unit = {
-                if (silence != null) Box(Modifier.padding(start = HANG_UP_START)) {
-                    SilenceButton(small, silenced, "chat-silence") { silence(!silenced) }
+            // line grows for it.
+            val hang: @Composable () -> Unit = {
+                // It comes and goes in one 300 ms move, laid out left to right like the row (the same in Hebrew).
+                androidx.compose.animation.AnimatedVisibility(
+                    hangUps.isNotEmpty(),
+                    enter = androidx.compose.animation.fadeIn(tween(HANG_UP_MS)) + androidx.compose.animation.scaleIn(tween(HANG_UP_MS), initialScale = 0.6f) +
+                        androidx.compose.animation.expandHorizontally(tween(HANG_UP_MS), expandFrom = Alignment.Start, clip = false),
+                    exit = androidx.compose.animation.fadeOut(tween(HANG_UP_MS)) + androidx.compose.animation.scaleOut(tween(HANG_UP_MS), targetScale = 0.6f) +
+                        androidx.compose.animation.shrinkHorizontally(tween(HANG_UP_MS), shrinkTowards = Alignment.Start, clip = false),
+                ) {
+                    Box(Modifier.padding(start = BESIDE_PUSH)) { ChatHangUp(hangUps, small, reading, hangUp, ownTouch) }
                 }
             }
-            val hangStart = if (silence != null) HANG_UP_GAP else HANG_UP_START
             if (oneLine) {
-                Spacer(Modifier.width(4.dp))
-                beside()
-                HangUpButtons(hangUps, small, reading, hangStart, hangUp)
+                hang()
             } else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                beside()
-                HangUpButtons(hangUps, small, reading, hangStart, hangUp, Modifier.weight(1f))
+                hang()
+                Spacer(Modifier.weight(1f))
                 if (close != null) {
                     // Out of the way while Push is held or hands-free, as + is.
                     Box(Modifier.graphicsLayer { alpha = 1f - aside }) {
                         if (aside < 0.99f) RoundButton(LibraryIcons.Close, stringResource(R.string.quick_reply_close), small) { close() }
                         else Spacer(Modifier.size(small))
                     }
-                }
-            }
-        }
-    }
-}
-
-/**
- * The Hang ups beside Push ([list], HangUps): each in its chat's bubble colour with a white handset, smaller than Push.
- * With two or more, each chat's name above its own; back at one, the names fade. One comes, goes and moves the others in
- * one move; one that goes keeps its place while it shrinks. They get smaller when the room beside Push is too narrow.
- * Laid out left to right like the row (the move is the same in Hebrew); the names read in [reading].
- */
-@Composable
-private fun HangUpButtons(
-    list: List<com.chencohen.ptt.HangUpLook>,
-    size: Dp,
-    reading: androidx.compose.ui.unit.LayoutDirection,
-    /** The room before the first: from Push, or from Silence beside it. */
-    start: Dp,
-    hangUp: (chat: String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    // Those shown, the ones on their way out too, in the order they came.
-    val kept = remember { androidx.compose.runtime.mutableStateListOf<HangUpShown>() }
-    // Followed here, in composition, so the first frame of a new one already has it (invisible, about to come in).
-    val byChat = list.associateBy { it.chat }
-    androidx.compose.runtime.remember(list) {
-        androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
-            kept.forEach { k ->
-                byChat[k.chat]?.let { k.look = it }
-                k.visible.targetState = k.chat in byChat
-            }
-            list.filter { look -> kept.none { it.chat == look.chat } }.forEach { look ->
-                kept.add(HangUpShown(look.chat, look).also { it.visible.targetState = true })
-            }
-        }
-        list
-    }
-    val named by androidx.compose.animation.core.animateFloatAsState(if (list.size > 1) 1f else 0f, tween(HANG_UP_MS), label = "hang up names")
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
-        val count = list.size.coerceAtLeast(1)
-        // One line (the floating chat) has no half to fit: its own size.
-        val room = if (constraints.hasBoundedWidth && constraints.maxWidth > 0) (maxWidth - start) / count - HANG_UP_GAP else size
-        val each by animateDpAsState(minOf(size, maxOf(room, HANG_UP_LEAST)), tween(HANG_UP_MS), label = "hang up size")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            kept.forEach { k ->
-                androidx.compose.runtime.key(k.chat) {
-                    androidx.compose.animation.AnimatedVisibility(
-                        k.visible,
-                        enter = androidx.compose.animation.fadeIn(tween(HANG_UP_MS)) + androidx.compose.animation.scaleIn(tween(HANG_UP_MS), initialScale = 0.6f) +
-                            androidx.compose.animation.expandHorizontally(tween(HANG_UP_MS), expandFrom = Alignment.Start, clip = false),
-                        exit = androidx.compose.animation.fadeOut(tween(HANG_UP_MS)) + androidx.compose.animation.scaleOut(tween(HANG_UP_MS), targetScale = 0.6f) +
-                            androidx.compose.animation.shrinkHorizontally(tween(HANG_UP_MS), shrinkTowards = Alignment.Start, clip = false),
-                    ) {
-                        // The first starts a step in from Push; each has its gap before it, which goes with it.
-                        val before = if (k === kept.firstOrNull()) start else HANG_UP_GAP
-                        Box(Modifier.padding(start = before)) {
-                            val look = k.look
-                            EndCallButton(each, Color(look.ring), look.chat, look.name) { if (k.visible.targetState) hangUp(look.chat) }
-                            // Its name above it, over the row's own top: nothing moves for it.
-                            if (named > 0f) HangUpName(look, each, named, reading, Modifier.matchParentSize())
-                        }
-                    }
-                    if (k.visible.isIdle && !k.visible.currentState && !k.visible.targetState) LaunchedEffect(Unit) { kept.remove(k) }
                 }
             }
         }
@@ -877,42 +837,9 @@ private fun SilencedPush(size: Dp, unsilence: () -> Unit) {
     }
 }
 
-/** One of the Hang ups shown: its look now (the last one, on its way out) and whether it is there. */
-private class HangUpShown(val chat: String, look: com.chencohen.ptt.HangUpLook) {
-    var look by androidx.compose.runtime.mutableStateOf(look)
-    val visible = androidx.compose.animation.core.MutableTransitionState(false)
-}
-
-/** [look]'s name just above its button, a little wider than it, [shown] of the way there. */
-@Composable
-private fun HangUpName(look: com.chencohen.ptt.HangUpLook, button: Dp, shown: Float, reading: androidx.compose.ui.unit.LayoutDirection, modifier: Modifier) {
-    Box(modifier) {
-        Text(
-            look.name,
-            color = LibraryColors.OnBackground,
-            style = LibraryType.Tiny.copy(
-                textDirection = androidx.compose.ui.text.style.TextDirection.Content,
-            ),
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            modifier = Modifier.align(Alignment.TopCenter)
-                .layout { measurable, _ ->
-                    val width = (button + HANG_UP_GAP - 2.dp).roundToPx()
-                    val text = measurable.measure(androidx.compose.ui.unit.Constraints(minWidth = width, maxWidth = width))
-                    layout(0, 0) { text.place(-width / 2, -text.height) }
-                }
-                .graphicsLayer { alpha = shown }
-                .testTag("chat-hang-up-name-${look.chat}"),
-        )
-    }
-}
-
-/** A Hang up's come, go and move; its step in from Push, the room between two, and the smallest one. */
+/** The Hang up's come and go; the room between Push and the button on either side of it. */
 private const val HANG_UP_MS = 300
-private val HANG_UP_START = 12.dp
-private val HANG_UP_GAP = 8.dp
-private val HANG_UP_LEAST = 32.dp
+private val BESIDE_PUSH = 12.dp
 
 /** A Mute target's fill: faint as the thumb nears it, the full colour only while on it ([near] 1). */
 @Composable

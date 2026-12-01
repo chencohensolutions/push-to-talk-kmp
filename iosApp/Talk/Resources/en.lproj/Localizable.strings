@@ -925,6 +925,8 @@
 "talk_silence" = "Silence";
 "talk_unsilence" = "Unsilence";
 "talk_hang_up_with" = "Hang up with %1$@";
+"talk_hang_up_menu" = "Hang up, %1$ld calls";
+"talk_hang_up_all" = "Hang up all";
 "talk_lock_hint" = "Slide up for hands-free video";
 "talk_trace_my_video" = "You sent live video";
 "talk_trace_my_voice" = "You talked";

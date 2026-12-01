@@ -1079,7 +1079,7 @@ chat a `ChatLive`: `talkers` (everyone else talking to me, by start, never this 
 `showsTalking`'s mute and urgent rules; the rest `silenced`), `them` (them rather than my other phone, P10), `mine`
 (my push, held or hands-free), `myHandsFreeSince`, `callSince`, `joined` (`Joined`), `mutedUntil`, `mutedBy`,
 `cantHear` (`CanHearRules.cantHear`), `hungUp`, and the talk buttons' `bar` (`BarButtons`, now shared and pure, read by the floating bar and the chat: Stop sending
-in Push's place while I'm hands-free, and Silence beside every Push; Hang up is one per chat live to me, `HangUps`). `LiveView.live`/`order`/`target` (with the bar's `TalkTarget` memory
+in Push's place while I'm hands-free, and Silence left of every Push; right of it one Hang up for the chats live to me, `HangUps`, `HangUpButton`). `LiveView.live`/`order`/`target` (with the bar's `TalkTarget` memory
 as `LiveRuns`) and `heard` (the notification's "heard in the room"). A talker's video is decided once
 (`LiveInputs.video`: pictures arriving, or the message says so). The notification, the widget, the floating window,
 the chat, the Talk tab (`TalkLine` for the button's words), full screen's renewal loop, the woken screen and iOS read

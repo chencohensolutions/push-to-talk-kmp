@@ -51,7 +51,8 @@ the same change**; names are `area-control`, kebab-case, never translated.
 
 | Tag | Control |
 |---|---|
-| `chat-push`, `chat-silence`, `chat-stop-sending`, `chat-hang-up-<chat>`, `chat-hang-up-name-<chat>`, `chat-input`, `chat-send` | the chat's Push (state "silenced" while it is), Silence (selected while on), Stop, a live chat's Hang up beside Push and its name (two or more), writing field, send |
+| `chat-push`, `chat-silence`, `chat-stop-sending`, `chat-hang-up`, `chat-input`, `chat-send` | the chat's Push (state "silenced" while it is), Silence (selected while on), Stop, Hang up beside Push (state: the number, with two or more chats), writing field, send |
+| `chat-hang-up-menu`, `chat-hang-up-row-<chat>`, `chat-hang-up-all` | Hang up's menu (the chat's, the floating chat's and the floating bar's): the card, a chat's row, Hang up all |
 | `live-pill-mine`, `live-pill-theirs-<user>`, `live-pill-joined`, `live-pill-other`, `live-pill-call-ended` | the voice pills (mine, theirs, both hands-free, another chat's, mine after they ended the call) |
 | `home-tab-talk`, `home-tab-chats`, `home-tab-calls` | the home tabs |
 | `quick-pill`, `quick-bubble-<message id>` | the floating chat's name pill and message bubbles |
@@ -59,13 +60,16 @@ the same change**; names are `area-control`, kebab-case, never translated.
 | `chat-mute-camera-on`, `chat-mute-camera-off` | Stop sending's slide targets, only while it is held (`emu.sh slide chat-stop-sending 0 -300`) |
 | `talk-guest-mute-<chat>`, `talk-guest-hang-up-<chat>` | the Talk tab's guest row (a chat not on the tab, live to me): Silence, Hang up |
 | `float_camera_on`, `float_camera_off` | the floating bar's Stop's slide targets, while held |
-| `float_push`, `float_chat`, `float_stop`, `float_hang_<chat>`, `float_mute`, `float_decline` | the floating bar (views: Push, Chat, Stop, a live chat's Hang up, Silence, Decline) |
+| `float_push`, `float_chat`, `float_stop`, `float_hang`, `float_mute`, `float_decline` | the floating bar (views: Push, Chat, Stop, Hang up, Silence, Decline) |
 | `float_dismiss`, `lock-push`, `lock-push-video` | the lock view: Dismiss (in Chat's place), its black screen, their video on it. Lock the emulator (`input keyevent 223`), then `-a wake --es chat <testbot> --es push voice\|video` pretends it (Open Talk when someone talks to me on) |
 
 Full screen (`LiveFullScreen`, drawn with the call screen's buttons) has no tag of its own to open it: its button was
 removed on 2026-12-01 and nothing in the app opens it now (docs/screens/calls.md).
 
 ## Maestro
+
+`-a hang_fake --es chat x --es chats testbot,testbot3` shows Hang up as with those chats live to me, to look at it
+with any number of them (`--es chats ''` takes them away); hanging up one only takes it off, nothing is sent.
 
 `tools/maestro/*.yaml` use the same tags: `open-testbot`, `push-hold`, `hands-free`, `hang-up`. Run
 `maestro test tools/maestro/hands-free.yaml`.

@@ -166,12 +166,14 @@ class ConversationActions(
     val sendLiveWaiting: ((Boolean) -> Unit)? = null,
     /** Both live: the talk room becomes the call (the call screen); null: no calls here. */
     val callInChat: (() -> Unit)? = null,
-    /** The Hang ups beside Push, one per chat live to me (HangUps), as they change; null: none here. */
+    /** The chats on the Hang up beside Push (HangUps: those live to me), as they change; null: none here. */
     val hangUps: kotlinx.coroutines.flow.Flow<List<com.chencohen.ptt.HangUpLook>>? = null,
     /** Silence beside Push: this chat's 5-minute mute on ([on]) or off (TalkDismiss); null: no Silence here. */
     val silence: ((on: Boolean) -> Unit)? = null,
     /** End the call with one of them (Talk.endCall: that chat only, nobody muted). */
     val hangUp: ((chat: String) -> Unit)? = null,
+    /** A finger came down on a window of this screen's own, over its window (the Hang up's menu). */
+    val ownTouch: () -> Unit = {},
     /**
      * The floating window may show now (the setting, the permission, the screen on and unlocked): my hands-free run then
      * goes on there as the chat goes off the screen (FloatingStore draws it; refactor step 3, nothing is handed over).
@@ -1913,10 +1915,11 @@ private fun ConversationScreenIn(
                             urgent = here.mine?.urgent == true,
                             cantHear = someoneCantHear,
                             ring = here.pushRing,
-                            // A Hang up beside Push for every chat live to me, this one or another (HangUps).
+                            // The Hang up beside Push, for every chat live to me, this one or another (HangUps).
                             hangUps = remember(actions.hangUps) { actions.hangUps ?: kotlinx.coroutines.flow.emptyFlow() }
                                 .collectAsStateWithLifecycle(emptyList()).value,
                             hangUp = actions.hangUp ?: {},
+                            ownTouch = actions.ownTouch,
                             silenced = here.muted,
                             silence = actions.silence,
                             // At the lock: the voice so far is sent, and a video burst follows, hands-free until Stop
