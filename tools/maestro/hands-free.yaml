@@ -1,0 +1,16 @@
+# Locks Push hands-free by sliding it toward the side microphone, checks Stop shows, then stops.
+# Check the state as text: tools/emu.sh expect mode=HANDS_FREE_VOICE
+appId: com.chencohen.ptt
+---
+- runFlow: open-testbot.yaml
+- swipe:
+    from:
+      id: chat-push
+    direction: LEFT
+    duration: 600
+- assertVisible:
+    id: chat-stop-sending
+- tapOn:
+    id: chat-stop-sending
+- assertVisible:
+    id: chat-push

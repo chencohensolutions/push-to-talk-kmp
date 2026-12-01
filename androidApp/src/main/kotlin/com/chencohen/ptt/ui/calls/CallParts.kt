@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -577,8 +578,8 @@ fun CallScreen(
                     }
                     when (call.phase) {
                         CallPhase.RINGING -> ButtonLine(side) {
-                            RoundButton(LibraryIcons.Close, stringResource(R.string.call_decline), LibraryColors.Error, actions.decline)
-                            RoundButton(if (call.video) LibraryIcons.Video else LibraryIcons.Call, stringResource(R.string.call_answer), LibraryColors.Accent, actions.accept)
+                            RoundButton(LibraryIcons.Close, stringResource(R.string.call_decline), LibraryColors.Error, "call-decline", actions.decline)
+                            RoundButton(if (call.video) LibraryIcons.Video else LibraryIcons.Call, stringResource(R.string.call_answer), LibraryColors.Accent, "call-answer", actions.accept)
                         }
                         CallPhase.ENDED -> {}
                         else -> ButtonLine(side) {
@@ -592,8 +593,8 @@ fun CallScreen(
                                 stringResource(if (call.camera) R.string.call_camera_off else R.string.call_camera_on),
                                 Color.White.copy(alpha = 0.18f),
                             ) { actions.setCamera(!call.camera) }
-                            if (call.camera && canFlip) RoundButton(LibraryIcons.Flip, stringResource(R.string.call_flip), Color.White.copy(alpha = 0.18f), actions.switchCamera)
-                            RoundButton(LibraryIcons.Call, stringResource(R.string.call_hang_up), LibraryColors.Error, actions.hangUp)
+                            if (call.camera && canFlip) RoundButton(LibraryIcons.Flip, stringResource(R.string.call_flip), Color.White.copy(alpha = 0.18f), "call-flip", actions.switchCamera)
+                            RoundButton(LibraryIcons.Call, stringResource(R.string.call_hang_up), LibraryColors.Error, "call-hangup", actions.hangUp)
                         }
                     }
                 }
@@ -739,10 +740,10 @@ private fun statusLine(call: CallUi, nameOf: (String) -> String): String {
 }
 
 @Composable
-private fun RoundButton(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
+private fun RoundButton(icon: ImageVector, label: String, color: Color, tag: String, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(64.dp).background(color, CircleShape).clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
+            Modifier.size(64.dp).background(color, CircleShape).testTag(tag).clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) { com.chencohen.ptt.ui.style.IconsOnAccent { Icon(icon, label, tint = Color.White, modifier = Modifier.size(28.dp)) } }
         Spacer(Modifier.height(6.dp))
@@ -1089,13 +1090,15 @@ internal fun RoomCallScreen(
                 if (call.microphone) LibraryIcons.Mic else LibraryIcons.MicOff,
                 stringResource(if (call.microphone) R.string.call_mute else R.string.call_unmute),
                 Color.White.copy(alpha = 0.18f),
+                "call-mute",
             ) { media(!call.microphone, call.camera) }
             RoundButton(
                 if (call.camera) LibraryIcons.Video else LibraryIcons.VideoOff,
                 stringResource(if (call.camera) R.string.call_camera_off else R.string.call_camera_on),
                 Color.White.copy(alpha = 0.18f),
+                "call-camera",
             ) { media(call.microphone, !call.camera) }
-            RoundButton(LibraryIcons.Call, stringResource(R.string.call_hang_up), LibraryColors.Error, end)
+            RoundButton(LibraryIcons.Call, stringResource(R.string.call_hang_up), LibraryColors.Error, "call-hangup", end)
         }
     }
 }

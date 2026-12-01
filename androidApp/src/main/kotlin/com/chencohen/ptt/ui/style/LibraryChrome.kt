@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
@@ -70,6 +71,7 @@ internal fun <T> SegmentedBar(options: List<Pair<T, String>>, selected: T, onSel
                 ),
                 modifier = Modifier
                     .height(40.dp)
+                    .testTag("home-tab-" + value.toString().lowercase())
                     .semantics {
                         role = Role.Tab
                         this.selected = isSelected

@@ -91,6 +91,7 @@ by hand only until the app is stable (until then it is built on the owner's Mac;
 
 ## Gotchas
 
+- Driving an emulator: text first, screenshots only to judge looks or animation ([docs/emulator-driving.md](docs/emulator-driving.md): `tools/emu.sh`, test tags, the `TalkState` log line, Maestro flows). New controls get a test tag. Test traffic only to hen and the testbots.
 - Cloud sessions can't download the Android SDK (dl.google.com is blocked) or libsignal (build-artifacts.signal.org),
   so Android builds and the libsignal tests run only in CI there. The common code and its tests can still be checked
   on the JVM with a scratch Gradle project that adds a `jvm()` target over `sharedLogic/src/commonMain` and

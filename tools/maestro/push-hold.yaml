@@ -1,0 +1,8 @@
+# Holds Push in testbot's chat (Maestro's long press is a fixed length; for a chosen length use tools/emu.sh hold).
+appId: com.chencohen.ptt
+---
+- runFlow: open-testbot.yaml
+- longPressOn:
+    id: chat-push
+- assertVisible:
+    id: chat-push

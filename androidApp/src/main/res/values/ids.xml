@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The floating bar is Android views, not Compose: these ids are what uiautomator shows for its controls
+         (docs/emulator-driving.md), the way testTag names show for the Compose screens. -->
+    <item name="float_push" type="id" />
+    <item name="float_chat" type="id" />
+    <item name="float_stop" type="id" />
+    <item name="float_decline" type="id" />
+    <item name="float_hang" type="id" />
+</resources>
