@@ -1078,6 +1078,9 @@ internal class Talk(
                 val kept = store.message(out.id)
                 if (kept != null) store.putMessage(kept.copy(clip = kept.clip?.copy(durationMs = duration, kept = true)))
                 publish()
+                // The server said it kept this push before it ended (onKept): a bubble of mine, written out now that
+                // its voice is here whole.
+                if (!kept?.clip?.keptBlobs.isNullOrEmpty()) texts.bubble(out.id, out.chat, me()?.user.orEmpty(), duration)
             }
             else -> {
                 // A voice message (recorded so, or a burst that couldn't go live): kept, then sent from the outbox.
@@ -1425,6 +1428,11 @@ internal class Talk(
         if (all == clip.keptBlobs) return
         store.putMessage(message.copy(clip = clip.copy(keptBlobs = all)))
         publish()
+        // My live push now shows as a bubble: written out, once (more blobs add nothing). One still going waits for its
+        // end (finish); a voice message was written out when it was made.
+        if (clip.keptBlobs.isEmpty() && clip.kept && clip.kind == ClipKind.BURST) {
+            texts.bubble(message.id, message.user, me()?.user.orEmpty(), clip.durationMs)
+        }
     }
 
     private fun onState(s: TalkState) {

@@ -94,7 +94,13 @@ class PushSpeech(private val context: Context) : SpeechToText {
 
     private val onNpuChip: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Build.SOC_MODEL == NPU_CHIP
 
-    private fun npuFailed(engine: Engine) = prefs.getBoolean(failedKey(engine), false)
+    /** This install of the app: another one, even of the same version, gets another (its libraries may differ). */
+    private val install: String by lazy {
+        context.packageManager.getPackageInfo(context.packageName, 0).let { "${it.longVersionCode}.${it.lastUpdateTime}" }
+    }
+
+    /** [engine] failed to load in this install (until the app is installed again, or the engine chosen again). */
+    private fun npuFailed(engine: Engine) = prefs.getString(failedKey(engine), null) == install
 
     private fun failedKey(engine: Engine) = if (engine == Engine.QNN) KEY_QNN_FAILED else KEY_LITERT_NPU_FAILED
 
@@ -155,6 +161,7 @@ class PushSpeech(private val context: Context) : SpeechToText {
 
     /** Gets this phone's model in the background when it isn't here and the phone is on Wi-Fi. */
     fun prepare() {
+        if (OLD_FAILED_KEYS.any(prefs::contains)) prefs.edit().apply { OLD_FAILED_KEYS.forEach(::remove) }.apply()
         // The sherpa-onnx CPU build a first version downloaded (2026-11-30, 72 MB): not used any more.
         File(context.noBackupFilesDir, "speech/ivrit-zipformer2-66m-streaming").takeIf { it.exists() }?.deleteRecursively()
         if (unmetered()) download()
@@ -300,9 +307,9 @@ class PushSpeech(private val context: Context) : SpeechToText {
                 Log.w(TAG, "${model.id} didn't load", e)
                 return null
             }
-            // Until the engine is chosen again in Settings: the CPU's build.
-            Log.w(TAG, "${model.id} didn't load: the CPU's from now on", e)
-            prefs.edit().putBoolean(failedKey(model.engine), true).apply()
+            // Until the engine is chosen again in Settings, or the app is installed again: the CPU's build.
+            Log.w(TAG, "${model.id} didn't load, so the CPU's until the app is updated or the engine chosen again: $e", e)
+            prefs.edit().putString(failedKey(model.engine), install).apply()
             refresh()
             if (downloaded(CPU)) runCatching { load(CPU) }.onFailure { Log.w(TAG, "${CPU.id} didn't load", it) }.getOrNull() else {
                 prepare()
@@ -354,8 +361,11 @@ class PushSpeech(private val context: Context) : SpeechToText {
         const val SAMPLE_RATE = 16_000
         const val KEEP_LOADED_MS = 120_000L
         const val NPU_CHIP = "SM8750"
-        const val KEY_QNN_FAILED = "npu_failed"
-        const val KEY_LITERT_NPU_FAILED = "litert_npu_failed"
+        const val KEY_QNN_FAILED = "qnn_failed_install"
+        const val KEY_LITERT_NPU_FAILED = "litert_npu_failed_install"
+
+        /** The flags of before 2026-12-01, kept for good: the S25's was set by the first build, which couldn't reach the NPU. */
+        val OLD_FAILED_KEYS = listOf("npu_failed", "litert_npu_failed")
         const val KEY_ENGINE = "npu_engine"
         const val TIMEOUT_MS = 30_000
         const val PROGRESS_STEP = 1L shl 20
