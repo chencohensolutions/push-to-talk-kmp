@@ -379,6 +379,10 @@ final class TalkAudioSession: AudioEngineObserver, @unchecked Sendable {
 
     private static var installed = false
 
+    /// A call is on (CallRoom): the session is a call's, not live talk's. Set before the call's room opens its audio.
+    /// Nil: no call. True: a video call, on the loudspeaker; false: a voice call, at the ear.
+    static var call: Bool?
+
     /// Once, before the first room: replaces LiveKit's own session handling (which takes the microphone without
     /// mixing and plays as a call while recording).
     static func install() {
@@ -398,7 +402,15 @@ final class TalkAudioSession: AudioEngineObserver, @unchecked Sendable {
         if !engine.isInManualRenderingMode {
             let session = AVAudioSession.sharedInstance()
             do {
-                if isRecordingEnabled {
+                if let video = Self.call {
+                    // A call is a call: it doesn't mix with music, plays at the ear for voice and on the loudspeaker
+                    // for video, and takes a Bluetooth headset's microphone too.
+                    try session.setCategory(
+                        .playAndRecord,
+                        mode: video ? .videoChat : .voiceChat,
+                        options: video ? [.allowBluetoothHFP, .allowBluetoothA2DP, .defaultToSpeaker] : [.allowBluetoothHFP, .allowBluetoothA2DP]
+                    )
+                } else if isRecordingEnabled {
                     try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP])
                 } else {
                     try session.setCategory(.playback, mode: .spokenAudio, options: [.mixWithOthers])

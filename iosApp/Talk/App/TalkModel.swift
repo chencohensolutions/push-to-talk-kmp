@@ -14,6 +14,12 @@ final class TalkModel: ObservableObject {
     let settings: SettingsStore
     let messages = Messages()
     let pictures: Pictures
+    /// The call's room: the call screen draws its video tracks.
+    let callRoom: CallRoom
+    private let callHost: CallKitHost
+
+    /// Home's tab: Chats or Calls.
+    @Published var tab: HomeTab = .chats
 
     /// The enrollment wizard is on screen: a phone without an identity, or Register again.
     @Published var showWizard: Bool
@@ -37,6 +43,14 @@ final class TalkModel: ObservableObject {
         // Live talk's room (LiveKit): from now on a chat on screen joins its room. Its pipe to /rtc reads how the
         // server is known anew for each connection.
         ptt.setTalkRoom(room: LiveRoom(serverCheck: { [weak ptt] in ptt?.serverCheck() }))
+        // Calls (LiveKit, and CallKit for the system's part): from now on calls are placed and answered here.
+        let callRoom = CallRoom(serverCheck: { [weak ptt] in ptt?.serverCheck() })
+        self.callRoom = callRoom
+        callHost = CallKitHost(
+            controller: { ptt.messaging },
+            nameOf: { chat in ChatNames.shared.chat(state: ptt.messaging.currentState, chat: chat, unnamed: L("group_unnamed")) }
+        )
+        ptt.setCalls(room: callRoom, host: callHost)
         connection = Store(ptt.connection.currentState) { ptt.connection.observe(onChange: $0) }
         enrollment = Store(ptt.enrollment.currentState) { ptt.enrollment.observe(onChange: $0) }
         chats = Store(ptt.messaging.currentState) { ptt.messaging.observe(onChange: $0) }
@@ -141,6 +155,12 @@ final class Pictures: ObservableObject {
         }
         return nil
     }
+}
+
+/// Home's tabs.
+enum HomeTab: Hashable {
+    case chats
+    case calls
 }
 
 /// The pages over home.
