@@ -45,14 +45,15 @@ class TalkTabGuestsTest {
     }
 
     @Test
-    fun hungUpOrMutedTheChosenGuestGoes() {
-        for (after in listOf(
-            talking("testbot2", 1_000).copy(hungUp = mapOf("testbot2" to HungUp("", 2_000))),
-            talking("testbot2", 1_000).copy(dismissed = mapOf("testbot2" to 300_000L), dismissedClips = setOf("testbot21000")),
-        )) {
-            val guests = TalkTabGuests()
-            guests.update(view(talking("testbot2", 1_000), 1_000), tab, "testbot", 1_000)
-            assertEquals(emptyList(), guests.update(view(after, 2_000), tab, "testbot2", 2_000))
-        }
+    fun hungUpTheChosenGuestGoesSilencedItStays() {
+        val hungUp = talking("testbot2", 1_000).copy(hungUp = mapOf("testbot2" to HungUp("", 2_000)))
+        val muted = talking("testbot2", 1_000).copy(dismissed = mapOf("testbot2" to 300_000L), dismissedClips = setOf("testbot21000"))
+        val one = TalkTabGuests()
+        one.update(view(talking("testbot2", 1_000), 1_000), tab, "testbot", 1_000)
+        assertEquals(emptyList(), one.update(view(hungUp, 2_000), tab, "testbot2", 2_000))
+        val two = TalkTabGuests()
+        two.update(view(talking("testbot2", 1_000), 1_000), tab, "testbot", 1_000)
+        assertEquals(listOf("testbot2"), two.update(view(muted, 2_000), tab, "testbot2", 2_000), "its Silence turns it off there")
+        assertEquals(emptyList(), two.update(view(muted, 3_000), tab, "testbot", 3_000))
     }
 }

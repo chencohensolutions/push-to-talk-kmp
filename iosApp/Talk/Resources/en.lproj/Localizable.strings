@@ -907,9 +907,9 @@
 "talk_more_talking" = "+%1$ld talking · %2$@";
 "talk_minimize" = "Back to the small view";
 "talk_call_no_room" = "Can’t make this a call right now";
-"talk_mute" = "Mute";
-"talk_unmute" = "Unmute";
 "talk_stop_sending" = "Stop sending";
+"talk_silence" = "Silence";
+"talk_unsilence" = "Unsilence";
 "talk_hang_up_with" = "Hang up with %1$@";
 "talk_lock_hint" = "Slide up for hands-free video";
 "talk_trace_my_video" = "You sent live video";

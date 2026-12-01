@@ -490,7 +490,10 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   sending: 48 dp (40 with the keyboard up), that chat's bubble colour, a white handset; a tap ends the call with that
   chat only (talk.md, "End call": "hung up", nobody muted). With two or more, each chat's name is above its button;
   back at one, the names fade; they come, go and move in one 300 ms move, laid out left to right in either language.
-  Nobody else live: none. The two halves beside Push are as wide as each other, so Push stays in the middle, and the
+  Nobody else live: none. **Silence** (2026-12-01, hen) stands right beside Push, before the Hang ups, always: this
+  chat's 5-minute mute, a crossed-out bell, grey, lit teal while on; then Push is grey with a crossed microphone and a
+  tap on either turns it off, sending nothing. On the Talk tab it is the chosen chat's, in the floating chat its chat's.
+  The same button and rules as the floating bar's (notifications.md, "Silence"). The two halves beside Push are as wide as each other, so Push stays in the middle, and the
   buttons shrink when three or more don't fit their half; in the floating chat's one line the line grows for them. The
   list and rules are the floating bar's, shared (`HangUps`, `BarButtons`; notifications.md, "A Hang up per live
   chat"). The server ends a floor at 60 s, so at 55 s it is let go and taken again at once
@@ -659,6 +662,8 @@ the same way (250 ms, one move). The contact's face in the chat header and the m
 A tap on the floating chat's header (or on the floating bar's Chat button) doesn't close one thing and open another: the
 floating window itself grows into the chat.
 
+- (2026-12-01: the floating chat's top is a name pill and separate bubbles; the chat now grows out of their place as
+  they fade, [notifications.md](notifications.md), "The floating chat in two parts". The next bullet is the older look.)
 - **The floating chat**: its top edge rises to the top of the screen, its round corners flatten, and its header becomes
   the chat's in the same move (it rises under the status bar; the grab bar and × go; Back comes in before the face; the
   face and the name land where the chat has them). The draft and the buttons at the bottom don't move at all, the
