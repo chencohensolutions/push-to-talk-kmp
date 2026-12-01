@@ -309,7 +309,19 @@ internal fun ChatRoute(
             },
         ) { other -> host.now.push("chat/$other") }
     }
+    // Their shared battery when it is low (2026-11-30, hen): the header's line and the pill's badge. Looked at again
+    // each minute, so a low that grew old goes.
+    val batteries by remember(messaging) { messaging.state.map { it.battery }.distinctUntilChanged() }.collectAsStateWithLifecycle(emptyMap())
+    var minute by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000)
+            minute = System.currentTimeMillis()
+        }
+    }
+    val lowBattery = remember(batteries, minute) { { u: String -> batteries[u]?.takeIf { it.low(System.currentTimeMillis()) } } }
     CompositionLocalProvider(
+        com.chencohen.ptt.ui.talk.LocalLowBattery provides lowBattery,
         com.chencohen.ptt.ui.talk.LocalHear provides hear,
         com.chencohen.ptt.ui.talk.LocalDismissedUntil provides dismissedUntil,
         com.chencohen.ptt.ui.contacts.LocalOtherChats provides others,

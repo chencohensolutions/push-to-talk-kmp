@@ -463,6 +463,21 @@ internal class Talk(
     /** The microphone is someone else's now (a phone call, another app recording): a press is refused, not taken. */
     var micBusy: () -> Boolean = { false }
 
+    /**
+     * Save the listener's battery in [chat] (2026-11-30, hen): their shared battery is low and this user's "Save her
+     * battery when it's low" is on. A push there doesn't bring them into the room: it goes as a message (no talk
+     * wake-up) marked [ClipContent.saveBattery], and their phone keeps it for them.
+     */
+    var saveBattery: (chat: String) -> Boolean = { false }
+
+    /** This phone's own battery is low and shared with [chat]: a push there may be one its talker saves. */
+    var ownBatteryLow: (chat: String) -> Boolean = { false }
+    /** A push from [chat] going on now is saved for this phone's battery, or its clip start isn't here yet to say. */
+    fun savingFrom(chat: String): Boolean = bursts.values.any {
+        it.chat == chat && !it.ended && now() - it.createdAt < STALE_TALKER_MS &&
+            (it.awaitsClip || it.told == HeardStatus.SAVED_LOW_BATTERY)
+    }
+
     var player: TalkPlayer? = null
     var host: TalkHost? = null
 
@@ -1107,7 +1122,12 @@ internal class Talk(
         }
         scope.launch {
             try {
-                sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = out.urgent)), PushKind.TALK)
+                val save = saveBattery(out.chat) && !out.urgent
+                sendContent(
+                    out.chat,
+                    Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = out.urgent, saveBattery = save)),
+                    if (save) PushKind.MESSAGE else PushKind.TALK,
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -1178,6 +1198,8 @@ internal class Talk(
         bursts[burstId]?.let { burst ->
             finishRecording(burst)
             burst.ended = true
+            // A saved one over: the bar's Push may hold its room again (savingFrom).
+            if (burst.awaitsClip || burst.told == HeardStatus.SAVED_LOW_BATTERY) live?.replan()
             // Ended without its last segment here: the server's copy has the rest.
             // Heard live through the room: there may be no clip at all (the sender uploads it only when
             // someone can't hear it live), and nothing is missing.
@@ -1387,8 +1409,12 @@ internal class Talk(
                 val self = me() ?: return
                 // Another phone of this user talking: shown, not played.
                 if (s.talkerUser == self.user) return
-                live?.burst(chat, s.talkerUser)
                 val burst = incoming(s.burstId, chat, s.talkerUser)
+                // Whether it is to be saved comes with its clip start, which may come after this: until then a phone
+                // low on battery doesn't join the room (in it already, it hears as always).
+                val outOfRoom = !s.urgent && live?.inRoom(chat) != true
+                burst.awaitsClip = outOfRoom && burst.key == null && ownBatteryLow(chat)
+                if (!burst.awaitsClip && !(outOfRoom && burst.saveBattery)) live?.burst(chat, s.talkerUser)
                 burst.announced = true
                 burst.device = s.talkerDevice
                 // In its room already: its voice is kept from its first word (a mute partway through saves it whole).
@@ -1449,6 +1475,10 @@ internal class Talk(
         var video = false
         /** An urgent push (STARTED, or its clip start). */
         var urgent = false
+        /** Its talker saves this phone's battery ([ClipContent.saveBattery]): kept for later unless in the room. */
+        var saveBattery = false
+        /** Announced while [ownBatteryLow]: nothing is decided, nor its room joined, before its clip start says. */
+        var awaitsClip = false
         /** Played through Do Not Disturb or silence (an urgent push let through): its HeardStatus; 0 not. */
         var throughDnd = 0
         /** What this phone told the talker became of it (HeardStatus; 0 nothing yet). */
@@ -1743,6 +1773,12 @@ internal class Talk(
         burst.key = clip.key
         burst.sentAt = clip.sentAt
         burst.video = clip.video
+        burst.saveBattery = clip.saveBattery
+        if (burst.awaitsClip) {
+            burst.awaitsClip = false
+            // Not one to save after all: its room is joined now.
+            if ((!clip.saveBattery || clip.urgent) && !burst.ended) live?.burst(chat, from)
+        }
         // A buffered push read before this key came: its clip now.
         keyCame(burst)
         if (clip.urgent && !burst.urgent) {
@@ -1770,7 +1806,13 @@ internal class Talk(
     private fun saveIfCantHear(burst: Incoming): Boolean {
         val allowed = prefs.urgentThroughDnd(burst.from)
         val dismissed = dismissedNow(burst.chat)
-        when (val d = CanHearRules.decide(hearNow(), burst.urgent, allowed, dndGate?.canOpen() == true, dismissed)) {
+        // Their battery saved by the talker (2026-11-30, hen): kept for later, unless urgent or this phone is in the
+        // chat's room already (the chat open here: "if she opens the chat herself, she joins as usual").
+        val lowBattery = burst.saveBattery && !burst.urgent && live?.inRoom(burst.chat) != true
+        val heard = CanHearRules.decide(hearNow(), burst.urgent, allowed, dndGate?.canOpen() == true, dismissed)
+        // Muted, Do Not Disturb or a call keep their own reason; low battery only saves what would have played.
+        val decision = if (lowBattery && heard == HearDecision.Play) HearDecision.Save(HeardStatus.SAVED_LOW_BATTERY) else heard
+        when (val d = decision) {
             HearDecision.Play -> {
                 if (dismissed) burst.throughDnd = HeardStatus.HEARD_URGENT_DISMISSED
                 return false
@@ -2042,7 +2084,7 @@ internal class Talk(
 
     /** Whether to play [burst] now, asked once its conversation is known. */
     private suspend fun consider(burst: Incoming) {
-        if (burst.decidedPlay || burst.chat.isEmpty()) return
+        if (burst.decidedPlay || burst.chat.isEmpty() || burst.awaitsClip) return
         burst.decidedPlay = true
         val age = now() - (burst.sentAt.takeIf { it > 0 } ?: burst.createdAt)
         val fresh = burst.announced || age < PLAY_IF_NEWER

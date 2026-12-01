@@ -178,6 +178,26 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_KEEP_VOICE)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_KEEP_VOICE, json.encodeToString(value.sorted()))
 
+    /** The chats this user shares their battery with (TalkSettings.batteryShare; off unless turned on there). */
+    var batteryShareChats: Set<String>
+        get() = store.getString(KEY_BATTERY_SHARE)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_BATTERY_SHARE, json.encodeToString(value.sorted()))
+
+    /** The contacts whose "Save her battery when it's low" is off (TalkSettings.saveBatteryOff; on unless turned off). */
+    var saveBatteryOffChats: Set<String>
+        get() = store.getString(KEY_SAVE_BATTERY_OFF)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_SAVE_BATTERY_OFF, json.encodeToString(value.sorted()))
+
+    /** Each contact's battery as they last shared it: user → [percent, charging (0/1), when (ms)]. */
+    var peerBatteries: Map<String, List<Long>>
+        get() = store.getString(KEY_PEER_BATTERY)?.let { runCatching { json.decodeFromString<Map<String, List<Long>>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_PEER_BATTERY, json.encodeToString(value))
+
+    /** The battery step (BatteryRules.step) last told each chat; "off" once told it stopped. */
+    var batteryTold: Map<String, String>
+        get() = store.getString(KEY_BATTERY_TOLD)?.let { runCatching { json.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_BATTERY_TOLD, json.encodeToString(value))
+
     var keepVideoChats: Set<String>
         get() = store.getString(KEY_KEEP_VIDEO)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_KEEP_VIDEO, json.encodeToString(value.sorted()))
@@ -452,6 +472,10 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_TELL_MUTED = "talk_tell_muted"
         private const val KEY_TELL_MUTED_FOR = "talk_tell_muted_for"
         private const val KEY_KEEP_VOICE = "talk_keep_voice"
+        private const val KEY_BATTERY_SHARE = "battery_share"
+        private const val KEY_SAVE_BATTERY_OFF = "battery_save_off"
+        private const val KEY_PEER_BATTERY = "battery_peers"
+        private const val KEY_BATTERY_TOLD = "battery_told"
         private const val KEY_KEEP_VIDEO = "talk_keep_video"
         private const val KEY_BOTH_LIVE_CALL = "talk_both_live_call"
         private const val KEY_DOWNLOADED_CALLS = "calls_downloaded"

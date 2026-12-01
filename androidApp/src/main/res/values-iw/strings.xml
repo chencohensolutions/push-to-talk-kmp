@@ -1197,4 +1197,19 @@
     <string name="media_share_wait">המקור עוד בדרך. אפשר לשתף שוב כשיגיע.</string>
     <string name="media_share">שיתוף</string>
     <string name="media_remove_item">הסרה מההודעה</string>
+    <string name="battery_title">סוללה</string>
+    <string name="battery_percent">%1$d%%</string>
+    <string name="battery_level">סוללה %1$d%%</string>
+    <string name="battery_charging">בטעינה</string>
+    <string name="battery_not_charging">לא בטעינה</string>
+    <string name="battery_share">לשתף את הסוללה שלי</string>
+    <string name="battery_share_body">רק הצ\'אט הזה רואה אותה, מוצפן מקצה לקצה.</string>
+    <string name="battery_share_body_m">רק הוא רואה אותה, מוצפן מקצה לקצה.</string>
+    <string name="battery_share_body_f">רק היא רואה אותה, מוצפן מקצה לקצה.</string>
+    <string name="battery_save">לחסוך לו/לה סוללה כשהיא חלשה</string>
+    <string name="battery_save_m">לחסוך לו סוללה כשהיא חלשה</string>
+    <string name="battery_save_f">לחסוך לה סוללה כשהיא חלשה</string>
+    <string name="battery_save_body" formatted="false">ב-10% ומטה: לא מזמינים לחדר (הדחיפות שלך מחכות כהודעה), והקלדה חיה נעצרת בשני הכיוונים.</string>
+    <string name="hear_low_battery">סוללה חלשה</string>
+    <string name="heard_saved_low_battery">נשמר: סוללה חלשה</string>
 </resources>
