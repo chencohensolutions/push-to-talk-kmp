@@ -152,6 +152,11 @@ The box grows open only once the camera has delivered its first picture (`Androi
 completed capture; 2026-12-01, hen: "start the expanding animation only when camera is ready"): at the lock, my pill
 (the chat's live panel and the floating row's) stays as it is until then, and then grows into the box in one move. A
 camera that fails or is another app's never delivers one, so nothing grows and the push goes on as voice.
+**What hung the camera** (the S25 at 13:15:57, 2026-12-01): the app left the screen two seconds after a video push,
+so the camera was being closed while the room was left. Leaving ended the track's frame thread, and the close then
+asked that thread to stop (`SurfaceTextureHelper.stopListening`), which waits for it with no end. Stops of the
+camera's capturer now go one at a time (`TalkCameraCapturer`), and an ended thread isn't asked.
+
 **The voice never waits for the camera** (2026-12-01, hen: a hands-free video push closed as refused half a second
 after the switch). The microphone is unmuted inside one lock (`LiveTalk.talking`); the room's camera is switched
 outside it, on its own (`LiveTalk.camera`), and publishing its track is waited for 10 s at most
