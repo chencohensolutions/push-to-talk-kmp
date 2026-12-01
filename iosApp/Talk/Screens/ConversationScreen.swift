@@ -79,6 +79,7 @@ struct ConversationScreen: View {
             // A contact's Voice call or Video call: hands-free here, now that the chat is on screen.
             if let talk = model.talkOnOpen, talk.chat == chat {
                 model.talkOnOpen = nil
+                NSLog("Talk: a contact's %@ call: hands-free in the chat", talk.video ? "video" : "voice")
                 controller.talkFromContact(chat: chat, video: talk.video)
             }
         }

@@ -339,8 +339,13 @@ final class LiveRoom: NSObject, ObservableObject, IosTalkRoom, RoomDelegate, @un
 
     /// A phone call (any app's, through CallKit) or an interruption of the audio session not given back yet.
     func micBusy() -> Bool {
-        if calls.calls.contains(where: { !$0.hasEnded }) { return true }
-        return locked { interrupted }
+        if calls.calls.contains(where: { !$0.hasEnded }) {
+            NSLog("Talk: the microphone is busy: a phone call is on")
+            return true
+        }
+        let busy = locked { interrupted }
+        if busy { NSLog("Talk: the microphone is busy: the audio session is interrupted") }
+        return busy
     }
 
     func setVolume(identity: String, volume: Double) {
