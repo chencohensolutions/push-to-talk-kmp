@@ -375,7 +375,7 @@ class ChatRows private constructor(
                 else m.also { captionClosesAt = minOf(captionClosesAt ?: closes, closes) }
             }
             val members = input.members
-            fun keeps(m: TextMessage): Boolean = m.clip?.let { it.kind == ClipKind.VOICE || it.missed || (if (it.video) input.keepVideo else input.keepVoice) } ?: true
+            fun keeps(m: TextMessage): Boolean = m.clip?.let { it.kind == ClipKind.VOICE || it.missed || it.keptBlobs.isNotEmpty() || (if (it.video) input.keepVideo else input.keepVoice) } ?: true
             val byId = messages.associateBy { it.id }
             val place = HashMap<String, Int>(messages.size * 2)
             messages.forEachIndexed { i, m -> place[m.id] = i }

@@ -261,7 +261,7 @@ data class TalkSettings(
     val bothLiveCall: Set<String> = emptySet(),
 ) {
     /** Whether [clip]'s burst in [chat] stays as a message (voice messages always do). */
-    fun keeps(chat: String, clip: Clip): Boolean = clip.kind == ClipKind.VOICE || (if (clip.video) chat in keepVideo else chat in keepVoice)
+    fun keeps(chat: String, clip: Clip): Boolean = clip.kind == ClipKind.VOICE || clip.keptBlobs.isNotEmpty() || (if (clip.video) chat in keepVideo else chat in keepVoice)
 
     /** [chat]'s direction (ChatDirection). */
     fun directionOf(chat: String): Int = directionFor[chat] ?: ChatDirection.FOLLOW
@@ -3034,12 +3034,30 @@ internal class Messaging(
         val tellLater = message.clip != null || message.call != null
         wait(message) {
             if (message.clip != null) talk.forgetClip(id)
+            // A push the server kept for someone away: taken off it too, so a phone that comes online later never gets it.
+            message.clip?.keptBlobs?.forEach { blob -> deleteTalkBuffer(blob) }
             // Shared pictures deleted for everyone: no one has them any more (2026-11-28, hen): their previews and
             // original go from the server, and the others' phones drop what they kept.
             if (message.media != null) media.revoke(message)
             if (tellLater) tellDeleted(message)
         }
         return tellLater || tellDeleted(message)
+    }
+
+    /** Deletes the server's copy of my push [blob]; NOT_FOUND (read to its end, expired) counts as done; tried twice. */
+    private suspend fun deleteTalkBuffer(blob: String) {
+        repeat(2) {
+            try {
+                api.deleteTalkBuffer(blob)
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                if (e.code == "NOT_FOUND") return
+            } catch (_: Exception) {
+            }
+            delay(2000)
+        }
     }
 
     private suspend fun tellDeleted(message: TextMessage): Boolean {

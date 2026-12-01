@@ -1094,7 +1094,7 @@ internal class Talk(
             TextMessage(
                 out.id, out.chat, outgoing = true, body = "", at = out.startedAt, status = MessageStatus.SENT,
                 author = if (Group.idOf(out.chat) != null) me()?.user else null,
-                clip = Clip(out.id, Base64.encode(out.key), ClipKind.BURST, video = out.video, urgent = out.urgent),
+                clip = Clip(out.id, Base64.encode(out.key), ClipKind.BURST, video = out.video, urgent = out.urgent, keptBlobs = keptPending.remove(out.id).orEmpty()),
             )
         )
         publish()
@@ -1329,8 +1329,40 @@ internal class Talk(
             is TalkStateFrame -> onState(kind.talkState)
             is ClipSegmentFrame -> onSegment(kind.clipSegment, live = true)
             is BufferedTalkFrame -> onBuffered(kind.bufferedTalk)
+            is TalkKeptFrame -> onKept(kind.talkKept)
             else -> Unit
         }
+    }
+
+    /** Server buffers of my pushes told before the push's own message exists here (burst id to blobs). */
+    private val keptPending = HashMap<String, MutableList<String>>()
+
+    /**
+     * The server kept a push of mine for someone away (2026-12-01, hen: "i want to see it in chat also, not just him,
+     * and i want to be able to delete it"): its blob goes on my own message of it ([Clip.keptBlobs]), which then shows
+     * as a bubble and is taken back with its delete. Told before the message exists here: held until it does ([granted]).
+     */
+    private fun onKept(k: TalkKept) {
+        if (k.blobId.isEmpty() || !validId(k.blobId)) return
+        val chat = if (k.group.isNotEmpty()) Group.chatOf(k.group) else k.peer
+        val id = k.burstId.ifEmpty { outgoing?.takeIf { it.chat == chat }?.id.orEmpty() }
+        if (id.isEmpty()) return
+        val message = store.message(id)
+        if (message?.clip == null || !message.outgoing) {
+            if (keptPending.size > 50) keptPending.clear()
+            val held = keptPending.getOrPut(id) { mutableListOf() }
+            if (k.blobId !in held) held += k.blobId
+            return
+        }
+        addKept(message, listOf(k.blobId))
+    }
+
+    private fun addKept(message: TextMessage, blobs: List<String>) {
+        val clip = message.clip ?: return
+        val all = (clip.keptBlobs + blobs).distinct()
+        if (all == clip.keptBlobs) return
+        store.putMessage(message.copy(clip = clip.copy(keptBlobs = all)))
+        publish()
     }
 
     private fun onState(s: TalkState) {

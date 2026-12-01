@@ -338,6 +338,21 @@ class TalkTest {
     }
 
     @Test
+    fun aPushTheServerKeptForSomeoneAwayIsKeptOnMyOwnMessageOfIt() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        val id = push(hen)
+        val audio = "a".repeat(32)
+        val video = "b".repeat(32)
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkKeptFrame(com.chencohen.ptt.relay.TalkKept(blobId = audio, burstId = id, peer = "testbot", media = "audio")))
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkKeptFrame(com.chencohen.ptt.relay.TalkKept(blobId = video, burstId = id, peer = "testbot", media = "video")))
+        // Told again on connecting: the same blob isn't added twice.
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkKeptFrame(com.chencohen.ptt.relay.TalkKept(blobId = audio, burstId = id, peer = "testbot", media = "audio")))
+        assertEquals(listOf(audio, video), hen.chat("testbot").single().clip?.keptBlobs)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
     fun inDoNotDisturbAPushIsSavedSilentlyAndTheTalkerIsToldWhy() = runTest {
         val (_, hen, bot) = paired("testbot")
         bot.messaging.setHear(Hear.DND)

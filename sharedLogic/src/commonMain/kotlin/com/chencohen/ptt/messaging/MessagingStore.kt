@@ -204,6 +204,11 @@ data class Clip(
     val textStarts: List<Int> = emptyList(),
     /** An incoming push kept here that was neither played nor heard live when it came: a missed push, shown as its bubble. */
     val missed: Boolean = false,
+    /**
+     * A push this phone said that the server kept for someone who wasn't in the room (its blobs: audio and video are
+     * one each): it shows here as a bubble and deleting it for everyone takes the blobs off the server (2026-12-01, hen).
+     */
+    val keptBlobs: List<String> = emptyList(),
 )
 
 /** A member of a group as the owner's devices named them: the user and the identity key the owner trusts (base64). */
