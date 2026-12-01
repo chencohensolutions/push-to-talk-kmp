@@ -23,6 +23,20 @@ final class TalkModel: ObservableObject {
     /// Pages over home, pushed by a link or a notification (HomeScreen follows it).
     @Published var opened: Route?
 
+    /// What other apps shared to Talk (the share extension's inbox in the app group): the sheet to pick a chat shows
+    /// while there is any (docs/screens/share.md, "On iOS").
+    @Published var sharedWaiting = 0
+    let shareInbox: IosShareInbox? = {
+        guard let base = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.chencohen.ptt") else { return nil }
+        let url = base.appendingPathComponent("inbox", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        MediaWork.inboxPath = url.path
+        return IosShareInbox(directory: url.path)
+    }()
+
+    /// Looks for what the share extension left.
+    func checkShared() { sharedWaiting = shareInbox?.waiting().count ?? 0 }
+
     private var inFront = false
 
     init() {
@@ -59,6 +73,7 @@ final class TalkModel: ObservableObject {
     /// The app came to the front: the connection check, keys and /ws.
     func cameToFront() {
         inFront = true
+        checkShared()
         guard ptt.connection.currentState.enrolled, !showWizard else { return }
         ptt.connection.connect()
         ptt.messaging.start()

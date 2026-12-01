@@ -11,6 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import platform.Foundation.NSData
+import okio.Path.Companion.toPath
 
 /**
  * One picture, video or file of a shared message, flat, for the SwiftUI chat (docs/ios.md, "Media"): Swift gets a plain
@@ -216,5 +217,46 @@ internal object IosCrop {
         val whole = com.chencohen.ptt.messaging.CropContent.WHOLE.toDouble()
         val box = Box(crop.left / whole, crop.top / whole, crop.keptWidth / whole, crop.kept / whole)
         return if (box.w >= 1.0 && box.h >= 1.0) null else box
+    }
+}
+
+/**
+ * What the share extension left in the app group's folder [directory], for the app (docs/screens/share.md, "On iOS"):
+ * the shared [com.chencohen.ptt.messaging.ShareInbox] over files listed with okio, and the chats to pick from.
+ */
+class IosShareInbox(directory: String) {
+    private val fs = okio.FileSystem.SYSTEM
+    private val dir = directory.toPath()
+    private val inbox = com.chencohen.ptt.messaging.ShareInbox(object : com.chencohen.ptt.messaging.InboxFiles {
+        override fun list(): List<com.chencohen.ptt.messaging.InboxItem> = runCatching {
+            fs.list(dir).mapNotNull { path ->
+                val meta = fs.metadataOrNull(path) ?: return@mapNotNull null
+                if (!meta.isRegularFile) return@mapNotNull null
+                com.chencohen.ptt.messaging.InboxItem(path.toString(), path.name, meta.size ?: 0L, meta.lastModifiedAtMillis ?: 0L)
+            }
+        }.getOrDefault(emptyList())
+
+        override fun delete(path: String) {
+            runCatching { fs.delete(path.toPath()) }
+        }
+    }) { IosFolders.nowMillis() }
+
+    /** What waits (at most one go's worth), oldest first. */
+    fun waiting(): List<com.chencohen.ptt.messaging.InboxItem> = inbox.batch()
+
+    /** Left without picking a chat: everything is deleted. */
+    fun discard() = inbox.discard()
+
+    /** The chats a share can go to. */
+    fun targets(state: com.chencohen.ptt.messaging.MessagingState, me: String): List<com.chencohen.ptt.messaging.ShareTarget> =
+        com.chencohen.ptt.messaging.ShareTargets.of(state, me)
+
+    /** Shares what waits to [chat] (the files are copies: they go up at once and are deleted once the server has them). */
+    fun send(controller: MessagingController, chat: String, done: (Int) -> Unit) {
+        val items = waiting()
+        controller.shareMedia(chat, items.map { it.path }, "") { sent ->
+            // What was read is no longer needed here: the preparer keeps the source until the original is up, then drops it.
+            done(sent)
+        }
     }
 }

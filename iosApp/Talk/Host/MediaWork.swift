@@ -13,6 +13,8 @@ final class MediaWork: IosMediaHost {
     private let queue = DispatchQueue(label: "talk.media-work", qos: .userInitiated, attributes: .concurrent)
     private let exports = Directories.cache("media-exports")
     static let copies = Directories.cache("media-copies")
+    /// The share extension's inbox (an app group folder): files in it are copies too.
+    static var inboxPath = ""
 
     private func asset(_ source: String) -> PHAsset? {
         guard source.hasPrefix("ph://") else { return nil }
@@ -230,7 +232,7 @@ final class MediaWork: IosMediaHost {
     }
 
     func isCopy(source: String) -> Bool {
-        !source.hasPrefix("ph://") && source.hasPrefix(MediaWork.copies.path)
+        !source.hasPrefix("ph://") && (source.hasPrefix(MediaWork.copies.path) || (!MediaWork.inboxPath.isEmpty && source.hasPrefix(MediaWork.inboxPath)))
     }
 
     func dropCopy(source: String) {
