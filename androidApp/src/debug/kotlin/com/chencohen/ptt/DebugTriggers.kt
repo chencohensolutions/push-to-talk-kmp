@@ -80,7 +80,8 @@ class DebugTriggers : BroadcastReceiver() {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
             try {
                 val speech = com.chencohen.ptt.speech.PushSpeech(context.applicationContext)
-                speech.forced = engine?.let { it == "npu" }
+                // engine: qnn, litert_npu, cpu ("npu": qnn).
+                speech.forced = engine?.let { name -> com.chencohen.ptt.speech.PushSpeech.Engine.entries.first { it.key == if (name == "npu") "qnn" else name } }
                 val bytes = wav.readBytes()
                 val pcm = java.nio.ByteBuffer.wrap(bytes, 44, bytes.size - 44).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
                 val samples = FloatArray(pcm.remaining()) { pcm.get(it) / 32768f }
