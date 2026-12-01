@@ -217,17 +217,25 @@ internal fun ComposeBubble(
                     },
             )
             Spacer(Modifier.width(8.dp))
+            // Quiet or urgent (2026-12-01, hen): a teal outline and a crossed bell; red with a white bell.
+            val tone = LocalChatOptions.current?.view?.tone ?: com.chencohen.ptt.messaging.Tone.NORMAL
+            val urgentSend = tone == com.chencohen.ptt.messaging.Tone.URGENT
             Box(
                 Modifier.size(36.dp).graphicsLayer {
                     alpha = open
                     scaleX = 0.7f + 0.3f * open
                     scaleY = 0.7f + 0.3f * open
                 }
-                    .background(if (text.isNotBlank()) coral else coral.copy(alpha = 0.3f), CircleShape)
+                    .background(if (urgentSend) LibraryColors.Error.copy(alpha = if (text.isNotBlank()) 1f else 0.4f) else if (text.isNotBlank()) coral else coral.copy(alpha = 0.3f), CircleShape)
+                    .then(if (tone == com.chencohen.ptt.messaging.Tone.QUIET) Modifier.border(2.dp, LibraryColors.Accent, CircleShape) else Modifier)
                     .testTag("chat-send")
+                    .semantics { if (tone != com.chencohen.ptt.messaging.Tone.NORMAL) stateDescription = if (urgentSend) "urgent" else "quiet" }
                     .clickable(enabled = text.isNotBlank() && open > 0.5f, role = Role.Button, onClickLabel = label, onClick = send),
                 contentAlignment = Alignment.Center,
-            ) { Icon(LibraryIcons.ArrowUp, label, tint = Color.White, modifier = Modifier.size(18.dp)) }
+            ) {
+                Icon(LibraryIcons.ArrowUp, label, tint = Color.White, modifier = Modifier.size(18.dp))
+                ToneBadge(tone, Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp), size = 16.dp)
+            }
         }
     }
 }
@@ -477,6 +485,14 @@ internal fun ChatButtons(
                     }
                 }
             }
+            // The chat's options (2026-12-01, hen): right after +, out of the way while Push is held, as +.
+            LocalChatOptions.current?.let { ui ->
+                if (!oneLine) {
+                    Box(Modifier.padding(start = 8.dp).graphicsLayer { alpha = 1f - aside }) {
+                        if (aside < 0.99f) OptionsButton(small, ui, reading) else Spacer(Modifier.size(small))
+                    }
+                }
+            }
             if (!oneLine) Row(Modifier.fillMaxWidth().padding(end = if (silence != null) BESIDE_PUSH else 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 val sideLine = pushTo?.takeIf { !handsFree && lifting < 0f }?.let { stringResource(R.string.talk_push_to, android.text.BidiFormatter.getInstance().unicodeWrap(it)) }
                 if (sideLine != null) {
@@ -689,6 +705,8 @@ internal fun ChatButtons(
                         com.chencohen.ptt.ui.style.IconsOnAccent { Icon(if (urgent || urgentNow || cantHearLook) LibraryIcons.Bell else LibraryIcons.Mic, null, tint = Color.White, modifier = Modifier.size(big * 0.42f)) }
                     }
                 }
+                // Sending quietly or urgent (2026-12-01, hen): the same badge as Send's, on Push's corner.
+                if (!handsFree && !pushSilenced) LocalChatOptions.current?.view?.tone?.let { ToneBadge(it, Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 2.dp), size = 20.dp) }
                 // The side target, left of Push while it is held: it fills as the thumb nears it. The microphone
                 // turns into the bell (and back) in one move when someone stops hearing while it is held.
                 if (lifting >= 0f && !handsFree) {

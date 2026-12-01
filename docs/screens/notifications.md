@@ -613,3 +613,17 @@ app. Then the floating chat may come again. Each conversation by itself; a windo
 isn't a dismissal. Pushes (voice, video, urgent) play and show as always. `QuickReplyQuiet` (shared, tested),
 `QuickReplyWindow.arrive`.
 
+## Quiet and urgent texts (2026-12-01, hen: "use recommendations"; docs/screens/conversation.md, Options button)
+
+A text carries `tone` inside its encrypted content: 1 sent quietly, 2 urgent. The notification follows the newest unread:
+
+- **Quiet**: the channel **Silent messages** (`messages_quiet`, importance low, no sound, no vibration, no heads-up, so no wake of
+  the screen) with the notification itself silent, "🔕 silent" in its top line, and **no quick-reply window and no message sound**.
+  It still counts as unread (the number, the chat list, Mark as read).
+- **Urgent**: Talk's message sound on the channel **Urgent messages**, which breaks through Do Not Disturb only where the receiver
+  let urgent ones through from that contact (the contact's page: "Let urgent pushes through Do Not Disturb", needing the Do Not
+  Disturb access the app asks for there); otherwise it is an ordinary message, and the sender sees no difference.
+- A quiet push is saved as a voice message with a silent "🔕 testbot sent you a voice message" notification with Play, never played out loud
+  off the chat's screen.
+
+An older app skips `tone` and shows an ordinary message.

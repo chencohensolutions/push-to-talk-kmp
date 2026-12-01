@@ -1063,6 +1063,40 @@ Nothing about how the chat looks or behaves; only what work a change costs.
   The thread's page still finds its own faces as before. The day under the header now also shows while a thread's
   later part is the topmost row.
 
+## Options button, Send quietly and Send urgent (2026-12-01, hen: "use recommendations")
+
+A round **options button** (⚙, 48 dp, test tag `chat-options`) sits in the writing line right after **+**, on the start
+side: the row is laid out left to right whatever the language, so it stays on the left in Hebrew like the other
+start-side controls. Like **+** it steps aside while Push is held or hands-free. It is the chat's own, not on the Talk
+tab or in the floating chat. A tap opens a card above it, **This chat only** (`chat-options-card`; a tap outside closes
+it; **no long press anywhere**), with switches:
+
+- **Live typing**: this chat's own switch, falling back to Settings › Privacy (`liveTypingFor`, `chat-options-live-typing`).
+- **Send quietly** (`chat-options-quiet`) and **Send urgent** (`chat-options-urgent`): one choice, turning one on turns the
+  other off (`ChatTones.set`). Under them, while one is on, one duration line shared by both: **Next message**, **1 hour**,
+  **Until I turn it off** (`chat-options-len-next/-hour/-off`). Urgent starts at the next message, quiet at 1 hour.
+- **Show I've read** (on; `chat-options-show-read`): off, my read receipts to this chat aren't sent (it is still read here).
+- **Quick chat** (`chat-options-quick`): the contact's or group's Quick talk page switch.
+- **More…** (`chat-options-more`): the contact's or group's page, with mute, colour, direction and search.
+
+The choice is local to this phone, per chat, and ends by itself (an hour passes, or the next message goes out). Nothing of
+it is kept on the server; the receiver is told only inside the encrypted message (`tone`, see docs/design.md).
+
+**The button's look** (`ChatTones.look`): the plain ⚙ at rest; ⚙ with a small teal dot when another switch differs from a new
+chat's (Live typing unlike Settings, Show I've read off, Quick chat on); the crossed bell on a light teal fill with a dot
+while **quiet**; a white bell on red while **urgent**. **Send**'s arrow gets a teal outline and a small crossed-bell badge
+while quiet, and turns red with a white-bell badge while urgent; Push carries the same badge on its corner. The header's line
+(where "typing…" goes; a group's line too) says **Quiet until 21:40**, **Quiet · next message**, **Urgent · next message** (`chat-tone-line`).
+The bubble shows **🔕** or **🔔** before its time, on both sides (`ChatTones.stamp`).
+
+**Pushes**: Send urgent makes a push urgent (the red bell, as sliding onto it) and Send quietly sends it as a **quiet push**:
+no talk wake-up (a message push), `quiet` on its clip start. Its listeners never hear it out loud off that chat's screen: it
+is saved as a voice message with a silent notice and Play (the Do Not Disturb path, `HeardStatus.SAVED_QUIET`, "Saved: sent
+quietly" for the talker); where the chat is open it plays live as usual. A quiet push heard by someone already in the room
+may leak its first moments before its clip start says it is quiet, then it is silenced.
+
+The iPhone's conversation has no **+** and no options button yet; the shared rules (`ChatOptions`, `ChatTones`) are ready for it.
+
 ## On iOS (2026-11-28; docs/ios.md, "Live talk")
 
 The iPhone's conversation has push-to-talk, voice only, in the foreground:

@@ -324,7 +324,26 @@ internal fun ChatRoute(
     }
     val lowBattery = remember(batteries, minute) { { u: String -> batteries[u]?.takeIf { it.low(System.currentTimeMillis()) } } }
     val headerBattery = remember(batteries, batterySettings, minute) { { u: String -> batterySettings.headerBattery(u, batteries[u], System.currentTimeMillis()) } }
+    // The chat's options card and button (2026-12-01, hen): not on the Talk tab (embedded) and not in the floating chat.
+    // Quiet for an hour ends by itself: looked at again the moment it does.
+    var toneNow by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+    val toneEnds = com.chencohen.ptt.messaging.ChatTones.endsAt(batterySettings.tones, chat, toneNow)
+    LaunchedEffect(toneEnds) {
+        if (toneEnds != null) {
+            kotlinx.coroutines.delay((toneEnds - System.currentTimeMillis()).coerceAtLeast(0) + 200)
+            toneNow = System.currentTimeMillis()
+        }
+    }
+    val chatOptions = remember(batterySettings, toneNow, chat, messaging, host) {
+        if (writeHint != null) null else com.chencohen.ptt.ui.contacts.ChatOptionsUi(
+            view = com.chencohen.ptt.messaging.ChatOptions.view(batterySettings, chat, toneNow),
+            set = { option, on -> messaging.setChatOption(chat, option, on) },
+            setLength = { length -> messaging.setToneLength(chat, length) },
+            more = { Group.idOf(chat)?.let { host.now.push("group/$it") } ?: host.now.push("contact/$chat") },
+        )
+    }
     CompositionLocalProvider(
+        com.chencohen.ptt.ui.contacts.LocalChatOptions provides chatOptions,
         com.chencohen.ptt.ui.talk.LocalLowBattery provides lowBattery,
         com.chencohen.ptt.ui.talk.LocalHeaderBattery provides headerBattery,
         com.chencohen.ptt.ui.talk.LocalHear provides hear,

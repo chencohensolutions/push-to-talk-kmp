@@ -1,5 +1,6 @@
 package com.chencohen.ptt.ui.contacts
 
+import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chencohen.ptt.ui.media.bleed
 import com.chencohen.ptt.ui.media.MediaBottomPart
@@ -2367,6 +2368,8 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
                     // always with the chat's "Show their battery in the chat header" on (2026-12-01).
                     val headerBattery = com.chencohen.ptt.ui.talk.LocalHeaderBattery.current(user)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // "Quiet until 21:40" / "Urgent · next message" (2026-12-01, hen: the options button).
+                        toneLine()?.let { line -> Text(line, color = if (LocalChatOptions.current?.view?.urgent == true) LibraryColors.Error else LibraryColors.Accent, style = LibraryType.Caption, maxLines = 1, modifier = Modifier.testTag("chat-tone-line")) }
                         androidx.compose.animation.AnimatedVisibility(hearNow != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
                             val shown = remember { arrayOf("") }
                             if (hearNow != null) shown[0] = hearNow
@@ -2407,7 +2410,12 @@ private fun GroupHeader(group: GroupChat, actions: ConversationActions, canTalk:
                 val hears = group.members.map(hearOf)
                 val cant = hears.any { com.chencohen.ptt.ui.talk.cantHearNow(it) }
                 val (can, all) = com.chencohen.ptt.talk.CanHearRules.canHearCount(hears)
-                Text(if (thread != null) stringResource(R.string.chat_thread) else if (cant) stringResource(R.string.hear_group_count, can, all) else group.line, color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1)
+                val tone = toneLine()
+                Text(
+                    if (thread != null) stringResource(R.string.chat_thread) else tone ?: if (cant) stringResource(R.string.hear_group_count, can, all) else group.line,
+                    color = if (tone != null && thread == null) (if (LocalChatOptions.current?.view?.urgent == true) LibraryColors.Error else LibraryColors.Accent) else LibraryColors.Muted,
+                    style = LibraryType.Caption, maxLines = 1, modifier = Modifier.testTag("chat-tone-line"),
+                )
             }
             MemberFaces(group.members, here, inRoom)
         }
@@ -2607,7 +2615,8 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
             if (mine && !message.deleted) message.clip?.let { c ->
                 com.chencohen.ptt.ui.talk.HeardLabels(c, com.chencohen.ptt.messaging.Group.idOf(message.user) != null, { it }, onInverse = true)
             }
-            val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at))
+            // 🔕 or 🔔 by the time when it was sent quietly or urgent (2026-12-01, hen), on both sides.
+            val time = com.chencohen.ptt.messaging.ChatTones.stamp(message.tone, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)))
             // The time, and for mine how far it got: no "read" mark (their circle says it).
             Row(Modifier.align(Alignment.End).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (message.editedAt != null) {
@@ -3556,4 +3565,20 @@ internal fun <T> rememberOffMain(vararg keys: Any?, compute: () -> T): T {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { work() }
     }
     return value
+}
+
+/** The header's line for the chat's quiet or urgent sending ("Quiet until 21:40", "Urgent · next message"); null: ordinary. */
+@Composable
+internal fun toneLine(): String? {
+    val view = LocalChatOptions.current?.view ?: return null
+    if (view.tone == com.chencohen.ptt.messaging.Tone.NORMAL) return null
+    val quiet = view.quiet
+    return when (view.length) {
+        com.chencohen.ptt.messaging.ToneLength.NEXT -> stringResource(if (quiet) R.string.chat_quiet_next else R.string.chat_urgent_next)
+        com.chencohen.ptt.messaging.ToneLength.UNTIL_OFF -> stringResource(if (quiet) R.string.chat_quiet_on else R.string.chat_urgent_on)
+        else -> {
+            val at = view.endsAt?.let { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(it)) }.orEmpty()
+            stringResource(if (quiet) R.string.chat_quiet_until else R.string.chat_urgent_until, at)
+        }
+    }
 }
