@@ -1805,6 +1805,14 @@ internal class Talk(
                     clip = Clip(clip.id, Base64.encode(clip.key), kind, clip.durationMs, video = clip.video, urgent = clip.urgent),
                 )
             )
+        } else {
+            // The same burst said again (2026-12-01: my voice turned video inside it, or went urgent): the saved clip
+            // follows, or it stays a voice clip here.
+            store.message(clip.id)?.let { m ->
+                m.clip?.takeIf { (clip.video && !it.video) || (clip.urgent && !it.urgent) }?.let { c ->
+                    store.putMessage(m.copy(clip = c.copy(video = c.video || clip.video, urgent = c.urgent || clip.urgent)))
+                }
+            }
         }
         if (outgoingCopy || kind == ClipKind.VOICE) return
         val burst = incoming(clip.id, chat, from)
