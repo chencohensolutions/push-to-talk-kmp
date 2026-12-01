@@ -551,15 +551,14 @@ object QuickReplyWindow {
     private var ownDownAt = 0L
 
     /**
-     * A touch outside the drawer while it has no keys (2026-11-29, hen: "tapping outside the floating window should
-     * dismiss"): sent away, and the touch goes on to the app under it. With the keys, a touch on the app moves them
-     * there and [focused] does it, so a tap on the keyboard (outside too) closes nothing. Not while an app's own
-     * keyboard is up (Android doesn't say where its touch was), nor while something is written or Push is held.
+     * A touch outside the drawer (2026-11-29, hen: "tapping outside the floating window should dismiss"): sent away,
+     * and the touch goes on to the app under it. Android says nothing of where it was (a tap on a keyboard is outside
+     * too, and a window with the keys keeps them when the app below is tapped), so not while a keyboard is up, which
+     * is the writing line in use, nor while something is written or Push is held.
      */
     private fun outside(context: Context) {
         if (phase != Phase.Floating || morphing.value) return
         val v = view ?: return
-        if (v.hasWindowFocus()) return
         val at = android.os.SystemClock.uptimeMillis()
         main.postDelayed({
             if (view !== v || phase != Phase.Floating || morphing.value) return@postDelayed
@@ -572,8 +571,8 @@ object QuickReplyWindow {
     }
 
     /**
-     * The drawer's window gained or lost the keys (2026-12-01, hen: "close on blur"). Losing them (a tap on the app
-     * below, another app, the notification shade) sends it away, unless something is written or Push is held, or a
+     * The drawer's window gained or lost the keys (2026-12-01, hen: "close on blur"). Losing them (another app coming to
+     * the front, the notification shade) sends it away, unless something is written or Push is held, or a
      * window of its own over it (the Hang up's menu) has the keys now, or it is growing into the chat.
      */
     private fun focused(context: Context, v: android.view.View, has: Boolean) {
@@ -818,7 +817,8 @@ object QuickReplyWindow {
     /** Grown this far: the drawer fades away as the chat comes in behind it, and back the same way. */
     private fun growTo(g: Float) {
         grow.floatValue = g
-        if (split.value != null) view?.alpha = 1f - screenFade(g)
+        // It goes first, in the move's first quarter, so its writing line and Push don't show beside the chat's own.
+        if (split.value != null) view?.alpha = 1f - (g / 0.25f).coerceIn(0f, 1f)
     }
 
     /** How solid the conversation screen is, grown [g] of the way. */

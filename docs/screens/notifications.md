@@ -578,15 +578,17 @@ name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x b
   scroll; a new one scrolls into view. The window changes height in one 300 ms move (the first height at once).
   **The keyboard doesn't move it**: the keyboard comes up at the bottom; only a drawer too tall for what is left gives
   way.
-- **Closing**: a pull up on the handle or the sender past 40 dp sends it away (it follows the finger); Back does too.
-  **Close on blur** (hen): it closes when it loses the keys: a tap on the app below, another app, the notification shade
-  (`QuickReplyWindow.focused`), and the screen going off. It doesn't take the keys as it comes (2026-11-26: the app in use
-  keeps its keyboard); a touch on it gives it them. Before that, a touch outside sends it away and goes on to the app
-  under it (`FLAG_WATCH_OUTSIDE_TOUCH`; not while another app's keyboard is up, since Android doesn't say where that
-  touch was). **Never while something is written in the line or Push is held** (`QuickReply.closesOnBlur`, tested), and
-  not as the keyboard alone closes. Closing unanswered posts the silent notification, and a dismissal (a tap outside, a
-  loss of the keys, a pull, Back) holds the chat back for 5 minutes ("Dismissed until quiet", below); the screen going
-  off and the 20 s of being left alone don't count as a dismissal.
+- **Closing**: a pull up on the handle or the sender past 40 dp sends it away (it follows the finger); Back does too (with
+  the keyboard up, the first Back hides it). **Close on blur** (hen: "make it close on blur"): it closes when the user
+  moves on from it: a tap on the app below (it goes through), the notification shade or another app taking the keys
+  (`QuickReplyWindow.focused`), the screen going off. It doesn't take the keys as it comes (2026-11-26: the app in use
+  keeps its keyboard); a touch on it gives it them. **Never while something is written in the line or Push is held**
+  (`QuickReply.closesOnBlur`, tested), and not as the keyboard alone closes. While the keyboard is up (the writing line
+  in use) a tap on the app below does not close it: a window with the keys keeps them when the app below is tapped, and
+  Android says nothing of where a touch outside was (0,0), so a tap on the keyboard can't be told from one on the app.
+  Closing unanswered posts the silent notification, and a dismissal (a tap outside, a loss of the keys, a pull, Back)
+  holds the chat back for 5 minutes ("Dismissed until quiet", below); the screen going off and the 20 s of being left
+  alone don't count as a dismissal.
 - **Into the chat** (the sender, a bubble, or the floating bar's Chat button): the conversation screen shows and grows out
   of the drawer's place in one move, its top to the screen's top, its corners away, its bottom down to the screen's, as the
   drawer fades away; the chat has its own writing line and Push at the bottom then, and any keyboard goes down. Then the
