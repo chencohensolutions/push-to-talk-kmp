@@ -124,7 +124,7 @@ the phones read it), padded to a multiple of 160 bytes (a 0x80 byte, then zeros)
 `read`, `ids`), `typing` (5: `typing`), and on the copies for the sender's own devices `destination` (15). Later
 fields are added the same way and older apps skip them; among them `about` (27: the app version) and `colors` (28:
 `ColorsContent` `mine`, `theirs`, `at`; the chat colours the sender chose for a one-to-one chat, in the sender's
-words, sent with `PushKind.NONE` when they change; see docs/screens/conversation.md, Chat colours), and `reply_to` (36: `ReplyToContent` `id`, `item`; beside a `text`, the message, or the one picture of it, that the text answers; also kept in a history item, 9; see docs/screens/conversation.md, Replies). `battery` (39: `BatteryContent` `percent`, `charging`; the sender's battery to a chat they share it with, -1 when they stopped; `PushKind.NONE`, queued, sent only when its step changes; see docs/screens/contacts.md, Battery), and on `clip` `save_battery` (8: the talker's phone saw the listener's shared battery low, so the push isn't to bring them into the room).
+words, sent with `PushKind.NONE` when they change; see docs/screens/conversation.md, Chat colours), and `reply_to` (36: `ReplyToContent` `id`, `item`; beside a `text`, the message, or the one picture of it, that the text answers; also kept in a history item, 9; see docs/screens/conversation.md, Replies). `battery_ask` (41: `BatteryAskContent`, empty; the sender has the chat open and asks for the receiver's battery, answered with `battery` only where it is shared; both ephemeral with `PushKind.NONE`; see docs/screens/contacts.md, Battery). `battery` (40: `BatteryContent` `percent`, `charging`; the sender's battery to a chat they share it with, -1 when they stopped; `PushKind.NONE`, queued, sent only when its step changes; see docs/screens/contacts.md, Battery), and on `clip` `save_battery` (8: the talker's phone saw the listener's shared battery low, so the push isn't to bring them into the room).
 
 ### Pairing
 
@@ -1003,20 +1003,19 @@ from this phone, or fetched to it, or a preview that shows all of it; otherwise 
 
 ## Pushes as text (2026-11-30, hen: "ignored voices i send turn into a text message with ability to hear what i sent")
 
-A push someone missed shows on their phone as its words, with a small Play line over them that plays the voice (mock A,
+A voice bubble (a missed push, a voice message) shows as its words, with a small Play line over them that plays the voice (mock A,
 `mockups/push-to-text/push-to-text.png` in the project files; [conversation.md](screens/conversation.md)).
 
-- **Written out by the talker's phone**, never the server's and never the listener's: when my push ends (a burst that
-  went live, or a voice message), `Talk.finish` hands its id to `PushTexts.ended`, which opens my own copy of the clip
-  (`clipContents`: the Opus packets, never the live microphone), has `SpeechToText` write it out, keeps the words on my
-  message (`Clip.text`, `Clip.textStarts`) and sends them to the chat in an encrypted message (`Content.pushText`,
-  `PushTextContent`: the clip's id, the text, each word's start in ms). The server sees ciphertext only, as always.
-  Every push of 1 s or more is written out and sent, since the talker doesn't always know who missed it (a listener
-  away, or muted without telling); the listener's phone shows the words only where the push shows as a bubble (a
-  missed or kept one). A push heard live stays the quiet line it was.
-- **The listener** keeps the words by clip id (`MessagingStore.putPushText`, space `push_texts`), from that talker
-  only; a clip's message made before or after them gets them (`putMessage`). A missed push's notification shows the
-  words (`TalkNotifications.words`, which re-posts it silently if it is still up).
+- **Each phone writes out its own** (2026-12-01, hen: "everyone transcribing for itself", "it happens automatically,
+  it can be disabled from settings", and not everything I send; first built, 2026-11-30, on the talker's phone, which
+  sent the words to the chat as `Content.pushText`, dropped: field 39 stays unused). `PushTexts.bubble` opens this
+  phone's copy of a clip (`clipContents`: the Opus packets), has `SpeechToText` write it out and keeps the words on its
+  bubble (`Clip.text`, `Clip.textStarts`). It runs for the clips this phone shows as bubbles: a push kept as missed
+  (`Talk.keep`: neither played nor heard live), a voice message that came (`Talk.receiveClip`) and one sent (`Talk.finish`).
+  A push heard live, or sent live, stays the quiet line it was and isn't written out; neither are clips of under 1 s or
+  ones that already have words. Nothing is sent: the audio is the same on both phones but each writes its own words, so
+  they may differ a little. A phone without the model (or iOS, for now) shows its bubbles without words. A missed
+  push's notification shows the words (`TalkNotifications.words`, which re-posts it silently if it is still up).
 - **The model** (Android, `speech/PushSpeech.kt` in androidApp): ivrit.ai's Zipformer2 66M streaming Hebrew model
   (CC-BY-4.0, Yakov Kolani), the one hen's Audio Logs app (`transcriptor-kmp`) runs. No onnxruntime and no sherpa-onnx
   since 2026-11-30 (hen: "Qualcomm NPU directly", and "support cpu for phones without Qualcomm"): Talk does what
@@ -1024,25 +1023,42 @@ A push someone missed shows on their phone as its words, with a small Play line 
   sherpa's settings (checked against kaldi-native-fbank), 1.5 s of quiet after the push, the encoder over chunks of
   141 frames every 128 with its 98 state tensors fed back, and greedy search (blank 0, a context of 2 tokens, 40 ms a
   frame). The graphs are behind `TransducerGraphs`:
-  - **NPU** on the Snapdragon 8 Elite (`Build.SOC_MODEL` SM8750, the S25): `QnnTransducer`, a small JNI bridge
-    (`src/main/cpp/qnn_transducer.cpp`, 0.2 MB) that loads the context binaries (QAIRT 2.40, 155 MB,
-    hencohen83/zipformer2-66m-streaming-he-qnn-sm8750) with Qualcomm's QNN 2.40 libraries (in the APK, 16 MB; they
-    must be files on the phone: useLegacyPackaging; `libcdsprpc.so` asked for in the manifest) and votes the HTP to
-    burst for the push (the default clock is about five times slower). The QNN headers are read at build time out of
-    Qualcomm's public SDK zip by HTTP ranges and checked against a pinned sha256 (`qnnHeaders`).
-  - **CPU** everywhere else, and on SM8750 once the NPU failed to load there: `LiteRtTransducer`, LiteRT from Google
+  - **NPU** on the Snapdragon 8 Elite (`Build.SOC_MODEL` SM8750, the S25), by one of two engines, switched in
+    Settings › Talk › Advanced to compare them (2026-12-01, hen: "add litert on npu too, i want to compare them both"):
+    - **Qualcomm directly** (the default): `QnnTransducer`, a small JNI bridge (`src/main/cpp/qnn_transducer.cpp`,
+      0.2 MB) that loads the context binaries (compiled with QAIRT 2.40, 155 MB,
+      hencohen83/zipformer2-66m-streaming-he-qnn-sm8750) and votes the HTP to burst for the push (the default clock
+      is about five times slower). The QNN headers (2.40) are read at build time out of Qualcomm's public SDK zip by
+      HTTP ranges and checked against a pinned sha256 (`qnnHeaders`).
+    - **LiteRT on the NPU**: `LiteRtNpuTransducer`, LiteRT 2.4.1's `CompiledModel` (NPU only, burst) on graphs
+      converted with litert-torch and compiled ahead for the chip with QAIRT 2.52 (156 MB,
+      hencohen83/zipformer2-66m-streaming-he-litert-sm8750), through Qualcomm's LiteRT dispatch library.
+    Both load one set of Qualcomm's libraries, QAIRT 2.52's (`com.qualcomm.qti:qnn-runtime`, only the CPU side and
+    Hexagon V79; they must be files on the phone: useLegacyPackaging; `libcdsprpc.so` asked for in the manifest):
+    LiteRT 2.4.1 needs 2.52, and 2.52 loads the 2.40 context binaries. LiteRT's Kotlin API and libraries are taken
+    out of its AARs by the build (`unpackLitertLibs`, `litertKotlinApi`) without their `org.tensorflow.lite`
+    classes: as a dependency, litert-api 2.4.1 replaces the 1.4.1 Play services' LiteRT needs, which then opens no
+    model (the CPU's speech model, Silero, the face models).
+  - **CPU** everywhere else, and on SM8750 once the chosen NPU engine failed to load there (until it is chosen
+    again): `LiteRtTransducer`, LiteRT from Google
     Play services (the runtime Silero already uses: nothing added to the APK), with the graphs converted with
     litert-torch (int8 weights for the encoder: 76 MB in all, hencohen83/zipformer2-66m-streaming-he-litert).
-  On the S25 a 30 s clip takes 0.44 s on the NPU (sherpa-onnx took 2.4 s) and 0.9 s on the CPU. The NPU path gives
-  the text sherpa's did (one word apart in 3 clips); the CPU's int8 weights move a few words. Downloaded once on Wi-Fi
-  from its publisher at a pinned commit, sha256-checked, into noBackupFiles/speech; kept loaded 2 minutes after a
-  push. The whole push is fed at once (48 kHz decoded with Android's Opus, low-passed and taken to 16 kHz by
+  On the S25 (2026-12-01, a 20 s clip, the model loaded): Qualcomm directly 0.29 s, LiteRT on the NPU 0.58 s, the CPU
+  0.7 to 0.9 s. The encoder takes the same on both NPU engines (about 0.2 s); LiteRT's extra time is in the decoder and
+  joiner, hundreds of small calls at about 0.5 ms more each. Loading takes about 0.3 s on each; the app's memory (PSS)
+  grows about 25 MB on either NPU engine and about 190 MB on the CPU; battery wasn't measured. Both NPU engines wrote
+  the same text. A 30 s clip on sherpa-onnx took 2.4 s. The NPU path gives the text sherpa's did (one word apart in
+  3 clips); the CPU's int8 weights move a few words. A model downloads from its publisher at a pinned commit,
+  sha256-checked, into noBackupFiles/speech: by itself on Wi-Fi, or on any network from Download in Settings › Talk ›
+  Speech model, which shows the model in use, its size and progress. It is kept loaded 2 minutes after a clip is
+  written out. The whole clip is fed at once (48 kHz decoded with Android's Opus, low-passed and taken to 16 kHz by
   `SpeechDownsample`); words and their starts come from the model's pieces (`SpokenWords`). Hebrew only for now, and
   no punctuation of its own. Debug builds: `am broadcast -n com.chencohen.ptt/.DebugTriggers -a transcribe --es wav
-  <file in files/> --es engine npu|cpu` writes out a 16 kHz WAV (logcat PushSpeech).
-- **Settings › Talk › Write out my missed pushes**: on by default (`PttSettings.writeOutPushes`).
+  <file in files/> --es engine qnn|litert_npu|cpu` writes out a 16 kHz WAV (logcat PushSpeech).
+- **Settings › Talk › Write out voice bubbles**: on by default (`PttSettings.writeOutPushes`); the Speech model row
+  under it and, on SM8750, the engine in Advanced (screens/settings.md).
 - iOS: no `SpeechToText` yet (the shared fbank and search are ready for it; the graphs would need a runtime there);
-  it shows the words it is sent.
+  its bubbles show without words.
 - Not yet: Edit text on my bubble, Copy text, writing out again in another language, the listener writing out a push
   from an older app, the words in the Chats list's preview.
 
@@ -1061,7 +1077,7 @@ chat a `ChatLive`: `talkers` (everyone else talking to me, by start, never this 
 `showsTalking`'s mute and urgent rules; the rest `silenced`), `them` (them rather than my other phone, P10), `mine`
 (my push, held or hands-free), `myHandsFreeSince`, `callSince`, `joined` (`Joined`), `mutedUntil`, `mutedBy`,
 `cantHear` (`CanHearRules.cantHear`), `hungUp`, and the talk buttons' `bar` (`BarButtons`, now shared and pure, read by the floating bar and the chat: Stop sending
-in Push's place while I'm hands-free, and the Mute toggle; Hang up is one per chat live to me, `HangUps`). `LiveView.live`/`order`/`target` (with the bar's `TalkTarget` memory
+in Push's place while I'm hands-free, and Silence beside every Push; Hang up is one per chat live to me, `HangUps`). `LiveView.live`/`order`/`target` (with the bar's `TalkTarget` memory
 as `LiveRuns`) and `heard` (the notification's "heard in the room"). A talker's video is decided once
 (`LiveInputs.video`: pictures arriving, or the message says so). The notification, the widget, the floating window,
 the chat, the Talk tab (`TalkLine` for the button's words), full screen's renewal loop, the woken screen and iOS read
@@ -1185,7 +1201,7 @@ the UI; `CallSession.ringing` (keeping the process for a ringing call) is still 
 cases in `TalkTest`; docs/screens/talk.md, "One mute with a duration"). One mute with a duration (D10, hen's decision
 4: merge): the playing notification's Mute <name> 1 h was an Android preference of its own (`TalkPlaying.mute`, read
 in `prepareToPlay` and the wake-up); it is now `Talk.dismiss` for `MuteLength.HOUR`, so it is the one state every
-mute is (`TalkUiState.dismissed`, `ChatLive.mutedUntil`): the bar's Mute toggle shows it for the hour, a countdown
+mute is (`TalkUiState.dismissed`, `ChatLive.mutedUntil`): the bar's Silence shows it for the hour, a countdown
 "<name> muted for 1 h" has Undo, the talker is told (their word taken for up to an hour, `MuteLength.heard`; it was cut
 at ten minutes), its pushes are saved, its room left, and urgent pushes come through (they didn't under the old hour).
 The visible options are as before (Dismiss · 5 min, Mute 1 h, a volume key, the bar's Mute). Decision 5 (a muted
@@ -1469,6 +1485,14 @@ voice or video message bubble made from its own recording, with its state (waiti
 a group). The sender can delete it for everyone before or after it is played: deleteTalkBuffer(id) (its talker only)
 removes the server's buffer at once, and an end-to-end delete, as for a message, removes it from the phones that
 already have it. A push everyone heard live makes no bubble (unless the chat keeps pushes).
+
+**Telling the talker** (2026-12-01, hen: "when video or audio transmission turn into a message, i want to see it in chat
+also, not just him, and i want to be able to delete it"). The server sends the talker's devices a `TalkKept` frame (blob
+id, burst id) for each buffer it keeps (a video push: two), live and again on connecting. `Talk.onKept` puts the blobs on
+my own message of that push (`Clip.keptBlobs`; told before the message exists, held until `granted`), and a message with
+`keptBlobs` is kept in the chat as a bubble whatever Keep voice / Keep video say (`ChatRows`, `ChatSlice`,
+`TalkSettings.keeps`). Deleting it for everyone calls `deleteTalkBuffer` for each blob (after the Undo, with the rest,
+NOT_FOUND counts as done) before the end-to-end delete. A frame without a burst id is ignored.
 
 **Groups.** Members with the group chat open are in its room live; the others get the buffer and a push. Opening a
 group doesn't warm its members (no silent group warm-up) unless hen asks for it.

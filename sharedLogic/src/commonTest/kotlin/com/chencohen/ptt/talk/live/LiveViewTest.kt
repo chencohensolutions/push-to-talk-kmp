@@ -47,7 +47,7 @@ class LiveViewTest {
         assertEquals(56_000L, chat.mine?.startedAt)
         assertTrue(chat.meHandsFree && chat.joined, "one pill")
         assertEquals(1_000L, chat.callSince)
-        assertEquals(BarButtons.Shown(BarButtons.Main.STOP_MINE, BarButtons.Side.NONE), chat.bar)
+        assertEquals(BarButtons.Shown(BarButtons.Main.STOP_MINE, BarButtons.Silence.OFF), chat.bar)
         assertEquals(NowPlaying("testbot", "b1", "testbot", live = true), v.heard, "the notification and the floating window follow theirs")
         assertEquals(mapOf("testbot" to 1_000L), v.live)
         // My push on video: no joined pill.
@@ -55,7 +55,7 @@ class LiveViewTest {
         assertFalse(onVideo.joined)
         // Stopped mine; she is still on the call: Push again, and End call with it.
         val stopped = talk.copy(own = null, myHandsFreeSince = emptyMap(), talking = mapOf("testbot" to listOf(theirs)))
-        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Side.NONE), view(stopped, now = 57_000).chat("testbot").bar)
+        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Silence.OFF), view(stopped, now = 57_000).chat("testbot").bar)
     }
 
     @Test
@@ -68,14 +68,14 @@ class LiveViewTest {
         assertTrue(during.muted)
         assertTrue(during.talkers.isEmpty(), "muted: nobody talking to me")
         assertEquals("b1", during.onScreen?.clip, "the open chat still shows them, silent")
-        assertEquals(BarButtons.Side.MUTED, during.bar.side)
+        assertEquals(BarButtons.Silence.ON, during.bar.silence)
         assertNull(view(muted, now = 2_000).heard)
         // Unmuted (Talk.undismiss clears both): theirs shows at once, and the bar offers End call.
         val unmuted = muted.copy(dismissed = emptyMap(), dismissedClips = emptySet())
         val after = view(unmuted, now = 3_000).chat("testbot")
         assertFalse(after.muted)
         assertEquals(listOf("b1"), after.talkers.map { it.clip })
-        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Side.NONE), after.bar)
+        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Silence.OFF), after.bar)
         // Its clip left behind as dismissed (the old bug) would still hide it: the rule reads both.
         assertTrue(view(muted.copy(dismissed = emptyMap()), now = 3_000).chat("testbot").talkers.isEmpty())
         // The mute's five minutes end by themselves.
@@ -90,7 +90,7 @@ class LiveViewTest {
         assertTrue(v.chat("testbot").talkers.isEmpty())
         assertTrue(v.live.isEmpty() && v.order.isEmpty())
         assertNull(v.heard)
-        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Side.MUTED), v.chat("testbot").bar)
+        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Silence.ON), v.chat("testbot").bar)
         // An urgent one comes through.
         val urgent = talk.copy(talking = mapOf("testbot" to listOf(bot("b3", 11_000, urgent = true))))
         assertEquals("b3", view(urgent, now = 11_000).heard?.clip)
@@ -157,7 +157,7 @@ class LiveViewTest {
         assertTrue(HangUps.liveToMe(view(holds, now = 10_700).chat("testbot")), "a plain hold after the call: a Hang up")
         // Push and the Mute toggle.
         val later = holds.copy(callSince = emptyMap())
-        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Side.MUTE), view(later, now = 20_000).chat("testbot").bar)
+        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Silence.OFF), view(later, now = 20_000).chat("testbot").bar)
         // Remembered, but nothing live: not among the view's chats.
         assertFalse("testbot" in view(talk.copy(callSince = emptyMap()), now = 20_000).chats)
     }
@@ -194,18 +194,23 @@ class LiveViewTest {
     }
 
     @Test
-    fun stopSendingInPushsPlaceAndMuteOnlyForAHeldPush() {
-        // 2026-11-30, hen: one button in place of Stop and Hang up; 2026-12-01: Hang up is per live chat (HangUps), and
-        // the Mute toggle shows only when they hold Push.
-        fun d(me: Boolean, live: Boolean, free: Boolean, muted: Boolean = false) = BarButtons.decide(me, live, free, muted)
-        assertEquals(BarButtons.NONE, d(me = false, live = false, free = false))
-        val sending = d(me = true, live = true, free = true)
-        assertEquals(BarButtons.Shown(BarButtons.Main.STOP_MINE, BarButtons.Side.NONE), sending)
-        assertTrue(sending.stopSendingShown && !sending.pushShown)
-        assertEquals(BarButtons.NONE, d(me = false, live = true, free = true), "hands-free: no Mute beside")
-        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Side.MUTE), d(me = false, live = true, free = false))
-        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Side.MUTED), d(me = false, live = false, free = false, muted = true))
-        assertEquals(BarButtons.Shown(BarButtons.Main.PUSH, BarButtons.Side.MUTED), d(me = false, live = true, free = true, muted = true))
+    fun stopSendingInPushsPlaceAndSilenceAlwaysBeside() {
+        // 2026-12-01, hen: "add silent button near the record button so i can silent even when he didn't send audio".
+        val idle = BarButtons.decide(meHandsFree = false, muted = false)
+        assertEquals(BarButtons.NONE, idle)
+        assertEquals(BarButtons.Silence.OFF, idle.silence, "there with nobody live")
+        assertEquals(BarButtons.Press.SEND, idle.press)
+        val silenced = BarButtons.decide(meHandsFree = false, muted = true)
+        assertTrue(silenced.pushSilenced)
+        assertEquals(BarButtons.Press.UNSILENCE, silenced.press, "the grey Push only turns it off")
+        val sending = BarButtons.decide(meHandsFree = true, muted = true)
+        assertEquals(BarButtons.Shown(BarButtons.Main.STOP_MINE, BarButtons.Silence.ON), sending)
+        assertFalse(sending.pushSilenced)
+        assertEquals(BarButtons.Press.SEND, sending.press)
+        // A chat with nothing live at all: Silence as its mute says.
+        val muted = view(TalkUiState(dismissed = mapOf("dana" to 300_000L)), now = 1_000).chat("dana")
+        assertTrue(muted.bar.pushSilenced)
+        assertEquals(BarButtons.NONE, view(TalkUiState(dismissed = mapOf("dana" to 300_000L)), now = 300_001).chat("dana").bar, "over after its time")
     }
 
     private fun held(user: String, clip: String, since: Long) = Talker(user, 1, clip, since)

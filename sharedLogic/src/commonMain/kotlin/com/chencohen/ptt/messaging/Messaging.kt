@@ -286,7 +286,7 @@ data class TalkSettings(
         battery?.takeIf { chat in batteryHeader || it.low(now) }
 
     /** Whether [clip]'s burst in [chat] stays as a message (voice messages always do). */
-    fun keeps(chat: String, clip: Clip): Boolean = clip.kind == ClipKind.VOICE || (if (clip.video) chat in keepVideo else chat in keepVoice)
+    fun keeps(chat: String, clip: Clip): Boolean = clip.kind == ClipKind.VOICE || clip.keptBlobs.isNotEmpty() || (if (clip.video) chat in keepVideo else chat in keepVoice)
 
     /** [chat]'s direction (ChatDirection). */
     fun directionOf(chat: String): Int = directionFor[chat] ?: ChatDirection.FOLLOW
@@ -508,6 +508,7 @@ internal class Messaging(
             val was = field
             field = value
             updateViewing()
+            updateBatteryAsk()
             publishFront()
             if (was != value) {
                 was?.let { sendWarm(it, false) }
@@ -665,6 +666,75 @@ internal class Messaging(
 
     private var viewingChat: String? = null
     private var viewingJob: kotlinx.coroutines.Job? = null
+
+    private var askingChat: String? = null
+    private var askJob: kotlinx.coroutines.Job? = null
+    /** Asks of [askingChat] since its last reading came. */
+    private var asksUnanswered = 0
+
+    /**
+     * Asks the open chat's contact for their battery (2026-12-01, hen: "request battery status when i enter the chat,
+     * and request update every one minute only when im in the chat"): one to one, at once and then every minute while
+     * the chat is open and the app in front. Live only, never a wake-up. One who never told it is left alone after
+     * [BatteryRules.ASKS_UNANSWERED] asks, until the chat is opened again.
+     */
+    private fun updateBatteryAsk() {
+        val target = openChat?.takeIf { foreground && Group.idOf(it) == null }
+        if (target == askingChat) return
+        askingChat = target
+        askJob?.cancel()
+        asksUnanswered = 0
+        if (target == null) return
+        askJob = scope.launch {
+            while (true) {
+                if (asksUnanswered >= BatteryRules.ASKS_UNANSWERED && target !in _state.value.battery) break
+                // Not sent (not connected yet, or it failed): again in a second.
+                if (sendBatteryAsk(target)) {
+                    asksUnanswered++
+                    kotlinx.coroutines.delay(BatteryRules.ASK_EVERY_MS)
+                } else kotlinx.coroutines.delay(1_000)
+            }
+        }
+    }
+
+    /** True when it went out. */
+    private suspend fun sendBatteryAsk(chat: String): Boolean {
+        if (socket.state.value !is SocketState.Live) return false
+        val contact = store.contact(chat)?.takeIf { it.paired && !it.blocked } ?: return false
+        return try {
+            sender.send(contact.user, Content(batteryAsk = BatteryAskContent()), pushKind = PushKind.NONE, ephemeral = true)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** When each contact's ask was last answered. */
+    private val batteryAnswered = mutableMapOf<String, Long>()
+
+    /**
+     * [user] asks for this phone's battery ([BatteryAskContent]): told now, live only, if it is shared with them;
+     * otherwise nothing goes back, not even that they asked.
+     */
+    private fun answerBatteryAsk(user: String) {
+        if (user !in talkSettings().batteryShare || ownPercent < 0) return
+        val last = batteryAnswered[user]
+        if (last != null && now() - last < BatteryRules.ANSWER_EVERY_MS) return
+        batteryAnswered[user] = now()
+        val content = BatteryContent(ownPercent, ownCharging)
+        scope.launch {
+            try {
+                sender.send(user, Content(battery = content), pushKind = PushKind.NONE, ephemeral = true)
+                // Its step is told with it: no second message for it (shareBattery).
+                settings.batteryTold = settings.batteryTold + (user to BatteryRules.step(content.percent, content.charging))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     /** Tells the chat in view that it is (and the one left that it isn't); not when this user hides being online. */
     private fun updateViewing() {
@@ -904,7 +974,6 @@ internal class Messaging(
         onTalkHeard = { author, heard -> talk.takeHeard(author, heard) },
         onTalkDismissed = { group, author, dismiss -> talk.takeDismissed(group.chat, author, dismiss) },
         onTalkHungUp = { group, author -> talk.takeHungUp(group.chat, author) },
-        onPushText = { group, author, text -> talk.texts.take(group.chat, author, text) },
         onCall = { group, author, call, at -> calls.receive(group.chat, author, call, at, ownCopy = author == device()?.user) },
         onRead = { group, author, ids ->
             var changed = false
@@ -1327,6 +1396,7 @@ internal class Messaging(
     suspend fun start() {
         foreground = true
         updateViewing()
+        updateBatteryAsk()
         // Back in front on a chat: its room again, and the others warmed again.
         // The Talk tab's chosen chat counts as on screen too (its room joined again as media if it was call audio).
         chatShown()?.let { chat ->
@@ -1572,6 +1642,7 @@ internal class Messaging(
 
     /** [user] shared their battery ([BatteryContent]), or stopped sharing it. */
     internal fun takeBattery(user: String, battery: BatteryContent) {
+        if (user == askingChat && battery.percent >= 0) asksUnanswered = 0
         val all = settings.peerBatteries
         settings.peerBatteries = if (battery.percent < 0) all - user
         else all + (user to listOf(battery.percent.coerceIn(0, 100).toLong(), if (battery.charging) 1L else 0L, now()))
@@ -1595,6 +1666,7 @@ internal class Messaging(
     fun stop() {
         foreground = false
         updateViewing()
+        updateBatteryAsk()
         // The app went to the back with a chat open (2026-11-25, hen: "when going to background, leave the room"): as
         // leaving the chat; a room this phone is warm in for someone else's open chat stays.
         live.background()
@@ -3176,12 +3248,30 @@ internal class Messaging(
         val tellLater = message.clip != null || message.call != null
         wait(message) {
             if (message.clip != null) talk.forgetClip(id)
+            // A push the server kept for someone away: taken off it too, so a phone that comes online later never gets it.
+            message.clip?.keptBlobs?.forEach { blob -> deleteTalkBuffer(blob) }
             // Shared pictures deleted for everyone: no one has them any more (2026-11-28, hen): their previews and
             // original go from the server, and the others' phones drop what they kept.
             if (message.media != null) media.revoke(message)
             if (tellLater) tellDeleted(message)
         }
         return tellLater || tellDeleted(message)
+    }
+
+    /** Deletes the server's copy of my push [blob]; NOT_FOUND (read to its end, expired) counts as done; tried twice. */
+    private suspend fun deleteTalkBuffer(blob: String) {
+        repeat(2) {
+            try {
+                api.deleteTalkBuffer(blob)
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                if (e.code == "NOT_FOUND") return
+            } catch (_: Exception) {
+            }
+            delay(2000)
+        }
     }
 
     private suspend fun tellDeleted(message: TextMessage): Boolean {
@@ -3566,7 +3656,6 @@ internal class Messaging(
         content.history?.let { takeHistory(contact, it, envelope.senderDevice) }
         content.talkKey?.let { live.takeKey(contact.user, "${contact.user}.${envelope.senderDevice}", it) }
         content.talkHeard?.let { talk.takeHeard(contact.user, it) }
-        content.pushText?.let { talk.texts.take(contact.user, contact.user, it) }
         content.talkDismissed?.let { talk.takeDismissed(contact.user, contact.user, it) }
         content.talkHungUp?.let { talk.takeHungUp(contact.user, contact.user) }
         content.call?.let { calls.receive(contact.user, contact.user, it, envelope.serverTimestamp, ownCopy = false) }
@@ -3603,6 +3692,7 @@ internal class Messaging(
         content.about?.let { takeAbout(contact.user, envelope.senderDevice, it.version, it.screenWidthPx) }
         content.colors?.let { takeColors(contact.user, it) }
         content.battery?.let { takeBattery(contact.user, it) }
+        if (content.batteryAsk != null && contact.paired && !contact.blocked) answerBatteryAsk(contact.user)
         if (content.mediaRequest != null || content.mediaReply != null || content.holdings != null) media.took(contact.user, contact.user, envelope.senderDevice, content)
         content.profile?.let { profile ->
             if (profile.needPicture) {

@@ -284,9 +284,10 @@ internal fun LivePanel(
     }
     if (theirs || theirVoice != null) last[0] = theirVoice ?: VoiceSide(theirUser, who ?: theirName, false, theirSince)
     if (mine || myVoice != null) last[1] = myVoice ?: VoiceSide("", me, true, mySince)
-    // The pill grows once its picture's shape is known (2026-11-25, hen): until then it stays the pill, so the box
-    // never grows to a guessed size and then changes again.
-    val ready = room != null || s != null || said != null
+    // The pill grows once its first picture has come (2026-11-25, hen: it never grows to a guessed size). Not on their camera's said shape (2026-12-01, hen: "the animation should start only when video is ready"): that
+    // is known before any picture, and the box grew over the face with nothing to show. It grows once their first
+    // frame has come (through the room, or the clip path's).
+    val ready = room != null || s != null
     val local by com.chencohen.ptt.talk.LiveTalkVideo.local.collectAsState()
     // A side that goes keeps its last picture while it slides up (2026-11-25, hen: "the camera turns black and then
     // slides up"): its track, gone by then, stays in its box until the box is out, and so does whether it had a picture.
@@ -365,7 +366,7 @@ internal fun LivePanel(
             else -> me
         }
         // My box shrinking into the call-ended pill, and their tile sliding out of it, keep their pictures.
-        LiveBoxInside(voice, tag, w, h, p, pictured = (side.video || ending != null) && pictured[if (isMine) 1 else 0], tagged = false) { box ->
+        LiveBoxInside(voice, tag, w, h, p, pictured = (side.video || ending != null) && pictured[if (isMine) 1 else 0], tagged = false, lateFace = true) { box ->
             if (isMine) {
                 // The room's track while it reads the camera (and after, while the box goes), else the camera's own preview.
                 if (showLocal != null) com.chencohen.ptt.ui.talk.LocalRoomVideo(showLocal, box)
@@ -643,6 +644,10 @@ internal fun LiveStage(
     // Each pill's own size, measured; each side as it last was (kept while it goes); each box's size.
     val pills = remember { androidx.compose.runtime.mutableStateMapOf<String, androidx.compose.ui.unit.IntSize>() }
     val known = remember { HashMap<String, LiveSide>() }
+    // Where each pill's middle was while it was a pill: its face stays there as the frame grows into a box, fading in
+    // place (2026-12-01, hen: "the avatar should fade out with fixed position"); the frame's centre can move as it
+    // widens beside another item.
+    val restCentre = remember { HashMap<String, Float>() }
     val boxes = remember { HashMap<String, Pair<Float, Float>>() }
     sides.forEach { known[it.key] = it }
     val lastChip = remember { arrayOfNulls<@Composable () -> Unit>(1) }
@@ -973,13 +978,15 @@ internal fun LiveStage(
                                     val own = full
                                     val fit = if (group && frameW in 0.5f..<own) frameW + (own - frameW) * p else own
                                     val slide = if (full > 0f) (full - fit) / 2 * (if (rtl) -1 else 1) else 0f
+                                    if (rect != null && p <= 0f) restCentre[k] = rect.centreX
+                                    val hold = if (rect != null && p > 0f && !inJoin && !inVideoJoin && !leaver && !shrinker) (restCentre[k] ?: rect.centreX) - rect.centreX else 0f
                                     // At the frame's top (its top edge stays put in every move): a pill growing down for its
                                     // timer, or shrinking back, keeps its face where it is.
                                     Box(
                                         Modifier.align(Alignment.TopCenter).wrapContentSize(Alignment.TopCenter, unbounded = true).onSizeChanged { pills[k] = it }
                                             .graphicsLayer {
                                                 alpha = (1f - p) * (if (leaver) 0f else if (inJoin || inVideoJoin) 1f - merge else 1f)
-                                                translationX = slide
+                                                translationX = slide + hold
                                                 // My voice face comes up from its slot half way down their video.
                                                 val down = taken[0]?.faceDown
                                                 if (shrinker && down != null) translationY = (down - 28.dp.toPx()).coerceAtLeast(0f) * (1f - gone)
@@ -1117,7 +1124,7 @@ private fun handedBack(handoff: Boolean, origin: FloatArray, top: Float): ((Stri
  * ([p], 0 to 1).
  */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.LiveBoxInside(side: VoiceSide, tag: String, w: Dp, h: Dp, p: Float, pictured: Boolean, tagged: Boolean, picture: @Composable (Modifier) -> Unit) {
+private fun androidx.compose.foundation.layout.BoxScope.LiveBoxInside(side: VoiceSide, tag: String, w: Dp, h: Dp, p: Float, pictured: Boolean, tagged: Boolean, lateFace: Boolean = side.mine, picture: @Composable (Modifier) -> Unit) {
     val shown by androidx.compose.animation.core.animateFloatAsState(if (pictured) 1f else 0f, tween(250), label = "first picture")
     // Once it has shown a picture, a box going back into a pill brings no large face.
     val had = remember { booleanArrayOf(false) }
@@ -1126,9 +1133,10 @@ private fun androidx.compose.foundation.layout.BoxScope.LiveBoxInside(side: Voic
     // Until the first picture: the face, large. Not for my own box as it opens (it opens on the camera's first frame,
     // so its picture is a moment away, and a second face beside the pill's own jumped in the move; 2026-12-01, hen's
     // recording): only if my picture still isn't there [MY_FACE_AFTER_MS] later.
-    var late by remember { androidx.compose.runtime.mutableStateOf(!side.mine) }
-    LaunchedEffect(side.mine) {
-        if (side.mine) {
+    // One to one, theirs too (2026-12-01, hen): the box opens on the picture, so no large face crosses it as it grows.
+    var late by remember { androidx.compose.runtime.mutableStateOf(!lateFace) }
+    LaunchedEffect(lateFace) {
+        if (lateFace) {
             delay(MY_FACE_AFTER_MS)
             late = true
         }

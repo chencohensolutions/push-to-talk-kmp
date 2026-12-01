@@ -338,6 +338,21 @@ class TalkTest {
     }
 
     @Test
+    fun aPushTheServerKeptForSomeoneAwayIsKeptOnMyOwnMessageOfIt() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        val id = push(hen)
+        val audio = "a".repeat(32)
+        val video = "b".repeat(32)
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkKeptFrame(com.chencohen.ptt.relay.TalkKept(blobId = audio, burstId = id, peer = "testbot", media = "audio")))
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkKeptFrame(com.chencohen.ptt.relay.TalkKept(blobId = video, burstId = id, peer = "testbot", media = "video")))
+        // Told again on connecting: the same blob isn't added twice.
+        hen.talk.onFrame(com.chencohen.ptt.relay.TalkKeptFrame(com.chencohen.ptt.relay.TalkKept(blobId = audio, burstId = id, peer = "testbot", media = "audio")))
+        assertEquals(listOf(audio, video), hen.chat("testbot").single().clip?.keptBlobs)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
     fun inDoNotDisturbAPushIsSavedSilentlyAndTheTalkerIsToldWhy() = runTest {
         val (_, hen, bot) = paired("testbot")
         bot.messaging.setHear(Hear.DND)
@@ -475,7 +490,7 @@ class TalkTest {
         assertEquals(bot.clock + MuteLength.HOUR.ms, bot.settings.talkDismissals["hen"], "kept for a phone woken from sleep")
         fun live(at: Long) = com.chencohen.ptt.talk.live.LiveView.of(bot.state.talk, com.chencohen.ptt.talk.live.LiveInputs(com.chencohen.ptt.talk.live.LiveMe("testbot", 1), at)).chat("hen")
         assertEquals(bot.clock + MuteLength.HOUR.ms, live(bot.clock).mutedUntil)
-        assertEquals(com.chencohen.ptt.talk.live.BarButtons.Side.MUTED, live(bot.clock + 59 * 60_000L).bar.side, "the bar's toggle for the whole hour")
+        assertEquals(com.chencohen.ptt.talk.live.BarButtons.Silence.ON, live(bot.clock + 59 * 60_000L).bar.silence, "the bar's toggle for the whole hour")
         assertNull(live(bot.clock + MuteLength.HOUR.ms + 1).mutedUntil)
         // hen is told the whole hour (it was cut at ten minutes there).
         assertEquals(hen.clock + MuteLength.HOUR.ms, hen.state.talk.dismissedBy["testbot"]?.get("testbot"))

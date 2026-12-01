@@ -200,7 +200,8 @@ class PushRunTest {
             hen.send(PushEvent.Lock(LockKind.VIDEO))
             advanceTimeBy(PushRuns.RENEW_PAUSE_MS + 500)
             // The clip camera's first picture makes a segment, which looks whether the voice goes out.
-            hen.camera.onFrame!!(TalkVideo.Frame(ptsMs = 0, key = true, rotation = 0, data = ByteArray(20_000)))
+            // (Voice turned video inside the live burst starts no clip camera, so there may be none.)
+            hen.camera.onFrame?.invoke(TalkVideo.Frame(ptsMs = 0, key = true, rotation = 0, data = ByteArray(20_000)))
             advanceTimeBy(1_000)
             assertEquals(PushState.LIVE, hen.mine("testbot")?.state, "the voice goes on, round $round")
             assertTrue(room.live, "my microphone in the room, round $round")
@@ -297,6 +298,28 @@ class PushRunTest {
         assertTrue(bot.hears(hen))
         hen.send(PushEvent.PushUp(true))
         advanceTimeBy(2_000)
+    }
+
+    @Test
+    fun voiceTurningVideoInTheRoomKeepsTheSameBurst() = withPhones("testbot") { (hen, bot) ->
+        // 2026-12-01, hen: the voice stopped for a second and the pill left and came back at the slide up (the burst
+        // was renewed for it). In the room the camera joins the live burst: same clip, never renewing, still heard.
+        hen.server.liveTalk = true
+        val room = FakeRoom().also { hen.messaging.live.transport = it }
+        hen.send(PushEvent.PushDown("testbot", false))
+        advanceTimeBy(1_500)
+        val clip = hen.state.talk.own?.clip
+        assertTrue(!clip.isNullOrEmpty())
+        hen.send(PushEvent.Lock(LockKind.VIDEO))
+        repeat(10) {
+            advanceTimeBy(200)
+            assertEquals(PushState.LIVE, hen.mine("testbot")?.state, "never renewing, step $it")
+            assertEquals(clip, hen.state.talk.own?.clip, "the same burst, step $it")
+            assertTrue(room.live && bot.hears(hen), "heard throughout, step $it")
+        }
+        assertTrue(hen.state.talk.own?.video == true)
+        hen.send(PushEvent.Stop("testbot"))
+        advanceUntilIdle()
     }
 
     @Test

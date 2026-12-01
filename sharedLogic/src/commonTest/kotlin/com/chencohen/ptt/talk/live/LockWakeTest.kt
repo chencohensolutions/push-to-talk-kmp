@@ -46,9 +46,9 @@ class LockWakeTest {
     }
 
     @Test
-    fun theBarHasNoMuteToggle() {
-        for (main in BarButtons.Main.entries) for (side in BarButtons.Side.entries) {
-            assertEquals(BarButtons.Shown(main, BarButtons.Side.NONE), LockWake.bar(BarButtons.Shown(main, side)))
+    fun theBarHasNoSilence() {
+        for (main in BarButtons.Main.entries) for (silence in BarButtons.Silence.entries) {
+            assertEquals(BarButtons.Shown(main, BarButtons.Silence.HIDDEN), LockWake.bar(BarButtons.Shown(main, silence)))
         }
     }
 

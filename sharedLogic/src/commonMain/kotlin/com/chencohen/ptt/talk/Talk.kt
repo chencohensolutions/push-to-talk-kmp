@@ -15,6 +15,8 @@ import com.chencohen.ptt.relay.ClipSegment
 import com.chencohen.ptt.relay.ClipSegmentFrame
 import com.chencohen.ptt.relay.BufferedTalk
 import com.chencohen.ptt.relay.BufferedTalkFrame
+import com.chencohen.ptt.relay.TalkKept
+import com.chencohen.ptt.relay.TalkKeptFrame
 import com.chencohen.ptt.relay.FrameKind
 import com.chencohen.ptt.relay.PushKind
 import com.chencohen.ptt.relay.SendStatus
@@ -489,7 +491,7 @@ internal class Talk(
         HeardRules.audible(path, awake(), soundRights?.granted() ?: true, soundRights?.mutedNow() == true)
 
     /** My pushes written out and sent as text; theirs kept to show on the pushes I missed (2026-11-30, hen). */
-    internal val texts = PushTexts(scope, store, { id -> clipContents(id)?.audio }, sendContent, publish)
+    internal val texts = PushTexts(scope, store, { id -> clipContents(id)?.audio }, publish)
 
     /** The media volume, for the Talk volume (TalkLoudness); null: left alone. */
     var volume: TalkVolume? = null
@@ -600,6 +602,7 @@ internal class Talk(
         override fun markUrgent() {
             this@Talk.markUrgent()
         }
+        override fun upgradeVideo(): Boolean = this@Talk.upgradeVideo()
         override fun endCall(chat: String) = this@Talk.endCall(chat)
         override fun cantBegin(chat: String) = this@Talk.cantBegin(chat)
         override fun inCall(): Boolean = this@Talk.inCall()
@@ -718,6 +721,26 @@ internal class Talk(
         // The listeners decided at its start: its clip start again, urgent, lets a saved one through after all.
         if (out.granted) scope.launch {
             runCatching { sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = true)), PushKind.NONE) }
+        }
+        return true
+    }
+
+    /**
+     * My live voice push turns video inside the same burst (2026-12-01, hen: "smooth transition from chat voice pill
+     * into chat video pill", the voice stopped for a second and the pill left and came back when the push was renewed
+     * for it): the room's camera goes on beside the microphone, the burst keeps its clip and floor, and its listeners
+     * are told again with the clip's start. False when it can't (no live room burst, already video, no camera): the
+     * caller renews as before.
+     */
+    fun upgradeVideo(): Boolean {
+        val out = outgoing?.takeIf { !it.voiceOnly && it.roomMode && !it.released && it.granted && !it.video } ?: return false
+        if (live == null) return false
+        out.video = true
+        _state.update { s -> s.copy(own = s.own?.takeIf { it.clip == out.id }?.copy(video = true) ?: s.own) }
+        store.message(out.id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(clip = c.copy(video = true))) } }
+        scope.launch {
+            live?.talking(out.chat, true, true) { out.liveNow() }
+            runCatching { sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = true, urgent = out.urgent)), PushKind.NONE) }
         }
         return true
     }
@@ -1055,7 +1078,6 @@ internal class Talk(
                 val kept = store.message(out.id)
                 if (kept != null) store.putMessage(kept.copy(clip = kept.clip?.copy(durationMs = duration, kept = true)))
                 publish()
-                texts.ended(out.id, out.chat, duration)
             }
             else -> {
                 // A voice message (recorded so, or a burst that couldn't go live): kept, then sent from the outbox.
@@ -1069,7 +1091,7 @@ internal class Talk(
                 )
                 publish()
                 scope.launch { deliverVoice(out.id) }
-                texts.ended(out.id, out.chat, duration)
+                texts.bubble(out.id, out.chat, me()?.user.orEmpty(), duration)
             }
         }
         if (_state.value.own?.clip == out.id && out.phase != TalkPhase.BUSY && out.phase != TalkPhase.REFUSED) {
@@ -1126,7 +1148,7 @@ internal class Talk(
             TextMessage(
                 out.id, out.chat, outgoing = true, body = "", at = out.startedAt, status = MessageStatus.SENT,
                 author = if (Group.idOf(out.chat) != null) me()?.user else null,
-                clip = Clip(out.id, Base64.encode(out.key), ClipKind.BURST, video = out.video, urgent = out.urgent),
+                clip = Clip(out.id, Base64.encode(out.key), ClipKind.BURST, video = out.video, urgent = out.urgent, keptBlobs = keptPending.remove(out.id).orEmpty()),
             )
         )
         publish()
@@ -1368,8 +1390,41 @@ internal class Talk(
             is TalkStateFrame -> onState(kind.talkState)
             is ClipSegmentFrame -> onSegment(kind.clipSegment, live = true)
             is BufferedTalkFrame -> onBuffered(kind.bufferedTalk)
+            is TalkKeptFrame -> onKept(kind.talkKept)
             else -> Unit
         }
+    }
+
+    /** Server buffers of my pushes told before the push's own message exists here (burst id to blobs). */
+    private val keptPending = HashMap<String, MutableList<String>>()
+
+    /**
+     * The server kept a push of mine for someone away (2026-12-01, hen: "i want to see it in chat also, not just him,
+     * and i want to be able to delete it"): its blob goes on my own message of it ([Clip.keptBlobs]), which then shows
+     * as a bubble and is taken back with its delete. Told before the message exists here: held until it does ([granted]).
+     */
+    private fun onKept(k: TalkKept) {
+        if (k.blobId.isEmpty() || !validId(k.blobId)) return
+        // Without its burst id (a push kept before the server noted it) it can't be matched to a message: left alone,
+        // never guessed (a frame told again on connecting could land on the wrong push).
+        val id = k.burstId
+        if (!validId(id)) return
+        val message = store.message(id)
+        if (message?.clip == null || !message.outgoing) {
+            if (keptPending.size > 50) keptPending.clear()
+            val held = keptPending.getOrPut(id) { mutableListOf() }
+            if (k.blobId !in held) held += k.blobId
+            return
+        }
+        addKept(message, listOf(k.blobId))
+    }
+
+    private fun addKept(message: TextMessage, blobs: List<String>) {
+        val clip = message.clip ?: return
+        val all = (clip.keptBlobs + blobs).distinct()
+        if (all == clip.keptBlobs) return
+        store.putMessage(message.copy(clip = clip.copy(keptBlobs = all)))
+        publish()
     }
 
     private fun onState(s: TalkState) {
@@ -1784,8 +1839,20 @@ internal class Talk(
                     clip = Clip(clip.id, Base64.encode(clip.key), kind, clip.durationMs, video = clip.video, urgent = clip.urgent),
                 )
             )
+        } else {
+            // The same burst said again (2026-12-01: my voice turned video inside it, or went urgent): the saved clip
+            // follows, or it stays a voice clip here.
+            store.message(clip.id)?.let { m ->
+                m.clip?.takeIf { (clip.video && !it.video) || (clip.urgent && !it.urgent) }?.let { c ->
+                    store.putMessage(m.copy(clip = c.copy(video = c.video || clip.video, urgent = c.urgent || clip.urgent)))
+                }
+            }
         }
-        if (outgoingCopy || kind == ClipKind.VOICE) return
+        if (outgoingCopy) return
+        if (kind == ClipKind.VOICE) {
+            texts.bubble(clip.id, chat, from, clip.durationMs)
+            return
+        }
         val burst = incoming(clip.id, chat, from)
         burst.key = clip.key
         burst.sentAt = clip.sentAt
@@ -2343,7 +2410,9 @@ internal class Talk(
             // Neither played nor heard live here: a missed push, shown in the chat as its bubble (docs/design.md, "Fresh
             // pushes only play by themselves").
             val missed = !burst.play && !burst.heardLive && !burst.playing
-            store.putMessage(m.copy(clip = m.clip?.let { c -> c.copy(durationMs = burst.frames.toLong() * TalkAudioFormat.FRAME_MS, kept = true, heard = c.heard || burst.heardLive, missed = c.missed || missed) }, read = m.read || burst.play || burst.heardLive))
+            val duration = burst.frames.toLong() * TalkAudioFormat.FRAME_MS
+            store.putMessage(m.copy(clip = m.clip?.let { c -> c.copy(durationMs = duration, kept = true, heard = c.heard || burst.heardLive, missed = c.missed || missed) }, read = m.read || burst.play || burst.heardLive))
+            if (missed) texts.bubble(burst.id, burst.chat, burst.from, duration)
         }
         publish()
     }

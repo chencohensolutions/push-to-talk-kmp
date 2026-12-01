@@ -5,6 +5,10 @@ mutation TalkToken($peer: String, $group: ID) {
   talkToken(peer: $peer, group: $group) { token room identity path expiresAt }
 }
 
+mutation DeleteTalkBuffer($id: ID!) {
+  deleteTalkBuffer(id: $id)
+}
+
 mutation CallToken($call: ID!, $peer: String, $group: ID) {
   callToken(call: $call, peer: $peer, group: $group) { token room identity path expiresAt }
 }

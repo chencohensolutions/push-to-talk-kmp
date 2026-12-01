@@ -271,7 +271,7 @@ internal class RelaySocket(
                 is SendResultFrame -> pending[kind.sendResult.clientId]?.complete(kind.sendResult)
                 is PingFrame -> sendMutex.withLock { open.send(Frames.encode(Frame(PongFrame(Pong(kind.ping.id))))) }
                 is PresenceFrame -> onPresence(kind.presence)
-                is TalkStateFrame, is ClipSegmentFrame, is BufferedTalkFrame -> try {
+                is TalkStateFrame, is ClipSegmentFrame, is BufferedTalkFrame, is TalkKeptFrame -> try {
                     onTalk(kind)
                 } catch (e: CancellationException) {
                     throw e

@@ -31,6 +31,17 @@ class DebugTriggers : BroadcastReceiver() {
             "quick_reply" -> QuickReplyWindow.arrived(context, chat)
             // The same, keeping what a dismissal left: nothing shows until the chat was quiet for 5 minutes.
             "quick_reply_more" -> QuickReplyWindow.arrived(context, chat, fresh = false)
+            // A made-up message in <user>'s floating chat, shown there only (nothing sent or kept): `--es text hi`,
+            // `--ez mine true`, `--el agoSeconds 880`; "bubble_clear" takes them all away.
+            "bubble_add" -> {
+                val now = System.currentTimeMillis()
+                QuickReplyWindow.debugMessages.value += com.chencohen.ptt.messaging.TextMessage(
+                    id = "debug-${System.nanoTime()}", user = chat, outgoing = intent.getBooleanExtra("mine", false),
+                    body = intent.getStringExtra("text") ?: "hello", at = now - intent.getLongExtra("agoSeconds", 0L) * 1_000,
+                )
+                QuickReplyWindow.arrived(context, chat)
+            }
+            "bubble_clear" -> QuickReplyWindow.debugMessages.value = emptyList()
             // With `--es push voice|video` it also pretends the push on the lock view (nothing sent or heard).
             "wake" -> {
                 val app = context.applicationContext
@@ -80,7 +91,8 @@ class DebugTriggers : BroadcastReceiver() {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
             try {
                 val speech = com.chencohen.ptt.speech.PushSpeech(context.applicationContext)
-                speech.forced = engine?.let { it == "npu" }
+                // engine: qnn, litert_npu, cpu ("npu": qnn).
+                speech.forced = engine?.let { name -> com.chencohen.ptt.speech.PushSpeech.Engine.entries.first { it.key == if (name == "npu") "qnn" else name } }
                 val bytes = wav.readBytes()
                 val pcm = java.nio.ByteBuffer.wrap(bytes, 44, bytes.size - 44).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
                 val samples = FloatArray(pcm.remaining()) { pcm.get(it) / 32768f }
