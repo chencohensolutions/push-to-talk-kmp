@@ -4,6 +4,7 @@ import com.chencohen.ptt.messaging.Clip
 import com.chencohen.ptt.messaging.ClipKind
 import com.chencohen.ptt.messaging.MessagingStore
 import com.chencohen.ptt.messaging.PushText
+import com.chencohen.ptt.messaging.PushTextContent
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.store.MemoryStore
 import kotlinx.coroutines.launch
@@ -64,56 +65,76 @@ class PushTextTest {
         val id = "a".repeat(32)
         store.putPushText(id, PushText("hen", "אני בדרך", listOf(0, 300)))
         store.putMessage(TextMessage(id, "dana", outgoing = false, body = "", at = 1, clip = Clip(id, "k", ClipKind.BURST)))
-        // Not from the talker who sent the words: none.
-        val other = "b".repeat(32)
-        store.putPushText(other, PushText("hen", "לא שלו", emptyList()))
-        store.putMessage(TextMessage(other, "dana", outgoing = false, body = "", at = 2, clip = Clip(other, "k", ClipKind.BURST)))
-        store.putMessage(TextMessage(id, "hen", outgoing = false, body = "", at = 1, clip = Clip(id, "k", ClipKind.BURST)))
         assertEquals("אני בדרך", store.message(id)?.clip?.text)
         assertEquals(listOf(0, 300), store.message(id)?.clip?.textStarts)
-        assertNull(store.message(other)?.clip?.text)
+    }
+
+    /** hen pushes to dana for [packets] packets (20 ms each) and lets go: dana, who dismissed hen, misses it. */
+    private suspend fun TestScope.missedPush(hen: TalkPhone, packets: Int): String {
+        hen.work.launch { hen.talk.press("dana") }
+        advanceUntilIdle()
+        val id = hen.state.talk.own!!.clip
+        hen.mic.say(0, packets)
+        hen.work.launch { hen.talk.release() }
+        advanceUntilIdle()
+        return id
     }
 
     @Test
-    fun myVoiceMessageIsWrittenOutAndTheyGetItsWords() = runTest {
+    fun aMissedPushIsWrittenOutWhereItWasMissedAndTheTalkerGetsItsWords() = runTest {
         val (_, hen, dana) = pairedPhones()
-        val speech = FakeSpeech(Spoken("אני בדרך הביתה", listOf(0, 350, 700)))
-        hen.talk.texts.speech = speech
-        hen.work.launch { hen.talk.startVoice("dana") }
+        val henSpeech = FakeSpeech(Spoken("לא אמור לקרות", listOf(0)))
+        val danaSpeech = FakeSpeech(Spoken("אני בדרך הביתה", listOf(0, 350, 700)))
+        hen.talk.texts.speech = henSpeech
+        dana.talk.texts.speech = danaSpeech
+        dana.talk.dismiss("hen")
         advanceUntilIdle()
-        hen.mic.say(0, 60)
-        hen.work.launch { hen.talk.release() }
-        advanceUntilIdle()
-        assertEquals(1, speech.heard.size, "once, from its own copy")
-        assertTrue(speech.heard.single() >= 60, "the whole push")
-        assertEquals("אני בדרך הביתה", hen.chat("dana").single().clip?.text)
+        missedPush(hen, 60)
+        assertTrue(henSpeech.heard.isEmpty(), "the talker's phone doesn't write out")
+        assertEquals(1, danaSpeech.heard.size, "once, on the phone that missed it")
         val theirs = dana.chat("hen").single().clip
         assertEquals("אני בדרך הביתה", theirs?.text)
-        assertEquals(listOf(0, 350, 700), theirs?.textStarts)
+        // Back to the talker: both screens have the same bubble with its words.
+        val mine = hen.chat("dana").single().clip
+        assertEquals("אני בדרך הביתה", mine?.text)
+        assertEquals(listOf(0, 350, 700), mine?.textStarts)
         hen.stop()
         dana.stop()
     }
 
     @Test
-    fun turnedOffOrTooShortNothingIsWrittenOut() = runTest {
+    fun aPushHeardLiveTurnedOffOrTooShortIsNotWrittenOut() = runTest {
         val (_, hen, dana) = pairedPhones()
         val speech = FakeSpeech(Spoken("שלום", listOf(0)))
-        hen.talk.texts.speech = speech
-        hen.settings.writeOutPushes = false
-        hen.work.launch { hen.talk.startVoice("dana") }
+        dana.talk.texts.speech = speech
+        // Heard live (not dismissed): nothing.
+        missedPush(hen, 60)
+        // Dismissed but too short: nothing.
+        dana.talk.dismiss("hen")
         advanceUntilIdle()
-        hen.mic.say(0, 60)
-        hen.work.launch { hen.talk.release() }
-        advanceUntilIdle()
-        hen.settings.writeOutPushes = true
-        hen.work.launch { hen.talk.startVoice("dana") }
-        advanceUntilIdle()
-        hen.mic.say(100, 20)
-        hen.work.launch { hen.talk.release() }
-        advanceUntilIdle()
+        missedPush(hen, 20)
+        // Dismissed, long enough, but turned off: nothing.
+        dana.settings.writeOutPushes = false
+        missedPush(hen, 60)
         assertTrue(speech.heard.isEmpty())
-        assertTrue(dana.chat("hen").all { it.clip?.text == null })
+        assertTrue(hen.chat("dana").all { it.clip?.text == null })
         hen.stop()
         dana.stop()
+    }
+
+    @Test
+    fun wordsFromOneMemberAreKeptAndTheFirstWin() {
+        val store = MessagingStore(MemoryStore())
+        val id = "c".repeat(32)
+        val texts = PushTexts(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined), store, { null }, { _, _, _ -> }, {})
+        store.putMessage(TextMessage(id, "dana", outgoing = true, body = "", at = 1, clip = Clip(id, "k", ClipKind.BURST)))
+        texts.take("dana", "dana", PushTextContent(id, "ראשון", listOf(0)))
+        texts.take("dana", "dana", PushTextContent(id, "שני", listOf(0)))
+        assertEquals("ראשון", store.message(id)?.clip?.text)
+        // Another chat's words for this clip: not put on it.
+        val other = "d".repeat(32)
+        store.putMessage(TextMessage(other, "dana", outgoing = true, body = "", at = 2, clip = Clip(other, "k", ClipKind.BURST)))
+        texts.take("sam", "sam", PushTextContent(other, "לא שלו", emptyList()))
+        assertNull(store.message(other)?.clip?.text)
     }
 }

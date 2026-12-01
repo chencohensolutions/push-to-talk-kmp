@@ -1055,7 +1055,6 @@ internal class Talk(
                 val kept = store.message(out.id)
                 if (kept != null) store.putMessage(kept.copy(clip = kept.clip?.copy(durationMs = duration, kept = true)))
                 publish()
-                texts.ended(out.id, out.chat, duration)
             }
             else -> {
                 // A voice message (recorded so, or a burst that couldn't go live): kept, then sent from the outbox.
@@ -1069,7 +1068,6 @@ internal class Talk(
                 )
                 publish()
                 scope.launch { deliverVoice(out.id) }
-                texts.ended(out.id, out.chat, duration)
             }
         }
         if (_state.value.own?.clip == out.id && out.phase != TalkPhase.BUSY && out.phase != TalkPhase.REFUSED) {
@@ -2343,7 +2341,9 @@ internal class Talk(
             // Neither played nor heard live here: a missed push, shown in the chat as its bubble (docs/design.md, "Fresh
             // pushes only play by themselves").
             val missed = !burst.play && !burst.heardLive && !burst.playing
-            store.putMessage(m.copy(clip = m.clip?.let { c -> c.copy(durationMs = burst.frames.toLong() * TalkAudioFormat.FRAME_MS, kept = true, heard = c.heard || burst.heardLive, missed = c.missed || missed) }, read = m.read || burst.play || burst.heardLive))
+            val duration = burst.frames.toLong() * TalkAudioFormat.FRAME_MS
+            store.putMessage(m.copy(clip = m.clip?.let { c -> c.copy(durationMs = duration, kept = true, heard = c.heard || burst.heardLive, missed = c.missed || missed) }, read = m.read || burst.play || burst.heardLive))
+            if (missed) texts.missed(burst.id, burst.chat, burst.from, duration)
         }
         publish()
     }

@@ -63,10 +63,12 @@ object SpokenWords {
 }
 
 /**
- * Missed pushes as text (2026-11-30, hen; docs/design.md, "Pushes as text"). The talker's phone writes out each push
- * of theirs once it ends (from its own copy of the voice, never the live microphone) and sends the words end to end to
- * the chat. The listener keeps them by the clip's id; a push they missed (a kept bubble) shows them with Play, one they
- * heard live stays the quiet line it was. Pushes shorter than [MIN_MS] aren't written out.
+ * Missed pushes as text (2026-11-30, hen; docs/design.md, "Pushes as text"). Changed 2026-12-01 (hen: "it should happen
+ * on the receiver end, and after transcribing send the transcript back so both see the same message"): the phone that
+ * missed a push (a kept bubble, neither played nor heard live) writes it out from its own copy of the voice, keeps the
+ * words on the bubble and sends them end to end to the chat. The talker's phone, and any other member's, keeps them by
+ * the clip's id; the first words to come win. A push heard live is never written out. Pushes shorter than [MIN_MS]
+ * aren't written out.
  */
 internal class PushTexts(
     private val scope: CoroutineScope,
@@ -88,23 +90,27 @@ internal class PushTexts(
     /** One at a time: the model is one. */
     private val running = Mutex()
 
-    /** My push [id] in [chat] ended ([durationMs] long): written out, kept on my message and sent to the chat. */
-    fun ended(id: String, chat: String, durationMs: Long) {
+    /** Push [id] of [from] in [chat] was kept here as missed ([durationMs] long): written out, kept on its bubble and sent to the chat. */
+    fun missed(id: String, chat: String, from: String, durationMs: Long) {
         val speech = speech ?: return
         if (!enabled() || durationMs < MIN_MS) return
         scope.launch {
             try {
+                if (store.message(id)?.clip?.text != null) return@launch
                 val spoken = running.withLock {
+                    // Words may have come from another member while this waited its turn.
+                    if (store.message(id)?.clip?.text != null) return@launch
                     val opus = voice(id) ?: return@launch
                     speech.transcribe(opus)
                 } ?: return@launch
                 if (spoken.text.isBlank()) return@launch
-                store.message(id)?.let { m ->
-                    val clip = m.clip ?: return@let
-                    store.putMessage(m.copy(clip = clip.copy(text = spoken.text, textStarts = spoken.starts)))
-                    publish()
-                }
-                sendContent(chat, Content(pushText = PushTextContent(id, spoken.text, spoken.starts)), PushKind.NONE)
+                val message = store.message(id) ?: return@launch
+                val clip = message.clip ?: return@launch
+                if (clip.text != null) return@launch
+                store.putMessage(message.copy(clip = clip.copy(text = spoken.text, textStarts = spoken.starts)))
+                publish()
+                if (!clip.heard) onText(message.user, from, id, spoken.text)
+                sendContent(message.user, Content(pushText = PushTextContent(id, spoken.text, spoken.starts)), PushKind.NONE)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -113,19 +119,20 @@ internal class PushTexts(
         }
     }
 
-    /** [from] (in [chat]: a user, or a group's chat) sent the words of their push. */
+    /** [from] (in [chat]: a user, or a group's chat) sent the words of a push, theirs or another member's. */
     fun take(chat: String, from: String, content: PushTextContent) {
         if (!Talk.validId(content.id) || content.text.isBlank() || content.text.length > MAX_TEXT) return
         val starts = content.starts.takeIf { it.size <= MAX_WORDS }.orEmpty()
-        store.putPushText(content.id, PushText(from, content.text, starts))
-        // Its message here already: the words go on it now (putMessage adds them to one that comes later).
+        // Kept first: a clip's message made later has them (putMessage). The first words win.
+        if (store.pushText(content.id) == null) store.putPushText(content.id, PushText(from, content.text, starts))
         val message = store.message(content.id) ?: return
         val clip = message.clip ?: return
-        if (message.outgoing || (message.author ?: message.user) != from) return
+        if (clip.text != null) return
+        if (message.user != chat && Group.idOf(message.user) == null) return
         store.putMessage(message.copy(clip = clip.copy(text = content.text, textStarts = starts)))
         publish()
-        val inChat = Group.idOf(message.user)?.let { message.user } ?: chat
-        if (!clip.heard) onText(inChat, from, content.id, content.text)
+        val talker = message.author ?: message.user
+        if (!message.outgoing && !clip.heard) onText(message.user, talker, content.id, content.text)
     }
 
     companion object {

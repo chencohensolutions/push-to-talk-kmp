@@ -337,7 +337,7 @@ private const val LATE_KEYS = "late_keys"
 /** Pushes' words from their talkers (PushTexts), by clip id: kept, so a clip's message made again later still has them. */
 private const val PUSH_TEXTS = "push_texts"
 
-/** A push's words as its talker sent them ([from]: the talker's user). */
+/** A push's words as a member's phone sent them ([from]: that member; the first to come is kept). */
 @Serializable
 internal data class PushText(val from: String, val text: String, val starts: List<Int> = emptyList())
 
@@ -381,12 +381,11 @@ internal class MessagingStore(val store: SecureStore) {
         pushTextIds().add(id)
     }
 
-    /** An incoming clip's message without its words yet, with them when its talker's came first. */
+    /** A clip's message without its words yet, with them when another phone's came first (the listener's, or the talker's). */
     private fun withPushText(message: TextMessage): TextMessage {
         val clip = message.clip ?: return message
-        if (message.outgoing || clip.text != null || clip.id !in pushTextIds()) return message
+        if (clip.text != null || clip.id !in pushTextIds()) return message
         val kept = read(PUSH_TEXTS, clip.id, PushText.serializer()) ?: return message
-        if (kept.from != (message.author ?: message.user)) return message
         return message.copy(clip = clip.copy(text = kept.text, textStarts = kept.starts))
     }
 
