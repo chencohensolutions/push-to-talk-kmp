@@ -1,6 +1,7 @@
 package com.chencohen.ptt.talk.live
 
 import com.chencohen.ptt.talk.HungUp
+import com.chencohen.ptt.talk.NowPlaying
 import com.chencohen.ptt.talk.TalkUiState
 import com.chencohen.ptt.talk.Talker
 import kotlin.test.Test
@@ -38,6 +39,23 @@ class FloatingViewTest {
         assertEquals("testbot", left.bar?.chat)
         assertEquals("testbot", left.bar?.theirs?.user)
         assertFalse(left.barStays)
+    }
+
+    @Test
+    fun whatStillPlaysAfterTheyStoppedFloatsToo() {
+        // 2026-12-01, hen: "when leaving app, i don't see the floating layout, i still hear him": their push played from
+        // behind after they stopped talking, so no one was "talking" and nothing floated.
+        val behind = TalkUiState(playing = NowPlaying("testbot", "b1", "testbot", live = true))
+        val store = FloatingStore()
+        val left = store.update(view(behind, 2_000), Front(), 2_000)
+        assertEquals("testbot", left.bar?.chat)
+        assertEquals(listOf("testbot" to false), left.row.map { it.chat to it.mine })
+        assertFalse(left.barStays)
+        // Beside another chat's playing too.
+        val beside = TalkUiState(talking = theyTalk.talking, alsoPlaying = listOf(NowPlaying("testbot2", "c1", "testbot2", live = true)))
+        assertEquals(setOf("testbot", "testbot2"), FloatingStore().update(view(beside, 2_000), Front(), 2_000).row.map { it.chat }.toSet())
+        // A saved clip played again is not someone live.
+        assertFalse(FloatingStore().update(view(TalkUiState(playing = NowPlaying("testbot", "b1", "testbot", live = false)), 2_000), Front(), 2_000).showing)
     }
 
     @Test

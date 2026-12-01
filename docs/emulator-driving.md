@@ -52,6 +52,7 @@ the same change**; names are `area-control`, kebab-case, never translated.
 | `live-pill-mine`, `live-pill-theirs-<user>`, `live-pill-joined`, `live-pill-other`, `live-pill-call-ended` | the voice pills (mine, theirs, both hands-free, another chat's, mine after they ended the call) |
 | `home-tab-talk`, `home-tab-chats`, `home-tab-calls` | the home tabs |
 | `call-mute`, `call-camera`, `call-flip`, `call-hangup`, `call-answer`, `call-decline` | the call screen |
+| `talk-guest-mute-<chat>`, `talk-guest-hang-up-<chat>` | the Talk tab's guest row (a chat not on the tab, live to me): Mute, Hang up |
 | `float_push`, `float_chat`, `float_stop`, `float_hang_<chat>`, `float_mute`, `float_decline` | the floating bar (views: Push, Chat, Stop, a live chat's Hang up, Mute, Decline) |
 
 Full screen (`LiveFullScreen`, drawn with the call screen's buttons) has no tag of its own to open it: its button was

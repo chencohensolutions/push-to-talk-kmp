@@ -177,6 +177,12 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     always (joined when both of us are hands-free), and each other chat talking to me as its own voice pill after them,
     in its own bubble colour, at 85% (`otherChatsLive`), coming and going in the row's one move. The chosen chat is
     never one of them (`OtherChatPills`, shared), and they keep a steady order.
+  - **What I hear is always seen** (2026-12-01, hen: "when leaving app, i don't see the floating layout, i still hear
+    him"): a chat floats while someone is talking to me there **or their live push still plays here** after they
+    stopped talking (played from behind: `HangUps.liveToMe`), with their pill in the row. And a view that couldn't be
+    drawn (the screen off or locked, or quiet for a woken video) is drawn on the next step, and at once when the screen
+    comes on or is unlocked, though nothing else changed (before, the bar waited for the talk state to change). A bar
+    swiped away stays away as before (until their next push).
   - **A Hang up per live chat** (2026-12-01, hen, mockups/hang-up-per-chat; it replaced 2026-11-30's one End call):
     right after Push (under it, upright), one round button for **every chat live to me** (someone else there in a
     hands-free call or just holding Push), the bar's chat or another: 48 dp to Push's 60, that chat's bubble colour, a

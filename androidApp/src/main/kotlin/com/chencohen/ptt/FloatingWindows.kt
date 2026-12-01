@@ -179,6 +179,7 @@ internal object FloatingWindows {
      * draws it. Nothing else tells it what to show.
      */
     fun follow(app: TalkApp) {
+        watchUnlock(app)
         if (following?.isActive == true) return
         following = app.scope.launch {
             kotlinx.coroutines.flow.combine(
@@ -186,6 +187,29 @@ internal object FloatingWindows {
                 com.chencohen.ptt.talk.LiveTalkVideo.arriving.map { it.keys }.distinctUntilChanged(),
             ) { _, _ -> Unit }.conflate().collect { step(app) }
         }
+    }
+
+    /** The last view couldn't be drawn (not [allowed] then, or quiet): the next step draws it whatever it says. */
+    private var blocked = false
+    private var unlockWatch: android.content.BroadcastReceiver? = null
+
+    /**
+     * The screen on or unlocked again: what couldn't be drawn is drawn now. Before, someone talking since the phone was
+     * locked was heard with nothing floating until the talk state next changed (2026-12-01, hen: "i don't see the
+     * floating layout, i still hear him").
+     */
+    private fun watchUnlock(app: TalkApp) {
+        if (unlockWatch != null) return
+        val watch = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                if (blocked) refloat(app)
+            }
+        }
+        val filter = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        runCatching { app.registerReceiver(watch, filter) }.onSuccess { unlockWatch = watch }
     }
 
     /** Again now, outside a change of the state (a face tapped, the call-ended pill tapped away). */
@@ -244,7 +268,11 @@ internal object FloatingWindows {
         if (next.ended != prev.ended) refreshTop(app)
         if (pretending && pillWindow != null) return
         pretending = false
-        if (TalkPlaying.quiet) return
+        if (TalkPlaying.quiet) {
+            // Not drawn: the next step draws it though nothing else changed.
+            blocked = true
+            return
+        }
         val bar = next.bar
         if (bar == null) {
             // A call ringing on the bar is the call's (incoming, callGone).
@@ -255,9 +283,14 @@ internal object FloatingWindows {
             else if (!talking || locked) dismissNow()
             return
         }
-        if (!allowed(app)) return
+        if (!allowed(app)) {
+            // Not drawn (the screen off or locked): drawn once it may be, though the view is the same ([watchUnlock]).
+            blocked = true
+            return
+        }
         // Put away here (Close, a call answered, the camera asked for): not again until something changes.
-        if (pillWindow == null && next == prev) return
+        if (pillWindow == null && next == prev && !blocked) return
+        blocked = false
         val chats = bar.faces.ifEmpty { listOf(bar.chat) }
         // Each chat's news, the chosen one's last (the bar and its row follow it).
         for (c in chats.sortedBy { it == bar.chat }) {

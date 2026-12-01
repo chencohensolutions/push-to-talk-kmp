@@ -1687,11 +1687,11 @@ internal fun StopSending(size: Dp, stop: () -> Unit) {
  * smaller than Push. A tap ends the call with that chat (Talk.endCall: "hung up", nobody muted).
  */
 @Composable
-internal fun EndCallButton(size: Dp, ring: Color, chat: String, name: String, end: () -> Unit) {
+internal fun EndCallButton(size: Dp, ring: Color, chat: String, name: String, tag: String = "chat-hang-up-$chat", end: () -> Unit) {
     val label = stringResource(R.string.talk_hang_up_with, android.text.BidiFormatter.getInstance().unicodeWrap(name))
     Box(
         Modifier.size(size).shadow(6.dp, CircleShape).background(ring, CircleShape)
-            .testTag("chat-hang-up-$chat")
+            .testTag(tag)
             .clickable(role = Role.Button, onClickLabel = label, onClick = end).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
