@@ -2454,7 +2454,7 @@ private fun lastSeen(at: Long): String {
 }
 
 @Composable
-private fun Bubble(message: TextMessage, actions: ConversationActions, calls: BubbleCalls, live: Boolean = false, showAuthor: Boolean = false, group: Boolean = false, reach: ReadMarks.Reach? = null, liveVideo: Boolean = false, liveSince: Long? = null, compact: Boolean = false, bubbleModifier: Modifier = Modifier,
+internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: BubbleCalls, live: Boolean = false, showAuthor: Boolean = false, group: Boolean = false, reach: ReadMarks.Reach? = null, liveVideo: Boolean = false, liveSince: Long? = null, compact: Boolean = false, bubbleModifier: Modifier = Modifier,
     /** Their text being edited live: its text as it stands (null: hidden), shown in place with a soft mark. */
     liveEdit: com.chencohen.ptt.messaging.LiveEdit? = null,
     /** Mine: a double tap edits it, the caret at the tapped character ([Int] the bubble's width now, in pixels). */
@@ -2471,6 +2471,10 @@ private fun Bubble(message: TextMessage, actions: ConversationActions, calls: Bu
     side: Alignment? = null,
     /** Its replies' line, in the bubble's darker foot under the time (given the bubble's ink). */
     foot: (@Composable (Color) -> Unit)? = null,
+    /** Only as wide as the bubble itself, not its row (the floating chat's bubbles, each in a window of its own). */
+    fit: Boolean = false,
+    /** A long text is cut after this many lines (there too). */
+    maxLines: Int = Int.MAX_VALUE,
 ) {
     // Shared media (2026-11-28, hen): as wide as the screen, outside a bubble.
     if (message.media != null && !message.deleted) {
@@ -2511,7 +2515,7 @@ private fun Bubble(message: TextMessage, actions: ConversationActions, calls: Bu
         null -> null
     }
     Box(
-        Modifier.fillMaxWidth().background(highlight, RoundedCornerShape(10.dp))
+        (if (fit) Modifier else Modifier.fillMaxWidth()).background(highlight, RoundedCornerShape(10.dp))
             .then(if (selecting && select != null) Modifier.clickable(role = Role.Checkbox, onClick = select) else Modifier),
         contentAlignment = side ?: if (mine) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
@@ -2587,6 +2591,7 @@ private fun Bubble(message: TextMessage, actions: ConversationActions, calls: Bu
                     liveEdit?.text ?: message.body,
                     color = if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs, style = LibraryType.Message,
                     onTextLayout = { textLayout = it },
+                    maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.onGloballyPositioned { textPlace[1] = it }
                         .then(if (liveEdit?.text != null && liveEdit.selEnd >= 0) Modifier.liveCaret(textLayout, liveEdit.selStart, liveEdit.selEnd) else Modifier),
                 )
