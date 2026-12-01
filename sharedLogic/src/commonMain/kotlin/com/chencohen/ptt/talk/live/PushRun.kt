@@ -88,7 +88,11 @@ internal interface PushEngine {
     val pressing: Boolean
 
     fun press(chat: String, video: Boolean?, urgent: Boolean)
-    fun release(send: Boolean)
+    /** [renewing]: this burst's next follows at once (nobody is told I stopped). */
+    fun release(send: Boolean, renewing: Boolean = false)
+
+    /** The run ends or pauses while [clip], let go for a renewal, still waits for its next: the others are told. */
+    fun stoppedRenewing(chat: String, clip: String) {}
     fun markUrgent()
 
     /** The live voice burst turns video in place (no new burst); false: it can't, renew instead. */
@@ -394,7 +398,7 @@ internal class PushRuns(
         run.gone = run.clip
         run.clip = ""
         if (run.since > 0) run.state = PushState.RENEWING
-        engine.release(true)
+        engine.release(true, renewing = true)
         pressWhenFree(run, RENEW_PAUSE_MS)
     }
 
@@ -418,6 +422,7 @@ internal class PushRuns(
     private fun pause(run: Run) {
         say("pause ${run.tag()}")
         cancel(run)
+        sayIfRenewing(run)
         val going = run.clip.isNotEmpty() || engine.own?.chat == run.chat
         run.gone = run.clip
         run.clip = ""
@@ -446,8 +451,13 @@ internal class PushRuns(
         say("finish ${run.tag()} send $send")
         val going = run.clip.isNotEmpty() || engine.own?.chat == run.chat
         cancel(run)
+        sayIfRenewing(run)
         if (active === run) active = null
         if (going) engine.release(send)
+    }
+
+    private fun sayIfRenewing(run: Run) {
+        if (run.state == PushState.RENEWING && run.gone.isNotEmpty()) engine.stoppedRenewing(run.chat, run.gone)
     }
 
     private fun cancel(run: Run) {

@@ -308,6 +308,18 @@ again puts them back, in one move. Only bursts that beat are watched: an older a
 comes back from a drop, floors with no beat in the last 3 s go, and an end of mine that couldn't be sent goes then. The
 server sends ENDED (DROPPED) to the listeners 3 s after a floor holder's connection closes, unless it connects again.
 
+**A real stop and a renewal** (2026-12-01, hen: "sometimes her pill goes away and returns as not handsfree and the
+video return without she done anything", then "i want the real stop will be seen instantly"). A hands-free push is
+renewed every 55 s: its floor ends and the next starts under a second later, and the floor's end says the same as for a
+Stop. So when a push really ends (the button up, Stop, a pause for a push elsewhere), the sender also says so through
+the room, sealed like the beats (`TalkBeat.sealStopped`), and never on a renewal. On that message the listener ends
+their live state at once, whether it comes before or after the floor's end. Without it (a renewal, a lost message, or
+an older app), a hands-free or video talker whose floor was released stays on the live row for 1.5 s
+(`Talk.RENEW_HOLD_MS`); their next floor takes its place in one step and keeps hands-free, its start and video. A
+held-down voice push ends at once either way. So only a real Stop from an older app shows 1.5 s late. A renewal also
+mutes the sender's room microphone, so for a hands-free or video talker that mute waits the same 1.5 s. A Stop pressed
+between two renewed floors is said for the floor just let go.
+
 ## H.265 only when everyone can play it (2026-11-26, hen: "if one phone can't play H.265, fall back both phones to VP8")
 
 Settings › Calls › Video is "Prefer H.265". Each phone says, with everything it sends, whether it decodes H.265

@@ -1604,9 +1604,29 @@ class TalkTest {
         runCurrent()
         hen.talk.onStopped("testbot.1")
         runCurrent()
+        assertTrue(hen.theirs().single().handsFree, "a renewal mutes too: still shown before the floor's end")
         hen.clock += 100
+        advanceTimeBy(100)
         theyRelease(hen)
         assertTrue(hen.theirs().single().handsFree)
+        theyStart(hen, "cd".repeat(16))
+        advanceTimeBy(3_000)
+        runCurrent()
+        assertEquals("cd".repeat(16), hen.theirs().single().clip)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aHandsFreeMicrophoneThatStaysQuietEndsAfterTheHold() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        theyStart(hen)
+        hen.talk.onBeat("testbot.1", burstX, handsFree = true)
+        runCurrent()
+        hen.talk.onStopped("testbot.1")
+        advanceTimeBy(Talk.RENEW_HOLD_MS + 100)
+        runCurrent()
+        assertFalse(hen.live())
         hen.stop()
         bot.stop()
     }
@@ -1626,6 +1646,51 @@ class TalkTest {
         assertFalse(hen.live())
         hen.stop()
         bot.stop()
+    }
+
+    private fun TestScope.theySayStopped(hen: TalkPhone, burst: String = burstX) {
+        hen.talk.onBeat("testbot.1", burst, stopped = true)
+        runCurrent()
+    }
+
+    @Test
+    fun aSaidStopEndsAHandsFreePushAtOnce() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        theyStart(hen)
+        hen.talk.onBeat("testbot.1", burstX, handsFree = true)
+        runCurrent()
+        // Through the room first, then the floor's end.
+        theySayStopped(hen)
+        assertFalse(hen.live(), "gone before the floor's end")
+        hen.talk.onBeat("testbot.1", burstX, handsFree = true)
+        assertFalse(hen.live(), "a late beat doesn't bring it back")
+        theyRelease(hen)
+        assertFalse(hen.live(), "not held")
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aSaidStopAfterTheFloorsEndEndsTheHoldAtOnce() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        theyStart(hen)
+        hen.talk.onBeat("testbot.1", burstX, handsFree = true)
+        runCurrent()
+        theyRelease(hen)
+        assertTrue(hen.live())
+        theySayStopped(hen)
+        assertFalse(hen.live())
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun theStopMessageIsSealedAndReadOnlyWithTheKey() {
+        val key = ByteArray(32) { 3 }
+        val said = TalkBeat.read(key, TalkBeat.sealStopped(key, burstX, Random(5)))
+        assertEquals(TalkBeat.Beat(burstX, handsFree = false, stopped = true), said)
+        assertNull(TalkBeat.openAny(key, TalkBeat.sealStopped(key, burstX, Random(6))), "an older app opens none of it")
+        assertNull(TalkBeat.read(ByteArray(32) { 9 }, TalkBeat.sealStopped(key, burstX, Random(7))))
     }
 
     @Test
