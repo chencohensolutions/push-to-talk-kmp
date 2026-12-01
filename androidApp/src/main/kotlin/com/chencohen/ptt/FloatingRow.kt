@@ -561,15 +561,15 @@ internal object FloatingRow {
     /**
      * When the joined pill joined (2026-11-29, hen: "time starting from the last hands free, this is the call time"):
      * the later of their hands-free start and mine (Talker.handsFreeSince, TalkUiState.myHandsFreeSince, or the
-     * floating chat's), each side's own start if that isn't known (HandsFreeClock.joined).
+     * floating chat's), each side's own start if that isn't known.
      */
     internal fun joinedSince(): Long {
         val talk = app?.let { messagingState(it).value.talk }
         val chat = rowChat()
+        talk?.let { t -> chat?.let { t.callSince[it] } }?.let { return it }
         val theirs = app?.let { theirTalker(it) }?.handsFreeSince?.takeIf { it > 0 } ?: outside?.theirHandsFreeSince ?: 0L
         val mine = chat?.let { talk?.myHandsFreeSince?.get(it) }?.takeIf { it > 0 } ?: outside?.myHandsFreeSince ?: 0L
-        // From the later of the two hands-free starts, when the second of them went hands-free (2026-11-29, hen; not the
-        // chat's call time, which counts from the first).
+        // From the first of the two hands-free starts, when the call began (2026-11-29, hen's "A").
         return com.chencohen.ptt.talk.HandsFreeClock.joined(listOf(theirs to theirSince(), mine to mySince()))
     }
 

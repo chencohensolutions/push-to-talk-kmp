@@ -578,13 +578,13 @@ private fun ConversationScreenIn(
             val playingHere = talk.playing?.takeIf { it.chat == user && it.live }
             val theirTalker = here.onScreen
             val theirVoice = when {
-                playingHere != null && !playingHere.video -> VoiceSide(playingHere.from, if (group != null) playingHere.from else contact?.name ?: user, false, theirTalker?.since ?: theirSince.takeIf { it > 0 } ?: System.currentTimeMillis(), handsFree = theirTalker?.handsFree == true, handsFreeSince = here.callSince ?: theirTalker?.handsFreeSince ?: 0L, own = theirTalker?.handsFreeSince ?: 0L)
+                playingHere != null && !playingHere.video -> VoiceSide(playingHere.from, if (group != null) playingHere.from else contact?.name ?: user, false, theirTalker?.since ?: theirSince.takeIf { it > 0 } ?: System.currentTimeMillis(), handsFree = theirTalker?.handsFree == true, handsFreeSince = here.callSince ?: theirTalker?.handsFreeSince ?: 0L)
                 playingHere == null && theirTalker != null && !theirTalker.video ->
-                    VoiceSide(theirTalker.user, if (group != null) theirTalker.user else contact?.name ?: user, false, theirRun[0].takeIf { it > 0 } ?: theirTalker.since, handsFree = theirTalker.handsFree, handsFreeSince = here.callSince ?: theirTalker.handsFreeSince, own = theirTalker.handsFreeSince)
+                    VoiceSide(theirTalker.user, if (group != null) theirTalker.user else contact?.name ?: user, false, theirRun[0].takeIf { it > 0 } ?: theirTalker.since, handsFree = theirTalker.handsFree, handsFreeSince = here.callSince ?: theirTalker.handsFreeSince)
                 else -> null
             }
             val myVoice = here.mine?.takeIf { !it.video || it.connecting || !cameraFrame }
-                ?.let { VoiceSide("", youLabel(it.urgent), true, runSince.takeIf { r -> r > 0 } ?: it.startedAt, handsFree = it.handsFree && !it.connecting, handsFreeSince = here.callSince ?: here.myHandsFreeSince ?: 0L, own = here.myHandsFreeSince ?: 0L) }
+                ?.let { VoiceSide("", youLabel(it.urgent), true, runSince.takeIf { r -> r > 0 } ?: it.startedAt, handsFree = it.handsFree && !it.connecting, handsFreeSince = here.callSince ?: here.myHandsFreeSince ?: 0L) }
             // My push still connects (its room isn't ready; 2026-11-27, hen): my pill in still dashes, no time.
             val myConnecting = here.mine?.connecting == true
             // My push now is urgent (the red bell): "You · Urgent" in red, in the row and the floating window's.
@@ -667,8 +667,8 @@ private fun ConversationScreenIn(
                     myPanel, mySinceNow,
                     handsFree,
                     // Hands-free video (2026-12-01, hen): the video pill's timer, and joining the other hands-free side.
-                    theirFree = FreeSide(talker?.handsFree == true, here.callSince ?: talker?.handsFreeSince ?: 0L, talker?.handsFreeSince ?: 0L),
-                    myFree = FreeSide(here.mine?.handsFree == true, here.callSince ?: here.myHandsFreeSince ?: 0L, here.myHandsFreeSince ?: 0L),
+                    theirFree = FreeSide(talker?.handsFree == true, here.callSince ?: talker?.handsFreeSince ?: 0L),
+                    myFree = FreeSide(here.mine?.handsFree == true, here.callSince ?: here.myHandsFreeSince ?: 0L),
                     theirIdentity = here.onScreen?.identity ?: LivePretend.IDENTITY.takeIf { pretend != LiveKind.None },
                     theirUser = theirUser,
                     theirName = theirName,

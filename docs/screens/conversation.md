@@ -415,9 +415,8 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   frame's top, which stays put). Hands-free ending, the timer fades out while the frame shrinks over it, in the same
   300 ms move: it stays drawn while it fades, its room no longer counted in the pill's size (it had gone at once,
   leaving the frame's bottom empty while it shrank). Holding Push: the face only. Both hands-free: the pills glide into one, both faces
-  side by side (their rings apart) and one timer centred below, from the LATER of the two hands-free starts, when the
-  second of them went hands-free (`HandsFreeClock.joined`; 2026-11-29 the later, 2026-11-30 the first of them, the
-  call's time, and again the later from 2026-12-01). The floating window's pills are the same.
+  side by side (their rings apart) and one timer centred below, from the FIRST of the two hands-free starts, when the
+  call began (`HandsFreeClock.joined`; it had been the later one). The floating window's pills are the same.
   **Video pills** (2026-12-01, hen): in the live row a video is a grey pill, 28 dp corners, round its picture (inset 6 dp,
   22 dp corners) with its time under it, no name and no dot; a held push beside it is its own pill (it comes and goes without
   moving the video); both hands-free, a video and a voice, or two videos, share ONE pill (the pictures 6 dp apart, the

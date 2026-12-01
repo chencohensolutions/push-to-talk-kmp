@@ -71,9 +71,9 @@ class TalkRowLiveTest {
         val joined = row(talk)
         assertEquals(RowLive.JOINED, joined.layout)
         assertTrue(joined.meFilled)
-        assertEquals(2_000L, joined.clockSince, "from the later of the two hands-free starts")
-        // The chat's call time doesn't move it (2026-11-29, hen: from the second of them going hands-free).
-        assertEquals(2_000L, row(talk.copy(callSince = mapOf("testbot" to 500L))).clockSince)
+        assertEquals(1_000L, joined.clockSince, "from the first of the two hands-free starts")
+        // The chat's call time wins when there is one (one call time per chat).
+        assertEquals(500L, row(talk.copy(callSince = mapOf("testbot" to 500L))).clockSince)
         // My push turned video: its box is at the row's end, no face of mine and no joined pill.
         val video = talk.copy(runs = mapOf("testbot" to mine("testbot", PushMode.HANDS_FREE_VIDEO, 2_000, video = true)))
         assertEquals(RowLive.NONE, row(video).layout)

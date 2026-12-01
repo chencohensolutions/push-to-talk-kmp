@@ -180,18 +180,17 @@ private const val LIVE_ROW = "LiveRow"
  */
 internal data class LiveSide(
     val key: String, val video: Boolean, val shape: Float, val mark: Boolean = false,
-    /** Hands-free (a video pill joins another hands-free one) and the clock's starts: [clock] its own pill's timer, [own] its own hands-free start (the joined clock's later one). */
+    /** Hands-free (a video pill joins another hands-free one); [clock] its own pill's timer (the call's time first). */
     val handsFree: Boolean = false,
     /** A held voice pill beside a standing video pill: it comes and goes without moving the video (LiveItem.guest). */
     val guest: Boolean = false,
     val clock: Long = 0L,
-    val own: Long = 0L,
     /** The name under its picture in a two-video join. */
     val name: String = "",
 )
 
-/** A video side's hands-free, for the chat's panel: whether, its pill's clock start (the call's time first) and its own hands-free start. */
-internal data class FreeSide(val on: Boolean = false, val since: Long = 0L, val own: Long = 0L)
+/** A video side's hands-free, for the chat's panel: whether, and its pill's clock start (the call's time first). */
+internal data class FreeSide(val on: Boolean = false, val since: Long = 0L)
 
 /**
  * Each face's one ring in this chat's live row, as the shared model says (ChatLive.ringOf; 2026-11-30, hen): their
@@ -309,7 +308,6 @@ internal fun LivePanel(
                 LiveLayout.THEIRS, theirVideoShown, theirShape, mark = !theirs && theirVoice?.handsFree == true,
                 handsFree = theirSide.handsFree, guest = guest(theirSide, mySide),
                 clock = HandsFreeClock.single(if (theirVideoShown) theirFree.since else theirVoice?.handsFreeSince ?: 0L, if (theirVideoShown) theirSince else theirVoice?.since ?: theirSince),
-                own = HandsFreeClock.single(if (theirVideoShown) theirFree.own else theirVoice?.own ?: 0L, if (theirVideoShown) theirSince else theirVoice?.since ?: theirSince),
                 name = who ?: theirName,
             ),
         )
@@ -318,7 +316,6 @@ internal fun LivePanel(
                 LiveLayout.MINE, mine, myShape, mark = !mine && myVoice?.handsFree == true && !connecting,
                 handsFree = mySide.handsFree, guest = guest(mySide, theirSide),
                 clock = HandsFreeClock.single(if (mine) myFree.since else myVoice?.handsFreeSince ?: 0L, if (mine) mySince else myVoice?.since ?: mySince),
-                own = HandsFreeClock.single(if (mine) myFree.own else myVoice?.own ?: 0L, if (mine) mySince else myVoice?.since ?: mySince),
                 name = me,
             ),
         )
@@ -949,8 +946,8 @@ private val VIDEO_PICTURE_CORNER = 22.dp
 private fun VideoJoinRow(sides: List<LiveSide>, joint: VideoPill.Joint?, rects: Map<String, LiveRect>, union: LiveRect?, merge: Float, pad: Float, rtl: Boolean) {
     if (union == null || sides.isEmpty()) return
     val density = androidx.compose.ui.platform.LocalDensity.current
-    // The later of their hands-free starts, a sec after the second one went hands-free.
-    val since = sides.maxOf { it.own }
+    // The first of their hands-free starts: the call's time.
+    val since = com.chencohen.ptt.talk.HandsFreeClock.joined(sides.map { it.clock to it.clock })
     val names = sides.size == 2 && sides.all { it.video }
     val rowH = with(density) { VideoPill.CLOCK_ROW.dp.toPx() }
     val clockW = with(density) { 44.dp.toPx() }
@@ -1029,8 +1026,6 @@ internal data class VoiceSide(
     val handsFree: Boolean = false,
     /** When it went hands-free (Talker.handsFreeSince, TalkUiState.myHandsFreeSince; 0 unknown): the joined pill's clock. */
     val handsFreeSince: Long = 0L,
-    /** Its own hands-free start (not the chat's call time): the joined pill's clock counts from the later of the two. */
-    val own: Long = 0L,
 )
 
 /**
@@ -1286,11 +1281,10 @@ internal fun JoinedPillRow(sides: List<VoiceSide>, ring: (VoiceSide) -> Color) {
 }
 
 /**
- * A joined pill's timer: from the LATER of its faces' hands-free starts, when the second of them went hands-free
- * (2026-11-29, hen's "A"; it counted from the first, the call's time, 2026-11-30 to 2026-12-01), each its push's start if
- * none is known (HandsFreeClock.joined).
+ * A joined pill's timer: from the FIRST of its faces' hands-free starts, when the call began (2026-11-29, hen's "A";
+ * it was the later one), each its push's start if none is known (HandsFreeClock.joined).
  */
-internal fun joinedSince(sides: List<VoiceSide>): Long = com.chencohen.ptt.talk.HandsFreeClock.joined(sides.map { it.own to it.since })
+internal fun joinedSince(sides: List<VoiceSide>): Long = com.chencohen.ptt.talk.HandsFreeClock.joined(sides.map { it.handsFreeSince to it.since })
 
 /** The joined pill's faces' overlap (their boxes are wider than their rings), and the room under its clock. */
 private val JOINED_FACE_GAP = (-10).dp

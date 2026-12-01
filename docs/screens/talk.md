@@ -318,7 +318,7 @@ semibold: its own hands-free time, or the push's while held). No name tag and no
 - **Both hands-free: one pill** (`Joined.kind`: VOICES, VIDEO_VOICE, VIDEOS): one grey pill round both, pictures 6 dp
   apart (the same 6 dp as at its edge), a voice only as a face with its circle filled in a slot as high as the picture,
   one clock at the centre of the whole pill, and between two videos a name under each picture, the clock between them
-  ("You" for mine, ellipsized before the clock). The clock counts from the later hands-free start (below). Both
+  ("You" for mine, ellipsized before the clock). The clock is the call time, from the first hands-free start (below). Both
   videos: their order is the language's, as always (`VideoPill.joined`, in `LiveLayout.kt`).
 - **Joining and leaving is one move** (300 ms, the row's curve): the frames glide until they abut, their own shells and
   shadows fade as the one pill's comes in; one leaving goes up while the survivor re-centres. The bar's video card
@@ -334,11 +334,8 @@ has one call start, the moment the first hands-free in it began, mine or theirs 
 `CallStarts`, kept up on every change of the talk state). Renewals never move it (each talker's start is kept by
 "user.device", and the call start only ever takes the earlier), nor does someone joining or a pill splitting while
 anyone stays hands-free, nor leaving the chat or opening Full screen. It ends when nobody in the chat is hands-free,
-5 s after (a renewal's moment isn't an end). Every timer reads it: a single pill's, the floating
-window's pills (other chats' too) and the Full-screen call screen's time. **The joined pill's clock is the exception**
-(2026-11-29, hen, decided again 2026-12-01): it counts from the SECOND of the two going hands-free, the later of
-their own hands-free starts (`HandsFreeClock.joined` is the later; before 2026-12-01 it was the earliest, and the chat's
-call time won, so it counted from the first). Before, each counted on its own: a single
+5 s after (a renewal's moment isn't an end). Every timer reads it: a single pill's, the joined pill's, the floating
+window's pills (other chats' too) and the Full-screen call screen's time. Before, each counted on its own: a single
 pill from that talker's start, the joined one from the later and then the first of two, the floating window from its
 own burst times (reset after a gap), and Full screen from when it was opened; a talker whose hands-free beat came
 late after a renewal fell back to that push's own start, so the timer jumped.

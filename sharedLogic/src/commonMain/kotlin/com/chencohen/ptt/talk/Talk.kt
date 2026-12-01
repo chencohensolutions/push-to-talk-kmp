@@ -226,11 +226,8 @@ object BesidePlaying {
 object HandsFreeClock {
     fun single(handsFreeSince: Long, fallback: Long): Long = handsFreeSince.takeIf { it > 0L } ?: fallback
 
-    /**
-     * [starts]: each face's (hands-free start, its push's start). The joined pill's clock counts from the SECOND of them
-     * going hands-free, the later start (2026-11-29, hen; it was the first of them, the call's time, before 2026-12-01).
-     */
-    fun joined(starts: List<Pair<Long, Long>>): Long = starts.maxOfOrNull { (h, f) -> single(h, f) } ?: 0L
+    /** [starts]: each face's (hands-free start, its push's start). */
+    fun joined(starts: List<Pair<Long, Long>>): Long = starts.minOfOrNull { (h, f) -> single(h, f) } ?: 0L
 }
 
 /**

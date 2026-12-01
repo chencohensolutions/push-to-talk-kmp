@@ -78,11 +78,11 @@ data class TopCard(
             val v = videos.singleOrNull() ?: return null
             // Only the video's chat, and nothing else of theirs: my voice push there is said by the one button.
             if (row.any { it.chat != v.chat } || row.any { !it.video && !it.mine }) return null
-            // The call clock, as today's pills: both hands-free (joined): from the later of their starts; one: the chat's
-            // call time, else its own start; a held push has none.
+            // The call clock, as today's pills: the chat's call time, else from the hands-free starts (joined: the
+            // first of them; one: its own); a held push has none.
             val handsFree = row.filter { it.handsFree }
-            val clock = if (handsFree.size >= 2) HandsFreeClock.joined(handsFree.map { it.handsFreeSince to it.since })
-            else live.chat(v.chat).callSince ?: if (handsFree.isEmpty()) 0L else HandsFreeClock.single(handsFree[0].handsFreeSince, handsFree[0].since)
+            val clock = live.chat(v.chat).callSince
+                ?: if (handsFree.isEmpty()) 0L else HandsFreeClock.joined(handsFree.map { it.handsFreeSince to it.since })
             return TopCard(v, if (v.mine) "" else v.user, clock, emptyList(), bar.buttons)
         }
     }

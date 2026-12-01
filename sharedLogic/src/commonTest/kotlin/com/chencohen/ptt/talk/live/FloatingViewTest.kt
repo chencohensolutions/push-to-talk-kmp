@@ -263,7 +263,7 @@ class FloatingViewTest {
         val card = FloatingStore().update(videoView(talk, 4_000, setOf("testbot.1")), Front(), 4_000).card
         assertNotNull(card)
         assertEquals("testbot", card.face)
-        assertEquals(3_000L, card.clockSince, "the later of the two hands-free starts")
+        assertEquals(1_000L, card.clockSince, "the first of the two hands-free starts")
         assertEquals(BarButtons.Main.STOP_MINE, card.buttons.main, "the grey crossed microphone while I send")
     }
 
