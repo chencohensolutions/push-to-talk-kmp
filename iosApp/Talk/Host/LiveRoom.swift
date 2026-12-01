@@ -74,6 +74,10 @@ final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
             return made
         }
         provider.setKey(key: ownKey, participantId: identity, index: ownIndex)
+        // This phone's frames go out under its own key's index. With a key per sender the SDK doesn't move its current
+        // index when a key is set (it may be someone else's), so without this they were encrypted at index 0, where no
+        // key is, and dropped: nobody heard the iPhone (2026-12-01, with testbot).
+        provider.setCurrentKeyIndex(ownIndex)
         let room = Room(
             delegate: self,
             connectOptions: ConnectOptions(),
@@ -157,11 +161,11 @@ final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
         }
         Task {
             defer { locked { publishing = false } }
-            let track = await LocalAudioTrack.createTrack(name: "talk", options: Self.micOptions, reportStatistics: false)
+            let track = await LocalAudioTrack.createTrack(name: "talk", options: Self.micOptions, reportStatistics: true)
             do {
                 // Muted before it is published: nothing of the microphone leaves the phone until a press unmutes it.
                 try await track.mute()
-                try await room.localParticipant.publish(audioTrack: track, options: AudioPublishOptions(name: "talk", dtx: true, red: true))
+                try await room.localParticipant.publish(audioTrack: track, options: AudioPublishOptions(name: "talk", dtx: true, red: false))
                 // Kept only while this room is still the one, and the press hasn't given up on it (too late).
                 let kept = locked { () -> Bool in
                     guard self.room === room else { return false }
@@ -210,9 +214,27 @@ final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
             do {
                 if on { try await track.unmute() } else { try await track.mute() }
                 done(true)
+                if on { self.probe(track) }
             } catch {
                 NSLog("Talk: the microphone's mute didn't change: %@", "\(error)")
                 done(false)
+            }
+        }
+    }
+
+    /// While the microphone is live: what it captures and what leaves, once a second, in the log (TalkAudioProbe).
+    private func probe(_ track: LocalAudioTrack) {
+        let counter = MicCounter.shared
+        Task {
+            var lastSent: UInt64 = 0
+            var lastCaptured = counter.buffers
+            while locked({ self.mic === track }), !track.isMuted {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                let sent = track.statistics?.outboundRtpStream.first?.packetsSent ?? 0
+                let captured = counter.buffers
+                NSLog("TalkAudioProbe: out +%llu packets, microphone +%d buffers", sent &- lastSent, captured - lastCaptured)
+                lastSent = sent
+                lastCaptured = captured
             }
         }
     }
@@ -343,6 +365,30 @@ final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
               let type = AVAudioSession.InterruptionType(rawValue: raw)
         else { return }
         locked { interrupted = type == .began }
+    }
+}
+
+/// Counts the microphone's buffers (TalkAudioProbe).
+final class MicCounter: NSObject, AudioRenderer, @unchecked Sendable {
+    static let shared: MicCounter = {
+        let counter = MicCounter()
+        AudioManager.shared.add(localAudioRenderer: counter)
+        return counter
+    }()
+
+    private let lock = NSLock()
+    private var count = 0
+
+    var buffers: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
+    }
+
+    func render(pcmBuffer: AVAudioPCMBuffer) {
+        lock.lock()
+        count += 1
+        lock.unlock()
     }
 }
 

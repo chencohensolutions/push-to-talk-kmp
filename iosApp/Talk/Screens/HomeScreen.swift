@@ -34,7 +34,8 @@ struct HomeScreen: View {
                     }
                 }
                 .navigationDestination(for: Route.self) { route in
-                    destination(route)
+                    // Pages over home have the whole screen: the tabs would cover a chat's Push.
+                    destination(route).toolbar(.hidden, for: .tabBar)
                 }
         }
         .onChange(of: model.opened) { _, route in
