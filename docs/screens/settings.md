@@ -127,7 +127,7 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   to end, so whoever missed one reads it, with Play to hear it (design.md, "Pushes as text").
 - **In the background › Speech model** (under that switch while it is on; 2026-12-01): the model this phone uses: On
   this phone, Not on this phone yet (it downloads by itself on Wi-Fi) with **Download** (any network), Downloading with
-  a bar and the MB so far, or The download didn't finish with **Try again**. A model not published yet has no button.
+  a bar and the MB so far, or The download didn't finish with **Try again**.
 - **Advanced** (the page's last section, on a Snapdragon 8 Elite only, while the switch is on; 2026-12-01, hen): the
   NPU engine, **Qualcomm directly (QNN)** (the default) or **LiteRT on the NPU**, each with its own model and its last
   written-out push's voice length, time, model load and memory, to compare them. A note says when the chosen engine

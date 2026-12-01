@@ -753,7 +753,6 @@
     <string name="speech_model_title">Speech model</string>
     <string name="speech_model_here">On this phone (%1$d MB).</string>
     <string name="speech_model_missing">Not on this phone yet (%1$d MB). It downloads by itself on Wi-Fi.</string>
-    <string name="speech_model_unpublished">Not on this phone (%1$d MB), and not published to download yet.</string>
     <string name="speech_model_downloading">Downloading: %1$d of %2$d MB.</string>
     <string name="speech_model_failed">The download didn\'t finish (%1$d MB).</string>
     <string name="speech_model_download">Download</string>

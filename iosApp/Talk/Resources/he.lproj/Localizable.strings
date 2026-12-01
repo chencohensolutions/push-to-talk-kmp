@@ -717,7 +717,6 @@
 "speech_model_title" = "מודל הדיבור";
 "speech_model_here" = "בטלפון (%1$ld MB).";
 "speech_model_missing" = "עדיין לא בטלפון (%1$ld MB). הוא יורד לבד ב-Wi-Fi.";
-"speech_model_unpublished" = "לא בטלפון (%1$ld MB), ועדיין לא פורסם להורדה.";
 "speech_model_downloading" = "מוריד: %1$ld מתוך %2$ld MB.";
 "speech_model_failed" = "ההורדה לא הסתיימה (%1$ld MB).";
 "speech_model_download" = "הורדה";

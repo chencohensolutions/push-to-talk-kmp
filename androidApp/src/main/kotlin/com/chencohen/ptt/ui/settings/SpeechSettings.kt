@@ -39,8 +39,7 @@ internal fun SpeechModelRow(state: PushSpeech.State, download: () -> Unit) {
             PushSpeech.ModelStatus.Downloaded -> stringResource(R.string.speech_model_here, size)
             is PushSpeech.ModelStatus.Downloading -> stringResource(R.string.speech_model_downloading, megabytes(status.done), size)
             PushSpeech.ModelStatus.Failed -> stringResource(R.string.speech_model_failed, size)
-            PushSpeech.ModelStatus.NotDownloaded ->
-                stringResource(if (state.canDownload) R.string.speech_model_missing else R.string.speech_model_unpublished, size)
+            PushSpeech.ModelStatus.NotDownloaded -> stringResource(R.string.speech_model_missing, size)
         }
         Text(
             words,
@@ -50,7 +49,7 @@ internal fun SpeechModelRow(state: PushSpeech.State, download: () -> Unit) {
         if (status is PushSpeech.ModelStatus.Downloading) {
             LinearProgressIndicator(progress = { (status.done.toFloat() / state.size).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), color = LibraryColors.Accent)
         }
-        if (state.canDownload && (status == PushSpeech.ModelStatus.NotDownloaded || status == PushSpeech.ModelStatus.Failed)) {
+        if (status == PushSpeech.ModelStatus.NotDownloaded || status == PushSpeech.ModelStatus.Failed) {
             SecondaryButton(
                 stringResource(if (status == PushSpeech.ModelStatus.Failed) R.string.speech_model_retry else R.string.speech_model_download),
                 download,

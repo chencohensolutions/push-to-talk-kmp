@@ -756,7 +756,6 @@
     <string name="speech_model_title">מודל הדיבור</string>
     <string name="speech_model_here">בטלפון (%1$d MB).</string>
     <string name="speech_model_missing">עדיין לא בטלפון (%1$d MB). הוא יורד לבד ב-Wi-Fi.</string>
-    <string name="speech_model_unpublished">לא בטלפון (%1$d MB), ועדיין לא פורסם להורדה.</string>
     <string name="speech_model_downloading">מוריד: %1$d מתוך %2$d MB.</string>
     <string name="speech_model_failed">ההורדה לא הסתיימה (%1$d MB).</string>
     <string name="speech_model_download">הורדה</string>

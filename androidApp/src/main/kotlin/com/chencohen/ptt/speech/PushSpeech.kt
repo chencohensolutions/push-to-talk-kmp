@@ -70,16 +70,13 @@ class PushSpeech(private val context: Context) : SpeechToText {
         /** The size of [using]'s model, in bytes, and where it stands. */
         val size: Long,
         val status: ModelStatus,
-        /** False: this model isn't published to download yet. */
-        val canDownload: Boolean,
         /** Each engine's last written-out push on this phone. */
         val runs: Map<Engine, Run>,
     )
 
-    private class ModelFile(val name: String, val url: String?, val sha256: String, val size: Long)
+    private class ModelFile(val name: String, val url: String, val sha256: String, val size: Long)
     private class Model(val id: String, val files: List<ModelFile>, val engine: Engine) {
         val size = files.sumOf { it.size }
-        val published = files.all { it.url != null }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -128,7 +125,7 @@ class PushSpeech(private val context: Context) : SpeechToText {
             else -> ModelStatus.NotDownloaded
         }
         val runs = Engine.entries.mapNotNull { e -> lastRun(e)?.let { e to it } }.toMap()
-        return State(onNpuChip, chosen, model.engine, model.size, status, model.published, runs)
+        return State(onNpuChip, chosen, model.engine, model.size, status, runs)
     }
 
     /** Reads the state again (Settings coming up: files may have come or gone). */
@@ -166,7 +163,7 @@ class PushSpeech(private val context: Context) : SpeechToText {
     /** Gets this phone's model now, on any network (Settings' Download button; [prepare] only on Wi-Fi). */
     fun download() {
         val model = model()
-        if (downloaded(model) || !model.published) return refresh()
+        if (downloaded(model)) return refresh()
         synchronized(downloads) {
             if (downloads[model.id]?.isActive == true) return
             failed -= model.id
@@ -195,7 +192,7 @@ class PushSpeech(private val context: Context) : SpeechToText {
             }
             val part = File(dir, f.name + ".part")
             val digest = MessageDigest.getInstance("SHA-256")
-            val connection = URL(checkNotNull(f.url)).openConnection().apply {
+            val connection = URL(f.url).openConnection().apply {
                 connectTimeout = TIMEOUT_MS
                 readTimeout = TIMEOUT_MS
             }
@@ -392,16 +389,17 @@ class PushSpeech(private val context: Context) : SpeechToText {
         )
 
         // The same checkpoint compiled ahead for the Snapdragon 8 Elite's NPU for LiteRT 2.4.1 (QAIRT 2.52, litert-torch,
-        // 2026-11-30). Not published yet (it waits for hen's yes): until then the files come by adb, and the URL is null.
-        private val LITERT_NPU_URL: String? = null
-        private fun npuFile(name: String, sha256: String, size: Long) = ModelFile(name, LITERT_NPU_URL?.let { "$it/$name" }, sha256, size)
+        // 2026-11-30), published by hen (2026-12-01): hencohen83/zipformer2-66m-streaming-he-litert-sm8750, at its first
+        // upload.
+        private const val LITERT_NPU_URL = "https://huggingface.co/hencohen83/zipformer2-66m-streaming-he-litert-sm8750/resolve/c7b9eddef3dbe3ef477cf5e7fd74624e0531bbec"
+        private fun npuFile(name: String, sha256: String, size: Long) = ModelFile(name, "$LITERT_NPU_URL/$name", sha256, size)
         val LITERT_NPU = Model(
             "ivrit-zipformer2-66m-streaming-litert-npu-sm8750",
             listOf(
                 npuFile("encoder.tflite", "87fd6d5ac2cdaee5cf2b2837a8e2c50bf5a7df6df0c0cb01dc3d1edb16a815d7", 152_220_560),
                 npuFile("decoder.tflite", "29ea50cbab09d8daf9650d5875c8234fbe39b0c31ab46a6b929ac9fdfae64c47", 2_184_688),
                 npuFile("joiner.tflite", "ba0cff59547d9c151e04fe1192aa7a65661771a4ed1762ad09f57e7a30116410", 1_607_136),
-                ModelFile("tokens.txt", LITERT_NPU_URL?.let { "$it/tokens.txt" }, "e4ebb5e72a6aeef47437a55fa2308ebbedb7c51c557de7a89bf965c23ea9af4a", 17_086),
+                ModelFile("tokens.txt", "$LITERT_NPU_URL/tokens.txt", "e4ebb5e72a6aeef47437a55fa2308ebbedb7c51c557de7a89bf965c23ea9af4a", 17_086),
             ),
             engine = Engine.LITERT_NPU,
         )

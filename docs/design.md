@@ -1032,8 +1032,8 @@ A push someone missed shows on their phone as its words, with a small Play line 
       is about five times slower). The QNN headers (2.40) are read at build time out of Qualcomm's public SDK zip by
       HTTP ranges and checked against a pinned sha256 (`qnnHeaders`).
     - **LiteRT on the NPU**: `LiteRtNpuTransducer`, LiteRT 2.4.1's `CompiledModel` (NPU only, burst) on graphs
-      converted with litert-torch and compiled ahead for the chip with QAIRT 2.52 (156 MB; not published to download
-      yet), through Qualcomm's LiteRT dispatch library.
+      converted with litert-torch and compiled ahead for the chip with QAIRT 2.52 (156 MB,
+      hencohen83/zipformer2-66m-streaming-he-litert-sm8750), through Qualcomm's LiteRT dispatch library.
     Both load one set of Qualcomm's libraries, QAIRT 2.52's (`com.qualcomm.qti:qnn-runtime`, only the CPU side and
     Hexagon V79; they must be files on the phone: useLegacyPackaging; `libcdsprpc.so` asked for in the manifest):
     LiteRT 2.4.1 needs 2.52, and 2.52 loads the 2.40 context binaries. LiteRT's Kotlin API and libraries are taken

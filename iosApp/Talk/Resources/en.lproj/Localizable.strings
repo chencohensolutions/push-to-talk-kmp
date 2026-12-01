@@ -718,7 +718,6 @@
 "speech_model_title" = "Speech model";
 "speech_model_here" = "On this phone (%1$ld MB).";
 "speech_model_missing" = "Not on this phone yet (%1$ld MB). It downloads by itself on Wi-Fi.";
-"speech_model_unpublished" = "Not on this phone (%1$ld MB), and not published to download yet.";
 "speech_model_downloading" = "Downloading: %1$ld of %2$ld MB.";
 "speech_model_failed" = "The download didn't finish (%1$ld MB).";
 "speech_model_download" = "Download";
