@@ -152,6 +152,15 @@ class IosPtt(
     }
 
     /**
+     * Calls' room (LiveKit's Swift SDK, in Swift) and the platform's part of a call (CallKit, in Swift): from now on
+     * calls are placed and answered here. Set once, when the app starts.
+     */
+    fun setCalls(room: com.chencohen.ptt.ios.IosCallRoom, host: com.chencohen.ptt.calls.CallHost) {
+        hub.calls.transport = com.chencohen.ptt.calls.IosCallTransport(room)
+        hub.calls.host = host
+    }
+
+    /**
      * How Swift's own connection to the server (LiveKit's signalling, piped to `/rtc`) knows the server and shows this
      * phone's certificate; null before enrolling. Read anew for each connection: the kept key and CA may change.
      */
