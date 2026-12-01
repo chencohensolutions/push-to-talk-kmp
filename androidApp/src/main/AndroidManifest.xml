@@ -28,6 +28,7 @@
     <!-- Phase 6: video calls, a ringing call on the lock screen, the running call's service. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- The reply bubble over other apps (Settings › Talk, off by default). -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -184,6 +185,11 @@
                 android:name="android.provider.CONTACTS_STRUCTURE"
                 android:resource="@xml/talk_contacts" />
         </service>
+        <!-- A shared original on its way: its progress, and the download goes on with the app left (2026-12-01). -->
+        <service
+            android:name=".OriginalDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <service
             android:name=".TalkMessagingService"
             android:exported="false">

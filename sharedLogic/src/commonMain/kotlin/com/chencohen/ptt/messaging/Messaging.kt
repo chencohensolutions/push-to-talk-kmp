@@ -30,6 +30,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -1006,6 +1009,15 @@ internal class Messaging(
         myFiles = { api.myFiles() },
     )
 
+    init {
+        // The last original got (or given up) with the app in the back: the connection kept for it closes (2026-12-01).
+        scope.launch {
+            media.originals.map { all -> all.values.any { it.busy } }.distinctUntilChanged().drop(1).collect { getting ->
+                if (!getting && idleInBack() && waking == 0) socket.stop()
+            }
+        }
+    }
+
     /** Whether the phone is on Wi-Fi or another network that isn't metered (the platform sets it): originals go up at once. */
     var unmetered: () -> Boolean = { false }
 
@@ -1608,10 +1620,10 @@ internal class Messaging(
     }
 
     /**
-     * In the back with nothing that needs /ws: no Stay connected, no burst going on, no warm room, and no floating
-     * bar whose Push shows ([pushShowing]). Only then is the connection closed.
+     * In the back with nothing that needs /ws: no Stay connected, no burst going on, no warm room, no floating
+     * bar whose Push shows ([pushShowing]), and no original on its way. Only then is the connection closed.
      */
-    private fun idleInBack() = !foreground && !stayConnected && !talk.busy && live.warmFor() <= now() && live.pushShown == null
+    private fun idleInBack() = !foreground && !stayConnected && !talk.busy && live.warmFor() <= now() && live.pushShown == null && !media.gettingOriginals
 
     /**
      * The floating bar's Push shows for [chat] (null: the bar went, or the screen turned off or locked under it). While
@@ -1684,7 +1696,7 @@ internal class Messaging(
         if (waking > 1) return
         host?.warm(null, false)
         // Not under the floating bar's Push: a press there goes out at once ([pushShowing]).
-        if (!foreground && !stayConnected && live.pushShown == null) socket.stop()
+        if (!foreground && !stayConnected && live.pushShown == null && !media.gettingOriginals) socket.stop()
     }
 
     fun talkSettings(): TalkSettings = TalkSettings(
@@ -1879,7 +1891,7 @@ internal class Messaging(
     /** Stay connected's service started ([on]) or stopped: /ws stays open in the background while it runs. */
     suspend fun keepConnected(on: Boolean) {
         stayConnected = on
-        if (on) open() else if (!foreground && live.pushShown == null) socket.stop()
+        if (on) open() else if (!foreground && live.pushShown == null && !media.gettingOriginals) socket.stop()
     }
 
     /** Uploads the keys if needed and opens /ws. */
