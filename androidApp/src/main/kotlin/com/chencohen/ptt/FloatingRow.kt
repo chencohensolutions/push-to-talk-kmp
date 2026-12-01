@@ -960,8 +960,8 @@ internal object FloatingRow {
         myPill?.urgent = urgentNow
         myCell?.edgeColor(if (urgentNow) URGENT else myPill?.ringColor ?: PillRings.MINE_DEFAULT)
         // Their words as they are now, before the pills are measured: a pill comes in at its real width.
-        theirPill?.tick(0f)
-        myPill?.tick(0f)
+        theirPill?.tick()
+        myPill?.tick()
         // A group's members; else the other chats talking to me now, each its own pill beside this chat's (2026-11-29,
         // hen: the row shows every live chat), a little fainter than the chosen chat's.
         syncGroup(context, members)
@@ -1522,11 +1522,11 @@ internal object FloatingRow {
         }
     }
 
-    /** The voice pills' rings glow with the voice, theirs and mine, and their times count. */
+    /** The voice pills' times count, theirs and mine. */
     internal val topPulse = object : Runnable {
         override fun run() {
             if (topWindow == null) return
-            theirPill?.tick(com.chencohen.ptt.talk.TalkAudio.playLevel)
+            theirPill?.tick()
             // My push still connecting (its room isn't ready; 2026-11-27, hen: shown in the pill, without words, nothing
             // spinning): my pill and its frame in still grey dashes, no time, until the push is live.
             val connecting = topWindow?.context?.let { c -> messagingState(c).value.talk.own?.takeIf { it.chat == chat }?.connecting } == true
@@ -1535,13 +1535,13 @@ internal object FloatingRow {
             myCell?.connecting(connecting)
             // Live now, and hands-free: the handset comes in, its pill widening for it, in one move.
             if (myPill?.marked != marked && !topHiding) topWindow?.context?.let { placeTop(it) }
-            myPill?.tick(com.chencohen.ptt.talk.TalkAudio.micLevel)
-            theirCell?.both?.tick(com.chencohen.ptt.talk.TalkAudio.playLevel, com.chencohen.ptt.talk.TalkAudio.micLevel, joinedSince())
+            myPill?.tick()
+            theirCell?.both?.tick(joinedSince())
             // A video pill's own time, and a video join's one clock.
             theirCell?.tickVideoTimer(com.chencohen.ptt.talk.HandsFreeClock.single(theirPill?.timerSince ?: 0L, theirPill?.timerFallback ?: 0L))
             myCell?.tickVideoTimer(com.chencohen.ptt.talk.HandsFreeClock.single(myPill?.timerSince ?: 0L, myPill?.timerFallback ?: 0L))
             if (videoJoined && joinMerge > 0f) unionShell?.tick(joinedSince())
-            groupCells.values.forEach { it.cell.pill.tick(com.chencohen.ptt.talk.TalkAudio.playLevel) }
+            groupCells.values.forEach { it.cell.pill.tick() }
             main.postDelayed(this, 60)
         }
     }
@@ -1956,7 +1956,7 @@ internal object FloatingRow {
             g.cell.pill.handsFree = m.handsFree
             g.cell.pill.timerSince = callSinceOf(context, g.member.key) ?: m.handsFreeSince
             g.cell.pill.timerFallback = m.since
-            g.cell.pill.tick(0f)
+            g.cell.pill.tick()
             val name = android.text.BidiFormatter.getInstance().unicodeWrap(m.user)
             if (g.tag.text.toString() != name) g.tag.text = name
         }

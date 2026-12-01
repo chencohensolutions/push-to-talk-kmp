@@ -1701,7 +1701,10 @@ internal object FloatingBar {
 
     // ---- The live row at the top -------------------------------------------------------------------------------
 
-    /** A ring around the pill pulses with the voice (teal; green while a call rings). */
+    /**
+     * The bar's per-frame follow-ups. Its rim is still (2026-12-01, hen: "dont change the border"; a teal ring pulsed
+     * round it with the voice before); only a ringing call draws it green.
+     */
     internal val pulse = object : Runnable {
         override fun run() {
             val row = pill ?: return
@@ -1714,9 +1717,7 @@ internal object FloatingBar {
                 else -> 0f
             }.coerceIn(0f, 1f)
             val density = context.resources.displayMetrics.density
-            val active = talking || theirs != null || ringing != null
-            // The voice's ring on the bar's face; at rest, its light rim.
-            if (active) barFace?.setStroke((density * (1.5f + 4 * level)).toInt().coerceAtLeast(rimPx(context)), if (ringing != null) HERE else TEAL)
+            if (ringing != null) barFace?.setStroke((density * 1.5f).toInt().coerceAtLeast(rimPx(context)), HERE)
             else barFace?.setStroke(rimPx(context), RIM)
             // Whole while it rings (Answer) or is locked; else as its ring has it, and grown with my voice.
             val scale = (if (ringing != null || locked) 1f else pushScale) * (1f + 0.15f * (if (talking) level else 0f))
