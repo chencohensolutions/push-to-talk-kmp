@@ -58,6 +58,7 @@ class TalkApp : Application() {
         }
         CallNotifications.createChannels(this)
         AppUpdates.createChannel(this)
+        OriginalDownloadService.watch(this)
         // LiteRT from Play services for the car's speech detector (Android Auto); Silero in Kotlin without it.
         com.chencohen.ptt.talk.LiteRtSpeechDetector.initialize(this)
         setCallHost(this, AndroidCallHost(this))

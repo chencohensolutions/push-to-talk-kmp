@@ -370,8 +370,13 @@ private fun ItemPage(
         }
     }
     val clipPath = if (item.kind == MediaKind.VIDEO && item.clip != null && ready == null && state !is OriginalState.Streaming) clipFile(context, message.id, item, clip) else null
+    // A video sent as a plain file (its sender's phone couldn't read it as one) still plays here once it is here; one
+    // the player can't play opens in another app, as any file (2026-12-01).
+    val videoFile = item.kind == MediaKind.FILE && item.mime.startsWith("video/")
+    var unplayable by remember(item.id, ready?.path) { mutableStateOf(false) }
     when {
         item.kind == MediaKind.VIDEO && ready != null -> Player(ready.path, shapeOf(item)) { MediaItem.fromUri(uriOf(ready.path)) }
+        videoFile && ready != null && !unplayable -> Player(ready.path, shapeOf(item), failed = { unplayable = true }) { MediaItem.fromUri(uriOf(ready.path)) }
         item.kind == MediaKind.VIDEO && state is OriginalState.Streaming -> StreamedPlayer(state, shapeOf(item), stream)
         // The preview clip, until the original is here: written once to the cache, played from there.
         clipPath != null -> Player("clip:$clipPath", shapeOf(item)) { MediaItem.fromUri(Uri.fromFile(File(clipPath))) }
@@ -447,7 +452,7 @@ private fun ItemPage(
 
 /** A picture that pinches and pans; a double tap zooms in or back. */
 @Composable
-private fun Player(key: String, shape: Float, build: (ExoPlayer.Builder) -> ExoPlayer.Builder = { it }, media: () -> MediaItem) {
+private fun Player(key: String, shape: Float, build: (ExoPlayer.Builder) -> ExoPlayer.Builder = { it }, failed: () -> Unit = {}, media: () -> MediaItem) {
     val context = LocalContext.current
     val player = remember(key) {
         build(ExoPlayer.Builder(context)).build().apply {
@@ -463,6 +468,11 @@ private fun Player(key: String, shape: Float, build: (ExoPlayer.Builder) -> ExoP
     var ratio by remember(player) { androidx.compose.runtime.mutableFloatStateOf(shape) }
     DisposableEffect(player) {
         val listener = object : androidx.media3.common.Player.Listener {
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                android.util.Log.w("TalkMedia", "Couldn't play the video", error)
+                failed()
+            }
+
             override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) {
                 if (size.width <= 0 || size.height <= 0) return
                 ratio = com.chencohen.ptt.talk.VideoShape.upright(size.width * size.pixelWidthHeightRatio / size.height, size.unappliedRotationDegrees)
