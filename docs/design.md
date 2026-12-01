@@ -803,8 +803,8 @@ https://claude.ai/artifact/K8LQASQNarMxVAYKQdMQoQ. The server side is done (ptt-
 - **Frames.** `Send.push_user` and `PushKind.MEDIA` (7), synced from the server's ptt.proto.
 
 - **Sending (A2).** `MediaSharing.prepare` reads each item through the platform's `MediaPreparer`
-  (`AndroidMediaPreparer`: name, size, type, SHA-256, EXIF time and place with `setRequireOriginal`, a video's own
-  metadata; for pictures one JPEG XL per width, upright, quality 95, effort 7: hen chose Journal's "max" preview
+  (`AndroidMediaPreparer`: name, size, type, SHA-256, EXIF time and place, a video's own
+  metadata; never through `setRequireOriginal`, which without `ACCESS_MEDIA_LOCATION` makes a URI unopenable; for pictures one JPEG XL per width, upright, quality 95, effort 7: hen chose Journal's "max" preview
   quality, and on hen's photos a 1080 × 1440 preview is about 450 to 500 KB). The widths are `PreviewSpec.widths`:
   each receiving screen's (from `AboutContent`, kept in `contact_screens`; 1080 when a phone didn't say) and this
   phone's, none wider than the picture, at most three. Each item gets its own key; its previews are sealed and kept in

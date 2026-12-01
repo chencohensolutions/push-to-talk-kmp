@@ -27,6 +27,9 @@ import kotlin.math.roundToInt
  * Reads what the user shares (2026-11-28, hen): its name, size and type, its SHA-256, when and where it was taken
  * (EXIF, or a video's own metadata), and for a picture or a video one JPEG XL preview per width asked for, upright, at
  * quality 95 (hen: "max", as Journal's previews). The file itself isn't copied: its URI is kept.
+ *
+ * Never through MediaStore.setRequireOriginal: Talk doesn't ask for ACCESS_MEDIA_LOCATION (2026-11-30), and without it
+ * such a URI can't be opened at all (every video from the pictures and videos went as a plain file, 2026-12-01).
  */
 class AndroidMediaPreparer(context: Context) : MediaPreparer {
     private val app = context.applicationContext
@@ -152,12 +155,8 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
         digest.digest()
     }.getOrNull()
 
-    /** The original's bytes with its location (MediaStore hides it without setRequireOriginal and ACCESS_MEDIA_LOCATION, which Talk no longer asks for: 2026-11-30). */
-    private fun original(uri: Uri): Uri =
-        if (uri.authority == MediaStore.AUTHORITY) runCatching { MediaStore.setRequireOriginal(uri) }.getOrDefault(uri) else uri
-
     private fun image(uri: Uri, mime: String, name: String, size: Long, sha: ByteArray, source: String, widths: (Int) -> List<Int>): PreparedItem? {
-        val exif = runCatching { openExif(original(uri)) ?: openExif(uri) }.getOrNull()
+        val exif = runCatching { openExif(uri) }.getOrNull()
         // Upright: ImageDecoder turns it by its EXIF orientation.
         // Decoded just wide enough for the widest preview, at an exact size: a sample size may be rounded by the decoder
         // (a HEIC asked for 1/2 came at 1/3, 2026-11-28, hen: "why preview image width is 1000 shouldn't it be 1080?").
@@ -199,11 +198,11 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
         val uri = Uri.parse(source)
         val mime = runCatching { resolver.getType(uri) }.getOrNull().orEmpty()
         when {
-            mime.startsWith("image/") -> imageTakenWhere(uri, runCatching { openExif(original(uri)) ?: openExif(uri) }.getOrNull())
+            mime.startsWith("image/") -> imageTakenWhere(uri, runCatching { openExif(uri) }.getOrNull())
             mime.startsWith("video/") -> {
                 val retriever = MediaMetadataRetriever()
                 try {
-                    retriever.setDataSource(app, original(uri))
+                    retriever.setDataSource(app, uri)
                     val place = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)?.let(::iso6709)
                     TakenWhere(
                         takenAt = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)?.let(::videoTakenAt) ?: 0,
@@ -250,7 +249,7 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
     private suspend fun video(uri: Uri, mime: String, name: String, size: Long, sha: ByteArray, source: String, widths: (Int) -> List<Int>): PreparedItem? {
         val retriever = MediaMetadataRetriever()
         return try {
-            retriever.setDataSource(app, original(uri))
+            retriever.setDataSource(app, uri)
             val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
             val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
             val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
@@ -320,7 +319,7 @@ class AndroidMediaPreparer(context: Context) : MediaPreparer {
                     val effects = if (minOf(width, height) > CLIP_SHORT_SIDE) {
                         androidx.media3.transformer.Effects(emptyList(), listOf(androidx.media3.effect.Presentation.createForShortSide(CLIP_SHORT_SIDE)))
                     } else androidx.media3.transformer.Effects.EMPTY
-                    val edited = androidx.media3.transformer.EditedMediaItem.Builder(androidx.media3.common.MediaItem.fromUri(original(uri))).setEffects(effects).build()
+                    val edited = androidx.media3.transformer.EditedMediaItem.Builder(androidx.media3.common.MediaItem.fromUri(uri)).setEffects(effects).build()
                     transformer.start(edited, out.absolutePath)
                     // How far it got, read on the main thread as Transformer wants, every quarter second.
                     val main = android.os.Handler(android.os.Looper.getMainLooper())
