@@ -1206,6 +1206,10 @@
     <string name="battery_share_body">רק הצ\'אט הזה רואה אותה, מוצפן מקצה לקצה.</string>
     <string name="battery_share_body_m">רק הוא רואה אותה, מוצפן מקצה לקצה.</string>
     <string name="battery_share_body_f">רק היא רואה אותה, מוצפן מקצה לקצה.</string>
+    <string name="battery_header">להציג את הסוללה של איש הקשר בכותרת הצ\'אט</string>
+    <string name="battery_header_m">להציג את הסוללה שלו בכותרת הצ\'אט</string>
+    <string name="battery_header_f">להציג את הסוללה שלה בכותרת הצ\'אט</string>
+    <string name="battery_header_body" formatted="false">תמיד, ליד התמונה. כשכבוי: רק ב-10% ומטה.</string>
     <string name="battery_save">לחסוך לו/לה סוללה כשהיא חלשה</string>
     <string name="battery_save_m">לחסוך לו סוללה כשהיא חלשה</string>
     <string name="battery_save_f">לחסוך לה סוללה כשהיא חלשה</string>

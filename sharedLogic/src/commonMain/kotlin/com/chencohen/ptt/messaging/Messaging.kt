@@ -272,9 +272,18 @@ data class TalkSettings(
      * doesn't bring theirs into the talk room (no warm-up, a push kept for them) and live typing stops both ways.
      */
     val saveBatteryOff: Set<String> = emptySet(),
+    /**
+     * Show their battery in the chat header (2026-12-01, hen; off by default): the contacts whose shared battery shows
+     * there always, not only at 10% or less.
+     */
+    val batteryHeader: Set<String> = emptySet(),
 ) {
     /** Whether [chat]'s "Save her battery when it's low" is on (one to one only). */
     fun savesBatteryOf(chat: String): Boolean = Group.idOf(chat) == null && chat !in saveBatteryOff
+
+    /** [chat]'s shared [battery] as its header shows it: always with [batteryHeader] on, else only while low; null: none. */
+    fun headerBattery(chat: String, battery: PeerBattery?, now: Long): PeerBattery? =
+        battery?.takeIf { chat in batteryHeader || it.low(now) }
 
     /** Whether [clip]'s burst in [chat] stays as a message (voice messages always do). */
     fun keeps(chat: String, clip: Clip): Boolean = clip.kind == ClipKind.VOICE || (if (clip.video) chat in keepVideo else chat in keepVoice)
@@ -1721,6 +1730,7 @@ internal class Messaging(
         bothLiveCall = settings.bothLiveCallChats,
         batteryShare = settings.batteryShareChats,
         saveBatteryOff = settings.saveBatteryOffChats,
+        batteryHeader = settings.batteryHeaderChats,
         liveTyping = settings.liveTyping,
         liveTypingFor = settings.liveTypingFor,
         liveTypingKnown = settings.liveTypingKnown,
@@ -1779,6 +1789,7 @@ internal class Messaging(
         settings.keepVideoChats = talk.keepVideo
         settings.bothLiveCallChats = talk.bothLiveCall
         if (talk.saveBatteryOff != before.saveBatteryOff) settings.saveBatteryOffChats = talk.saveBatteryOff
+        if (talk.batteryHeader != before.batteryHeader) settings.batteryHeaderChats = talk.batteryHeader
         if (talk.batteryShare != before.batteryShare) {
             settings.batteryShareChats = talk.batteryShare
             // Turned on: told now; turned off: told it stopped (shareBattery reads the new set).
