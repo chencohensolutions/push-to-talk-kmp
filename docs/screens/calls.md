@@ -133,6 +133,16 @@ lock screen, and answers. A running call has an ongoing call notification with *
 answered leaves a "Missed voice call" / "Missed video call" notification that opens its chat. Channels: Incoming
 calls (high), Ongoing call (low), Missed calls.
 
+**One Telecom registration, one audio owner** (refactor step 6). The app registers with Telecom once (`Telecom.kt`,
+video calling included) and both calls and the talk session (talk.md, the woken burst's Telecom session) add their
+Telecom calls through it (D17: each had its own registration, with different capabilities). Who may set the audio
+mode is one shared value, `Messaging.audioOwner` (`AudioOwner`: CALL from a call's ring to its end, TALK while a talk
+room, a press or a push is on, else NONE; P9): while a call has it, talk sets neither the mode nor the communication
+device (the press's speakerphone tuning, the room's call speaker), a talk session in Telecom ends and none starts, and
+no talk room is joined (`RoomPlan`'s `phoneCall`: every room None until the call is over, then the plan joins as
+before). The call's host callbacks (ring, ongoing, ended, missed) are taken one at a time in the order they came, and
+none for a call already over (`CallHostOrder`): a quick end can no longer leave a call ringing or its session open.
+
 ## In the chat and the Calls tab
 
 Each call is an entry in its chat, in a bubble on the caller's side: the call or video icon and "Voice call · 3:12",
@@ -148,19 +158,27 @@ show here."
 
 "Make it a call" is gone from the chat and the floating window (hen: "it's not 'make it a call', because two people
 speaking is already a call, just in a floating layout; I want to navigate to the call screen and out to the floating
-layout at ease"; "'Full screen' is enough"). In its place "⤢ Full screen" shows while their video or both of us are
-live: under the live panel in the chat (`FullScreenChip`), under the boxes in the floating window. A tap opens the
-same live talk full screen in the app (`LiveFull`, `LiveFullScreen`), on the call screen itself (2026-11-27, hen:
+layout at ease"; "'Full screen' is enough"). In its place a "⤢ Full screen" button showed while their video or both
+of us were live, under the live panel in the chat and under the boxes in the floating window; **it is gone**
+(2026-12-01, hen: "remove the full screen button"), and with it the only way into this screen from the chat and the
+floating window (it stays what a call opens). It was a tap that opened the
+same live talk full screen in the app (`LiveFullScreen`; opened in the store, `MessagingState.fullScreen`), on the call screen itself (2026-11-27, hen:
 "the layout should be exactly as the call screen layout, with end call button"; "use the same screen"):
 `CallScreen` draws the talk room's videos (`LiveVideos`, from `LiveTalkVideo`) with every layout, pill and button a
-call has, the time from when it opened. Nothing is dialled, nothing rings and the other phone isn't told anything.
+call has, the time from when it opened. It is a view of my hands-free run in the chat (refactor step 6,
+`talk/live/FullScreen.kt`, `FullScreenTest`): the call it draws is worked out in shared code (`FullScreen.view`, no
+call of its own made up by the screen), and what opening it, its buttons, leaving it and Hang up do are the store's
+(`Messaging.openFullScreen`, `fullScreenMedia`, `closeFullScreen`, `hangUpFullScreen`). Nothing is dialled, nothing rings and the other phone isn't told anything.
 Already live when I tap it (my push held, hands-free, or the floating window's), the same press goes on there, my
 microphone and camera as they were (2026-11-27, hen: "when transmitting my camera or only voice and entering full
-screen my camera or microphone should stay on"; `LiveFull.open`'s `mic` and `camera`). Otherwise I start muted, the
+screen my camera or microphone should stay on"; `FullScreen.lockAtOpen`: a press still held goes on hands-free, video if it was). Otherwise I start muted, the
 microphone button with its line through it, as in a call. Unmute holds a press for me (renewed every 55 s, so the
 other side sees me live as for any push) until muted again; Camera does the same with my video (it unmutes too),
-mine in the call's own window. There is no Flip (the talk camera has none). Hang up ends the call (talk.md, "End call":
-`Talk.endCall` lets my press go, nobody muted) and opens the chat (the floating window closes as its chat opens).
+mine in the call's own window. There is no Flip (the talk camera has none). Hang up is the floating bar's End call
+(D16, hen's decision 7 with 2026-11-30's "end call, no mute"; talk.md, "End call": `Talk.endCall` lets my press go,
+the room is left, they are told, nobody muted), then it goes back to where it came from (`FullScreen.afterHangUp`):
+opened from the floating window, the app goes to the back and the floating window shows the chat again (as the bar
+leaves me where I was); from the chat, the chat. Before, it opened the chat whatever it came from.
 While my microphone is on here it is hands-free, said to Talk as "full" (talk.md, "My hands-free said by each
 screen"), so the other side sees my hands-free pill. The chevron at the top start, or Back, shrinks it: back to
 the floating layout when it came from there (the app goes to the back and the floating window shows them again),
@@ -176,16 +194,14 @@ of my press first and nothing brought the window back for it. Both live becomes 
 
 ## A push turned into a call (2026-11-26, hen)
 
-"You're both live · Make it a call" (or Both live becomes a call after 10 s) turns the talk room into the call, with
+Both live becomes a call (the chat's setting, after 10 s both live) turns the talk room into the call, with
 no ringing, and both phones go straight to a full call screen (`RoomCallScreen`, "turn push to transmit into call
 ... should navigate to the call screen"): their camera in the middle, whole, or their face while they show none; mine
 in a small rounded window at the top end while it's on; the chat's name and the time on top; Mute, Camera and Hang
 up at the bottom, as on any call. Back does nothing during it. Hang up ends it on both phones and they're back in the
 chat, where it is logged like any call. A video call taken at once because both were live also opens on the usual
-call screen. The call inside the chat (below) is no longer used.
-
-## A call inside the chat (2026-11-24, hen)
-
-Started from "You're both live · Make it a call" (or by itself after 10 s with Both live becomes a call), the call
-shows inside the chat instead of over everything: docs/screens/conversation.md, "Live in the chat". Full screen, or
-leaving the chat, shows the usual call screen. It is logged like any call.
+call screen: one ringing from a chat where I'm hands-free (`BothLive.takesAtOnce`, refactor step 7; before, only
+while that chat's screen had said so). Both live (`BothLive.of`) and its 10 s (`BothLive.AUTO_CALL_MS`) are shared;
+the chat on screen still counts the 10 s. The room call is the store's (refactor step 6): `TalkUiState.roomCall`, read as the chat's `ChatLive.call`
+(it was Messaging's own `MessagingState.roomCall`). The call inside the chat and its chip ("You're both live · Make it a call") are gone (refactor step 6,
+hen's decision 9: they had no callers left); only Both live becomes a call (the setting) still starts one.

@@ -127,4 +127,13 @@ class CallGridTest {
         assertEquals(5, CallGrid.nearest(slots, 180f, 420f))
         assertEquals(1, CallGrid.nearest(slots, 90f, 60f))
     }
+
+    @Test
+    fun contentCoversOrFitsAndCropShareIsTheMiddle() {
+        assertEquals(1000f to 1333.3334f, CallGrid.content(1000f, 1000f, 0.75f, cover = true))
+        assertEquals(750f to 1000f, CallGrid.content(1000f, 1000f, 0.75f, cover = false))
+        assertEquals(0.75f to 1f, CallGrid.cropShare(1f, 0.75f), "a square picture in a 3:4 tile: its middle three quarters across")
+        assertEquals(1f to 0.75f, CallGrid.cropShare(0.75f, 1f))
+        assertEquals(CallGrid.Face(0.5f, 0.4f, 0.15f, 0.2f), CallGrid.Face.of(0.5f, 0.4f, 0.2f))
+    }
 }

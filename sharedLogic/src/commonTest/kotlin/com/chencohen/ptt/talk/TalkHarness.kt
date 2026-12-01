@@ -132,17 +132,35 @@ internal class FakeRoom : TalkTransport {
     override suspend fun join(url: String, token: String, identity: String, ownKey: ByteArray, ownIndex: Int): Boolean {
         if (joinTakes > 0) kotlinx.coroutines.delay(joinTakes)
         joined = true
+        joins++
         return true
     }
 
+    var joins = 0
+    var leaves = 0
+
+    /** Demoted to a room only listened in (LiveTalk's reconciler): nothing of mine goes out there. */
+    var onlyListening = false
+    override suspend fun listenOnly(on: Boolean) {
+        onlyListening = on
+        if (on) live = false
+    }
+
     override fun leave() {
+        if (joined) leaves++
         joined = false
         live = false
     }
 
     override fun setKey(identity: String, key: ByteArray, index: Int) {}
+
+    /** Each "playing now" the phone sent through this room (RoomHeard, sealed). */
+    val heardSent = mutableListOf<ByteArray>()
+    override suspend fun sendHeard(bytes: ByteArray) {
+        heardSent += bytes
+    }
     override suspend fun setTalking(on: Boolean) {
-        live = on && joined
+        live = on && joined && !onlyListening
     }
 
     override val talkingLive get() = live
@@ -182,6 +200,11 @@ internal class FakeHost(var allow: Boolean) : TalkHost {
     /** How long readying to play off screen takes (a talk session: seconds). */
     var takes = 0L
     val notified = mutableListOf<String>()
+    /** What the talk logged (the PushRuns lines). */
+    val logged = mutableListOf<String>()
+    override fun log(line: String) {
+        logged += line
+    }
     /** Each notification's HeardStatus (0 for a plain missed push). */
     val notifiedWhy = mutableListOf<Int>()
     var prepared = 0
@@ -205,10 +228,17 @@ internal class FakeHost(var allow: Boolean) : TalkHost {
     }
 }
 
-internal class TalkPhone(val server: FakeServer, val user: String, scope: TestScope, seed: Int) {
+/** What the platform says of Talk's right to sound: the test sets it. */
+internal class FakeRights(var granted: Boolean = true, var muted: Boolean = false) : SoundRights {
+    override fun granted() = granted
+    override fun mutedNow() = muted
+}
+
+/** [prefs]: what the phone kept, from an older app too (a saved value of a setting since removed). */
+internal class TalkPhone(val server: FakeServer, val user: String, scope: TestScope, seed: Int, prefs: TalkPrefsStore = TalkPrefsStore()) {
     /** The phone's clock (ms). */
     var clock = 1_000_000L
-    val settings = PttSettings(TalkPrefsStore()).apply {
+    val settings = PttSettings(prefs).apply {
         serverUrl = "https://203.0.113.7:56400/query"
         identityAlias = "ptt-device-$user-1"
         serverDiscovery = KeptDiscovery(fingerprint = "ab".repeat(32), id = "ID")
@@ -229,8 +259,10 @@ internal class TalkPhone(val server: FakeServer, val user: String, scope: TestSc
     val host = FakeHost(allow = true)
     val camera = FakeCamera()
     val screen = FakeVideoOut()
+    val rights = FakeRights()
 
     init {
+        messaging.soundRights = rights
         messaging.talk.capture = mic
         messaging.talk.player = speaker
         messaging.talk.host = host
@@ -249,9 +281,9 @@ internal class TalkPhone(val server: FakeServer, val user: String, scope: TestSc
 }
 
 /** hen and [other], paired through one fake server, both started. */
-internal suspend fun TestScope.pairedPhones(other: String = "dana"): Triple<FakeServer, TalkPhone, TalkPhone> {
+internal suspend fun TestScope.pairedPhones(other: String = "dana", henPrefs: TalkPrefsStore = TalkPrefsStore()): Triple<FakeServer, TalkPhone, TalkPhone> {
     val server = FakeServer()
-    val hen = TalkPhone(server, "hen", this, 1)
+    val hen = TalkPhone(server, "hen", this, 1, henPrefs)
     val dana = TalkPhone(server, other, this, 2)
     hen.controller.start()
     dana.controller.start()

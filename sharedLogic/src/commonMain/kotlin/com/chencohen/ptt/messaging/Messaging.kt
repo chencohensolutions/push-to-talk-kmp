@@ -22,6 +22,9 @@ import com.chencohen.ptt.talk.MemoryClipFiles
 import com.chencohen.ptt.talk.Talk
 import com.chencohen.ptt.talk.TalkPrefs
 import com.chencohen.ptt.talk.TalkUiState
+import com.chencohen.ptt.talk.live.FullScreen
+import com.chencohen.ptt.talk.live.FullScreenOpen
+import com.chencohen.ptt.talk.live.PushEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
@@ -82,8 +85,6 @@ data class MessagingState(
     val viewing: Map<String, Long> = emptyMap(),
     /** Contacts (a group's members: "chat/author") live and waiting for this user's floor in the chat now: until when. */
     val liveWaiting: Map<String, Long> = emptyMap(),
-    /** A call in a chat's talk room (both live became one; 2026-11-25, hen): which chat, since when, with video. */
-    val roomCall: RoomCall? = null,
     /** How many texts from each contact aren't read yet. */
     val unread: Map<String, Int> = emptyMap(),
     /** Each conversation's texts, oldest first, by user (a group's by [Group.chat]). */
@@ -112,6 +113,10 @@ data class MessagingState(
      * start and stop). The floating window's content (FloatingStore) and "is this chat in front" read it.
      */
     val front: com.chencohen.ptt.talk.live.Front = com.chencohen.ptt.talk.live.Front(),
+    /** The live talk full screen, open on a chat (refactor step 6: the app's LiveFull before), or null. */
+    val fullScreen: com.chencohen.ptt.talk.live.FullScreenOpen? = null,
+    /** Who may set the audio mode now (refactor step 6, P9): a call's, talk's, or nobody's ([Messaging.audioOwner]). */
+    val audioOwner: com.chencohen.ptt.calls.AudioOwner = com.chencohen.ptt.calls.AudioOwner.NONE,
     /** Each contact's battery as they last shared it (BatteryContent; 2026-11-30, hen), by user. */
     val battery: Map<String, PeerBattery> = emptyMap(),
 )
@@ -153,10 +158,6 @@ data class TalkSettings(
      * the bottom of the screen with the sender and a Talk button, for the burst and the reply window after it.
      */
     val replyBubble: Boolean = true,
-    /** Settings › Talk › Get camera ready while talking (on by default; 2026-11-24, hen). */
-    val cameraReady: Boolean = true,
-    /** Settings › Talk › Send through the server when they're away (off; 2026-11-25, hen: the server buffer). */
-    val clipUpload: Boolean = false,
     /**
      * Settings › Calls › Video: VP8 (standard) or H.265 (smaller and sharper; 2026-11-22, hen), offered only on a phone
      * with a hardware H.265 encoder. Phones that can't take H.265 get VP8 from the same sender (a backup codec).
@@ -172,8 +173,12 @@ data class TalkSettings(
     val talkVolume: Double = com.chencohen.ptt.talk.TalkLoudness.DEFAULT_SHARE,
     /** Settings › Talk › Boost voice (off by default; VoiceBoost). */
     val boostVoice: Boolean = false,
+    /** Settings › Talk › Keep the microphone ready while Push shows (on by default, see PttSettings.keepMicReady). */
+    val keepMicReady: Boolean = true,
     /** Settings › Talk › Lower other audio while someone talks (on by default; TalkDuck). */
     val lowerOthersForTalk: Boolean = true,
+    /** Settings › Talk › Write out my missed pushes (on by default; 2026-11-30, hen; PushTexts). */
+    val writeOutPushes: Boolean = true,
     /** Settings › Calls › Ringtone: Talk's soft chime (the default; 2026-11-22, hen), or the phone's own ringtone. */
     val softRing: Boolean = true,
     /** Settings › Notifications › Message sound: Talk's soft chime (the default; 2026-11-22, hen), or the phone's sound. */
@@ -565,19 +570,20 @@ internal class Messaging(
      * (Content.roomCall) and do the same. False when this phone isn't in that room (the usual call starts instead).
      */
     suspend fun startRoomCall(chat: String, video: Boolean, tell: Boolean = true): Boolean {
-        if (!LIVE_TALK_AUDIO || _state.value.roomCall?.chat == chat) return _state.value.roomCall?.chat == chat
+        val current = talk.state.value.roomCall
+        if (!LIVE_TALK_AUDIO || current?.chat == chat) return current?.chat == chat
         // My push and its runs end here: nothing renews into the call (PushRuns).
         talk.callStarted()
         if (!live.call(chat, true, video)) return false
-        _state.update { it.copy(roomCall = RoomCall(chat, now(), video, microphone = true, camera = video)) }
+        talk.setRoomCall(com.chencohen.ptt.talk.live.RoomCall(chat, now(), video, microphone = true, camera = video))
         if (tell) sendRoomCall(chat, true)
         return true
     }
 
     /** The room call ends ([tell]: the others are told): the media mute, and the call log gets its line. */
     suspend fun endRoomCall(tell: Boolean = true) {
-        val c = _state.value.roomCall ?: return
-        _state.update { it.copy(roomCall = null) }
+        val c = talk.state.value.roomCall ?: return
+        talk.setRoomCall(null)
         live.call(c.chat, false, false)
         if (tell) sendRoomCall(c.chat, false)
         store.putMessage(
@@ -591,12 +597,9 @@ internal class Messaging(
 
     /** In a room call: this phone's microphone and camera on or off. */
     suspend fun setRoomCallMedia(microphone: Boolean, camera: Boolean) {
-        val c = _state.value.roomCall ?: return
-        live.transport?.let { t ->
-            runCatching { t.setTalking(microphone) }
-            runCatching { t.setVideo(camera) }
-        }
-        _state.update { it.copy(roomCall = c.copy(microphone = microphone, camera = camera)) }
+        val c = talk.state.value.roomCall ?: return
+        live.callMedia(microphone, camera)
+        talk.setRoomCall(c.copy(microphone = microphone, camera = camera))
     }
 
     private suspend fun sendRoomCall(chat: String, open: Boolean) {
@@ -619,7 +622,7 @@ internal class Messaging(
         scope.launch {
             if (open) {
                 startRoomCall(chat, video = talk.sendVideo(chat), tell = false)
-            } else if (_state.value.roomCall?.chat == chat) {
+            } else if (talk.state.value.roomCall?.chat == chat) {
                 endRoomCall(tell = false)
             }
         }
@@ -627,6 +630,16 @@ internal class Messaging(
 
     /** The Android side: a quiet foreground service keeps the process while warm (TalkReadyService). */
     var host: WarmHost? = null
+
+    /**
+     * Whether Talk may sound from the background now (2026-11-30; Android: AndroidSoundRights). Null (iOS): always.
+     * Rooms for others' sake and the talker's HEARING follow it (HeardRules).
+     */
+    var soundRights: com.chencohen.ptt.talk.SoundRights? = null
+        set(value) {
+            field = value
+            talk.soundRights = value
+        }
 
     /**
      * The quick-reply window's chat once its user has answered there (2026-11-24, hen): from then on what comes in is
@@ -749,6 +762,42 @@ internal class Messaging(
         }
     }
 
+    /**
+     * Full screen opens on [chat] ([fromFloating]: from the floating window's Full screen, else the chat's): it shows
+     * there (Showing(FULL_SCREEN)), and a press of mine still held in [chat] goes on hands-free (FullScreen.lockAtOpen).
+     */
+    fun openFullScreen(chat: String, fromFloating: Boolean) {
+        FullScreen.lockAtOpen(talk.state.value.runs[chat])?.let { talk.send(PushEvent.Lock(it)) }
+        _state.update { it.copy(fullScreen = FullScreenOpen(chat, fromFloating, now())) }
+        showing(com.chencohen.ptt.talk.live.Surface.FULL_SCREEN, chat)
+    }
+
+    /**
+     * Full screen closes ([keepRun]: back to the floating window with my run as it is, FullScreen.keepsRun); otherwise
+     * my sending there ends first (back to the chat).
+     */
+    fun closeFullScreen(keepRun: Boolean) {
+        val open = _state.value.fullScreen ?: return
+        val run = talk.state.value.runs[open.chat]
+        if (!keepRun && run?.handsFree == true && run.state != com.chencohen.ptt.talk.live.PushState.PAUSED) talk.send(PushEvent.Stop(open.chat))
+        _state.update { it.copy(fullScreen = null) }
+        showing(com.chencohen.ptt.talk.live.Surface.FULL_SCREEN, null)
+    }
+
+    /** Full screen's microphone and camera buttons (FullScreen.media): my run in its chat goes hands-free, or stops. */
+    fun fullScreenMedia(microphone: Boolean, camera: Boolean) {
+        val chat = _state.value.fullScreen?.chat ?: return
+        FullScreen.media(chat, talk.state.value.runs[chat], microphone, camera).forEach { talk.send(it) }
+    }
+
+    /** Full screen's Hang up (D16): the floating bar's End call in its chat (Talk.endCall), and full screen closes. */
+    fun hangUpFullScreen() {
+        val open = _state.value.fullScreen ?: return
+        talk.send(PushEvent.EndCall(open.chat))
+        _state.update { it.copy(fullScreen = null) }
+        showing(com.chencohen.ptt.talk.live.Surface.FULL_SCREEN, null)
+    }
+
     private fun publishFront() {
         val shown = buildMap {
             openChat?.let { put(com.chencohen.ptt.talk.live.Surface.CHAT, it) }
@@ -795,6 +844,7 @@ internal class Messaging(
                 // The groups first: a message waiting for a group needs its devices and readers.
                 groups.refresh()
                 flushOutbox()
+                finishCaptions()
                 sendPendingReads()
             }
             scope.launch { refreshPresence() }
@@ -833,10 +883,11 @@ internal class Messaging(
                 else if (clip.kind == ClipContent.VOICE) notifier?.incomingGroup(group, store.messagesWith(group.chat).filter { !it.outgoing && !it.read })
             }
         },
-        onTalkKey = { identity, key -> live.takeKey(identity, key) },
+        onTalkKey = { group, identity, key -> live.takeKey(group.chat, identity, key) },
         onTalkHeard = { author, heard -> talk.takeHeard(author, heard) },
         onTalkDismissed = { group, author, dismiss -> talk.takeDismissed(group.chat, author, dismiss) },
         onTalkHungUp = { group, author -> talk.takeHungUp(group.chat, author) },
+        onPushText = { group, author, text -> talk.texts.take(group.chat, author, text) },
         onCall = { group, author, call, at -> calls.receive(group.chat, author, call, at, ownCopy = author == device()?.user) },
         onRead = { group, author, ids ->
             var changed = false
@@ -921,7 +972,10 @@ internal class Messaging(
         },
         publish = ::publish,
         awake = { foreground || stayConnected },
-    ).also { it.hearNow = { hearNow } }
+    ).also {
+        it.hearNow = { hearNow }
+        it.texts.enabled = { settings.writeOutPushes }
+    }
 
     /** This phone's screen, physical pixels, short side first (the platform sets it): told to contacts (AboutContent). */
     var screenWidthPx = 0
@@ -940,6 +994,7 @@ internal class Messaging(
         clearWhenLow = { _state.value.talkSettings.clearCacheWhenLow },
         streamVideos = { _state.value.talkSettings.streamVideos },
         unmetered = { unmetered() },
+        myFiles = { api.myFiles() },
     )
 
     /** Whether the phone is on Wi-Fi or another network that isn't metered (the platform sets it): originals go up at once. */
@@ -1033,23 +1088,54 @@ internal class Messaging(
      */
     fun sendPicturesFirst(drafts: List<TextMessage>, removed: Set<String> = emptySet(), texts: Map<String, String> = emptyMap()): List<TextMessage> {
         val kept = media.keep(drafts, "", removed, quiet = true, texts = texts)
+        kept.firstOrNull { it.media?.quiet == true }?.let { captionsOpen += it.id }
         scope.launch { for (m in kept) deliver(m) }
         return kept
     }
+
+    /** The caption boxes open on this phone's screen now (sent first, not committed), and what each holds. */
+    private val captionsOpen = LinkedHashSet<String>()
+    private val captionWords = HashMap<String, String>()
 
     /**
      * The caption of pictures sent with [sendPicturesFirst] (empty: none): here at once, then to the chat as an edit
      * that notifies. If the pictures haven't gone yet, they go with it (deliver reads the message again).
      */
     suspend fun commitCaption(id: String, caption: String): Boolean {
+        captionsOpen.remove(id)
+        captionWords.remove(id)
         val message = store.message(id)?.takeIf { it.outgoing && it.media?.quiet == true } ?: return false
         val text = caption.trim().take(com.chencohen.ptt.media.MediaSharing.MAX_CAPTION)
         val shared = message.media!!.copy(caption = text, quiet = false)
-        store.putMessage(message.copy(media = shared, body = com.chencohen.ptt.media.MediaSharing.fallback(shared)))
+        val gone = message.status == MessageStatus.SENT || message.status == MessageStatus.DELIVERED || message.status == MessageStatus.READ
+        // Not gone yet: they go whole, caption and all. Gone: the caption follows, and is tried again on the next
+        // connection until it went (captionHere).
+        store.putMessage(message.copy(media = shared, body = com.chencohen.ptt.media.MediaSharing.fallback(shared), captionHere = gone && message.captionHere))
         publish()
         editWanted.remove(id)
-        if (message.status != MessageStatus.SENT && message.status != MessageStatus.DELIVERED && message.status != MessageStatus.READ) return true
-        return sendCaption(message.user, id, text)
+        if (!gone) return true
+        return sendCaption(message.user, id, text).also { if (it) captionWent(id) }
+    }
+
+    private fun captionWent(id: String) {
+        store.message(id)?.takeIf { it.captionHere }?.let { store.putMessage(it.copy(captionHere = false)) }
+    }
+
+    /**
+     * The caption boxes this phone opened that aren't on its screen (2026-11-30, hen's S25): one the app was killed
+     * with is committed empty (the pictures alone, which notifies them), and a caption committed while offline goes
+     * now. Once connected.
+     */
+    internal suspend fun finishCaptions() {
+        for (m in store.messages()) {
+            if (!m.outgoing || !m.captionHere || m.id in captionsOpen) continue
+            when {
+                m.media?.quiet == true -> commitCaption(m.id, "")
+                m.status == MessageStatus.SENT || m.status == MessageStatus.DELIVERED || m.status == MessageStatus.READ ->
+                    if (sendCaption(m.user, m.id, m.media?.caption.orEmpty())) captionWent(m.id)
+                else -> captionWent(m.id)
+            }
+        }
     }
 
     private suspend fun sendCaption(chat: String, id: String, text: String): Boolean {
@@ -1086,7 +1172,23 @@ internal class Messaging(
         audio = LIVE_TALK_AUDIO,
         busy = { talk.busy },
         cameraShape = { talk.videoCapture?.uprightShape ?: 0 },
+        audience = { chat -> talkAudience(chat) },
+        keyStore = store.store,
     )
+
+    /**
+     * Who reads what this phone sends to [chat], for its talk key (LiveTalk): a group's readers and the devices its
+     * Send goes to; a pair's devices with a session, theirs and my other ones (registration ids: a device replaced).
+     */
+    internal fun talkAudience(chat: String): String {
+        Group.idOf(chat)?.let { id ->
+            val group = store.group(id) ?: return ""
+            return (group.readers.map { it.user }.sorted() + group.devices.entries.sortedBy { it.key }.map { "${it.key}:${it.value}" }).joinToString(",")
+        }
+        return listOfNotNull(chat, device()?.user).distinct().flatMap { user ->
+            engine.sessionDevices(user).sorted().map { d -> "$user.$d:${engine.remoteRegistrationId(DeviceAddress(user, d)) ?: 0}" }
+        }.joinToString(",")
+    }
 
     val calls: com.chencohen.ptt.calls.Calls = com.chencohen.ptt.calls.Calls(
         scope = scope,
@@ -1109,6 +1211,8 @@ internal class Messaging(
         onCall = {
             talk.callStarted()
             live.leaveNow()
+            // The call has the audio from here on, before its room is joined (P9).
+            followAudio()
         },
         now = now, random = random,
     )
@@ -1124,36 +1228,69 @@ internal class Messaging(
         return users.isNotEmpty() && users.all { ContentCodec.decodesH265(it) }
     }
 
+    // Before init: its collectors may run at once (an immediate dispatcher) and follow the audio owner.
+    private val _audioOwner = MutableStateFlow(com.chencohen.ptt.calls.AudioOwner.NONE)
+
+    /**
+     * Who may set the phone's audio mode now (refactor step 6, P9; [com.chencohen.ptt.calls.AudioOwner]): a call of
+     * Calls' while it rings, is placed or on; talk while a room is joined, a press is on or a push plays; else nobody.
+     * Android's talk audio (SpeakerphoneMic, the room's call speaker, the Telecom talk session) follows it.
+     */
+    val audioOwner: StateFlow<com.chencohen.ptt.calls.AudioOwner> = _audioOwner.asStateFlow()
+
+    /** The platform follows [audioOwner] at once, on Messaging's thread (Android: TalkAudio.follow). */
+    var onAudioOwner: (com.chencohen.ptt.calls.AudioOwner) -> Unit = {}
+
     init {
         if (LIVE_TALK_AUDIO || LIVE_TALK_VIDEO) talk.live = live
         live.held = { chat -> talk.isDismissed(chat) }
+        live.forOthers = { com.chencohen.ptt.talk.HeardRules.roomsForOthers(foreground, soundRights?.granted() ?: true) }
         live.mineIn = { talk.runs.activeChat }
+        live.pausedIn = { talk.runs.pausedChats }
         // Live for exactly as long as they transmit (2026-11-25, hen): their beats, and their microphone going quiet.
         live.onBeat = { identity, beat -> talk.onBeat(identity, beat.burstId, beat.handsFree, beat.handsFreeAgeMs) }
         talk.tellsMuted = { chat -> _state.value.talkSettings.tellsMuted(chat) }
+        // "Playing now" through the room (RoomHeard), ahead of the chat message that says it.
+        live.onHeard = { c, i, b, s -> talk.onRoomHeard(c, i, b, s) }
         live.onStopped = { identity -> talk.onStopped(identity) }
         live.onLost = { chat -> talk.onRoomLost(chat) }
         talk.sendVideo = { chat -> talkSettings().pushVideoFor(chat) }
         // A call carries the media (a call placed or on, or the talk room turned into one): no push touches it.
-        talk.inCall = {
-            _state.value.roomCall != null || calls.state.value?.phase.let {
-                it == com.chencohen.ptt.calls.CallPhase.CALLING || it == com.chencohen.ptt.calls.CallPhase.CONNECTING || it == com.chencohen.ptt.calls.CallPhase.ACTIVE
-            }
-        }
+        talk.inCall = { com.chencohen.ptt.calls.CallStage.of(calls.state.value, talk.state.value.roomCall).carriesMedia }
         talk.foreground = { foreground }
-        talk.clipUpload = { _ -> talkSettings().clipUpload }
         talk.saveBattery = { chat -> savesBattery(chat) }
         talk.ownBatteryLow = { chat -> ownBatteryLowFor(chat) }
-        talk.keepsPush = { chat, video -> talkSettings().let { if (video) chat in it.keepVideo else chat in it.keepVoice } }
+        live.savingFor = { chat -> talk.savingFrom(chat) }
+        // No talk room while a call has the media (P9): the plan joins none, and looks again when it ends.
+        live.phoneCall = { com.chencohen.ptt.calls.CallStage.of(calls.state.value, null).carriesMedia }
         scope.launchCollect(calls.state) { c ->
             val was = _state.value.call != null
+            val hadMedia = com.chencohen.ptt.calls.CallStage.of(_state.value.call, null).carriesMedia
             _state.update { it.copy(call = c) }
             if (was != (c != null)) applyWarmCamera()
+            if (hadMedia != com.chencohen.ptt.calls.CallStage.of(c, null).carriesMedia) live.replan()
+            followAudio()
         }
-        scope.launchCollect(live.state) { l -> _state.update { it.copy(live = l) } }
+        scope.launchCollect(live.state) { l ->
+            _state.update { it.copy(live = l) }
+            followAudio()
+        }
         _state.update { it.copy(talkSettings = talkSettings()) }
         scope.launchCollect(socket.state) { socket -> _state.update { it.copy(socket = socket) } }
-        scope.launchCollect(talk.state) { talk -> _state.update { it.copy(talk = talk) } }
+        scope.launchCollect(talk.state) { talk ->
+            _state.update { it.copy(talk = talk) }
+            followAudio()
+        }
+    }
+
+    private fun followAudio() {
+        val t = talk.state.value
+        val talkInUse = live.state.value.room != null || t.own != null || t.playing != null || t.alsoPlaying.isNotEmpty() || t.roomCall != null
+        val owner = com.chencohen.ptt.calls.AudioOwner.of(com.chencohen.ptt.calls.CallStage.of(calls.state.value, null), talkInUse)
+        if (_audioOwner.value == owner) return
+        _audioOwner.value = owner
+        _state.update { it.copy(audioOwner = owner) }
+        runCatching { onAudioOwner(owner) }
     }
 
     private fun device(): EnrolledDevice? = settings.device?.takeIf { it.deviceNumber > 0 }
@@ -1443,17 +1580,45 @@ internal class Messaging(
         // The app went to the back with a chat open (2026-11-25, hen: "when going to background, leave the room"): as
         // leaving the chat; a room this phone is warm in for someone else's open chat stays.
         live.background()
+        // A caption box left empty (2026-11-30, hen's S25): the pictures go alone now, so nobody sees it open for
+        // hours; one with words in it waits for its writer to come back.
+        val empty = captionsOpen.filter { captionWords[it].isNullOrBlank() }
         // The app left: the warmed phones are told (then the connection closes, unless something keeps it).
         val warm = warmSent
-        if (warm != null) {
-            sendWarm(warm, false)
+        if (warm != null || empty.isNotEmpty()) {
+            if (warm != null) sendWarm(warm, false)
             scope.launch {
-                delay(1_500)
-                if (!foreground && !stayConnected && !talk.busy && live.warmFor() <= now()) socket.stop()
+                for (id in empty) commitCaption(id, "")
+                if (warm != null) delay(1_500)
+                if (idleInBack()) socket.stop()
             }
             return
         }
-        if (!stayConnected && !talk.busy && live.warmFor() <= now()) socket.stop()
+        if (idleInBack()) socket.stop()
+    }
+
+    /**
+     * In the back with nothing that needs /ws: no Stay connected, no burst going on, no warm room, and no floating
+     * bar whose Push shows ([pushShowing]). Only then is the connection closed.
+     */
+    private fun idleInBack() = !foreground && !stayConnected && !talk.busy && live.warmFor() <= now() && live.pushShown == null
+
+    /**
+     * The floating bar's Push shows for [chat] (null: the bar went, or the screen turned off or locked under it). While
+     * it shows, its chat's room is held with the microphone ready (LiveTalk.pushShowing, RoomPlan) and /ws stays open
+     * in the back, so a press on the bar goes out at once, as in the chat, and Push's ring says so (2026-11-30, hen's
+     * S25: seconds after his hands-free on the bar its ring was grey, "why the grey circle, im in the room": the room
+     * had been left, then a wake-up closed /ws, and his next press was refused as offline).
+     */
+    suspend fun pushShowing(chat: String?) {
+        live.pushShowing(chat)
+        // The background microphone stays for it too, with no run going (Settings › Talk › Keep the microphone ready).
+        talk.runs.holdMic(chat != null && settings.keepMicReady)
+        if (chat != null) {
+            if (!foreground) open()
+        } else if (idleInBack() && waking == 0) {
+            socket.stop()
+        }
     }
 
     /**
@@ -1508,7 +1673,8 @@ internal class Messaging(
         // Another wake-up still holds the connection: it closes it when it is done.
         if (waking > 1) return
         host?.warm(null, false)
-        if (!foreground && !stayConnected) socket.stop()
+        // Not under the floating bar's Push: a press there goes out at once ([pushShowing]).
+        if (!foreground && !stayConnected && live.pushShown == null) socket.stop()
     }
 
     fun talkSettings(): TalkSettings = TalkSettings(
@@ -1528,15 +1694,15 @@ internal class Messaging(
         quickTalkPage = settings.quickTalkPage,
         openOnTalk = settings.openOnTalk,
         replyBubble = settings.replyBubble,
-        cameraReady = settings.cameraReady,
-        clipUpload = settings.clipUpload,
         callVideo = com.chencohen.ptt.calls.CallVideo.entries.firstOrNull { it.name == settings.callVideo } ?: com.chencohen.ptt.calls.CallVideo.H265,
         pushVideo = settings.pushVideo,
         bubbleVideo = settings.bubbleVideo,
         unmuteForTalk = settings.unmuteForTalk,
         lowerOthersForTalk = settings.lowerOthersForTalk,
+        writeOutPushes = settings.writeOutPushes,
         talkVolume = settings.talkVolume,
         boostVoice = settings.boostVoice,
+        keepMicReady = settings.keepMicReady,
         softRing = settings.softRing,
         softMessage = settings.softMessage,
         video60 = settings.video60,
@@ -1585,15 +1751,15 @@ internal class Messaging(
         // Written only when changed, so one never chosen keeps following the default.
         val before = _state.value.talkSettings
         if (talk.replyBubble != before.replyBubble) settings.replyBubble = talk.replyBubble
-        if (talk.cameraReady != before.cameraReady) settings.cameraReady = talk.cameraReady
-        if (talk.clipUpload != before.clipUpload) settings.clipUpload = talk.clipUpload
         if (talk.callVideo != before.callVideo) settings.callVideo = talk.callVideo.name
         settings.pushVideo = talk.pushVideo
         settings.bubbleVideo = talk.bubbleVideo
         settings.unmuteForTalk = talk.unmuteForTalk
         settings.lowerOthersForTalk = talk.lowerOthersForTalk
+        settings.writeOutPushes = talk.writeOutPushes
         settings.talkVolume = talk.talkVolume
         settings.boostVoice = talk.boostVoice
+        settings.keepMicReady = talk.keepMicReady
         settings.softRing = talk.softRing
         settings.softMessage = talk.softMessage
         settings.video60 = talk.video60
@@ -1701,7 +1867,7 @@ internal class Messaging(
     /** Stay connected's service started ([on]) or stopped: /ws stays open in the background while it runs. */
     suspend fun keepConnected(on: Boolean) {
         stayConnected = on
-        if (on) open() else if (!foreground) socket.stop()
+        if (on) open() else if (!foreground && live.pushShown == null) socket.stop()
     }
 
     /** Uploads the keys if needed and opens /ws. */
@@ -1875,7 +2041,7 @@ internal class Messaging(
 
     private fun applyWarmCamera() {
         val camera = talk.videoCapture ?: return
-        // The screen asks for it (pressing Push with Get camera ready on, sliding up, live video): no Voice | Video
+        // The screen asks for it (sliding up toward the video target, live video): no Voice | Video
         // setting to check any more (2026-11-24, hen).
         val chat = warmWanted?.takeIf { _state.value.call == null }
         cooling?.cancel()
@@ -3142,6 +3308,7 @@ internal class Messaging(
             scope.launch { sendEdit(message.user, EditContent(id, editedAt = now(), stage = EditContent.CANCEL)) }
             return
         }
+        if (id in captionsOpen) captionWords[id] = text
         val shown = talkSettings().liveTypingTo(message.user)
         // The caret goes with the letters only (Live typing on).
         editWanted[id] = if (shown) LiveText(text, selStart, selEnd) else LiveText("")
@@ -3239,10 +3406,17 @@ internal class Messaging(
                 // Written before the edit was saved or ended (it came late): nothing to show.
                 if (edit.editedAt != 0L && edit.editedAt < (editEnded[edit.id] ?: 0L)) return
                 val at = now()
+                if (!mine && message.media?.quiet == true) keepCaptionWords(message, edit, at)
                 _state.update { it.copy(liveEdits = it.liveEdits + (edit.id to LiveEdit(if (edit.hidden) null else edit.body.take(4_000), at, if (edit.hidden) -1 else edit.selStart, if (edit.hidden) -1 else edit.selEnd))) }
                 scope.launch {
                     kotlinx.coroutines.delay(Draft.FRESH_MS)
-                    _state.update { s -> if (s.liveEdits[edit.id]?.at == at) s.copy(liveEdits = s.liveEdits - edit.id) else s }
+                    var ended = false
+                    _state.update { s -> if (s.liveEdits[edit.id]?.at == at) s.copy(liveEdits = s.liveEdits - edit.id).also { ended = true } else s }
+                    // Their caption's words stay, and its box closes from the time of the last (MediaSharing.shownAt).
+                    if (ended) store.message(edit.id)?.takeIf { !it.outgoing && it.media?.quiet == true }?.let { m ->
+                        if ((m.captionAt ?: 0L) < at) store.putMessage(m.copy(captionAt = at))
+                        publish()
+                    }
                 }
             }
             else -> {
@@ -3250,6 +3424,18 @@ internal class Messaging(
                 _state.update { it.copy(liveEdits = it.liveEdits - edit.id) }
             }
         }
+    }
+
+    /**
+     * Their caption as it is written (pictures sent first): its words and when they came, kept, so the box closes on time
+     * and with them after a restart too (2026-11-30, hen's S25). Not shown from here (the live edit is): kept at most
+     * every [CAPTION_KEEP_EVERY] while the words stay the same.
+     */
+    private fun keepCaptionWords(message: TextMessage, edit: EditContent, at: Long) {
+        val media = message.media ?: return
+        val words = if (edit.hidden) media.caption else edit.body.take(com.chencohen.ptt.media.MediaSharing.MAX_CAPTION)
+        if (words == media.caption && at - (message.captionAt ?: 0L) < CAPTION_KEEP_EVERY) return
+        store.putMessage(message.copy(media = media.copy(caption = words), captionAt = at))
     }
 
     /** The caption of pictures that came quietly: kept, and notified now as the new message it is (unless read). */
@@ -3318,7 +3504,7 @@ internal class Messaging(
             content.delete?.let { takeDelete(to, null, mine = true, it) }
             content.restore?.let { takeRestore(to, null, mine = true, envelope.senderDevice, it) }
             content.clip?.let { talk.receiveClip(to, self.user, it, envelope.serverTimestamp, outgoingCopy = true) }
-            content.talkKey?.let { live.takeKey("${self.user}.${envelope.senderDevice}", it) }
+            content.talkKey?.let { live.takeKey(to, "${self.user}.${envelope.senderDevice}", it) }
             content.call?.let { calls.receive(to, self.user, it, envelope.serverTimestamp, ownCopy = true) }
             // Read on another phone of this user: read here too, and its notification goes.
             content.receipt?.takeIf { it.read }?.let { receipt ->
@@ -3358,8 +3544,9 @@ internal class Messaging(
             }
         }
         content.history?.let { takeHistory(contact, it, envelope.senderDevice) }
-        content.talkKey?.let { live.takeKey("${contact.user}.${envelope.senderDevice}", it) }
+        content.talkKey?.let { live.takeKey(contact.user, "${contact.user}.${envelope.senderDevice}", it) }
         content.talkHeard?.let { talk.takeHeard(contact.user, it) }
+        content.pushText?.let { talk.texts.take(contact.user, contact.user, it) }
         content.talkDismissed?.let { talk.takeDismissed(contact.user, contact.user, it) }
         content.talkHungUp?.let { talk.takeHungUp(contact.user, contact.user) }
         content.call?.let { calls.receive(contact.user, contact.user, it, envelope.serverTimestamp, ownCopy = false) }
@@ -3526,6 +3713,9 @@ internal class Messaging(
         /** Live typing: at most one draft this often (about ten a second), the newest text. */
         const val DRAFT_EVERY = 100L
 
+        /** How often their caption's time is kept while its words stay the same (keepCaptionWords). */
+        const val CAPTION_KEEP_EVERY = 10_000L
+
         /** Words left in the line this long unchanged: no longer kept showing on the other phone (nor sent again). */
         const val STALE_DRAFT_MS = 2 * 60_000L
 
@@ -3592,5 +3782,4 @@ interface WarmHost {
     fun warm(chat: String?, on: Boolean)
 }
 
-/** A call in a chat's talk room (both live became one): [since] when, [video] whether cameras were live. */
-data class RoomCall(val chat: String, val since: Long, val video: Boolean, val microphone: Boolean = true, val camera: Boolean = video)
+

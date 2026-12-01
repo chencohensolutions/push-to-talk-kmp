@@ -1,5 +1,6 @@
 package com.chencohen.ptt.talk.live
 
+import com.chencohen.ptt.talk.HandsFreeClock
 import com.chencohen.ptt.talk.HungUp
 
 // The floating window's content in shared code (2026-11-30, refactor step 3, the report's 3.4): what the floating
@@ -23,14 +24,16 @@ data class RowItem(
     val since: Long,
     val handsFreeSince: Long,
     val urgent: Boolean,
+    /** Mine, locked on video: while it is still a voice pill it shows no clock ([MyPush.clockOnVoicePill]). */
+    val toVideo: Boolean = false,
 ) {
     val key: String get() = if (mine) "$chat|" else "$chat|$user.$device"
 }
 
 /**
  * The floating bar: the chat Push talks to ([chat], the store's target), the faces of the chats live to me when two
- * or more are ([faces], in the order they started), who talks to me there ([theirs]) and my push there ([mine]), its
- * buttons ([buttons], BarButtons) and a call there just ended by someone ([hungUp], for [FloatingView.HUNG_UP_MS]).
+ * or more are ([faces], in the order they started), who talks to me there ([theirs]) and my push there ([mine]) and its
+ * buttons ([buttons], BarButtons).
  */
 data class BarView(
     val chat: String,
@@ -38,7 +41,6 @@ data class BarView(
     val theirs: LiveTalker?,
     val mine: MyPush?,
     val buttons: BarButtons.Shown,
-    val hungUp: HungUp?,
 ) {
     /** Something is live on it now (else it only stays for a reply). */
     val live: Boolean get() = theirs != null || mine != null
@@ -49,24 +51,68 @@ data class BarView(
  * a push or a call ended ([barStays]: for a reply, until it is swiped away or its chat comes on screen), and the
  * floating chat's chat whose live row the window draws ([rowChat]; that chat has its own buttons, so no bar for it).
  */
-data class FloatingView(val bar: BarView?, val row: List<RowItem>, val barStays: Boolean, val rowChat: String?) {
+/**
+ * The floating bar as one card, when it is docked at the top (2026-11-30, hen's "B", and option A of
+ * mockups/top-dock/video-card.png for video): its top level is either the row's voice pills ([pills]) or ONE video
+ * ([video], theirs or mine), the card widened to it, with [face]'s pill on the video's bottom corner at the start side
+ * ("" mine) and the call clock under the video from [clockSince] (0: none, a held push); then the thin line and the
+ * bar's buttons ([buttons]: the chat button and the one button, BarButtons). Where the bar is docked is the window's
+ * own matter: this is what the card holds if it is at the top.
+ */
+data class TopCard(
+    val video: RowItem?,
+    val face: String?,
+    val clockSince: Long,
+    val pills: List<RowItem>,
+    val buttons: BarButtons.Shown,
+) {
+    companion object {
+        /**
+         * The card for [bar] over [row] (FloatingView.row) in [live] at [now]; null: no card (nothing live on the bar,
+         * or more than the one video option A holds: two videos, or another chat beside a video, which keep their own
+         * place as before).
+         */
+        fun of(bar: BarView, row: List<RowItem>, live: LiveView): TopCard? {
+            if (row.isEmpty()) return null
+            val videos = row.filter { it.video }
+            if (videos.isEmpty()) return TopCard(null, null, 0L, row, bar.buttons)
+            val v = videos.singleOrNull() ?: return null
+            // Only the video's chat, and nothing else of theirs: my voice push there is said by the one button.
+            if (row.any { it.chat != v.chat } || row.any { !it.video && !it.mine }) return null
+            // The call clock, as today's pills: the chat's call time, else from the hands-free starts (joined: the
+            // first of them; one: its own); a held push has none.
+            val handsFree = row.filter { it.handsFree }
+            val clock = live.chat(v.chat).callSince
+                ?: if (handsFree.isEmpty()) 0L else HandsFreeClock.joined(handsFree.map { it.handsFreeSince to it.since })
+            return TopCard(v, if (v.mine) "" else v.user, clock, emptyList(), bar.buttons)
+        }
+    }
+}
+
+data class FloatingView(
+    val bar: BarView?,
+    val row: List<RowItem>,
+    val barStays: Boolean,
+    val rowChat: String?,
+    /** What the bar holds as one card if it is docked at the top ([TopCard]); null: no card. */
+    val card: TopCard?,
+    /** The row's call-ended pill ([CallEnded]); null: none. */
+    val ended: EndedItem?,
+) {
     /** Anything shows. */
-    val showing: Boolean get() = bar != null || row.isNotEmpty()
+    val showing: Boolean get() = bar != null || row.isNotEmpty() || ended != null
 
     /** [chat]'s items in the row. */
     fun rowOf(chat: String): List<RowItem> = row.filter { it.chat == chat }
 
     companion object {
-        val NONE = FloatingView(null, emptyList(), barStays = false, rowChat = null)
-
-        /** How long a call's end by someone else shows on the bar ("Dana hung up"). */
-        const val HUNG_UP_MS = 5_000L
+        val NONE = FloatingView(null, emptyList(), barStays = false, rowChat = null, card = null, ended = null)
 
         /** [chat]'s row items in [view]: everyone talking to me there (not muted), then my push while it is live. */
         fun itemsOf(view: LiveView, chat: String): List<RowItem> {
             val c = view.chat(chat)
             val theirs = c.talkers.map { t -> RowItem(chat, t.user, t.device, false, t.video, t.handsFree, t.since, t.handsFreeSince, t.urgent) }
-            val mine = c.mine?.takeIf { it.live }?.let { m -> RowItem(chat, "", 0, true, m.video, m.handsFree, m.since, m.handsFreeSince, m.urgent) }
+            val mine = c.mine?.takeIf { it.live }?.let { m -> RowItem(chat, "", 0, true, m.video, m.handsFree, m.since, m.handsFreeSince, m.urgent, toVideo = m.mode == PushMode.HANDS_FREE_VIDEO) }
             return theirs + listOfNotNull(mine)
         }
     }
@@ -76,15 +122,17 @@ data class FloatingView(val bar: BarView?, val row: List<RowItem>, val barStays:
  * The floating window's store (one per app, on one thread): [update] works out the [FloatingView] from the live view
  * and the front, with what it remembers between two changes: each live chat's first start (TalkTarget, so a renewal
  * doesn't move the target), the face tapped ([tap]), the chats swiped away ([swipedAway]: nothing of theirs until
- * their next push), and the chat the bar stays for after its push ended.
+ * their next push, or until their chat is opened in the app), and the chat the bar stays for after its push ended.
  *
  * The rules (FloatingViewTest):
- * - A chat on the app's screen, and every chat while a chat screen or full screen is in front, shows nothing here: its
+ * - A chat on the app's screen, and every chat while a chat screen, the Talk tab or full screen is in front, shows nothing here: its
  *   own row and buttons are there (the other chats as small pills in it: OtherChatPills).
  * - Every other chat live to me, and the chat of my push, shows: in the row, and on the bar (the target; faces when
  *   two or more). The floating chat's chat shows in the row only.
  * - The bar's chat that goes quiet off screen keeps the bar for a reply, until it is swiped away, its chat comes on
  *   screen, a chat screen opens, or the app comes to the front with nothing live elsewhere.
+ * - A hands-free call off screen keeps its bar through its renewals' gaps, whatever showed before (leaving its open
+ *   chat in such a gap shows it), and a call swiped away stays away through them (until its chat is opened in the app).
  * - Full screen left with nothing live: the bar again for its chat.
  */
 class FloatingStore {
@@ -92,6 +140,15 @@ class FloatingStore {
     private var stays: String? = null
     private val away = HashSet<String>()
     private var lastFront = Front()
+
+    /** The call-ended pill tapped away: that call end's [HungUp.at]. */
+    var endedTapped = 0L
+        private set
+
+    /** The call-ended pill was tapped: it goes now. */
+    fun tapEnded(at: Long) {
+        endedTapped = at
+    }
 
     /** What the floating window shows now. */
     var view: FloatingView = FloatingView.NONE
@@ -102,7 +159,7 @@ class FloatingStore {
         target.tap(chat)
     }
 
-    /** The bar was swiped away: nothing of its chats shows until their next push. */
+    /** The bar was swiped away: nothing of its chats shows until their next push, or until its chat is opened in the app. */
     fun swipedAway() {
         view.bar?.let { bar ->
             away += bar.faces.ifEmpty { listOf(bar.chat) }
@@ -121,8 +178,12 @@ class FloatingStore {
         stays?.let { if (front.onScreen(it)) stays = null }
         val theirs = live.live.keys
         val mineChats = live.chats.values.filter { it.mine != null }.map { it.chat }
-        // A chat swiped away comes back with its next push (once it is no longer live).
-        away.retainAll { it in theirs || it in mineChats }
+        // A hands-free call goes on through its renewals' gaps (TalkUiState.callSince, kept for a renewal's grace).
+        val calls = live.chats.values.filter { it.callSince != null }.map { it.chat }
+        // A chat swiped away comes back with its next push (once it is no longer live, nor in a call), or once it was opened in the app.
+        away.retainAll { it in theirs || it in mineChats || it in calls }
+        // Opened in the app since: no longer away. Leaving it again is a new exit, and its run floats as any other.
+        away.removeAll { front.onScreen(it) }
         val covered = front.chatScreen != null
         if (covered) stays = null
         val candidates = (theirs + mineChats).distinct().filter { !front.onScreen(it) && it !in away }
@@ -136,6 +197,11 @@ class FloatingStore {
         val (order, chosen) = LiveView.pick(starts, runs)
         if (chosen != null) stays = null
         else if (!covered) {
+            // A hands-free call off screen between two of its pushes (a renewal's gap): its bar all the same (2026-11-30,
+            // hen: back in the chat their run was handed to it, and going home while they were still hands-free showed
+            // no bar when the app left in such a gap: nothing was live that moment and nothing had shown before, the
+            // chat being open, so nothing stayed for a reply either, until their next push came, if it did).
+            calls.firstOrNull { !front.onScreen(it) && it !in away && it != floatingChat }?.let { stays = it }
             // Nothing live off screen: the bar that showed for a chat that just went quiet stays for a reply.
             prev.bar?.takeIf { it.live }?.chat?.let { was ->
                 if (!front.onScreen(was) && was !in away && was != floatingChat) stays = was
@@ -153,13 +219,19 @@ class FloatingStore {
                 theirs = if (chosen != null) chat.them else null,
                 mine = if (chosen != null) chat.mine else null,
                 buttons = chat.bar,
-                hungUp = chat.hungUp?.takeIf { it.by.isNotEmpty() && now - it.at < FloatingView.HUNG_UP_MS },
             )
         }
         val rowChat = floatingChat?.takeIf { it in candidates }
         val row = (if (covered) emptyList() else order).flatMap { FloatingView.itemsOf(live, it) } +
             (rowChat?.let { FloatingView.itemsOf(live, it) } ?: emptyList())
-        view = FloatingView(bar, row, barStays = bar != null && chosen == null, rowChat = rowChat)
+        // The card's top level: the bar's own items (the floating chat's row isn't on it).
+        val card = bar?.let { b -> TopCard.of(b, (if (covered) emptyList() else order).flatMap { FloatingView.itemsOf(live, it) }, live) }
+        // The call-ended pill: of the newest call someone ended while I was live in it, its chat off screen.
+        val ended = if (covered) null else live.hungUps.keys
+            .filter { !front.onScreen(it) && it !in away }
+            .mapNotNull { c -> CallEnded.showing(live.chat(c), now, endedTapped)?.let { EndedItem(c, it.by, it.at) } }
+            .maxByOrNull { it.at }
+        view = FloatingView(bar, row, barStays = bar != null && chosen == null, rowChat = rowChat, card = card, ended = ended)
         return view
     }
 }

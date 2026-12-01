@@ -18,6 +18,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.chencohen.ptt.update.AppRelease
 import com.chencohen.ptt.update.AppUpdate
+import com.chencohen.ptt.update.UpdateMachine
+import com.chencohen.ptt.update.UpdateState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,21 +30,6 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
-
-/** Where an app update stands (Settings › App updates, and the home card). */
-sealed interface UpdateState {
-    /** Not looked yet, or looked and this is the latest; [checkedAt] 0 before the first look. */
-    data class Latest(val checkedAt: Long) : UpdateState
-    data object Checking : UpdateState
-    data class Available(val release: AppRelease) : UpdateState
-    data class Downloading(val release: AppRelease, val percent: Int) : UpdateState
-    data class Installing(val release: AppRelease) : UpdateState
-    /** Install unknown apps is off for Talk: Android's settings page opens, then Update again. */
-    data class NeedsPermission(val release: AppRelease) : UpdateState
-    data class Failed(val message: String, val release: AppRelease?) : UpdateState
-    /** A debug build: it isn't signed with the release key, so releases can't install over it. */
-    data object DebugBuild : UpdateState
-}
 
 /**
  * App updates (docs/design.md, "App updates"). The server watches the GitHub releases and pushes `app_update` when a
@@ -109,17 +96,22 @@ object AppUpdates {
     /** UpdateWorker's run: false to try again later. */
     internal suspend fun installUnattended(app: TalkApp): Boolean {
         if (debuggable(app) || !_automatic.value) return true
-        val offer = AppUpdate.offer(appRelease(app), currentVersion(app)) ?: return true
-        if (!app.packageManager.canRequestPackageInstalls()) {
+        val offer = AppUpdate.offer(appRelease(app), currentVersion(app))
+        // The next step is shared (UpdateMachine.unattended); here only the phone's readings.
+        when (UpdateMachine.unattended(false, _automatic.value, offer, app.packageManager.canRequestPackageInstalls(), busy()) { onScreen() || !talkQuiet(app) }) {
+            com.chencohen.ptt.update.UnattendedStep.NOTHING -> return true
             // Install unknown apps is off: only the user can turn it on. Tell them once.
-            notifyOnce(app, offer)
-            return true
+            com.chencohen.ptt.update.UnattendedStep.NOTIFY_ONCE -> {
+                notifyOnce(app, offer!!)
+                return true
+            }
+            com.chencohen.ptt.update.UnattendedStep.LATER -> {
+                if (!busy()) Log.i(TAG, "automatic update waits: the app is in use")
+                return false
+            }
+            com.chencohen.ptt.update.UnattendedStep.DOWNLOAD -> {}
         }
-        if (busy()) return false
-        if (onScreen() || !talkQuiet(app)) {
-            Log.i(TAG, "automatic update waits: the app is in use")
-            return false
-        }
+        offer!!
         _state.value = UpdateState.Downloading(offer, 0)
         val file = try {
             withContext(Dispatchers.IO) { download(app, offer) }
@@ -154,7 +146,15 @@ object AppUpdates {
 
     fun currentVersion(context: Context): String = packageInfo(context).versionName.orEmpty()
 
-    private fun debuggable(context: Context) = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+    /**
+     * Whether this build leaves updates alone: a debug build (another key, so releases can't install over it), and the
+     * Play build (R.bool.self_update false: Play updates it, and Play's rules forbid installing its own updates).
+     */
+    private fun debuggable(context: Context) =
+        context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 || !selfUpdating(context)
+
+    /** False in the Play build, which never updates itself (src/play/AndroidManifest.xml has no install permissions). */
+    fun selfUpdating(context: Context): Boolean = context.resources.getBoolean(R.bool.self_update)
 
     /** When the app comes to the screen: what the server has (no request to GitHub, no timer). */
     fun checkIfDue(app: TalkApp) {
@@ -164,7 +164,7 @@ object AppUpdates {
         }
         loadAutomatic(app)
         val last = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_LAST_CHECK, 0)
-        if (_state.value is UpdateState.Latest) _state.value = UpdateState.Latest(last)
+        _state.value = UpdateMachine.cameToFront(_state.value, last)
         check(app) { offer -> if (offer != null) schedule(app) }
     }
 
@@ -183,12 +183,12 @@ object AppUpdates {
                 val now = System.currentTimeMillis()
                 app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_LAST_CHECK, now).apply()
                 AppUpdate.offer(release, currentVersion(app)).also {
-                    _state.value = if (it != null) UpdateState.Available(it) else UpdateState.Latest(now)
+                    _state.value = UpdateMachine.checked(it, now)
                     if (it != null) Log.i(TAG, "update available: ${it.version}")
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "asking the server for the app release", e)
-                _state.value = if (before is UpdateState.Available) before else UpdateState.Failed(app.getString(R.string.update_failed_check), null)
+                _state.value = UpdateMachine.checkFailed(before, app.getString(R.string.update_failed_check))
                 null
             }
             then(offer)
@@ -207,7 +207,7 @@ object AppUpdates {
         loadAutomatic(app)
         check(app) { offer ->
             if (offer == null) return@check
-            if (_automatic.value) schedule(app) else notifyOnce(app, offer)
+            if (UpdateMachine.onPush(_automatic.value) == com.chencohen.ptt.update.UnattendedStep.DOWNLOAD) schedule(app) else notifyOnce(app, offer)
         }
     }
 
@@ -251,14 +251,13 @@ object AppUpdates {
             return
         }
         if (busy()) return
-        if (!app.packageManager.canRequestPackageInstalls()) {
-            _state.value = UpdateState.NeedsPermission(release)
+        _state.value = UpdateMachine.update(release, app.packageManager.canRequestPackageInstalls())
+        if (_state.value is UpdateState.NeedsPermission) {
             app.startActivity(
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
             return
         }
-        _state.value = UpdateState.Downloading(release, 0)
         unattended = false
         app.scope.launch {
             try {
@@ -272,7 +271,7 @@ object AppUpdates {
         }
     }
 
-    private fun busy() = _state.value.let { it is UpdateState.Checking || it is UpdateState.Downloading || it is UpdateState.Installing }
+    private fun busy() = UpdateMachine.busy(_state.value)
 
     private fun download(app: TalkApp, release: AppRelease): File {
         val expected = release.sha256
@@ -351,31 +350,32 @@ object AppUpdates {
 
     /** PackageInstaller's answer: Android's confirm screen to show, or the result (on success the app restarts). */
     internal fun installed(context: Context, intent: Intent) {
-        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-        when (status) {
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                val confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) ?: return
-                val release = (_state.value as? UpdateState.Installing)?.release
-                if (unattended && release != null) {
-                    // In the background Android's screen isn't popped: the notification opens it.
-                    Log.i(TAG, "Android wants the user to confirm the update: notification")
-                    _state.value = UpdateState.Available(release)
-                    notifyConfirm(context, release, confirm)
-                } else {
-                    context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
+        val status = when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> com.chencohen.ptt.update.InstallerStatus.NEEDS_USER
+            PackageInstaller.STATUS_SUCCESS -> com.chencohen.ptt.update.InstallerStatus.SUCCESS
+            PackageInstaller.STATUS_FAILURE_ABORTED -> com.chencohen.ptt.update.InstallerStatus.ABORTED
+            else -> com.chencohen.ptt.update.InstallerStatus.FAILED
+        }
+        val confirm = if (status == com.chencohen.ptt.update.InstallerStatus.NEEDS_USER) {
+            intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) ?: return
+        } else {
+            null
+        }
+        val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+        if (status == com.chencohen.ptt.update.InstallerStatus.SUCCESS) Log.i(TAG, "updated")
+        else if (status != com.chencohen.ptt.update.InstallerStatus.NEEDS_USER) Log.w(TAG, "install failed: ${intent.getIntExtra(PackageInstaller.EXTRA_STATUS, 0)} $message")
+        // The next state is shared (UpdateMachine.installed).
+        val release = (_state.value as? UpdateState.Installing)?.release
+        val (next, by) = UpdateMachine.installed(_state.value, status, unattended, message ?: context.getString(R.string.update_failed_install))
+        next?.let { _state.value = it }
+        when (by) {
+            // In the background Android's screen isn't popped: the notification opens it.
+            com.chencohen.ptt.update.ConfirmBy.NOTIFICATION -> {
+                Log.i(TAG, "Android wants the user to confirm the update: notification")
+                notifyConfirm(context, release!!, confirm!!)
             }
-            PackageInstaller.STATUS_SUCCESS -> Log.i(TAG, "updated")
-            else -> {
-                val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-                Log.w(TAG, "install failed: $status $message")
-                val release = (_state.value as? UpdateState.Installing)?.release
-                _state.value = if (status == PackageInstaller.STATUS_FAILURE_ABORTED && release != null) {
-                    UpdateState.Available(release)
-                } else {
-                    UpdateState.Failed(message ?: context.getString(R.string.update_failed_install), release)
-                }
-            }
+            com.chencohen.ptt.update.ConfirmBy.SCREEN -> context.startActivity(confirm!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            com.chencohen.ptt.update.ConfirmBy.NONE -> {}
         }
     }
 

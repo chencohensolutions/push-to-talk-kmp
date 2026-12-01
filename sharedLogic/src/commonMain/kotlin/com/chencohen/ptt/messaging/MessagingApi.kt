@@ -189,6 +189,9 @@ internal interface MessagingApi {
     /** devices: this user's phones that aren't revoked, with when each last reached the server. */
     suspend fun myDevices(): List<OwnDevice> = emptyList()
 
+    /** myFiles: the files this user made that the server keeps, the biggest first. */
+    suspend fun myFiles(): List<StoredFile> = emptyList()
+
     /** revokeMyDevice: the server's `RevokeMyDeviceResult` (REVOKED, NOT_FOUND or CURRENT_DEVICE). */
     suspend fun revokeMyDevice(deviceNumber: Int): String = "NOT_FOUND"
 }
@@ -206,6 +209,13 @@ data class OwnDevice(
     val current: Boolean,
     val keyProtection: String,
 )
+
+/**
+ * A file this user made that the server keeps (myFiles): its blob id and size, when it was made (RFC 3339), the
+ * conversations it can be read in (users and group ids), whether it is a shared original, and whether it is the only
+ * copy (the phone kept none, so the server never deletes it to make room).
+ */
+data class StoredFile(val id: String, val size: Long, val createdAt: String, val peers: List<String>, val groups: List<String>, val media: Boolean, val only: Boolean)
 
 /** A call the server kept (callRecording): whether it is kept now, and each participant's audio and video. */
 data class KeptCall(val recording: Boolean, val tracks: List<KeptTrack>)
@@ -356,6 +366,10 @@ internal class ApolloMessagingApi(private val http: ServerHttp) : MessagingApi {
             run { it.mutation(com.chencohen.ptt.graphql.StopRecordingCallMutation(call, Optional.presentIfNotNull(peer), Optional.presentIfNotNull(group))).execute() }
                 .stopRecordingCall.recording
         }
+
+    override suspend fun myFiles(): List<StoredFile> =
+        run { it.query(com.chencohen.ptt.graphql.MyFilesQuery()).execute() }
+            .myFiles.map { StoredFile(it.id, it.size.toLong(), it.createdAt.toString(), it.peers, it.groups, it.media, it.only) }
 
     override suspend fun myDevices(): List<OwnDevice> =
         run { it.query(MyDevicesQuery()).execute() }.devices.map { d ->

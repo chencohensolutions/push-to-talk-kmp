@@ -90,8 +90,14 @@ object HeardStatus {
     const val SAVED_DISMISSED = 8
     /** An urgent push, heard though they had dismissed this chat's pushes. */
     const val HEARD_URGENT_DISMISSED = 9
+    /**
+     * Saved: the phone couldn't play it out loud now (2026-11-30: Android muted Talk in the background, after a restart,
+     * an update or the app being closed, until it is opened). A loud "pushed to you · tap to play" notice shows there.
+     * Older apps skip it (they take only 1 to 9).
+     */
+    const val SAVED_ASLEEP = 10
     /** Saved: their battery is low, and the talker's phone saves it (2026-11-30, hen: the room isn't joined for it). */
-    const val SAVED_LOW_BATTERY = 10
+    const val SAVED_LOW_BATTERY = 11
 
     /** The highest known. */
     const val LAST = SAVED_LOW_BATTERY
@@ -145,7 +151,8 @@ object CanHearRules {
     /** What a listener told of a push that was saved for later, not heard ([HeardStatus]). */
     val SAVED = setOf(
         HeardStatus.SAVED_DND, HeardStatus.SAVED_SILENT, HeardStatus.SAVED_IN_CALL, HeardStatus.SAVED_URGENT_NOT_ALLOWED,
-        HeardStatus.SAVED_DISMISSED, HeardStatus.SAVED_LOW_BATTERY,
+        HeardStatus.SAVED_DISMISSED, HeardStatus.SAVED_ASLEEP,
+        HeardStatus.SAVED_LOW_BATTERY,
     )
 
     /**
@@ -155,7 +162,7 @@ object CanHearRules {
      */
     fun cantHear(hear: Hear, status: Int): Boolean = status in SAVED || (status == 0 && hear.cant)
 
-    /** How long one dismissal lasts (2026-11-29, hen: "dismissing is for 5 minutes"). */
+    /** How long one dismissal lasts (2026-11-29, hen: "dismissing is for 5 minutes"): [MuteLength.SHORT]. */
     const val DISMISS_MS = 5 * 60_000L
 
     /** A group's "2 of 4 can hear now": how many of [members] (not this user) can hear, and how many there are. */

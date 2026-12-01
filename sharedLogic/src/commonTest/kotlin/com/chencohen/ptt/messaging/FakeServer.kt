@@ -208,6 +208,14 @@ internal class FakeServer {
             UserPresence(u, online, null, if (online && u !in hearHidden) hears[u] ?: com.chencohen.ptt.talk.Hear.UNKNOWN else com.chencohen.ptt.talk.Hear.UNKNOWN)
         }
 
+        override suspend fun myFiles(): List<com.chencohen.ptt.messaging.StoredFile> =
+            files.filterKeys { owners[it] == device.user }.map { (id, bytes) ->
+                val where = shares[id].orEmpty()
+                com.chencohen.ptt.messaging.StoredFile(id, bytes.size.toLong(), "2026-11-30T12:00:00Z",
+                    where.filter { it !in this@FakeServer.groups }, where.filter { it in this@FakeServer.groups },
+                    kept[id] == true, id in onlyCopies)
+            }.sortedByDescending { it.size }
+
         override suspend fun myDevices(): List<OwnDevice> = keys.keys.filter { it.user == device.user }.map {
             OwnDevice(it.device, "Phone ${it.device}", 1_800_000_000_000, if (it in connections) 1_800_000_060_000 else null, it == device, "STRONGBOX")
         }
@@ -564,13 +572,17 @@ internal class FakeServer {
             if (offset != have.size.toLong()) return have.size.toLong()
             if (have.size + bytes.size > total) throw com.chencohen.ptt.talk.BlobException(413, "too large")
             files[id] = have + bytes
+            owners[id] = device.user
             shares.getOrPut(id) { mutableSetOf() } += (group ?: peer.orEmpty())
             kept[id] = keepMedia
             return offset + bytes.size
         }
 
-        override suspend fun putMediaPiece(id: String, peer: String?, group: String?, keepDays: Int, total: Long, offset: Long, bytes: ByteArray): Long =
-            putPiece(id, peer, group, true, total, offset, bytes).also { keptDays[id] = keepDays }
+        override suspend fun putMediaPiece(id: String, peer: String?, group: String?, keepDays: Int, only: Boolean, total: Long, offset: Long, bytes: ByteArray): Long =
+            putPiece(id, peer, group, true, total, offset, bytes).also {
+                keptDays[id] = keepDays
+                if (only) onlyCopies += id
+            }
 
         override suspend fun delete(id: String) {
             files.remove(id)
@@ -597,6 +609,12 @@ internal class FakeServer {
 
     /** Whether each blob was uploaded as a shared original (?keep=media). */
     val kept = mutableMapOf<String, Boolean>()
+
+    /** Who made each blob uploaded in pieces (myFiles). */
+    val owners = mutableMapOf<String, String>()
+
+    /** The blobs uploaded as the only copy (&only=true). */
+    val onlyCopies = mutableSetOf<String>()
 
     /** The days each shared media blob was asked to be kept (&days=N). */
     val keptDays = mutableMapOf<String, Int>()

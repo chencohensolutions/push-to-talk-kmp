@@ -40,14 +40,12 @@
     <uses-permission android:name="android.permission.WRITE_CONTACTS" />
     <!-- Shared media (2026-11-28, hen): the sender keeps no copy, so the original is read again from the phone's
          pictures and videos when someone opens it; with its place (EXIF location). -->
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
-    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
-    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- No backup and no phone-to-phone transfer: a copied app would think it is enrolled without its key, which
          can't leave the phone's secure hardware (res/xml/data_extraction_rules.xml). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
         android:name=".TalkApp"
         android:allowBackup="false"
@@ -59,6 +57,20 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Talk">
         <!-- singleTask: an enrollment link opened from the camera comes to the running app (onNewIntent). -->
+        <!-- After a restart or an update: Talk is ready gets its right to sound (RightsOnBoot.kt). -->
+        <receiver android:name=".RightsOnBoot" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <activity
+            android:name=".RightsActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Talk.Invisible" />
         <activity
             android:exported="true"
             android:launchMode="singleTask"
@@ -120,6 +132,15 @@
                 <category android:name="android.intent.category.BROWSABLE" />
 
                 <data android:scheme="ptt" android:host="link" />
+            </intent-filter>
+            <!-- ptt://pair?…: an Add contact code (its QR code carries the web form below; an older one this). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="ptt" android:host="pair" />
             </intent-filter>
             <!-- The same links as web addresses (AppLinks, 2026-11-24: mail apps drop ptt:// links), the repo's
                  GitHub Pages; the words after # are the link's. Verified through
@@ -262,6 +283,11 @@
                 <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
             </intent-filter>
         </receiver>
+        <!-- Qualcomm's FastRPC, for the NPU model that writes out pushes (QnnTransducer): a vendor library apps see
+             only when they ask for it (as Audio Logs does). Not on other chips, hence not required. -->
+        <uses-native-library
+            android:name="libcdsprpc.so"
+            android:required="false" />
     </application>
 
 </manifest>

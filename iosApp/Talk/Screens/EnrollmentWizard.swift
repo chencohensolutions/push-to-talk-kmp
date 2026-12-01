@@ -144,7 +144,6 @@ struct EnrollmentWizard: View {
 
     private func inviteCode(_ state: EnrollmentState, _ step: EnrollmentStepInviteCode) -> some View {
         let inviter = state.invite?.inviterDisplayName?.nilIfBlank ?? state.invite?.inviter ?? ""
-        let problem = (step.error as? EnrollmentErrorInvite)?.problem
         let field = Self.field(of: step.error)
         return VStack(spacing: 0) {
             WizardHeader(number: 2, label: L("enroll_step_invite")) { controller.back() }
@@ -178,7 +177,7 @@ struct EnrollmentWizard: View {
                     label: L("invite_name"),
                     text: Binding(get: { state.displayName }, set: { controller.updateDisplayName(name: $0) }),
                     help: L("invite_name_help", inviter),
-                    error: field == .name ? step.error.map(Self.message) : nil,
+                    error: field == .displayName ? step.error.map(Self.message) : nil,
                     content: .name,
                     capitalization: .words
                 )
@@ -190,9 +189,6 @@ struct EnrollmentWizard: View {
                     capitalization: .words
                 )
                 .padding(.top, 16)
-                if field == .other, problem == nil, let error = step.error {
-                    PageNote(Self.message(error), color: Palette.error).padding(.top, 12)
-                }
                 keyNotice.padding(.top, 20)
             }
             .disabled(step.checking)
@@ -347,21 +343,10 @@ struct EnrollmentWizard: View {
         }
     }
 
-    static func shortServerId(_ id: String) -> String {
-        id.split(separator: "-").prefix(2).joined(separator: "-") + "-…"
-    }
+    static func shortServerId(_ id: String) -> String { InviteFields.shared.shortServerId(id: id) }
 
-    private enum InviteField { case code, email, name, other }
-
-    private static func field(of error: EnrollmentError?) -> InviteField? {
-        guard let error else { return nil }
-        guard let invite = error as? EnrollmentErrorInvite else { return .other }
-        switch invite.problem {
-        case .invalidEmail, .emailMismatch, .emailTaken: return .email
-        case .missingName: return .name
-        default: return .code
-        }
-    }
+    /// Which field an error is said under (the shared InviteFields): a non-invite error under the code, as on Android.
+    private static func field(of error: EnrollmentError?) -> InviteField? { InviteFields.shared.of(error: error) }
 
     static func message(_ error: EnrollmentError) -> String {
         switch error {

@@ -1,5 +1,7 @@
 package com.chencohen.ptt.talk
 
+import com.chencohen.ptt.talk.live.VideoGate
+import com.chencohen.ptt.talk.live.VideoLeak
 import com.chencohen.ptt.util.logFailures
 import android.content.Context
 import android.util.Base64
@@ -27,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import livekit.org.webrtc.AudioTrackSink
+import livekit.org.webrtc.audio.JavaAudioDeviceModule
 import okhttp3.OkHttpClient
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -55,8 +58,10 @@ class LiveKitTalkTransport(
      * to me at once, the second "isn't seconds late"): no microphone or camera ever, and nothing of the app-wide
      * state (the talk video's room, the speakerphone's tuning, the microphone guard) is touched by it.
      */
-    private val listenOnly: Boolean = false,
+    listenOnly: Boolean = false,
 ) : TalkTransport {
+    /** Only listening now: made so ([listenOnly]), or a Main room demoted (LiveTalk's reconciler, [listenOnly]). */
+    @Volatile private var onlyListening = listenOnly
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + logFailures)
 
@@ -75,7 +80,15 @@ class LiveKitTalkTransport(
     /** Remote "user.device" whose current audio track decrypts. */
     private val decrypting = ConcurrentHashMap.newKeySet<String>()
 
-    private val sampleCapture = SampleCapture()
+    /** The first buffer of a published microphone track makes it quiet (the recorder starts after the publish). */
+    private val quietOnBuffer = QuietOnFirstBuffer()
+    private val sampleCapture = SampleCapture {
+        if (quietOnBuffer.onBuffer(talkingNow)) {
+            // Off the recorder's thread: the edges stop that very recorder.
+            val track = mic
+            if (track != null) scope.launch { if (mic === track) quietNow() }
+        }
+    }
     override val capture: TalkCapture get() = sampleCapture
 
     /** The speakerphone's microphone tuning while the button is held, as for clips (SpeakerphoneMic). */
@@ -93,7 +106,7 @@ class LiveKitTalkTransport(
             )
             provider.setKey(encode(ownKey), identity, ownIndex)
             // No press is on: a communication-mode request left behind would make the room sound like a phone call.
-            if (!listenOnly) SpeakerphoneMic.settle(appContext)
+            if (!onlyListening) SpeakerphoneMic.settle(appContext)
             val asCall = TalkAudio.playAsCall()
             joinedAsCall = asCall
             if (asCall) Log.i(TAG, "joining with the room's audio as call audio (no background media rights)")
@@ -128,7 +141,7 @@ class LiveKitTalkTransport(
                 ),
             )
             this@LiveKitTalkTransport.room = room
-            if (!listenOnly) LiveTalkVideo.room = room
+            if (!onlyListening) LiveTalkVideo.room = room
             keys = provider
             events = scope.launch { room.events.events.collect { onEvent(it) } }
             probe = scope.launch { probeAudio(room) }
@@ -138,8 +151,8 @@ class LiveKitTalkTransport(
                 room.remoteParticipants.values.forEach { p -> p.identity?.value?.let { listener?.joined(it) } }
                 // Joined listen-only (2026-11-25, hen: "don't open microphone if the user entered the room in the
                 // background"): no microphone or camera track until this phone's chat is on screen (prepareAudio).
-                Log.i(TAG, if (listenOnly) "in a second room, listening only" else "in the room, listening only")
-                if (asCall && !listenOnly) callSpeaker(true)
+                Log.i(TAG, if (onlyListening) "in a second room, listening only" else "in the room, listening only")
+                if (asCall && !onlyListening) callSpeaker(true)
                 true
             } catch (e: CancellationException) {
                 throw e
@@ -160,14 +173,13 @@ class LiveKitTalkTransport(
         liveNow = false
         // After talkingNow: a tuning still on its way for a press (tune) finds the press over and doesn't begin.
         synchronized(tuning) { speakerphone.end() }
-        if (joinedAsCall && !listenOnly) callSpeaker(false)
-        if (!listenOnly) SpeakerphoneMic.settle(appContext)
+        if (joinedAsCall && !onlyListening) callSpeaker(false)
+        if (!onlyListening) SpeakerphoneMic.settle(appContext)
         silenced.clear()
-        if (!listenOnly) MicGuard.roomClosed()
+        if (!onlyListening) MicGuard.roomClosed()
         sampleCapture.detach()
+        if (mic != null) room?.let { deviceModule(it)?.requestStopRecording() }
         mic = null
-        micHeard = false
-        cameraSeen = false
         muting?.cancel()
         stopping?.cancel()
         camera?.let { c -> runCatching { c.stop() } }
@@ -176,7 +188,7 @@ class LiveKitTalkTransport(
         liveVideo = false
         videoWanted = false
         ready = false
-        if (listenOnly) {
+        if (onlyListening) {
             // Only its own talkers' pictures go.
             room?.remoteParticipants?.values?.forEach { p -> p.identity?.value?.let { LiveTalkVideo.gone(it) } }
         } else {
@@ -266,7 +278,8 @@ class LiveKitTalkTransport(
 
     init {
         MicGuard.init(appContext)
-        TalkAudio.roomHearing = { room?.let(::othersLive) == true }
+        // The Main room's (a room only listened in takes it when it becomes Main: listenOnly).
+        if (!onlyListening) TalkAudio.roomHearing = { room?.let(::othersLive) == true }
         // Another app (or a call) takes the microphone while ours is open and idle: ours goes at once, and comes back
         // once it is free and still wanted (2026-11-25, hen: "don't hijack it").
         MicGuard.onChange {
@@ -317,10 +330,85 @@ class LiveKitTalkTransport(
         if (talkingNow) return
         mic = null
         liveNow = false
-        micHeard = false
         MicGuard.roomClosed()
         sampleCapture.detach()
+        liveEdge = android.os.SystemClock.elapsedRealtime()
+        deviceModule(room)?.requestStopRecording()
         runCatching { room.localParticipant.unpublishTrack(track, true) }
+        listener?.micChanged()
+    }
+
+    /** The room's audio device module (LiveKit 2.30.0: `Room.lkObjects`), when it is the Java one. */
+    private fun deviceModule(room: Room): JavaAudioDeviceModule? =
+        runCatching { room.lkObjects.audioDeviceModule as? JavaAudioDeviceModule }.getOrNull()
+
+    private val prewarming = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Opens LiveKit's recorder ahead of a press ([TalkAudio.keepMicReady], Settings › Talk): the device module's
+     * prewarmRecording starts the Java AudioRecord and its thread without the native and client flags, so no sample
+     * reaches the engine or the encoder until a press starts native recording (and a native stop, such as the one a
+     * disable brings, closes a prewarmed recorder again). Never while a push is on; one call at a time. The quiet
+     * lock is not held: the call can block for hundreds of milliseconds.
+     */
+    private fun prewarm(why: String) {
+        val room = room ?: return
+        val track = mic ?: return
+        if (!TalkAudio.keepMicReady() || talkingNow || liveNow) return
+        if (!prewarming.compareAndSet(false, true)) return
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                if (mic !== track || talkingNow || liveNow || !TalkAudio.keepMicReady()) return@launch
+                val t0 = android.os.SystemClock.elapsedRealtime()
+                val ok = runCatching { deviceModule(room)?.prewarmRecording() }.getOrNull()
+                Log.i(TAG, "microphone prewarmed ($why): $ok, ${android.os.SystemClock.elapsedRealtime() - t0} ms")
+                // The microphone was let go while the call ran (releaseMic, leave): the recorder it opened goes too.
+                if (mic !== track) runCatching { deviceModule(room)?.requestStopRecording() }
+            } finally {
+                prewarming.set(false)
+            }
+        }
+    }
+
+    /** Settings › Talk › Keep the microphone ready was switched: off closes the recorder at once, on opens it. */
+    fun keepReadyChanged() {
+        if (talkingNow || liveNow) return
+        if (TalkAudio.keepMicReady()) prewarm("switch on")
+        else room?.let { r -> if (mic != null) deviceModule(r)?.requestStopRecording() }
+    }
+
+    /** Taken by [quietNow]'s edges and by a press's enable, so neither lands in the middle of the other. */
+    private val quietLock = Any()
+
+    /** When this phone last was, or could have been, live (a press, its tail, the microphone's release), for the watchdog. */
+    @Volatile private var liveEdge = 0L
+
+    /**
+     * Makes the microphone's track silent for good while nothing is pushed (hen's rule, 2026-11-30: no audio packet,
+     * not even Opus silence, unless the UI shows me live). The engine opens its recorder and sends when the send stream
+     * starts, even for a track that was disabled before the publish; a second enabled edge makes it stop the native
+     * recording. The device module's mute keeps the samples that pass in between zeros. Never while a press is on.
+     */
+    private fun quietNow() {
+        val room = room ?: return
+        val track = mic ?: return
+        val adm = deviceModule(room)
+        synchronized(quietLock) {
+            if (talkingNow || liveNow) return
+            runCatching { adm?.setMicrophoneMute(true) }
+            try {
+                track.enabled = true
+                track.enabled = false
+            } finally {
+                runCatching { adm?.setMicrophoneMute(false) }
+            }
+        }
+        Log.i(TAG, "microphone made quiet (enabled edge, device module muted around it)")
+        // The edges' native stop lands on WebRTC's own thread after this call: a prewarm before it is closed by it.
+        scope.launch {
+            kotlinx.coroutines.delay(PREWARM_AFTER_QUIET_MS)
+            prewarm("after quiet")
+        }
     }
 
     private suspend fun prepareMic(room: Room, press: Boolean = false): LocalAudioTrack? = preparingMic.withLock {
@@ -344,6 +432,7 @@ class LiveKitTalkTransport(
         // Test phones without a microphone (debug builds, turned on with adb): a test tune in its place.
         if (FakeMic.enabled(appContext)) track.setAudioBufferCallback(FakeMic.callback())
         sampleCapture.attach(track)
+        quietOnBuffer.arm()
         // Silent from before it is published: nothing of the microphone leaves the phone between the publish and the
         // mute below (2026-11-27: the server's recorder kept audio that came with no press, right as a track was
         // published). The publication's mute then only tells the room; a press enables it again.
@@ -358,11 +447,19 @@ class LiveKitTalkTransport(
         local.getTrackPublication(Track.Source.MICROPHONE)?.muted = true
         mic = track
         Log.i(TAG, "microphone track ready in the room (muted)")
+        listener?.micChanged()
+        // The stream start opens the recorder after the mute above: closed again once it is up.
+        scope.launch {
+            kotlinx.coroutines.delay(QUIET_AFTER_PUBLISH_MS)
+            if (mic !== track) return@launch
+            // The first buffer may have done it already (quietOnBuffer); this is the fallback.
+            if (quietOnBuffer.timerDue()) quietNow()
+        }
         track
     }
 
     override suspend fun prepareAudio(on: Boolean) {
-        if (listenOnly) return
+        if (onlyListening) return
         val room = room ?: return
         micWanted = on
         if (on) {
@@ -370,16 +467,18 @@ class LiveKitTalkTransport(
             // The chat or the floating window's Push on screen: the microphone published muted (a press only unmutes
             // it), and the camera's track ready for a video burst; not while it's someone else's.
             if (prepareMic(room) != null) Log.i(TAG, "Push on screen: microphone published (muted)") else retryMic()
-            scope.launch { runCatching { prepareVideo(room) } }
+            // The camera's track is not published here (2026-12-01, hen: the camera was on while nothing was pushed):
+            // only the slide up ([readyVideo]) or live video ([setVideo]) does.
         } else {
             micRetry?.cancel()
+            closeVideo()
             // Off screen: the microphone goes (nothing of it stays open).
             releaseMic()
         }
     }
 
     override suspend fun setTalking(on: Boolean) {
-        if (listenOnly) return
+        if (onlyListening) return
         val room = room ?: return
         val publication = { room.localParticipant.getTrackPublication(Track.Source.MICROPHONE) }
         if (on) {
@@ -394,7 +493,7 @@ class LiveKitTalkTransport(
             val pub = publication() ?: return
             pub.muted = false
             // The publication enables its track only when its own mute changes: said outright, whatever it believed.
-            track.enabled = true
+            synchronized(quietLock) { track.enabled = true }
             liveNow = true
             Log.i(TAG, "microphone live in the room, ${android.os.SystemClock.elapsedRealtime() - pressed} ms after the press reached it${if (ready) "" else " (its track was published for this press)"}")
             // Not while someone else is live here: communication mode makes what the room plays sound like a phone
@@ -409,19 +508,27 @@ class LiveKitTalkTransport(
                 kotlinx.coroutines.delay(TAIL_MS)
                 if (talkingNow) return@launch
                 publication()?.muted = true
-                mic?.enabled = false
+                synchronized(quietLock) {
+                    if (!talkingNow) {
+                        mic?.enabled = false
+                    }
+                }
                 liveNow = false
+                liveEdge = android.os.SystemClock.elapsedRealtime()
                 synchronized(tuning) { if (!talkingNow) speakerphone.end() }
                 // Its clearing took the call audio's speaker too.
                 if (joinedAsCall && this@LiveKitTalkTransport.room != null) callSpeaker(true)
+                // Every end of a push (release, Mute, hands-free stop): the recorder opens again, nothing is sent.
+                prewarm("after a push")
             }
         }
     }
 
     /**
-     * The push-to-video camera's track: published muted as soon as the room is joined, with no frames (the camera isn't
-     * read until a burst), so a burst only starts reading and unmutes (a few hundred ms) instead of negotiating a new
-     * track (about two seconds; measured 2026-11-24).
+     * The push-to-video camera's track: published muted from the start of the slide up ([readyVideo]) or when video goes
+     * live ([setVideo]), never before (2026-12-01, hen: the camera was on while nothing was pushed; before, the track
+     * was published at the room's join). It is closed again by [closeVideo] as nothing wants it. Reading starts at the
+     * slide up, so a burst only unmutes.
      */
     private val preparing = kotlinx.coroutines.sync.Mutex()
 
@@ -475,6 +582,34 @@ class LiveKitTalkTransport(
     private var videoWanted = false
     private var capturing = false
 
+    /** When [VideoGate] last allowed the camera (elapsed ms): the watchdog's clock ([probeAudio]). */
+    @Volatile private var videoWantedAt = 0L
+
+    private fun gate() = VideoGate.of(sliding = ready, live = liveVideo || videoWanted)
+
+    /**
+     * Nothing wants the camera: its track goes from the room (muted, not enabled, not read, unpublished, stopped) and
+     * the pictures of my own box with it. Under the same locks as [prepareVideo] and [capture], so it never races a
+     * start. A new slide up publishes it anew.
+     */
+    private suspend fun closeVideo() {
+        val room = room
+        preparing.withLock {
+            val track = camera ?: return@withLock
+            if (gate().publish) return@withLock
+            stopping?.cancel()
+            runCatching { room?.localParticipant?.getTrackPublication(Track.Source.CAMERA)?.muted = true }
+            runCatching { track.enabled = false }
+            capture(track, false)
+            runCatching { room?.localParticipant?.unpublishTrack(track, true) }
+            runCatching { track.stop() }
+            camera = null
+            LiveTalkVideo.local.value = null
+            LiveTalkVideo.watchLocal(null)
+            Log.i(TAG, "camera track closed in the room (nothing wants it)")
+        }
+    }
+
     /** One start or stop of the camera's reading at a time: a quick stop and start again raced, and the box went black. */
     private val capturingLock = kotlinx.coroutines.sync.Mutex()
 
@@ -493,20 +628,27 @@ class LiveKitTalkTransport(
     }
 
     override suspend fun readyVideo(on: Boolean) {
+        // Nothing of mine is published in a room only listened in.
+        if (onlyListening) return
         val room = room ?: return
         ready = on
+        if (on) videoWantedAt = android.os.SystemClock.elapsedRealtime()
         if (on) {
             stopping?.cancel()
             val track = prepareVideo(room) ?: return
             // Let go while the track was being published (a slide up and back in the chat's first moments): the camera
             // isn't read, or its reading would stay on with no hint on the screen (2026-11-29, hen: "the scroll is
             // still janky", no work when nothing is shown).
-            if (!ready && !liveVideo) return
+            if (!ready && !liveVideo && !videoWanted) {
+                closeVideo()
+                return
+            }
             capture(track, true)
             // Let go while the reading started: the stop that came then found nothing to stop yet.
-            if (!ready && !liveVideo) stopLater()
-        } else if (!liveVideo) {
-            stopLater()
+            if (!ready && !liveVideo && !videoWanted) closeVideo()
+        } else if (!liveVideo && !videoWanted) {
+            // Slid back, or let go, with no video live: the track goes (not only the reading).
+            closeVideo()
         }
     }
 
@@ -526,26 +668,85 @@ class LiveKitTalkTransport(
     }
 
     override suspend fun setVideo(on: Boolean) {
+        // Nothing of mine is published in a room only listened in.
+        if (onlyListening) return
         val room = room ?: return
         val publication = { room.localParticipant.getTrackPublication(Track.Source.CAMERA) }
         if (on) {
             stopping?.cancel()
             videoWanted = true
+            videoWantedAt = android.os.SystemClock.elapsedRealtime()
             val track = prepareVideo(room) ?: return
             // The video ended while the track was being published: nothing goes live after its end (2026-11-29; the
             // track stayed unmuted and read, with nothing live on the screen).
-            if (!videoWanted) return
+            if (!videoWanted) {
+                if (!ready) closeVideo()
+                return
+            }
             liveVideo = true
             capture(track, true)
-            if (!videoWanted) return
+            if (!videoWanted) {
+                if (!ready) closeVideo()
+                return
+            }
             publication()?.muted = false
             Log.i(TAG, "camera live in the room")
         } else {
             videoWanted = false
-            val track = camera ?: return
             liveVideo = false
+            val track = camera ?: return
             publication()?.muted = true
-            if (!ready && track === camera) stopLater()
+            if (!ready) closeVideo() else if (track === camera) stopLater()
+        }
+    }
+
+    /**
+     * Demoted to a room only listened in ([on], refactor step 4: my push moved to another chat, this one's talker still
+     * heard) or made the Main room again: the room stays joined. Demoted, the microphone and the camera are
+     * unpublished here, and the app-wide state (the talk video's room, the speakerphone's tuning, call audio's speaker,
+     * the microphone guard) is let go for the Main room's; made Main, it takes them.
+     */
+    override suspend fun listenOnly(on: Boolean) {
+        if (on == onlyListening) return
+        val room = room
+        if (on) {
+            talkingNow = false
+            micWanted = false
+            micRetry?.cancel()
+            muting?.cancel()
+            stopping?.cancel()
+            synchronized(tuning) { speakerphone.end() }
+            mic?.let { track ->
+                mic = null
+                liveNow = false
+                sampleCapture.detach()
+                room?.let { deviceModule(it)?.requestStopRecording() }
+                runCatching { room?.localParticipant?.unpublishTrack(track, true) }
+            }
+            camera?.let { c ->
+                capture(c, false)
+                runCatching { room?.localParticipant?.unpublishTrack(c, true) }
+                runCatching { c.stop() }
+            }
+            camera = null
+            ready = false
+            liveVideo = false
+            videoWanted = false
+            if (joinedAsCall) callSpeaker(false)
+            SpeakerphoneMic.settle(appContext)
+            MicGuard.roomClosed()
+            if (room != null && LiveTalkVideo.room === room) LiveTalkVideo.room = null
+            onlyListening = true
+            Log.i(TAG, "the room is only listened in now (my push is in another chat's)")
+        } else {
+            onlyListening = false
+            TalkAudio.roomHearing = { this.room?.let(::othersLive) == true }
+            if (room != null) {
+                SpeakerphoneMic.settle(appContext)
+                LiveTalkVideo.room = room
+                if (joinedAsCall) callSpeaker(true)
+                Log.i(TAG, "the room is the main one again (kept joined)")
+            }
         }
     }
 
@@ -554,6 +755,8 @@ class LiveKitTalkTransport(
 
     /** A press before the microphone's track was there: published now, muted (the press's unmute follows). */
     override suspend fun readyMic(): Boolean {
+        // Nothing of mine is published in a room only listened in.
+        if (onlyListening) return false
         val room = room ?: return false
         return prepareMic(room, press = true) != null
     }
@@ -569,6 +772,12 @@ class LiveKitTalkTransport(
         room.localParticipant.publishData(bytes, io.livekit.android.room.track.DataPublishReliability.RELIABLE, TalkBeat.TOPIC)
     }
 
+    override suspend fun sendHeard(bytes: ByteArray) {
+        val room = room ?: return
+        val result = room.localParticipant.publishData(bytes, io.livekit.android.room.track.DataPublishReliability.RELIABLE, RoomHeard.TOPIC)
+        result.exceptionOrNull()?.let { Log.w(TAG, "the heard signal didn't go: ${it.message}") }
+    }
+
     /** The volume set on each talker's audio track here (WebRTC's own gain: 0 silenced, 1, or the boost). */
     private val volumes = java.util.concurrent.ConcurrentHashMap<String, Double>()
     private var probe: kotlinx.coroutines.Job? = null
@@ -580,8 +789,10 @@ class LiveKitTalkTransport(
      */
     private suspend fun probeAudio(room: io.livekit.android.room.Room) {
         val last = mutableMapOf<String, Double>()
+        val debug = appContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
         while (true) {
             kotlinx.coroutines.delay(2_000)
+            if (talkingNow || liveNow) liveEdge = android.os.SystemClock.elapsedRealtime()
             fun num(s: livekit.org.webrtc.RTCStats, k: String) = (s.members[k] as? Number)?.toDouble()
             room.remoteParticipants.values.forEach { p ->
                 val who = p.identity?.value ?: return@forEach
@@ -597,14 +808,41 @@ class LiveKitTalkTransport(
                     }
                 }
             }
+            // The same for the camera: nothing may leave while nothing wants video (2026-12-01, hen: the camera was on
+            // while I wasn't live; the room's video channel kept sending).
+            if (gate().publish) videoWantedAt = android.os.SystemClock.elapsedRealtime()
+            room.localParticipant.videoTrackPublications.forEach { (_, track) ->
+                val t = track as? io.livekit.android.room.track.LocalVideoTrack ?: return@forEach
+                val report = runCatching { t.getRTCStats() }.getOrNull() ?: return@forEach
+                val out = report.statsMap.values.firstOrNull { it.type == "outbound-rtp" } ?: return@forEach
+                val packets = num(out, "packetsSent") ?: 0.0
+                val bytes = num(out, "bytesSent") ?: 0.0
+                val frames = num(out, "framesEncoded") ?: 0.0
+                val grew = packets - (last.put("vout", packets) ?: packets) > 0 || bytes - (last.put("voutBytes", bytes) ?: bytes) > 0 ||
+                    frames - (last.put("voutFrames", frames) ?: frames) > 0
+                if (VideoLeak.leaked(grew, android.os.SystemClock.elapsedRealtime(), videoWantedAt, gate().publish)) {
+                    Log.w(TAG, "video left while nothing is pushed: +${packets.toInt()} packets, +${bytes.toInt()} bytes; closed")
+                    scope.launch { closeVideo() }
+                }
+            }
             room.localParticipant.audioTrackPublications.forEach { (pub, track) ->
                 val t = track as? io.livekit.android.room.track.LocalAudioTrack ?: return@forEach
                 val report = runCatching { t.getRTCStats() }.getOrNull() ?: return@forEach
                 val out = report.statsMap.values.firstOrNull { it.type == "outbound-rtp" } ?: return@forEach
                 val source = report.statsMap.values.firstOrNull { it.type == "media-source" }
                 val packets = num(out, "packetsSent") ?: 0.0
+                val bytes = num(out, "bytesSent") ?: 0.0
                 val delta = packets - (last.put("out", packets) ?: packets)
+                val bytesDelta = bytes - (last.put("outBytes", bytes) ?: bytes)
                 if (delta > 0 && !pub.muted) Log.i(PROBE, "out: +${delta.toInt()} packets, microphone level ${source?.let { num(it, "audioLevel") }}")
+                // Nothing may leave while nothing is pushed: more than a tick since the last live moment and still it grew.
+                val quiet = !talkingNow && !liveNow && android.os.SystemClock.elapsedRealtime() - liveEdge > 2_500
+                if (quiet && (delta > 0 || bytesDelta > 0)) {
+                    Log.w(TAG, "audio left while nothing is pushed: +${delta.toInt()} packets, +${bytesDelta.toInt()} bytes (muted ${pub.muted}); made quiet")
+                    quietNow()
+                } else if (quiet && debug) {
+                    Log.i(PROBE, "quiet: +${delta.toInt()} packets, +${bytesDelta.toInt()} bytes")
+                }
             }
         }
     }
@@ -639,7 +877,8 @@ class LiveKitTalkTransport(
      * the communication device for it while the room is so joined, as long as no headset is on.
      */
     private fun callSpeaker(on: Boolean) {
-        if (android.os.Build.VERSION.SDK_INT < 31) return
+        // A call has the audio (TalkAudio.owner, P9): its communication device is its own.
+        if (android.os.Build.VERSION.SDK_INT < 31 || TalkAudio.callHasAudio) return
         val audio = appContext.getSystemService(android.media.AudioManager::class.java) ?: return
         runCatching {
             if (on) {
@@ -659,19 +898,8 @@ class LiveKitTalkTransport(
         }
     }
 
-    /** The other side subscribed this phone's microphone / camera track (one to one: the clip copy can wait). */
-    @Volatile private var micHeard = false
-    @Volatile private var cameraSeen = false
-
-    override fun subscribed(video: Boolean): Boolean = if (video) cameraSeen else micHeard
-
     private fun onEvent(event: RoomEvent) {
         when (event) {
-            is RoomEvent.LocalTrackSubscribed -> when (event.publication.source) {
-                Track.Source.MICROPHONE -> micHeard = true
-                Track.Source.CAMERA -> cameraSeen = true
-                else -> {}
-            }
             is RoomEvent.ParticipantConnected -> event.participant.identity?.value?.let { listener?.joined(it) }
             is RoomEvent.TrackE2EEStateEvent -> {
                 val who = event.participant.identity?.value ?: return
@@ -727,12 +955,13 @@ class LiveKitTalkTransport(
                 if (event.participant != room?.localParticipant && event.publication.kind == Track.Kind.AUDIO) SpeakerphoneMic.yieldToTalk(appContext)
             }
             // "Still pushing" (TalkBeat), sealed with their room key.
-            is RoomEvent.DataReceived -> if (event.topic == TalkBeat.TOPIC) {
-                event.participant?.identity?.value?.let { listener?.beat(it, event.data) }
+            is RoomEvent.DataReceived -> when (event.topic) {
+                TalkBeat.TOPIC -> event.participant?.identity?.value?.let { listener?.beat(it, event.data) }
+                // "Playing now" (RoomHeard), sealed with the receiver's key.
+                RoomHeard.TOPIC -> event.participant?.identity?.value?.let { listener?.heard(it, event.data) }
+                else -> {}
             }
             is RoomEvent.ParticipantDisconnected -> event.participant.identity?.value?.let {
-                micHeard = false
-                cameraSeen = false
                 listener?.gone(it)
                 decrypting.remove(it)
                 LiveTalkVideo.gone(it)
@@ -756,7 +985,7 @@ class LiveKitTalkTransport(
      * The published microphone's samples, encoded to Opus for the clip: 16-bit PCM from the track's sink, mixed to
      * mono and brought to 48 kHz when the microphone gives something else.
      */
-    private class SampleCapture : TalkCapture {
+    private class SampleCapture(private val onBuffer: () -> Unit) : TalkCapture {
         private val lock = Any()
         private var onPacket: ((ByteArray) -> Unit)? = null
         private var encoder: OpusEncoder? = null
@@ -824,6 +1053,7 @@ class LiveKitTalkTransport(
 
         private fun take(data: ByteBuffer, bits: Int, rate: Int, channels: Int, frames: Int) {
             if (bits != 16 || channels < 1 || rate <= 0) return
+            onBuffer()
             synchronized(lock) {
                 val enc = encoder
                 val out = onPacket
@@ -980,9 +1210,18 @@ class LiveKitTalkTransport(
 
         /** The microphone stays unmuted this long after the release, so the last words still on their way leave. */
         const val TAIL_MS = 300L
+
         /**
-         * How long the camera keeps reading into the room after a release: none (2026-11-25, hen: the camera only while
-         * the slide-up target shows or video is live). A quick press again opens it anew, one step at a time
+         * How long after [quietNow] the recorder is prewarmed: the second enabled edge's native stop lands after the
+         * call returns and closes a recorder prewarmed before it (seen closed 1 of 5 on the emulator, 2026-12-01).
+         */
+        const val PREWARM_AFTER_QUIET_MS = 100L
+
+        /** How long after a publish the microphone is made quiet (the send stream's recorder opens by then). */
+        const val QUIET_AFTER_PUBLISH_MS = 150L
+        /**
+         * How long the camera keeps reading into the room after a release: none (2026-11-25, hen: the camera only from
+         * the start of the slide up, PushGesture's Warm, or while video is live). A quick press again opens it anew, one step at a time
          * (capturingLock), so it never comes up black.
          */
         const val LINGER_MS = 0L

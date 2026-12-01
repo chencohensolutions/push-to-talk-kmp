@@ -54,7 +54,7 @@ internal fun GroupAvatar(name: String, picture: String?, size: Dp = 48.dp) {
     Box(Modifier.size(size).clip(CircleShape).background(LibraryColors.Theirs), contentAlignment = Alignment.Center) {
         when {
             bitmap != null -> Image(bitmap.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
-            name.isNotBlank() -> Text(name.first().uppercaseChar().toString(), color = LibraryColors.OnTheirs, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Bold)
+            com.chencohen.ptt.messaging.FaceLetter.of(name) != null -> Text(com.chencohen.ptt.messaging.FaceLetter.of(name)!!, color = LibraryColors.OnTheirs, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Bold)
             else -> Icon(LibraryIcons.Group, null, tint = LibraryColors.Muted, modifier = Modifier.size(size / 2))
         }
     }
@@ -62,7 +62,7 @@ internal fun GroupAvatar(name: String, picture: String?, size: Dp = 48.dp) {
 
 /** The name a group shows: its own, or "A group" while the owner's change hasn't come. */
 @Composable
-internal fun groupName(group: Group): String = group.name.ifBlank { stringResource(R.string.group_unnamed) }
+internal fun groupName(group: Group): String = com.chencohen.ptt.messaging.ChatNames.group(group) ?: stringResource(R.string.group_unnamed)
 
 /** A group in Chats: its picture, its name, and the last message with who wrote it. */
 @Composable
@@ -75,16 +75,12 @@ internal fun GroupRow(group: Group, last: TextMessage?, unread: Int, onClick: ()
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(groupName(group), color = LibraryColors.OnBackground, style = LibraryType.RowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val line = when {
-                group.gone -> stringResource(R.string.group_gone_short)
-                last != null -> com.chencohen.ptt.ui.contacts.previewOf(last).let { if (last.outgoing) stringResource(R.string.chats_you, it) else "${last.author}: $it" }
-                else -> stringResource(R.string.group_members_count, group.readers.size)
-            }
+            val line = com.chencohen.ptt.ui.contacts.rowLineText(com.chencohen.ptt.messaging.ChatList.line(group, last))
             Text(line, color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (unread > 0) {
             Box(Modifier.padding(end = 8.dp).background(LibraryColors.Inverse, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                Text(if (unread > 99) "99+" else unread.toString(), color = LibraryColors.OnInverse, style = LibraryType.Small)
+                Text(com.chencohen.ptt.messaging.ChatList.badge(unread), color = LibraryColors.OnInverse, style = LibraryType.Small)
             }
         }
     }
@@ -99,8 +95,7 @@ internal fun PickRow(contact: Contact, picked: Boolean, onToggle: () -> Unit) {
     ) {
         Avatar(contact.user, 40.dp)
         Spacer(Modifier.width(14.dp))
-        val title = contact.name.takeIf { it != contact.user }?.let { "$it · ${contact.user}" } ?: contact.user
-        Text(title, color = LibraryColors.OnBackground, style = LibraryType.RowTitle, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(com.chencohen.ptt.messaging.ChatNames.title(contact), color = LibraryColors.OnBackground, style = LibraryType.RowTitle, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Checkbox(checked = picked, onCheckedChange = { onToggle() })
     }
 }

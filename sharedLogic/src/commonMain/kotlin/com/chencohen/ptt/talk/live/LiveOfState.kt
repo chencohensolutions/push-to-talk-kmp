@@ -28,6 +28,10 @@ fun MessagingState.liveInputs(me: LiveMe, now: Long, arriving: Set<String>): Liv
     clipIsVideo = { chat, clip -> conversations[chat]?.lastOrNull { it.id == clip }?.clip?.video == true },
     pushVideo = { chat -> talkSettings.pushVideoFor(chat) },
     hears = { chat -> peopleOf(chat, me.user).associateWith { hearOf(chat, it) } },
+    room = live.pushReadyIn,
+    present = if (live.room != null && live.room == live.pushReadyIn) live.present else emptySet(),
+    sending = live.sending,
+    micReady = talkSettings.keepMicReady,
 )
 
 /** The live view of the whole state ([liveInputs]). */

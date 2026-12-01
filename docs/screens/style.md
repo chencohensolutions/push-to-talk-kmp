@@ -74,9 +74,30 @@ Nothing is drawn below 11 sp. Text fields keep their own sizes.
   one move unless otherwise specified"). When several things change at once (an item's size, its position, others
   making room, an item coming or leaving), they animate together over the same time, about 300 ms with an ease:
   never in steps such as grow-then-recentre, snap-then-slide, or one leaving and then the others gliding back.
+- **Pills merge and part in one move** (2026-12-01, hen: "nice animation when two pills are merging into one or one
+  leaves"). Two hands-free sides, a video among them, become one pill: both frames glide until they abut in the same
+  300 ms and curve (`VideoPill.joined`; the survivor of a split re-centres in one move), their shells and shadows fade as the
+  one pill's (grey, shadow, clock, names) comes in, the voice's face fills; a held push beside a standing video is a
+  guest that comes and goes without moving it (`LiveItem.guest`).
 - **One thing changes, it doesn't swap.** A voice pill becoming a video box is one element whose frame grows (centre
   and top edge fixed), not a pill going and a box coming; an item that stays live across a short gap (voice into
   video) never leaves and comes back.
+- **The call-ended pill** (2026-12-01, hen; talk.md): the joined pill narrowing round my face, his face sliding out
+  and fading, my face gliding to the middle and the clock cross-fading into the crossed microphone are one move (the
+  row's 300 ms and curve). 2 s later, or on a tap, the pill leaves up past the screen's own top edge in one move, past
+  the chat's header too. It is the one live item in the chat drawn over the header on its way out.
+- **A pill opening into a video is even all round** (2026-12-01, hen, from a recording: it must feel symmetrical,
+  without jumping, in one move). The picture is not its full size sliding to its place: it fills an opening inset
+  from the growing frame by the same amount left, right and on top in every frame (`VideoPill.opening`, scaled to
+  cover it, never stretched), so the grey rim grows with the frame; back into a pill the same. My own box shows no
+  large face while its picture is a moment away (it opens on the camera's first frame): only if there is still none
+  0.7 s later.
+- **The clock comes with the video** (2026-12-01, hen): a push locked on video shows no clock on the voice pill it
+  still is while the camera opens; the clock appears as the pill opens into the video, in that one move
+  (`MyPush.clockOnVoicePill`). The box opens once its picture can be seen as it grows (`myVideoReady`): with a talk room, when the room's own track
+  carries the camera (the camera's first frame comes before the lock, and the camera is set up anew at the lock);
+  without one, at the camera's first frame. So picture and clock come in together. No timer and
+  no lock opens it: a camera that never gets there never grows the box.
 - **A video that stops.** Mine: sending ends at the press, my box goes up showing my camera live, and the camera
   closes after. Theirs: their picture fades to black while their box goes up, in the same move (2026-11-25, hen).
   Their pill stays only about 1 s after their burst ends (a video may follow a slide up), never 3 s.
@@ -184,6 +205,14 @@ to `LocalMessages`. A plain note goes after 6 s; one with an action stays until 
 - Native Hebrew words, no loanwords (שרת, קוד רישום, תעודה, מספר ביטחון, צ׳אט). Buttons and steps in the infinitive
   (להתחיל, סריקת קוד QR, שליחה) and other text phrased so it addresses nobody as a man or a woman (״אין לך חיבור״,
   not ״אתה לא מחובר״). Gershayim and geresh are the Hebrew marks (צ׳אט, דק׳), not quotes.
+- Never a slash form (2026-11-30, hen): no ״כותב/ת״, ״מקליד/ה״, ״את/ה״, ״מדבר/ת״, anywhere (messages, headers,
+  notifications, settings, the widget, the car). Words about a person take their form when it is known: a string `x`
+  has `x_m` and `x_f` (and `x_many` for several) beside it, and `Gendered` (iOS: `LG`) picks one by the contact's gender
+  through `Gender.variantKey` in the shared logic (`Gender.pick` for a choice in code). The neutral `x` is what shows
+  when it isn't known, so it is worded without a gendered verb: a noun or an impersonal phrase (״הקלדה…״, ״כתיבה…״,
+  ״%1$s: כתיבה בשרשור״, ״%1$s בדיבור״, ״אצל %1$s לא שומעים עכשיו״). Words to the user themself follow their own setting
+  on Android 14+ (`values-iw-masculine`, `values-iw-feminine`); their neutral is impersonal too (״אני״ on my own tile,
+  ״להראות מתי לא שומעים אצלי״).
 - Plurals give `one`, `two` and `other` (and `many` as `other`): ״חבר אחד״, ״שני חברים״, ״%d חברים״.
 - Screens are right to left as they are (`android:supportsRtl`): padding, alignment and shapes use start and end,
   never left and right. Back and the row chevron are mirrored (`mirrored = true` in `LibraryIcons`); icons whose

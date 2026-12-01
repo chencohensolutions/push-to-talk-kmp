@@ -12,7 +12,12 @@ One scan pairs both: either phone may scan the other's code. Each step takes the
   came in: the server takes a code once). While it is made: Loading…; when it can't be (offline,
   too many codes, keys not uploaded yet), why, and **Make a code**. **Scan their code** (ink, the Scan icon) opens
   Google's code scanner. **Invite a friend** (outlined, the Share icon) opens [Invite a friend](invite.md), for a
-  friend who isn't there. An invite link opened on this phone opens here on Scanned ("Pair with <inviter>?").
+  friend who isn't there. An invite link opened on this phone opens here on Scanned ("Pair with <inviter>?"), and so does
+  an Add contact code read by the phone's own camera ("Pair with <user>?", or what's wrong with it, as if scanned here;
+  `LinkRoute.Contact`, both apps, 2026-11-30). The QR code carries the code's web form
+  (`https://chencohensolutions.github.io/push-to-talk-server-go/pair#…`, a verified App Link on Android; iOS's too);
+  Talk's scanner reads both forms. On a phone not set up yet, it opens the wizard's code step, which says it is an Add
+  contact code.
 - **Scanned:** their letter, "Pair with <user>?", "You’ll both see each other in Chats, and messages between you are
   end-to-end encrypted.", **Pair** and **Cancel** (back to the code).
 - **Review** (a pair request): "Pair with <user>?", "<user> scanned your QR code. Pair only if it was them, in front

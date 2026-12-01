@@ -14,6 +14,10 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -75,7 +79,6 @@ import com.chencohen.ptt.R
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.talk.TalkUiState
 import com.chencohen.ptt.ui.contacts.Avatar
-import com.chencohen.ptt.ui.contacts.joiningBorder
 import com.chencohen.ptt.ui.contacts.morphRing
 import com.chencohen.ptt.ui.contacts.previewOf
 import com.chencohen.ptt.ui.groups.GroupAvatar
@@ -85,8 +88,9 @@ import com.chencohen.ptt.ui.style.LibraryType
 import kotlinx.coroutines.delay
 
 /**
- * The chat's live pills and video boxes are drawn in the Talk tab's rows (the talker's row, my end of the chosen row),
- * not floating over them (2026-11-26, hen: "the video and voice do not integrate nicely").
+ * The chat's video boxes are drawn in the Talk tab's rows (the talker's row, my end of the chosen row), not floating
+ * over them (2026-11-26, hen: "the video and voice do not integrate nicely"), and so is my voice push's pill (2026-11-30,
+ * hen's "row-pill" mock: TalkRowLive); the chat's own live row isn't drawn here.
  */
 internal val LocalLiveInRows = compositionLocalOf { false }
 
@@ -112,7 +116,7 @@ internal data class TalkChoice(val chat: String, val name: String, val group: Bo
  * writing bubble to write. Only the Quick talk chats, as big rows in the order they were marked (never re-sorted); the
  * chosen one raised. Under them the chosen chat's own bottom (its screen is under the tab): the writing bubble
  * ("Message to testbot", a tap opens the chat to write) and its strip. Live voice and video are in the talker's row,
- * and mine at the end of the chosen row. Whoever starts talking is chosen, never while my push runs.
+ * and my video at the end of the chosen row (my voice pill only in the live row at the bottom). Whoever starts talking is chosen, never while my push runs.
  */
 @Composable
 internal fun QuickTalkHome(
@@ -147,24 +151,29 @@ internal fun QuickTalkHome(
     // Who talks to me in each chat, and my push (the live view: refactor step 1).
     val context = LocalContext.current
     val arriving by com.chencohen.ptt.talk.LiveTalkVideo.arriving.collectAsState()
-    val view = remember(talk, arriving.keys, me) {
-        com.chencohen.ptt.talk.live.LiveView.of(talk, com.chencohen.ptt.talk.live.LiveInputs(com.chencohen.ptt.talk.live.LiveMe(me, com.chencohen.ptt.myDevice(context)), System.currentTimeMillis(), arriving.keys))
+    // Each chat's people's "can hear" in that chat (home's, the shared rule), for their faces' one ring (ChatLive.ringOf).
+    val hearIn = LocalHearIn.current
+    val view = remember(talk, arriving.keys, me, items, hearIn) {
+        val people = items.associate { it.chat to if (it.group) it.members else listOf(it.chat) }
+        com.chencohen.ptt.talk.live.LiveView.of(
+            talk,
+            com.chencohen.ptt.talk.live.LiveInputs(
+                com.chencohen.ptt.talk.live.LiveMe(me, com.chencohen.ptt.myDevice(context)), System.currentTimeMillis(), arriving.keys,
+                hears = { c -> people[c].orEmpty().associateWith { u -> hearIn(c, u) } },
+            ),
+        )
     }
-    val busy = view.chats.values.any { it.mine != null }
-    // A chat someone starts talking to me in comes up (not a muted one's, nor my other phone's).
-    val talkingTo = view.live.keys.filter { c -> view.chat(c).talkers.any { it.user != me } }.toSet()
+    // Which row is chosen is shared (TalkTabChoice): who just started talking to me, unless my push runs; else the
+    // one asked for; else the first.
+    val busy = com.chencohen.ptt.talk.live.TalkTabChoice.busy(view)
+    val talkingTo = com.chencohen.ptt.talk.live.TalkTabChoice.talkingTo(view, me)
     var heardTalkers by remember { mutableStateOf(talkingTo) }
     var started by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(talkingTo) {
-        started = talkingTo.firstOrNull { it !in heardTalkers }
+        started = com.chencohen.ptt.talk.live.TalkTabChoice.started(talkingTo, heardTalkers)
         heardTalkers = talkingTo
     }
-    val chats = items.map { it.chat }
-    val chosen = when {
-        !busy && started != null && started in chats -> started!!
-        asked != null && asked in chats -> asked!!
-        else -> chats.first()
-    }
+    val chosen = com.chencohen.ptt.talk.live.TalkTabChoice.chosen(items.map { it.chat }, busy, started, asked) ?: return
     LaunchedEffect(chosen) {
         asked = chosen
         started = null
@@ -172,11 +181,8 @@ internal fun QuickTalkHome(
     }
     Here(chosen, setHere)
     val live by remember { com.chencohen.ptt.liveState(context) }.collectAsState()
-    fun ringOf(c: String): Int = when {
-        viewing(c) -> 2
-        live.room == c && (items.firstOrNull { it.chat == c }?.group == true && live.present.isNotEmpty() || c in live.present) -> 1
-        else -> 0
-    }
+    fun ringOf(c: String): Int =
+        com.chencohen.ptt.talk.live.TalkTabChoice.ring(c, items.firstOrNull { it.chat == c }?.group == true, viewing(c), live.room, live.present)
     val list = rememberLazyListState()
     // What the rows show, read where they are drawn: they are drawn inside the chat's screen, which may hold on to an
     // older copy of the lambda that draws them.
@@ -196,7 +202,7 @@ internal fun QuickTalkHome(
                                 items(u.items, key = { it.chat }) { item ->
                                     TalkRow(
                                         item, item.chat == u.chosen, u.busy, u.talk, u.view.chat(item.chat), me, nameOf, u.rings[item.chat] ?: 0,
-                                        choose = { if (!ui.value.busy) asked = item.chat },
+                                        choose = { com.chencohen.ptt.talk.live.TalkTabChoice.tap(item.chat, ui.value.busy)?.let { asked = it } },
                                         open = {
                                             com.chencohen.ptt.ui.contacts.TalkTabMove.go(item.chat)
                                             write(item.chat)
@@ -238,8 +244,8 @@ private fun Header(add: () -> Unit) {
 /**
  * One Quick talk chat: its face (56 dp) with its ring and can't-hear badge, its name, one line, its unread count; the
  * chosen one raised. Someone talking there: the ring glows with it and the line says so, in teal; their video grows
- * out of their face inside the row (one move, 300 ms). Mine, in the chosen row: my pill at its end while I talk, my
- * camera's box there while I send video, and who can't hear me under the name.
+ * out of their face inside the row (one move, 300 ms). Mine, in the chosen row: my camera's box at its end while I send
+ * video, and who can't hear me under the name; my voice pill is in the live row at the bottom only (2026-11-30, hen).
  */
 @Composable
 private fun TalkRow(
@@ -262,7 +268,7 @@ private fun TalkRow(
     val clipVideo = talk.playing?.takeIf { it.chat == item.chat && it.video && it.from != me } != null
     val theirVideoNow = roomVideo != null || clipVideo
     // Mine on video: my run's (PushRuns), kept through a hands-free renewal's gap, so the box doesn't leave and come
-    // back. Not while my push still connects: then it is my pill, in its dashes.
+    // back. Not while my push still connects (then it is my pill, in its dashes, in the live row at the bottom).
     val myVideoShown = own != null && own.video && !own.connecting
     // One time for the whole run, its renewals included.
     val mySince = own?.since ?: 0L
@@ -285,45 +291,97 @@ private fun TalkRow(
             .clickable(enabled = !busy || chosen, role = Role.Button) { if (chosen) open() else choose() }
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
+        // The pill inside the row (2026-11-30, hen's "row-pill" mock; the shared TalkRowLive decides): option A, my face at
+        // the row's other end; option C, my face joined to theirs where the row's face is, one pill, the call clock under
+        // the name. Between them one move: my face glides, the pill grows, the line crossfades (300 ms).
+        val rowLive = remember(live, item.group) { com.chencohen.ptt.talk.live.TalkRowLive.of(live, item.group) }
+        val layout = rowLive.layout
+        val move = tween<Float>(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+        val joinedP by animateFloatAsState(if (layout == com.chencohen.ptt.talk.live.RowLive.JOINED) 1f else 0f, move, label = "row joined")
+        val endP by animateFloatAsState(if (layout == com.chencohen.ptt.talk.live.RowLive.MINE_AT_END) 1f else 0f, move, label = "row mine at end")
+        val mineP by animateFloatAsState(if (layout != com.chencohen.ptt.talk.live.RowLive.NONE) 1f else 0f, move, label = "row mine")
+        // Their face's one ring while I push here (A or C); as before otherwise (presence, the talking glow in teal).
+        val oneRing = layout != com.chencohen.ptt.talk.live.RowLive.NONE && rowLive.them != null
+        val rings = com.chencohen.ptt.ui.contacts.bubbleRings()
+        val theirColour = rings(false, rowLive.them)
+        val myColour = if (own?.urgent == true) LibraryColors.Error else rings(true, null)
+        // Kept while it goes, so my face leaves as it was.
+        val lastLive = remember { arrayOf(rowLive) }
+        if (layout != com.chencohen.ptt.talk.live.RowLive.NONE) lastLive[0] = rowLive
+        val shownLive = lastLive[0]
+        val glow = rememberInfiniteTransition(label = "talking")
+        val pulse by glow.animateFloat(0.35f, 0.9f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "talking pulse")
+        var rowWidth by remember { mutableStateOf(0) }
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        Box(Modifier.fillMaxWidth().onSizeChanged { rowWidth = it.width }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // The talking ring: the face's ring whole and glowing while they talk.
-            val glow = rememberInfiniteTransition(label = "talking")
-            val pulse by glow.animateFloat(0.35f, 0.9f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "talking pulse")
-            Box(
-                Modifier.size(64.dp)
-                    .then(if (talker != null) Modifier.background(LibraryColors.Accent.copy(alpha = 0.18f * pulse), CircleShape) else Modifier)
-                    .morphRing(if (talker != null) 2 else ring, LibraryColors.Accent, width = if (talker != null) 3.dp else 2.dp),
-                contentAlignment = Alignment.Center,
-            ) { RowFace(item, 56.dp) }
+            Box(Modifier.width(ROW_FACE_BOX + JOIN_EXTRA * joinedP).height(ROW_FACE_BOX)) {
+                // The joined pill behind both faces (C).
+                if (joinedP > 0f) Box(
+                    Modifier.matchParentSize().graphicsLayer { alpha = joinedP }
+                        .background(com.chencohen.ptt.ui.contacts.pillGrey(), RoundedCornerShape(ROW_FACE_BOX / 2)),
+                )
+                Box(
+                    Modifier.size(ROW_FACE_BOX)
+                        .then(
+                            if (oneRing) Modifier.oneRing(theirColour, rowLive.theirRing == com.chencohen.ptt.talk.live.FaceRing.CANT_HEAR, rowLive.theirTalking, joinedP, pulse)
+                            else Modifier
+                                .then(if (talker != null) Modifier.background(LibraryColors.Accent.copy(alpha = 0.18f * pulse), CircleShape) else Modifier)
+                                .morphRing(if (talker != null) 2 else ring, LibraryColors.Accent, width = if (talker != null) 3.dp else 2.dp),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) { RowFace(item, 56.dp) }
+            }
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(item.name, color = if (talker != null) LibraryColors.Accent else LibraryColors.OnBackground, style = LibraryType.RowTitle.copy(fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val line = when {
                     talker != null -> talkLine(item.chat, talk, nameOf, me)
                     else -> item.last?.let { previewOf(it) }.orEmpty()
                 }
-                if (line.isNotEmpty()) {
-                    Text(
-                        line,
-                        color = if (talker != null) LibraryColors.Accent else if (item.unread > 0) LibraryColors.OnBackground else LibraryColors.Muted,
-                        style = LibraryType.Small.copy(fontSize = 13.sp, fontWeight = if (item.unread > 0) FontWeight.SemiBold else FontWeight.Normal),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+                // The call clock in place of the line while we are both hands-free (C), crossfading.
+                androidx.compose.animation.Crossfade(layout == com.chencohen.ptt.talk.live.RowLive.JOINED, animationSpec = tween(300), label = "line or clock") { joined ->
+                    if (joined) {
+                        Text(
+                            ticking(shownLive.clockSince.takeIf { it > 0 } ?: System.currentTimeMillis()),
+                            color = LibraryColors.OnBackground, maxLines = 1,
+                            style = LibraryType.Small.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                        )
+                    } else if (line.isNotEmpty()) {
+                        Text(
+                            line,
+                            color = if (talker != null) LibraryColors.Accent else if (item.unread > 0) LibraryColors.OnBackground else LibraryColors.Muted,
+                            style = LibraryType.Small.copy(fontSize = 13.sp, fontWeight = if (item.unread > 0) FontWeight.SemiBold else FontWeight.Normal),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 // Who can't hear my push now, under the name (the chat's own chip).
                 if (chosen && own != null) {
-                    val hearOf = LocalHear.current
+                    val hearIn = LocalHearIn.current
                     val told = talk.heard[own.clip].orEmpty()
-                    val listeners = (if (item.group) item.members else listOf(item.chat)).map { u -> PushListener(u, nameOf(u), hearOf(u), told[u] ?: 0) }
+                    val listeners = (if (item.group) item.members else listOf(item.chat)).map { u -> PushListener(u, nameOf(u), hearIn(item.chat, u), told[u] ?: 0) }
                     PushHearChip(own.clip, listeners, item.group)
                 }
             }
             when {
-                own != null && !myVideoShown -> MyPill(own.urgent, own.since.takeIf { it > 0 } ?: own.startedAt, own.connecting)
                 item.unread > 0 -> Text(
                     item.unread.toString(), color = Color.White, style = LibraryType.Tiny,
                     modifier = Modifier.background(com.chencohen.ptt.ui.style.Pink, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
+            // My face's room at the row's end (A).
+            Spacer(Modifier.width(ROW_FACE_BOX * endP))
+        }
+        // My face: at the row's end (A), or beside theirs in the joined pill (C), gliding between; no timer.
+        if (mineP > 0f && rowWidth > 0) {
+            val endX = with(density) { rowWidth.toDp() } - ROW_FACE_BOX
+            val x = endX + (JOIN_EXTRA - endX) * joinedP
+            Box(
+                Modifier.align(Alignment.CenterStart).offset(x = x).size(ROW_FACE_BOX).graphicsLayer { alpha = mineP }
+                    .oneRing(myColour, shownLive.myConnecting, talking = false, fill = if (shownLive.meFilled) 1f else 0f, pulse = 0f),
+                contentAlignment = Alignment.Center,
+            ) { MyRowFace(me) }
+        }
         }
         // Video in the row: theirs at the start side, grown out of their face; mine at the end.
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -375,38 +433,56 @@ private fun VideoTile(who: String, since: Long, mine: Boolean, content: @Composa
         ) {
             Text(who, color = Color.White, style = LibraryType.Tiny, maxLines = 1)
             Box(Modifier.padding(horizontal = 5.dp).size(6.dp).background(if (mine) com.chencohen.ptt.ui.style.Pink else LibraryColors.Accent, CircleShape))
-            Text(elapsed(since), color = Color.White, style = LibraryType.Tiny)
+            Text(ticking(since), color = Color.White, style = LibraryType.Tiny)
         }
     }
 }
 
-/** My voice push, at the chosen row's end: "You · 0:03" in a coral ring (red when urgent). */
+
+/** A row's face box (the face 56 dp in its ring), and how much wider the joined pill is (C): my face beside theirs. */
+private val ROW_FACE_BOX = 64.dp
+private val JOIN_EXTRA = 56.dp
+
+/**
+ * A face's one ring in the Talk tab's row (2026-11-30, hen; the chat's pills' rule): [color], glowing while [talking];
+ * [cantHear] (or my push still connecting) the same ring in still grey dashes, no glow, morphing in place (300 ms);
+ * [fill] of the way filled with its colour (hands-free, in the joined pill).
+ */
 @Composable
-private fun MyPill(urgent: Boolean, since: Long, connecting: Boolean) {
-    val ring = if (urgent) LibraryColors.Error else com.chencohen.ptt.ui.style.Pink
-    // Still connecting (its room isn't ready; 2026-11-27, hen: no words, nothing spinning): "You" alone, greyed, in
-    // still dashes that join and fill with its colour when the push is live.
-    val joined by animateFloatAsState(if (connecting) 0f else 1f, tween(300), label = "my pill joins")
-    val dashInk = LibraryColors.Muted
-    Text(
-        if (connecting) stringResource(R.string.talk_you) else stringResource(R.string.talk_you) + " · " + elapsed(since),
-        color = if (connecting) LibraryColors.Muted else LibraryColors.OnBackground, style = LibraryType.Tiny,
-        modifier = Modifier.background(ring.copy(alpha = 0.12f * joined), CircleShape)
-            .then(if (joined < 1f) Modifier.joiningBorder(dashInk.copy(alpha = 1f - joined), 100.dp, joined) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-    )
+private fun Modifier.oneRing(color: Color, cantHear: Boolean, talking: Boolean, fill: Float, pulse: Float): Modifier {
+    val joined by animateFloatAsState(if (cantHear) 0f else 1f, tween(300), label = "one ring")
+    val grey = LibraryColors.Muted
+    return drawBehind {
+        val w = (if (talking) 3 else 2).dp.toPx()
+        val r = size.minDimension / 2f - w / 2f
+        if (talking && joined > 0f) drawCircle(color.copy(alpha = 0.18f * pulse * joined))
+        if (fill > 0f) drawCircle(color.copy(alpha = fill.coerceIn(0f, 1f)), radius = r)
+        val period = (2 * Math.PI * r / 14).toFloat()
+        val on = period * (0.53f + 0.47f * joined)
+        drawCircle(
+            androidx.compose.ui.graphics.lerp(grey, color, joined), radius = r,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = w,
+                pathEffect = if (joined < 1f) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(on, period - on)) else null,
+            ),
+        )
+    }
 }
 
+/**
+ * My face in the row: my own face picture, the one the chat's pills show for me (faceOf("")), as large as the row's
+ * faces; my letter circle only while I have none (2026-11-30, testbot: it showed the letter of "You").
+ */
 @Composable
-private fun elapsed(since: Long): String {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(since) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(1_000)
-        }
-    }
-    return clipLength((now - since).coerceAtLeast(0))
+private fun MyRowFace(me: String) {
+    val face = com.chencohen.ptt.ui.face.faceOf("")
+    val you = stringResource(R.string.talk_you)
+    if (face != null) {
+        androidx.compose.foundation.Image(
+            face, you, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            modifier = Modifier.size(56.dp).clip(CircleShape),
+        )
+    } else Avatar(me, 56.dp)
 }
 
 @Composable

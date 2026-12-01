@@ -34,3 +34,8 @@ query CallRecording($call: ID!, $peer: String, $group: ID) {
 mutation LogCallEvent($call: ID!, $peer: String, $group: ID, $event: String!) {
   logCallEvent(call: $call, peer: $peer, group: $group, event: $event)
 }
+
+# Settings › Storage › On the server (2026-11-30, hen): the files I made that the server keeps, biggest first.
+query MyFiles {
+  myFiles { id size createdAt peers groups media only }
+}

@@ -1,0 +1,10 @@
+# While both are hands-free (one joined pill), Hang up ends the call.
+appId: com.chencohen.ptt
+---
+- runFlow: open-testbot.yaml
+- assertVisible:
+    id: live-pill-joined
+- tapOn:
+    id: chat-end-call
+- assertNotVisible:
+    id: live-pill-joined

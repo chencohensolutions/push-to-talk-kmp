@@ -77,7 +77,10 @@ object LiveTalkVideo {
         override fun onFrame(frame: VideoFrame) {
             val first = last == 0L
             last = SystemClock.elapsedRealtime()
-            if (first) localPicture.value = true
+            if (first) {
+                Log.i(TAG, "my camera's first frame in the room")
+                localPicture.value = true
+            }
         }
 
         fun stop() = main.removeCallbacks(check)

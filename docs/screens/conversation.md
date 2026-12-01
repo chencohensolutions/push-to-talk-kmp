@@ -18,6 +18,10 @@ Signal's conversation in the library's look. How texts, receipts, typing and pre
   and for ours how far it got: "Waiting to send" (the outbox), "Sent", "Delivered", "Read", or "Not sent · tap to try
   again" (orange; a tap retries). At the bottom, a new message scrolls into view; scrolled up, the list stays put.
 - **Bursts and voice messages** are bubbles with a Play button, a bar and their length ([talk.md](talk.md)).
+- **A push written out** (2026-11-30, hen, mock A): a push its talker's phone wrote out shows as its words, with a small
+  Play line over them (Play or Pause, the length, "Talk", the unheard dot). Playing, the line says "0:03 / 0:07", the
+  word being said is marked, the words said are in ink and those to come muted. A tap plays or stops the voice; a long
+  press saves it as a file. My own pushes show their words the same way (design.md, "Pushes as text").
 - **The line:** "Message", up to 5 lines, and **Send** (ink) once there is text; while it is empty, the microphone
   instead: hold it to record a voice message ([talk.md](talk.md)). Typing is told to them while the line has text.
   Instead of it: "You blocked <user>. Unblock them on their page to write again.", "Waiting for them to confirm the
@@ -92,7 +96,8 @@ chat, sends this same text. Send fills it in place into the sent message (250 ms
 and a new empty draft comes under it with the keyboard still up. With the keyboard up nothing else shows under the
 chat; Back or a tap on the chat puts the keyboard away. Under the chat, a row of round buttons, icons only (each with
 its name for TalkBack): Video call, Push-to-talk (big, hold to talk), Voice call, Voice message. Voice message: a tap
-starts recording; a strip at the end of the chat shows a red dot, the time, the voice's level and ✕ to throw it away,
+starts recording; a strip at the end of the chat shows a red dot, the time (a running clock, `Elapsed.since`, as every
+other: whole seconds gone), the voice's level and ✕ to throw it away,
 and the button is Send meanwhile. The header keeps the name, presence and Talk mode; the call buttons moved down. The
 old line had no attachments, so nothing else needed a new place.
 
@@ -116,8 +121,7 @@ keyboard. The chat itself opens and leaves in one move over the page under it (2
 sent or received, is a video bubble at its time: its first picture (decoded from the clip kept on the phone, in
 memory only), its length ("live" while it is said), a play mark; a tap plays it full screen over the chat (Follow face
 as set), Back or a tap closes it; a long press saves it as a file. Voice bursts stay voice bubbles.
-Push-to-video from the chat (2026-11-23, hen; since 2026-11-24 only hands-free, from sliding up to the lock): holding Push-to-talk puts this phone's camera live in an outlined bubble at the end of the chat (red dot,
-time); on release the same bubble stays and becomes the sent video (first picture, length, status circle). Their
+Push-to-video from the chat (2026-11-23, hen; since 2026-11-24 only hands-free, from sliding up to the lock): holding Push-to-talk puts this phone's camera live in an outlined bubble at the end of the chat (no red dot, no name; the video pill below has its time under the picture); on release the same bubble stays and becomes the sent video (first picture, length, status circle). Their
 push-to-video plays live in their bubble the same way, then stays as the video. No separate preview over the chat.
 
 **Both pushing at once:** both are live at once; nothing waits for the other (2026-11-27, hen: "remove this logic").
@@ -318,6 +322,66 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   shade (`bubbleRings`; the floating window's `PillRings`, the same colours as ARGB). Their bubbles by default are the
   page's raised colour, so their ring is their outline's teal then. Mine is red while my push is urgent. Only the ring:
   the face and its letter circle are as they were. The pill's frame (its 1 dp outline) takes the same colour.
+  **Dashed grey while they can't hear me** (2026-11-30, hen): one ring per face, only. Normally it is the person's
+  colour, glowing while they talk; while they can't hear me (Do Not Disturb, silent, in a call, or they muted this
+  chat: what they told of my push now, else their phone's state; offline isn't, it gets there later) that same ring
+  turns to still grey dashes with no glow. The face isn't faded and there is no second ring; colour and dashes morph
+  in place in one move (300 ms, the same morph as my pill's while my push connects). The model is shared
+  (`ChatLive.ringOf`, `FaceRing`; `OtherChatPill.rings` for the other chats' pills; `LiveViewTest`), and the chat's
+  row, the Talk tab's chosen row (`TalkRowLive.theirRing`), the other chats' pills and the floating window's pills (`GlowRing.cantHear`) only
+  draw it. The grey chip under my pill ("Sharon can't hear now · Do Not Disturb · saved") stays: it says why, and
+  says it for those not talking too, whose faces aren't in the row.
+  **Heard, on my own face while I hold Push** (2026-11-30, hen: the thumb covers Push, so the sign is in my pill; the
+  listeners' faces beside mine, first tried, looked "like two people talking"): my pill shows only my face, its ring in
+  grey dashes until the other end plays my voice: every one here who can hear now (not those under the grey chip) has
+  told HEARING for this burst, which their phone sends only when it really sounds. At that moment the dashes grow until
+  they meet into the solid ring of my usual live colour (300 ms, the header rings' move), with one short buzz under the
+  finger, once per burst. The ring is grey dashes from the press, also while the push still connects (the clip id may
+  not exist yet; `heardMe` is WAITING then, a test in `LiveViewTest`). No words in the pill, and no one else's face
+  beside mine, on any surface. Hands-free, my face as before. The state is the live view's (`ChatLive.heardMe`,
+  `heardBuzz`, `HeardFace`; `LiveViewTest`); the pill only draws it: the chat and the floating chat (`LocalMyHeard`),
+  and the floating bar's live row (`paintRings`, the same `GlowRing.cantHear` morph). In a group the ring turns solid
+  only when every member who can hear has played it; no row of member faces yet. Not yet iOS.
+  **Grey dashes until my microphone sends** (2026-12-01, hen: "show my avatar with grey dashes circle until the
+  microphone is on and livekit sending audio"; then "remove the grey circle when mic is ready, it is pointless": with
+  Keep the microphone ready on, there is no such wait, `LiveInputs.micReady`): in the chat's room, with that switch off, my face's ring is grey dashes from
+  the press until my microphone is live there and its audio goes out (`LiveState.sending`, set when `LiveTalk.talking`
+  took); only then can it turn solid, by presence or a told status, and the buzz waits for it too (`LiveInputs.sending`,
+  `LiveViewTest`). A push by its clip has no such moment.
+  **Solid when they are in the room** (2026-12-01, hen: "if i see her in room, she can hear me"): the ring turns solid as
+  soon as every one here who can hear is in the talk room (the header avatar's "in room"), or told it plays; no buzz for
+  presence alone. **Not hearing me** (same day, hen: "i want to be able to know if she is not hearing me"): someone in
+  the room who can't hear, or whose phone told my push was saved (Do Not Disturb, silent, in a call, dismissed, asleep),
+  puts a small crossed speaker at my face's bottom right (scale and fade) with one rejecting buzz per burst, and the ring
+  stays grey dashes, in a one-to-one chat. In a group (no chip, no words) my ring is solid once everyone who can hear is
+  there, and each member who can't hear is a small face of their own, grey dashed ring and the crossed speaker at its
+  bottom right, in a centred row below my face (below all the faces of a joined pill too). The floating window draws the
+  same, in views: the badge on my face, and in a group the row of small faces (at most 4, then "+N") below my pill
+  (`FloatingPills.UnheardRow`). The "saved" comes through the room at once (`RoomHeard`) and again
+  by chat message (the record) (`ChatLive.unheardBy`, `cantHearBuzz`, `LiveViewTest`).
+  **Push's ring before it is pressed** (2026-11-30, hen): while this phone isn't in the chat's talk room, a grey dashed
+  ring 3 dp round Push; once it is, the red Push grows outward over the ring until it covers it, one continuous move
+  (300 ms, not a crossfade), and leaving the room shrinks it back. While someone here can't hear a push now, Push is
+  grey with a bell. One rule (`ChatLive.pushRing`, `PushRing`, from the live view's `LiveInputs.room`), drawn by the
+  chat (the Talk tab and the floating chat with it), the floating bar (`PushRingView`) and iOS's Push. "In the room"
+  is one answer (2026-11-30, hen: "every chat should be a room"; `LiveState.pushReadyIn`, `LiveTalkTest`): the chat's
+  room joined and my microphone ready in it, so a press goes live at once, whoever holds Push (this screen or the
+  floating bar). Joined with no microphone ready (off screen, no Push showing) is out of the room for the ring. The
+  floating bar's Push holds its chat's room while it shows, as this screen does, so its ring is grey only when a press
+  there wouldn't go out at once (a muted or hung-up chat, no right to sound in the back, the moment after unlocking:
+  talk.md, "The floating bar's Push holds its chat's room").
+  **Push the size of Mute** (2026-11-30, hen on the S25: "the push button should be the size as the mute button,
+  across all app"): Push is 60 dp, the one size it has on every surface (`PushRing.SIZE_DP`: the floating bar, this
+  screen, the Talk tab, the floating chat, iOS), and Mute (Stop sending, the grey crossed microphone in its place
+  while I send hands-free) reads the same number. The dashed ring is those 60 dp, with the red inside it, 10 dp
+  smaller (the ring's 2 dp and a 3 dp gap each side); in the room the red is the whole 60 dp and the ring is gone
+  under it (`PushRing.red`, `LiveViewTest`, the floating bar's rule too). Never bigger; + and End call stay 48 dp.
+  (Earlier that day it was + 's size, 48 dp in a 64 dp place.) **Right above the gesture area**: the buttons' row
+  keeps clear of the navigation bar or Android's bottom gesture area, whichever is taller (`mandatorySystemGestures`;
+  the S25's is 90 px, its navigation bar 42 px, and a touch on Push's lower part went to the home swipe), and Push's
+  lower edge is 4 dp above it, the floating bar's own gap (`FloatDock.BOTTOM_GAP_DP`; 2026-11-30, hen: "make the
+  button right above the gesture area, i think its too far"; it was 6 dp under a 64 dp place with the 48 dp red in
+  its middle, 14 dp in all).
   **The day chip over a live pill** (2026-11-30, hen: "the pill is blending with the day pill behind it"; "only when
   scrolling, the day appears above the chat pill"): while a live pill or box (or a row of them) is at the top of the
   chat, the floating day chip is hidden. **Nothing overlaps** (2026-11-30, hen: "the day pill is on top of the chat
@@ -338,7 +402,8 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   same `LiveMotion`), left to right whatever the language (no mirroring in Hebrew), after this chat's items. Built only
   from the shared live view (`OtherChatPills.inChat`: `LiveView.order`, then the rest by name; `LiveViewTest`),
   given by the chat page (`ChatRoute`, `LocalOtherChats`). They replace the floating bar while a chat's screen is open
-  (notifications.md, "Nothing over an open chat"). Not in the floating chat or the Talk tab's rows.
+  (notifications.md, "Nothing over an open chat"). Not in the floating chat, nor on the Talk tab (its rows show the
+  live chats; quick-talk.md, "The pill is inside the row").
   **A run of pushes' line** keeps its time range start to end in Hebrew (a left-to-right isolate
   round it, each name and count in its own: `talkSessionLine`, tested; "22:12–21:49" had read backwards).
   **The pill, option A** (2026-11-29, hen picked "A"; it replaces the filled ring below): the pill has no colour of
@@ -352,6 +417,11 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   leaving the frame's bottom empty while it shrank). Holding Push: the face only. Both hands-free: the pills glide into one, both faces
   side by side (their rings apart) and one timer centred below, from the FIRST of the two hands-free starts, when the
   call began (`HandsFreeClock.joined`; it had been the later one). The floating window's pills are the same.
+  **Video pills** (2026-12-01, hen): in the live row a video is a grey pill, 28 dp corners, round its picture (inset 6 dp,
+  22 dp corners) with its time under it, no name and no dot; a held push beside it is its own pill (it comes and goes without
+  moving the video); both hands-free, a video and a voice, or two videos, share ONE pill (the pictures 6 dp apart, the
+  voice a filled face in a slot, one clock at the centre, a name under each picture between two videos), joined
+  and parted in the row's one 300 ms move (see talk.md, "Video pills").
   **Hands-free fills the ring** (before "A"; 2026-11-29, hen picked "B": "on hands-free in the talk pill, the avatar circle should
   be filled with the user colour", "the face have transparent background, it should be on top the color"): a push
   locked until Stop shows its face on a disc of its ring's colour (the whole circle filled, the face drawn on it),
@@ -372,7 +442,7 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   the clock fades in, in the same join move; the single pills have no time. One of us stops (or turns to video): it
   comes apart the same way, backwards, and the clock goes; joined again, it counts from that newer moment.
   In a group, two or more hands-free voices in view join the same way: up to four faces, "+N".
-  The floating window's row does the same (TalkBubble's `JoinedPill` in their cell, `joinTop`): theirs grows into the
+  The floating window's row does the same (`FloatingPills.JoinedPill` in their cell, `FloatingRow.joinTop`): theirs grows into the
   joined pill while mine glides into it and fades; one to one only there. Its pills are the chat's exactly, in the
   same dp: 2 dp round a 52 dp face box (a 56 dp pill), the ring 18 dp out, 2 to 4.5 dp thick with a 7 dp glow, a
   face as large as its circle lets it (2026-11-29, hen: "the face should be bigger"; it was 32 dp, the letter circle
@@ -422,28 +492,28 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   call"). The server ends a floor at 60 s, so at 55 s it is let go and taken again at once
   (each part a burst of its own), by my push's shared store (talk.md, "My push's run, in shared code"; refactor step
   2): the chat sends PushDown, PushUp, Lock and Stop and draws `ChatLive.mine`, with no flag, loop or timer of its
-  own. A hands-free run here pauses while I push in another chat and comes back after. Leaving the chat stops it. There is no Voice | Video switch any more, and no
-  hands-free voice (it went with this gesture). Without the camera allowed, reaching the target asks for it.
+  own. A hands-free run here pauses while I push in another chat and comes back after. Leaving the chat keeps it going (2026-11-27, hen), drawn in the floating window; only when the window can't show (its setting or permission off, the screen off or locked) does closing the chat stop it, and the floating chat never stops it, closed or opened into this chat (2026-11-30: opening the full chat from the floating chat stopped hands-free). The rule is shared (`HandsFreeLeave`). There is no Voice | Video switch any more, and no
+  hands-free voice (it went with this gesture). Without the camera allowed, reaching the target asks for it (once per
+  press since 2026-11-30; it asked again at every move past it).
+- **One gesture everywhere** (2026-11-30, refactor step 8's B13): the chat's Push, the Talk tab's (the chat's own
+  screen) and the floating chat's draw the shared `PushGesture` (`talk/live/PushGesture.kt`, `PushGestureTest`): the
+  side target and the lock at 72 dp, the camera warming past 16 dp up, a thumb more sideways than up never reaching the
+  lock, the targets lighting under the thumb and taking the press only when it lets go on them (2026-12-01, hen: dragging
+  off the hands-free voice or video target before letting go aborts it; the bell is urgent on release), the tap
+  rule (`PushRuns.TAP_MS`). The floating bar and iOS feed the same machine (notifications.md, ios.md).
 - **Nothing waits** (2026-11-27, hen: "what is the waiting for? ... search all app and remove this logic"): there is
   no standby, no queued press and no "Waiting for …" anywhere. Every talker has a floor of their own, so a press is
   live at once. A Busy with my own floor (my last burst's end not yet taken) lets go of my recent bursts and asks
   again, unseen (`Talk.OWN_FLOOR_RETRIES`); a Busy from anyone else (an older server) ends the press as busy, nothing
   sent or kept.
-- **Full screen** (2026-11-27, hen; docs/screens/calls.md, "Live talk full screen"): "⤢ Full screen" shows just
-  under the live panel while their video or both of us are live, instead of "Make it a call"; a tap ends my push and
-  opens the live talk full screen, me muted. Before that:
-- **Both live.** "You're both live · Make it a call" shows just under the live panel, in its own space, only while
-  both sides' items are in the row. A tap turns the talk room into the call, with no ringing (2026-11-25, hen: "it's
-  calling the recipient instead of opening the call seamlessly"), the same from the chat, the floating window and the
-  floating chat (`startRoomCall`); when there is no shared room to turn, a short word ("Can't make this a call right
-  now"), never a ringing call. Both phones go straight to the full call screen (2026-11-26, hen: "it should
-  navigate to the call screen"; docs/screens/calls.md, "A push turned into a call"); their phone takes it at once. With "Both live becomes a call" on
-  for the chat (off by default) it happens after 10 s without the tap.
-- **A call inside the chat** (no longer used since 2026-11-26: the call screen opens instead). In the live panel's place and the same size: 3:4 boxes 23.6% of the screen high, side
-  by side and centred, theirs from the start side and mine at the end (in a group two of theirs at most, then "+N"). At the bottom only a teal bar
-  "Video call · 3:20" with End, then mute, camera, flip and full screen. Messages stay visible
-  between them. Full screen moves it to the usual call screen; leaving the chat shows the usual call screen too. When
-  it ends, the panels go and the call's line ("Video call · 3:20") stays, with its entry in Calls.
+- **Full screen** (2026-11-27, hen; docs/screens/calls.md, "Live talk full screen"): the "⤢ Full screen" button
+  under the live panel is gone (2026-12-01, hen: "remove the full screen button"). It had ended my push and opened the
+  live talk full screen, me muted, instead of "Make it a call". Before that:
+- **Both live** (the chip "You're both live · Make it a call" and the call inside the chat are gone, refactor step 6:
+  nothing called them any more). With "Both live becomes a call" on for the chat (off by default), 10 s of both live
+  turns the talk room into the call, with no ringing (`startRoomCall`); when there is no shared room to turn, a short
+  word ("Can't make this a call right now"), never a ringing call. Both phones go straight to the full call screen
+  (docs/screens/calls.md, "A push turned into a call").
 
 ## Header edge (2026-11-25, hen: "A · Hairline")
 
@@ -457,7 +527,8 @@ only while scrolled under" below).
 Push-to-talk sits in the middle of the screen, and the voice message button just to its left, the same in Hebrew and
 English (not mirrored). No call buttons in the chat. With + at the start of the row, an empty space as wide as it at
 the end keeps Push in the middle (2026-11-28, hen: "make the push to talk centered when possible").
-Since 2026-11-26 they are smaller and rest on a solid strip (below): Push 64 dp, Voice message 48 dp.
+Since 2026-11-26 they are smaller and rest on a solid strip (below): Push 64 dp, Voice message 48 dp (Push is 60 dp
+since 2026-11-30, the size it has everywhere: "Push the size of Mute").
 When hands-free gets no floor for 2.5 s it ends, and a press still on its way is let go too, so a late floor
 never goes on with no Stop (2026-11-26).
 While a hands-free voice or video push runs (until Stop), the voice message button shrinks and fades away in its
@@ -609,13 +680,18 @@ the buttons only", and "make the banner smaller, the red button smaller".
   the strip (the newest message has passed the writing bubble on its way down); it fades in and out over 200 ms. At the
   chat's end there is no line.
 - **The writing bubble** has a solid fill in the page's colour (it was 92%), and floats above the strip with my face,
-  as before; messages pass beside them, never readable through the bubble.
+  as before; messages pass beside them, never readable through the bubble. **Behind Push's controls** (2026-11-30,
+  hen: "make the textbox behind the push button interface"; the lock pill above a held Push was drawn under the
+  bubble, only its edge showing): Push, the lock pill, the side target and their slides are drawn over the bubble,
+  and where they meet it the touches are theirs (the buttons' row is above it, zIndex 2). The strip behind the
+  buttons is drawn by the line itself, under the bubble, so the bubble's shadow still falls on it. Nothing moved.
 - **The header's line** shows only while messages are scrolled under the header (the list isn't at its oldest end),
   fading in and out over 200 ms; none at the chat's oldest end. The header itself is solid as it was, and the list
   stops exactly at its bottom edge. The line is drawn at the top of the list, so it is the same under the header, the
   selection bar and the floating chat's header.
-- **Smaller buttons**: Push 64 dp (it was 84), Voice message 48 dp (it was 52), 6 dp above and below them (it was 12),
-  so the strip is 76 dp tall above the system's navigation bar (the row was 108). Touch targets stay 48 dp or more. The
+- **Smaller buttons**: Push 64 dp (it was 84; 60 dp since 2026-11-30, "Push the size of Mute"), Voice message 48 dp
+  (it was 52), 6 dp above and below them (it was 12; 4 dp below since 2026-11-30),
+  so the strip is 76 dp tall above the system's navigation bar (the row was 108; 70 dp now). Touch targets stay 48 dp or more. The
   hands-free and video targets keep their places beside and above Push.
 - Still floating, as they were: the live pills and video boxes, the day pill, the faces in the gaps, the ⌄ button, the
   Undo pill.
@@ -756,11 +832,26 @@ taken out, or the whole draft dropped, is deleted from the server too.
 `mockups/share-media/send-pictures-first.png`, B). Send with the box empty sends the pictures quietly
 (`MediaContent.quiet`: a silent push, no notification) and leaves the box open under them as their bottom half
 (`MediaCaptionBox`); on their phones the pictures come in at once between outlined half bubbles, like a live draft, and
-with Live typing on the caption forms under them with my caret ("Writing…"). Send then sends the caption (an edit with
+with Live typing on the caption forms under them with my caret and the time now, as a live bubble (below). Send then sends the caption (an edit with
 `notify`), their bubbles turn solid as a message, and only that notifies them. Left empty (the chat closed, or two
 minutes without a letter), they are notified of the pictures alone. The bin at the start of the box takes them back: deleted for everyone
 (previews from the server too), and nobody is notified. Send with text written first still sends both at
 once, as before.
+
+The box never stays open on their phones (2026-11-30, hen's S25: Sharon's pictures said "writing…" hours after she
+sent them; her app had gone to the back, or was killed, with the box open, so nothing ever ended it):
+- **Mine.** The app going to the back with the box empty sends the pictures alone at once (`Messaging.stop`); with
+  words in it, the box waits for me. Killed with it open, the pictures go alone on the next start, once connected
+  (`TextMessage.captionHere`, read by `Messaging.finishCaptions`); a caption committed while offline goes then too.
+- **Theirs.** Open is exactly their live bubble (2026-11-30, hen: "exactly the same as live-typing a message"; the
+  same model and drawing, `ChatRow.MediaBottom.caption` is a `ChatRow.LiveDraft`, `LiveWords` and `LiveTime`): no
+  "writing" word, empty a caret and the clock's time now, their letters as they write them with their caret, the
+  half bubbles' outline in their colour (the chat's, or the member's in a group; it was grey). Two minutes
+  (`MediaSharing.CAPTION_IDLE_MS`) after the last sign of it (the pictures' time, their last word kept with its time,
+  `TextMessage.captionAt`, or their live edit now) it counts as closed: a message like any other, with the words that
+  came, else none (`MediaSharing.shownAt`, worked out in `ChatRows` from times only, so after a restart too; the rows
+  are worked out again as it closes). Whether it came or closed, it turns solid in place in one move, as a live
+  bubble turns into its message. A later word of theirs opens it again.
 
 
 **The + button** (left of Voice message in the bottom row, hidden while Push is held or hands-free): Gallery picks
@@ -774,10 +865,9 @@ crop and text button in view, at the same top corner"). Crop opens crop and focu
 A picture in the chat is drawn at its composition's shape, cut around its point of interest.
 
 The composer's + has Camera too (2026-11-28, hen: "open the native camera app ... also saved on the device"; "many in
-one go"): the phone's own camera opens. With access to all photos (asked the first time), it opens as itself, and back
-in Talk everything the camera saved in DCIM/Camera since then (pictures and videos, at most 30; not screenshots or downloads) joins a draft here. Without it, the camera is
+one go"): the phone's own camera opens. The camera is
 asked for one shot at a time into a gallery entry Talk makes in DCIM/Camera and opens again after each shot; Back ends
-the round and its shots join the draft. Either way every shot is an ordinary photo in the gallery, kept after it is sent
+the round and its shots join the draft (no photo permission is asked, 2026-11-30, hen). Every shot is an ordinary photo in the gallery, kept after it is sent
 (`rememberCamera` in ui/media/MediaPickers.kt).
 
 ## Replies, under what they answer and in a sheet (2026-11-29, hen: "1 · Lift", then "Under")
@@ -960,10 +1050,18 @@ Nothing about how the chat looks or behaves; only what work a change costs.
 
 The iPhone's conversation has push-to-talk, voice only, in the foreground:
 
-- **Push** (64 pt, coral, a white microphone) sits in the middle of a strip of its own under the line to write, the
-  same in Hebrew and English. Hold it to talk, let go to stop. While my voice really goes out (`IosViews.push` says
+- **Push** (60 pt, Android's size: the shared `PushRing.SIZE_DP`, which Stop sending in its place reads too; coral, a
+  white microphone) sits in the middle of a strip of its own under the line to write, the
+  same in Hebrew and English. Hold it to talk, let go to stop; a quick tap is nothing. The gesture is Android's, shared
+  (`PushGesture` through `IosPush`; 2026-11-30): slide left onto the side target (72 pt, "Hands-free", or the red bell,
+  "Urgent", while someone can't hear now; on it the push turns urgent and Push red with a bell) and let go, and the
+  push goes on hands-free until **Stop sending**, a calm grey round button with the crossed microphone in Push's
+  place. No slide up to video on iPhone yet. While my voice really goes out (`IosViews.push` says
   live) it turns teal with a teal ring; pressed before the chat's room is ready it is paler with still grey dashes
-  round it, no words, nothing turning. A refused press (the microphone is a call's or another app's, or the room
+  round it, no words, nothing turning. Before it is pressed, Push's ring is Android's (`PushRing`): grey dashes the
+  whole 60 pt with the button inside them, 50 pt, out of the chat's room, the button growing over them to the whole
+  60 pt in it (`PushRing.redShare`), never bigger than Stop sending; only the pressed look goes past it (a little
+  bigger under the finger, and the teal ring or the connecting dashes round it). A refused press (the microphone is a call's or another app's, or the room
   can't be reached) gives one short buzz and no words.
 - **Read at once**: a message that comes while the conversation is on screen is read then (the chat is opened again
   whenever it has unread messages, as on Android), so they see it read.
@@ -971,7 +1069,8 @@ The iPhone's conversation has push-to-talk, voice only, in the foreground:
   chat opens. Refused: the message bar says Talk needs the microphone.
 - **Voice pills** come down from under the header in one move and go back up the same way: theirs with their face
   in a teal ring and "Dana is talking" (in their form in Hebrew), mine with a coral ring and "You · 0:03", counted
-  from when my voice really started going out; while it connects, grey dashes and "You" without a time. Theirs
-  first, mine after, centred. Not yet on iOS: the glow with the voice, the hands-free and video targets, the voice
+  from when my voice really started going out (my push's run's start, kept through renewals: `IosViews.pushSince`,
+  and the one clock helper, `Elapsed`, as on Android; refactor step 7); while it connects, grey dashes and "You" without a time. Theirs
+  first, mine after, centred. Not yet on iOS: the glow with the voice, the video target (slide up), the voice
   message button, the live panel's videos.
 

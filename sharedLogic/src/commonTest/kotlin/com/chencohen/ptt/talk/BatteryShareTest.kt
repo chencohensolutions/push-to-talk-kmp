@@ -106,6 +106,51 @@ class BatteryShareTest {
         bot.stop()
     }
 
+    /** Both phones with a talk room, as the app has (the push goes into the room only); testbot low and sharing. */
+    private suspend fun TestScope.lowInRoomMode(): Triple<TalkPhone, TalkPhone, FakeRoom> {
+        val (server, hen, bot) = pairedPhones("testbot")
+        server.liveTalk = true
+        hen.messaging.live.transport = FakeRoom()
+        val room = FakeRoom().also { bot.messaging.live.transport = it }
+        bot.share("hen", true)
+        bot.messaging.setBattery(8, false)
+        advanceUntilIdle()
+        return Triple(hen, bot, room)
+    }
+
+    @Test
+    fun inRoomModeASavedPushDoesntBringTheLowPhoneIntoTheRoomEvenWithTheBarShowing() = runTest {
+        val (hen, bot, _) = lowInRoomMode()
+        hen.work.launch { hen.talk.press("testbot") }
+        advanceTimeBy(3_000)
+        assertEquals(TalkPhase.TALKING, hen.state.talk.own?.phase)
+        assertEquals(listOf(HeardStatus.SAVED_LOW_BATTERY), bot.host.notifiedWhy)
+        assertFalse(bot.messaging.live.inRoom("hen"), "not joined for their push")
+        // The floating bar shows its talker and says so: still not joined while the push goes on.
+        assertTrue(bot.talk.savingFrom("hen"))
+        bot.messaging.live.pushShowing("hen")
+        advanceTimeBy(3_000)
+        assertFalse(bot.messaging.live.inRoom("hen"), "the bar's Push doesn't join for it")
+        hen.work.launch { hen.talk.release() }
+        advanceTimeBy(3_000)
+        assertFalse(bot.talk.savingFrom("hen"), "over: the bar may hold its room again")
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun inRoomModeAnUrgentPushStillBringsTheLowPhoneIn() = runTest {
+        val (hen, bot, _) = lowInRoomMode()
+        hen.work.launch { hen.talk.press("testbot", urgent = true) }
+        advanceTimeBy(3_000)
+        assertTrue(bot.messaging.live.inRoom("hen"))
+        assertTrue(HeardStatus.SAVED_LOW_BATTERY !in bot.host.notifiedWhy)
+        hen.work.launch { hen.talk.release() }
+        advanceTimeBy(3_000)
+        hen.stop()
+        bot.stop()
+    }
+
     @Test
     fun liveTypingStopsBothWaysWhileTheSharedBatteryIsLow() = runTest {
         val (_, hen, bot) = pairedPhones("testbot")

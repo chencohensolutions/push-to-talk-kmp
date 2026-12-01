@@ -1,6 +1,5 @@
 package com.chencohen.ptt.messaging
 
-import com.chencohen.ptt.calls.CallPhase
 import com.chencohen.ptt.calls.CallUi
 import com.chencohen.ptt.talk.Hear
 import com.chencohen.ptt.talk.live.hearOf
@@ -39,7 +38,7 @@ data class ChatSlice(
     val roomCallCamera: Boolean,
     /** The call on this phone when it is this chat's; null otherwise. */
     val call: CallUi?,
-    /** A call is on (any chat). */
+    /** A call of Calls' is going on, ringing too (any chat): it has the camera (CallStage.going). */
     val anyCall: Boolean,
     /** What the writing bubble answers here now. */
     val replying: ReplyRef?,
@@ -59,7 +58,6 @@ data class ChatSlice(
     val memberHues: Map<String, Int>,
     val pushVideo: Boolean,
     val direction: Int,
-    val cameraReady: Boolean,
     /** Push-to-talk kept here as messages: voice bursts, video bursts. */
     val keepVoice: Boolean,
     val keepVideo: Boolean,
@@ -67,6 +65,12 @@ data class ChatSlice(
     val autoCall: Boolean,
 ) {
     val isGroup: Boolean get() = Group.idOf(chat) != null
+
+    /**
+     * Whether my pictures [id], sent before their caption, still wait for it here: false once it was sent, or they went
+     * alone (the app went to the back with the box empty, Messaging.stop), so the caption box goes.
+     */
+    fun captionWaits(id: String): Boolean = messages.lastOrNull { it.id == id }?.let { it.outgoing && it.media?.quiet == true } == true
 
     /** Whether [clip]'s burst stays here as a message (TalkSettings.keeps). */
     fun keeps(clip: Clip): Boolean = clip.kind == ClipKind.VOICE || (if (clip.video) keepVideo else keepVoice)
@@ -88,7 +92,7 @@ class ChatSlicer(private val chat: String, private val me: String) {
 
     private class Look(
         val colors: Pair<Int, Int>, val bright: List<Int>?, val memberHues: Map<String, Int>, val pushVideo: Boolean, val direction: Int,
-        val cameraReady: Boolean, val keepVoice: Boolean, val keepVideo: Boolean, val autoCall: Boolean,
+        val keepVoice: Boolean, val keepVideo: Boolean, val autoCall: Boolean,
     )
 
     private fun <V> mine(all: Map<String, V>): Map<String, V> = when {
@@ -116,7 +120,6 @@ class ChatSlicer(private val chat: String, private val me: String) {
             memberHues = if (group != null) settings.memberHues(chat, others) else emptyMap(),
             pushVideo = settings.pushVideoFor(chat),
             direction = settings.directionOf(chat),
-            cameraReady = settings.cameraReady,
             keepVoice = chat in settings.keepVoice,
             keepVideo = chat in settings.keepVideo,
             autoCall = chat in settings.bothLiveCall,
@@ -147,9 +150,10 @@ class ChatSlicer(private val chat: String, private val me: String) {
             liveEdits = liveEdits,
             viewing = mine(state.viewing),
             liveWaiting = mine(state.liveWaiting),
-            roomCallCamera = state.roomCall?.takeIf { it.chat == chat }?.camera == true,
+            roomCallCamera = state.talk.roomCall?.takeIf { it.chat == chat }?.camera == true,
             call = state.call?.takeIf { it.chat == chat },
-            anyCall = state.call?.let { it.phase != CallPhase.ENDED } == true,
+            // Calls' call only: a call in a talk room keeps the talk camera (roomCallCamera).
+            anyCall = com.chencohen.ptt.calls.CallStage.of(state.call, null).going,
             replying = state.replying[chat],
             // The whole talk state, narrowed only where it is by chat or changes on its own (2026-11-30, refactor step 0):
             // a field added to TalkUiState comes through as it is, so the chat can't be handed a copy without it again.
@@ -158,6 +162,7 @@ class ChatSlicer(private val chat: String, private val me: String) {
                 myHandsFreeSince = only(talk.myHandsFreeSince),
                 runs = only(talk.runs),
                 callSince = only(talk.callSince),
+                roomCall = talk.roomCall?.takeIf { it.chat == chat },
                 hungUp = only(talk.hungUp),
                 playing = talk.playing?.let(::stillPlaying),
                 alsoPlaying = talk.alsoPlaying.map(::stillPlaying),
@@ -173,7 +178,6 @@ class ChatSlicer(private val chat: String, private val me: String) {
             memberHues = look.memberHues,
             pushVideo = look.pushVideo,
             direction = look.direction,
-            cameraReady = look.cameraReady,
             keepVoice = look.keepVoice,
             keepVideo = look.keepVideo,
             autoCall = look.autoCall,

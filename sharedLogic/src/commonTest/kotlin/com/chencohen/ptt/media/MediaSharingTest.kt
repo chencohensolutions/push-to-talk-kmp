@@ -95,6 +95,16 @@ private class FakePreparer : MediaPreparer {
 
     override suspend fun sizeOf(source: String): Long = (files[source] ?: files["content://media/$source"])?.size?.toLong() ?: -1
 
+    /** Sources named copy… are the phone's temporary copies (SharedSources); the ones deleted. */
+    val dropped = mutableListOf<String>()
+
+    override fun temporaryCopy(source: String): Boolean = source.startsWith("content://media/copy")
+
+    override fun dropCopy(source: String) {
+        dropped += source
+        files.remove(source)
+    }
+
     override suspend fun open(source: String): OriginalReader? {
         val bytes = files[source] ?: files["content://media/$source"] ?: return null
         opened++
@@ -113,8 +123,14 @@ private class FakePreparer : MediaPreparer {
     }
 }
 
-private class MediaPhone(val server: FakeServer, val user: String, scope: TestScope, seed: Int, screen: Int) {
-    val settings = PttSettings(MediaPrefs()).apply {
+/**
+ * A phone in these tests. [was]: the same phone's app started again (killed, then opened): its settings, store, keys
+ * and files are the ones it kept, its app (Messaging) a new one.
+ */
+private class MediaPhone(val server: FakeServer, val user: String, scope: TestScope, seed: Int, screen: Int, was: MediaPhone? = null) {
+    /** The phone's clock (ms since 1970): still unless a test moves it. */
+    var clock: Long = was?.clock ?: 1_000_000L
+    val settings: PttSettings = was?.settings ?: PttSettings(MediaPrefs()).apply {
         serverUrl = "https://203.0.113.7:56400/query"
         identityAlias = "ptt-device-$user-1"
         serverDiscovery = KeptDiscovery(fingerprint = "ab".repeat(32), id = "ID")
@@ -123,11 +139,12 @@ private class MediaPhone(val server: FakeServer, val user: String, scope: TestSc
     val address = DeviceAddress(user, 1)
     private val job = SupervisorJob()
     val work = CoroutineScope(scope.coroutineContext + job)
-    val files = MemoryMediaFiles()
-    val store = MessagingStore(MemoryStore())
+    val files: MemoryMediaFiles = was?.files ?: MemoryMediaFiles()
+    val store: MessagingStore = was?.store ?: MessagingStore(MemoryStore())
+    val engine: FakeCryptoEngine = was?.engine ?: FakeCryptoEngine(Random(seed))
     val messaging = Messaging(
-        settings, FakeCryptoEngine(Random(seed)), store, server.api(address), server.connector(address), work,
-        now = { 1_000_000L }, random = Random(seed), blobApi = server.blobs(address), mediaFiles = files,
+        settings, engine, store, server.api(address), server.connector(address), work,
+        now = { clock }, random = Random(seed + (if (was != null) 100 else 0)), blobApi = server.blobs(address), mediaFiles = files,
     ).also {
         it.screenWidthPx = screen
         it.screenHeightPx = screen * 2
@@ -320,6 +337,126 @@ class MediaSharingTest {
         assertEquals(false, hen.store.message(first.id)?.media?.quiet)
         hen.stop()
         dana.stop()
+    }
+
+    private fun MediaPhone.notified(): MutableList<String> {
+        val notified = mutableListOf<String>()
+        messaging.notifier = object : com.chencohen.ptt.messaging.MessageNotifier {
+            override fun incoming(contact: com.chencohen.ptt.messaging.Contact, unread: List<com.chencohen.ptt.messaging.TextMessage>) {
+                notified += unread.joinToString("|") { it.body }
+            }
+
+            override fun read(user: String) {}
+        }
+        return notified
+    }
+
+    private suspend fun TestScope.picturesFirst(hen: MediaPhone): com.chencohen.ptt.messaging.TextMessage {
+        val draft = hen.work.async { hen.messaging.draftMedia("dana", listOf("a")) }
+        advanceUntilIdle()
+        val first = hen.messaging.sendPicturesFirst(draft.await()).single()
+        advanceUntilIdle()
+        return first
+    }
+
+    @Test
+    fun anEmptyCaptionBoxSendsThePicturesAloneWhenTheAppGoesToTheBack() = runTest {
+        // hen's S25 (2026-11-30): Sharon's phone never ended her caption box, and it said "writing…" for hours.
+        val (_, hen, dana) = paired()
+        val notified = dana.notified()
+        val first = picturesFirst(hen)
+        assertEquals(true, hen.store.message(first.id)?.captionHere, "the box is this phone's")
+        assertEquals(true, dana.store.message(first.id)?.media?.quiet)
+        hen.messaging.stop()
+        advanceUntilIdle()
+        assertEquals(false, hen.store.message(first.id)?.media?.quiet, "the pictures went alone")
+        assertEquals(false, hen.store.message(first.id)?.captionHere)
+        assertEquals(false, dana.store.message(first.id)?.media?.quiet, "and came as a message")
+        assertEquals("", dana.store.message(first.id)?.media?.caption)
+        assertEquals(1, notified.size, "which notifies them")
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun aCaptionBoxWithWordsInItWaitsForItsWriter() = runTest {
+        val (_, hen, dana) = paired()
+        val first = picturesFirst(hen)
+        hen.messaging.editLive(first.id, "the s", 5, 5)
+        runCurrent()
+        hen.messaging.stop()
+        runCurrent()
+        val open = hen.store.message(first.id)?.media?.quiet
+        // (Her live edit goes on until the caption is committed below.)
+        if (open != true) { hen.stop(); dana.stop() }
+        assertEquals(true, open, "words in the box: it stays open")
+        // Sent while the connection is closed: here at once, and to the chat as soon as it is open again.
+        val sent = hen.work.async { hen.messaging.commitCaption(first.id, "the sea") }
+        advanceUntilIdle()
+        assertFalse(sent.await())
+        assertEquals(true, hen.store.message(first.id)?.captionHere, "still to go")
+        assertEquals(true, dana.store.message(first.id)?.media?.quiet)
+        hen.controller.start()
+        advanceUntilIdle()
+        assertEquals("the sea", dana.store.message(first.id)?.media?.caption)
+        assertEquals(false, dana.store.message(first.id)?.media?.quiet)
+        assertEquals(false, hen.store.message(first.id)?.captionHere)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun aCaptionBoxTheAppWasKilledWithGoesOnTheNextStart() = runTest {
+        val (server, hen, dana) = paired()
+        val notified = dana.notified()
+        val first = picturesFirst(hen)
+        // Killed with the box open: nothing more of it.
+        hen.stop()
+        advanceUntilIdle()
+        assertEquals(true, dana.store.message(first.id)?.media?.quiet)
+        val again = MediaPhone(server, "hen", this, 1, screen = 1440, was = hen)
+        again.controller.start()
+        advanceUntilIdle()
+        assertEquals(false, again.store.message(first.id)?.media?.quiet, "committed alone on start")
+        assertEquals(false, again.store.message(first.id)?.captionHere)
+        assertEquals(false, dana.store.message(first.id)?.media?.quiet)
+        assertEquals(1, notified.size)
+        again.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun theirCaptionsWordsAndTimeAreKeptSoItClosesAfterARestart() = runTest {
+        val (server, hen, dana) = paired()
+        val first = picturesFirst(hen)
+        // Live typing on: her letters go with her live edit.
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().copy(liveTyping = true, liveTypingFor = mapOf("dana" to true)))
+        dana.clock = 1_030_000
+        hen.messaging.editLive(first.id, "the sea", 7, 7)
+        runCurrent()
+        // Her live edits stop (as her phone did): what Dana's phone kept stays.
+        hen.stop()
+        runCurrent()
+        val kept = try {
+            assertNotNull(dana.store.message(first.id))
+        } finally {
+            dana.stop()
+        }
+        assertEquals(true, kept.media?.quiet)
+        assertEquals("the sea", kept.media?.caption, "their words so far are kept")
+        assertEquals(1_030_000L, kept.captionAt)
+        assertEquals(1_150_000L, MediaSharing.captionClosesAt(kept, null))
+        // Dana's app starts again: the box closes from the kept time, with her words.
+        val danaAgain = MediaPhone(server, "dana", this, 2, screen = 1080, was = dana)
+        val message = try {
+            assertNotNull(danaAgain.store.message(first.id))
+        } finally {
+            danaAgain.stop()
+        }
+        assertEquals(true, MediaSharing.shownAt(message, null, 1_149_999).media?.quiet, "open until two minutes after her last word")
+        val shown = MediaSharing.shownAt(message, null, 1_150_000)
+        assertEquals(false, shown.media?.quiet)
+        assertEquals("the sea", shown.body)
     }
 
     @Test
@@ -939,6 +1076,69 @@ class MediaOriginalTest {
         dana.stop()
     }
 
+    /**
+     * A file Talk couldn't read again later is shared from a copy (2026-11-30, hen): its original goes up at once even
+     * off Wi-Fi, then the copy is deleted, and the original is read from the server from then on, by everyone.
+     */
+    @Test
+    fun aTemporaryCopyGoesUpAtOnceAndIsDeleted() = runTest {
+        val (server, hen, dana) = paired()
+        hen.messaging.unmetered = { false }
+        val preparer = hen.messaging.media.preparer as FakePreparer
+        val (message, item) = hen.work.async { hen.messaging.shareMedia("dana", listOf("copy1"), "") }
+            .let { advanceUntilIdle(); it.await().single().let { m -> m.id to m.media!!.items.single().id } }
+        advanceUntilIdle()
+        assertEquals(1, preparer.opened, "uploaded off Wi-Fi")
+        assertEquals(listOf("content://media/copy1"), preparer.dropped, "the copy is deleted once the server has it")
+        assertNull(hen.store.mediaSource(message, item), "read from the server from now on")
+        val sent = hen.store.message(message)!!.media!!
+        assertTrue(server.kept.keys.any { k -> sent.items.single().previews.none { it.blob == k } }, "the original is on the server")
+        assertEquals(1, server.onlyCopies.size, "the server is told it holds the only copy")
+        assertTrue(sent.items.single().previews.none { it.blob in server.onlyCopies }, "only the original is the only copy")
+        // Both phones open it from the server.
+        dana.messaging.media.openOriginal(message, item)
+        hen.messaging.media.openOriginal(message, item)
+        advanceUntilIdle()
+        assertTrue(dana.messaging.media.originals.value["$message/$item"] is OriginalState.Ready)
+        assertTrue(hen.messaging.media.originals.value["$message/$item"] is OriginalState.Ready)
+        assertContentEquals(originalOf("copy1"), dana.files.originals.values.single())
+        // An ordinary gallery item still waits for Wi-Fi.
+        hen.work.async { hen.messaging.shareMedia("dana", listOf("b"), "") }.let { advanceUntilIdle(); it.await() }
+        assertEquals(1, preparer.opened)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun onTheServerListsMyItemsByChatAndDeletesThem() = runTest {
+        val (server, hen, dana) = paired()
+        hen.messaging.unmetered = { false }
+        val (message, item) = hen.work.async { hen.messaging.shareMedia("dana", listOf("copy1"), "") }
+            .let { advanceUntilIdle(); it.await().single().let { m -> m.id to m.media!!.items.single().id } }
+        advanceUntilIdle()
+        val files = hen.messaging.media.serverFiles()
+        val chat = files.chats.single()
+        assertEquals("dana", chat.chat)
+        val row = chat.items.single()
+        assertEquals(message, row.messageId)
+        assertEquals(item, row.itemId)
+        assertEquals(ServerItem.PICTURE, row.kind)
+        assertTrue(row.only, "its original is the only copy")
+        assertTrue(row.blobs.size >= 2, "its previews and original are one row")
+        assertEquals(files.bytes, row.bytes)
+        assertTrue(dana.messaging.media.serverFiles().chats.isEmpty(), "only my own files")
+
+        hen.messaging.media.deleteFromServer(row)
+        assertTrue(row.blobs.none { it in server.files }, "deleted from the server")
+        assertTrue(hen.messaging.media.serverFiles().chats.isEmpty())
+        // Asked for again, the original is gone for good.
+        dana.messaging.media.openOriginal(message, item)
+        advanceUntilIdle()
+        assertTrue(dana.messaging.media.originals.value["$message/$item"] is OriginalState.Gone)
+        hen.stop()
+        dana.stop()
+    }
+
     @Test
     fun anOriginalThatIsntTheOneSharedIsThrownAway() = runTest {
         val (server, hen, dana) = paired()
@@ -1103,5 +1303,18 @@ class PreviewSpecTest {
         assertEquals(listOf(1080, 1440, 2160), PreviewSpec.widths(listOf(720, 1080, 1440, 2160), 4000))
         assertEquals(3000, PreviewSpec.heightAt(4000, 3000, 4000))
         assertEquals(810, PreviewSpec.heightAt(4000, 3000, 1080))
+    }
+
+    @Test
+    fun theOriginalIsOnTheServerUntilItsMessagesKeepDaysSay() {
+        val day = MediaSharing.DAY
+        // Never uploaded: no line.
+        assertEquals(0L, MediaSharing.onServerUntil(0, MediaContent.FOREVER))
+        // Kept for good (2026-11-28): no date (Info used to say 29 days from the upload).
+        assertEquals(Long.MAX_VALUE, MediaSharing.onServerUntil(1_000, MediaContent.FOREVER))
+        // Its own days, a day less to be safe; an older app's 0: the server's 30, a day less.
+        assertEquals(1_000 + 6 * day, MediaSharing.onServerUntil(1_000, 7))
+        assertEquals(1_000 + day, MediaSharing.onServerUntil(1_000, 1))
+        assertEquals(1_000 + 29 * day, MediaSharing.onServerUntil(1_000, 0))
     }
 }

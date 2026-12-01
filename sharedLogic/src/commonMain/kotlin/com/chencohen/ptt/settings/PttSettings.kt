@@ -226,18 +226,6 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_OPEN_ON_TALK) == "true"
         set(value) = store.putString(KEY_OPEN_ON_TALK, value.toString())
 
-    /**
-     * Settings › Talk › Get camera ready while talking (on unless turned off; 2026-11-24, hen): the camera opens at
-     * finger-down on Push, unseen, so sliding up starts video at once.
-     */
-    var cameraReady: Boolean
-        get() = store.getString(KEY_CAMERA_READY) != "false"
-        set(value) = store.putString(KEY_CAMERA_READY, value.toString())
-
-    /** Settings › Talk › Send through the server when they're away (off; the old clip upload, 2026-11-25). */
-    var clipUpload: Boolean
-        get() = store.getString(KEY_CLIP_UPLOAD) == "true"
-        set(value) = store.putString(KEY_CLIP_UPLOAD, value.toString())
 
     /** Settings › Talk › Reply bubble over other apps (off unless turned on). */
     var replyBubble: Boolean
@@ -281,6 +269,15 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_TALK_VOLUME)?.toDoubleOrNull()?.coerceIn(0.0, 1.0) ?: com.chencohen.ptt.talk.TalkLoudness.DEFAULT_SHARE
         set(value) = store.putString(KEY_TALK_VOLUME, value.coerceIn(0.0, 1.0).toString())
 
+    /**
+     * Settings › Talk › Keep the microphone ready while Push shows (2026-11-30, hen asked for on by default): on unless
+     * turned off. LiveKit's prewarm opens the recorder while Push shows and again after every push; nothing is sent
+     * until a press (see docs/design.md, "The recorder is prewarmed").
+     */
+    var keepMicReady: Boolean
+        get() = store.getString(KEY_KEEP_MIC_READY) != "false"
+        set(value) = store.putString(KEY_KEEP_MIC_READY, value.toString())
+
     /** Settings › Talk › Boost voice: off unless turned on (2026-11-25, hen; VoiceBoost). */
     var boostVoice: Boolean
         get() = store.getString(KEY_BOOST_VOICE) == "true"
@@ -290,6 +287,11 @@ internal class PttSettings(private val store: KeyValueStore) {
     var lowerOthersForTalk: Boolean
         get() = store.getString(KEY_LOWER_OTHERS_FOR_TALK) != "false"
         set(value) = store.putString(KEY_LOWER_OTHERS_FOR_TALK, value.toString())
+
+    /** Settings › Talk › Write out my missed pushes: on unless turned off (2026-11-30, hen; PushTexts). */
+    var writeOutPushes: Boolean
+        get() = store.getString(KEY_WRITE_OUT_PUSHES) != "false"
+        set(value) = store.putString(KEY_WRITE_OUT_PUSHES, value.toString())
 
     /** Settings › Calls › Ringtone: Talk's soft chime unless the phone's ringtone was chosen. */
     var softRing: Boolean
@@ -422,8 +424,6 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_KEEPS_CALLS = "server_keeps_calls"
         private const val KEY_OPEN_ON_TALK = "talk_open_on_talk"
         private const val KEY_REPLY_BUBBLE = "talk_reply_bubble"
-        private const val KEY_CAMERA_READY = "talk_camera_ready"
-        private const val KEY_CLIP_UPLOAD = "talk_clip_upload"
         private const val KEY_DEFAULTS = "defaults_version"
         private const val KEY_CALL_VIDEO = "call_video"
         private const val KEY_MY_EMAIL = "my_email"
@@ -448,11 +448,13 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_BUBBLE_VIDEO = "talk_bubble_video"
         private const val KEY_UNMUTE_FOR_TALK = "unmute_for_talk"
         private const val KEY_LOWER_OTHERS_FOR_TALK = "lower_others_for_talk"
+        private const val KEY_WRITE_OUT_PUSHES = "write_out_pushes"
         private const val KEY_TALK_VOLUME = "talk_volume"
         private const val KEY_URGENT_DND = "urgent_through_dnd"
         private const val KEY_DISMISSALS = "talk_dismissals"
         private const val KEY_HEAR_VISIBLE = "hear_visible"
         private const val KEY_BOOST_VOICE = "boost_voice"
+        private const val KEY_KEEP_MIC_READY = "keep_mic_ready"
         private const val KEY_SOFT_RING = "call_soft_ring"
         private const val KEY_SOFT_MESSAGE = "message_soft_sound"
         private const val KEY_VIDEO_60 = "video_60fps"

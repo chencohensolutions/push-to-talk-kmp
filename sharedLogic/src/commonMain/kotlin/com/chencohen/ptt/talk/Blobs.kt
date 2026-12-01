@@ -40,9 +40,10 @@ internal interface BlobApi {
 
     /**
      * [putPiece] for shared media kept [keepDays] on the server (2026-11-28, hen: Settings › Storage › Keep on the
-     * server; the server keeps it up to its media_max_days).
+     * server; the server keeps it up to its media_max_days). [only]: the phone keeps no copy of its own (a temporary
+     * copy, deleted once it is up; 2026-11-30, hen), so the server never deletes it to make room (&only=true).
      */
-    suspend fun putMediaPiece(id: String, peer: String?, group: String?, keepDays: Int, total: Long, offset: Long, bytes: ByteArray): Long =
+    suspend fun putMediaPiece(id: String, peer: String?, group: String?, keepDays: Int, only: Boolean, total: Long, offset: Long, bytes: ByteArray): Long =
         putPiece(id, peer, group, true, total, offset, bytes)
 
     /** Deletes blob [id] this phone made (an upload given up, or one that turned out not to be the shared file). */
@@ -118,8 +119,8 @@ internal class KtorBlobApi(private val http: ServerHttp) : BlobApi {
     override suspend fun putPiece(id: String, peer: String?, group: String?, keepMedia: Boolean, total: Long, offset: Long, bytes: ByteArray): Long =
         putWith(id, peer, group, if (keepMedia) "&keep=media" else "", total, offset, bytes)
 
-    override suspend fun putMediaPiece(id: String, peer: String?, group: String?, keepDays: Int, total: Long, offset: Long, bytes: ByteArray): Long =
-        putWith(id, peer, group, "&keep=media" + if (keepDays > 0) "&days=$keepDays" else "", total, offset, bytes)
+    override suspend fun putMediaPiece(id: String, peer: String?, group: String?, keepDays: Int, only: Boolean, total: Long, offset: Long, bytes: ByteArray): Long =
+        putWith(id, peer, group, "&keep=media" + (if (keepDays > 0) "&days=$keepDays" else "") + if (only) "&only=true" else "", total, offset, bytes)
 
     private suspend fun putWith(id: String, peer: String?, group: String?, keep: String, total: Long, offset: Long, bytes: ByteArray): Long {
         val client = http.client() ?: throw IllegalStateException("This phone isn't registered")

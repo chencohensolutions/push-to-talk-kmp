@@ -163,10 +163,8 @@ class ConversationActions(
     val react: ((id: String, code: Int?) -> Unit)? = null,
     /** This user is live hands-free and waiting for the floor (both live), or not any more. */
     val sendLiveWaiting: ((Boolean) -> Unit)? = null,
-    /** Both live: turn it into a video call inside the chat; null: no calls here. */
+    /** Both live: the talk room becomes the call (the call screen); null: no calls here. */
     val callInChat: (() -> Unit)? = null,
-    /** The live talk full screen (2026-11-27, hen: instead of "Make it a call"); null: not here. */
-    val fullScreen: ((mic: Boolean, camera: Boolean) -> Unit)? = null,
     /** End call in this chat (BarButtons' End call beside Push): Talk.endCall, nobody muted. */
     val endCall: (() -> Unit)? = null,
     /**
@@ -175,6 +173,11 @@ class ConversationActions(
      * False: leaving the chat ends it. Null: not here.
      */
     val floatingAllowed: (() -> Boolean)? = null,
+    /**
+     * This is the floating chat over other apps (QuickReplyWindow): part of the floating window itself, so leaving it
+     * (closed, or opened into the app's chat) never ends my hands-free run (HandsFreeLeave).
+     */
+    val floatingChat: Boolean = false,
     /** Shared media's preview for this screen (2026-11-28, hen): opened, or null when it can't be had now. */
     val mediaPreview: suspend (messageId: String, itemId: String) -> ByteArray? = { _, _ -> null },
     /** Sets the words above item itemId of my message (after sending: a quiet edit). */
@@ -206,9 +209,6 @@ class ConversationActions(
     /** Folds the sub-thread under message id (its item, "" the whole) to one line, or opens it. */
     val foldReplies: (id: String, item: String, folded: Boolean) -> Unit = { _, _, _ -> },
 )
-
-/** A video call shown inside the chat (2026-11-24, hen): theirs under the header, mine with the call's bar at the bottom. */
-class InChatCall(val top: @Composable () -> Unit, val bottom: @Composable () -> Unit)
 
 /** What the header says under the name: typing, online, last seen, or nothing known. */
 data class ConversationHeader(val typing: Boolean, val presence: UserPresence?)
@@ -401,7 +401,11 @@ private fun ConversationScreenIn(
     val liveContext = androidx.compose.ui.platform.LocalContext.current
     val arriving by remember { com.chencohen.ptt.talk.LiveTalkVideo.arriving.map { it.keys }.distinctUntilChanged() }.collectAsState(emptySet())
     val hearHere = com.chencohen.ptt.ui.talk.LocalHear.current
-    val here = remember(user, talk, arriving, allMessages, pushVideo, hearHere, group?.members) {
+    // The room this phone is in (Push's ring reads it through the live view).
+    val roomHere by remember { com.chencohen.ptt.liveState(liveContext) }.collectAsState()
+    val roomNow = roomHere.room?.takeIf { !roomHere.joining }
+    val keepMic by remember { com.chencohen.ptt.messagingState(liveContext).map { it.talkSettings.keepMicReady }.distinctUntilChanged() }.collectAsState(true)
+    val here = remember(user, talk, arriving, allMessages, pushVideo, hearHere, group?.members, roomNow, roomHere.present, roomHere.sending, keepMic) {
         val people = group?.members ?: listOf(user)
         com.chencohen.ptt.talk.live.ChatLive.of(
             user, talk,
@@ -410,6 +414,10 @@ private fun ConversationScreenIn(
                 clipIsVideo = { _, clip -> allMessages.lastOrNull { it.id == clip }?.clip?.video == true },
                 pushVideo = { pushVideo },
                 hears = { people.associateWith(hearHere) },
+                room = roomNow,
+                present = if (roomNow == user) roomHere.present else emptySet(),
+                sending = roomHere.sending,
+                micReady = keepMic,
             ),
         )
     }
@@ -517,19 +525,25 @@ private fun ConversationScreenIn(
         // Hands-free (paused for a push elsewhere too): my push's run, the shared store's (PushRuns, refactor step 2).
         val handsFree = here.meHandsFree
         var sliding by remember(user) { mutableStateOf(false) }
-        // Get camera ready while talking (2026-11-24, hen, on by default): the camera opens, unseen, as the finger goes
-        // down on Push (the slide-up-to-video target shows then), and closes as soon as it lifts without sliding up
-        // (2026-11-25, hen: "the camera should open only when the slide-to-video is appearing on screen").
-        var pressing by remember(user) { mutableStateOf(false) }
-        val cameraHeld = pressing && chatLive.cameraReady
+        // The camera opens only as the finger starts sliding up toward the video target (`sliding`, the shared
+        // PushGesture's Warm); a plain push never opens it (2026-12-01, hen).
         // Both live, and the call it can become: worked out further down, shown here under the panel.
         var bothLiveNow by remember(user) { mutableStateOf(false) }
-        val makeCallNow = remember(user) { arrayOf<() -> Unit>({}) }
-        val fullScreenNow = remember(user) { arrayOf<() -> Unit>({}) }
         // Slid up to the lock: the voice burst ends and the video one follows, and the pill is already the box (2026-11-25,
         // hen: "the voice pill should transition to video, not leave the screen and enter again"): the run is video
         // from the lock (MyPush.video), through the moment between the two. Nothing waits for anyone's floor.
-        val myPanel = sendingVideo != null
+        // The box grows open only once the camera's first picture is there (2026-12-01, hen: "start the expanding
+        // animation only when camera is ready"): until then my pill stays; a camera that fails never grows it.
+        val cameraFrame by (com.chencohen.ptt.talkVideoCapture?.firstFrame ?: kotlinx.coroutines.flow.MutableStateFlow(false)).collectAsState()
+        // And only once that picture is what the box will show as it grows (myVideoReady), so the video comes in with
+        // the clock, in one move (2026-12-01, hen). Open, it stays open.
+        val roomPicture by com.chencohen.ptt.talk.LiveTalkVideo.localPicture.collectAsState()
+        val wasOpen = remember(user) { booleanArrayOf(false) }
+        val myPanel = sendingVideo != null &&
+            (wasOpen[0] || com.chencohen.ptt.myVideoReady(com.chencohen.ptt.talk.LiveTalkVideo.room != null, roomPicture, cameraFrame))
+        // The moment the box starts to open, for measuring it against the camera's first frame in the room.
+        LaunchedEffect(myPanel) { if (myPanel) android.util.Log.i("ChatTalk", "my video box opens (room picture $roomPicture, room ${com.chencohen.ptt.talk.LiveTalkVideo.room != null})") }
+        androidx.compose.runtime.SideEffect { wasOpen[0] = myPanel }
         /**
          * Something live shows at the top of the chat now (a pill or a box): the floating day chip hides, and shows over
          * the pill only while the chat is scrolled (DayPill; 2026-11-30, hen).
@@ -541,11 +555,9 @@ private fun ConversationScreenIn(
         // counting, from when it went live (MyPush.since).
         val runSince = here.mine?.since ?: 0L
         // The panel under the header (2026-11-24, hen: "when two sides push to video show videos at top side by side;
-        // when I push show the video on the top, never on bottom"), or the call in the chat in its place.
+        // when I push show the video on the top, never on bottom").
         // Floating over the chat (2026-11-24, hen: "not inside black box"): drawn over the list below, nothing behind it.
-        val liveOverlay: @Composable () -> Unit = { if (chatLive.call != null) {
-            chatLive.call.top()
-        } else {
+        val liveOverlay: @Composable () -> Unit = {
             // Playing here, or heard live through the room (sound there, pictures from its segments): their floor, with
             // video.
             val talker = here.onScreen?.takeIf { it.video }
@@ -573,8 +585,8 @@ private fun ConversationScreenIn(
                     VoiceSide(theirTalker.user, if (group != null) theirTalker.user else contact?.name ?: user, false, theirRun[0].takeIf { it > 0 } ?: theirTalker.since, handsFree = theirTalker.handsFree, handsFreeSince = here.callSince ?: theirTalker.handsFreeSince)
                 else -> null
             }
-            val myVoice = here.mine?.takeIf { !it.video || it.connecting }
-                ?.let { VoiceSide("", youLabel(it.urgent), true, runSince.takeIf { r -> r > 0 } ?: it.startedAt, handsFree = it.handsFree && !it.connecting, handsFreeSince = here.callSince ?: here.myHandsFreeSince ?: 0L) }
+            val myVoice = here.mine?.takeIf { !it.video || it.connecting || !myPanel }
+                ?.let { VoiceSide("", youLabel(it.urgent), true, runSince.takeIf { r -> r > 0 } ?: it.startedAt, handsFree = it.clockOnVoicePill, handsFreeSince = here.callSince ?: here.myHandsFreeSince ?: 0L) }
             // My push still connects (its room isn't ready; 2026-11-27, hen): my pill in still dashes, no time.
             val myConnecting = here.mine?.connecting == true
             // My push now is urgent (the red bell): "You · Urgent" in red, in the row and the floating window's.
@@ -596,9 +608,39 @@ private fun ConversationScreenIn(
             // Pretended hands-free, as a voice push that goes on by itself is.
             val pretendVoice = if (pretend == LiveKind.Voice) VoiceSide(user, contact?.name ?: user, false, theirSince.takeIf { it > 0 } ?: System.currentTimeMillis(), handsFree = true) else null
             LaunchedEffect(pretend) { if (pretend != LiveKind.None && theirSince == 0L) theirSince = System.currentTimeMillis() }
-            val theirVoiceNow = theirVoice ?: pretendVoice ?: theirVoiceHeld?.takeIf { theirClip == null && pretend == LiveKind.None }
-            val voicesNow = listOfNotNull(theirVoiceNow, myVoice)
-            val theirVideo = (theirClip != null && fullVideo == null) || pretend == LiveKind.Video
+            // They ended the call while I was live (CallEnded): for a moment only my call-ended pill shows here; a tap or
+            // its time sends it up off the screen.
+            var endedTapped by remember(user) { androidx.compose.runtime.mutableLongStateOf(0L) }
+            var endedOver by remember(user) { androidx.compose.runtime.mutableIntStateOf(0) }
+            val ended = remember(here, endedTapped, endedOver) { com.chencohen.ptt.talk.live.CallEnded.showing(here, System.currentTimeMillis(), endedTapped) }
+            LaunchedEffect(ended?.at) {
+                val end = ended ?: return@LaunchedEffect
+                // What was held over of theirs goes with their call: it doesn't come back after the pill.
+                theirVoiceHeld = null
+                delay(com.chencohen.ptt.talk.live.CallEnded.left(end, System.currentTimeMillis()))
+                endedOver++
+            }
+            val endedLabel = youLabel(false)
+            val endedPill = ended?.let { end -> EndedLook(end.at) { endedTapped = end.at } }
+            val theirVoiceNow = if (ended != null) null else theirVoice ?: pretendVoice ?: theirVoiceHeld?.takeIf { theirClip == null && pretend == LiveKind.None }
+            val voicesNow = if (endedPill != null) listOf(VoiceSide("", endedLabel, true, endedPill.at, ended = endedPill)) else listOfNotNull(theirVoiceNow, myVoice)
+            val videoNow = (theirClip != null && fullVideo == null) || pretend == LiveKind.Video
+            // Their video in a joined pill is held a moment as their voice is: their push ends a moment before the word
+            // that they hung up comes, and the pill mustn't come apart before the call-ended pill takes it over.
+            var videoHeld by remember(user) { mutableStateOf<HeldVideo?>(null) }
+            val joinedVideo = videoNow && talker?.handsFree == true && here.mine?.handsFree == true
+            val heldNow = talker?.let { HeldVideo(it.identity, here.callSince ?: it.handsFreeSince) }
+            LaunchedEffect(videoNow, joinedVideo, heldNow) {
+                if (joinedVideo) videoHeld = heldNow
+                else if (videoNow) videoHeld = null
+                else if (videoHeld != null) {
+                    delay(THEIR_HOLD_MS)
+                    videoHeld = null
+                }
+            }
+            val held = videoHeld?.takeIf { !videoNow && theirVoice == null && here.mine?.handsFree == true }
+            val theirVideo = ended == null && (videoNow || held != null)
+            val myBox = ended == null && myPanel
             val theirSinceNow = theirSince.takeIf { it > 0 } ?: System.currentTimeMillis()
             val mySinceNow = runSince.takeIf { it > 0 } ?: sendingVideo?.startedAt ?: System.currentTimeMillis()
             val theirUser = here.onScreen?.user ?: theirs?.from ?: user
@@ -609,10 +651,27 @@ private fun ConversationScreenIn(
             val liveElsewhere = chatLive.liveElsewhere
             // The other chats I still hear, as small pills beside this chat's (OtherChats, ChatRoute): they count as
             // live at the top too (the day chip's rule is the whole row's).
-            val othersHere = !liveElsewhere && LocalOtherChats.current.pills.isNotEmpty() && !com.chencohen.ptt.ui.talk.LocalLiveInRows.current
+            // The Talk tab (2026-11-30, hen's "row-pill" mock): no live row there; the chosen chat's row draws its pill
+            // itself (TalkRowLive), its videos too (LocalLiveInRows).
+            val inRows = com.chencohen.ptt.ui.talk.LocalLiveInRows.current
+            val othersHere = !liveElsewhere && LocalOtherChats.current.pills.isNotEmpty() && !inRows
             val liveHere = !liveElsewhere && (theirVideo || myPanel || voicesNow.isNotEmpty() || (group != null && here.everyone.isNotEmpty()) || othersHere)
             androidx.compose.runtime.SideEffect { if (liveOnTop.value != liveHere) liveOnTop.value = liveHere }
 
+            val faceRings = remember(here) { { u: String -> here.ringOf(u) } }
+            // While I hold Push: my face's ring grey dashed until the other end plays it, as the live view says
+            // (ChatLive.heardMe); one short buzz under the finger when it names a new burst played (ChatLive.heardBuzz;
+            // 2026-11-30, hen).
+            val myHeard = here.heardMe
+            val buzzView = androidx.compose.ui.platform.LocalView.current
+            LaunchedEffect(here.heardBuzz) {
+                if (here.heardBuzz != null) buzzView.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+            }
+            // Someone can't hear it (ChatLive.cantHearBuzz): one short rejecting buzz, once per burst.
+            val myUnheard = here.unheardBy.isNotEmpty()
+            LaunchedEffect(here.cantHearBuzz) {
+                if (here.cantHearBuzz != null) buzzView.performHapticFeedback(android.view.HapticFeedbackConstants.REJECT)
+            }
             if (liveElsewhere) {
                 // The floating chat (2026-11-25, hen: "the video and pills should appear from the top of the screen,
                 // not in the chat floating window"): nothing is drawn here; the floating window's row draws this chat's
@@ -631,15 +690,22 @@ private fun ConversationScreenIn(
                     pretendMine == LiveKind.Voice -> GroupTalker(com.chencohen.ptt.ui.live.LiveLayout.MINE, "", me, false, mySinceNow, mine = true)
                     else -> null
                 }
-                if (!com.chencohen.ptt.ui.talk.LocalLiveInRows.current) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting) {
-                    GroupLivePanel(heldTalkers(user, others + listOfNotNull(mine)), myUrgent = myUrgent)
+                if (!inRows) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting, LocalFaceRings provides faceRings, LocalMyHeard provides myHeard, LocalMyUnheard provides (myUnheard && group == null), LocalMyUnheardFaces provides (if (group != null) here.unheardBy.toList() else emptyList())) {
+                    GroupLivePanel(
+                        if (endedPill != null) listOf(GroupTalker(com.chencohen.ptt.ui.live.LiveLayout.MINE, "", endedLabel, false, endedPill.at, mine = true, ended = endedPill))
+                        else heldTalkers(user, others + listOfNotNull(mine)),
+                        myUrgent = myUrgent,
+                    )
                 }
             } else {
-                if (!com.chencohen.ptt.ui.talk.LocalLiveInRows.current) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting) { LivePanel(
+                if (!inRows) androidx.compose.runtime.CompositionLocalProvider(LocalMyPushConnecting provides myConnecting, LocalFaceRings provides faceRings, LocalMyHeard provides myHeard, LocalMyUnheard provides (myUnheard && group == null), LocalMyUnheardFaces provides (if (group != null) here.unheardBy.toList() else emptyList())) { LivePanel(
                     theirVideo, if (group != null) (theirs?.from ?: talker?.user) else null, theirSinceNow,
-                    myPanel, mySinceNow,
+                    myBox, mySinceNow,
                     handsFree,
-                    theirIdentity = here.onScreen?.identity ?: LivePretend.IDENTITY.takeIf { pretend != LiveKind.None },
+                    // Hands-free video (2026-12-01, hen): the video pill's timer, and joining the other hands-free side.
+                    theirFree = FreeSide(talker?.handsFree == true || held != null, here.callSince ?: talker?.handsFreeSince ?: held?.since ?: 0L),
+                    myFree = FreeSide(here.mine?.handsFree == true, here.callSince ?: here.myHandsFreeSince ?: 0L),
+                    theirIdentity = here.onScreen?.identity ?: held?.identity ?: LivePretend.IDENTITY.takeIf { pretend != LiveKind.None },
                     theirUser = theirUser,
                     theirName = theirName,
                     // How far behind it plays, read here as it goes (the screen's talk state doesn't carry it).
@@ -647,11 +713,7 @@ private fun ConversationScreenIn(
                     voices = voicesNow,
                     myUrgent = myUrgent,
                 ) }
-                // Full screen (2026-11-27, hen: "'Full screen' is enough"): while their video or both of us are live; my
-                // push ends (full screen starts muted).
-                FullScreenChip((bothShown || theirVideo) && actions.fullScreen != null) {
-                    fullScreenNow[0]()
-                }
+                // No "Full screen" button under the panel any more (2026-12-01, hen: "remove the full screen button").
             }
             if (!liveElsewhere) {
                 // Who can hear me while I push (2026-11-25, hen): under my pill, from what they told of this push, else
@@ -666,7 +728,7 @@ private fun ConversationScreenIn(
                 }
                 com.chencohen.ptt.ui.talk.PushHearChip(ownNow?.clip, listeners, group != null)
             }
-        } }
+        }
         if (contact?.changedKey != null) {
             HomeCard(
                 title = stringResource(R.string.chat_key_changed, contact.user),
@@ -756,13 +818,13 @@ private fun ConversationScreenIn(
         }
         val rowsInput = remember(
             allMessages, group?.members, hiddenReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
-            here.onScreen?.clip, talk.playing?.clip, talk.playing?.live, chatLive.liveElsewhere, draftLines, talk.suggestCall == user,
+            here.onScreen?.clip, talk.playing?.clip, talk.playing?.live, chatLive.liveElsewhere, draftLines, liveEdits, talk.suggestCall == user,
         ) {
             com.chencohen.ptt.messaging.ChatRowsInput(
                 messages = allMessages, window = ChatRowsController.WINDOW, members = group?.members, hiddenReaders = hiddenReaders, predicted = predictedNow,
                 keepVoice = chatLive.keepVoice, keepVideo = chatLive.keepVideo, ownClip = talk.own?.clip, ownStartedAt = talk.own?.startedAt,
                 talkerClip = here.onScreen?.clip, playingClip = talk.playing?.clip, playingLive = talk.playing?.live == true,
-                liveElsewhere = chatLive.liveElsewhere, drafts = draftLines, suggestCall = talk.suggestCall == user, now = System.currentTimeMillis(),
+                liveElsewhere = chatLive.liveElsewhere, drafts = draftLines, liveEdits = liveEdits, suggestCall = talk.suggestCall == user, now = System.currentTimeMillis(),
             )
         }
         val resources = androidx.compose.ui.platform.LocalContext.current.resources
@@ -948,7 +1010,6 @@ private fun ConversationScreenIn(
         val lockContext = androidx.compose.ui.platform.LocalContext.current
         val cameraBusyNote = androidx.compose.ui.res.stringResource(R.string.talk_camera_busy)
         val ownHere = talk.own?.takeIf { it.chat == user }
-        val mineNow by androidx.compose.runtime.rememberUpdatedState(here.mine)
         val runNow by androidx.compose.runtime.rememberUpdatedState(talk.runs[user])
         /**
          * This screen locked the run (or took it back from the floating window): it is the one that hands it to the
@@ -965,15 +1026,20 @@ private fun ConversationScreenIn(
         // Hands-free and the chat goes off the screen (the app to the back, or another page): the run goes on, drawn in
         // the floating window (2026-11-27, hen; FloatingStore: the chat isn't on screen any more, so the window shows
         // my run, nothing handed over); [keep]: when that can't show (the screen went off), it goes on here as before,
-        // else (the chat left) it stops.
+        // else (the chat left) it stops. The floating chat never stops it (shared rule: HandsFreeLeave).
         fun leftWhileHandsFree(why: String, keep: Boolean) {
-            runNow?.takeIf { it.handsFree } ?: return
-            if (!lockedHere[0]) return
-            val floats = actions.floatingAllowed?.invoke() == true
-            say("$why while hands-free: " + if (floats) "goes on in the floating window" else if (keep) "goes on here" else "ends")
-            if (!floats && keep) return
+            val leave = com.chencohen.ptt.talk.live.HandsFreeLeave.of(
+                handsFree = runNow?.handsFree == true, heldHere = lockedHere[0], floatingChat = actions.floatingChat,
+                floatingMayShow = actions.floatingAllowed?.invoke() == true, appLeft = keep,
+            ) ?: return
+            say("$why while hands-free: " + when (leave) {
+                com.chencohen.ptt.talk.live.HandsFreeLeave.GOES_ON -> if (actions.floatingChat) "goes on (floating chat)" else "goes on in the floating window"
+                com.chencohen.ptt.talk.live.HandsFreeLeave.STAYS_HERE -> "goes on here"
+                com.chencohen.ptt.talk.live.HandsFreeLeave.ENDS -> "ends"
+            })
+            if (leave == com.chencohen.ptt.talk.live.HandsFreeLeave.STAYS_HERE) return
             lockedHere[0] = false
-            if (!floats) actions.stopPush()
+            if (leave == com.chencohen.ptt.talk.live.HandsFreeLeave.ENDS) actions.stopPush()
         }
         Isolated {
         androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { leftWhileHandsFree("app left", keep = true) }
@@ -991,49 +1057,34 @@ private fun ConversationScreenIn(
         // Hands-free video (2026-11-24, hen): the camera opens as the finger starts sliding up from the Talk button, so the
         // video starts fast at the lock.
         val myVideo = here.mine?.video == true || (pushVideo && talkingHere)
-        com.chencohen.ptt.ui.talk.WarmCamera(user, canWrite && !chatLive.anyCall && (sliding || cameraHeld || chatLive.roomCallCamera || myVideo), warmCamera)
+        com.chencohen.ptt.ui.talk.WarmCamera(user, canWrite && !chatLive.anyCall && (sliding || chatLive.roomCallCamera || myVideo), warmCamera)
         }
         // Both talking at once (2026-11-25: one to one, both can): I'm live and so are they, so the room can become the
         // call (hen: "how to make it a video call?").
-        val theyTalkToo = group == null && here.onScreen != null
-        val bothLive = chatLive.call == null && (handsFree || talkingHere) && (theyTalkToo || chatLive.liveWaiting.isNotEmpty())
+        val bothLive = com.chencohen.ptt.talk.live.BothLive.of(here, group != null, chatLive.liveWaiting)
         // The room becomes the call: my push's runs end there (Talk.callStarted), the call carries the media.
         val makeCall: () -> Unit = {
             lockedHere[0] = false
             actions.callInChat?.invoke()
         }
-        val goFullScreen: () -> Unit = {
-            // Live now: the same run goes on there, my microphone (and camera) still on (2026-11-27, hen: "when
-            // transmitting my camera or only voice and entering full screen my camera or microphone should stay on").
-            val live = mineNow
-            lockedHere[0] = false
-            actions.fullScreen?.invoke(live != null, live?.video == true)
-        }
         androidx.compose.runtime.SideEffect {
             bothLiveNow = bothLive
-            makeCallNow[0] = makeCall
-            fullScreenNow[0] = goFullScreen
         }
         Isolated {
-        // The call ended (2026-11-30, End call): mine here ended in the store too (Talk.endCall), and who hung up shows.
+        // The call ended (2026-11-30, End call): mine here ended in the store too (Talk.endCall). When they ended it, the
+        // live row says it with the call-ended pill (CallEnded), no words.
         val hungUp = here.hungUp
-        val hungUpMessages = com.chencohen.ptt.ui.style.LocalMessages.current
-        val hungUpContext = androidx.compose.ui.platform.LocalContext.current
         val seenHangUp = remember(user) { arrayOf(hungUp) }
         LaunchedEffect(hungUp) {
             if (hungUp == null || hungUp == seenHangUp[0]) return@LaunchedEffect
             seenHangUp[0] = hungUp
             lockedHere[0] = false
-            if (hungUp.by.isNotEmpty()) {
-                val name = if (group != null) hungUp.by else contact?.name ?: hungUp.by
-                hungUpMessages.post(com.chencohen.ptt.Gendered.string(hungUpContext, R.string.talk_hung_up, hungUp.by, name))
-            }
         }
-        // Home takes a video call from this chat at once while I'm live here (either side tapped Make it a call).
-        LaunchedEffect(handsFree) { chatLive.onBothLive(handsFree) }
+        // Home takes a video call from this chat at once while I'm hands-free here (BothLive.takesAtOnce). Both live
+        // becomes a call (the setting) after BothLive.AUTO_CALL_MS both live on this screen.
         LaunchedEffect(bothLive, chatLive.autoCall) {
             if (bothLive && chatLive.autoCall && actions.callInChat != null) {
-                delay(10_000)
+                delay(com.chencohen.ptt.talk.live.BothLive.AUTO_CALL_MS)
                 makeCall()
             }
         }
@@ -1428,6 +1479,7 @@ private fun ConversationScreenIn(
                                                                 MediaBottomPart(
                                                                     message, look, actions.retry, select, selected.isNotEmpty(),
                                                                     liveEdit = liveEdits[message.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
+                                                                    caption = row.caption,
                                                                     startEdit = if (!slot && message.outgoing && media?.quiet != true && canWrite && selected.isEmpty()) { caret -> edits.start(Editing(message.id, media?.caption ?: message.body, caret, 0)) } else null,
                                                                     edit = edit,
                                                                     editChange = { v -> edit?.let { e -> e.value = v; actions.editLive(message.id, v.text, v.selection.start, v.selection.end) } },
@@ -1722,8 +1774,6 @@ private fun ConversationScreenIn(
                         if (talkMove != null && pageMove != null && TalkTabMove.bottomEdge > 0f && bottomEdge > 0f) translationY = (TalkTabMove.bottomEdge - bottomEdge) * (1f - pageMove.shown)
                     },
             ) {
-                // The call's bar and buttons (its videos are in the top panel).
-                if (chatLive.call != null) chatLive.call.bottom()
                 androidx.compose.animation.AnimatedVisibility(
                     pendingDelete != null,
                     enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(180)),
@@ -1783,7 +1833,28 @@ private fun ConversationScreenIn(
                 }
                 // A new reply: writing at once.
                 LaunchedEffect(actions.replying) { if (actions.replying != null && canWrite && !sheetQuiet) draft.editing = true }
-                DraftLine(oneLine = split != null) {
+                val page = LibraryColors.Background
+                val stripLine = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant
+                val stripLineShown = fadeWith { underStrip }
+                // Split (the floating chat): the buttons float over the app in use, with no strip behind them.
+                val strip = if (split != null) Modifier else Modifier.fillMaxWidth().drawBehind {
+                    drawRect(page)
+                    drawRect(stripLine.copy(alpha = stripLine.alpha * stripLineShown.value), size = androidx.compose.ui.geometry.Size(size.width, 1f))
+                }
+                // Push and its targets go over the writing bubble, and take the touches where they meet it (2026-11-30,
+                // hen: "make the textbox behind the push button interface"; the lock pill above Push was under the
+                // bubble): the buttons are drawn above it (zIndex 2), and the strip behind them is drawn by the line
+                // itself, under the bubble, so the bubble's shadow still falls on the strip (2026-11-29).
+                val stripUnder = if (split != null) Modifier else Modifier.drawBehind {
+                    if (stripHeight <= 0) return@drawBehind
+                    val top = size.height - stripHeight
+                    drawRect(page, topLeft = androidx.compose.ui.geometry.Offset(0f, top), alpha = rowShown)
+                    drawRect(
+                        stripLine.copy(alpha = stripLine.alpha * stripLineShown.value), topLeft = androidx.compose.ui.geometry.Offset(0f, top),
+                        size = androidx.compose.ui.geometry.Size(size.width, 1f), alpha = rowShown,
+                    )
+                }
+                DraftLine(oneLine = split != null, under = stripUnder) {
                 if (canWrite) {
                     // Its place comes straight from the keyboard's animated insets (the column's imePadding): no size or
                     // position animation of its own, so it rises and sinks with the keyboard, frame by frame.
@@ -1809,16 +1880,8 @@ private fun ConversationScreenIn(
                 // Behind the buttons only, a solid strip in the page's colour (2026-11-26, hen picked "D · Strip for
                 // the buttons only"): as tall as the row, with a 1-px line on its top edge only while messages are
                 // scrolled under it (200 ms). The writing bubble and my face float above it; messages pass beside them.
-                val page = LibraryColors.Background
-                val stripLine = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant
-                val stripLineShown = fadeWith { underStrip }
-                // Split (the floating chat): the buttons float over the app in use, with no strip behind them.
-                val strip = if (split != null) Modifier else Modifier.fillMaxWidth().drawBehind {
-                    drawRect(page)
-                    drawRect(stripLine.copy(alpha = stripLine.alpha * stripLineShown.value), size = androidx.compose.ui.geometry.Size(size.width, 1f))
-                }
                 // Split, over the bubble beside it: Push's side target comes out over it while held.
-                Box(Modifier.zIndex(if (split != null) 2f else 1f).onSizeChanged { stripHeight = it.height }) {
+                Box(Modifier.zIndex(2f).onSizeChanged { stripHeight = it.height }) {
                 when {
                     group != null && group.note != null -> Box(strip) { Note(group.note) }
                     group == null && contact == null -> Box(strip) { Note(stringResource(R.string.contact_gone)) }
@@ -1831,65 +1894,63 @@ private fun ConversationScreenIn(
                             val row = measurable.measure(constraints)
                             val height = (row.height * rowShown).toInt()
                             layout(row.width, height) { row.placeWithLayer(0, 0) { alpha = rowShown } }
-                        }.then(if (chatLive.call == null) strip else Modifier),
+                        },
                     ) {
-                        if (chatLive.call == null) {
-                            // Someone here can't hear a push now (as the grey chip under my pill says it): Push's side
-                            // target is then the Urgent bell instead of the hands-free microphone.
-                            val someoneCantHear = here.cantHear.isNotEmpty()
-                            ChatButtons(
-                                false, talkingHere, recordingVoice, actions, video = false, handsFree = handsFree,
-                                pushTo = pushTo,
-                                // The floating chat has no × (2026-11-29, hen: "remove the x button"): a tap outside
-                                // it, a swipe or Back sends it away.
-                                oneLine = split != null,
-                                urgent = here.mine?.urgent == true,
-                                cantHear = someoneCantHear,
-                                // The shared rule (ChatLive.bar, BarButtons): End call beside Push after I stop, while
-                                // they are still on the call, in the bubble colour of the one on it.
-                                endCall = actions.endCall?.takeIf { here.bar.endCallShown && !handsFree },
-                                endCallWith = here.them?.user,
-                                // At the lock: the voice so far is sent, and a video burst follows, hands-free until Stop
-                                // (the store's: Lock(VIDEO)).
-                                lock = {
-                                    say("lock: hands-free video")
-                                    // The camera is another app's: voice only, and said so (2026-11-25, hen: don't take it).
-                                    if (com.chencohen.ptt.talkVideoCapture?.cameraBusy?.value == true) {
-                                        android.widget.Toast.makeText(lockContext, cameraBusyNote, android.widget.Toast.LENGTH_SHORT).show()
+                        // Someone here can't hear a push now (as the grey chip under my pill says it): Push's side
+                        // target is then the Urgent bell instead of the hands-free microphone.
+                        val someoneCantHear = here.cantHear.isNotEmpty()
+                        ChatButtons(
+                            false, talkingHere, recordingVoice, actions, video = false, handsFree = handsFree,
+                            pushTo = pushTo,
+                            // The floating chat has no × (2026-11-29, hen: "remove the x button"): a tap outside
+                            // it, a swipe or Back sends it away.
+                            oneLine = split != null,
+                            urgent = here.mine?.urgent == true,
+                            cantHear = someoneCantHear,
+                            ring = here.pushRing,
+                            // The shared rule (ChatLive.bar, BarButtons): End call beside Push after I stop, while
+                            // they are still on the call, in the bubble colour of the one on it.
+                            endCall = actions.endCall?.takeIf { here.bar.endCallShown && !handsFree },
+                            endCallWith = here.them?.user,
+                            // At the lock: the voice so far is sent, and a video burst follows, hands-free until Stop
+                            // (the store's: Lock(VIDEO)).
+                            lock = {
+                                say("lock: hands-free video")
+                                // The camera is another app's: voice only, and said so (2026-11-25, hen: don't take it).
+                                if (com.chencohen.ptt.talkVideoCapture?.cameraBusy?.value == true) {
+                                    android.widget.Toast.makeText(lockContext, cameraBusyNote, android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                                lockedHere[0] = true
+                                actions.lockPush(com.chencohen.ptt.talk.live.LockKind.VIDEO)
+                            },
+                            sliding = { sliding = it },
+                            // One preview at a time: while the panel shows my camera, the button's corner doesn't.
+                            thumb = !myPanel,
+                            // Stop is final (the store's): nothing of the run starts after it.
+                            stopLive = {
+                                say("Stop (run ${here.mine?.state})")
+                                lockedHere[0] = false
+                                actions.stopPush()
+                            },
+                            press = {
+                                say("finger down (hands-free $handsFree, own ${ownHere?.phase})")
+                                actions.startVoice()
+                            },
+                            release = { lock ->
+                                say("finger up (lock $lock, own ${ownHere?.phase})")
+                                when (lock) {
+                                    // Let go on the side target (2026-11-26, hen): the voice push goes on until Stop;
+                                    // on the bell (someone can't hear now) it is urgent, and so are its renewals.
+                                    PushLock.VOICE, PushLock.URGENT -> {
+                                        lockedHere[0] = true
+                                        actions.lockPush(if (lock == PushLock.URGENT) com.chencohen.ptt.talk.live.LockKind.URGENT else com.chencohen.ptt.talk.live.LockKind.VOICE)
                                     }
-                                    lockedHere[0] = true
-                                    actions.lockPush(com.chencohen.ptt.talk.live.LockKind.VIDEO)
-                                },
-                                sliding = { sliding = it },
-                                pressed = { pressing = it },
-                                // One preview at a time: while the panel shows my camera, the button's corner doesn't.
-                                thumb = !myPanel,
-                                // Stop is final (the store's): nothing of the run starts after it.
-                                stopLive = {
-                                    say("Stop (run ${here.mine?.state})")
-                                    lockedHere[0] = false
-                                    actions.stopPush()
-                                },
-                                press = {
-                                    say("finger down (hands-free $handsFree, own ${ownHere?.phase})")
-                                    actions.startVoice()
-                                },
-                                release = { lock ->
-                                    say("finger up (lock $lock, own ${ownHere?.phase})")
-                                    when (lock) {
-                                        // Let go on the side target (2026-11-26, hen): the voice push goes on until Stop;
-                                        // on the bell (someone can't hear now) it is urgent, and so are its renewals.
-                                        PushLock.VOICE, PushLock.URGENT -> {
-                                            lockedHere[0] = true
-                                            actions.lockPush(if (lock == PushLock.URGENT) com.chencohen.ptt.talk.live.LockKind.URGENT else com.chencohen.ptt.talk.live.LockKind.VOICE)
-                                        }
-                                        // A quick tap is nothing (2026-11-29, hen: "tap shouldn't do anything"): the store
-                                        // decides from its own clock (PushRuns).
-                                        PushLock.NONE -> actions.finishVoice(true)
-                                    }
-                                },
-                            )
-                        }
+                                    // A quick tap is nothing (2026-11-29, hen: "tap shouldn't do anything"): the store
+                                    // decides from its own clock (PushRuns).
+                                    PushLock.NONE -> actions.finishVoice(true)
+                                }
+                            },
+                        )
                     }
                 }
                 }
@@ -1976,6 +2037,9 @@ internal class BubbleCalls(
 
 /** How long their pill stays after their burst ends, so a video right after grows out of it. */
 private const val THEIR_HOLD_MS = 1_000L
+
+/** Their video in a joined pill, held over the moment after their push ends: whose, and their hands-free start. */
+private data class HeldVideo(val identity: String, val since: Long)
 
 /**
  * [now] with whoever just went kept for [THEIR_HOLD_MS] as they were: a member whose voice turns into video (a slide up:
@@ -2593,14 +2657,7 @@ private fun LiveBubble(line: LiveLine, group: Boolean) {
             // (2026-11-26, hen's recording at 23.35 s: a bar added at the draft's end pushed a full line's last word onto
             // a second line as the message landed). Then the message: if it differs from the last draft, it crossfades.
             if (message == null) {
-                val caretNow = (line as LiveLine.Draft).caret?.takeIf { it.second >= 0 } ?: (text.length to text.length)
-                var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
-                Text(
-                    text,
-                    color = LibraryColors.OnTheirs.copy(alpha = 0.75f + 0.25f * s), style = LibraryType.Message,
-                    onTextLayout = { layout = it },
-                    modifier = Modifier.smoothHeight().liveCaret(layout, caretNow.first, caretNow.second, LibraryColors.TheirLine.copy(alpha = 0.7f)),
-                )
+                LiveWords(text, (line as LiveLine.Draft).caret, s)
             } else {
                 val differs = message.body != (line as LiveLine.Message).lastDraft
                 androidx.compose.animation.AnimatedContent(
@@ -2616,14 +2673,36 @@ private fun LiveBubble(line: LiveLine, group: Boolean) {
                     Text(t, color = LibraryColors.OnTheirs.copy(alpha = 0.75f + 0.25f * s), style = LibraryType.Message)
                 }
             }
-            // The time, from the start, where and as a message's (in a group the name's colour, 2026-11-27, hen).
-            Text(
-                time,
-                color = if (group) LibraryColors.OnTheirs else LibraryColors.OnTheirsMuted, style = LibraryType.Tiny, maxLines = 1,
-                modifier = Modifier.align(Alignment.End).padding(top = 2.dp),
-            )
+            LiveTime(time, group)
         }
     }
+}
+
+/**
+ * Their words as they write them, in a live bubble (a draft, or the caption of pictures they sent first: 2026-11-30,
+ * hen: "exactly the same as live-typing a message"): the text itself, nothing around it that measures, eases or clips,
+ * and their [caret] where it is, else at the end, drawn over the text. [settled]: 0 while it is written, 1 once sent.
+ */
+@Composable
+internal fun LiveWords(text: String, caret: Pair<Int, Int>?, settled: Float) {
+    val caretNow = caret?.takeIf { it.second >= 0 } ?: (text.length to text.length)
+    var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    Text(
+        text,
+        color = LibraryColors.OnTheirs.copy(alpha = 0.75f + 0.25f * settled), style = LibraryType.Message,
+        onTextLayout = { layout = it },
+        modifier = Modifier.smoothHeight().liveCaret(layout, caretNow.first, caretNow.second, LibraryColors.TheirLine.copy(alpha = 0.7f)),
+    )
+}
+
+/** A live bubble's time (the clock's now), from the start where and as a message's (in a group the name's colour, 2026-11-27, hen). */
+@Composable
+internal fun androidx.compose.foundation.layout.ColumnScope.LiveTime(time: String, group: Boolean) {
+    Text(
+        time,
+        color = if (group) LibraryColors.OnTheirs else LibraryColors.OnTheirsMuted, style = LibraryType.Tiny, maxLines = 1,
+        modifier = Modifier.align(Alignment.End).padding(top = 2.dp),
+    )
 }
 
 /**
@@ -3305,7 +3384,7 @@ private fun PinnedDraft(
 
 /**
  * The chat's live side (2026-11-24, hen): which bursts it keeps as messages, who is live and waiting for this user's
- * floor, whether both live becomes a call by itself, and a video call shown inside it.
+ * floor, and whether both live becomes a call by itself.
  */
 class ChatLive(
     /** Push-to-talk kept in this chat as messages: voice bursts, video bursts (voice messages always stay). */
@@ -3313,12 +3392,8 @@ class ChatLive(
     val keepVideo: Boolean = true,
     val liveWaiting: Set<String> = emptySet(),
     val autoCall: Boolean = false,
-    val call: InChatCall? = null,
-    val onBothLive: (Boolean) -> Unit = {},
     /** A call is on (any chat): the camera is the call's; push-to-video takes it back when it ends. */
     val anyCall: Boolean = false,
-    /** Settings › Talk › Get camera ready while talking: the camera opens, unseen, at finger-down on Push. */
-    val cameraReady: Boolean = true,
     /** A call in this chat's talk room with this phone's camera on: the camera stays open for it. */
     val roomCallCamera: Boolean = false,
     /**
@@ -3366,8 +3441,8 @@ internal class SplitKeyboard(private val now: () -> androidx.compose.ui.platform
  * both centred on the line. [content] gives the bubble first (none when it can't be written in), then the buttons.
  */
 @Composable
-private fun DraftLine(oneLine: Boolean, content: @Composable () -> Unit) {
-    if (!oneLine) return androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) { content() }
+private fun DraftLine(oneLine: Boolean, under: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (!oneLine) return androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().then(under)) { content() }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalDraftFills provides true,
         LocalDraftBorder provides LibraryColors.Muted,

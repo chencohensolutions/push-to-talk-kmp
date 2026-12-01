@@ -112,7 +112,6 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
  */
 class CarTalkingScreen(carContext: CarContext, private val chat: String, private val name: String) : Screen(carContext) {
     private val app = carContext.applicationContext as TalkApp
-    private var startedAt = System.currentTimeMillis()
     private var ticker: Job? = null
     private var done = false
     private val tones = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 80) }.getOrNull()
@@ -131,7 +130,6 @@ class CarTalkingScreen(carContext: CarContext, private val chat: String, private
 
     private fun begin() {
         tones?.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
-        startedAt = System.currentTimeMillis()
         val capture = CarTalkCapture(carContext, detector) { result ->
             app.scope.launch {
                 when (result) {
@@ -167,8 +165,11 @@ class CarTalkingScreen(carContext: CarContext, private val chat: String, private
     }
 
     override fun onGetTemplate(): Template {
-        val s = (System.currentTimeMillis() - startedAt) / 1000
-        return MessageTemplate.Builder(carContext.getString(R.string.car_talking_to, name, "%d:%02d".format(s / 60, s % 60)))
+        // From my push's start in the store (CarTalkClock), as every other screen; 0:00 until it is live.
+        val now = System.currentTimeMillis()
+        val since = com.chencohen.ptt.talk.CarTalkClock.since(chat, messagingState(app).value.talk, com.chencohen.ptt.myUser(app), now) ?: now
+        val time = com.chencohen.ptt.util.Elapsed.since(since, now)
+        return MessageTemplate.Builder(carContext.getString(R.string.car_talking_to, name, time))
             .setTitle(name)
             .setIcon(pinkIcon(carContext))
             .setHeaderAction(Action.BACK)

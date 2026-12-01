@@ -37,7 +37,7 @@ private val CACHE_STEPS = listOf(1, 2, 3, 5, 10, 20, 30, 50, 100)
  * read longest ago going first; clearing it when the phone runs low; streaming original videos.
  */
 @Composable
-internal fun StorageSettingsScreen(settings: TalkSettings, used: suspend () -> Long, back: () -> Unit, change: (TalkSettings) -> Unit) {
+internal fun StorageSettingsScreen(settings: TalkSettings, used: suspend () -> Long, back: () -> Unit, openServer: () -> Unit, change: (TalkSettings) -> Unit) {
     SettingsScaffold(stringResource(R.string.storage_title), back) {
         var usedBytes by remember { mutableLongStateOf(-1L) }
         LaunchedEffect(settings.mediaCacheGb, settings.clearCacheWhenLow) { usedBytes = used() }
@@ -80,8 +80,12 @@ internal fun StorageSettingsScreen(settings: TalkSettings, used: suspend () -> L
         PageNote(stringResource(R.string.storage_stream_note))
         // What I share stays on the server (2026-11-28, hen: "keep forever everything").
         SectionTitle(stringResource(R.string.storage_server_section))
+        // What of mine the server keeps, and deleting it (2026-11-30, hen: "with ability to manage it from client").
+        SettingsCard {
+            com.chencohen.ptt.ui.style.InfoRow(stringResource(R.string.storage_server_open), stringResource(R.string.storage_server_open_body), onClick = openServer)
+        }
         PageNote(stringResource(R.string.storage_server_note))
     }
 }
 
-private fun gb(bytes: Long): String = java.lang.String.format(java.util.Locale.getDefault(), "%.1f", bytes / (1024.0 * 1024 * 1024))
+private fun gb(bytes: Long): String = com.chencohen.ptt.util.ByteSizes.gib(bytes)

@@ -10,6 +10,7 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +40,16 @@ class TalkApp : Application() {
         TalkPlaying.onQuietEnd = { notifications.postQuietly() }
         com.chencohen.ptt.talk.AndroidTalkVideoOut.onStep = { WakeTimeline.mark(it) }
         setTalkHost(this, AndroidTalkHost(this))
+        // The one answer to "may Talk sound from the background now" (2026-11-30): a service with while-in-use rights,
+        // and Android's own mute reports on the app's players.
+        setSoundRights(this, object : com.chencohen.ptt.talk.SoundRights {
+            override fun granted() = StayConnectedService.running || (TalkReadyService.running && TalkReadyService.withRights)
+            override fun mutedNow() = TalkMuteWatch.mutedNow
+        })
+        // Missed pushes as text (2026-11-30, hen): my pushes written out here; theirs' words put in their notification.
+        val speech = com.chencohen.ptt.speech.PushSpeech(this)
+        setPushSpeech(this, speech) { chat, _, clip, text -> scope.launch { TalkNotifications.words(this@TalkApp, chat, clip, text) } }
+        if (messagingState(this).value.talkSettings.writeOutPushes) speech.prepare()
         CallNotifications.createChannels(this)
         AppUpdates.createChannel(this)
         // LiteRT from Play services for the car's speech detector (Android Auto); Silero in Kotlin without it.
@@ -54,6 +65,12 @@ class TalkApp : Application() {
             ) == com.chencohen.ptt.talk.TalkSound.Kind.Call
         }
         com.chencohen.ptt.talk.TalkAudio.boost = { messagingState(this).value.talkSettings.boostVoice }
+        com.chencohen.ptt.talk.TalkAudio.keepMicReady = { messagingState(this).value.talkSettings.keepMicReady }
+        // The switch turned on or off: the recorder opens or closes at once (LiveKitTalkTransport.keepReadyChanged).
+        scope.launch {
+            messagingState(this@TalkApp).map { it.talkSettings.keepMicReady }.distinctUntilChanged().drop(1)
+                .collect { com.chencohen.ptt.talk.TalkAudio.keepReadyChanged() }
+        }
         // The silent warm-up (2026-11-24, hen): someone opened a chat with this user; the room is joined quietly, the
         // process kept by Talk's quiet service (its notification is the least important and silent; nothing lights).
         setWarmHost(this, object : com.chencohen.ptt.messaging.WarmHost {
@@ -148,6 +165,7 @@ class TalkMessagingService : FirebaseMessagingService() {
         // A new app release on the server's GitHub watch: no queue to take (docs/design.md, "App updates").
         if (kind == "app_update") {
             AppUpdates.onPush(app)
+            PlayUpdates.onPush(app)
             return
         }
         // onMessageReceived runs on its own thread, with about 20 seconds before Android may stop the process. A burst

@@ -11,6 +11,24 @@ object TalkAudio {
     var inCallSession: Boolean = false
 
     /**
+     * Who may set the audio mode now (Messaging.audioOwner, refactor step 6, P9). While a call has it ([callHasAudio])
+     * talk sets neither the mode nor the communication device (SpeakerphoneMic, the room's call speaker) and starts no
+     * Telecom talk session.
+     */
+    @Volatile
+    var owner: com.chencohen.ptt.calls.AudioOwner = com.chencohen.ptt.calls.AudioOwner.NONE
+        private set
+
+    val callHasAudio: Boolean get() = owner == com.chencohen.ptt.calls.AudioOwner.CALL
+
+    /** [owner] changed (Messaging.onAudioOwner): a call taking the audio first takes talk's own requests back. */
+    fun follow(owner: com.chencohen.ptt.calls.AudioOwner) {
+        val was = this.owner
+        this.owner = owner
+        if (owner == com.chencohen.ptt.calls.AudioOwner.CALL && was != owner) appContext?.let { SpeakerphoneMic.yieldToCall(it) }
+    }
+
+    /**
      * The room's audio must play as call audio (2026-11-25, hen: "i don't hear some times"): the app isn't on screen and
      * Talk is ready has no right to play from the background (started by a push after a restart or an install), so
      * Android mutes media ("AudioHardening background playback muted") and a Telecom talk session plays it instead,
@@ -25,6 +43,14 @@ object TalkAudio {
     /** Someone else is live in the room now (LiveKitTalkTransport): no communication mode for a press meanwhile. */
     @Volatile
     var roomHearing: () -> Boolean = { false }
+
+    /** Settings › Talk › Keep the microphone ready while Push shows (on by default). Set by the app. */
+    @Volatile
+    var keepMicReady: () -> Boolean = { false }
+
+    /** The keep-ready switch changed (LiveKitTalkTransport.keepReadyChanged for the Main room). Set by [com.chencohen.ptt.AndroidPtt]. */
+    @Volatile
+    var keepReadyChanged: () -> Unit = {}
 
     /** Settings › Talk › Boost voice (VoiceBoost): incoming talk's own gain. Set by the app. */
     @Volatile

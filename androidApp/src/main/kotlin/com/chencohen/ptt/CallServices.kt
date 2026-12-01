@@ -21,11 +21,13 @@ import androidx.core.app.Person
 import androidx.core.content.ContextCompat
 import androidx.core.telecom.CallAttributesCompat
 import androidx.core.telecom.CallControlScope
-import androidx.core.telecom.CallsManager
 import com.chencohen.ptt.calls.CallHost
+import com.chencohen.ptt.calls.CallHostEvent
+import com.chencohen.ptt.calls.CallHostOrder
 import com.chencohen.ptt.calls.CallUi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 
 // Calls outside the screen (docs/design.md, "Phase 6"): each call is a Telecom call (Core-Telecom's addCall), so the
@@ -33,34 +35,63 @@ import kotlinx.coroutines.launch
 // incoming call shows a full-screen notification with Answer and Decline; a running one an ongoing call notification
 // with Hang up, from CallService (a phone-call foreground service).
 
-/** The platform's part in calls (CallHost). */
+/**
+ * The platform's part in calls (CallHost). Its callbacks are taken one at a time, in the order Calls made them, and
+ * none for a call already over (CallHostOrder; refactor step 6, P9): ring and ongoing looked the chat's name up first
+ * and so could come after a quick end, leaving a call ringing or a call session open.
+ */
 class AndroidCallHost(private val app: TalkApp) : CallHost {
-    override fun ring(call: CallUi) {
+    private val events = Channel<CallHostEvent>(Channel.UNLIMITED)
+    private val order = CallHostOrder()
+
+    init {
         app.scope.launch {
-            val name = runCatching { chatName(app, call.chat) }.getOrDefault(call.chat)
-            CallSession.ring(app, call, name)
-            // The reply bubble on screen becomes this call's Answer.
-            TalkBubble.incoming(app, call, name)
+            for (event in events) {
+                if (order.admit(event)) runCatching { take(event) }.onFailure { Log.w("CallHost", "can't follow $event", it) }
+            }
         }
+    }
+
+    override fun ring(call: CallUi) {
+        events.trySend(CallHostEvent.Ring(call))
     }
 
     override fun ongoing(call: CallUi) {
-        TalkBubble.callGone(app)
-        app.scope.launch {
-            val name = runCatching { chatName(app, call.chat) }.getOrDefault(call.chat)
-            CallSession.ongoing(app, call, name)
-        }
+        events.trySend(CallHostEvent.Ongoing(call))
     }
 
     override fun ended(call: CallUi) {
-        TalkBubble.callGone(app)
-        CallSession.end(app, call.id)
+        events.trySend(CallHostEvent.Ended(call))
     }
 
     override fun missed(chat: String, caller: String, video: Boolean) {
-        app.scope.launch {
-            val name = runCatching { chatName(app, chat) }.getOrDefault(chat)
-            CallNotifications.missed(app, chat, name, video)
+        events.trySend(CallHostEvent.Missed(chat, caller, video))
+    }
+
+    private suspend fun take(event: CallHostEvent) {
+        when (event) {
+            is CallHostEvent.Ring -> {
+                val name = runCatching { chatName(app, event.call.chat) }.getOrDefault(event.call.chat)
+                // A call has the audio from its ring (TalkAudio.owner): a talk session in Telecom ends for it.
+                TalkSession.leave()
+                CallSession.ring(app, event.call, name)
+                // The reply bubble on screen becomes this call's Answer.
+                TalkBubble.incoming(app, event.call, name)
+            }
+            is CallHostEvent.Ongoing -> {
+                TalkBubble.callGone(app)
+                TalkSession.leave()
+                val name = runCatching { chatName(app, event.call.chat) }.getOrDefault(event.call.chat)
+                CallSession.ongoing(app, event.call, name)
+            }
+            is CallHostEvent.Ended -> {
+                TalkBubble.callGone(app)
+                CallSession.end(app, event.call.id)
+            }
+            is CallHostEvent.Missed -> {
+                val name = runCatching { chatName(app, event.chat) }.getOrDefault(event.chat)
+                CallNotifications.missed(app, event.chat, name, event.video)
+            }
         }
     }
 }
@@ -77,7 +108,6 @@ object CallSession {
     private var job: Job? = null
     private var answered: CompletableDeferred<Boolean>? = null
     private var done: CompletableDeferred<Unit>? = null
-    private var registered = false
 
     /** Rings [call] (an incoming one): Telecom's incoming call and the full-screen notification. */
     fun ring(app: TalkApp, call: CallUi, name: String) {
@@ -136,11 +166,6 @@ object CallSession {
 
     private suspend fun runCall(app: TalkApp, call: CallUi, name: String, direction: Int, block: suspend CallControlScope.() -> Unit) {
         try {
-            val manager = CallsManager(app)
-            if (!registered) {
-                manager.registerAppWithTelecom(CallsManager.CAPABILITY_BASELINE or CallsManager.CAPABILITY_SUPPORTS_VIDEO_CALLING)
-                registered = true
-            }
             val attributes = CallAttributesCompat(
                 displayName = name,
                 address = Uri.fromParts("ptt", call.chat, null),
@@ -148,12 +173,12 @@ object CallSession {
                 callType = if (call.video) CallAttributesCompat.CALL_TYPE_VIDEO_CALL else CallAttributesCompat.CALL_TYPE_AUDIO_CALL,
                 callCapabilities = CallAttributesCompat.SUPPORTS_SET_INACTIVE,
             )
-            manager.addCall(
+            // The one Telecom registration, shared with the talk session (D17).
+            Telecom.addCall(
+                app,
                 attributes,
                 onAnswer = { app.scope.launch { callAction(app, "accept") } },
                 onDisconnect = { app.scope.launch { callAction(app, "hang_up") } },
-                onSetActive = {},
-                onSetInactive = {},
             ) {
                 launch {
                     block()

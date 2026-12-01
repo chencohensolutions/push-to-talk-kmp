@@ -6,6 +6,14 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.mandatorySystemGestures
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import com.chencohen.ptt.talk.live.PushRing
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -57,6 +65,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -72,7 +81,7 @@ import com.chencohen.ptt.ui.style.LibraryIcons
 import com.chencohen.ptt.ui.style.LibraryShapes
 import com.chencohen.ptt.ui.style.LibraryType
 import com.chencohen.ptt.ui.talk.clipLength
-import com.chencohen.ptt.ui.talk.holdOrLock
+import com.chencohen.ptt.ui.talk.pushGesture
 import com.chencohen.ptt.ui.talk.holdToTalk
 import com.chencohen.ptt.ui.talk.rememberMicrophone
 import com.chencohen.ptt.ui.talk.rememberVoiceLevel
@@ -196,6 +205,7 @@ internal fun ComposeBubble(
                     }
                 },
                 modifier = Modifier.weight(1f).focusRequester(focus)
+                    .testTag("chat-input")
                     .semantics { contentDescription = hint }
                     .onFocusChanged {
                         if (it.isFocused) {
@@ -212,6 +222,7 @@ internal fun ComposeBubble(
                     scaleY = 0.7f + 0.3f * open
                 }
                     .background(if (text.isNotBlank()) coral else coral.copy(alpha = 0.3f), CircleShape)
+                    .testTag("chat-send")
                     .clickable(enabled = text.isNotBlank() && open > 0.5f, role = Role.Button, onClickLabel = label, onClick = send),
                 contentAlignment = Alignment.Center,
             ) { Icon(LibraryIcons.ArrowUp, label, tint = Color.White, modifier = Modifier.size(18.dp)) }
@@ -274,14 +285,8 @@ internal fun SentMorphBubble(message: TextMessage) {
 /** A voice message being recorded: red dot, time, the voice's level, and ✕ to throw it away. */
 @Composable
 internal fun RecordingStrip(discard: () -> Unit) {
-    var since by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var elapsed by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            elapsed = System.currentTimeMillis() - since
-            delay(200)
-        }
-    }
+    // A running clock (the one clock, Elapsed.since): it was a length, rounded, in a loop of its own.
+    val since = remember { System.currentTimeMillis() }
     val level by rememberVoiceLevel(true)
     val bars = remember { FloatArray(24) }
     var tick by remember { mutableLongStateOf(0L) }
@@ -300,7 +305,7 @@ internal fun RecordingStrip(discard: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(Modifier.size(10.dp).background(LibraryColors.Error, CircleShape))
-            Text(clipLength(elapsed), color = LibraryColors.OnBackground, style = LibraryType.Caption)
+            Text(com.chencohen.ptt.ui.talk.ticking(since), color = LibraryColors.OnBackground, style = LibraryType.Caption)
             Row(Modifier.height(28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 @Suppress("UNUSED_EXPRESSION") tick
                 bars.forEach { b -> Box(Modifier.width(3.dp).height((4 + 24 * b.coerceIn(0f, 1f)).dp).background(com.chencohen.ptt.ui.style.Pink, CircleShape)) }
@@ -374,12 +379,18 @@ internal fun ChatButtons(
      */
     endCall: (() -> Unit)? = null,
     endCallWith: String? = null,
+    /**
+     * Push before it is pressed (the shared PushRing; 2026-11-30, hen): a grey dashed ring until I'm in this chat's room,
+     * the red growing over it once I am; grey with a bell while someone can't hear.
+     */
+    ring: com.chencohen.ptt.talk.live.PushRing = com.chencohen.ptt.talk.live.PushRing.IN_ROOM,
 ) {
     val microphone = rememberMicrophone(actions.micDenied)
-    // Smaller (2026-11-26, hen: "make the banner smaller, the red button smaller"): Push 64 dp (it was 84), Voice
-    // message 48 dp (it was 52), 6 dp above and below them (it was 12): the strip behind them is 76 dp tall (it was 108).
+    // Push's one size everywhere (PushRing.SIZE_DP, 60 dp: the Mute button's, which stands in its place while I send
+    // hands-free; 2026-11-30, hen on the S25: "the push button should be the size as the mute button, across all
+    // app"). The buttons beside it (+, End call) are 48 dp.
     val small by animateDpAsState(if (compact) 40.dp else 48.dp, label = "small buttons")
-    val big by animateDpAsState(if (compact) 48.dp else 64.dp, label = "talk button")
+    val big = PushRing.SIZE_DP.dp
     // The language's own direction, for words in the row (the row itself is laid out left to right).
     val reading = androidx.compose.ui.platform.LocalLayoutDirection.current
     // Laid out on the screen itself, the same in Hebrew and English: the big button in the middle of the screen and
@@ -387,7 +398,13 @@ internal fun ChatButtons(
     // its left").
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
         Row(
-            (if (oneLine) Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 10.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)).navigationBarsPadding(),
+            // Right above the navigation bar or Android's bottom gesture area, whichever is taller (2026-11-30, hen:
+            // "make sure the button is above the system navigation", then "make the button right above the gesture
+            // area, i think its too far"; on the S25 the gesture area is 90 px, its navigation bar 42 px, and a touch
+            // on Push's lower part went to the home swipe). The floating bar's rule: FloatDock.bottomInset, and
+            // BOTTOM_GAP_DP above it, nothing else under Push.
+            (if (oneLine) Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 10.dp) else Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp))
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Held: -1 not held, else how far up the finger is.
@@ -455,25 +472,20 @@ internal fun ChatButtons(
                 }
             }
             val talkLabel = stringResource(R.string.talk_button)
-            // Hold: voice push-to-talk. Slide up while holding, to the camera-and-lock target above the button: it
-            // turns into hands-free video until Stop (2026-11-24, hen: "holding the button transmitting audio, sliding
-            // the button up open hands free video"). The camera warms as the finger starts to slide.
-            var lockedNow by remember { androidx.compose.runtime.mutableStateOf(false) }
-            var slidingNow by remember { androidx.compose.runtime.mutableStateOf(false) }
-            // Sideways, to the left on the screen in either language (2026-11-26, hen: a right thumb hides what is on
-            // the right): the hands-free target. A microphone, "Hands-free": let go on it and the voice push goes on
-            // until Stop. Only when someone can't hear now it is the red bell, Urgent: on it the push is urgent, and
-            // let go there it goes on hands-free, urgent.
-            var side by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+            // The gesture itself is the shared one (PushGesture, the floating bar's and iOS's too; docs/design.md, "One
+            // Push gesture"): the thresholds, the side target (hands-free voice, or the urgent bell while someone
+            // can't hear), the slide up to the lock (hands-free video; the camera warms as it starts) and the tap
+            // rule are decided there; this draws what it says and turns its steps into the chat's events.
+            val gesture = remember { com.chencohen.ptt.talk.live.PushGesture(com.chencohen.ptt.talk.live.PushOffer.CHAT) }
+            // What the gesture says, for drawing: how near each target the finger is, on the target, urgent now.
+            var toSide by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+            var toLock by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+            // pressed(true) was told: pressed(false) follows once the press is over.
+            val told = remember { booleanArrayOf(false) }
             var onTarget by remember { androidx.compose.runtime.mutableStateOf(false) }
             var urgentNow by remember { androidx.compose.runtime.mutableStateOf(false) }
             val cantHearNow by androidx.compose.runtime.rememberUpdatedState(cantHear)
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            val lockAt = with(density) { 72.dp.toPx() }
-            val sideAt = with(density) { 72.dp.toPx() }
-            val onUrgent by androidx.compose.runtime.rememberUpdatedState(actions.markUrgent)
             val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-            val warmFrom = with(density) { 16.dp.toPx() }
             val context = androidx.compose.ui.platform.LocalContext.current
             val canAsk = androidx.activity.compose.LocalActivityResultRegistryOwner.current != null
             val askCamera = if (canAsk) androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {} else null
@@ -486,100 +498,114 @@ internal fun ChatButtons(
             // Held (not hands-free) and the screen turns off or locks: let go at once (2026-11-27: a press left open
             // stayed live until the server's 60 s limit). Hands-free goes on, as it does over the lock screen.
             var heldNow by remember { androidx.compose.runtime.mutableStateOf(false) }
-            if (heldNow && !handsFree) androidx.compose.runtime.DisposableEffect(Unit) {
-                val receiver = object : android.content.BroadcastReceiver() {
-                    override fun onReceive(c: android.content.Context, i: android.content.Intent) {
-                        if (!heldNow) return
+            fun follow(steps: List<com.chencohen.ptt.talk.live.PushGesture.Step>) {
+                for (step in steps) when (step) {
+                    com.chencohen.ptt.talk.live.PushGesture.Step.Down -> {
+                        heldNow = true
+                        told[0] = true
+                        onPressed(true)
+                        microphone(onPress)
+                    }
+                    com.chencohen.ptt.talk.live.PushGesture.Step.Target -> haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    com.chencohen.ptt.talk.live.PushGesture.Step.LockTarget -> haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    // Sliding off a target: it is drawn from the gesture's state; nothing was taken.
+                    com.chencohen.ptt.talk.live.PushGesture.Step.Leave -> Unit
+                    is com.chencohen.ptt.talk.live.PushGesture.Step.Warm -> onSliding(step.on)
+                    com.chencohen.ptt.talk.live.PushGesture.Step.AskCamera -> askCamera?.launch(android.Manifest.permission.CAMERA) ?: actions.micDenied()
+                    is com.chencohen.ptt.talk.live.PushGesture.Step.Lock -> {
+                        if (step.kind == com.chencohen.ptt.talk.live.LockKind.VIDEO) {
+                            // Let go on the lock: hands-free video (2026-12-01, hen: only on release).
+                            heldNow = false
+                            onLock()
+                        } else {
+                            // Let go on the side target: the push goes on hands-free until Stop (2026-11-26, hen):
+                            // voice on the microphone, urgent voice on the bell.
+                            heldNow = false
+                            val r = onRelease
+                            if (r != null) r(if (step.kind == com.chencohen.ptt.talk.live.LockKind.URGENT) PushLock.URGENT else PushLock.VOICE)
+                        }
+                    }
+                    is com.chencohen.ptt.talk.live.PushGesture.Step.Up -> {
                         heldNow = false
                         val r = onRelease
                         if (r != null) r(PushLock.NONE) else actions.finishVoice(true)
+                    }
+                    // No edge in the chat.
+                    is com.chencohen.ptt.talk.live.PushGesture.Step.Swipe, is com.chencohen.ptt.talk.live.PushGesture.Step.SwipeEnd -> Unit
+                }
+                if (gesture.phase == com.chencohen.ptt.talk.live.PushGesture.Phase.IDLE && told[0]) {
+                    told[0] = false
+                    onPressed(false)
+                }
+                lifting = if (gesture.phase != com.chencohen.ptt.talk.live.PushGesture.Phase.IDLE) gesture.lift else -1f
+                toSide = gesture.toSide
+                toLock = gesture.toLock
+                onTarget = gesture.onTarget
+                urgentNow = gesture.urgent
+            }
+            // Someone stops hearing while it is held: the target turns into the bell, and with the thumb on it, urgent.
+            LaunchedEffect(cantHear) { follow(gesture.hearing(cantHear)) }
+            if (heldNow && !handsFree) androidx.compose.runtime.DisposableEffect(Unit) {
+                val receiver = object : android.content.BroadcastReceiver() {
+                    override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+                        if (heldNow) follow(gesture.lost())
                     }
                 }
                 context.registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF))
                 onDispose { runCatching { context.unregisterReceiver(receiver) } }
             }
-            Box(Modifier.size(big)) {
+            // The ring around Push: the red grows outward over the grey dashes as I come into the room, one continuous
+            // move (300 ms), and shrinks back as I leave it (PushRing.cover).
+            val cover by androidx.compose.animation.core.animateFloatAsState(ring.cover, tween(300), label = "push ring")
+            val cantHearLook = ring == com.chencohen.ptt.talk.live.PushRing.CANT_HEAR && !talking && !urgent && !urgentNow
+            val grey by androidx.compose.animation.core.animateFloatAsState(if (cantHearLook) 1f else 0f, tween(250), label = "push grey")
+            val dashInk = LibraryColors.Muted
+            // The dashed ring is Push's whole size and the red sits inside it out of the room; in the room the red is
+            // the whole of it, the Mute button's size (PushRing.red, the bar's rule), never bigger.
+            val red = PushRing.red(cover).dp
+            Box(Modifier.size(big).drawBehind {
+                if (handsFree || cover >= 1f) return@drawBehind
+                val stroke = PushRing.RING_DP.dp.toPx()
+                val r = size.minDimension / 2 - stroke / 2
+                val period = (2 * Math.PI * r / PUSH_RING_DASHES).toFloat()
+                drawCircle(dashInk, radius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(period * 0.55f, period * 0.45f))))
+            }) {
                 if (handsFree) {
                     StopSending(big, stopLive)
                 } else Box(
                     Modifier.fillMaxSize()
-                        .shadow(10.dp, CircleShape)
-                        .background(if (urgent || urgentNow) LibraryColors.Error else if (talking) com.chencohen.ptt.ui.style.Pink else com.chencohen.ptt.ui.style.Pink.copy(alpha = 0.9f), CircleShape)
+                        .testTag("chat-push")
                         .semantics { contentDescription = talkLabel }
-                        .holdOrLock(
-                            lockAt = lockAt,
-                            onPress = { lifting = 0f; side = 0f; onTarget = false; urgentNow = false; lockedNow = false; slidingNow = false; heldNow = true; onPressed(true); microphone(onPress) },
-                            onSide = { left ->
-                                side = left
-                                if (left >= sideAt && !onTarget && !lockedNow) {
-                                    onTarget = true
-                                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                }
-                                // On the bell (reached as the bell, or it turned into one under the thumb): urgent now.
-                                if (onTarget && cantHearNow && !urgentNow && !lockedNow) {
-                                    urgentNow = true
-                                    onUrgent()
-                                }
+                        .pushGesture(
+                            onDown = { at -> follow(gesture.down(at, cantHearNow, cameraAllowed())) },
+                            onMove = { dx, dy, at ->
+                                gesture.camera(cameraAllowed())
+                                follow(gesture.move(dx, dy, at))
                             },
-                            onLift = { up ->
-                                lifting = up
-                                // Heading for the side target (more sideways than up), or already on it: the same push goes
-                                // on, never the lock's video (2026-11-26, hen: "when swiping to urgent stay the
-                                // transmission on until pushing stop"; a thumb's arc to the target reached the lock).
-                                val towardsBell = onTarget || side > up
-                                val slide = up > warmFrom && !lockedNow && !towardsBell
-                                if (slide != slidingNow) {
-                                    slidingNow = slide
-                                    onSliding(slide)
-                                }
-                                if (up >= lockAt && !lockedNow && !towardsBell) {
-                                    if (cameraAllowed()) {
-                                        lockedNow = true
-                                        onLock()
-                                    } else {
-                                        askCamera?.launch(android.Manifest.permission.CAMERA) ?: actions.micDenied()
-                                    }
-                                }
-                            },
-                            onRelease = { locked ->
-                                // Already let go (the screen went off while it was held).
-                                if (!heldNow && !lockedNow) {
-                                    lifting = -1f
-                                    onPressed(false)
-                                    return@holdOrLock
-                                }
-                                heldNow = false
-                                lifting = -1f
-                                side = 0f
-                                // Let go on the side target: the push goes on hands-free until Stop (2026-11-26, hen):
-                                // voice on the microphone, urgent voice on the bell (as the target is at that moment).
-                                val lock = when {
-                                    !onTarget -> PushLock.NONE
-                                    urgentNow || cantHearNow -> PushLock.URGENT
-                                    else -> PushLock.VOICE
-                                }
-                                onTarget = false
-                                urgentNow = false
-                                onPressed(false)
-                                if (slidingNow) {
-                                    slidingNow = false
-                                    onSliding(false)
-                                }
-                                // Already switched to hands-free video at the lock.
-                                if (lockedNow) return@holdOrLock
-                                val r = onRelease
-                                if (r != null) r(lock) else if (lock == PushLock.NONE) actions.finishVoice(true)
-                                @Suppress("UNUSED_EXPRESSION") locked
-                            },
+                            onUp = { at -> follow(gesture.up(at)) },
+                            onCancel = { at -> follow(gesture.cancel(at)) },
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    com.chencohen.ptt.ui.style.IconsOnAccent { Icon(if (urgent || urgentNow) LibraryIcons.Bell else LibraryIcons.Mic, null, tint = Color.White, modifier = Modifier.size(big * 0.42f)) }
+                    Box(
+                        Modifier.size(red)
+                            .shadow(10.dp, CircleShape)
+                            .background(
+                                androidx.compose.ui.graphics.lerp(
+                                    if (urgent || urgentNow) LibraryColors.Error else if (talking) com.chencohen.ptt.ui.style.Pink else com.chencohen.ptt.ui.style.Pink.copy(alpha = 0.9f),
+                                    dashInk, grey,
+                                ),
+                                CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        com.chencohen.ptt.ui.style.IconsOnAccent { Icon(if (urgent || urgentNow || cantHearLook) LibraryIcons.Bell else LibraryIcons.Mic, null, tint = Color.White, modifier = Modifier.size(big * 0.42f)) }
+                    }
                 }
                 // The side target, left of Push while it is held: it fills as the thumb nears it. The microphone
                 // turns into the bell (and back) in one move when someone stops hearing while it is held.
                 if (lifting >= 0f && !handsFree) {
-                    val near = if (onTarget) 1f else (side / sideAt).coerceIn(0f, 1f)
+                    val near = toSide
                     val bell by androidx.compose.animation.core.animateFloatAsState(if (cantHear || urgentNow) 1f else 0f, tween(250), label = "side target")
                     val targetLabel = stringResource(if (cantHear || urgentNow) R.string.talk_urgent else R.string.talk_hands_free)
                     val full = androidx.compose.ui.graphics.lerp(com.chencohen.ptt.ui.style.Pink, LibraryColors.Error, bell)
@@ -604,7 +630,7 @@ internal fun ChatButtons(
                 }
                 // The target, over the button while it is held: a camera over a lock; it fills as the thumb nears it.
                 if (lifting >= 0f && !handsFree) {
-                    val near = (lifting / lockAt).coerceIn(0f, 1f)
+                    val near = toLock
                     androidx.compose.foundation.layout.Column(
                         Modifier.align(Alignment.TopCenter).offset(y = -(72.dp + 16.dp * near)).size(44.dp, 72.dp)
                             .shadow(4.dp, androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
@@ -651,6 +677,9 @@ internal fun ChatButtons(
         }
     }
 }
+
+/** The ring around Push before it is pressed: Push's own size, in 16 dashes (PushRing.red). */
+private const val PUSH_RING_DASHES = 16
 
 @Composable
 private fun RoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, size: Dp, filled: Boolean = false, onClick: () -> Unit) {
@@ -768,13 +797,8 @@ internal val LocalVideoAutoplay = androidx.compose.runtime.staticCompositionLoca
  */
 @Composable
 internal fun LiveVideoBubble(mine: Boolean, startedAt: Long, framed: Boolean = true) {
-    var elapsed by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(startedAt) {
-        while (true) {
-            elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
-            delay(200)
-        }
-    }
+    // A running clock from the push's start (the one clock, Elapsed.since; it was a length, rounded, in its own loop).
+    val elapsed = com.chencohen.ptt.ui.talk.ticking(startedAt)
     val coral = com.chencohen.ptt.ui.style.Pink
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
     val video = @Composable {
@@ -785,7 +809,7 @@ internal fun LiveVideoBubble(mine: Boolean, startedAt: Long, framed: Boolean = t
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(7.dp).background(LibraryColors.Error, CircleShape))
-                Text(clipLength(elapsed), color = Color.White, style = LibraryType.Tiny, modifier = Modifier.padding(start = 4.dp))
+                Text(elapsed, color = Color.White, style = LibraryType.Tiny, modifier = Modifier.padding(start = 4.dp))
             }
         }
     }
@@ -845,7 +869,7 @@ internal fun HereFace(user: String, here: Boolean, modifier: Modifier) {
             Box(
                 Modifier.size(size - 4.dp).background(if (here) LibraryColors.Mine else LibraryColors.Raised, CircleShape),
                 contentAlignment = Alignment.Center,
-            ) { Text(user.take(1).uppercase(), color = if (here) LibraryColors.OnMine else LibraryColors.Muted, style = LibraryType.Tiny) }
+            ) { Text(com.chencohen.ptt.messaging.FaceLetter.of(user).orEmpty(), color = if (here) LibraryColors.OnMine else LibraryColors.Muted, style = LibraryType.Tiny) }
         }
     }
 }

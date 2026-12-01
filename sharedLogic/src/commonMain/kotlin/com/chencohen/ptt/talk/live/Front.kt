@@ -41,11 +41,12 @@ data class Front(val appOn: Boolean = false, val shown: Map<Surface, String> = e
     val chatInFront: String? get() = if (appOn) shown[Surface.CHAT] ?: shown[Surface.TALK_TAB] else null
 
     /**
-     * A screen of the app with its own live row and buttons is in front (full screen, or a chat): the floating window
-     * shows nothing over it; the chat's row shows the other chats' pills instead (2026-11-30, hen: the floating bar
-     * sat over the open chat's Talk button and took its touches).
+     * A screen of the app with its own live row and buttons is in front (full screen, a chat, or the Talk tab): the
+     * floating window shows nothing over it; the chat's row shows the other chats' pills instead (2026-11-30, hen: the
+     * floating bar sat over the open chat's Talk button and took its touches; the Talk tab, hen's "A": its chosen
+     * chat's live row at its bottom, the other chats' pills in it, so no floating bar over it for any chat).
      */
-    val chatScreen: String? get() = if (appOn) shown[Surface.FULL_SCREEN] ?: shown[Surface.CHAT] else null
+    val chatScreen: String? get() = if (appOn) shown[Surface.FULL_SCREEN] ?: shown[Surface.CHAT] ?: shown[Surface.TALK_TAB] else null
 
     /** The floating chat's chat, while it shows. */
     val floatingChat: String? get() = shown[Surface.FLOATING_CHAT]

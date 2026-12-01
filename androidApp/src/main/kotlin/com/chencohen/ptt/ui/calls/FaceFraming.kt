@@ -23,7 +23,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import com.chencohen.ptt.calls.CallGrid
-import kotlin.math.abs
 
 /** The zoom pinched on a video ([zoom], null: no pinching there) and the gesture that changes it. */
 internal class Pinch(val zoom: Float?, val modifier: Modifier)
@@ -122,7 +121,7 @@ internal fun faceFraming(
         val face = CallGrid.Face(box.centerX(), box.centerY(), box.width(), box.height())
         val p = CallGrid.frame(bw, bh, cw, ch, face, faceAt, zoom, if (fill) minOf(maxZoom, 1.5f) else maxZoom, avoid, pan)!!
         val (s0, x0, y0) = target
-        if (abs(p.scale - s0) > 0.08f || abs(p.x - x0) > bw * 0.05f || abs(p.y - y0) > bh * 0.05f) {
+        if (com.chencohen.ptt.calls.FaceHints.moved(CallGrid.Placement(s0, x0, y0), p, bw, bh)) {
             target = Triple(p.scale, p.x, p.y)
         }
     }
@@ -143,4 +142,4 @@ internal fun faceFraming(
 }
 
 /** A face position (centre and height, shares of the picture) as a box about as wide as a head. */
-internal fun faceBox(x: Float, y: Float, h: Float) = RectF(x - h * 0.375f, y - h / 2, x + h * 0.375f, y + h / 2)
+internal fun faceBox(x: Float, y: Float, h: Float) = (h * CallGrid.Face.HEAD_WIDTH / 2).let { half -> RectF(x - half, y - h / 2, x + half, y + h / 2) }

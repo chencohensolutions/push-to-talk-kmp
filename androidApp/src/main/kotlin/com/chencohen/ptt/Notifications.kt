@@ -42,57 +42,51 @@ class Notifications(private val context: Context) : MessageNotifier {
      */
     private fun showOrHold(chat: String, style: NotificationCompat.MessagingStyle, count: Int) {
         if (count == 0) return
-        // A burst woke the phone and plays full screen: no sound, no heads-up; posted silently when it is over.
-        if (TalkPlaying.quiet) {
-            synchronized(quietHeld) { quietHeld[chat] = style to count }
-            android.util.Log.i(TAG, "message for $chat: held while a woken burst plays")
-            return
-        }
-        val step = QuickReplyWindow.arrive(context, chat)
-        if (step != QuickReply.Step.None) {
-            synchronized(held) { held[chat] = style to count }
-            android.util.Log.i(TAG, "message for $chat: in the quick-reply window, no notification")
-            // Only the message that opens the window sounds; the ones after come in quietly.
-            if (step is QuickReply.Step.Show) MessageAlert.play(context)
-        } else {
-            android.util.Log.i(TAG, "message for $chat: notification")
-            show(chat, style, count)
+        // Held while a woken push plays, held by the quick reply window, or the shade: shared (QuickReplyHold).
+        when (hold.arrive(chat, style to count, TalkPlaying.quiet) { QuickReplyWindow.arrive(context, chat) }) {
+            com.chencohen.ptt.messaging.MessagePlace.HELD_WHILE_WOKEN -> android.util.Log.i(TAG, "message for $chat: held while a woken burst plays")
+            com.chencohen.ptt.messaging.MessagePlace.WINDOW_OPENED -> {
+                android.util.Log.i(TAG, "message for $chat: in the quick-reply window, no notification")
+                MessageAlert.play(context)
+            }
+            com.chencohen.ptt.messaging.MessagePlace.WINDOW_HAS_IT -> android.util.Log.i(TAG, "message for $chat: in the quick-reply window, no notification")
+            com.chencohen.ptt.messaging.MessagePlace.SHADE -> {
+                android.util.Log.i(TAG, "message for $chat: notification")
+                show(chat, style, count)
+            }
         }
     }
 
     /** The window closed with [chat] unanswered: its notification now, silent. */
     fun unanswered(chat: String) {
-        val (style, count) = synchronized(held) { held.remove(chat) } ?: return
+        val (style, count) = hold.unanswered(chat) ?: return
         android.util.Log.i(TAG, "message for $chat: left unanswered in the window, silent notification")
         show(chat, style, count, silent = true)
     }
 
     /** [chat] was answered or opened from the window: nothing to post. */
-    fun answered(chat: String) {
-        synchronized(held) { held.remove(chat) }
-    }
+    fun answered(chat: String) = hold.answered(chat)
 
-    private val held = HashMap<String, Pair<NotificationCompat.MessagingStyle, Int>>()
-    private val quietHeld = HashMap<String, Pair<NotificationCompat.MessagingStyle, Int>>()
+    private val hold = com.chencohen.ptt.messaging.QuickReplyHold<Pair<NotificationCompat.MessagingStyle, Int>>()
 
     /** A woken burst is over: the messages that came meanwhile, in the shade, silently. */
     fun postQuietly() {
-        val all = synchronized(quietHeld) { quietHeld.toMap().also { quietHeld.clear() } }
-        for ((chat, sc) in all) {
+        for ((chat, sc) in hold.wokenOver()) {
             android.util.Log.i(TAG, "message for $chat: posted silently after the woken burst")
             show(chat, sc.first, sc.second, silent = true)
         }
     }
 
-    /** A group's: the group's name on top, each line with who wrote it. */
+    /** A group's: the group's name on top, each line with who wrote it (their contact's name, ChatNames.user). */
     override fun incomingGroup(group: Group, unread: List<TextMessage>) {
         val me = Person.Builder().setName(context.getString(R.string.notify_you)).build()
         val style = NotificationCompat.MessagingStyle(me)
             .setConversationTitle(group.name.ifBlank { context.getString(R.string.group_unnamed) })
             .setGroupConversation(true)
+        val state = messagingState(context).value
         unread.takeLast(MAX_LINES).forEach { m ->
             val author = m.author.orEmpty()
-            style.addMessage(lineOf(m), m.at, Person.Builder().setName(author).setKey(author).build())
+            style.addMessage(lineOf(m), m.at, Person.Builder().setName(com.chencohen.ptt.messaging.ChatNames.user(state, author)).setKey(author).build())
         }
         showOrHold(group.chat, style, unread.size)
     }
@@ -179,8 +173,8 @@ class Notifications(private val context: Context) : MessageNotifier {
         private const val TAG = "chat"
         private const val MAX_LINES = 7
 
-        /** Even ids, so a conversation's Mark as read (id + 1) never meets another's. */
-        private fun idOf(user: String): Int = (user.hashCode() and 0x3fffffff) * 2
+        /** Even ids, so a conversation's Mark as read (id + 1) never meets another's; a missed push's too (NoticeRules). */
+        private fun idOf(user: String): Int = com.chencohen.ptt.talk.NoticeRules.chatId(user)
 
         fun createChannel(context: Context) {
             val manager = context.getSystemService(NotificationManager::class.java)

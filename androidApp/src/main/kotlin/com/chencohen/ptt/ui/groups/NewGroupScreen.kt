@@ -35,7 +35,7 @@ import kotlin.io.encoding.Base64
 
 /** The paired contacts one can put in a group (not blocked), by name. */
 internal fun pickable(contacts: List<Contact>, except: Set<String> = emptySet()) =
-    contacts.filter { it.paired && !it.blocked && it.user !in except }.sortedBy { it.user.lowercase() }
+    contacts.filter { com.chencohen.ptt.messaging.ChatPicks.canPick(it) && it.user !in except }.sortedBy { it.user.lowercase() }
 
 /**
  * New group (docs/screens/groups.md): a picture (tap to pick one), a name, and the contacts to invite. Create makes the

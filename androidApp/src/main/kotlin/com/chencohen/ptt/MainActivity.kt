@@ -1,6 +1,7 @@
 package com.chencohen.ptt
 
 import android.Manifest
+import com.chencohen.ptt.calls.callStage
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -23,7 +24,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.chencohen.ptt.enrollment.parseEnrollmentLink
-import com.chencohen.ptt.messaging.InviteLink
 import com.chencohen.ptt.ui.EnrollmentWizard
 import com.chencohen.ptt.ui.TalkTheme
 import com.chencohen.ptt.ui.home.HomeApp
@@ -35,8 +35,8 @@ class MainActivity : ComponentActivity() {
     /** Set when an enrollment link arrives, to open the wizard on it. */
     private var linkOpened by mutableStateOf(false)
 
-    /** An invite link opened on an enrolled phone, for Add contact. */
-    private var openedInvite by mutableStateOf<String?>(null)
+    /** An invite link or an Add contact code opened on an enrolled phone, for Add contact. */
+    private var openedPairLink by mutableStateOf<String?>(null)
 
     /** A conversation to open: a notification was tapped. */
     private var openedChat by mutableStateOf<String?>(null)
@@ -198,7 +198,8 @@ class MainActivity : ComponentActivity() {
                 // A call rings or runs: the app shows over the lock screen and wakes the screen for it.
                 // Only whether a call is on is read here: the whole state changing would rebuild the whole app.
                 val callNow = { m: com.chencohen.ptt.messaging.MessagingState ->
-                    (m.call != null) to (m.call?.let { it.video && it.phase == com.chencohen.ptt.calls.CallPhase.ACTIVE } == true)
+                    // The one "in a call" (CallStage, refactor step 6): the call screen shows (ringing, on, ended, a room call).
+                    m.callStage.screen to (m.call?.let { it.video && it.phase == com.chencohen.ptt.calls.CallPhase.ACTIVE } == true)
                 }
                 val callFlow = androidx.compose.runtime.remember { viewModel.messaging.state.map(callNow).distinctUntilChanged() }
                 val callState by callFlow.collectAsStateWithLifecycle(androidx.compose.runtime.remember { callNow(viewModel.messaging.currentState) })
@@ -247,8 +248,8 @@ class MainActivity : ComponentActivity() {
                             viewModel.enrollment.reset()
                             showWizard = true
                         },
-                        openedInvite = openedInvite,
-                        onInviteTaken = { openedInvite = null },
+                        openedPairLink = openedPairLink,
+                        onPairLinkTaken = { openedPairLink = null },
                         openedChat = openedChat,
                         onChatTaken = { openedChat = null },
                         openedShare = openedShare,
@@ -292,6 +293,8 @@ class MainActivity : ComponentActivity() {
         if (TalkSession.active && com.chencohen.ptt.talk.TalkAudio.clipsPlaying.get() == 0) TalkSession.leave()
         // A newer release of the app, as the server read it from GitHub (docs/design.md, "App updates").
         AppUpdates.checkIfDue(application as TalkApp)
+        // The Play build: Play's own update screen, for a build Play has (the notification's tap starts it in openLink).
+        if (intent?.action != AppUpdates.ACTION_UPDATE) PlayUpdates.onStart(this, fromNotification = false)
         if (viewModel.connection.currentState.enrolled) {
             viewModel.connection.connect()
             viewModel.messaging.start()
@@ -357,12 +360,13 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * After the burst (and any queued) and 3 quiet seconds, untouched and still locked: off the lock screen and closed,
-     * so the phone is back on the lock screen and Android turns the screen off after its short lock-screen timeout.
+     * Once nothing of talk goes on (NoticeRules.wokenScreenStays: the burst, any beside it or queued, someone talking,
+     * my own push running or connecting), untouched and still locked: at once (2026-11-23, hen: "close and turn off the
+     * screen immediately") off the lock screen and closed, so the phone is back on the lock screen and Android turns the
+     * screen off after its short lock-screen timeout.
      */
     private suspend fun backAfterWake() {
         WakeTimeline.mark("Talk screen up")
-        var quietSince = 0L
         while (wokeForTalk) {
             kotlinx.coroutines.delay(100)
             val locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
@@ -371,12 +375,9 @@ class MainActivity : ComponentActivity() {
                 wokeForTalk = false
                 break
             }
-            val busy = viewModel.messaging.state.value.talk.let { it.playing != null || it.queued.isNotEmpty() || it.talking.isNotEmpty() }
-            val now = System.currentTimeMillis()
-            if (busy) quietSince = 0L else if (quietSince == 0L) quietSince = now
             // Over (2026-11-23, hen: "close and turn off the screen immediately"): back behind the lock screen at once,
             // kept in memory (it comes back fast next time); with Turn the screen off right after talk, the screen too.
-            if (quietSince != 0L && now - quietSince >= 0) {
+            if (!com.chencohen.ptt.talk.NoticeRules.wokenScreenStays(viewModel.messaging.state.value.talk)) {
                 wokeForTalk = false
                 window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 if (ScreenOff.lockNow(this)) {
@@ -474,6 +475,7 @@ class MainActivity : ComponentActivity() {
         }
         if (intent?.action == AppUpdates.ACTION_UPDATE) {
             AppUpdates.updateFromNotification(application as TalkApp)
+            PlayUpdates.onStart(this, fromNotification = true)
             return
         }
         if (intent?.action == ACTION_CALL) {
@@ -530,29 +532,20 @@ class MainActivity : ComponentActivity() {
         }
         // A web-form link (https://chencohensolutions.github.io/talk/…#…) reads as its ptt:// link (AppLinks).
         val data = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString?.let(com.chencohen.ptt.AppLinks::toApp) ?: return
-        InviteLink.parse(data)?.let { invite ->
-            // Enrolled on that server: pair with the inviter. Not yet (or on another): enroll with it, then pair.
-            if (viewModel.connection.currentState.enrolled && viewModel.pairing.isForThisServer(invite)) {
-                openedInvite = data
-            } else {
-                viewModel.enrollment.openInvite(invite)
-                linkOpened = true
+        // Where it goes is shared (AppLinks.route): an invite of this server or an Add contact code opens Add contact
+        // on it, any other invite enrolls with it, a Link a phone code or an enrollment link only while not enrolled
+        // (an old enrollment link handed back after an update); a contact code before enrolling says what it is for.
+        when (val route = viewModel.pairing.route(data, viewModel.connection.currentState.enrolled)) {
+            is com.chencohen.ptt.LinkRoute.Pair, is com.chencohen.ptt.LinkRoute.Contact -> {
+                openedPairLink = data
+                return
             }
-            return
+            com.chencohen.ptt.LinkRoute.ContactBeforeEnrolling -> viewModel.enrollment.openContactCode()
+            is com.chencohen.ptt.LinkRoute.EnrollWithInvite -> viewModel.enrollment.openInvite(route.invite)
+            is com.chencohen.ptt.LinkRoute.LinkPhone -> viewModel.enrollment.openLinkCode(route.code)
+            is com.chencohen.ptt.LinkRoute.Enroll -> viewModel.enrollment.openLink(route.link)
+            com.chencohen.ptt.LinkRoute.Ignore -> return
         }
-        com.chencohen.ptt.messaging.LinkCode.parse(data)?.let { code ->
-            // A Link a phone code opened from the camera: on a phone that isn't enrolled, it enrolls and links.
-            if (!viewModel.connection.currentState.enrolled) {
-                viewModel.enrollment.openLinkCode(code)
-                linkOpened = true
-            }
-            return
-        }
-        val link = parseEnrollmentLink(data) ?: return
-        // Enrolled already: the task's old enrollment link, handed back when the app is opened again after an update
-        // (2026-11-24: it showed the enrollment screen, its code used, on an enrolled phone).
-        if (viewModel.connection.currentState.enrolled) return
-        viewModel.enrollment.openLink(link)
         linkOpened = true
     }
 

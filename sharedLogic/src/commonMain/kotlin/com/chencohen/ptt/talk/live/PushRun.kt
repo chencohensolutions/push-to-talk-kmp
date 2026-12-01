@@ -187,20 +187,51 @@ internal class PushRuns(
     private fun down(chat: String, video: Boolean?) {
         // A call carries the media: nothing of a push may unmute or mute its room (never a call's publishing).
         if (engine.inCall()) return
+        waiting?.let { cancelWaiting() }
         active?.let { a ->
             // The same chat again (another surface of it, or a second finger): nothing changes.
             if (a.chat == chat) return
-            // The newest push wins: a hands-free run elsewhere waits; a held one elsewhere is let go.
-            if (a.mode != PushMode.HELD) pause(a) else finish(a, send = true)
+            if (a.mode != PushMode.HELD) {
+                // A hands-free run elsewhere waits for the newest push, but only once this press is past a tap: a tap
+                // sends nothing, so it pauses nothing either (2026-11-30, hen: live on screen <=> really sending; no
+                // face leaving and coming back in the other chat for a tap).
+                val run = Run(chat, PushMode.HELD, video, urgent = false)
+                waiting = run
+                run.tapTimer = scope.launch {
+                    delay(TAP_MS)
+                    if (waiting !== run) return@launch
+                    waiting = null
+                    run.tap = false
+                    val now = active?.takeIf { it.mode != PushMode.HELD && it.chat != chat }
+                    if (now != null) pause(now) else active?.let { finish(it, send = true) }
+                    begin(run)
+                    publish()
+                }
+                return
+            }
+            finish(a, send = true)
         }
-        // Its own paused run: the new press takes its place (a new run, the old one over).
-        paused.removeAll { it.chat == chat }
         val run = Run(chat, PushMode.HELD, video, urgent = false)
-        active = run
         run.tapTimer = scope.launch {
             delay(TAP_MS)
             run.tap = false
         }
+        begin(run)
+    }
+
+    /** A press past a hands-free run elsewhere, not yet past a tap: nothing of it happened yet. */
+    private var waiting: Run? = null
+
+    private fun cancelWaiting() {
+        waiting?.tapTimer?.cancel()
+        waiting = null
+    }
+
+    /** [run] becomes the active press: its own paused run goes (the new press takes its place), and it's pressed. */
+    private fun begin(run: Run) {
+        paused.removeAll { it.chat == run.chat }
+        val video = run.video
+        active = run
         if (engine.inBackground()) engine.keepMic(true, video == true)
         if (engine.pressing) {
             run.starting = true
@@ -209,6 +240,12 @@ internal class PushRuns(
     }
 
     private fun up(send: Boolean) {
+        // A tap past a hands-free run elsewhere: it never began, the run there goes on untouched.
+        if (waiting != null) {
+            say("tap past a hands-free run: nothing paused, nothing sent")
+            cancelWaiting()
+            return
+        }
         val run = active ?: return
         // Hands-free (the finger lifting after the lock, or a second surface's): it goes on until Stop.
         if (run.mode != PushMode.HELD || !run.held) return
@@ -219,6 +256,13 @@ internal class PushRuns(
     }
 
     private fun lock(kind: LockKind) {
+        // Locked before the tap's time was up: it is no tap, it begins now.
+        waiting?.let { w ->
+            cancelWaiting()
+            w.tap = false
+            active?.let { a -> if (a.mode != PushMode.HELD) pause(a) else finish(a, send = true) }
+            begin(w)
+        }
         val run = active ?: return
         val video = kind == LockKind.VIDEO
         val was = run.mode
@@ -253,6 +297,7 @@ internal class PushRuns(
     }
 
     private fun stop(chat: String) {
+        cancelWaiting()
         val run = active?.takeIf { it.chat == chat }
         if (run != null) {
             finish(run, send = true)
@@ -270,6 +315,7 @@ internal class PushRuns(
 
     /** A call starts (Calls, or the talk room turned into one): every run ends here, nothing renews into the call. */
     fun callStarted() {
+        cancelWaiting()
         active?.let { cancel(it) }
         active = null
         paused.forEach { cancel(it) }
@@ -279,6 +325,7 @@ internal class PushRuns(
     }
 
     private fun drop(chat: String) {
+        cancelWaiting()
         active?.takeIf { it.chat == chat }?.let {
             cancel(it)
             active = null
@@ -392,7 +439,22 @@ internal class PushRuns(
 
     /** Nothing of mine goes on any more: the background microphone goes. */
     private fun quietMic() {
-        if (active == null && paused.isEmpty()) engine.keepMic(false, false)
+        if (active == null && paused.isEmpty() && !barHolds) engine.keepMic(false, false)
+    }
+
+    /**
+     * The floating bar's Push shows and the microphone is kept ready for it (Settings › Talk › Keep the microphone
+     * ready): the background microphone stays after a run ends, for as long as it shows, so a press there goes live
+     * at once. Off, it goes with the run (and Android's microphone service type with it).
+     */
+    var barHolds = false
+        private set
+
+    fun holdMic(on: Boolean) {
+        barHolds = on
+        if (on) {
+            if (engine.inBackground() && active == null && paused.isEmpty()) engine.keepMic(true, false)
+        } else quietMic()
     }
 
     // --- Talk's news ----------------------------------------------------------------------------------------------

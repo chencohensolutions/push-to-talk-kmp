@@ -61,7 +61,9 @@ Live talk, voice, in the foreground (push-to-talk in LiveKit rooms, through Live
 - **The shared side.** `IosTalkTransport` keeps Android's rules (joined listening only; the microphone's track
   published muted while a Push button is on screen, so a press only unmutes it; muted 300 ms after the release; never
   taken from a call or another app) over `IosTalkRoom`, which `Host/LiveRoom.swift` implements; `TalkModel` hands it
-  to `IosPtt.setTalkRoom` once. `IosViews.push`, `talking` and `inRoom` are what the Push button and the pills show.
+  to `IosPtt.setTalkRoom` once. `IosViews.push`, `talking` and `inRoom` are what the Push button and the pills show; `handsFree`, `cantHear` and
+  `pushUrgent` turn it into Stop sending, the side target's bell and the red urgent button. Its gesture is Android's
+  (`IosPush` over the shared `PushGesture`): hold, a quick tap is nothing, slide left to hands-free voice or urgent.
 - **The pipe to `/rtc`** (`Host/RtcPipe.swift`). The server takes LiveKit's signalling only from an enrolled phone
   (its certificate, as on `/ws`), and a home server's certificate is known by its pinned key or its own CA, not by
   the system's roots. LiveKit's SDK opens its own WebSocket and can do neither, so Swift listens on 127.0.0.1 (a port
@@ -73,7 +75,8 @@ Live talk, voice, in the foreground (push-to-talk in LiveKit rooms, through Live
   gives, frames without a key dropped), the room's events told to the shared code as Android's transport tells them
   (joined, gone, their audio decrypting, their microphone muted or gone, data with its topic, my microphone heard,
   the room lost). The media frames are encrypted as on Android (`E2EEOptions`; data messages aren't, as on Android:
-  the beats are sealed by the app itself).
+  the beats are sealed by the app itself). `IosTalkTransport` routes the topics `beat` and `heard` (`RoomHeard`, "playing
+  the news that a push was saved or then played, sealed with the talker's key) from the room's data to the listener, and `sendHeard` sends the latter.
 - **Sound** (`TalkAudioSession`, in place of LiveKit's own session handling). Listening only, the session is
   playback mixed with others; with the microphone, play-and-record in the default mode on the loudspeaker, still
   mixed with others: media loudness, never a call's (hen: a push is always loud like the speaker). Apple's voice
