@@ -728,7 +728,7 @@ internal fun LiveStage(
                     else LiveItem(s.key, pillW(s), pillH(s), false, mark = s.mark, guest = s.guest)
                 }
                 // From above the stage's top edge, the shadow too.
-                motion.target(withOthers(folded(LiveLayout.place(items, width - othersW, gap, rtl))), offTop = top + with(density) { 12.dp.toPx() }, small = with(density) { 16.dp.toPx() }, from = handedBack(handoff, origin, top))
+                motion.target(withOthers(folded(LiveLayout.place(items, width - othersW, gap, rtl, guestMiddle = padPx + h / 2))), offTop = top + with(density) { 12.dp.toPx() }, small = with(density) { 16.dp.toPx() }, from = handedBack(handoff, origin, top))
             }
         }
         androidx.compose.runtime.SideEffect {

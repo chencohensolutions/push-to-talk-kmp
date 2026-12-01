@@ -473,6 +473,15 @@ class LiveLayoutTest {
     }
 
     @Test
+    fun aGuestsMiddleIsLevelWithTheVideosPicture() {
+        val video = LiveItem(LiveLayout.MINE, 150f, 230f, video = true)
+        val her = LiveItem(LiveLayout.THEIRS, 56f, 56f, video = false, guest = true)
+        val r = LiveLayout.place(listOf(her, video), width, gap, false, guestMiddle = pad + 100f).getValue(LiveLayout.THEIRS)
+        assertEquals(pad + 100f, r.y + r.h / 2, 0.001f)
+        assertEquals(0f, LiveLayout.place(listOf(her, video), width, gap, false).getValue(LiveLayout.MINE).y, 0f)
+    }
+
+    @Test
     fun aGuestWithNoRoomCentresEverythingTogetherAsBefore() {
         val video = LiveItem(LiveLayout.MINE, 1000f, 200f, video = true)
         val her = LiveItem(LiveLayout.THEIRS, 100f, 56f, video = false, guest = true)

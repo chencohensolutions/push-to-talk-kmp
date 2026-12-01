@@ -972,7 +972,7 @@ internal object FloatingRow {
                 else pills.getValue(cell).let { (w, ph) -> LiveItem(cell.key, w.toFloat(), ph.toFloat(), false, mark = cell.pill.marked, guest = guest(cell)) }
             } + others
             // The screen's own left edge and width, as the window sees them.
-            val placed = LiveLayout.place(items, screen, gap, topRtl, left = left)
+            val placed = LiveLayout.place(items, screen, gap, topRtl, left = left, guestMiddle = pad + h / 2)
             targets = if (joinedSize != null && mine.on) placed + listOfNotNull(placed[LiveLayout.THEIRS]?.let { LiveLayout.MINE to it }) else placed
         }
         val placedTargets = cardFor(context, targets)

@@ -49,12 +49,14 @@ object LiveLayout {
      * Where each of [items] rests in a space [width] wide that starts [left] of the overlay's left edge (0: the
      * overlay is the space): side by side, [gap] apart, centred as a group, tops level. [items] come in reading order
      * (theirs first, mine last): the first sits at the language's start side, the right when [rtl]. The frames
-     * themselves are counted from the left edge either way.
+     * themselves are counted from the left edge either way. A guest ([LiveItem.guest]) beside the others sits with its
+     * middle at [guestMiddle] when given (a voice pill level with the middle of a video's picture).
      */
-    fun place(items: List<LiveItem>, width: Float, gap: Float, rtl: Boolean, left: Float = 0f): Map<String, LiveRect> {
+    fun place(items: List<LiveItem>, width: Float, gap: Float, rtl: Boolean, left: Float = 0f, guestMiddle: Float? = null): Map<String, LiveRect> {
         val leftToRight = if (rtl) items.asReversed() else items
         val out = LinkedHashMap<String, LiveRect>()
-        fun rect(item: LiveItem, x: Float) = LiveRect(x, 0f, item.w, item.h, if (item.video) 1f else 0f, if (item.mark && !item.video) 1f else 0f)
+        // [guestMiddle]: where a guest's middle is (the video picture's), else its top is level with the others'.
+        fun rect(item: LiveItem, x: Float) = LiveRect(x, if (item.guest && guestMiddle != null) guestMiddle - item.h / 2 else 0f, item.w, item.h, if (item.video) 1f else 0f, if (item.mark && !item.video) 1f else 0f)
         val hosts = leftToRight.filter { !it.guest }
         if (hosts.isNotEmpty() && hosts.size < leftToRight.size) {
             // The others centred as a group; each guest beside them, outward from the side it reads on.
