@@ -213,7 +213,12 @@ internal object FloatingWindows {
             titles[ROW + c] = if (Group.idOf(c) != null) who.let { runCatching { chatName(app, it) }.getOrDefault(it) }
             else runCatching { chatName(app, c) }.getOrDefault(c)
         }
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { draw(app, next, state.front, titles) }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            // A call ended while the names were read: what was worked out before it would take my ended push over again
+            // and put my pill back over the call-ended one (seen on a slow emulator, 2026-12-01). The change that ended
+            // it brings the next step.
+            if (messagingState(app).value.talk.hungUp == state.talk.hungUp) draw(app, next, state.front, titles)
+        }
     }
 
     internal const val ROW = "row:"

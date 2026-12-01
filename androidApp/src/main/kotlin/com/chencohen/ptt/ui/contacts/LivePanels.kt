@@ -1450,7 +1450,7 @@ private fun EndedPillRow(side: VoiceSide, from: EndedFrom?, ring: (VoiceSide) ->
     val room = with(androidx.compose.ui.platform.LocalDensity.current) { (PILL_TIMER.fontSize * PILL_TIMER_LINE).toDp() }
     val mine = ring(side)
     Column(
-        Modifier.testTag("call-ended")
+        Modifier.testTag("live-pill-call-ended")
             .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = end.tap)
             .padding(start = PILL_PAD, top = PILL_PAD, end = PILL_PAD, bottom = JOINED_CLOCK_BOTTOM),
         horizontalAlignment = Alignment.CenterHorizontally,

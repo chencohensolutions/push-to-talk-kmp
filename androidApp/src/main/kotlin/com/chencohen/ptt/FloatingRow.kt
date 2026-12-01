@@ -730,6 +730,9 @@ internal object FloatingRow {
     /** The call-ended pill is the row's "mine" now: that call end's time, else 0. */
     internal fun endedShown(): Long = myPill?.endedAt?.takeIf { myCell?.on == true } ?: 0L
 
+    /** The call-ended pill is on its way out (its time up, or tapped): it keeps its look until it is gone. */
+    private fun endedLeaving(): Boolean = myCell?.on == false && (myPill?.endedAt ?: 0L) != 0L
+
     /**
      * The call end the row shows as the call-ended pill now, or null: CallEnded's rule, for a row that shows my pill (it
      * was live here) or shows the ended pill already. Not while my press here still stands: the bar lets it go first
@@ -1075,7 +1078,9 @@ internal object FloatingRow {
         val moved = topMotion.target(
             targets, topDrop(context, goal?.second ?: params?.y ?: 0), dp(context, 16).toFloat(),
             // On the card's lower level the items come out of the buttons' edge and go back into it: tucked, from no height.
-            inPlace = inPlace(), away = if (FloatingBar.cardTuck) { r -> r.copy(h = 0f) } else awayEdge(context, window), from = fromChat(window),
+            inPlace = inPlace(),
+            // The call-ended pill always leaves up off the screen's top edge, wherever the row rests (hen's "B").
+            away = if (endedLeaving()) null else if (FloatingBar.cardTuck) { r -> r.copy(h = 0f) } else awayEdge(context, window), from = fromChat(window),
         )
         topRoom.intValue = if (targets.isEmpty()) 0 else window[1] + restTop + targets.values.maxOf { it.bottom }.toInt() + dp(context, 8)
         // The window's goal before its frame is asked for: the frame reaches the screen's top edge from wherever the

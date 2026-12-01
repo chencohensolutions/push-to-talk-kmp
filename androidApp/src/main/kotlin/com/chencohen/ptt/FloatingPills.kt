@@ -213,6 +213,9 @@ internal object FloatingPills {
                 }
             }
             view.clipToOutline = true
+            // Cut by the frame's own outline only: the call-ended pill's faces draw past their narrow pill while the
+            // frame is still the joined pill's width.
+            view.clipChildren = false
             // At the frame's top, centred sideways: the picture's place in it is [place]'s translation (inset, or a join's slot).
             view.addView(box, FrameLayout.LayoutParams((120 * density).toInt(), (160 * density).toInt(), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
             box.outlineProvider = object : android.view.ViewOutlineProvider() {
