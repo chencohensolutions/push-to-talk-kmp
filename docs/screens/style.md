@@ -94,8 +94,10 @@ Nothing is drawn below 11 sp. Text fields keep their own sizes.
   0.7 s later.
 - **The clock comes with the video** (2026-12-01, hen): a push locked on video shows no clock on the voice pill it
   still is while the camera opens; the clock appears as the pill opens into the video, in that one move
-  (`MyPush.clockOnVoicePill`). The box opens once the camera's first picture is what it would show (the room's track
-  or the camera's preview; at most 1.5 s past the camera's first picture), so picture and clock come in together.
+  (`MyPush.clockOnVoicePill`). The box opens once its picture can be seen as it grows (`myVideoReady`): with a talk room, when the room's own track
+  carries the camera (the camera's first frame comes before the lock, and the camera is set up anew at the lock);
+  without one, at the camera's first frame. So picture and clock come in together. No timer and
+  no lock opens it: a camera that never gets there never grows the box.
 - **A video that stops.** Mine: sending ends at the press, my box goes up showing my camera live, and the camera
   closes after. Theirs: their picture fades to black while their box goes up, in the same move (2026-11-25, hen).
   Their pill stays only about 1 s after their burst ends (a video may follow a slide up), never 3 s.

@@ -353,6 +353,15 @@ class LiveMotion(private val ms: Long = 300L) {
         if (moves.remove(key) != null) publish()
     }
 
+    /**
+     * An item that starts as [from], at once: the grey of a joined video pill as the call-ended pill takes it over, which
+     * the next [target] narrows round my frame in the same move.
+     */
+    fun place(key: String, from: LiveRect) {
+        moves[key] = Move(from, from, from, false)
+        publish()
+    }
+
     /** [key] is on its way out. */
     fun leaving(key: String): Boolean = moves[key]?.leaving == true
 

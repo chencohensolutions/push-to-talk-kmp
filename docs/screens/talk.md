@@ -334,7 +334,11 @@ has one call start, the moment the first hands-free in it began, mine or theirs 
 `CallStarts`, kept up on every change of the talk state). Renewals never move it (each talker's start is kept by
 "user.device", and the call start only ever takes the earlier), nor does someone joining or a pill splitting while
 anyone stays hands-free, nor leaving the chat or opening Full screen. It ends when nobody in the chat is hands-free,
-5 s after (a renewal's moment isn't an end). Every timer reads it: a single pill's, the joined pill's, the floating
+5 s after (a renewal's moment isn't an end). **Restart within 5 s** (2026-12-01, hen: "when I end the call and start
+again within 5 seconds the timer should resume as if the call never ended"): a call that ends (Stop, Hang up, or the
+5 s over) and begins again in the same chat within `CallStarts.RESUME_MS` (5 s) of ending goes on with its old start.
+Each phone does it alone, no message: both read the first hands-free start, theirs from their beats; a hang-up from
+before the restart no longer ends it. Every timer reads it: a single pill's, the joined pill's, the floating
 window's pills (other chats' too) and the Full-screen call screen's time. Before, each counted on its own: a single
 pill from that talker's start, the joined one from the later and then the first of two, the floating window from its
 own burst times (reset after a gap), and Full screen from when it was opened; a talker whose hands-free beat came
@@ -414,6 +418,14 @@ When the other side ends the call while my push there is live (held or hands-fre
 2. My face stays, its ring in my bubble colour, dimmed (no glow). Where the clock was, under it, is a crossed-out
    microphone: white, in a filled circle of my bubble colour, 16 dp. No time, no words.
 3. After 2 s, or at once on a tap, the whole pill slides up off the top edge of the screen, in one move, and is gone.
+
+**With video** (2026-12-01, hen: "also the same for videos"): from a joined video pill (two videos, or a video and a
+voice) it is one move too. The pill's one grey narrows from the whole joined pill to my frame; their tile slides out
+the side it stood on, as far as it is wide, fading, its last picture on it; the names and the joined clock fade where
+they are; my video shrinks into the pill (a voice face of mine comes up from half way down their video). Then the same
+pill, crossed microphone and all. Their video is held about 1 s after their push ends, as their voice is, while we are
+joined. With separate tiles (not joined) theirs leaves as it always did and my video shrinks into the pill
+(`EndedVideo`, `LiveMotion.place`; `LiveLayoutTest`).
 
 If I wasn't live (only listening), his pill leaves as it always did and nothing else shows. If I ended the call,
 nothing shows. It ends early when anything is live there again: a new push of mine or theirs, or (in a group) someone

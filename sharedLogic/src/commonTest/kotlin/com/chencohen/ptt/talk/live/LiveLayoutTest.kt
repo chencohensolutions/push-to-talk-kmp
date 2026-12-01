@@ -553,5 +553,35 @@ class LiveLayoutTest {
         assertEquals(LiveRect(VideoPill.PAD, VideoPill.PAD, 150f, 200f, 1f), end)
         assertEquals(1f, VideoPill.cover(end, 150f, 200f), 0.001f)
     }
+
+    @Test
+    fun aJoinedVideoEndsInOneMoveTheirTileOutItsOwnSideAndTheGreyRoundMine() {
+        for (rtl in listOf(false, true)) {
+            val joint = VideoPill.joined(listOf(VideoPill.Part(LiveLayout.THEIRS, 150f, true), VideoPill.Part(LiveLayout.MINE, 150f, true)), 200f, 400f, rtl)
+            val motion = LiveMotion()
+            motion.target(joint.cells, offTop = 5f, inPlace = true)
+            val theirs = joint.cells.getValue(LiveLayout.THEIRS)
+            val mine = joint.cells.getValue(LiveLayout.MINE)
+            val ended = LiveLayout.place(listOf(LiveItem(LiveLayout.MINE, 56f, 70f, false)), 400f, 6f, rtl).getValue(LiveLayout.MINE)
+            motion.place(EndedVideo.SHELL, joint.union)
+            motion.target(mapOf(LiveLayout.MINE to ended, EndedVideo.SHELL to ended), offTop = 5f, away = { EndedVideo.away(it, mine) })
+            var last = 0f
+            var t = 0L
+            while (motion.running) {
+                motion.frame(t)
+                t += 30
+                val gone = EndedVideo.gone(theirs, motion.rects[LiveLayout.THEIRS])
+                assertTrue(gone >= last - 0.001f, "their tile only goes ($rtl)")
+                last = gone
+                val now = motion.rects[LiveLayout.THEIRS] ?: continue
+                // Out its own side: left in English, right in Hebrew; level, never up or down.
+                assertTrue(if (rtl) now.x >= theirs.x else now.x <= theirs.x)
+                assertEquals(theirs.y, now.y, 0.001f)
+            }
+            assertEquals(1f, EndedVideo.gone(theirs, motion.rects[LiveLayout.THEIRS]), 0.001f)
+            assertEquals(ended, motion.rects[EndedVideo.SHELL], "the grey ends round my pill")
+            assertEquals(ended, motion.rects[LiveLayout.MINE])
+        }
+    }
 }
 
