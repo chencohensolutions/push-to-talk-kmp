@@ -282,16 +282,20 @@ internal object FloatingBar {
     private fun silencedPush(context: Context, chat: String): Boolean =
         !talking && !locked && ringing == null && lockHost == null && view(context).chat(chat).bar.pushSilenced
 
-    /** Draws it when it changed; true while Push is silenced. */
+    /**
+     * Draws Push silenced, or back as it was once; true while it is silenced. Drawn again on every call while it is:
+     * other news of the bar (a push's end, the chat changed) sets Push's own look.
+     */
     private fun updateSilencedPush(context: Context, chat: String): Boolean {
         val now = silencedPush(context, chat)
-        if (now == pushSilenced) return now
+        if (!now && !pushSilenced) return false
         pushSilenced = now
         button?.let { b ->
             (b.background as? GradientDrawable)?.setColor(if (now) com.chencohen.ptt.talk.live.BarButtons.STOP_GREY else if (urgent) URGENT else PINK)
             if (ringing == null) b.setImageResource(if (now) R.drawable.ic_bubble_mic_off else R.drawable.ic_bubble_mic)
             b.contentDescription = context.getString(if (now) R.string.talk_unsilence else R.string.bubble_talk_hint)
         }
+        if (now) return true
         // The ring's own look is worked out again once the silence is off.
         pushRingNow = null
         pushGrey = false

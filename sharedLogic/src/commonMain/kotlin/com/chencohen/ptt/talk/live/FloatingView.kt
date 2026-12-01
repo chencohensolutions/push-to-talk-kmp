@@ -209,7 +209,8 @@ class FloatingStore {
             // chat being open, so nothing stayed for a reply either, until their next push came, if it did).
             calls.firstOrNull { !front.onScreen(it) && it !in away && it != floatingChat }?.let { stays = it }
             // Nothing live off screen: the bar that showed for a chat that just went quiet stays for a reply.
-            prev.bar?.takeIf { it.live }?.chat?.let { was ->
+            // Silenced, it stays too, whatever showed live: its Silence is where it is turned off.
+            prev.bar?.takeIf { it.live || live.chat(it.chat).muted }?.chat?.let { was ->
                 if (!front.onScreen(was) && was !in away && was != floatingChat) stays = was
             }
             // Full screen left with nothing live (back, or home): the bar again for its chat.
