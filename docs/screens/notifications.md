@@ -193,6 +193,16 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   - **Hang up only with someone else** (2026-11-29, hen: "no need for a hang-up button if I'm the only one sending
     audio, I already have the Stop button"): only while someone else is live to me in the bar's chat; alone, held or
     hands-free, just Stop. The Mute toggle still shows while the chat is muted.
+  - **Mute's slide** (2026-12-01, hen): while I send hands-free, hold the grey button and slide to switch the camera,
+    sending on (design.md, "Mute's slide"). On voice, the camera shows at the lock's place (above Push at the bottom;
+    toward the screen's inside in other docks; on the top and bottom cards where the lock is); on video, a crossed
+    camera takes Chat's place with "Camera off" (left of Mute; above it on a bar standing upright). They fill faintly
+    as the thumb nears, turn full and swell only while on them, and switch only on release there: my pill grows into
+    the box, or the box goes back into my face in the pill, in the row's one move. A tap still stops. While the slide
+    offers something, a drag from Mute neither lifts nor swipes the bar. Without the camera allowed, the chat opens
+    where Android asks, my hands-free going on (on the lock view the slide up does nothing then, as Push's: Android
+    can't ask over the lock screen; its camera off covers Dismiss in Chat's place). View ids `float_camera_on`,
+    `float_camera_off`.
   - **Stop sending, then Push with End call** (2026-11-30, hen: "the red button is alarming"; "show also the record
     button when she is still transmitting"): in every dock, while I send hands-free, Push's place is a calm grey round
     button (`BarButtons.STOP_GREY`, #3A3940) with a crossed microphone, alone: a tap stops my sending. After I stop,

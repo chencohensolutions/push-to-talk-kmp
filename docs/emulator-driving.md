@@ -52,6 +52,8 @@ the same change**; names are `area-control`, kebab-case, never translated.
 | `live-pill-mine`, `live-pill-theirs-<user>`, `live-pill-joined`, `live-pill-other`, `live-pill-call-ended` | the voice pills (mine, theirs, both hands-free, another chat's, mine after they ended the call) |
 | `home-tab-talk`, `home-tab-chats`, `home-tab-calls` | the home tabs |
 | `call-mute`, `call-camera`, `call-flip`, `call-hangup`, `call-answer`, `call-decline` | the call screen |
+| `chat-mute-camera-on`, `chat-mute-camera-off` | Stop sending's slide targets, only while it is held (`emu.sh slide chat-stop-sending 0 -300`) |
+| `float_camera_on`, `float_camera_off` | the floating bar's Stop's slide targets, while held |
 | `float_push`, `float_chat`, `float_stop`, `float_hang`, `float_decline` | the floating bar (views: Push, Chat, Stop, Hang up / Mute, Decline) |
 | `float_dismiss`, `lock-push`, `lock-push-video` | the lock view: Dismiss (in Chat's place), its black screen, their video on it. Lock the emulator (`input keyevent 223`), then `-a wake --es chat <testbot> --es push voice\|video` pretends it (Open Talk when someone talks to me on) |
 

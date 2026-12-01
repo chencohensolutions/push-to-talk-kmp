@@ -347,6 +347,13 @@ internal fun ChatButtons(
     /** The finger went down on Push ([true]) or lifted. */
     pressed: (Boolean) -> Unit = {},
     stopLive: () -> Unit = {},
+    /**
+     * What a slide on Mute (Stop sending, in Push's place) does now (the shared MuteGesture.offerFor; 2026-12-01,
+     * hen): the camera on (voice) or off (video); null: only the tap. [switchCamera] takes it; [sliding] warms the
+     * camera on the way to it.
+     */
+    muteTarget: com.chencohen.ptt.talk.live.MuteGesture.Target? = null,
+    switchCamera: (on: Boolean) -> Unit = {},
     /** Pressed and let go (on the side target: the push goes on hands-free, see [PushLock]), in place of starting and ending a burst directly. */
     press: (() -> Unit)? = null,
     release: ((lock: PushLock) -> Unit)? = null,
@@ -554,6 +561,40 @@ internal fun ChatButtons(
                 context.registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF))
                 onDispose { runCatching { context.unregisterReceiver(receiver) } }
             }
+            // Mute's slide (the shared MuteGesture): the camera on or off while I send hands-free.
+            val mute = remember { com.chencohen.ptt.talk.live.MuteGesture(com.chencohen.ptt.talk.live.PushAxes.SCREEN) }
+            var muteHeld by remember { androidx.compose.runtime.mutableStateOf<com.chencohen.ptt.talk.live.MuteGesture.Target?>(null) }
+            var muteNear by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+            val muteTargetNow by androidx.compose.runtime.rememberUpdatedState(muteTarget)
+            val switchNow by androidx.compose.runtime.rememberUpdatedState(switchCamera)
+            val warmNow by androidx.compose.runtime.rememberUpdatedState(sliding)
+            val stopNow by androidx.compose.runtime.rememberUpdatedState(stopLive)
+            fun followMute(steps: List<com.chencohen.ptt.talk.live.MuteGesture.Step>) {
+                for (step in steps) when (step) {
+                    com.chencohen.ptt.talk.live.MuteGesture.Step.Stop -> stopNow()
+                    com.chencohen.ptt.talk.live.MuteGesture.Step.Light -> haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    com.chencohen.ptt.talk.live.MuteGesture.Step.Leave -> Unit
+                    is com.chencohen.ptt.talk.live.MuteGesture.Step.Camera -> switchNow(step.on)
+                    is com.chencohen.ptt.talk.live.MuteGesture.Step.Warm -> warmNow(step.on)
+                    com.chencohen.ptt.talk.live.MuteGesture.Step.AskCamera -> {
+                        mute.reset()
+                        warmNow(false)
+                        askCamera?.launch(android.Manifest.permission.CAMERA) ?: actions.micDenied()
+                    }
+                }
+                muteHeld = mute.target.takeIf { mute.held }
+                muteNear = mute.toTarget
+            }
+            // My run changed under the finger (it ended, paused, the camera switched elsewhere): the slide is over.
+            LaunchedEffect(muteTarget) { followMute(mute.offers(muteTarget)) }
+            // Mute left the screen under the finger, or the screen went off: nothing is taken, the camera cools.
+            if (muteHeld != null) androidx.compose.runtime.DisposableEffect(Unit) {
+                val receiver = object : android.content.BroadcastReceiver() {
+                    override fun onReceive(c: android.content.Context, i: android.content.Intent) = followMute(mute.lost())
+                }
+                context.registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF))
+                onDispose { runCatching { context.unregisterReceiver(receiver) } }
+            }
             // The ring around Push: the red grows outward over the grey dashes as I come into the room, one continuous
             // move (300 ms), and shrinks back as I leave it (PushRing.cover).
             val cover by androidx.compose.animation.core.animateFloatAsState(ring.cover, tween(300), label = "push ring")
@@ -571,7 +612,19 @@ internal fun ChatButtons(
                 drawCircle(dashInk, radius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(period * 0.55f, period * 0.45f))))
             }) {
                 if (handsFree) {
-                    StopSending(big, stopLive)
+                    // A tap stops; a slide to the lit target switches the camera, sending on (MuteGesture).
+                    StopSending(
+                        big, stopLive,
+                        Modifier.pushGesture(
+                            onDown = { _ -> followMute(mute.down(muteTargetNow, cameraAllowed())) },
+                            onMove = { dx, dy, _ ->
+                                mute.camera(cameraAllowed())
+                                followMute(mute.move(dx, dy))
+                            },
+                            onUp = { _ -> followMute(mute.up()) },
+                            onCancel = { _ -> followMute(mute.cancel()) },
+                        ),
+                    )
                 } else Box(
                     Modifier.fillMaxSize()
                         .testTag("chat-push")
@@ -628,6 +681,34 @@ internal fun ChatButtons(
                         }
                     }
                 }
+                // Mute's targets, while it is held: the camera on over it (voice), or the camera off on its left
+                // (video), as far as the thumb nears it, full while on it.
+                if (handsFree && muteHeld == com.chencohen.ptt.talk.live.MuteGesture.Target.CAMERA_ON) {
+                    val near = muteNear
+                    val ink = if (near >= 1f) Color.White else LibraryColors.OnBackground
+                    val label = stringResource(R.string.call_camera_on)
+                    Box(
+                        Modifier.align(Alignment.TopCenter).offset(y = -(72.dp + 16.dp * near)).size(44.dp, 72.dp)
+                            .shadow(4.dp, androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                            .background(muteFill(near), androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                            .testTag("chat-mute-camera-on")
+                            .semantics { contentDescription = label },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(LibraryIcons.Video, null, tint = ink, modifier = Modifier.size(22.dp)) }
+                }
+                if (handsFree && muteHeld == com.chencohen.ptt.talk.live.MuteGesture.Target.CAMERA_OFF) {
+                    val near = muteNear
+                    val ink = if (near >= 1f) Color.White else LibraryColors.OnBackground
+                    val label = stringResource(R.string.call_camera_off)
+                    Box(
+                        Modifier.align(Alignment.CenterStart).offset(x = -(80.dp + 12.dp * near)).size(72.dp, 44.dp)
+                            .shadow(4.dp, androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                            .background(muteFill(near), androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                            .testTag("chat-mute-camera-off")
+                            .semantics { contentDescription = label },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(LibraryIcons.VideoOff, null, tint = ink, modifier = Modifier.size(22.dp)) }
+                }
                 // The target, over the button while it is held: a camera over a lock; it fills as the thumb nears it.
                 if (lifting >= 0f && !handsFree) {
                     val near = toLock
@@ -677,6 +758,11 @@ internal fun ChatButtons(
         }
     }
 }
+
+/** A Mute target's fill: faint as the thumb nears it, the full colour only while on it ([near] 1). */
+@Composable
+private fun muteFill(near: Float): Color =
+    if (near >= 1f) com.chencohen.ptt.ui.style.Pink else androidx.compose.ui.graphics.lerp(LibraryColors.Background, com.chencohen.ptt.ui.style.Pink, near * 0.35f)
 
 /** The ring around Push before it is pressed: Push's own size, in 16 dashes (PushRing.red). */
 private const val PUSH_RING_DASHES = 16

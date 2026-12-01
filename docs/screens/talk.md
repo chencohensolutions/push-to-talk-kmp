@@ -96,7 +96,9 @@ or hung up without unlocking. It needs neither "Display over other apps" nor the
 - **The bar**, at the bottom whatever dock it has elsewhere: **Dismiss · 5 min** in Chat's place (the one dismiss,
   "Dismiss a push": they are told, urgent still comes through; my own sending ends too), **Push** (hold for voice, slide up for hands-free
   video, as on the bar; sliding to video does nothing while the camera isn't allowed, as Android can't ask over the
-  lock screen) and **Hang up** in their colour, always there (the bar's End call). No Mute toggle.
+  lock screen; Stop sending in its place while I send hands-free, its slide switching the camera as on the bar,
+  "Mute's slide", and doing nothing toward a camera not allowed) and **Hang up** in their colour, always there (the
+  bar's End call). No Mute toggle.
 - It isn't moved, folded or swiped away, a pill's tap doesn't open the chat, and nothing under it is touched or read
   (TalkBack included). Back goes to the lock screen. Unlocking opens the push's chat.
 
@@ -322,6 +324,9 @@ The floating window's bottom pill is a bar that stands out over any app, and is 
   light app, a dark one and a keyboard alike. The voice's teal ring is drawn on its face, in the rim's place.
 - **Two buttons**: Chat (48 dp) at the left and Push (60 dp) at the right, 12 dp apart, in a bar 76 dp tall; Push sits
   right of the bar's middle, under a right thumb. No ✕. The same places in Hebrew and English.
+- **Mute's slide** (2026-12-01, hen): while I send hands-free, holding the grey crossed microphone and sliding switches
+  the camera on (voice, slide up) or off (video, slide left) on release there; a tap still stops (conversation.md and
+  notifications.md, "Mute's slide"; design.md).
 - **While Push is held**, the Chat button's own place is the slide target (nothing new pops up beside the bar): a teal
   microphone, "Hands-free": slid onto it and let go, the push goes on as hands-free **voice** until Stop sending (the
   grey crossed microphone since 2026-11-30, notifications.md; renewed as voice; no time on it since 2026-11-29). Only while someone in the chat can't hear now (their phone says Do Not Disturb,
