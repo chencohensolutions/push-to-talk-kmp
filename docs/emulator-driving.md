@@ -55,6 +55,7 @@ the same change**; names are `area-control`, kebab-case, never translated.
 | `chat-mute-camera-on`, `chat-mute-camera-off` | Stop sending's slide targets, only while it is held (`emu.sh slide chat-stop-sending 0 -300`) |
 | `float_camera_on`, `float_camera_off` | the floating bar's Stop's slide targets, while held |
 | `float_push`, `float_chat`, `float_stop`, `float_hang`, `float_decline` | the floating bar (views: Push, Chat, Stop, Hang up / Mute, Decline) |
+| `float_dismiss`, `lock-push`, `lock-push-video` | the lock view: Dismiss (in Chat's place), its black screen, their video on it. Lock the emulator (`input keyevent 223`), then `-a wake --es chat <testbot> --es push voice\|video` pretends it (Open Talk when someone talks to me on) |
 
 Full screen (`LiveFullScreen`, drawn with the call screen's buttons) has no tag of its own to open it: its button was
 removed on 2026-12-01 and nothing in the app opens it now (docs/screens/calls.md).

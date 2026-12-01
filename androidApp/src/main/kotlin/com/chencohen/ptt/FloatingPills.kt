@@ -38,6 +38,7 @@ import com.chencohen.ptt.FloatingLook.PILL_PAD_DP
 import com.chencohen.ptt.FloatingLook.PILL_TIMER_UP_DP
 import com.chencohen.ptt.FloatingLook.RAISED_DARK
 import com.chencohen.ptt.FloatingLook.RING_RADIUS_DP
+import com.chencohen.ptt.FloatingLook.RING_THICK_DP
 import com.chencohen.ptt.FloatingLook.UNHEARD_FACES
 import com.chencohen.ptt.FloatingLook.URGENT
 import com.chencohen.ptt.FloatingLook.dp
@@ -493,7 +494,7 @@ internal object FloatingPills {
     // ---- The pulse, calls, leaving --------------------------------------------------------------------------------
 
     /**
-     * A voice pill at the top (2026-11-24, hen, "B"): the talker's face in a ring glowing with the voice, the ring in
+     * A voice pill at the top (2026-11-24, hen, "B"): the talker's face in a still ring, the ring in
      * their chat bubble colour (2026-11-29, hen: "the circle around the avatar in the pill should be the same colour
      * as in chat"; [ringColor], red for mine while urgent); no name and no time (hen: "remove the text and time from
      * pills"). Hands-free, the ring fills into a disc of its colour under the face ([showMark]; hen picked "B", no
@@ -775,9 +776,8 @@ internal object FloatingPills {
             showTimer()
         }
 
-        /** The voice's [level] on the ring, and the timer's time. */
-        fun tick(level: Float) {
-            if (view.visibility == View.VISIBLE) face.ring.level(if (endedAt != 0L) 0f else level)
+        /** The timer's time. */
+        fun tick() {
             if (timer.visibility == View.VISIBLE) {
                 val since = com.chencohen.ptt.talk.HandsFreeClock.single(timerSince, timerFallback.takeIf { it > 0 } ?: System.currentTimeMillis())
                 shownSince = since
@@ -884,7 +884,7 @@ internal object FloatingPills {
     }
 
     /**
-     * A face in its glowing ring ([FACE_BOX_DP]), the picture loaded for [show]'s user ("" mine), on its letter circle
+     * A face in its ring ([FACE_BOX_DP]), the picture loaded for [show]'s user ("" mine), on its letter circle
      * until then (the chat's: my bubbles' colour, its ink; [letterColors]).
      */
     internal class FaceRing(context: Context) {
@@ -1015,12 +1015,8 @@ internal object FloatingPills {
         var shownSince = 0L
             private set
 
-        /** The rings glow with each voice; the clock counts from [since], the moment the pill joined. */
-        fun tick(theirLevel: Float, myLevel: Float, since: Long) {
-            if (view.visibility == View.VISIBLE) {
-                theirs.ring.level(theirLevel)
-                mine.ring.level(myLevel)
-            }
+        /** The clock counts from [since], the moment the pill joined. */
+        fun tick(since: Long) {
             if (view.visibility == View.VISIBLE) shownSince = since
             val t = com.chencohen.ptt.util.Elapsed.since(since, System.currentTimeMillis())
             if (time.text.toString() != t) time.text = t
@@ -1041,13 +1037,11 @@ internal object FloatingPills {
     }
 
     /**
-     * A ring around the talker's face that glows with the voice (2026-11-24, hen: "make the green circle glow as the
-     * voice"): brightness, glow and thickness follow the level, smoothed 60 ms up and 200 ms down (VoiceLevel). [fill]
-     * of the way, the circle inside it is filled with its colour, under the face (hands-free).
+     * (The name is from when it glowed.) A ring around the talker's face in their colour, still: one width and one brightness whatever the voice does
+     * (2026-12-01, hen: "dont change the border"; it glowed with the voice before). [fill] of the way, the circle
+     * inside it is filled with its colour, under the face (hands-free).
      */
     internal class GlowRing(context: Context) : View(context) {
-        private var level = 0f
-        private var target = 0f
         private var last = 0L
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = PillRings.THEIRS_DEFAULT }
         private val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -1074,7 +1068,7 @@ internal object FloatingPills {
         private val density = context.resources.displayMetrics.density
 
         /**
-         * My push still connects: the ring in twelve still grey dashes with no glow, which lengthen until they meet and
+         * My push still connects: the ring in twelve still grey dashes, which lengthen until they meet and
          * take its colour when the push is live (300 ms). Nothing turns.
          */
         var connecting = false
@@ -1085,7 +1079,7 @@ internal object FloatingPills {
             }
 
         /**
-         * They can't hear me now (ChatLive.ringOf; 2026-11-30, hen): the same ring in still grey dashes with no glow, as
+         * They can't hear me now (ChatLive.ringOf; 2026-11-30, hen): the same ring in still grey dashes, as
          * a push that connects, morphing there and back in place (300 ms).
          */
         var cantHear = false
@@ -1115,11 +1109,6 @@ internal object FloatingPills {
         private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var joined = 1f
 
-        fun level(v: Float) {
-            target = v.coerceIn(0f, 1f)
-            postInvalidateOnAnimation()
-        }
-
         /** A grey disc with a white crossed speaker, [r] its radius, at ([x], [y]). */
         private fun drawUnheard(canvas: Canvas, x: Float, y: Float, r: Float) {
             badgePaint.style = Paint.Style.FILL
@@ -1145,22 +1134,12 @@ internal object FloatingPills {
             last = now
             val to = if (connecting || cantHear) 0f else 1f
             joined = if (joined < to) (joined + dt / 300f).coerceAtMost(to) else (joined - dt / 300f).coerceAtLeast(to)
-            level = com.chencohen.ptt.talk.VoiceLevel.smooth(level, target * joined, dt)
             val ink = paint.color
             val cx = width / 2f
             val cy = height / 2f
             // The ring just outside the face, as the chat's.
             val r = RING_RADIUS_DP * density
-            val thick = (2f + 2.5f * level) * density
-            // The glow: rings further out, fainter, as far as the voice is loud.
-            val glow = 7f * density * level
-            var g = glow
-            while (g > 0.5f * density) {
-                paint.strokeWidth = 2f * density
-                paint.alpha = (255 * 0.35f * level * (1 - g / (glow + 0.01f))).toInt().coerceIn(0, 255)
-                canvas.drawCircle(cx, cy, r + thick / 2 + g, paint)
-                g -= 1.5f * density
-            }
+            val thick = RING_THICK_DP * density
             // Hands-free: the whole circle in the colour, the face drawn on it.
             if (fill > 0f) {
                 disc.color = ink
@@ -1174,14 +1153,15 @@ internal object FloatingPills {
                 paint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(on, period - on), 0f)
                 paint.color = androidx.core.graphics.ColorUtils.blendARGB(dashInk, ink, joined)
             }
-            paint.alpha = (255 * (0.55f + 0.45f * level + 0.35f * (1f - joined)) * (1f - (1f - ENDED_RING) * quiet)).toInt().coerceIn(0, 255)
+            // Full colour; the ended call's pill dims it to what it was before it stood still (0.55 of ENDED_RING).
+            paint.alpha = (255 * (1f - (1f - 0.55f * ENDED_RING) * quiet)).toInt().coerceIn(0, 255)
             canvas.drawCircle(cx, cy, r, paint)
             paint.pathEffect = null
             paint.color = ink
             val badgeTo = if (unheard) 1f else 0f
             badge = if (badge < badgeTo) (badge + dt / 220f).coerceAtMost(badgeTo) else (badge - dt / 220f).coerceAtLeast(badgeTo)
             if (badge > 0f) drawUnheard(canvas, cx + 13f * density, cy + 13f * density, 8f * density * badge)
-            if (kotlin.math.abs(level - target * joined) > 0.005f || joined != to || badge != badgeTo) postInvalidateOnAnimation()
+            if (joined != to || badge != badgeTo) postInvalidateOnAnimation()
         }
     }
 }

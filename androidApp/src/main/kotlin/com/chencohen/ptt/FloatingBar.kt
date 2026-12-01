@@ -49,6 +49,7 @@ import com.chencohen.ptt.FloatingRow.theirPill
 import com.chencohen.ptt.FloatingRow.topCard
 import com.chencohen.ptt.FloatingRow.topMotion
 import com.chencohen.ptt.FloatingRow.topOnScreen
+import com.chencohen.ptt.FloatingWindows.lockHost
 import com.chencohen.ptt.FloatingWindows.acrossDir
 import com.chencohen.ptt.FloatingWindows.addPill
 import com.chencohen.ptt.FloatingWindows.along
@@ -459,6 +460,7 @@ internal object FloatingBar {
             override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
                 when (e.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
+                        lockHost?.touched?.invoke()
                         downX = e.rawX
                         downY = e.rawY
                         dragSample(awayAt(e), e.eventTime, first = true)
@@ -512,7 +514,12 @@ internal object FloatingBar {
             contentDescription = context.getString(label)
             setOnClickListener { onClick() }
         }
-        chatButton = round(R.drawable.ic_bubble_chat, R.string.talk_action_chat, dp(48), 0x33FFFFFF) { chat?.let { intoChat(context, it) } }.apply { id = R.id.float_chat }
+        // On the lock view, Dismiss · 5 min has Chat's place (the chat doesn't open on a locked phone).
+        chatButton = if (lockHost == null) {
+            round(R.drawable.ic_bubble_chat, R.string.talk_action_chat, dp(48), 0x33FFFFFF) { chat?.let { intoChat(context, it) } }.apply { id = R.id.float_chat }
+        } else {
+            round(R.drawable.ic_bubble_mute, R.string.playing_dismiss, dp(48), 0x33FFFFFF) { dismissOnLock(context) }.apply { id = R.id.float_dismiss }
+        }
         // The push button: hold for voice, slide toward the screen's inside to the lock for hands-free video, onto
         // Chat's place for hands-free voice.
         val push = FrameLayout(context).apply { clipChildren = false; clipToPadding = false }
@@ -586,7 +593,12 @@ internal object FloatingBar {
             addView(hangIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(speakerIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(muteIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-            setOnClickListener { if (hangIsUp) endCall(context) else mute(context) }
+            setOnClickListener {
+                if (hangIsUp) {
+                    endCall(context)
+                    lockHost?.acted?.invoke()
+                } else mute(context)
+            }
         }
         // The slide target, in the Chat button's own place while Push is held (2026-11-26, hen: no new target popping
         // up beside the bar): a teal microphone, "Hands-free" (voice until Stop), or, only while someone in the chat
@@ -772,6 +784,8 @@ internal object FloatingBar {
      * their picture, else the first letter of the chat's name on the button's circle (a group's always).
      */
     internal fun showChatFace(context: Context) {
+        // On the lock view that place is Dismiss, with its own icon.
+        if (lockHost != null) return
         val button = chatButton ?: return
         val chat = chat ?: return
         val key = "$chat|$title"
@@ -1204,6 +1218,8 @@ internal object FloatingBar {
 
     /** The camera isn't allowed yet: the chat opens, where Android asks; my hands-free goes on. */
     private fun askCameraSending(context: Context, chat: String) {
+        // Android can't ask over the lock screen (the lock view, as Push's askCamera): the slide just does nothing.
+        if (lockHost != null) return
         if (talking) letGoOfPress(context)
         runCatching {
             context.startActivity(
@@ -1642,7 +1658,8 @@ internal object FloatingBar {
         val shownNow = chat?.let { c ->
             val live = view(context).chat(c)
             val (held, heldFree) = heldLive(c).takeIf { !live.muted } ?: (false to false)
-            live.barWith(held, heldFree)
+            val shown = live.barWith(held, heldFree)
+            if (lockHost == null) shown else com.chencohen.ptt.talk.live.LockWake.bar(shown)
         } ?: com.chencohen.ptt.talk.live.BarButtons.NONE
         // End call beside Push (BarButtons.END_CALL_LOOK: BESIDE), in the Mute toggle's place; the toggle while muted.
         val endNow = shownNow.endCallShown && shownNow.side != com.chencohen.ptt.talk.live.BarButtons.Side.MUTED
@@ -1730,6 +1747,24 @@ internal object FloatingBar {
         refreshTop(context)
         talkStarted = 0L
         runStarted = 0L
+    }
+
+    /**
+     * Dismiss · 5 min on the lock view: the one dismiss (TalkDismiss: their talker is told, urgent still comes
+     * through), the chat's room left, and the view closes. My own sending ends too (sent): no microphone or camera
+     * stays on with its Stop gone.
+     */
+    internal fun dismissOnLock(context: Context) {
+        val chat = chat ?: return
+        val app = context.applicationContext as? TalkApp ?: return
+        Log.i(TAG, "dismiss on the lock view")
+        if (talking || locked) {
+            locked = false
+            endTalk(context, send = true)
+        }
+        TalkDismiss.dismiss(app, chat, "lock screen")
+        app.scope.launch { com.chencohen.ptt.hangUpTalk(app, chat) }
+        lockHost?.acted?.invoke()
     }
 
     /** The pill to what it should be now (Push or Stop, with or without Chat), in one eased move. */
@@ -1848,6 +1883,8 @@ internal object FloatingBar {
 
     /** The camera isn't allowed yet: the chat opens, where Android asks. */
     internal fun askCamera(context: Context, chat: String) {
+        // Android can't ask over the lock screen.
+        if (lockHost != null) return
         if (talking) endTalk(context, send = true)
         runCatching {
             context.startActivity(
@@ -1885,8 +1922,10 @@ internal object FloatingBar {
         }.onFailure {
             Log.w(TAG, "can't talk back from the floating window: the Talk screen opens", it)
             talking = false
-            openTalk(context, chat)
-            dismissNow()
+            if (lockHost == null) {
+                openTalk(context, chat)
+                dismissNow()
+            }
         }
     }
 
@@ -1951,7 +1990,10 @@ internal object FloatingBar {
 
     // ---- The live row at the top -------------------------------------------------------------------------------
 
-    /** A ring around the pill pulses with the voice (teal; green while a call rings). */
+    /**
+     * The bar's per-frame follow-ups. Its rim is still (2026-12-01, hen: "dont change the border"; a teal ring pulsed
+     * round it with the voice before); only a ringing call draws it green.
+     */
     internal val pulse = object : Runnable {
         override fun run() {
             val row = pill ?: return
@@ -1964,9 +2006,7 @@ internal object FloatingBar {
                 else -> 0f
             }.coerceIn(0f, 1f)
             val density = context.resources.displayMetrics.density
-            val active = talking || theirs != null || ringing != null
-            // The voice's ring on the bar's face; at rest, its light rim.
-            if (active) barFace?.setStroke((density * (1.5f + 4 * level)).toInt().coerceAtLeast(rimPx(context)), if (ringing != null) HERE else TEAL)
+            if (ringing != null) barFace?.setStroke((density * 1.5f).toInt().coerceAtLeast(rimPx(context)), HERE)
             else barFace?.setStroke(rimPx(context), RIM)
             // Whole while it rings (Answer) or is locked; else as its ring has it, and grown with my voice.
             val scale = (if (ringing != null || locked) 1f else pushScale) * (1f + 0.15f * (if (talking) level else 0f))
@@ -2017,6 +2057,7 @@ internal object FloatingBar {
      * moves there), and the top box grows a little and fades into it (200 ms) instead of sliding away.
      */
     internal fun intoChat(context: Context, chat: String) {
+        if (lockHost != null) return
         // My push in this chat goes on in the chat's screen as it is (2026-11-27, hen: "when returning from floating to
         // the chat screen the stream turned off, it should stay on"); one in another chat ends (sent).
         if (talking && this.chat == chat) {
