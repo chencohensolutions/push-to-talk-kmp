@@ -207,6 +207,17 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     `pushShown`, `stopSendingShown`, the toggle's `side`). A Hang up goes through `Talk.endCall` alone, the same call
     as Full screen's Hang up, which lets my push go itself; when it is the bar's own chat, the bar only puts its own
     press away (2026-11-30, refactor step 0: the bar's own let-go through the service had raced it).
+  - **Mute's slide** (2026-12-01, hen; "Mute" is the grey Stop sending button here, not the Mute toggle): while I send
+    hands-free, hold Stop sending and slide to switch the camera, sending on (design.md, "Mute's slide"). On voice, the
+    camera shows at the lock's place (above Push at the bottom; toward the screen's inside in other docks; on the top
+    and bottom cards where the lock is); on video, a crossed camera takes Chat's place with "Camera off" (left of Stop
+    sending; above it on a bar standing upright), on the other side from the Hang ups, which stay where they are. They
+    fill faintly as the thumb nears, turn full and swell only while on them, and switch only on release there: my pill
+    grows into the box, or the box goes back into my face in the pill, in the row's one move. A tap still stops. While
+    the slide offers something, a drag from Stop sending neither lifts nor swipes the bar. Without the camera allowed,
+    the chat opens where Android asks, my hands-free going on (on the lock view the slide up does nothing then, as
+    Push's: Android can't ask over the lock screen; its camera off covers Dismiss in Chat's place). View ids
+    `float_camera_on`, `float_camera_off`.
   - **Docked at the top, one card** (2026-11-30, hen picked "B: card with two levels"): the bar and the voice pills
     are one card: the live pills on its top level (drawn by the row's own window, over the card), a thin divider, the
     bar's buttons below. Idle, only the buttons. The card grows and shrinks in the bar's one 300 ms move, as wide as
