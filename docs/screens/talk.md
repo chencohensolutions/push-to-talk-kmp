@@ -414,6 +414,14 @@ When the other side ends the call while my push there is live (held or hands-fre
    microphone: white, in a filled circle of my bubble colour, 16 dp. No time, no words.
 3. After 2 s, or at once on a tap, the whole pill slides up off the top edge of the screen, in one move, and is gone.
 
+**With video** (2026-12-01, hen: "also the same for videos"): from a joined video pill (two videos, or a video and a
+voice) it is one move too. The pill's one grey narrows from the whole joined pill to my frame; their tile slides out
+the side it stood on, as far as it is wide, fading, its last picture on it; the names and the joined clock fade where
+they are; my video shrinks into the pill (a voice face of mine comes up from half way down their video). Then the same
+pill, crossed microphone and all. Their video is held about 1 s after their push ends, as their voice is, while we are
+joined. With separate tiles (not joined) theirs leaves as it always did and my video shrinks into the pill
+(`EndedVideo`, `LiveMotion.place`; `LiveLayoutTest`).
+
 If I wasn't live (only listening), his pill leaves as it always did and nothing else shows. If I ended the call,
 nothing shows. It ends early when anything is live there again: a new push of mine or theirs, or (in a group) someone
 else still talking, in which case it doesn't show at all. In the chat's live row and the floating window's top row,

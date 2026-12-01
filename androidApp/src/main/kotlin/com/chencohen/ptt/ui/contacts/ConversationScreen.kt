@@ -535,22 +535,14 @@ private fun ConversationScreenIn(
         // The box grows open only once the camera's first picture is there (2026-12-01, hen: "start the expanding
         // animation only when camera is ready"): until then my pill stays; a camera that fails never grows it.
         val cameraFrame by (com.chencohen.ptt.talkVideoCapture?.firstFrame ?: kotlinx.coroutines.flow.MutableStateFlow(false)).collectAsState()
-        // And once that picture is really what the box would show (the room's track carries it, or the camera's own
-        // preview does), so the video comes in with the clock, in one move (2026-12-01, hen). Not waited for past
-        // MY_PICTURE_WAIT_MS; once open it stays open.
-        val roomTrack by com.chencohen.ptt.talk.LiveTalkVideo.local.collectAsState()
+        // And only once that picture is what the box will show as it grows (myVideoReady), so the video comes in with
+        // the clock, in one move (2026-12-01, hen). Open, it stays open.
         val roomPicture by com.chencohen.ptt.talk.LiveTalkVideo.localPicture.collectAsState()
-        val opening = sendingVideo != null && cameraFrame
-        var waited by remember(user) { mutableStateOf(false) }
-        LaunchedEffect(opening) {
-            waited = false
-            if (opening) {
-                delay(com.chencohen.ptt.MY_PICTURE_WAIT_MS)
-                waited = true
-            }
-        }
         val wasOpen = remember(user) { booleanArrayOf(false) }
-        val myPanel = opening && (wasOpen[0] || roomTrack == null || roomPicture || waited)
+        val myPanel = sendingVideo != null &&
+            (wasOpen[0] || com.chencohen.ptt.myVideoReady(com.chencohen.ptt.talk.LiveTalkVideo.room != null, roomPicture, cameraFrame))
+        // The moment the box starts to open, for measuring it against the camera's first frame in the room.
+        LaunchedEffect(myPanel) { if (myPanel) android.util.Log.i("ChatTalk", "my video box opens (room picture $roomPicture, room ${com.chencohen.ptt.talk.LiveTalkVideo.room != null})") }
         androidx.compose.runtime.SideEffect { wasOpen[0] = myPanel }
         /**
          * Something live shows at the top of the chat now (a pill or a box): the floating day chip hides, and shows over
@@ -632,7 +624,22 @@ private fun ConversationScreenIn(
             val endedPill = ended?.let { end -> EndedLook(end.at) { endedTapped = end.at } }
             val theirVoiceNow = if (ended != null) null else theirVoice ?: pretendVoice ?: theirVoiceHeld?.takeIf { theirClip == null && pretend == LiveKind.None }
             val voicesNow = if (endedPill != null) listOf(VoiceSide("", endedLabel, true, endedPill.at, ended = endedPill)) else listOfNotNull(theirVoiceNow, myVoice)
-            val theirVideo = ended == null && ((theirClip != null && fullVideo == null) || pretend == LiveKind.Video)
+            val videoNow = (theirClip != null && fullVideo == null) || pretend == LiveKind.Video
+            // Their video in a joined pill is held a moment as their voice is: their push ends a moment before the word
+            // that they hung up comes, and the pill mustn't come apart before the call-ended pill takes it over.
+            var videoHeld by remember(user) { mutableStateOf<HeldVideo?>(null) }
+            val joinedVideo = videoNow && talker?.handsFree == true && here.mine?.handsFree == true
+            val heldNow = talker?.let { HeldVideo(it.identity, here.callSince ?: it.handsFreeSince) }
+            LaunchedEffect(videoNow, joinedVideo, heldNow) {
+                if (joinedVideo) videoHeld = heldNow
+                else if (videoNow) videoHeld = null
+                else if (videoHeld != null) {
+                    delay(THEIR_HOLD_MS)
+                    videoHeld = null
+                }
+            }
+            val held = videoHeld?.takeIf { !videoNow && theirVoice == null && here.mine?.handsFree == true }
+            val theirVideo = ended == null && (videoNow || held != null)
             val myBox = ended == null && myPanel
             val theirSinceNow = theirSince.takeIf { it > 0 } ?: System.currentTimeMillis()
             val mySinceNow = runSince.takeIf { it > 0 } ?: sendingVideo?.startedAt ?: System.currentTimeMillis()
@@ -696,9 +703,9 @@ private fun ConversationScreenIn(
                     myBox, mySinceNow,
                     handsFree,
                     // Hands-free video (2026-12-01, hen): the video pill's timer, and joining the other hands-free side.
-                    theirFree = FreeSide(talker?.handsFree == true, here.callSince ?: talker?.handsFreeSince ?: 0L),
+                    theirFree = FreeSide(talker?.handsFree == true || held != null, here.callSince ?: talker?.handsFreeSince ?: held?.since ?: 0L),
                     myFree = FreeSide(here.mine?.handsFree == true, here.callSince ?: here.myHandsFreeSince ?: 0L),
-                    theirIdentity = here.onScreen?.identity ?: LivePretend.IDENTITY.takeIf { pretend != LiveKind.None },
+                    theirIdentity = here.onScreen?.identity ?: held?.identity ?: LivePretend.IDENTITY.takeIf { pretend != LiveKind.None },
                     theirUser = theirUser,
                     theirName = theirName,
                     // How far behind it plays, read here as it goes (the screen's talk state doesn't carry it).
@@ -2030,6 +2037,9 @@ internal class BubbleCalls(
 
 /** How long their pill stays after their burst ends, so a video right after grows out of it. */
 private const val THEIR_HOLD_MS = 1_000L
+
+/** Their video in a joined pill, held over the moment after their push ends: whose, and their hands-free start. */
+private data class HeldVideo(val identity: String, val since: Long)
 
 /**
  * [now] with whoever just went kept for [THEIR_HOLD_MS] as they were: a member whose voice turns into video (a slide up:

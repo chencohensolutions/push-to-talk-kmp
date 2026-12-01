@@ -87,6 +87,8 @@ internal object FloatingPills {
         var free = false
         /** How far this cell is in a video join, 0 to 1: its own shell and timer give way to the union's. */
         var vJoin = 0f
+        /** Of a joined video the call-ended pill took over (EndedVideo): only the one narrowing grey shows. */
+        var shellGone = false
         /** Once joined: the picture's slot's left edge in this cell, and the voice's face centre in it, in px (-1: not known). */
         var slotX = -1f
         /** Once joined: the room right of the picture's slot in this cell (-1: not known). */
@@ -312,7 +314,7 @@ internal object FloatingPills {
                 pill.view.translationY = vJoin * (faceY - (PILL_PAD_DP + FACE_BOX_DP / 2f) * density)
             } else pill.view.translationY = 0f
             // A video pill stays the pill's grey (no black); its shell and shadow fade as a join's one pill comes (vJoin).
-            val shell = if (videoPill) 1f - vJoin else 1f
+            val shell = if (shellGone) 0f else if (videoPill) 1f - vJoin else 1f
             fill.setColor(if (pillVideo) raised else androidx.core.graphics.ColorUtils.blendARGB(raised, Color.BLACK, p))
             fill.alpha = (255 * shell).toInt().coerceIn(0, 255)
             if (shell != shellAlpha) {
@@ -348,7 +350,7 @@ internal object FloatingPills {
                 box.translationY = centreY
             }
             box.clipToOutline = pillVideo
-            val timerShows = if (pillVideo && p > 0f && vJoin < 1f) View.VISIBLE else View.GONE
+            val timerShows = if (pillVideo && p > 0f && vJoin < 1f && !shellGone) View.VISIBLE else View.GONE
             if (videoTimer.visibility != timerShows) videoTimer.visibility = timerShows
             videoTimer.alpha = p * (1f - vJoin)
             // The box's inside is at its full size, centred, so its top is above the frame's while the frame is still
@@ -447,7 +449,10 @@ internal object FloatingPills {
          * The pill at [r] ([rest] below the window's top), as far as it shows ([alpha]); null hides it. [named]: a name
          * under each picture, centred at x with at most that width (two videos), else none.
          */
-        fun show(r: LiveRect?, rest: Int, alpha: Float, named: List<Triple<String, Float, Float>>) {
+        fun show(r: LiveRect?, rest: Int, alpha: Float, named: List<Triple<String, Float, Float>>, words: Float = 1f) {
+            // [words]: the clock and the names on their own, fading out as the call-ended pill takes the grey over.
+            clock.alpha = words
+            names.forEach { it.alpha = words }
             if (r == null || alpha <= 0f) {
                 if (view.visibility != View.GONE) view.visibility = View.GONE
                 return

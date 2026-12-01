@@ -108,6 +108,7 @@ import com.chencohen.ptt.talk.live.LiveGlide
 import com.chencohen.ptt.talk.live.LiveGroupLayout
 import com.chencohen.ptt.talk.live.LiveItem
 import com.chencohen.ptt.talk.live.VideoPill
+import com.chencohen.ptt.talk.live.EndedVideo
 import com.chencohen.ptt.talk.live.LiveLayout
 import com.chencohen.ptt.talk.live.LiveMotion
 import com.chencohen.ptt.talk.live.LivePerson
@@ -246,22 +247,15 @@ internal object FloatingRow {
     internal fun cameraReady(): Boolean =
         com.chencohen.ptt.talkVideoCapture?.firstFrame?.value == true || (pretending && outside?.mine == LiveKind.Video)
 
-    /** When my camera's first picture was first seen for the box about to open (0: not waiting). */
-    private var cameraSince = 0L
-
     /**
-     * My box may open: the camera's first picture is there and is what the box would show (the room's track carries it,
-     * or the camera's own preview does), so the video comes in with the clock in one move (2026-12-01, hen; the chat's
-     * rule). Not waited for past [MY_PICTURE_WAIT_MS]; open, it stays open.
+     * My box may open ([myVideoReady], the chat's rule): its picture is there to be seen as it grows, so the video comes
+     * in with the clock, in one move (2026-12-01, hen). Open, it stays open.
      */
     internal fun myPictureReady(): Boolean {
-        if (!cameraReady()) {
-            cameraSince = 0L
-            return false
-        }
-        if (cameraSince == 0L) cameraSince = android.os.SystemClock.uptimeMillis()
-        return myCell?.let { it.on && it.video } == true || com.chencohen.ptt.talk.LiveTalkVideo.local.value == null ||
-            com.chencohen.ptt.talk.LiveTalkVideo.localPicture.value || android.os.SystemClock.uptimeMillis() - cameraSince >= MY_PICTURE_WAIT_MS
+        if (myCell?.let { it.on && it.video } == true) return cameraReady()
+        // A pretended row (test builds) has no camera and no room.
+        if (pretending) return cameraReady()
+        return myVideoReady(com.chencohen.ptt.talk.LiveTalkVideo.room != null, com.chencohen.ptt.talk.LiveTalkVideo.localPicture.value, cameraReady())
     }
 
     /** Test builds only: the row as if the floating chat said [now] is live in [chat]. */
@@ -735,6 +729,8 @@ internal object FloatingRow {
 
     /** How far each cell is in the join drawn now ([joinShown]), in [joinMerge]. */
     internal fun applyJoin() {
+        // A taken-over video join is drawn by [showTop].
+        if (taken != null) return
         val voices = joinShown == com.chencohen.ptt.talk.live.Joined.Kind.VOICES
         theirCell?.merge = if (voices) joinMerge else 0f
         myCell?.fade = if (voices) 1f - joinMerge else 1f
@@ -744,6 +740,50 @@ internal object FloatingRow {
     }
 
     // ---- The call-ended pill (CallEnded; the chat's is in LivePanels) ------------------------------------------------
+
+    /**
+     * A joined video pill the call-ended pill took over (EndedVideo, the chat's TakenVideo): their frame and mine as
+     * they stood, whether mine was the video, and the names that showed (centre, width), fading where they were.
+     */
+    private class TakenRow(val theirs: LiveRect, val mine: LiveRect, val mineVideo: Boolean, val named: List<Triple<String, Float, Float>>)
+
+    private var taken: TakenRow? = null
+
+    private fun takeVideoJoin(context: Context) {
+        val rects = topMotion.rects
+        val theirs = rects[LiveLayout.THEIRS] ?: return
+        val mine = rects[LiveLayout.MINE] ?: return
+        val union = VideoPill.union(rects, listOf(LiveLayout.THEIRS, LiveLayout.MINE)) ?: return
+        val cell = theirCell ?: return
+        // Their last picture goes with their tile as it was (no fade to black: it slides out).
+        if (cell.video) freeze(theirBox, roomRenderer ?: theirBox?.findViewWithTag<View>("video") as? android.view.TextureView, theirTag)
+        val row = TakenRow(theirs, mine, myCell?.video == true, joinNames(context, rects, union))
+        joinAnim?.cancel()
+        joinMerge = 0f
+        joinKind = com.chencohen.ptt.talk.live.Joined.Kind.NONE
+        joinShown = com.chencohen.ptt.talk.live.Joined.Kind.NONE
+        taken = row
+        cell.on = false
+        cell.shellGone = true
+        myCell?.shellGone = true
+        // Mine that was video leaves its slot as it shrinks; no face is moved for it.
+        if (row.mineVideo) myCell?.faceX = -1f
+        topMotion.place(EndedVideo.SHELL, union)
+    }
+
+    /** The grey is round my pill and their tile is out (or something is live again): the cells are as ever. */
+    private fun endTaken() {
+        if (taken == null) return
+        taken = null
+        topMotion.drop(EndedVideo.SHELL)
+        listOfNotNull(theirCell, myCell).forEach {
+            it.shellGone = false
+            it.vJoin = 0f
+        }
+        theirCell?.fade = 1f
+        theirCell?.video = false
+        unionShell?.show(null, restTop, 0f, emptyList())
+    }
 
     /** The call-ended pill is the row's "mine" now: that call end's time, else 0. */
     internal fun endedShown(): Long = myPill?.endedAt?.takeIf { myCell?.on == true } ?: 0L
@@ -775,6 +815,7 @@ internal object FloatingRow {
         val light = lightPage(context)
         val ink = if (light) ON_RAISED_LIGHT else ON_RAISED_DARK
         var other: VoicePill.Leaver? = null
+        if (videoJoined && joinMerge > 0f) takeVideoJoin(context)
         var clock = if (pill.marked) pill.shownSince else 0L
         val both = theirCell?.both
         if (joinedNow && both != null) {
@@ -846,7 +887,10 @@ internal object FloatingRow {
         val mine = mineWanted && cameraFrame
         val myVoice = ended != null || (!mine && !topPutAway && ((talking || voiceLock || mineWanted) || out?.mine == LiveKind.Voice))
         // A push of mine shows again: a pill of a push. (An ended pill going up keeps its look.)
-        if (ended == null && (mine || myVoice)) myPill?.clearEnd()
+        if (ended == null && (mine || myVoice)) {
+            endTaken()
+            myPill?.clearEnd()
+        }
         main.removeCallbacks(hideSoon)
         val groupOn = members.isNotEmpty() || groupCells.values.any { it.cell.on }
         if (!theirOn && !mine && !myVoice && !groupOn) {
@@ -865,8 +909,9 @@ internal object FloatingRow {
                 fadeToBlack(theirBox, theirTag)
             }
             if (!cell.on && theirOn) thaw(theirBox)
+            if (taken != null && theirOn) endTaken()
             cell.on = theirOn
-            cell.video = theirsVideo
+            if (taken == null) cell.video = theirsVideo
         }
         myCell?.let { cell ->
             if (cell.on && cell.video && !(mine || myVoice)) freezeMineUnlessLive()
@@ -1071,7 +1116,10 @@ internal object FloatingRow {
             val placed = LiveLayout.place(items, screen, gap, topRtl, left = left, guestMiddle = pad + h / 2)
             targets = if (joinedSize != null && mine.on) placed + listOfNotNull(placed[LiveLayout.THEIRS]?.let { LiveLayout.MINE to it }) else placed
         }
-        val placedTargets = cardFor(context, targets)
+        var placedTargets = cardFor(context, targets)
+        // The ended video's one grey goes round my pill, in the same move.
+        val mineAt = placedTargets[LiveLayout.MINE]
+        if (taken != null && endedShown() != 0L && mineAt != null && EndedVideo.SHELL in topMotion.rects) placedTargets = placedTargets + (EndedVideo.SHELL to mineAt)
         val moved = moveTop(context, placedTargets, window)
         if (moved) Log.i(TAG, "row: " + targets.entries.joinToString { (k, r) -> "$k ${if (r.video > 0f) "video" else "voice"}${if (r.mark > 0f) " hands-free" else ""} x=${r.x.toInt()} w=${r.w.toInt()} h=${r.h.toInt()}" } + " (screen ${screen.toInt()}, window at ${window[0]},${window[1]}, ${if (topRtl) "right to left" else "left to right"})")
     }
@@ -1099,7 +1147,8 @@ internal object FloatingRow {
             // On the card's lower level the items come out of the buttons' edge and go back into it: tucked, from no height.
             inPlace = inPlace(),
             // The call-ended pill always leaves up off the screen's top edge, wherever the row rests (hen's "B").
-            away = if (endedLeaving()) null else if (FloatingBar.cardTuck) { r -> r.copy(h = 0f) } else awayEdge(context, window), from = fromChat(window),
+            // Their tile out of an ended video join goes sideways, the side it stood on.
+            away = if (endedLeaving()) null else if (taken != null) { r -> EndedVideo.away(r, taken?.mine ?: r) } else if (FloatingBar.cardTuck) { r -> r.copy(h = 0f) } else awayEdge(context, window), from = fromChat(window),
         )
         topRoom.intValue = if (targets.isEmpty()) 0 else window[1] + restTop + targets.values.maxOf { it.bottom }.toInt() + dp(context, 8)
         // The window's goal before its frame is asked for: the frame reaches the screen's top edge from wherever the
@@ -1164,30 +1213,44 @@ internal object FloatingRow {
      */
     internal fun showUnion(rects: Map<String, LiveRect>) {
         val shell = unionShell ?: return
+        taken?.let { t ->
+            shell.show(rects[EndedVideo.SHELL], restTop, 1f, t.named, 1f - EndedVideo.gone(t.theirs, rects[LiveLayout.THEIRS]))
+            return
+        }
         val keys = listOf(LiveLayout.THEIRS, LiveLayout.MINE)
-        val joint = videoJoint
         val r = if (videoJoined && joinMerge > 0f) VideoPill.union(rects, keys.filter { rects.containsKey(it) }) else null
-        val ctx = shell.view.context
-        val named = if (r != null && joint != null && theirCell?.video == true && myCell?.video == true) {
-            val clockClear = dp(ctx, 44).toFloat()
-            keys.mapNotNull { k ->
-                val pic = joint.pictures[k] ?: return@mapNotNull null
-                val cell = joint.cells[k] ?: return@mapNotNull null
-                val at = rects[k] ?: return@mapNotNull null
-                val pad = dp(ctx, VIDEO_PILL_PAD_DP).toFloat()
-                // Where the picture is now: the cell's own place, its slot as far as the join has it.
-                val x = at.x + pad + (pic.x - cell.x - pad) * joinMerge + pic.w / 2f
-                val room = (kotlin.math.abs(x - r.centreX) * 2 - clockClear).coerceAtLeast(0f)
-                val title = if (k == LiveLayout.MINE) ctx.getString(R.string.talk_panel_you) else android.text.BidiFormatter.getInstance().unicodeWrap(rowTitle())
-                Triple(title, x, minOf(pic.w, room))
-            }
-        } else emptyList()
+        val named = if (r != null) joinNames(shell.view.context, rects, r) else emptyList()
         shell.show(r, restTop, joinMerge, named)
+    }
+
+    /** Between two videos joined, a name under each picture: its text, centre and most width, in the grey [r]. */
+    private fun joinNames(ctx: Context, rects: Map<String, LiveRect>, r: LiveRect): List<Triple<String, Float, Float>> {
+        val joint = videoJoint ?: return emptyList()
+        if (theirCell?.video != true || myCell?.video != true) return emptyList()
+        val clockClear = dp(ctx, 44).toFloat()
+        return listOf(LiveLayout.THEIRS, LiveLayout.MINE).mapNotNull { k ->
+            val pic = joint.pictures[k] ?: return@mapNotNull null
+            val cell = joint.cells[k] ?: return@mapNotNull null
+            val at = rects[k] ?: return@mapNotNull null
+            val pad = dp(ctx, VIDEO_PILL_PAD_DP).toFloat()
+            // Where the picture is now: the cell's own place, its slot as far as the join has it.
+            val x = at.x + pad + (pic.x - cell.x - pad) * joinMerge + pic.w / 2f
+            val room = (kotlin.math.abs(x - r.centreX) * 2 - clockClear).coerceAtLeast(0f)
+            val title = if (k == LiveLayout.MINE) ctx.getString(R.string.talk_panel_you) else android.text.BidiFormatter.getInstance().unicodeWrap(rowTitle())
+            Triple(title, x, minOf(pic.w, room))
+        }
     }
 
     /** Each cell where the motion has it now, and the chip under them. */
     internal fun showTop() {
         val rects = topMotion.rects
+        taken?.let { t ->
+            val gone = EndedVideo.gone(t.theirs, rects[LiveLayout.THEIRS])
+            theirCell?.vJoin = 1f
+            theirCell?.fade = 1f - gone
+            // My video leaves its slot as it shrinks; my voice face comes up from half way down their video.
+            myCell?.vJoin = if (t.mineVideo) rects[LiveLayout.MINE]?.video ?: 0f else 1f - gone
+        }
         theirCell?.place(rects[LiveLayout.THEIRS], restTop)
         myCell?.place(rects[LiveLayout.MINE], restTop)
         groupCells.forEach { (k, g) -> g.cell.place(rects[k], restTop) }
@@ -1280,6 +1343,10 @@ internal object FloatingRow {
 
     /** A move ended: touches go only to what is there now, and a row asked to go, goes. */
     internal fun settled() {
+        if (taken != null && !topMotion.running) {
+            endTaken()
+            showTop()
+        }
         // Members gone and up out of the row: their cells go.
         groupCells.entries.removeAll { (k, g) ->
             val gone = !g.cell.on && k !in topMotion.rects
@@ -2037,6 +2104,7 @@ internal object FloatingRow {
         myCell = null
         unionShell = null
         videoJoint = null
+        taken = null
         joinedNow = false
         joinKind = com.chencohen.ptt.talk.live.Joined.Kind.NONE
         joinShown = com.chencohen.ptt.talk.live.Joined.Kind.NONE

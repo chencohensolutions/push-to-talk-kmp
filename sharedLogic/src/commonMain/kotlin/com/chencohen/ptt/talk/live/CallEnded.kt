@@ -30,5 +30,27 @@ object CallEnded {
     fun left(end: HungUp, now: Long): Long = (end.at + SHOW_MS - now).coerceAtLeast(0L)
 }
 
+/**
+ * The call-ended pill taking over a joined VIDEO pill (2026-12-01, hen: "also the same for videos"). The pill's one grey
+ * ([SHELL], an item of the row's own move) narrows from the joined pill to my frame; the other side's tile slides out
+ * the side it stood on, as far as it is wide, fading; my video shrinks into the pill. All one move.
+ */
+object EndedVideo {
+    /** The grey's key in LiveMotion. */
+    const val SHELL = "ended-shell"
+
+    /**
+     * Where their tile goes: out sideways, away from mine, from where it is ([theirs]; [mine] my frame): to the right
+     * when it stood right of mine, else to the left. Frames are counted from the left in either language, so Hebrew
+     * changes only which side it stood on.
+     */
+    fun away(theirs: LiveRect, mine: LiveRect): LiveRect =
+        theirs.copy(x = theirs.x + if (theirs.centreX >= mine.centreX) theirs.w else -theirs.w)
+
+    /** How far their tile is gone, 0 to 1, from where it started ([from]) and is now (null: all the way). */
+    fun gone(from: LiveRect, now: LiveRect?): Float =
+        if (now == null || from.w <= 0f) 1f else (kotlin.math.abs(now.x - from.x) / from.w).coerceIn(0f, 1f)
+}
+
 /** The floating window's call-ended pill: of [chat]'s call, ended by [by] at [at]. */
 data class EndedItem(val chat: String, val by: String, val at: Long)
