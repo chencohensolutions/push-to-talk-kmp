@@ -34,3 +34,7 @@ live counts any member hands-free and waiting.
 when I mute them, Mute without telling them: whether Mute, Hang up and Dismiss tell this chat's talkers (talk.md,
 "Dismiss a push"). This phone's only.
 
+**Speech language** (2026-12-01, hen), under it: As in Settings (the default; it says
+which language that is now), English, Hebrew: the language this chat's voice bubbles are written out in (design.md,
+"Pushes as text"). This phone's only.
+

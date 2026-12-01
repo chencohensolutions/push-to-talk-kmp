@@ -713,8 +713,17 @@
 "talk_keep_mic_body" = "הדיבור יוצא מיד. המיקרופון פתוח, והנקודה הירוקה של אנדרואיד נשארת דולקת, כל עוד כפתור הדיבור מוצג. שום דבר לא נשלח עד שלוחצים.";
 "talk_lower_others" = "הנמכת הקול באפליקציות אחרות כשמדברים אליי";
 "talk_write_out" = "לכתוב בועות קול";
-"talk_write_out_body" = "דיבורים שפספסתי והודעות קוליות נכתבים כטקסט בטלפון הזה (עברית), עם כפתור ניגון. שום דבר לא נשלח: כל טלפון כותב את המילים שלו. לשם כך צריך את מודל הדיבור שלמטה.";
+"talk_write_out_body" = "דיבורים שפספסתי והודעות קוליות נכתבים כטקסט בטלפון הזה, עם כפתור ניגון. שום דבר לא נשלח: כל טלפון כותב את המילים שלו. לשם כך צריך מודל דיבור לשפה, למטה.";
 "speech_model_title" = "מודל הדיבור";
+"speech_models_title" = "מודלי דיבור";
+"speech_model_for" = "מודל ה%1$@";
+"speech_model_unavailable" = "עדיין לא זמין.";
+"speech_language_title" = "שפת הכתיבה";
+"speech_language_phone" = "שפת הטלפון";
+"speech_language_now" = "כרגע: %1$@";
+"speech_language_en" = "אנגלית";
+"speech_language_he" = "עברית";
+"speech_language_note" = "השפה שבה בועות קול נכתבות. בדף של כל צ׳אט אפשר לבחור שפה משלו. לכל שפה יש מודל משלה; מודל שעדיין לא בטלפון יורד לבד ב-Wi-Fi, ועד אז בועות הקול שלה מוצגות בלי מילים.";
 "speech_model_here" = "בטלפון (%1$ld MB).";
 "speech_model_missing" = "עדיין לא בטלפון (%1$ld MB). הוא יורד לבד ב-Wi-Fi.";
 "speech_model_downloading" = "מוריד: %1$ld מתוך %2$ld MB.";
@@ -936,6 +945,7 @@
 "talk_trace_voice_m" = "%1$@ דיבר";
 "talk_trace_voice_f" = "%1$@ דיברה";
 "contact_keep_title" = "בצ׳אט";
+"contact_speech_language_title" = "שפת הכתיבה";
 "contact_tell_muted_title" = "השתקה";
 "contact_tell_muted_follow_on" = "כרגע: מקבלים הודעה";
 "contact_tell_muted_follow_off" = "כרגע: בלי הודעה";

@@ -11,7 +11,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.chencohen.ptt.R
+import com.chencohen.ptt.messaging.TalkSettings
 import com.chencohen.ptt.speech.PushSpeech
+import com.chencohen.ptt.talk.SpeechLanguage
+import com.chencohen.ptt.talk.SpeechLanguages
 import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryType
 import com.chencohen.ptt.ui.style.PageNote
@@ -30,9 +33,9 @@ private fun megabytes(bytes: Long) = ((bytes + 500_000) / 1_000_000).toInt()
  * here.
  */
 @Composable
-internal fun SpeechModelRow(state: PushSpeech.State, download: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("speech-model")) {
-        Text(stringResource(R.string.speech_model_title), color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
+internal fun SpeechModelRow(language: SpeechLanguage, state: PushSpeech.LanguageModel, download: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("speech-model-${language.code}")) {
+        Text(stringResource(R.string.speech_model_for, speechLanguageName(language)), color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
         val status = state.status
         val size = megabytes(state.size)
         val words = when (status) {
@@ -40,6 +43,7 @@ internal fun SpeechModelRow(state: PushSpeech.State, download: () -> Unit) {
             is PushSpeech.ModelStatus.Downloading -> stringResource(R.string.speech_model_downloading, megabytes(status.done), size)
             PushSpeech.ModelStatus.Failed -> stringResource(R.string.speech_model_failed, size)
             PushSpeech.ModelStatus.NotDownloaded -> stringResource(R.string.speech_model_missing, size)
+            PushSpeech.ModelStatus.Unavailable -> stringResource(R.string.speech_model_unavailable)
         }
         Text(
             words,
@@ -53,8 +57,50 @@ internal fun SpeechModelRow(state: PushSpeech.State, download: () -> Unit) {
             SecondaryButton(
                 stringResource(if (status == PushSpeech.ModelStatus.Failed) R.string.speech_model_retry else R.string.speech_model_download),
                 download,
-                Modifier.padding(top = 8.dp).testTag("speech-download"),
+                Modifier.padding(top = 8.dp).testTag("speech-download-${language.code}"),
             )
+        }
+    }
+}
+
+/** A language's name in the app's language. */
+@Composable
+internal fun speechLanguageName(language: SpeechLanguage): String =
+    stringResource(if (language == SpeechLanguage.ENGLISH) R.string.speech_language_en else R.string.speech_language_he)
+
+/**
+ * Settings › Talk › Speech language (2026-12-01, hen: "default as system language and allowed to change in global
+ * settings"): the phone's language (the default), English or Hebrew, and each language's model with its own Download.
+ */
+@Composable
+internal fun SpeechLanguageSection(settings: TalkSettings, models: Map<SpeechLanguage, PushSpeech.LanguageModel>?, change: (TalkSettings) -> Unit, download: (SpeechLanguage) -> Unit) {
+    val phone = java.util.Locale.getDefault().language
+    SectionTitle(stringResource(R.string.speech_language_title))
+    SettingsCard {
+        Column(Modifier.testTag("speech-language-phone")) {
+            ChoiceRow(
+                stringResource(R.string.speech_language_phone),
+                stringResource(R.string.speech_language_now, speechLanguageName(SpeechLanguages.forPhone(phone))),
+                settings.speechLanguage == SpeechLanguages.PHONE,
+            ) { change(settings.copy(speechLanguage = SpeechLanguages.PHONE)) }
+        }
+        SpeechLanguage.entries.sortedBy { it != SpeechLanguage.ENGLISH }.forEach { language ->
+            RowDivider()
+            Column(Modifier.testTag("speech-language-${language.code}")) {
+                ChoiceRow(speechLanguageName(language), null, settings.speechLanguage == language.code) { change(settings.copy(speechLanguage = language.code)) }
+            }
+        }
+    }
+    PageNote(stringResource(R.string.speech_language_note))
+    if (models != null) {
+        SectionTitle(stringResource(R.string.speech_models_title))
+        SettingsCard {
+            // The models this phone uses: Settings' language, and any a chat chose.
+            val inUse = settings.speechLanguagesInUse(phone)
+            SpeechLanguage.entries.sortedBy { it != SpeechLanguage.ENGLISH }.filter { it in inUse || models[it]?.status == PushSpeech.ModelStatus.Downloaded }.forEachIndexed { i, language ->
+                if (i > 0) RowDivider()
+                models[language]?.let { SpeechModelRow(language, it) { download(language) } }
+            }
         }
     }
 }
@@ -79,7 +125,7 @@ internal fun SpeechEngineSection(state: PushSpeech.State, choose: (PushSpeech.En
         }
     }
     // The chosen engine didn't load: the CPU's runs meanwhile.
-    if (state.using == PushSpeech.Engine.CPU) PageNote(stringResource(R.string.speech_engine_fell_back))
+    if (state.models.values.any { it.using == PushSpeech.Engine.CPU }) PageNote(stringResource(R.string.speech_engine_fell_back))
     PageNote(stringResource(R.string.speech_engine_note))
 }
 

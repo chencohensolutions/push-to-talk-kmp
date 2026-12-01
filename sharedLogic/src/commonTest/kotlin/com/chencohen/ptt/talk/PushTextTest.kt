@@ -17,8 +17,10 @@ class PushTextTest {
     /** Speech to text that hears what it was told to, and counts its pushes. */
     private class FakeSpeech(val said: Spoken?) : SpeechToText {
         val heard = mutableListOf<Int>()
-        override suspend fun transcribe(opus: List<ByteArray>): Spoken? {
+        val languages = mutableListOf<SpeechLanguage>()
+        override suspend fun transcribe(opus: List<ByteArray>, language: SpeechLanguage): Spoken? {
             heard += opus.size
+            languages += language
             return said
         }
     }
@@ -33,6 +35,54 @@ class PushTextTest {
         )
         assertEquals("שלום לך עכשיו", spoken.text)
         assertEquals(listOf(120, 640, 1040), spoken.starts)
+    }
+
+    @Test
+    fun englishComesOutLowercaseWithItsFirstLetterAndIInCapitals() {
+        fun said(vararg words: String) = SpokenWords.of(
+            words.mapIndexed { i, w -> TimedToken(if (i == 0 || !w.startsWith("#")) "▁$w" else w.drop(1), i * 0.4f) },
+            SpeechLanguage.ENGLISH,
+        )
+        assertEquals("Today we will talk about it", said("TODAY", "WE", "WILL", "TALK", "ABOUT", "IT").text)
+        assertEquals("So I think I'm late and I'll go", said("SO", "I", "THINK", "I'M", "LATE", "AND", "I'LL", "GO").text)
+        assertEquals("I was there", said("I", "WAS", "THERE").text)
+        // A word in pieces is one word: its start is the first piece's.
+        val pieces = SpokenWords.of(
+            listOf(TimedToken("▁THERMO", 0.1f), TimedToken("DYNAMICS", 0.5f), TimedToken("▁LAW", 1.0f)), SpeechLanguage.ENGLISH,
+        )
+        assertEquals("Thermodynamics law", pieces.text)
+        assertEquals(listOf(100, 1000), pieces.starts)
+        assertEquals("", SpokenWords.of(emptyList(), SpeechLanguage.ENGLISH).text)
+    }
+
+    @Test
+    fun hebrewIsLeftAsTheModelWroteIt() {
+        assertEquals("שלום", SpokenWords.of(listOf(TimedToken("▁שלום", 0f)), SpeechLanguage.HEBREW).text)
+    }
+
+    @Test
+    fun theLanguageIsTheChatsOwnThenSettingsThenThePhones() {
+        val l = SpeechLanguages
+        assertEquals(SpeechLanguage.HEBREW, l.of(l.PHONE, null, "he"))
+        assertEquals(SpeechLanguage.HEBREW, l.of(l.PHONE, null, "iw"), "Android still says iw")
+        assertEquals(SpeechLanguage.ENGLISH, l.of(l.PHONE, null, "en"))
+        assertEquals(SpeechLanguage.ENGLISH, l.of(l.PHONE, null, "de"), "no model for it: English")
+        assertEquals(SpeechLanguage.ENGLISH, l.of("en", null, "he"), "Settings over the phone")
+        assertEquals(SpeechLanguage.HEBREW, l.of("he", null, "en"))
+        assertEquals(SpeechLanguage.HEBREW, l.of("en", "he", "en"), "the chat's own over Settings")
+        assertEquals(SpeechLanguage.HEBREW, l.of("garbled", null, "he"), "an unknown choice follows the phone")
+    }
+
+    @Test
+    fun aChatsSpeechLanguageIsSetAndTakenOutAndTheModelsInUseFollow() {
+        val base = com.chencohen.ptt.messaging.TalkSettings()
+        assertEquals(setOf(SpeechLanguage.HEBREW), base.speechLanguagesInUse("he"))
+        val own = com.chencohen.ptt.messaging.ChatSwitches.withSpeechLanguage(base, "dana", "en")
+        assertEquals(SpeechLanguage.ENGLISH, own.speechLanguageIn("dana", "he"))
+        assertEquals(SpeechLanguage.HEBREW, own.speechLanguageIn("yoni", "he"))
+        assertEquals(setOf(SpeechLanguage.HEBREW, SpeechLanguage.ENGLISH), own.speechLanguagesInUse("he"))
+        val back = com.chencohen.ptt.messaging.ChatSwitches.withSpeechLanguage(own, "dana", null)
+        assertEquals(base.speechLanguageFor, back.speechLanguageFor)
     }
 
     @Test
@@ -101,6 +151,27 @@ class PushTextTest {
         advanceUntilIdle()
         assertEquals("שלום", hen.chat("dana").single().clip?.text)
         assertEquals("שלום!", dana.chat("hen").single().clip?.text, "its own words, as its own model wrote them")
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun aPushIsWrittenOutInItsChatsLanguage() = runTest {
+        val (_, hen, dana) = pairedPhones()
+        val speech = FakeSpeech(Spoken("on my way", listOf(0)))
+        dana.talk.texts.speech = speech
+        dana.messaging.phoneLanguage = { "he" }
+        dana.talk.dismiss("hen")
+        advanceUntilIdle()
+        push(hen, 60)
+        assertEquals(listOf(SpeechLanguage.HEBREW), speech.languages, "Settings follows the phone: Hebrew")
+        dana.messaging.setTalkSettings(dana.messaging.talkSettings().copy(speechLanguage = "en"))
+        push(hen, 60)
+        assertEquals(SpeechLanguage.ENGLISH, speech.languages.last(), "Settings chose English")
+        dana.messaging.setTalkSettings(com.chencohen.ptt.messaging.ChatSwitches.withSpeechLanguage(dana.messaging.talkSettings(), "hen", "he"))
+        push(hen, 60)
+        assertEquals(SpeechLanguage.HEBREW, speech.languages.last(), "the chat's own choice wins")
+        assertEquals("he", dana.messaging.talkSettings().speechLanguageFor["hen"], "kept")
         hen.stop()
         dana.stop()
     }

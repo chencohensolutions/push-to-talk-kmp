@@ -752,8 +752,17 @@
     <string name="talk_keep_mic_body">הדיבור יוצא מיד. המיקרופון פתוח, והנקודה הירוקה של אנדרואיד נשארת דולקת, כל עוד כפתור הדיבור מוצג. שום דבר לא נשלח עד שלוחצים.</string>
     <string name="talk_lower_others">הנמכת הקול באפליקציות אחרות כשמדברים אליי</string>
     <string name="talk_write_out">לכתוב בועות קול</string>
-    <string name="talk_write_out_body">דיבורים שפספסתי והודעות קוליות נכתבים כטקסט בטלפון הזה (עברית), עם כפתור ניגון. שום דבר לא נשלח: כל טלפון כותב את המילים שלו. לשם כך צריך את מודל הדיבור שלמטה.</string>
+    <string name="talk_write_out_body">דיבורים שפספסתי והודעות קוליות נכתבים כטקסט בטלפון הזה, עם כפתור ניגון. שום דבר לא נשלח: כל טלפון כותב את המילים שלו. לשם כך צריך מודל דיבור לשפה, למטה.</string>
     <string name="speech_model_title">מודל הדיבור</string>
+    <string name="speech_models_title">מודלי דיבור</string>
+    <string name="speech_model_for">מודל ה%1$s</string>
+    <string name="speech_model_unavailable">עדיין לא זמין.</string>
+    <string name="speech_language_title">שפת הכתיבה</string>
+    <string name="speech_language_phone">שפת הטלפון</string>
+    <string name="speech_language_now">כרגע: %1$s</string>
+    <string name="speech_language_en">אנגלית</string>
+    <string name="speech_language_he">עברית</string>
+    <string name="speech_language_note">השפה שבה בועות קול נכתבות. בדף של כל צ׳אט אפשר לבחור שפה משלו. לכל שפה יש מודל משלה; מודל שעדיין לא בטלפון יורד לבד ב-Wi-Fi, ועד אז בועות הקול שלה מוצגות בלי מילים.</string>
     <string name="speech_model_here">בטלפון (%1$d MB).</string>
     <string name="speech_model_missing">עדיין לא בטלפון (%1$d MB). הוא יורד לבד ב-Wi-Fi.</string>
     <string name="speech_model_downloading">מוריד: %1$d מתוך %2$d MB.</string>
@@ -999,6 +1008,7 @@
     <string name="talk_trace_voice_m">%1$s דיבר</string>
     <string name="talk_trace_voice_f">%1$s דיברה</string>
     <string name="contact_keep_title">בצ׳אט</string>
+    <string name="contact_speech_language_title">שפת הכתיבה</string>
     <string name="contact_tell_muted_title">השתקה</string>
     <string name="contact_tell_muted_follow_on">כרגע: מקבלים הודעה</string>
     <string name="contact_tell_muted_follow_off">כרגע: בלי הודעה</string>

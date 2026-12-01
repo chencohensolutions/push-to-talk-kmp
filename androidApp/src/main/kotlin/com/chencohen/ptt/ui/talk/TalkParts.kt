@@ -521,6 +521,28 @@ internal fun TellMutedCard(chat: String, talk: com.chencohen.ptt.messaging.TalkS
     com.chencohen.ptt.ui.style.PageNote(stringResource(R.string.talk_tell_muted_body), top = 6)
 }
 
+/**
+ * A contact's or group's Speech language (2026-12-01, hen: "the model language should be selected per chat"): as
+ * Settings › Talk (the default), English or Hebrew. Kept on this phone.
+ */
+@Composable
+internal fun SpeechLanguageCard(chat: String, talk: com.chencohen.ptt.messaging.TalkSettings, set: (com.chencohen.ptt.messaging.TalkSettings) -> Unit) {
+    val phone = java.util.Locale.getDefault().language
+    com.chencohen.ptt.ui.style.SectionTitle(stringResource(R.string.contact_speech_language_title))
+    com.chencohen.ptt.ui.style.SettingsCard {
+        val own = talk.speechLanguageFor[chat]
+        fun choose(code: String?) = set(com.chencohen.ptt.messaging.ChatSwitches.withSpeechLanguage(talk, chat, code))
+        ChoiceRow(
+            stringResource(R.string.media_original_videos_follow),
+            stringResource(R.string.speech_language_now, com.chencohen.ptt.ui.settings.speechLanguageName(com.chencohen.ptt.talk.SpeechLanguages.of(talk.speechLanguage, null, phone))),
+            com.chencohen.ptt.talk.SpeechLanguages.parse(own) == null,
+        ) { choose(null) }
+        com.chencohen.ptt.talk.SpeechLanguage.entries.sortedBy { it != com.chencohen.ptt.talk.SpeechLanguage.ENGLISH }.forEach { language ->
+            ChoiceRow(com.chencohen.ptt.ui.settings.speechLanguageName(language), null, own == language.code) { choose(language.code) }
+        }
+    }
+}
+
 /** A contact's or group's Chat direction (2026-11-24, hen): follow the phone (the default), right to left, left to right. */
 @Composable
 internal fun ChatDirectionCard(direction: Int, set: (Int) -> Unit) {

@@ -141,6 +141,7 @@ private fun hub(context: Context): Messaging {
             it.screenWidthPx = minOf(bounds.width(), bounds.height())
             it.screenHeightPx = maxOf(bounds.width(), bounds.height())
         }
+        it.phoneLanguage = { java.util.Locale.getDefault().language }
         // Originals of what this phone shares go up at once on Wi-Fi (2026-11-28, hen).
         val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java)
         it.unmetered = {
