@@ -14,6 +14,7 @@ final class TalkModel: ObservableObject {
     let settings: SettingsStore
     let messages = Messages()
     let pictures: Pictures
+    let mediaProgress: MediaProgress
 
     /// The enrollment wizard is on screen: a phone without an identity, or Register again.
     @Published var showWizard: Bool
@@ -43,6 +44,7 @@ final class TalkModel: ObservableObject {
         pairing = Store(ptt.pairing.currentState) { ptt.pairing.observe(onChange: $0) }
         settings = Store(ptt.settingsController.currentState) { ptt.settingsController.observe(onChange: $0) }
         pictures = Pictures(ptt: ptt)
+        mediaProgress = MediaProgress(ptt: ptt)
         showWizard = !ptt.connection.currentState.enrolled
         // In its last 30 days the certificate is renewed; offline, it is tried again at the next start.
         ptt.renewal.renewIfDue(onDone: { result in

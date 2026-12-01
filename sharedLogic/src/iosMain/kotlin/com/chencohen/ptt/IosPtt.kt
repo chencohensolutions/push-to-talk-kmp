@@ -115,6 +115,8 @@ class IosPtt(
         )
         settingsController = SettingsController(settings, connection.state)
 
+        // iOS takes shared media (pictures, videos): senders give it previews and originals, not the text fallback.
+        com.chencohen.ptt.messaging.ContentCodec.myCaps = com.chencohen.ptt.messaging.ContentCodec.CAPS_SAID or com.chencohen.ptt.messaging.ContentCodec.CAPS_MEDIA
         val store = IosSecureStore(host.db)
         hub = Messaging(
             settings = settings,

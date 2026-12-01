@@ -303,11 +303,27 @@ private struct MessageRow: View {
     let delete: (String, Bool) -> Void
 
     var body: some View {
+        let items = mediaItems
         HStack(spacing: 0) {
-            if message.outgoing { Spacer(minLength: 48) }
-            bubble
+            if !items.isEmpty {
+                // Pictures and videos run as wide as the screen, out through the chat's side padding.
+                VStack(spacing: 2) {
+                    MediaInChat(message: message, items: items)
+                    HStack(spacing: 0) {
+                        if message.outgoing { Spacer(minLength: 48) }
+                        bubble
+                        if !message.outgoing { Spacer(minLength: 48) }
+                    }
+                    .padding(.horizontal, 12)
+                }
+                .padding(.horizontal, -12)
                 .contextMenu { menu }
-            if !message.outgoing { Spacer(minLength: 48) }
+            } else {
+                if message.outgoing { Spacer(minLength: 48) }
+                bubble
+                    .contextMenu { menu }
+                if !message.outgoing { Spacer(minLength: 48) }
+            }
         }
         // Messages of one run sit close; a new writer gets a little air.
         .padding(.top, startsRun ? 8 : 2)
@@ -349,6 +365,8 @@ private struct MessageRow: View {
         .accessibilityValue(statusWords)
     }
 
+    private var mediaItems: [IosMediaItem] { message.deleted ? [] : IosMediaViews.shared.items(message: message) }
+
     @ViewBuilder
     private var content: some View {
         if message.deleted {
@@ -361,6 +379,12 @@ private struct MessageRow: View {
             Label(Lines.preview(message), systemImage: message.clip?.video == true ? "video.circle" : "waveform")
                 .font(.system(size: 15))
                 .foregroundStyle(textColor)
+        } else if message.media != nil {
+            // The pictures are above; only the caption sits in this bubble.
+            let words = IosMediaViews.shared.caption(message: message)
+            if !words.isEmpty {
+                Text(words).font(.system(size: 16)).foregroundStyle(textColor).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            }
         } else {
             let words = message.body.isEmpty ? Lines.preview(message) : message.body
             Text(words)
