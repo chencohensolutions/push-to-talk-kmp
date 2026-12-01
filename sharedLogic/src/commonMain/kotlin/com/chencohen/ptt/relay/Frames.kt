@@ -85,6 +85,23 @@ internal data class TalkAck(@ProtoNumber(1) val burstId: String = "")
 internal data class BufferedTalkFrame(@ProtoNumber(14) val bufferedTalk: BufferedTalk) : FrameKind
 
 @Serializable
+internal data class TalkKeptFrame(@ProtoNumber(16) val talkKept: TalkKept) : FrameKind
+
+/**
+ * A push this user said that the server's recorder kept for someone who wasn't in the talk room (2026-12-01): blob
+ * [blobId] holds it ([media]: "audio" or "video", one blob each). [burstId] is the clip id of the push's own message.
+ */
+@Serializable
+internal data class TalkKept(
+    @ProtoNumber(1) val blobId: String = "",
+    @ProtoNumber(2) val burstId: String = "",
+    @ProtoNumber(3) val peer: String = "",
+    @ProtoNumber(4) val group: String = "",
+    @ProtoNumber(5) val media: String = "",
+    @ProtoNumber(6) val startedAt: Long = 0,
+)
+
+@Serializable
 internal data class HearStateFrame(@ProtoNumber(15) val hearState: HearState) : FrameKind
 
 /**

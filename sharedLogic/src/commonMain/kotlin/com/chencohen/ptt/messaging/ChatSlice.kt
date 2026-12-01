@@ -73,7 +73,7 @@ data class ChatSlice(
     fun captionWaits(id: String): Boolean = messages.lastOrNull { it.id == id }?.let { it.outgoing && it.media?.quiet == true } == true
 
     /** Whether [clip]'s burst stays here as a message (TalkSettings.keeps). */
-    fun keeps(clip: Clip): Boolean = clip.kind == ClipKind.VOICE || (if (clip.video) keepVideo else keepVoice)
+    fun keeps(clip: Clip): Boolean = clip.kind == ClipKind.VOICE || clip.keptBlobs.isNotEmpty() || (if (clip.video) keepVideo else keepVoice)
 }
 
 /**

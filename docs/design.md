@@ -1486,6 +1486,14 @@ a group). The sender can delete it for everyone before or after it is played: de
 removes the server's buffer at once, and an end-to-end delete, as for a message, removes it from the phones that
 already have it. A push everyone heard live makes no bubble (unless the chat keeps pushes).
 
+**Telling the talker** (2026-12-01, hen: "when video or audio transmission turn into a message, i want to see it in chat
+also, not just him, and i want to be able to delete it"). The server sends the talker's devices a `TalkKept` frame (blob
+id, burst id) for each buffer it keeps (a video push: two), live and again on connecting. `Talk.onKept` puts the blobs on
+my own message of that push (`Clip.keptBlobs`; told before the message exists, held until `granted`), and a message with
+`keptBlobs` is kept in the chat as a bubble whatever Keep voice / Keep video say (`ChatRows`, `ChatSlice`,
+`TalkSettings.keeps`). Deleting it for everyone calls `deleteTalkBuffer` for each blob (after the Undo, with the rest,
+NOT_FOUND counts as done) before the end-to-end delete. A frame without a burst id is ignored.
+
 **Groups.** Members with the group chat open are in its room live; the others get the buffer and a push. Opening a
 group doesn't warm its members (no silent group warm-up) unless hen asks for it.
 
