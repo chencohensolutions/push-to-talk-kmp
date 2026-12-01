@@ -502,6 +502,24 @@ internal object FloatingPills {
         /** The face in its own frame, so the ended pill's other face can leave from over it. */
         private val faceStack = FrameLayout(context)
 
+        // The call-ended pill's pieces: declared before init, which builds its slot (addEndedSlot).
+        /** The clock's slot under the face in the ended pill: the clock fading out, the crossed microphone fading in. */
+        private var endedSlot: FrameLayout? = null
+        private var endedClock: TextView? = null
+        private var endedBadge: ImageView? = null
+        private val badgeFill = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+        /** The joined pill's other face, on its way out. */
+        private var leaver: FaceRing? = null
+        private var ending: android.animation.ValueAnimator? = null
+
+        /** The call end this pill shows ([HungUp.at]; 0: none). Kept while it goes up, until a push of mine. */
+        var endedAt = 0L
+            private set
+
+        /** The timer's start as it last showed: the ended pill's clock fades out from it. */
+        var shownSince = 0L
+            private set
+
         /** The face and (off) the handset, side by side; the timer under them. */
         private val faceRow = LinearLayout(context)
 
@@ -637,23 +655,6 @@ internal object FloatingPills {
         }
 
         // ---- The call-ended pill (CallEnded; 2026-12-01, hen, "B") -------------------------------------------------
-
-        /** The clock's slot under the face in the ended pill: the clock fading out, the crossed microphone fading in. */
-        private var endedSlot: FrameLayout? = null
-        private var endedClock: TextView? = null
-        private var endedBadge: ImageView? = null
-        private val badgeFill = GradientDrawable().apply { shape = GradientDrawable.OVAL }
-        /** The joined pill's other face, on its way out. */
-        private var leaver: FaceRing? = null
-        private var ending: android.animation.ValueAnimator? = null
-
-        /** The call end this pill shows ([HungUp.at]; 0: none). Kept while it goes up, until a push of mine. */
-        var endedAt = 0L
-            private set
-
-        /** The timer's start as it last showed: the ended pill's clock fades out from it. */
-        var shownSince = 0L
-            private set
 
         private fun addEndedSlot() {
             val context = view.context
