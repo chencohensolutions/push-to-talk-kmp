@@ -1,6 +1,7 @@
 package com.chencohen.ptt.talk.live
 
 import com.chencohen.ptt.talk.CanHearRules
+import com.chencohen.ptt.talk.HeardStatus
 import com.chencohen.ptt.talk.Hear
 import com.chencohen.ptt.talk.HungUp
 import com.chencohen.ptt.talk.NowPlaying
@@ -35,6 +36,18 @@ class LiveInputs(
      * (LiveState.pushReadyIn, the one answer); null: none. Push's ring reads it.
      */
     val room: String? = null,
+    /** The users in the room named by [room] now (LiveState.present): who is there with me. Nothing outside it. */
+    val present: Set<String> = emptySet(),
+    /**
+     * My microphone is live in the room named by [room] and its audio is going out (LiveState.sending). My face stays
+     * grey dashes until then. Not asked outside that room (a push by its clip has no such moment).
+     */
+    val sending: Boolean = true,
+    /**
+     * "Keep the microphone ready" is on (TalkSettings.keepMicReady; 2026-12-01, hen: "remove the grey circle when mic
+     * is ready, it is pointless"): the microphone is there from the press, so my face doesn't wait for [sending].
+     */
+    val micReady: Boolean = false,
 ) {
     /**
      * [t]'s push in [chat] is video: its pictures are arriving in the room, or its message says so (2026-11-25, hen: a
@@ -173,6 +186,15 @@ data class ChatLive(
      * burst: a screen buzzes when this turns to a new burst); null before, and with no held push.
      */
     val heardBuzz: String? = null,
+    /**
+     * While I hold Push here: who can't hear it and it shows (2026-12-01, hen: "i want to be able to know if she is not
+     * hearing me"): they who can't hear and are in the room with me (I'd otherwise take it that they hear), or told
+     * me their phone saved the push (HeardStatus, through the room or by chat message). Empty otherwise; a screen
+     * draws a small crossed speaker on my face.
+     */
+    val unheardBy: Set<String> = emptySet(),
+    /** My held push's clip once [unheardBy] has someone: one short rejecting buzz under the finger, once per burst. */
+    val cantHearBuzz: String? = null,
 ) {
 
     val muted: Boolean get() = mutedUntil != null
@@ -252,7 +274,12 @@ data class ChatLive(
             // While it still connects (REQUESTING) the clip id may be empty: the ring is already waiting, grey dashes.
             val heldPush = mine?.takeIf { myHandsFree == null && !it.handsFree }
             val heldClip = heldPush?.clip?.takeIf { it.isNotEmpty() }
-            val heardMe = heldPush?.let { HeardFace.of(inputs.hears(chat).keys.filter { it != me.user && it !in cantHear }, told) }
+            val present = if (inputs.room == chat) inputs.present else emptySet()
+            val listeners = inputs.hears(chat).keys.filter { it != me.user && it !in cantHear }
+            // In the room, grey dashes until my microphone is live there and sending (LiveState.sending).
+            val sending = inputs.sending || inputs.micReady || inputs.room != chat
+            val heardMe = heldPush?.let { if (sending) HeardFace.of(listeners, told, present) else HeardFace.WAITING }
+            val unheardBy = if (heldPush == null) emptySet() else cantHear.filter { it in present || (told[it] ?: 0) in CanHearRules.SAVED }.toSet()
             val theirHandsFree = talkers.any { it.handsFree }
             val othersLive = talkers.isNotEmpty() || playing?.let { it.live && it.from != me.user } == true
             return ChatLive(
@@ -281,7 +308,10 @@ data class ChatLive(
                 told = told,
                 pushRing = PushRing.of(inputs.room == chat, cantHear.isNotEmpty()),
                 heardMe = heardMe,
-                heardBuzz = heldClip?.takeIf { HeardFace.buzz(it, heardMe, buzzedFor = null) },
+                // Solid by presence alone is no news: the buzz is for a phone that said it plays.
+                heardBuzz = heldClip?.takeIf { HeardFace.buzz(it, heardMe.takeIf { listeners.all { u -> HeardStatus.heard(told[u] ?: 0) } }, buzzedFor = null) },
+                unheardBy = unheardBy,
+                cantHearBuzz = heldClip?.takeIf { unheardBy.isNotEmpty() },
             )
         }
     }
@@ -310,6 +340,23 @@ enum class FaceRing {
  */
 object Joined {
     fun of(theirs: Boolean, mine: Boolean): Boolean = theirs && mine
+
+    /** What joins (2026-12-01, hen): two voices (one pill, both faces), a video and a voice, or two videos (one pill). */
+    enum class Kind { NONE, VOICES, VIDEO_VOICE, VIDEOS }
+
+    /** One side as the row shows it: live ([on]), as a video box or a voice pill, hands-free or holding Push. */
+    data class Side(val on: Boolean, val video: Boolean, val handsFree: Boolean)
+
+    /**
+     * Joined only when both are on and both are hands-free; a push still held is its own pill (2026-12-01, hen: "video
+     * handsfree and another push should appear in separate pills, only both handsfree in one pill").
+     */
+    fun kind(theirs: Side, mine: Side): Kind = when {
+        !theirs.on || !mine.on || !theirs.handsFree || !mine.handsFree -> Kind.NONE
+        theirs.video && mine.video -> Kind.VIDEOS
+        theirs.video || mine.video -> Kind.VIDEO_VOICE
+        else -> Kind.VOICES
+    }
 }
 
 /**

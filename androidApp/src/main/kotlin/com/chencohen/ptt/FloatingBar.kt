@@ -645,9 +645,12 @@ internal object FloatingBar {
 
     /** The bar's window went ([FloatingWindows.remove]): its views, its moves and what it drew of my press go too. */
     internal fun forget(context: Context) {
-        setHere(context, null)
+        // The camera first (2026-12-01, hen: the camera was on while nothing was pushed): nothing of the bar may keep
+        // it warm, and its preview goes off, before the chat is let go of.
+        warming = false
         if (previewOn) preview(context, false)
         previewOn = false
+        setHere(context, null)
         ringing = null
         chatButton = null
         chatFaceOf = null
@@ -822,8 +825,14 @@ internal object FloatingBar {
                 }
                 com.chencohen.ptt.talk.live.PushGesture.Step.Urgent -> becomeUrgent(context)
                 // Starting to slide up: the camera opens now, so the video starts fast at the lock.
-                is com.chencohen.ptt.talk.live.PushGesture.Step.Warm -> if (step.on && !warming && cameraAllowed(context)) {
-                    warming = true
+                // Sliding back down (or away, or let go) closes it again; the chat's camera lets go after COOL_AFTER_MS.
+                is com.chencohen.ptt.talk.live.PushGesture.Step.Warm -> if (step.on) {
+                    if (!warming && cameraAllowed(context)) {
+                        warming = true
+                        showMode(context)
+                    }
+                } else if (warming && !locked && !sendingVideo) {
+                    warming = false
                     showMode(context)
                 }
                 com.chencohen.ptt.talk.live.PushGesture.Step.AskCamera -> {
@@ -895,9 +904,8 @@ internal object FloatingBar {
                     // the card or leaves it (BarCard).
                     cardAtDown = cardLevels
                     downAtDown = downGoal
-                    main.removeCallbacks(coolCamera)
-                    // Get camera ready while talking (on by default): the camera opens now, unseen.
-                    warming = messagingState(context).value.talkSettings.cameraReady && cameraAllowed(context)
+                    // A plain push never opens the camera: only the slide up does (the gesture's Warm).
+                    warming = false
                     downY = e.rawY
                     downX = e.rawX
                     urgent = false
@@ -921,11 +929,6 @@ internal object FloatingBar {
                 if (gesture.phase != com.chencohen.ptt.talk.live.PushGesture.Phase.SWIPING) {
                     v.isPressed = false
                     showLockHint(false)
-                    // Let go 2 s after the finger lifts without the slide up: a quick press again reuses it.
-                    if (warming && !locked) {
-                        main.removeCallbacks(coolCamera)
-                        main.postDelayed(coolCamera, 2_000)
-                    }
                 }
                 val now = System.currentTimeMillis()
                 follow(if (cancelled) gesture.cancel(now) else gesture.up(now))
@@ -1582,14 +1585,6 @@ internal object FloatingBar {
     internal fun updateStop() {
         val stop = stopPill ?: return
         stop.contentDescription = stop.context.getString(R.string.talk_stop_sending)
-    }
-
-    internal val coolCamera = Runnable {
-        val root = pillWindow ?: return@Runnable
-        if (!locked && !sendingVideo) {
-            warming = false
-            showMode(root.context)
-        }
     }
 
     /** The camera isn't allowed yet: the chat opens, where Android asks. */

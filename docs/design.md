@@ -486,25 +486,43 @@ through ptt-server's `/rtc` (mTLS, like `/ws`), and `serverInfo.liveTalk` says w
   published, so nothing of the microphone leaves the phone between the publish and its mute.
   **Nothing but a push is sent** (2026-11-30, hen: no audio packet, not even silence, unless the UI shows me live). The
   engine opens its recorder when the send stream starts, after the pre-publish disable, and Opus DTX sent a silence
-  packet about every 400 ms until the first press. `LiveKitTalkTransport.quietNow` ends it 150 ms after each publish:
-  the device module's microphone mute around two enabled edges (the second makes the engine stop native recording).
+  packet about every 400 ms until the first press. `LiveKitTalkTransport.quietNow` ends it: the device module's microphone
+  mute around two enabled edges (the second makes the engine stop native recording). It runs on the published track's
+  first audio buffer while no press is on (`QuietOnFirstBuffer`, once per publish, off the recorder's thread), because
+  the engine started its recorder after the old fixed 150 ms in 3 of 9 publishes (emulators) and packets left until the
+  watchdog; the 150 ms timer stays as the fallback when no buffer came by then.
   `probeAudio` is the watchdog: every 2 s it reads the outbound `packetsSent` and `bytesSent`, muted or not; growth with
   no push of mine live (and none ended in the last 2.5 s: the 300 ms tail) is logged as a warning and made quiet again;
   debug builds log each quiet tick (`quiet: +0 packets, +0 bytes`). The transport tells LiveTalk when its microphone
   appears or goes (`TalkTransportListener.micChanged`), so `micReady` and Push's ring follow it.
-  **The recorder is held open** (Settings › Talk › Keep the microphone ready while Push shows: **the switch is hidden until a safe way to hold the
-  recorder is found**, the stored setting stays and is off, so nothing reaches this path; hen:
-  "every time the button is visible, open the mic to be able to push quickly"): at the end of `prepareMic` the device
-  module's `requestStartRecording()` keeps the AudioRecord running through mutes (samples reach the native side, and
-  so the encoder, only while native recording is on), and `releaseMic`, `leave` and `listenOnly(true)` call
-  `requestStopRecording()`. The floating bar's Push also keeps the microphone service type while it shows
+  **The recorder is prewarmed** (Settings › Talk › Keep the microphone ready while Push shows, on by default; hen:
+  "every time the button is visible, open the mic to be able to push quickly"): `LiveKitTalkTransport.prewarm` calls
+  the device module's `prewarmRecording()`, which starts the Java AudioRecord and its thread without the native and
+  client flags, so no sample reaches the engine or the encoder until a press, and nothing is sent (the engine's own held-recorder path, `requestStartRecording`, leaked
+  packets and aborted the app on a native stop; it is gone). It runs when `quietNow` has finished (after a publish,
+  by the first buffer or the timer, and after the watchdog's quiet, 100 ms later because the edges' native stop lands after `quietNow` returns and would close a recorder prewarmed before it) and at the end of every push's muting job in
+  `setTalking(false)`, which every end arrives at: a release, the Mute button (it stops transmission) and a
+  hands-free stop. So the microphone is ready again after each push. It runs off the main thread (the call blocked
+  122 to 749 ms on the emulator), one at a time, never while a push is on, without the quiet lock, and logs "microphone
+  prewarmed (...): result, N ms". `disableAudioPrewarming` stays true (LiveKit's own room-level prewarm is not used;
+  the transport calls the device module directly). `releaseMic`, `leave` and `listenOnly(true)` call
+  `requestStopRecording()`, which closes a prewarmed recorder; the switch turned off does the same
+  (`keepReadyChanged`, from `TalkApp`), turned on it prewarms. A prewarm buffer may fire `QuietOnFirstBuffer` once after
+  a timer fallback; that edge is harmless. Where Push shows is `RoomPlan` → `LiveTalk.prepareMic` → `prepareAudio(on)`;
+  with the bar gone, or the screen off or locked, `Messaging.pushShowing(null)` releases the microphone, so the green
+  dot goes with the button. The floating bar's Push also keeps the microphone service type while it shows
   (`PushRuns.holdMic`, from `Messaging.pushShowing`), so the recorder isn't silenced in the background. Off, the
-  recorder opens only on a press. **Off by default for now:** measured on the emulator with LiveKit 2.30.0, holding
-  the recorder (`requestStartRecording`) makes the native side send packets again (+15 to +34 packets in the first
-  seconds, caught by the watchdog), and a native stop while it runs (the release's second enabled edge, `quietNow`)
-  aborts the app in `WebRtcAudioRecord.nativeDataIsRecorded` (a null buffer span). The transport therefore stops the
-  recorder before such an edge and opens it again 100 ms later; that still leaked and aborted once on a release, so
-  the switch stays hidden and off until another way is found.
+  recorder opens only on a press.
+  **Later: Talk owns the microphone.** Instead of LiveKit's recorder, Talk keeps its own AudioRecord (voice-communication
+  source) open while Push shows and reads it into a one-second ring; LiveKit's device module opens no recorder
+  (`setAudioRecordEnabled(false)`) and takes 10 ms at a time from the ring through the track's audio buffer callback,
+  only while a push is live. Tried on the emulator on 2026-12-01 (scratch only, never committed): on the emulator its
+  best presses were about 10 ms faster than prewarm's; the medians (20 vs 65 ms) are within that emulator's noise. Its
+  real gain is that the recorder never closes between pushes, so a press right after a release never waits for it to
+  reopen. No packet left the phone while idle (24 idle checks); no crash. About 300 lines, all Android-only
+  (`LiveKitTalkTransport`). Not chosen now because prewarm is LiveKit's own path and far smaller. Before it can ship it
+  needs an S25 test: echo cancelling with the room on the speaker, Bluetooth and wired headsets, another app taking the
+  microphone, and a longer idle run (150+ checks).
 - **Hearing.** A listener in the room with the talker waits up to 400 ms at STARTED for the talker's live audio to
   decrypt (`hearsLive`); if it does, the burst's clip is kept but not played (and acked). If the clip's segments have
   come by then, the clip plays, from its first segment, and that talker's live track for this burst is silenced, so
@@ -1333,9 +1351,16 @@ and comes back when the microphone is free and Push still shows (MicGuard, Audio
 ## The camera only while the slide-up shows (2026-11-25, standing rule)
 
 hen: "the camera should open only when the slide-to-video is appearing on screen". The camera (and its encoder and the
-room's video track reading it) is open only while a press holds Push with the slide-up-to-video target showing (with
-Settings › Talk › Get camera ready while talking on), or while video is live. Letting go without sliding up closes it at
-once (no linger); a quick press again opens it anew one step at a time, so it never comes up black. A camera another app
+room's video track reading it) is open only from the moment the finger starts sliding up toward the video target (PushGesture's `Warm`, 16 dp up;
+2026-12-01: a plain push never opens it; the old Settings › Talk › Get camera ready while talking switch is gone), or while video is live. Sliding back down, letting go or turning aside closes it (the bar at once, the chat after
+`COOL_AFTER_MS`, 1.5 s; the room's own linger is none); the video box grows open only after the camera's first picture (`firstFrame`, Android
+side; a failed camera never grows it); a quick press again opens it anew one step at a time, so it never comes up black. The room's camera track follows
+the same rule (2026-12-01, hen: "the camera was on while I wasn't live"): it is published only from the slide up or
+while video is live (`VideoGate`, shared), not when the room is joined or Push shows; sliding back, a Stop or a release
+with no video live closes it (`closeVideo`: muted, not enabled, not read, unpublished, stopped), and a watchdog in the
+room's probe closes it if its outgoing video still grows 2.5 s after nothing wanted it (`VideoLeak`; log "video left
+while nothing is pushed"). A push let go before its floor was asked for ends at once, so no stale own push keeps the
+"you" box and the camera. A camera another app
 holds is not taken (CameraManager's availability): the slide up stays voice only and says "The camera is in use by
 another app".
 
@@ -1451,3 +1476,20 @@ comes while it can't hear is saved (CanHearRules), the talker told end to end (T
 pushes through Do Not Disturb with the contact's switch and Do Not Disturb access (AndroidDndGate). Screens:
 docs/screens/talk.md, "Who can hear you". The listener's live state follows the talker's room beats (TalkBeat,
 LiveSigns): docs/screens/talk.md, "Live for exactly as long as they transmit".
+**Heard through the room** (2026-12-01, hen: "i want to be able to know if she is not hearing me, and make this through the
+room if she is in the room. but i can assume that if i see her in room, she can hear me"): seeing someone in the talk
+room (`LiveState.present`, the header avatar's "in room") already says they hear me, so while I hold Push my face's ring
+goes solid by presence alone (`HeardFace.of(listeners, told, present)`, `LiveInputs.present`: PLAYING when each listener who
+can hear is there or told a heard status; no buzz on that, the buzz is for a told status). What the room carries is the
+exception, `RoomHeard`: a tiny data message on the room's reliable channel (topic `heard`, plaintext "burst|status", any
+`HeardStatus` 1..10, AES-GCM with a 12-byte nonce, aad "talk heard v1|" + the sender's "user.device"), sealed with the
+TALKER's room key for that chat (one copy per distinct key of theirs, normally one), which the listener holds. `Talk.tell`
+sends it (`LiveTalk.tellHeard`, from the Main room or a room only listened in) once per status change of a burst, only
+the news: a push saved there (Do Not Disturb, silent, in a call, dismissed, asleep, urgent not allowed), or a played one
+after a saved one (an urgent push let through), which clears it; the first HEARING goes by the chat message only.
+With "tell when I mute" off a silent mute sends nothing. The talker opens it with its own key and the true sender
+(`LiveTalk.onHeard`, `Talk.onRoomHeard`) and applies it in the order it comes, for a burst of mine in that chat, never
+for my other device, in memory only (never `clip.heardBy`). The chat message (`takeHeard`) is unchanged, always applies,
+and is the stored record. Who can't hear (`ChatLive.unheardBy`: can't hear and in the room, or told saved) gets a small
+crossed speaker on my face (a group: a row of their own small faces below mine) and one rejecting buzz per burst (`cantHearBuzz`). Android-only: the badge drawing
+(`LocalMyUnheard`, `LocalMyUnheardFaces`, `GlowRing.unheard`, `FloatingPills.UnheardRow`), the haptic, and `LiveKitTalkTransport`.

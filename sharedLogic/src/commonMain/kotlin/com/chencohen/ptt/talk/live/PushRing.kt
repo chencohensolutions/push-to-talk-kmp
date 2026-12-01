@@ -63,9 +63,13 @@ enum class HeardFace {
     PLAYING;
 
     companion object {
-        /** From what [listeners] (those who can hear my push now) told of it ([HeardStatus]; 0 nothing yet). */
-        fun of(listeners: Collection<String>, told: Map<String, Int>): HeardFace =
-            if (listeners.isNotEmpty() && listeners.all { HeardStatus.heard(told[it] ?: 0) }) PLAYING else WAITING
+        /**
+         * From what [listeners] (those who can hear my push now) told of it ([HeardStatus]; 0 nothing yet) and who
+         * is in the room with me ([present]; 2026-12-01, hen: "if i see her in room, she can hear me"): PLAYING when
+         * each is there or has told it plays.
+         */
+        fun of(listeners: Collection<String>, told: Map<String, Int>, present: Set<String> = emptySet()): HeardFace =
+            if (listeners.isNotEmpty() && listeners.all { it in present || HeardStatus.heard(told[it] ?: 0) }) PLAYING else WAITING
 
         /**
          * One short buzz under the finger, once per burst: when [clip]'s other end plays it ([face] PLAYING), and only

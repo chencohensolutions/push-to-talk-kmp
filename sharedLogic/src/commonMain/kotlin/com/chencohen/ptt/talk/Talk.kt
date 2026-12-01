@@ -153,7 +153,7 @@ data class TalkUiState(
      * Each chat's call time (2026-11-30, hen: "it should respect the first timer that started, that's the call time. It
      * should be the same in the chat, on the floating window and on the call screen"): when the first hands-free in it
      * began, mine or theirs, kept through renewals, joining and splitting while anyone there stays hands-free, and gone
-     * only when nobody is, after a renewal's grace ([CallStarts]). Every timer reads it.
+     * only when nobody is, after a renewal's grace, or at once on my Stop or a Hang up ([CallStarts]). Every timer reads it.
      */
     val callSince: Map<String, Long> = emptyMap(),
     /**
@@ -234,17 +234,33 @@ object HandsFreeClock {
  * One call time per chat (2026-11-30, hen: "the timer is weird. It should respect the first timer that started, that's
  * the call time"): the moment the first hands-free in the chat began, mine or theirs. A renewal (a new push every 55 s,
  * its own start time) or someone else going hands-free later never moves it; it ends only once nobody in the chat is
- * hands-free, [graceMs] after (a renewal's moment between two pushes isn't an end).
+ * hands-free, [graceMs] after (a renewal's moment between two pushes isn't an end), and at once on Stop (my hands-free
+ * ending with theirs not on) or Hang up (2026-12-01: the floating bar showed for 5 s after leaving).
  */
 class CallStarts(private val graceMs: Long = GRACE_MS) {
     private val since = HashMap<String, Long>()
     private val quietSince = HashMap<String, Long>()
 
+    /** The chats where my hands-free was on at the last [update]: its going off is a Stop. */
+    private var mineWas = emptySet<String>()
+
+    /** When theirs was last hands-free in each chat. */
+    private val theirsAt = HashMap<String, Long>()
+
     /** A chat has gone quiet and waits out its grace: [update] again after it. */
     val waiting: Boolean get() = quietSince.isNotEmpty()
 
-    /** [handsFree]: each chat where someone is hands-free now, with the earliest hands-free start known there. */
-    fun update(handsFree: Map<String, Long>, now: Long): Map<String, Long> {
+    /**
+     * [theirs] and [mine]: each chat where they, or I, are hands-free now, with the earliest hands-free start known
+     * there. [hungUp]: the calls ended (Hang up, by either side). A chat with nobody hands-free ends after its grace,
+     * but at once (2026-12-01, hen: "when ending call and exit the app, the floating window appears, it shouldn't") when
+     * it was hung up since its call began, or when my hands-free ended in this update (Stop) and theirs wasn't on within
+     * the grace: a renewal's gap is theirs or mine between two pushes, never a Stop.
+     */
+    fun update(theirs: Map<String, Long>, mine: Map<String, Long>, hungUp: Map<String, HungUp>, now: Long): Map<String, Long> {
+        val handsFree = HashMap<String, Long>(theirs)
+        mine.forEach { (chat, start) -> handsFree[chat] = minOf(handsFree[chat] ?: start, start) }
+        theirs.keys.forEach { theirsAt[it] = now }
         for ((chat, start) in handsFree) {
             quietSince.remove(chat)
             val was = since[chat]
@@ -252,12 +268,20 @@ class CallStarts(private val graceMs: Long = GRACE_MS) {
         }
         for (chat in since.keys.toList()) {
             if (chat in handsFree) continue
+            val hung = hungUp[chat]?.let { it.at >= (since[chat] ?: 0L) } == true
+            val stopped = chat in mineWas && theirsAt[chat]?.let { now - it >= graceMs } != false
+            if (hung || stopped) {
+                since.remove(chat)
+                quietSince.remove(chat)
+                continue
+            }
             val quiet = quietSince.getOrPut(chat) { now }
             if (now - quiet >= graceMs) {
                 since.remove(chat)
                 quietSince.remove(chat)
             }
         }
+        mineWas = mine.keys.toSet()
         return since.toMap()
     }
 
@@ -265,8 +289,8 @@ class CallStarts(private val graceMs: Long = GRACE_MS) {
         /** A chat with nobody hands-free for this long has ended its call: the one run gap (a renewal's is about a second). */
         const val GRACE_MS = LiveRun.GAP_MS
 
-        /** Who is hands-free in each chat now (theirs and mine), and the earliest of their hands-free starts. */
-        fun handsFreeIn(state: TalkUiState): Map<String, Long> {
+        /** Who of them is hands-free in each chat now, and the earliest of their hands-free starts. */
+        fun theirsIn(state: TalkUiState): Map<String, Long> {
             val out = HashMap<String, Long>()
             state.talking.forEach { (chat, list) ->
                 list.filter { it.handsFree }.forEach { t ->
@@ -274,9 +298,11 @@ class CallStarts(private val graceMs: Long = GRACE_MS) {
                     out[chat] = minOf(out[chat] ?: start, start)
                 }
             }
-            state.myHandsFreeSince.forEach { (chat, start) -> out[chat] = minOf(out[chat] ?: start, start) }
             return out
         }
+
+        /** Where I am hands-free now, and since when. */
+        fun mineIn(state: TalkUiState): Map<String, Long> = state.myHandsFreeSince
     }
 }
 
@@ -471,7 +497,7 @@ internal class Talk(
     private fun recomputeCalls() {
         val s = _state.value
         val at = now()
-        val calls = callStarts.update(CallStarts.handsFreeIn(s), at)
+        val calls = callStarts.update(CallStarts.theirsIn(s), CallStarts.mineIn(s), s.hungUp, at)
         if (calls != s.callSince) {
             while (true) {
                 val prev = _state.value
@@ -593,6 +619,8 @@ internal class Talk(
         var cancelled = false
         /** The button came up (or Stop): nothing of it may go live in the room after this. */
         var released = false
+        /** Its start was sent to the server (the floor asked for): its answer is waited for even after a release. */
+        var asked = false
         /**
          * [roomMode]: whether this press went live in the chat's room (LiveTalk.talking's answer). The floor is asked
          * for only once it did; one that didn't ends there, with nothing sent or kept (2026-11-27, hen: LiveKit only).
@@ -737,6 +765,7 @@ internal class Talk(
                         lost(out, TalkPhase.REFUSED, refusal = OwnTalk.ROOM)
                         return@launch
                     }
+                    out.asked = true
                     if (!sendFrame(TalkStartFrame(talkStart(chat, out.id, out.urgent)))) {
                         toVoice(out)
                         return@launch
@@ -816,6 +845,11 @@ internal class Talk(
         }
         val out = outgoing ?: return
         out.released = true
+        // Let go before its floor was asked for (the room still readying its tracks): nothing will answer, so it ends
+        // here and its own push goes from the state at once. Before, it stayed "requesting" until the room's
+        // microphone and camera were ready, and a stopped hands-free run showed live (2026-12-01, hen: the camera was
+        // on while I wasn't live).
+        if (!out.asked && !out.decided) out.decided = true
         if (!send) out.cancelled = true
         if (out.video) {
             videoCapture?.faces(null)
@@ -1748,7 +1782,14 @@ internal class Talk(
             else -> status
         }
         if (burst.told == said) return
+        val before = burst.told
         burst.told = said
+        // Through the room too, at once (RoomHeard), only the news: a push saved here, and a played one after a saved
+        // one (the first HEARING is no news, the talker sees me in the room). The chat message below stays as the
+        // record and the fallback.
+        if (said in CanHearRules.SAVED || (HeardStatus.heard(said) && before in CanHearRules.SAVED)) {
+            scope.launch { runCatching { live?.tellHeard(burst.chat, "${burst.from}.${burst.device}", burst.id, said) } }
+        }
         scope.launch {
             try {
                 sendContent(burst.chat, Content(talkHeard = TalkHeardContent(burst.id, said)), PushKind.NONE)
@@ -1924,6 +1965,23 @@ internal class Talk(
         val clip = message.clip ?: return
         store.putMessage(message.copy(clip = clip.copy(heardBy = clip.heardBy + (from to heard.status))))
         _state.update { s -> s.copy(heard = s.heard + (heard.burstId to (s.heard[heard.burstId].orEmpty() + (from to heard.status)))) }
+        publish()
+    }
+
+    /**
+     * [identity] ("user.device") said through the room what became of this phone's push [burstId] in [chat] (RoomHeard;
+     * a push saved there, or played after being saved): their face shows it now, ahead of the chat message (takeHeard),
+     * which always applies after and is the record. Applied in the order they come, in memory only (never the stored
+     * heardBy).
+     */
+    fun onRoomHeard(chat: String, identity: String, burstId: String, status: Int) {
+        if (!validId(burstId) || status !in HeardStatus.HEARING..HeardStatus.LAST) return
+        val user = com.chencohen.ptt.messaging.Identity.user(identity)
+        if (user.isEmpty() || user == me()?.user) return
+        val sending = outgoing?.takeIf { it.id == burstId }
+        val stored = store.message(burstId)?.takeIf { it.outgoing }
+        if ((sending?.chat ?: stored?.user) != chat) return
+        _state.update { s -> s.copy(heard = s.heard + (burstId to (s.heard[burstId].orEmpty() + (user to status)))) }
         publish()
     }
 

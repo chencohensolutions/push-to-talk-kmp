@@ -42,10 +42,9 @@ and each time the connection's state changes.
 
 A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Settings › Talk (`TalkSettingsScreen.kt`):
 
-- **Get camera ready while talking** (2026-11-24, hen: on by default): "Video starts instantly when you slide up. The
-  camera light shows while you hold Push." On, the camera opens unseen as the finger goes down on Push (the chat and
-  the floating window), feeding the talk room's muted camera track, and is let go 2 s after the finger lifts without
-  sliding up; off, it opens when the slide up starts.
+- (No "Get camera ready while talking" row any more: 2026-12-01, hen, "it no longer needed". The camera opens only as
+  the finger starts sliding up toward the video target, and the talk room publishes its track only from the slide up
+  or live video.)
 - (No "Send through the server when they're away" row any more: 2026-11-27, hen, decision 9, "push = LiveKit only, no
   upload fallback". A push goes into the talk room only; the server's buffer keeps it for whoever isn't there.)
 - **Catch up to live**: Shorten pauses and speed up (the default), Shorten pauses only, or Off, with a line under
@@ -114,14 +113,15 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   else's push is heard, music and videos in other apps go quieter (transient audio focus, "may duck"; `TalkDuck`) and
   come back 2 s after the last one ends. Off: no audio focus is taken for talk, other apps play at full volume. Some
   music apps pause instead of dimming.
-- **Keep the microphone ready while Push shows** (hidden: the switch is not shown in Settings until a safe way to hold the
-  recorder is found; the stored setting stays, off, and nothing turns it on; 2026-11-30, hen: "every time the button is
-  visible, open the mic to be able to push quickly"). What it would do: on every surface (the chat, the Talk tab, the floating chat and bar,
-  idle after Stop too) the recorder is open and muted while a Push button shows, so a press is live at once; the
-  green microphone dot stays on, and nothing is sent until the press (`LiveKitTalkTransport.quietNow` and its
-  watchdog keep it so). On the bar it also keeps the microphone service type after a run (`PushRuns.holdMic`). Off:
-  the recorder opens only on a press, on every surface, and closes after the push; the ring still shows ready
-  (the track is published muted).
+- **Keep the microphone ready while Push shows** (on by default; 2026-11-30, hen: "every time the button is visible,
+  open the mic to be able to push quickly"): on every surface (the chat, the Talk tab, the floating chat and bar,
+  idle after Stop too) the recorder is prewarmed (LiveKit's `prewarmRecording`) while a Push button shows, and again
+  after every push, the Mute button's and a hands-free stop included, so a press is live at once. Android's green
+  microphone dot stays on while Push shows, and nothing is sent until the press (`LiveKitTalkTransport.quietNow` and its
+  watchdog keep it so); the dot goes when the button does, at the screen lock too. On the bar it also keeps the
+  microphone service type after a run (`PushRuns.holdMic`). Turning the switch off closes the recorder at once, on
+  turns it on at once. Off: the recorder opens only on a press, on every surface, and closes after the push; the ring
+  still shows ready (the track is published muted).
 - **In the background › Write out my missed pushes** (on by default; 2026-11-30, hen): my pushes are written out on
   this phone (Hebrew, ivrit.ai's Zipformer: on the S25's NPU, on the CPU on any other phone) and their words sent end
   to end, so whoever missed one reads it, with Play to hear it. The model (about 160 MB on the S25, 76 MB elsewhere)

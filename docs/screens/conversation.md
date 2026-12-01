@@ -121,8 +121,7 @@ keyboard. The chat itself opens and leaves in one move over the page under it (2
 sent or received, is a video bubble at its time: its first picture (decoded from the clip kept on the phone, in
 memory only), its length ("live" while it is said), a play mark; a tap plays it full screen over the chat (Follow face
 as set), Back or a tap closes it; a long press saves it as a file. Voice bursts stay voice bubbles.
-Push-to-video from the chat (2026-11-23, hen; since 2026-11-24 only hands-free, from sliding up to the lock): holding Push-to-talk puts this phone's camera live in an outlined bubble at the end of the chat (red dot,
-time); on release the same bubble stays and becomes the sent video (first picture, length, status circle). Their
+Push-to-video from the chat (2026-11-23, hen; since 2026-11-24 only hands-free, from sliding up to the lock): holding Push-to-talk puts this phone's camera live in an outlined bubble at the end of the chat (no red dot, no name; the video pill below has its time under the picture); on release the same bubble stays and becomes the sent video (first picture, length, status circle). Their
 push-to-video plays live in their bubble the same way, then stays as the video. No separate preview over the chat.
 
 **Both pushing at once:** both are live at once; nothing waits for the other (2026-11-27, hen: "remove this logic").
@@ -343,6 +342,23 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   `heardBuzz`, `HeardFace`; `LiveViewTest`); the pill only draws it: the chat and the floating chat (`LocalMyHeard`),
   and the floating bar's live row (`paintRings`, the same `GlowRing.cantHear` morph). In a group the ring turns solid
   only when every member who can hear has played it; no row of member faces yet. Not yet iOS.
+  **Grey dashes until my microphone sends** (2026-12-01, hen: "show my avatar with grey dashes circle until the
+  microphone is on and livekit sending audio"; then "remove the grey circle when mic is ready, it is pointless": with
+  Keep the microphone ready on, there is no such wait, `LiveInputs.micReady`): in the chat's room, with that switch off, my face's ring is grey dashes from
+  the press until my microphone is live there and its audio goes out (`LiveState.sending`, set when `LiveTalk.talking`
+  took); only then can it turn solid, by presence or a told status, and the buzz waits for it too (`LiveInputs.sending`,
+  `LiveViewTest`). A push by its clip has no such moment.
+  **Solid when they are in the room** (2026-12-01, hen: "if i see her in room, she can hear me"): the ring turns solid as
+  soon as every one here who can hear is in the talk room (the header avatar's "in room"), or told it plays; no buzz for
+  presence alone. **Not hearing me** (same day, hen: "i want to be able to know if she is not hearing me"): someone in
+  the room who can't hear, or whose phone told my push was saved (Do Not Disturb, silent, in a call, dismissed, asleep),
+  puts a small crossed speaker at my face's bottom right (scale and fade) with one rejecting buzz per burst, and the ring
+  stays grey dashes, in a one-to-one chat. In a group (no chip, no words) my ring is solid once everyone who can hear is
+  there, and each member who can't hear is a small face of their own, grey dashed ring and the crossed speaker at its
+  bottom right, in a centred row below my face (below all the faces of a joined pill too). The floating window draws the
+  same, in views: the badge on my face, and in a group the row of small faces (at most 4, then "+N") below my pill
+  (`FloatingPills.UnheardRow`). The "saved" comes through the room at once (`RoomHeard`) and again
+  by chat message (the record) (`ChatLive.unheardBy`, `cantHearBuzz`, `LiveViewTest`).
   **Push's ring before it is pressed** (2026-11-30, hen): while this phone isn't in the chat's talk room, a grey dashed
   ring 3 dp round Push; once it is, the red Push grows outward over the ring until it covers it, one continuous move
   (300 ms, not a crossfade), and leaving the room shrinks it back. While someone here can't hear a push now, Push is
@@ -401,6 +417,11 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   leaving the frame's bottom empty while it shrank). Holding Push: the face only. Both hands-free: the pills glide into one, both faces
   side by side (their rings apart) and one timer centred below, from the FIRST of the two hands-free starts, when the
   call began (`HandsFreeClock.joined`; it had been the later one). The floating window's pills are the same.
+  **Video pills** (2026-12-01, hen): in the live row a video is a grey pill, 28 dp corners, round its picture (inset 6 dp,
+  22 dp corners) with its time under it, no name and no dot; a held push beside it is its own pill (it comes and goes without
+  moving the video); both hands-free, a video and a voice, or two videos, share ONE pill (the pictures 6 dp apart, the
+  voice a filled face in a slot, one clock at the centre, a name under each picture between two videos), joined
+  and parted in the row's one 300 ms move (see talk.md, "Video pills").
   **Hands-free fills the ring** (before "A"; 2026-11-29, hen picked "B": "on hands-free in the talk pill, the avatar circle should
   be filled with the user colour", "the face have transparent background, it should be on top the color"): a push
   locked until Stop shows its face on a disc of its ring's colour (the whole circle filled, the face drawn on it),
@@ -484,9 +505,9 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   live at once. A Busy with my own floor (my last burst's end not yet taken) lets go of my recent bursts and asks
   again, unseen (`Talk.OWN_FLOOR_RETRIES`); a Busy from anyone else (an older server) ends the press as busy, nothing
   sent or kept.
-- **Full screen** (2026-11-27, hen; docs/screens/calls.md, "Live talk full screen"): "⤢ Full screen" shows just
-  under the live panel while their video or both of us are live, instead of "Make it a call"; a tap ends my push and
-  opens the live talk full screen, me muted. Before that:
+- **Full screen** (2026-11-27, hen; docs/screens/calls.md, "Live talk full screen"): the "⤢ Full screen" button
+  under the live panel is gone (2026-12-01, hen: "remove the full screen button"). It had ended my push and opened the
+  live talk full screen, me muted, instead of "Make it a call". Before that:
 - **Both live** (the chip "You're both live · Make it a call" and the call inside the chat are gone, refactor step 6:
   nothing called them any more). With "Both live becomes a call" on for the chat (off by default), 10 s of both live
   turns the talk room into the call, with no ringing (`startRoomCall`); when there is no shared room to turn, a short

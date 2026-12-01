@@ -74,6 +74,11 @@ Nothing is drawn below 11 sp. Text fields keep their own sizes.
   one move unless otherwise specified"). When several things change at once (an item's size, its position, others
   making room, an item coming or leaving), they animate together over the same time, about 300 ms with an ease:
   never in steps such as grow-then-recentre, snap-then-slide, or one leaving and then the others gliding back.
+- **Pills merge and part in one move** (2026-12-01, hen: "nice animation when two pills are merging into one or one
+  leaves"). Two hands-free sides, a video among them, become one pill: both frames glide until they abut in the same
+  300 ms and curve (`VideoPill.joined`; the survivor of a split re-centres in one move), their shells and shadows fade as the
+  one pill's (grey, shadow, clock, names) comes in, the voice's face fills; a held push beside a standing video is a
+  guest that comes and goes without moving it (`LiveItem.guest`).
 - **One thing changes, it doesn't swap.** A voice pill becoming a video box is one element whose frame grows (centre
   and top edge fixed), not a pill going and a box coming; an item that stays live across a short gap (voice into
   video) never leaves and comes back.

@@ -137,9 +137,8 @@ internal fun ChatRoute(
     val chatNameNow = rememberUpdatedState(chatName)
     val keepVoice = slice.keepVoice
     val keepVideo = slice.keepVideo
-    val live = remember(chat, host, keepVoice, keepVideo, liveWaiting, slice.autoCall, slice.anyCall, slice.cameraReady, slice.roomCallCamera) {
+    val live = remember(chat, host, keepVoice, keepVideo, liveWaiting, slice.autoCall, slice.anyCall, slice.roomCallCamera) {
         com.chencohen.ptt.ui.contacts.ChatLive(
-            cameraReady = slice.cameraReady,
             keepVoice = keepVoice,
             keepVideo = keepVideo,
             liveWaiting = liveWaiting,
@@ -241,7 +240,6 @@ internal fun ChatRoute(
             micDenied = { host.messages.post(resources.getString(R.string.talk_mic_denied)) },
             call = { video -> host.now.call(chat, video) },
             sendLiveWaiting = { waiting -> messaging.sendLiveWaiting(chat, waiting) },
-            fullScreen = { messaging.openFullScreen(chat, fromFloating = false) },
             endCall = { messaging.endCall(chat) },
             floatingAllowed = { com.chencohen.ptt.TalkBubble.allowed(context) },
             callInChat = {

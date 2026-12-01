@@ -158,8 +158,10 @@ show here."
 
 "Make it a call" is gone from the chat and the floating window (hen: "it's not 'make it a call', because two people
 speaking is already a call, just in a floating layout; I want to navigate to the call screen and out to the floating
-layout at ease"; "'Full screen' is enough"). In its place "⤢ Full screen" shows while their video or both of us are
-live: under the live panel in the chat (`FullScreenChip`), under the boxes in the floating window. A tap opens the
+layout at ease"; "'Full screen' is enough"). In its place a "⤢ Full screen" button showed while their video or both
+of us were live, under the live panel in the chat and under the boxes in the floating window; **it is gone**
+(2026-12-01, hen: "remove the full screen button"), and with it the only way into this screen from the chat and the
+floating window (it stays what a call opens). It was a tap that opened the
 same live talk full screen in the app (`LiveFullScreen`; opened in the store, `MessagingState.fullScreen`), on the call screen itself (2026-11-27, hen:
 "the layout should be exactly as the call screen layout, with end call button"; "use the same screen"):
 `CallScreen` draws the talk room's videos (`LiveVideos`, from `LiveTalkVideo`) with every layout, pill and button a

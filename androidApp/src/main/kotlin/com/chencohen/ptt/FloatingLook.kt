@@ -76,8 +76,15 @@ internal object FloatingLook {
     internal const val PILL_TIMER_UP_DP = 4
     internal const val HANDS_FREE_TIMER = com.chencohen.ptt.ui.contacts.HANDS_FREE_TIMER
     internal const val PILL_CORNER_DP = 32f
+    /** The video pill (VideoPill, the chat's): the padding round the picture, the clock's row under it, the corners (2026-12-01, hen). */
+    internal const val VIDEO_PILL_PAD_DP = 6
+    internal const val VIDEO_CLOCK_ROW_DP = 24
+    internal const val VIDEO_PILL_CORNER_DP = 28f
+    internal const val VIDEO_PICTURE_CORNER_DP = 22f
     /** The letter circle's letter on my bubbles' default green (LibraryPalette.OnMine). */
     internal const val LETTER_INK = 0xFFF2FBF5.toInt()
+    /** How many faces of those who can't hear my push the floating pill shows before "+N" (the chat's UNHEARD_FACES). */
+    internal const val UNHEARD_FACES = 4
 
     /**
      * Hands-free as the face's ring filled into a disc (LivePanels' HANDS_FREE_FILL), and as a handset beside the face:

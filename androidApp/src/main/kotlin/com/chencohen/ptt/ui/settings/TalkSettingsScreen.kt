@@ -112,11 +112,6 @@ internal fun TalkSettingsScreen(
             // Follow face on push-to-video (2026-11-23, hen: "optional, off by default"); calls keep their own.
             val followPrefs = androidx.compose.runtime.remember { context.getSharedPreferences("call_view", android.content.Context.MODE_PRIVATE) }
             var followTalk by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(followPrefs.getBoolean(com.chencohen.ptt.ui.talk.FOLLOW_TALK, false)) }
-            // Get camera ready while talking (2026-11-24, hen: on by default): off, the camera opens when the slide up starts.
-            SwitchRow(stringResource(R.string.talk_camera_ready), stringResource(R.string.talk_camera_ready_body), settings.cameraReady) { on ->
-                change(settings.copy(cameraReady = on))
-            }
-            RowDivider()
             SwitchRow(stringResource(R.string.talk_follow_face), stringResource(R.string.talk_follow_face_body), followTalk) { on ->
                 followTalk = on
                 followPrefs.edit().putBoolean(com.chencohen.ptt.ui.talk.FOLLOW_TALK, on).apply()
@@ -138,7 +133,11 @@ internal fun TalkSettingsScreen(
                 change(settings.copy(lowerOthersForTalk = it))
             }
             RowDivider()
-            // "Keep the microphone ready while Push shows" (settings.keepMicReady) is hidden: holding the recorder leaks packets and aborts on the emulator.
+            // On by default (2026-11-30, hen): LiveKit's prewarm opens the recorder while a Push button shows, so a press is live at once.
+            SwitchRow(stringResource(R.string.talk_keep_mic), stringResource(R.string.talk_keep_mic_body), settings.keepMicReady) {
+                change(settings.copy(keepMicReady = it))
+            }
+            RowDivider()
             // Missed pushes as text (2026-11-30, hen; on by default): written out on this phone, sent end to end.
             SwitchRow(stringResource(R.string.talk_write_out), stringResource(R.string.talk_write_out_body), settings.writeOutPushes) {
                 change(settings.copy(writeOutPushes = it))

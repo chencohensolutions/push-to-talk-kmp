@@ -156,8 +156,6 @@ data class TalkSettings(
      * the bottom of the screen with the sender and a Talk button, for the burst and the reply window after it.
      */
     val replyBubble: Boolean = true,
-    /** Settings › Talk › Get camera ready while talking (on by default; 2026-11-24, hen). */
-    val cameraReady: Boolean = true,
     /**
      * Settings › Calls › Video: VP8 (standard) or H.265 (smaller and sharper; 2026-11-22, hen), offered only on a phone
      * with a hardware H.265 encoder. Phones that can't take H.265 get VP8 from the same sender (a backup codec).
@@ -173,8 +171,8 @@ data class TalkSettings(
     val talkVolume: Double = com.chencohen.ptt.talk.TalkLoudness.DEFAULT_SHARE,
     /** Settings › Talk › Boost voice (off by default; VoiceBoost). */
     val boostVoice: Boolean = false,
-    /** Settings › Talk › Keep the microphone ready while Push shows (off for now, see PttSettings.keepMicReady). */
-    val keepMicReady: Boolean = false,
+    /** Settings › Talk › Keep the microphone ready while Push shows (on by default, see PttSettings.keepMicReady). */
+    val keepMicReady: Boolean = true,
     /** Settings › Talk › Lower other audio while someone talks (on by default; TalkDuck). */
     val lowerOthersForTalk: Boolean = true,
     /** Settings › Talk › Write out my missed pushes (on by default; 2026-11-30, hen; PushTexts). */
@@ -582,10 +580,7 @@ internal class Messaging(
     /** In a room call: this phone's microphone and camera on or off. */
     suspend fun setRoomCallMedia(microphone: Boolean, camera: Boolean) {
         val c = talk.state.value.roomCall ?: return
-        live.transport?.let { t ->
-            runCatching { t.setTalking(microphone) }
-            runCatching { t.setVideo(camera) }
-        }
+        live.callMedia(microphone, camera)
         talk.setRoomCall(c.copy(microphone = microphone, camera = camera))
     }
 
@@ -1236,6 +1231,8 @@ internal class Messaging(
         // Live for exactly as long as they transmit (2026-11-25, hen): their beats, and their microphone going quiet.
         live.onBeat = { identity, beat -> talk.onBeat(identity, beat.burstId, beat.handsFree, beat.handsFreeAgeMs) }
         talk.tellsMuted = { chat -> _state.value.talkSettings.tellsMuted(chat) }
+        // "Playing now" through the room (RoomHeard), ahead of the chat message that says it.
+        live.onHeard = { c, i, b, s -> talk.onRoomHeard(c, i, b, s) }
         live.onStopped = { identity -> talk.onStopped(identity) }
         live.onLost = { chat -> talk.onRoomLost(chat) }
         talk.sendVideo = { chat -> talkSettings().pushVideoFor(chat) }
@@ -1586,7 +1583,6 @@ internal class Messaging(
         quickTalkPage = settings.quickTalkPage,
         openOnTalk = settings.openOnTalk,
         replyBubble = settings.replyBubble,
-        cameraReady = settings.cameraReady,
         callVideo = com.chencohen.ptt.calls.CallVideo.entries.firstOrNull { it.name == settings.callVideo } ?: com.chencohen.ptt.calls.CallVideo.H265,
         pushVideo = settings.pushVideo,
         bubbleVideo = settings.bubbleVideo,
@@ -1642,7 +1638,6 @@ internal class Messaging(
         // Written only when changed, so one never chosen keeps following the default.
         val before = _state.value.talkSettings
         if (talk.replyBubble != before.replyBubble) settings.replyBubble = talk.replyBubble
-        if (talk.cameraReady != before.cameraReady) settings.cameraReady = talk.cameraReady
         if (talk.callVideo != before.callVideo) settings.callVideo = talk.callVideo.name
         settings.pushVideo = talk.pushVideo
         settings.bubbleVideo = talk.bubbleVideo
@@ -1926,7 +1921,7 @@ internal class Messaging(
 
     private fun applyWarmCamera() {
         val camera = talk.videoCapture ?: return
-        // The screen asks for it (pressing Push with Get camera ready on, sliding up, live video): no Voice | Video
+        // The screen asks for it (sliding up toward the video target, live video): no Voice | Video
         // setting to check any more (2026-11-24, hen).
         val chat = warmWanted?.takeIf { _state.value.call == null }
         cooling?.cancel()

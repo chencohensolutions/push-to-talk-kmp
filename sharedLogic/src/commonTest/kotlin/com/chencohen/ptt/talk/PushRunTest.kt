@@ -169,6 +169,37 @@ class PushRunTest {
     }
 
     @Test
+    fun stopRightAfterAVideoLocksFirstRenewalLeavesNothingOfMine() = withPhones("testbot") { (hen, bot) ->
+        hen.send(PushEvent.PushDown("testbot", false))
+        advanceTimeBy(500)
+        hen.clock += 500
+        hen.send(PushEvent.Lock(LockKind.VIDEO))
+        runCurrent()
+        // The renewal (the voice into video) goes at the lock; Stop comes while the next burst waits to be pressed.
+        advanceTimeBy(1_000)
+        hen.send(PushEvent.Stop("testbot"))
+        advanceUntilIdle()
+        assertNull(hen.mine("testbot"), "no run of mine after Stop")
+        assertNull(hen.state.talk.own, "no push of mine after Stop")
+        assertTrue(hen.state.talk.runs.isEmpty())
+        assertFalse(bot.hears(hen))
+        assertEquals(false to false, hen.host.micKept.last())
+    }
+
+    @Test
+    fun aPushLetGoBeforeItsFloorWasAskedForLeavesNoOwnPush() = withPhones("testbot") { (hen, _) ->
+        // The room takes a while to be ready: the press is "requesting" while it joins.
+        hen.send(PushEvent.PushDown("testbot", false))
+        advanceTimeBy(PushRuns.TAP_MS + 50)
+        hen.send(PushEvent.Lock(LockKind.VIDEO))
+        runCurrent()
+        hen.send(PushEvent.Stop("testbot"))
+        advanceUntilIdle()
+        assertNull(hen.state.talk.own)
+        assertNull(hen.mine("testbot"))
+    }
+
+    @Test
     fun theBarHoldingTheMicrophoneKeepsItAfterARunEndsUntilItLetsGo() = withPhones("testbot") { (hen, _) ->
         hen.messaging.talk.runs.holdMic(true)
         hen.send(PushEvent.PushDown("testbot", false))

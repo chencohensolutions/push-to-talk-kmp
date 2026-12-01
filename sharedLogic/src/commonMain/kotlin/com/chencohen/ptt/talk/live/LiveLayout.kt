@@ -9,7 +9,15 @@ package com.chencohen.ptt.talk.live
  * What one side shows now: [key] whose it is, its size, and whether it is a video box (else a voice pill). [mark]: a
  * hands-free pill, its face's ring filled into a disc (2026-11-29, hen picked "B": no handset, the same width).
  */
-data class LiveItem(val key: String, val w: Float, val h: Float, val video: Boolean, val mark: Boolean = false)
+data class LiveItem(
+    val key: String, val w: Float, val h: Float, val video: Boolean, val mark: Boolean = false,
+    /**
+     * A pill held beside a standing video pill (2026-12-01, hen: "yours doesn't move when she lets go"): the others are
+     * centred as if it weren't there and it sits beside them, so it comes and goes without moving them. Only while
+     * there is room for it; else everything is centred together as before.
+     */
+    val guest: Boolean = false,
+)
 
 /**
  * An item's frame: [x] from the overlay's left edge and [y] below the items' resting top (negative: above it, on the
@@ -30,9 +38,10 @@ object LiveLayout {
      * The video boxes' height: [full], or less, all shrunk together, when the boxes (each [shapes] wide for 1 high)
      * and the [pills] beside them, [gap] apart, would be wider than [width].
      */
-    fun boxHeight(full: Float, shapes: List<Float>, pills: List<Float>, width: Float, gap: Float): Float {
+    fun boxHeight(full: Float, shapes: List<Float>, pills: List<Float>, width: Float, gap: Float, pad: Float = 0f): Float {
         if (shapes.isEmpty()) return full
-        val room = width - pills.sum() - gap * (shapes.size + pills.size - 1)
+        // [pad]: the room a video pill's padding takes round each picture (VideoPill), both sides.
+        val room = width - pills.sum() - gap * (shapes.size + pills.size - 1) - 2 * pad * shapes.size
         return if (full * shapes.sum() > room) (room / shapes.sum()).coerceAtLeast(0f) else full
     }
 
@@ -40,18 +49,121 @@ object LiveLayout {
      * Where each of [items] rests in a space [width] wide that starts [left] of the overlay's left edge (0: the
      * overlay is the space): side by side, [gap] apart, centred as a group, tops level. [items] come in reading order
      * (theirs first, mine last): the first sits at the language's start side, the right when [rtl]. The frames
-     * themselves are counted from the left edge either way.
+     * themselves are counted from the left edge either way. A guest ([LiveItem.guest]) beside the others sits with its
+     * middle at [guestMiddle] when given (a voice pill level with the middle of a video's picture).
      */
-    fun place(items: List<LiveItem>, width: Float, gap: Float, rtl: Boolean, left: Float = 0f): Map<String, LiveRect> {
+    fun place(items: List<LiveItem>, width: Float, gap: Float, rtl: Boolean, left: Float = 0f, guestMiddle: Float? = null): Map<String, LiveRect> {
         val leftToRight = if (rtl) items.asReversed() else items
+        val out = LinkedHashMap<String, LiveRect>()
+        // [guestMiddle]: where a guest's middle is (the video picture's), else its top is level with the others'.
+        fun rect(item: LiveItem, x: Float) = LiveRect(x, if (item.guest && guestMiddle != null) guestMiddle - item.h / 2 else 0f, item.w, item.h, if (item.video) 1f else 0f, if (item.mark && !item.video) 1f else 0f)
+        val hosts = leftToRight.filter { !it.guest }
+        if (hosts.isNotEmpty() && hosts.size < leftToRight.size) {
+            // The others centred as a group; each guest beside them, outward from the side it reads on.
+            val hostsW = hosts.sumOf { it.w.toDouble() }.toFloat() + gap * (hosts.size - 1)
+            val total = hostsW + leftToRight.filter { it.guest }.sumOf { it.w + gap.toDouble() }.toFloat()
+            if (total <= width) {
+                val start = left + (width - hostsW) / 2
+                val firstHost = leftToRight.indexOfFirst { !it.guest }
+                var x = start
+                for (item in leftToRight) if (!item.guest) {
+                    out[item.key] = rect(item, x)
+                    x += item.w + gap
+                }
+                var before = start
+                var after = start + hostsW
+                for ((i, item) in leftToRight.withIndex()) if (item.guest && i > firstHost) {
+                    out[item.key] = rect(item, after + gap)
+                    after += gap + item.w
+                }
+                for (item in leftToRight.take(firstHost).asReversed()) {
+                    before -= gap + item.w
+                    out[item.key] = rect(item, before)
+                }
+                return LinkedHashMap<String, LiveRect>().also { m -> leftToRight.forEach { m[it.key] = out.getValue(it.key) } }
+            }
+        }
         val all = leftToRight.sumOf { it.w.toDouble() }.toFloat() + gap * (items.size - 1).coerceAtLeast(0)
         var x = left + (width - all) / 2
-        val out = LinkedHashMap<String, LiveRect>()
         for (item in leftToRight) {
-            out[item.key] = LiveRect(x, 0f, item.w, item.h, if (item.video) 1f else 0f, if (item.mark && !item.video) 1f else 0f)
+            out[item.key] = rect(item, x)
             x += item.w + gap
         }
         return out
+    }
+}
+
+/**
+ * The video pill (2026-12-01, hen: "the timer and the video inside a pill", "compact", "keep video size"): a video's grey
+ * pill, its picture inset [PAD] on the top and sides with rounded corners, and under it a row for the call time (no name,
+ * no dot). Both of us hands-free, one of them on video: ONE pill round both (the voice as a face in a slot of the
+ * picture's height), [PAD] between the pictures as at the pill's edge, the clock centred under all and, between two
+ * videos, a name under each picture. Plain numbers, left to right: the language only picks the reading order, as
+ * [LiveLayout.place]'s.
+ */
+object VideoPill {
+    /** The padding round a picture and between two, dp. */
+    const val PAD = 6f
+
+    /** The room under a picture for the clock (and the names), dp. */
+    const val CLOCK_ROW = 24f
+
+    /** A pill's width and height round a picture [boxW] x [boxH]. */
+    fun size(boxW: Float, boxH: Float, pad: Float = PAD, clockRow: Float = CLOCK_ROW): Pair<Float, Float> =
+        (boxW + 2 * pad) to (pad + boxH + clockRow)
+
+    /** One slot of a joined pill: [key] whose, [w] wide for the picture ([video]) or the voice's face. */
+    data class Part(val key: String, val w: Float, val video: Boolean)
+
+    /**
+     * The joined pill's layout: [cells] each key's frame, abutting and tiling [union] (each holds half of the [pad] gap
+     * between pictures, the outer ones the pad at the pill's edge), [pictures] where each picture or face slot is, and
+     * [clockX] the centre of it all. Frames are as high as the union.
+     */
+    data class Joint(val cells: Map<String, LiveRect>, val pictures: Map<String, LiveRect>, val union: LiveRect) {
+        val clockX: Float get() = union.centreX
+        /** Where a picture's name is centred. */
+        fun nameX(key: String): Float? = pictures[key]?.centreX
+
+        /** The same layout [dx] to the right (a pill placed with others in a row). */
+        fun shifted(dx: Float): Joint {
+            fun LiveRect.by() = copy(x = x + dx)
+            return Joint(cells.mapValues { it.value.by() }, pictures.mapValues { it.value.by() }, union.by())
+        }
+    }
+
+    /**
+     * [parts] in reading order (theirs first), pictures [boxH] high, centred in a space [width] wide that starts [left]
+     * from the overlay's left edge. [rtl] puts the first one at the right, the frames themselves counted from the left.
+     */
+    fun joined(parts: List<Part>, boxH: Float, width: Float, rtl: Boolean, left: Float = 0f, pad: Float = PAD, clockRow: Float = CLOCK_ROW): Joint {
+        val ordered = if (rtl) parts.asReversed() else parts
+        val total = ordered.sumOf { it.w.toDouble() }.toFloat() + pad * (ordered.size + 1)
+        val h = pad + boxH + clockRow
+        val x = left + (width - total) / 2
+        val union = LiveRect(x, 0f, total, h, 1f)
+        val cells = LinkedHashMap<String, LiveRect>()
+        val pictures = LinkedHashMap<String, LiveRect>()
+        var at = x
+        for ((i, p) in ordered.withIndex()) {
+            // The first and last hold the pill's edge pad, the others half the gap.
+            val before = if (i == 0) pad else pad / 2
+            val after = if (i == ordered.size - 1) pad else pad / 2
+            val w = before + p.w + after
+            cells[p.key] = LiveRect(at, 0f, w, h, if (p.video) 1f else 0f, if (p.video) 0f else 1f)
+            pictures[p.key] = LiveRect(at + before, pad, p.w, boxH, if (p.video) 1f else 0f)
+            at += w
+        }
+        return Joint(cells, pictures, union)
+    }
+
+    /** The bounding frame of the [keys]' [rects] that are there (null: none). */
+    fun union(rects: Map<String, LiveRect>, keys: Collection<String>): LiveRect? {
+        val r = keys.mapNotNull { rects[it] }
+        if (r.isEmpty()) return null
+        val x = r.minOf { it.x }
+        val y = r.minOf { it.y }
+        return LiveRect(x, y, r.maxOf { it.x + it.w } - x, r.maxOf { it.bottom } - y, 1f)
     }
 }
 

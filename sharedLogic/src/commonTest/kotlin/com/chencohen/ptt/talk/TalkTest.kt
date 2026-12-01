@@ -201,21 +201,43 @@ class TalkTest {
     fun aChatsCallTimeIsItsFirstHandsFreeStartThroughRenewalsAndJoinsUntilNobodyIsHandsFree() {
         // 2026-11-30, hen: "the timer is weird. It should respect the first timer that started, that's the call time".
         val c = CallStarts()
-        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 1_000L), now = 1_000))
+        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 1_000L), emptyMap(), emptyMap(), now = 1_000))
         // His renewal: a later start for the same run (or one not known, the new push's): the call time stays.
-        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 56_000L), now = 56_000))
+        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 56_000L), emptyMap(), emptyMap(), now = 56_000))
         // Mine joins at 60 000: still the first.
-        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 1_000L), now = 60_000))
+        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 1_000L), emptyMap(), emptyMap(), now = 60_000))
         // A renewal's moment with nobody hands-free: kept.
-        assertEquals(mapOf("bot" to 1_000L), c.update(emptyMap(), now = 61_000))
+        assertEquals(mapOf("bot" to 1_000L), c.update(emptyMap(), emptyMap(), emptyMap(), now = 61_000))
         assertTrue(c.waiting)
-        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 61_500L), now = 61_500))
+        assertEquals(mapOf("bot" to 1_000L), c.update(mapOf("bot" to 61_500L), emptyMap(), emptyMap(), now = 61_500))
         // Nobody hands-free any more: ended after the grace, not before.
-        assertEquals(mapOf("bot" to 1_000L), c.update(emptyMap(), now = 70_000))
-        assertEquals(mapOf("bot" to 1_000L), c.update(emptyMap(), now = 70_000 + CallStarts.GRACE_MS - 1))
-        assertEquals(emptyMap<String, Long>(), c.update(emptyMap(), now = 70_000 + CallStarts.GRACE_MS))
+        assertEquals(mapOf("bot" to 1_000L), c.update(emptyMap(), emptyMap(), emptyMap(), now = 70_000))
+        assertEquals(mapOf("bot" to 1_000L), c.update(emptyMap(), emptyMap(), emptyMap(), now = 70_000 + CallStarts.GRACE_MS - 1))
+        assertEquals(emptyMap<String, Long>(), c.update(emptyMap(), emptyMap(), emptyMap(), now = 70_000 + CallStarts.GRACE_MS))
         // A new call later: its own start.
-        assertEquals(mapOf("bot" to 90_000L), c.update(mapOf("bot" to 90_000L), now = 90_000))
+        assertEquals(mapOf("bot" to 90_000L), c.update(mapOf("bot" to 90_000L), emptyMap(), emptyMap(), now = 90_000))
+    }
+
+    @Test
+    fun aStopOrAHangUpEndsTheCallTimeAtOnceButTheirGapKeepsIt() {
+        // 2026-12-01, hen: "when ending call and exit the app, the floating window appears, it shouldn't".
+        val mine = CallStarts()
+        assertEquals(mapOf("bot" to 1_000L), mine.update(emptyMap(), mapOf("bot" to 1_000L), emptyMap(), now = 1_000))
+        assertEquals(emptyMap<String, Long>(), mine.update(emptyMap(), emptyMap(), emptyMap(), now = 2_000), "my Stop: no grace")
+        val theirs = CallStarts()
+        theirs.update(mapOf("bot" to 1_000L), emptyMap(), emptyMap(), now = 1_000)
+        assertEquals(mapOf("bot" to 1_000L), theirs.update(emptyMap(), emptyMap(), emptyMap(), now = 2_000), "theirs gone: the grace")
+        assertEquals(mapOf("bot" to 1_000L), theirs.update(emptyMap(), emptyMap(), emptyMap(), now = 2_000 + CallStarts.GRACE_MS - 1))
+        assertEquals(emptyMap<String, Long>(), theirs.update(emptyMap(), emptyMap(), emptyMap(), now = 2_000 + CallStarts.GRACE_MS))
+        // Mine stops while theirs only just went quiet: a renewal's gap, kept.
+        val both = CallStarts()
+        both.update(mapOf("bot" to 1_000L), mapOf("bot" to 1_000L), emptyMap(), now = 1_000)
+        assertEquals(mapOf("bot" to 1_000L), both.update(emptyMap(), emptyMap(), emptyMap(), now = 1_500))
+        // Hang up: at once, either side; one from before the call began is history.
+        val hung = CallStarts()
+        hung.update(mapOf("bot" to 5_000L), emptyMap(), mapOf("bot" to HungUp("bot", 100L)), now = 5_000)
+        assertEquals(mapOf("bot" to 5_000L), hung.update(emptyMap(), emptyMap(), mapOf("bot" to HungUp("bot", 100L)), now = 5_500), "an old hang-up")
+        assertEquals(emptyMap<String, Long>(), hung.update(emptyMap(), emptyMap(), mapOf("bot" to HungUp("bot", 5_600L)), now = 5_600))
     }
 
     @Test
@@ -992,6 +1014,16 @@ class TalkTest {
         assertEquals(com.chencohen.ptt.relay.SocketState.Stopped, dana.state.socket)
         hen.stop()
         dana.stop()
+    }
+
+    @Test
+    fun keepTheMicrophoneReadyIsOnUntilTurnedOff() = runTest {
+        val (_, _, dana) = paired()
+        assertTrue(dana.settings.keepMicReady, "on by default")
+        dana.settings.keepMicReady = false
+        assertFalse(dana.settings.keepMicReady)
+        dana.settings.keepMicReady = true
+        assertTrue(dana.settings.keepMicReady)
     }
 
     @Test
@@ -1799,6 +1831,161 @@ class TalkTest {
         hen.stop()
         bot.stop()
     }
+    // ---- "Playing now" through the room (RoomHeard), ahead of the chat message.
+
+    private val roomKey = ByteArray(32) { 6 }
+
+    @Test
+    fun aRoomSignalShowsTheStateAtOnceWithoutTouchingTheStoredRecord() = runTest {
+        val (server, hen, bot) = paired("testbot")
+        bot.stop()
+        room(server, hen)
+        hen.messaging.live.show("testbot")
+        advanceTimeBy(100)
+        // Still holding Push: no row in the store yet, the burst is the press itself (the signal can beat the grant).
+        hen.work.launch { hen.talk.press("testbot") }
+        advanceTimeBy(300)
+        val id = hen.state.talk.own!!.clip
+        assertNull(hen.state.talk.heard[id])
+        hen.talk.onRoomHeard("testbot", "testbot.1", id, HeardStatus.SAVED_ASLEEP)
+        runCurrent()
+        assertEquals(mapOf("testbot" to HeardStatus.SAVED_ASLEEP), hen.state.talk.heard[id])
+        hen.talk.onRoomHeard("testbot", "testbot.1", id, HeardStatus.HEARING)
+        runCurrent()
+        assertEquals(mapOf("testbot" to HeardStatus.HEARING), hen.state.talk.heard[id], "in the order they come")
+        assertTrue(hen.chat("testbot").none { it.clip?.heardBy.orEmpty().isNotEmpty() }, "the record is the chat message's")
+        hen.work.launch { hen.talk.release() }
+        advanceTimeBy(2_000)
+        hen.stop()
+    }
+
+    @Test
+    fun aRoomSignalThenAChatMessageSavedBecomesSaved() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        val id = push(hen)
+        assertEquals(HeardStatus.HEARING, hen.state.talk.heard[id]?.get("testbot"))
+        hen.talk.takeHeard("testbot", com.chencohen.ptt.messaging.TalkHeardContent(id, HeardStatus.SAVED_DISMISSED))
+        runCurrent()
+        assertEquals(HeardStatus.SAVED_DISMISSED, hen.state.talk.heard[id]?.get("testbot"), "the chat message always applies")
+        assertEquals(mapOf("testbot" to HeardStatus.SAVED_DISMISSED), hen.chat("testbot").single { it.id == id }.clip?.heardBy)
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aRoomSignalForAnUnknownBurstAnotherChatOrMyOwnOtherDeviceIsDropped() = runTest {
+        val (_, hen, bot) = paired("testbot")
+        bot.stop()
+        hen.work.launch { hen.talk.press("testbot") }
+        advanceUntilIdle()
+        val id = hen.state.talk.own!!.clip
+        hen.talk.onRoomHeard("testbot", "testbot.1", "cd".repeat(16), HeardStatus.HEARING)
+        runCurrent()
+        hen.talk.onRoomHeard("dana", "testbot.1", id, HeardStatus.HEARING)
+        runCurrent()
+        hen.talk.onRoomHeard("testbot", "hen.2", id, HeardStatus.HEARING)
+        runCurrent()
+        hen.talk.onRoomHeard("testbot", "testbot.1", "not an id", HeardStatus.HEARING)
+        runCurrent()
+        hen.talk.onRoomHeard("testbot", "testbot.1", id, 0)
+        runCurrent()
+        assertTrue(hen.state.talk.heard.isEmpty())
+        hen.work.launch { hen.talk.release() }
+        advanceUntilIdle()
+        hen.stop()
+    }
+
+    @Test
+    fun aListenerPlayingALiveVoiceSendsNoRoomSignalTheTalkerSeesThemInTheRoom() = runTest {
+        val (server, hen, bot) = paired("testbot")
+        val room = room(server, bot)
+        bot.messaging.live.takeKey("hen", "hen.1", com.chencohen.ptt.messaging.TalkKeyContent(roomKey, 1))
+        bot.messaging.live.show("hen")
+        advanceTimeBy(100)
+        room.listener!!.joined("hen.1")
+        bot.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, burstX, "hen", 1, peer = "hen", startedAt = bot.clock)))
+        room.heard += "hen.1"
+        advanceTimeBy(200)
+        assertEquals(1, bot.messaging.live.state.value.heardCount, "heard live")
+        assertTrue(room.heardSent.isEmpty(), "the first HEARING is no news")
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun aSavedPushIsToldThroughTheRoomOnce() = runTest {
+        val (server, hen, bot) = paired("testbot")
+        val room = room(server, bot)
+        bot.messaging.live.takeKey("hen", "hen.1", com.chencohen.ptt.messaging.TalkKeyContent(roomKey, 1))
+        bot.messaging.live.show("hen")
+        room.listener!!.joined("hen.1")
+        bot.messaging.setHear(Hear.DND)
+        advanceTimeBy(500)
+        bot.talk.onFrame(com.chencohen.ptt.relay.TalkStateFrame(com.chencohen.ptt.relay.TalkState(TalkEvent.STARTED, burstX, "hen", 1, peer = "hen", startedAt = bot.clock)))
+        room.heard += "hen.1"
+        advanceTimeBy(500)
+        assertEquals(HeardStatus.SAVED_DND, bot.host.notifiedWhy.lastOrNull())
+        assertEquals(RoomHeard.Heard(burstX, HeardStatus.SAVED_DND), RoomHeard.open(roomKey, "testbot.1", room.heardSent.single()))
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
+    fun inAGroupOnlyTheMemberWhoSavesItSendsTheRoomSignal() = runTest {
+        val server = FakeServer()
+        val hen = TalkPhone(server, "hen", this, 1)
+        val dana = TalkPhone(server, "dana", this, 2)
+        val sharon = TalkPhone(server, "sharon", this, 3)
+        val id = "g1".padEnd(32, '0')
+        server.groups[id] = FakeServer.FakeGroup(id, "hen", mutableListOf("hen", "dana", "sharon"))
+        listOf(hen, dana, sharon).forEach { it.controller.start() }
+        advanceUntilIdle()
+        val chat = "#$id"
+        val danaRoom = room(server, dana)
+        val sharonRoom = room(server, sharon)
+        listOf(dana, sharon).forEach { it.messaging.live.takeKey(chat, "hen.1", com.chencohen.ptt.messaging.TalkKeyContent(roomKey, 1)) }
+        sharon.messaging.setHear(Hear.DND)
+        listOf(dana, sharon).forEach { it.messaging.live.show(chat) }
+        advanceTimeBy(100)
+        hen.work.launch { hen.talk.press(chat) }
+        advanceTimeBy(3_000)
+        hen.mic.say(0, 10)
+        hen.work.launch { hen.talk.release() }
+        advanceTimeBy(3_000)
+        assertTrue(danaRoom.heardSent.isEmpty(), "dana plays it: no news")
+        assertEquals(HeardStatus.SAVED_DND, RoomHeard.open(roomKey, "sharon.1", sharonRoom.heardSent.single())?.status, "sharon is on Do Not Disturb: told")
+        listOf(hen, dana, sharon).forEach { it.stop() }
+    }
+
+    @Test
+    fun aSavedPushIsToldThroughTwoRoomsEndToEnd() = runTest {
+        val (server, hen, bot) = paired("testbot")
+        val henRoom = room(server, hen)
+        val botRoom = room(server, bot)
+        hen.messaging.live.show("testbot")
+        bot.messaging.live.show("hen")
+        advanceTimeBy(300)
+        henRoom.listener!!.joined("testbot.1")
+        botRoom.listener!!.joined("hen.1")
+        bot.messaging.setHear(Hear.DND)
+        advanceTimeBy(100)
+        val said = mutableListOf<List<Any>>()
+        val wired = hen.messaging.live.onHeard
+        hen.messaging.live.onHeard = { c, w, b, st -> said += listOf(c, w, b, st); wired?.invoke(c, w, b, st) }
+        hen.work.launch { hen.talk.press("testbot") }
+        try {
+            advanceTimeBy(1_000)
+            val id = hen.state.talk.own!!.clip
+            botRoom.heardSent.forEach { henRoom.listener!!.heard("testbot.1", it) }
+            advanceTimeBy(100)
+            assertEquals(listOf<List<Any>>(listOf("testbot", "testbot.1", id, HeardStatus.SAVED_DND)), said)
+        } finally {
+            hen.work.launch { hen.talk.release() }
+            advanceTimeBy(3_000)
+            hen.stop()
+            bot.stop()
+        }
+    }
 }
 
 class ClipCryptoTest {
@@ -1860,5 +2047,6 @@ class CatchUpTest {
         assertTrue(Silence.isSilent(ShortArray(960)))
         assertTrue(!Silence.isSilent(ShortArray(960) { if (it % 2 == 0) 3000 else -3000 }))
     }
+
 
 }

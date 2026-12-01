@@ -748,6 +748,8 @@
     <string name="talk_volume_level">%1$d%% מעוצמת המדיה</string>
     <string name="talk_boost">הגברת הקול</string>
     <string name="talk_boost_body">הדיבור הנכנס נשמע חזק עד פי שניים בתוך האפליקציה, בלי עיוות. עוצמת המערכת לא משתנה.</string>
+    <string name="talk_keep_mic">להשאיר את המיקרופון מוכן כשכפתור הדיבור מוצג</string>
+    <string name="talk_keep_mic_body">הדיבור יוצא מיד. המיקרופון פתוח, והנקודה הירוקה של אנדרואיד נשארת דולקת, כל עוד כפתור הדיבור מוצג. שום דבר לא נשלח עד שלוחצים.</string>
     <string name="talk_lower_others">הנמכת הקול באפליקציות אחרות כשמדברים אליי</string>
     <string name="talk_write_out">לכתוב את הדיבורים שלי שלא נשמעו</string>
     <string name="talk_write_out_body">כשמישהו לא שומע דיבור שלי, הוא מקבל גם את המילים כטקסט, עם כפתור ניגון כדי לשמוע. הכתיבה נעשית בטלפון הזה (עברית) ונשלחת מוצפנת כמו הודעה. מודל הדיבור (כ-160 MB בטלפונים עם Snapdragon 8 Elite, ‏76 MB באחרים) יורד פעם אחת, ב-Wi-Fi.</string>
@@ -959,15 +961,12 @@
     <string name="face_not_quite">לפי הטלפון זה לא ממש נראה %1$s. אפשר להשאיר או לצלם שוב.</string>
     <string name="talk_panel_live">בשידור</string>
     <string name="talk_session">לחיצה לדיבור</string>
-    <string name="talk_camera_ready">להכין את המצלמה בזמן דיבור</string>
-    <string name="talk_camera_ready_body">הווידאו מתחיל מיד כשמחליקים למעלה. נורית המצלמה דולקת כל עוד מחזיקים את כפתור הדיבור.</string>
     <string name="talk_bar_you">הדיבור שלך משודר</string>
     <string name="talk_bar_both">%1$s ואני מדברים</string>
     <string name="talk_panel_you">אני</string>
     <string name="talk_panel_hands_free">בשידור, בלי ידיים</string>
     <string name="talk_hands_free_mark">ללא ידיים</string>
     <string name="talk_more_talking">+%1$d מדברים · %2$s</string>
-    <string name="talk_full_screen">מסך מלא</string>
     <string name="talk_minimize">חזרה לתצוגה הקטנה</string>
     <string name="talk_call_no_room">אי אפשר להפוך לשיחה כרגע</string>
     <string name="talk_mute">השתק</string>

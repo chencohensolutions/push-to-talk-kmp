@@ -138,11 +138,20 @@ before. The clips still go with every burst (a sleeping phone, "Keep videos in c
 builds show a small readout on the received video: the path and how late the first picture came. See
 [design.md](../design.md), "Push-to-video through LiveKit".
 
-**Camera ready at finger-down** (2026-11-24, hen: "when i tap push to talk, open the camera in hidden window"; Settings ›
-Talk › Get camera ready while talking, on by default): the camera opens unseen as the finger goes down on Push, and the
-talk room's camera track reads it muted, so sliding up to hands-free video only unmutes it. Nothing is sent or shown
-until the slide up; Android's camera dot shows while Push is held. It is let go 2 s after the finger lifts without
-sliding (a quick press again reuses it). Off, the camera opens when the slide up starts.
+**Camera opens when the slide up starts** (2026-12-01, hen; it opened at finger-down before, under a "Get camera ready while
+talking" switch that is now removed: a plain push (hold and release, or slide to hands-free voice) never opens the camera. It opens, unseen, when
+the finger has slid more than 16 dp up toward the video target without heading sideways (`PushGesture`'s `Warm(true)`),
+and the talk room's camera track reads it muted, so reaching the lock only unmutes it. Nothing is sent or shown until
+the lock. Sliding back under 16 dp, turning to the hands-free target, letting go or swiping away closes it (`Warm(false)`):
+the bar at once, the chat after 1.5 s (`COOL_AFTER_MS`). Reaching the video lock keeps it open. Settings › Talk › Get camera
+ready while talking no longer changes this (the switch stays for now).
+The talk room's camera track is published only from the slide up or while video is live, and closed again when
+nothing wants it (sliding back, Stop, release); a Stop during a hands-free renewal, or a push let go before its floor was
+asked for, leaves no push of mine and no "you" box (2026-12-01, hen: the camera was on while Push was idle).
+The box grows open only once the camera has delivered its first picture (`AndroidTalkVideoCapture.firstFrame`, the first
+completed capture; 2026-12-01, hen: "start the expanding animation only when camera is ready"): at the lock, my pill
+(the chat's live panel and the floating row's) stays as it is until then, and then grows into the box in one move. A
+camera that fails or is another app's never delivers one, so nothing grows and the push goes on as voice.
 
 **Voice through the room again, and the silent warm-up** (2026-11-25, hen). The voice goes through the chat's talk room
 while it is said (the microphone's track waits there muted while the chat is on screen, so a press only unmutes it),
@@ -215,7 +224,10 @@ talker is told why, end to end (TalkHeardContent; HeardStatus).
   mid-push drops in, one who hears again leaves, each in one move. The labels on my bubbles stay as they are.
 - **Heard, on my face** (2026-11-30, hen): while I hold Push my pill's face has a grey dashed ring until everyone who
   can hear plays it, then the dashes join into my live ring with one buzz; no other faces beside mine
-  ([conversation.md](conversation.md), "Heard, on my own face while I hold Push").
+  ([conversation.md](conversation.md), "Heard, on my own face while I hold Push"). The ring turns solid when they are in
+  the talk room (2026-12-01: "if i see her in room, she can hear me"); a listener's phone that saves my push says so
+  through the room at once (`RoomHeard`, a saved status, or a played one after it) as well as by chat message: a small
+  crossed speaker on my face and one rejecting buzz.
 - **Urgent lock** (2026-11-26, hen): let go on the bell and the push goes on hands-free, urgent voice, until Stop sending
   (since 2026-11-30 the calm grey crossed microphone, no red, as every hands-free; it was a red Stop with the bell),
   in the chat and the floating window; renewals stay urgent.
@@ -294,6 +306,23 @@ The floating window's bottom pill is a bar that stands out over any app, and is 
 - **Chat grows into the chat**: a tap on Chat grows the bar itself, from its place, shape and colour, over the whole
   screen into the conversation ([conversation.md](conversation.md), "From floating to the chat, one move").
 - Debug builds: `adb shell am broadcast -n com.chencohen.ptt/.DebugTriggers -a bubble --es chat <user>` shows the bar.
+
+## Video pills (2026-12-01, hen, mock https://claude.ai/artifact/RpHGPuCyAwoS2QpU9z96PG)
+
+One to one, a video is a **pill**, not a bare box: the same grey as the voice pill (no black), corners 28 dp, the picture
+inset 6 dp (top and sides) with 22 dp corners, the same size as before, and under it a row for the call time (24 dp, 11.5 sp
+semibold: its own hands-free time, or the push's while held). No name tag and no red dot (a group's boxes keep theirs).
+- **Separate pills** while a push is only held: my hands-free video is one pill, her held voice another beside it, a
+  thin ring in her bubble colour. When she lets go her pill goes and mine does not move (`LiveItem.guest`: the others are
+  centred as if it weren't there; with no room beside, everything is centred together as before).
+- **Both hands-free: one pill** (`Joined.kind`: VOICES, VIDEO_VOICE, VIDEOS): one grey pill round both, pictures 6 dp
+  apart (the same 6 dp as at its edge), a voice only as a face with its circle filled in a slot as high as the picture,
+  one clock at the centre of the whole pill, and between two videos a name under each picture, the clock between them
+  ("You" for mine, ellipsized before the clock). The clock is the call time, from the first hands-free start (below). Both
+  videos: their order is the language's, as always (`VideoPill.joined`, in `LiveLayout.kt`).
+- **Joining and leaving is one move** (300 ms, the row's curve): the frames glide until they abut, their own shells and
+  shadows fade as the one pill's comes in; one leaving goes up while the survivor re-centres. The bar's video card
+  (the floating window, docked at the top) keeps its own look.
 
 ## The hands-free timer (2026-11-29, hen picked "A")
 
