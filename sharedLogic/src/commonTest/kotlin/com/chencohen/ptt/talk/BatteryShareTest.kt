@@ -49,6 +49,31 @@ class BatteryShareTest {
     }
 
     @Test
+    fun theHeaderShowsTheirBatteryOnlyWhileLowUnlessItsSwitchIsOnAndTheSwitchIsKept() = runTest {
+        val (_, hen, bot) = pairedPhones("testbot")
+        bot.share("hen", true)
+        bot.messaging.setBattery(55, false)
+        advanceUntilIdle()
+        fun header() = hen.messaging.talkSettings().headerBattery("testbot", hen.state.battery["testbot"], hen.clock)?.percent
+        assertTrue("testbot" !in hen.messaging.talkSettings().batteryHeader, "off by default")
+        assertNull(header(), "above 10% it isn't in the header")
+
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().let { it.copy(batteryHeader = it.batteryHeader + "testbot") })
+        // Read back from what is stored.
+        assertEquals(setOf("testbot"), hen.messaging.talkSettings().batteryHeader)
+        assertEquals(55, header(), "always with the switch on")
+        assertNull(hen.messaging.talkSettings().headerBattery("testbot", null, hen.clock), "nothing shared: nothing shown")
+
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().let { it.copy(batteryHeader = it.batteryHeader - "testbot") })
+        assertTrue(hen.messaging.talkSettings().batteryHeader.isEmpty())
+        bot.messaging.setBattery(9, false)
+        advanceUntilIdle()
+        assertEquals(9, header(), "off: still shown at 10% or less")
+        hen.stop()
+        bot.stop()
+    }
+
+    @Test
     fun theBatteryGoesOnlyToAChatItIsSharedWithAndOnlyWhenItsStepChanges() = runTest {
         val (server, hen, bot) = pairedPhones("testbot")
         bot.messaging.setBattery(55, false)

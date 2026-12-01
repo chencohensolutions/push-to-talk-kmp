@@ -183,6 +183,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_BATTERY_SHARE)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_BATTERY_SHARE, json.encodeToString(value.sorted()))
 
+    /** The contacts whose battery always shows in the chat header (TalkSettings.batteryHeader; off unless turned on). */
+    var batteryHeaderChats: Set<String>
+        get() = store.getString(KEY_BATTERY_HEADER)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_BATTERY_HEADER, json.encodeToString(value.sorted()))
+
     /** The contacts whose "Save her battery when it's low" is off (TalkSettings.saveBatteryOff; on unless turned off). */
     var saveBatteryOffChats: Set<String>
         get() = store.getString(KEY_SAVE_BATTERY_OFF)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
@@ -474,6 +479,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_KEEP_VOICE = "talk_keep_voice"
         private const val KEY_BATTERY_SHARE = "battery_share"
         private const val KEY_SAVE_BATTERY_OFF = "battery_save_off"
+        private const val KEY_BATTERY_HEADER = "battery_header"
         private const val KEY_PEER_BATTERY = "battery_peers"
         private const val KEY_BATTERY_TOLD = "battery_told"
         private const val KEY_KEEP_VIDEO = "talk_keep_video"
