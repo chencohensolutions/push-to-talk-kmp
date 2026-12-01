@@ -170,6 +170,15 @@ The box grows open only once the camera has delivered its first picture (`Androi
 completed capture; 2026-12-01, hen: "start the expanding animation only when camera is ready"): at the lock, my pill
 (the chat's live panel and the floating row's) stays as it is until then, and then grows into the box in one move. A
 camera that fails or is another app's never delivers one, so nothing grows and the push goes on as voice.
+**My voice turning to video** (2026-12-01, hen: "smooth transition from chat voice pill into chat video pill"; the voice stopped for a
+second and the pill left and came back): at the slide-up lock, a push that is live in the room keeps its burst (`Talk.upgradeVideo`):
+the room's camera goes on beside the microphone, same clip and floor, and the listeners get the clip's start again with `video`. Only
+a push not granted yet (and video back to voice, and the 55 s renewal) still renews into a new burst.
+**Their voice turning to video** (2026-12-01, hen: "the animation should start only when video is ready, the avatar should fade
+out with fixed position, the rectangle should grow with the video inside, all in one move"): their pill grows into the box
+only once their first frame has come through the room (`LiveTalkVideo.arriving`; or the clip path's picture), not on the shape
+they said with their key, which is known before any picture. The pill's face stays where it was on the screen while it fades
+(the frame's centre can move as it widens beside another item), and no large face crosses the growing box. Chat and floating row.
 **A second check against the screen** (2026-12-01, hen: transmit only while the UI shows live). The room's first audio
 watchdog trusts the transport's own "live" flags, which a held-back mute leaves set. The second asks what the screens
 draw (`micShownLive`: my push as `MyPush.live`, or the room call's microphone on): audio leaving more than 2.5 s after

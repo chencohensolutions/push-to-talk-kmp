@@ -600,6 +600,7 @@ internal class Talk(
         override fun markUrgent() {
             this@Talk.markUrgent()
         }
+        override fun upgradeVideo(): Boolean = this@Talk.upgradeVideo()
         override fun endCall(chat: String) = this@Talk.endCall(chat)
         override fun cantBegin(chat: String) = this@Talk.cantBegin(chat)
         override fun inCall(): Boolean = this@Talk.inCall()
@@ -718,6 +719,26 @@ internal class Talk(
         // The listeners decided at its start: its clip start again, urgent, lets a saved one through after all.
         if (out.granted) scope.launch {
             runCatching { sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = true)), PushKind.NONE) }
+        }
+        return true
+    }
+
+    /**
+     * My live voice push turns video inside the same burst (2026-12-01, hen: "smooth transition from chat voice pill
+     * into chat video pill", the voice stopped for a second and the pill left and came back when the push was renewed
+     * for it): the room's camera goes on beside the microphone, the burst keeps its clip and floor, and its listeners
+     * are told again with the clip's start. False when it can't (no live room burst, already video, no camera): the
+     * caller renews as before.
+     */
+    fun upgradeVideo(): Boolean {
+        val out = outgoing?.takeIf { !it.voiceOnly && it.roomMode && !it.released && it.granted && !it.video } ?: return false
+        if (live == null) return false
+        out.video = true
+        _state.update { s -> s.copy(own = s.own?.takeIf { it.clip == out.id }?.copy(video = true) ?: s.own) }
+        store.message(out.id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(clip = c.copy(video = true))) } }
+        scope.launch {
+            live?.talking(out.chat, true, true) { out.liveNow() }
+            runCatching { sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = true, urgent = out.urgent)), PushKind.NONE) }
         }
         return true
     }
@@ -1783,6 +1804,14 @@ internal class Talk(
                     clip = Clip(clip.id, Base64.encode(clip.key), kind, clip.durationMs, video = clip.video, urgent = clip.urgent),
                 )
             )
+        } else {
+            // The same burst said again (2026-12-01: my voice turned video inside it, or went urgent): the saved clip
+            // follows, or it stays a voice clip here.
+            store.message(clip.id)?.let { m ->
+                m.clip?.takeIf { (clip.video && !it.video) || (clip.urgent && !it.urgent) }?.let { c ->
+                    store.putMessage(m.copy(clip = c.copy(video = c.video || clip.video, urgent = c.urgent || clip.urgent)))
+                }
+            }
         }
         if (outgoingCopy) return
         if (kind == ClipKind.VOICE) {
