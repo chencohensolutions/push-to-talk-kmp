@@ -347,6 +347,8 @@ struct ContactScreen: View {
         .confirmationDialog(L("contact_unpair_confirm", contact.name), isPresented: $removing, titleVisibility: .visible) {
             Button(L("contact_unpair_action"), role: .destructive) { unpair(contact) }
         }
+
+        if contact.paired { ChatStorageCard(chat: contact.user) }
     }
 
     private func statusLine(_ contact: Contact) -> String {

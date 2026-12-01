@@ -3,3 +3,6 @@
 "ios_save_photo" = "Save to Photos";
 "ios_saved" = "Saved to Photos";
 "ios_save_denied" = "Talk can't save to Photos. Allow it in Settings.";
+"ios_clip_sound" = "Sound";
+"ios_media_text_for" = "Words above picture %d";
+"ios_media_remove" = "Take picture %d out";

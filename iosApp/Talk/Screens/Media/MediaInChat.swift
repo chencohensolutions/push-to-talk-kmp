@@ -86,7 +86,7 @@ struct MediaInChat: View {
                 .padding(14)
                 .background(Palette.raised)
             } else {
-                MediaImage(item: item)
+                Group { if item.kind == 2 && item.hasClip { ChatVideo(item: item) } else { MediaImage(item: item) } }
                     .overlay(alignment: .bottomLeading) {
                         if item.kind == 2 {
                             Label(Lines.length(item.durationMs), systemImage: "play.fill")

@@ -113,6 +113,27 @@ object IosMediaViews {
         }
     }
 
+    /** What this phone keeps of [chat]'s shared media; [done] on the main thread. */
+    fun storage(controller: MessagingController, chat: String, done: (com.chencohen.ptt.media.ChatStorage) -> Unit) {
+        scope.launch { done(controller.chatStorage(chat)) }
+    }
+
+    /** Clears what can come again, answers what is kept then. */
+    fun clearStorage(controller: MessagingController, chat: String, done: (com.chencohen.ptt.media.ChatStorage) -> Unit) {
+        scope.launch { done(controller.clearChatStorage(chat)) }
+    }
+
+    /** How many requests for my originals [chat] logged, and how many of them were refused: [done] (all, refused). */
+    fun requestCounts(controller: MessagingController, chat: String, done: (Int, Int) -> Unit) {
+        scope.launch {
+            val all = controller.originalRequests(chat)
+            done(all.size, all.count { com.chencohen.ptt.media.RequestResult.refused(it.result) })
+        }
+    }
+
+    /** A size as the storage card says it ("12 KB", "3.4 MB"). */
+    fun bytes(n: Long): String = com.chencohen.ptt.util.ByteSizes.short(n)
+
     /** Every upload, download and clip being made now, told on the main thread whenever one changes. */
     fun observeProgress(controller: MessagingController, onChange: (List<IosMediaProgress>) -> Unit): ObservationHandle {
         val job = scope.launch {

@@ -307,6 +307,9 @@ private struct MessageRow: View {
     let retry: (String) -> Void
     let delete: (String, Bool) -> Void
     var open: (IosMediaItem) -> Void = { _ in }
+    @EnvironmentObject var model: TalkModel
+    @State private var writingFor: IosMediaItem?
+    @State private var words = ""
 
     var body: some View {
         let items = mediaItems
@@ -324,6 +327,14 @@ private struct MessageRow: View {
                 }
                 .padding(.horizontal, -12)
                 .contextMenu { menu }
+                .alert(L("media_text_above"), isPresented: Binding(get: { writingFor != nil }, set: { if !$0 { writingFor = nil } })) {
+                    TextField(L("media_text_above_hint"), text: $words)
+                    Button(L("contact_rename_save")) {
+                        if let item = writingFor { model.ptt.messaging.setMediaText(messageId: item.messageId, itemId: item.id, text: words.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                        writingFor = nil
+                    }
+                    Button(L("contact_rename_cancel"), role: .cancel) { writingFor = nil }
+                }
             } else {
                 if message.outgoing { Spacer(minLength: 48) }
                 bubble
@@ -450,6 +461,17 @@ private struct MessageRow: View {
                 }
             }
             if message.outgoing {
+                // My pictures and videos: words above one, and one taken out of a message of several (for everyone).
+                ForEach(Array(mediaItems.enumerated()), id: \.element.id) { index, item in
+                    if item.kind != 3 {
+                        Button { words = item.text; writingFor = item } label: { Label(L("ios_media_text_for", index + 1), systemImage: "text.alignleft") }
+                    }
+                    if mediaItems.count > 1 {
+                        Button(role: .destructive) { model.ptt.messaging.removeMediaItem(messageId: item.messageId, itemId: item.id) } label: {
+                            Label(L("ios_media_remove", index + 1), systemImage: "minus.circle")
+                        }
+                    }
+                }
                 Button(role: .destructive) { delete(message.id, true) } label: { Label(L("chat_delete"), systemImage: "trash") }
             }
         }

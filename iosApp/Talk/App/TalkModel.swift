@@ -15,6 +15,7 @@ final class TalkModel: ObservableObject {
     let messages = Messages()
     let pictures: Pictures
     let mediaProgress: MediaProgress
+    let clipSound = ClipSound()
 
     /// The enrollment wizard is on screen: a phone without an identity, or Register again.
     @Published var showWizard: Bool

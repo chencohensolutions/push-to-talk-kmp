@@ -1,3 +1,4 @@
+import AVKit
 import ImageIO
 import Photos
 import SharedLogic
@@ -195,6 +196,8 @@ private struct ViewerPage: View {
     @State private var baseScale: CGFloat = 1
     @State private var baseOffset: CGSize = .zero
     @State private var lift: CGFloat = 0
+    @State private var video: AVPlayer?
+    @State private var videoFrom = ""
 
     private var key: String { "\(item.messageId)/\(item.id)" }
     private var shown: UIImage? { original ?? preview }
@@ -204,6 +207,9 @@ private struct ViewerPage: View {
             ZStack {
                 if item.kind == 3 {
                     Image(systemName: "doc").font(.system(size: 64)).foregroundStyle(.white.opacity(0.7))
+                } else if item.kind == 2 {
+                    if let video { VideoPlayer(player: video).ignoresSafeArea() } else { ProgressView().tint(.white) }
+                    VStack { Spacer(); originalButton }.padding(.bottom, 90)
                 } else if let shown {
                     let math = zoomMath(box.size, shown)
                     Image(uiImage: shown)
@@ -229,10 +235,13 @@ private struct ViewerPage: View {
         }
         .task(id: key) { await load() }
         .onChange(of: active) { _, now in
+            if !now { video?.pause() }
             if !now { withAnimation { scale = 1; offset = .zero; baseScale = 1; baseOffset = .zero; lift = 0 }; zoomed = false }
         }
         .onChange(of: progress.originals[key]?.phase) { _, phase in
-            if phase == "ready", let path = progress.originals[key]?.path { Task { await loadOriginal(path) } }
+            if phase == "ready", let path = progress.originals[key]?.path {
+                if item.kind == 2 { swapToOriginal(path) } else { Task { await loadOriginal(path) } }
+            }
         }
     }
 
@@ -296,8 +305,44 @@ private struct ViewerPage: View {
             }
     }
 
+    /// "⤓ Original · N MB": the preview clip plays, and the original comes only on this button.
+    @ViewBuilder
+    private var originalButton: some View {
+        let phase = progress.originals[key]?.phase
+        if phase == nil || phase == "failed" {
+            Button { model.ptt.messaging.openOriginal(messageId: item.messageId, itemId: item.id) } label: {
+                Label(L("media_original_get", String(format: "%.1f", Double(item.size) / 1_048_576)), systemImage: "arrow.down.to.line")
+                    .font(.small.weight(.semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 8).background(.black.opacity(0.6), in: Capsule())
+            }
+        }
+    }
+
+    private func loadVideo() async {
+        // The preview clip first; the original replaces it, from where it stopped, once it is here.
+        if video == nil, let url = await ClipFiles.file(model.ptt, item) {
+            video = AVPlayer(url: url); videoFrom = "clip"
+            video?.play()
+        }
+    }
+
+    private func swapToOriginal(_ path: String) {
+        guard videoFrom != path else { return }
+        let at = video?.currentTime() ?? .zero
+        let player = AVPlayer(url: URL(fileURLWithPath: path))
+        player.seek(to: at)
+        video?.pause()
+        video = player; videoFrom = path
+        player.play()
+    }
+
     private func load() async {
         guard item.kind != 3 else { return }
+        if item.kind == 2 {
+            await loadVideo()
+            if let phase = progress.originals[key], phase.phase == "ready" { swapToOriginal(phase.path) }
+            return
+        }
         preview = await MediaImages.preview(model.ptt, item)
         guard item.kind == 1 else { return }
         // The untouched original is asked for quietly; it replaces the preview once it is here.

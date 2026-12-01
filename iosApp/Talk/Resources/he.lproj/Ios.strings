@@ -3,3 +3,6 @@
 "ios_save_photo" = "שמירה בתמונות";
 "ios_saved" = "נשמר בתמונות";
 "ios_save_denied" = "Talk לא יכולה לשמור בתמונות. אפשר לאשר בהגדרות.";
+"ios_clip_sound" = "צליל";
+"ios_media_text_for" = "מילים מעל תמונה %d";
+"ios_media_remove" = "הוצאת תמונה %d";
