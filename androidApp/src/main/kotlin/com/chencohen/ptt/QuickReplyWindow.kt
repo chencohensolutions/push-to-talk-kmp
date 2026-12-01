@@ -1,6 +1,12 @@
 package com.chencohen.ptt
 
 import android.content.Context
+import com.chencohen.ptt.ui.style.LibraryShapes
+import com.chencohen.ptt.messaging.FloatingBubbles
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Color
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
@@ -153,22 +159,27 @@ object QuickReplyWindow {
     }
     private var owner: Owner? = null
     /**
-     * The card at the top of the screen (2026-11-29, hen: "the chat should enter from the top of the screen"): the
-     * header and the messages, in a window of their own; [view], at the bottom, has the writing bubble, Push and ×
-     * ([split]). Two windows, so the app in use between them still takes touches.
+     * The conversation screen itself, in a window of its own over the whole screen, unseen and untouchable while the
+     * chat floats: it composes the writing bubble and buttons for [view], at the bottom ([split]), and says which
+     * messages are bubbles ([Feed]). Growing into the app's chat, or back, it shows ([screenShows]).
      */
     private var card: FrameLayout? = null
     private var cardLayout: WindowManager.LayoutParams? = null
-    /** The floating chat split in two windows; null: one window (the floating bar's pill growing into the chat). */
+    /** The name pill and the bubbles at the top, each in a window of its own (QuickReplyBubbles). */
+    private var bubbles: QuickReplyBubbles? = null
+    /** The messages that show as bubbles, by id: what each bubble's window draws. */
+    private val bubbleMessages = androidx.compose.runtime.mutableStateMapOf<String, TextMessage>()
+    /** Debug builds only (DebugTriggers "bubble_fake"): messages shown here and nowhere else, never sent or kept. */
+    internal val debugMessages = mutableStateOf<List<TextMessage>>(emptyList())
+    /** The floating chat split in two parts; null: one window (the floating bar's pill growing into the chat). */
     private val split = mutableStateOf<com.chencohen.ptt.ui.contacts.SplitBottom?>(null)
-    /** Where the card's window is on the screen now (its top edge), and the card itself (its top and height), in pixels. */
-    private val cardWindowY = androidx.compose.runtime.mutableIntStateOf(0)
+    /** The pill's and bubbles' top and height on the screen, in pixels: what the chat grows out of, and back into. */
     private val cardTop = androidx.compose.runtime.mutableIntStateOf(0)
     private val cardHeight = androidx.compose.runtime.mutableIntStateOf(0)
     /** The bottom window's height at rest (no keyboard): the writing bubble and the buttons, and the navigation bar. */
     private val bottomRest = androidx.compose.runtime.mutableIntStateOf(0)
-    /** The card pulled up by a finger (negative), on its way to being sent away. */
-    private val cardPull = androidx.compose.runtime.mutableFloatStateOf(0f)
+    /** The pill pulled up by a finger (negative), on its way to sending it all away. */
+    private var stackPull = 0f
     /** The last touch on either window, or message: it closes by itself 20 s after, untouched (QuickReply.idle). */
     private val touchedAt = mutableLongStateOf(0L)
     private var screenHeight = 0
@@ -260,20 +271,32 @@ object QuickReplyWindow {
         val wm = context.getSystemService(WindowManager::class.java)
         val app = context.applicationContext
         split.value = com.chencohen.ptt.ui.contacts.SplitBottom(close = { dismiss(app) })
-        // The card first, so the bottom window is over it (as the card grows into the chat, it goes behind the buttons).
-        val top = addCard(context, whole = false)
+        // The screen first, so the bottom window is over it (as it grows into the chat, it goes behind the buttons).
+        val screen = addCard(context, whole = false)
         val frame = addWindow(context, wholeScreen = false)
         val params = layout
-        val topParams = cardLayout
-        if (frame == null || params == null || top == null || topParams == null) {
+        val stack = bubbles
+        if (frame == null || params == null || screen == null || stack == null) {
             removeAll(app)
             synchronized(logic) { logic.closed() }
             return
         }
         // Both come in in one move, gently, untouchable and a little see-through for a moment (OverlayArrival): the
-        // card down from the top edge, the writing bubble and buttons up from the bottom; the keyboard waits for a tap.
-        OverlayArrival.arrive(wm, top, topParams, top, -(topParams.y + topParams.height).toFloat()) { }
-        OverlayArrival.arrive(wm, frame, params, frame, params.height.toFloat()) { a -> seeThrough.floatValue = a }
+        // pill and bubbles down from the top edge, the writing bubble and buttons up from the bottom; the keyboard
+        // waits for a tap. Once the bubbles are measured (a frame or two), or after a moment without.
+        frame.translationY = params.height.toFloat()
+        params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        runCatching { wm.updateViewLayout(frame, params) }
+        var arrived = false
+        val arrive = {
+            if (!arrived && view === frame && bubbles === stack && phase == Phase.Floating) {
+                arrived = true
+                stack.arrive(OverlayArrival.ENTER_MS)
+                OverlayArrival.arrive(wm, frame, params, frame, params.height.toFloat()) { a -> seeThrough.floatValue = a }
+            }
+        }
+        stack.whenReady { main.post { arrive() } }
+        main.postDelayed({ arrive() }, ARRIVE_WAIT_MS)
         Log.i(TAG, "shown for $which")
     }
 
@@ -306,9 +329,10 @@ object QuickReplyWindow {
             // As the finger lifts, not under it: the window changes then, and a touch in progress isn't disturbed.
             override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
                 if (event.actionMasked == android.view.MotionEvent.ACTION_OUTSIDE) {
-                    outside(context, bottom = true)
+                    outside(context)
                     return true
                 }
+                if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) ownDownAt = android.os.SystemClock.uptimeMillis()
                 val handled = super.dispatchTouchEvent(event)
                 if (event.actionMasked == android.view.MotionEvent.ACTION_UP || event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) post { takeKeys(context) }
                 return handled
@@ -377,95 +401,101 @@ object QuickReplyWindow {
     }
 
     /**
-     * The card's window ([card]): the header and the messages, at the top of the screen under the status bar and the
-     * live row ([placeCard]), or over the [whole] screen (growing into the chat, or back). It takes touches, never
-     * the keys. Null when Android wouldn't add it.
+     * The conversation screen's window ([card]), over the whole screen, never taking the keys: unseen and untouchable
+     * while the chat floats, or seen ([whole]: coming back from the app's chat). With it, the bubbles at the top. Null
+     * when Android wouldn't add it.
      */
     private fun addCard(context: Context, whole: Boolean): FrameLayout? {
         val wm = context.getSystemService(WindowManager::class.java)
         val metrics = wm.currentWindowMetrics
         val o = owner ?: Owner().also { owner = it }
+        val dress = { v: android.view.View ->
+            v.setViewTreeLifecycleOwner(o)
+            v.setViewTreeSavedStateRegistryOwner(o)
+            v.setViewTreeViewModelStoreOwner(o)
+        }
         val compose = ComposeView(context).apply {
-            setViewTreeLifecycleOwner(o)
-            setViewTreeSavedStateRegistryOwner(o)
-            setViewTreeViewModelStoreOwner(o)
+            dress(this)
             setContent { TalkTheme { Window(context, inCard = true) } }
         }
-        val frame = object : FrameLayout(context) {
-            override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
-                if (event.actionMasked == android.view.MotionEvent.ACTION_OUTSIDE) {
-                    outside(context, bottom = false)
-                    return true
-                }
-                return super.dispatchTouchEvent(event)
-            }
-        }
-        frame.setViewTreeLifecycleOwner(o)
-        frame.setViewTreeSavedStateRegistryOwner(o)
-        frame.setViewTreeViewModelStoreOwner(o)
+        val frame = FrameLayout(context)
+        dress(frame)
         frame.addView(compose)
         val insets = metrics.windowInsets
         statusBar = insets.getInsets(android.view.WindowInsets.Type.statusBars()).top
         screenHeight = metrics.bounds.height()
         if (bottomRest.intValue == 0) bottomRest.intValue = (BOTTOM_GUESS_DP * context.resources.displayMetrics.density).toInt()
-        measureCard(context, (bottomRest.intValue + (insets.getInsets(android.view.WindowInsets.Type.ime()).bottom - insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom).coerceAtLeast(0)))
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
-            if (whole) screenHeight else cardHeight.intValue + shadowRoom(context),
+            screenHeight,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP
-            y = if (whole) 0 else cardTop.intValue
             fitInsetsTypes = 0
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             setCanPlayMoveAnimation(false)
             windowAnimations = R.style.NoWindowAnimation
-            title = "Talk quick reply card"
+            title = "Talk quick reply chat"
         }
-        cardWindowY.intValue = params.y
+        screenShows(params, whole)
         cardLayout = params
         return try {
             wm.addView(frame, params)
             card = frame
             TalkBubble.sheetOpen(true)
             o.start()
+            val app = context.applicationContext
+            bubbleMessages.clear()
+            stackPull = 0f
+            bubbles = QuickReplyBubbles(
+                context, dress, content = { key -> Piece(context, key) },
+                touched = { touchedAt.longValue = System.currentTimeMillis() },
+                tapped = { chat.value?.let { openChat(context, it) } },
+                pulled = { dy, done -> dragStack(app, dy, done) },
+                rests = { top, bottom ->
+                    // Growing into the chat, it keeps what it grows out of.
+                    if (phase != Phase.Growing) {
+                        cardTop.intValue = top
+                        cardHeight.intValue = bottom - top
+                    }
+                },
+            ).also { if (whole) it.veil(0f) }
+            placeStack(context, bottomRest.intValue + (insets.getInsets(android.view.WindowInsets.Type.ime()).bottom - insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom).coerceAtLeast(0))
             frame
         } catch (e: Exception) {
-            Log.w(TAG, "can't show the quick-reply card", e)
+            Log.w(TAG, "can't show the quick-reply chat", e)
             cardLayout = null
             null
         }
     }
 
-    /** Room under the card for its shadow, in its window. */
-    private fun shadowRoom(context: Context) = (CARD_SHADOW_DP * context.resources.displayMetrics.density).toInt()
-
     /**
-     * The card's place: under the status bar and the live row at the top ([TalkBubble.topRoom]), [CARD_SHARE] of the
-     * screen tall, shorter when the bottom window ([bottomHeight] tall now, a keyboard's room in it) leaves less.
+     * Whether the conversation screen's window [shows] (growing into the chat, or back). Unseen it is wholly clear
+     * (alpha 0) and untouchable, so Android lets every touch through it to the app below.
      */
-    private fun measureCard(context: Context, bottomHeight: Int) {
-        val d = context.resources.displayMetrics.density
-        val top = maxOf(statusBar, TalkBubble.topRoom.intValue) + (CARD_GAP_DP * d).toInt()
-        val room = screenHeight - bottomHeight - top - (CARD_GAP_DP * d).toInt()
-        cardTop.intValue = top
-        cardHeight.intValue = minOf((screenHeight * CARD_SHARE).toInt(), room).coerceAtLeast((CARD_MIN_DP * d).toInt())
+    private fun screenShows(params: WindowManager.LayoutParams, shows: Boolean) {
+        params.alpha = if (shows) 1f else 0f
+        params.flags = if (shows) params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        else params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
     }
 
-    /** The card's window follows [measureCard] (floating only: growing or covering, it is the whole screen's). */
-    private fun placeCard(context: Context, bottomHeight: Int) {
+    private fun setScreenShows(context: Context, shows: Boolean) {
         val c = card ?: return
         val p = cardLayout ?: return
-        measureCard(context, bottomHeight)
-        if (phase != Phase.Floating) return
-        val height = cardHeight.intValue + shadowRoom(context)
-        if (p.y == cardTop.intValue && p.height == height) return
-        p.y = cardTop.intValue
-        p.height = height
-        cardWindowY.intValue = p.y
+        screenShows(p, shows)
         runCatching { context.getSystemService(WindowManager::class.java).updateViewLayout(c, p) }
+    }
+
+    /**
+     * The bubbles' room: from under the status bar and the live row at the top ([TalkBubble.topRoom]) down to the
+     * bottom window ([bottomHeight] tall now, a keyboard's room in it). Floating only.
+     */
+    private fun placeStack(context: Context, bottomHeight: Int) {
+        if (phase != Phase.Floating && phase != Phase.Full) return
+        val gap = (CARD_GAP_DP * context.resources.displayMetrics.density).toInt()
+        bubbles?.bounds(maxOf(statusBar, TalkBubble.topRoom.intValue) + gap, screenHeight - bottomHeight - gap)
     }
 
     /** Both windows go at once (Android wouldn't add one of them). */
@@ -473,6 +503,8 @@ object QuickReplyWindow {
         val wm = app.getSystemService(WindowManager::class.java)
         view?.let { runCatching { wm.removeView(it) } }
         card?.let { runCatching { wm.removeView(it) } }
+        bubbles?.destroy()
+        bubbles = null
         view = null
         card = null
         layout = null
@@ -491,26 +523,27 @@ object QuickReplyWindow {
         growBy(context, lastExtra, TalkBubble.topRoom.intValue, force = true)
     }
 
-    /** When each window was last told of a touch outside it (bottom, card). */
-    private val outsideAt = LongArray(2)
+    /** When a finger last went down on the bottom window (the bubbles keep their own). */
+    private var ownDownAt = 0L
 
     /**
-     * A touch outside the [bottom] window or the card (2026-11-29, hen: "tapping outside the floating window should
-     * dismiss"). A touch on one of the two is outside the other, so only a touch outside both (each told within a moment
-     * of the other; the bottom's alone when there is no card) sends the floating chat away. Not while a keyboard is up:
-     * Android doesn't say where another app's touch was, and a tap on the keyboard is outside both windows too.
+     * A touch outside the bottom window (2026-11-29, hen: "tapping outside the floating window should dismiss"). A
+     * touch on the pill or a bubble is outside it too: so only one that none of them was given, told within a moment
+     * of it, sends the floating chat away. Not while a keyboard is up: Android doesn't say where another app's touch
+     * was, and a tap on the keyboard is outside too.
      */
-    private fun outside(context: Context, bottom: Boolean) {
-        val now = android.os.SystemClock.uptimeMillis()
-        outsideAt[if (bottom) 0 else 1] = now
+    private fun outside(context: Context) {
+        val at = android.os.SystemClock.uptimeMillis()
         if (phase != Phase.Floating || morphing.value) return
-        val both = card == null || view == null || kotlin.math.abs(outsideAt[0] - outsideAt[1]) < OUTSIDE_TOGETHER_MS
-        if (!both) return
-        val keyboard = (view ?: card)?.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true
-        if (keyboard) return
-        outsideAt.fill(0)
-        Log.i(TAG, "a touch outside: sent away")
-        dismiss(context)
+        main.postDelayed({
+            if (phase != Phase.Floating || morphing.value) return@postDelayed
+            val own = maxOf(ownDownAt, bubbles?.ownDownAt ?: 0L)
+            if (own != 0L && kotlin.math.abs(own - at) < OUTSIDE_TOGETHER_MS) return@postDelayed
+            val keyboard = view?.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true
+            if (keyboard) return@postDelayed
+            Log.i(TAG, "a touch outside: sent away")
+            dismiss(context)
+        }, OUTSIDE_WAIT_MS)
     }
 
     /** The window takes the keys (a touch on it): its field can be written in, and Back closes it. */
@@ -552,8 +585,8 @@ object QuickReplyWindow {
         TalkBubble.sheetOpen(false)
         // Someone still live in it: the floating window takes over (FloatingStore: the chat isn't the floating chat's
         // any more), its row at the top staying as it is.
-        // The card goes up and away as the bottom goes down, in the same move.
-        card?.let { c -> c.animate().translationY(-(c.height + (cardLayout?.y ?: 0)).toFloat() + minOf(0f, c.translationY)).setDuration(SLIDE_MS).setInterpolator(android.view.animation.AccelerateInterpolator()).start() }
+        // The pill and bubbles go up and away as the bottom goes down, in the same move.
+        bubbles?.leave(SLIDE_MS)
         v.animate().translationY(v.height.toFloat()).setDuration(SLIDE_MS).setInterpolator(android.view.animation.AccelerateInterpolator())
             .withEndAction { gone(app, v) }.start()
     }
@@ -565,8 +598,11 @@ object QuickReplyWindow {
         card?.let { c -> runCatching { app.getSystemService(WindowManager::class.java).removeView(c) } }
         card = null
         cardLayout = null
+        bubbles?.destroy()
+        bubbles = null
+        bubbleMessages.clear()
         split.value = null
-        cardPull.floatValue = 0f
+        stackPull = 0f
         if (view == null) TalkBubble.sheetOpen(false)
         owner?.stop()
         owner = null
@@ -598,42 +634,44 @@ object QuickReplyWindow {
     }
 
     /**
-     * The card pulled up by [dy] pixels so far (negative); [done]: let go. Past a third of its height it goes, with
-     * the bottom window: sent away, as ×; else it comes back down.
+     * The pill pulled up by [dy] pixels so far (negative), the bubbles with it; [done]: let go. Past [PULL_DP] it all
+     * goes, with the bottom window: sent away; else they come back down. A fixed distance: the pill is at the top of
+     * the screen, with little room above it.
      */
-    private fun dragCard(context: Context, dy: Float, done: Boolean) {
-        if (phase != Phase.Floating || card == null) return
+    private fun dragStack(context: Context, dy: Float, done: Boolean) {
+        val stack = bubbles ?: return
+        if (phase != Phase.Floating) return
+        val enough = PULL_DP * context.resources.displayMetrics.density
         if (!done) {
-            cardPull.floatValue = dy.coerceAtMost(0f)
-        } else if (-dy > cardHeight.intValue / 3f) {
+            stackPull = dy.coerceAtMost(0f)
+            stack.pull(stackPull)
+        } else if (-dy > enough) {
             dismiss(context)
         } else {
-            val from = cardPull.floatValue
-            android.animation.ValueAnimator.ofFloat(from, 0f).apply {
-                duration = SLIDE_MS
-                addUpdateListener { cardPull.floatValue = it.animatedValue as Float }
-            }.start()
+            stackPull = 0f
+            stack.letGo(SLIDE_MS)
         }
     }
 
     private const val SLIDE_MS = 250L
-    /** The window takes no keys, yet keeps its place under the keyboard. */
     private const val OUTSIDE_TOGETHER_MS = 150L
+    /** The window takes no keys, yet keeps its place under the keyboard. */
     private const val NO_KEYS = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
     /**
      * The floating chat's share of the screen's height (2026-11-26, hen: "a little higher"; it was 0.4): room for two
      * or three more messages, the app behind still showing over half the screen.
      */
     private const val FLOATING_SHARE = 0.47f
-    /** The card's share of the screen's height at most (2026-11-29, hen picked "A. Card from the top"). */
-    private const val CARD_SHARE = 0.36f
-    /** Space above and below the card, its least height, the room for its shadow, and the bottom's height before it is measured. */
+    /** Space above the pill and under the lowest bubble; the pull on the pill that sends it all away. */
     private const val CARD_GAP_DP = 8f
-    private const val CARD_MIN_DP = 140f
-    private const val CARD_SHADOW_DP = 16f
-    /** The card's border, in their colour. */
+    private const val PULL_DP = 40f
+    /** The bottom window's border, in my colour. */
     private const val CARD_RING_DP = 2f
+    /** How long the arrival waits for the bubbles to be measured. */
+    private const val ARRIVE_WAIT_MS = 600L
+    private const val OUTSIDE_WAIT_MS = 80L
     private const val BOTTOM_GUESS_DP = 150f
+    private const val BUBBLE_LINES = 6
     private var baseHeight = 0
     private var statusBar = 0
     private var layout: WindowManager.LayoutParams? = null
@@ -656,8 +694,8 @@ object QuickReplyWindow {
         // Over the whole screen (growing into the chat, or back): its size is that until it floats again.
         if (phase != Phase.Floating) return
         val height = restHeight(context, extra, topRoom)
-        // Split: the card above keeps clear of it (and of the live row at the top).
-        if (split.value != null) placeCard(context, height)
+        // Split: the bubbles above keep clear of it (and of the live row at the top).
+        if (split.value != null) placeStack(context, height)
         if (p.height == height && !force) return
         p.height = height
         runCatching { context.getSystemService(WindowManager::class.java).updateViewLayout(v, p) }
@@ -668,16 +706,16 @@ object QuickReplyWindow {
     /** [grow] from [from] to [to] in one eased move; [done] once it got there. */
     private fun morphTo(from: Float, to: Float, done: () -> Unit) {
         morph?.cancel()
-        grow.floatValue = from
+        growTo(from)
         // Debug builds (DebugTriggers "morph_hold"): the move stops part of the way, to be looked at.
         debugHold?.let { held ->
-            grow.floatValue = held
+            growTo(held)
             return
         }
         morph = android.animation.ValueAnimator.ofFloat(from, to).apply {
             duration = MORPH_MS
             interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
-            addUpdateListener { grow.floatValue = it.animatedValue as Float }
+            addUpdateListener { growTo(it.animatedValue as Float) }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 private var cancelled = false
                 override fun onAnimationCancel(animation: android.animation.Animator) {
@@ -686,13 +724,22 @@ object QuickReplyWindow {
 
                 override fun onAnimationEnd(animation: android.animation.Animator) {
                     if (cancelled) return
-                    grow.floatValue = to
+                    growTo(to)
                     done()
                 }
             })
             start()
         }
     }
+
+    /** Grown this far: the pill and bubbles fade away as the chat comes in behind them, and come back the same way. */
+    private fun growTo(g: Float) {
+        grow.floatValue = g
+        bubbles?.veil(1f - screenFade(g))
+    }
+
+    /** How solid the conversation screen is, grown [g] of the way. */
+    private fun screenFade(g: Float) = (g / 0.4f).coerceIn(0f, 1f)
 
     /** [then], once what [v] shows now is on the screen (its next frame drawn), or after 300 ms without one. */
     private fun afterDrawn(v: android.view.View, then: () -> Unit) {
@@ -732,16 +779,14 @@ object QuickReplyWindow {
         val c = card
         val cp = cardLayout
         if (split.value != null && c != null && cp != null) {
-            // Split: the card's window takes the whole screen, in one change, the card drawn where it was ([Window]):
-            // it grows down to the buttons, which stay where they are.
-            c.animate().cancel()
-            c.translationY = 0f
-            cardPull.floatValue = 0f
-            cp.y = 0
-            cp.height = wm.currentWindowMetrics.bounds.height()
-            cp.flags = cp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-            cardWindowY.intValue = 0
-            runCatching { wm.updateViewLayout(c, cp) }
+            // Split: the conversation screen shows, grown out of the pill's and bubbles' place ([Window]): it grows
+            // down to the buttons, which stay where they are, as they fade away.
+            if (stackPull != 0f) {
+                stackPull = 0f
+                bubbles?.pull(0f)
+            }
+            growTo(0f)
+            setScreenShows(app, true)
             p.flags = p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
             runCatching { wm.updateViewLayout(v, p) }
         } else {
@@ -843,6 +888,7 @@ object QuickReplyWindow {
         setWindowChat(app, null)
         Log.i(TAG, "the app's chat took over")
         card?.animate()?.alpha(0f)?.setDuration(120)?.start()
+        bubbles?.veil(0f)
         v.animate().alpha(0f).setDuration(120).withEndAction { gone(app, v) }.start()
     }
 
@@ -869,8 +915,8 @@ object QuickReplyWindow {
         morphing.value = true
         full.value = true
         phase = Phase.Full
-        // Split: the card over the whole screen showing the chat, the buttons at the bottom where the chat has them;
-        // then the card shrinks to its place at the top.
+        // Split: the conversation screen over the whole screen showing the chat, the buttons at the bottom where the
+        // chat has them; then it shrinks to the pill's and bubbles' place as they come back.
         split.value = com.chencohen.ptt.ui.contacts.SplitBottom(close = { dismiss(app) })
         val top = addCard(app, whole = true)
         val v = addWindow(app, wholeScreen = false)
@@ -884,6 +930,7 @@ object QuickReplyWindow {
             synchronized(logic) { logic.closed() }
             return false
         }
+        bubbles?.stand()
         Log.i(TAG, "back to floating from the chat $which")
         afterDrawn(top) {
             if (view !== v || card !== top || phase != Phase.Full) return@afterDrawn
@@ -912,8 +959,11 @@ object QuickReplyWindow {
             if (v != null && p != null) {
                 p.height = restHeight(v.context, 0, TalkBubble.topRoom.intValue)
                 runCatching { v.context.getSystemService(WindowManager::class.java).updateViewLayout(v, p) }
-                // The card's window back to the card's own size, at its place.
-                if (split.value != null) placeCard(v.context, p.height)
+                // The conversation screen unseen again; the bubbles where they rest.
+                if (split.value != null) {
+                    setScreenShows(v.context, false)
+                    placeStack(v.context, p.height)
+                }
             }
         }
     }
@@ -1043,7 +1093,7 @@ object QuickReplyWindow {
         val state by messagingState(context).collectAsStateWithLifecycle()
         var title by remember(current) { mutableStateOf(current) }
         LaunchedEffect(current) { title = runCatching { chatName(context, current) }.getOrDefault(current) }
-        val messages = state.conversations[current].orEmpty()
+        val messages = state.conversations[current].orEmpty() + debugMessages.value.filter { it.user == current }
         // Closes by itself: untouched, nothing typed, nobody talking.
         LaunchedEffect(current) {
             touchedAt.longValue = System.currentTimeMillis()
@@ -1073,6 +1123,7 @@ object QuickReplyWindow {
             }
         }
         val me = remember { myUser(context) }
+        if (inCard) Feed(context, current, state, messages)
         val nameOf: (String) -> String = { u -> state.contacts.firstOrNull { it.user == u }?.name ?: u }
         val canVideo = context.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
         val pushVideo = state.talkSettings.pushVideoFor(current) && canVideo
@@ -1117,9 +1168,9 @@ object QuickReplyWindow {
                 )
             }
         }
-        // The card (split, 2026-11-29, hen): on the screen, from [cardTop] for [cardHeight], 8 dp in from each side;
-        // growing into the app's chat ([grow]), its top rises to the screen's, its sides and corners go, and its
-        // bottom comes down to the buttons, which stay where they are; the page's colour comes in behind them.
+        // Split: out of the pill's and bubbles' place ([cardTop], [cardHeight], 8 dp in from each side); growing into
+        // the app's chat ([grow]), its top rises to the screen's, its sides and corners go, and its bottom comes down
+        // to the buttons, which stay where they are; the page's colour comes in behind them.
         val sidePx = with(androidx.compose.ui.platform.LocalDensity.current) { CARD_GAP_DP.dp.roundToPx() }
         fun cardEdges(width: Int): IntArray {
             val g = grow.floatValue
@@ -1127,19 +1178,15 @@ object QuickReplyWindow {
             val top = cardTop.intValue * (1f - g)
             val bottom0 = (cardTop.intValue + cardHeight.intValue).toFloat()
             val bottom = bottom0 + ((screenHeight - bottomRest.intValue) - bottom0) * g
-            val y = cardWindowY.intValue
-            return intArrayOf(side, (top - y).toInt(), width - side, (bottom - y).toInt())
+            return intArrayOf(side, top.toInt(), width - side, bottom.toInt())
         }
-        // The card's border, in their colour (2026-11-29, hen: "add border around the floating window, the color is the
-        // recipient color"): their bubbles' hue in this theme's shade.
-        val (_, theirHue) = state.talkSettings.colorsOf(current)
-        val ring = com.chencohen.ptt.ui.style.chatHue(theirHue, ground.luminance() > 0.5f, state.talkSettings.brightOf(current)) ?: LibraryColors.Theirs
-        Box(Modifier.fillMaxSize()) {
+        // Unseen while the chat floats: nothing of it for TalkBack either.
+        Box(Modifier.fillMaxSize().then(if (inCard && !calm) Modifier.clearAndSetSemantics { } else Modifier)) {
         if (inCard) Box(
             Modifier.fillMaxSize().drawBehind {
                 val g = grow.floatValue
                 if (g > 0f) {
-                    val y = (screenHeight - bottomRest.intValue - cardWindowY.intValue).toFloat()
+                    val y = (screenHeight - bottomRest.intValue).toFloat()
                     drawRect(ground.copy(alpha = g), topLeft = androidx.compose.ui.geometry.Offset(0f, y), size = androidx.compose.ui.geometry.Size(size.width, (size.height - y).coerceAtLeast(0f)))
                 }
             },
@@ -1156,31 +1203,12 @@ object QuickReplyWindow {
                     clip = true
                     if (inCard) {
                         shape = RoundedCornerShape(20.dp * (1f - g))
-                        shadowElevation = 12.dp.toPx() * (1f - g)
-                        translationY = cardPull.floatValue
+                        alpha = screenFade(g)
                     } else shape = if (from == null) RoundedCornerShape(topStart = 20.dp * (1f - g), topEnd = 20.dp * (1f - g))
                     else RoundedCornerShape((from.radius * (1f - g)).coerceAtLeast(0f))
                 }
                 .drawBehind {
                     drawRect(if (from == null) ground.copy(alpha = seeThrough.floatValue) else androidx.compose.ui.graphics.lerp(androidx.compose.ui.graphics.Color(from.color), ground, (grow.floatValue * 2f).coerceAtMost(1f)))
-                }
-                .drawWithContent {
-                    drawContent()
-                    // Over the messages, inside the card's edge; it goes as the card grows into the chat.
-                    if (inCard) {
-                        val g = grow.floatValue
-                        val w = CARD_RING_DP.dp.toPx() * (1f - g)
-                        if (w > 0.1f) {
-                            val r = (20.dp.toPx() * (1f - g) - w / 2f).coerceAtLeast(0f)
-                            drawRoundRect(
-                                ring.copy(alpha = ring.alpha * seeThrough.floatValue),
-                                topLeft = androidx.compose.ui.geometry.Offset(w / 2f, w / 2f),
-                                size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(w),
-                            )
-                        }
-                    }
                 }
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
@@ -1319,23 +1347,143 @@ object QuickReplyWindow {
                 embeddedCalm = calm,
             )
           }
-          // The card's grab bar, at its bottom edge: pull it up (or the header) and the floating chat goes.
-          if (inCard) Box(
-              Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(20.dp)
-                  .graphicsLayer { alpha = 1f - grow.floatValue }
-                  .pointerInput(Unit) {
-                      var pulledUp = 0f
-                      detectVerticalDragGestures(
-                          onDragEnd = { dragCard(context, pulledUp, done = true); pulledUp = 0f },
-                          onDragCancel = { dragCard(context, 0f, done = true); pulledUp = 0f },
-                      ) { _, dy ->
-                          pulledUp = (pulledUp + dy).coerceAtMost(0f)
-                          dragCard(context, pulledUp, done = false)
-                      }
-                  },
-              contentAlignment = Alignment.Center,
-          ) { Box(Modifier.size(width = 36.dp, height = 4.dp).background(LibraryColors.Muted.copy(alpha = 0.4f), CircleShape)) }
         }
+        }
+    }
+
+    /**
+     * Which messages show as bubbles under the pill (FloatingBubbles.shown: the last four, mine and theirs, none 15
+     * minutes old), told to their windows; looked at again as one turns too old.
+     */
+    @Composable
+    private fun Feed(context: Context, current: String, state: com.chencohen.ptt.messaging.MessagingState, messages: List<TextMessage>) {
+        val talk = state.talk
+        // Being said now: the row at the top has it.
+        val live = buildSet {
+            talk.own?.takeIf { it.chat == current }?.clip?.let { add(it) }
+            talk.talking[current]?.forEach { add(it.clip) }
+            talk.playing?.takeIf { it.chat == current && it.live }?.clip?.let { add(it) }
+        }
+        var looked by remember(current) { mutableLongStateOf(0L) }
+        val keepVoice = current in state.talkSettings.keepVoice
+        val keepVideo = current in state.talkSettings.keepVideo
+        val shown = remember(messages, live, keepVoice, keepVideo, looked) {
+            FloatingBubbles.shown(messages, System.currentTimeMillis(), keepVoice, keepVideo, live)
+        }
+        val expiry = FloatingBubbles.nextExpiry(shown)
+        LaunchedEffect(current, expiry) {
+            if (expiry == null) return@LaunchedEffect
+            delay((expiry - System.currentTimeMillis()).coerceAtLeast(0L) + 20)
+            looked = System.currentTimeMillis()
+        }
+        val phone = androidx.compose.ui.platform.LocalLayoutDirection.current
+        // Read here, so a message that came during the grow move shows once it floats again.
+        val grown = morphing.value
+        val rtl = com.chencohen.ptt.ui.talk.chatLayout(state.talkSettings.directionOf(current), phone) == androidx.compose.ui.unit.LayoutDirection.Rtl
+        androidx.compose.runtime.SideEffect {
+            if (grown && phase != Phase.Full) return@SideEffect
+            shown.forEach { if (bubbleMessages[it.id] != it) bubbleMessages[it.id] = it }
+            val mine = shown.associate { it.id to it.outgoing }
+            bubbles?.show(shown.map { it.id }) { id -> FloatingBubbles.onRight(mine[id] ?: bubbleMessages[id]?.outgoing == true, rtl) }
+        }
+    }
+
+    /** What one of the top part's windows draws: the name pill, or message [key]'s bubble. */
+    @Composable
+    private fun Piece(context: Context, key: String) {
+        val current = chat.value ?: return
+        val state by messagingState(context).collectAsStateWithLifecycle()
+        val phone = androidx.compose.ui.platform.LocalLayoutDirection.current
+        val direction = com.chencohen.ptt.ui.talk.chatLayout(state.talkSettings.directionOf(current), phone)
+        val colors = state.talkSettings.colorsOf(current)
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides direction) {
+            com.chencohen.ptt.ui.style.ChatColors(colors.first, colors.second, state.talkSettings.brightOf(current)) {
+                Box(
+                    Modifier.padding(
+                        start = QuickReplyBubbles.PAD_SIDE_DP.dp, end = QuickReplyBubbles.PAD_SIDE_DP.dp,
+                        top = QuickReplyBubbles.PAD_TOP_DP.dp, bottom = QuickReplyBubbles.PAD_BOTTOM_DP.dp,
+                    ),
+                ) {
+                    if (key == QuickReplyBubbles.PILL) NamePill(context, current, state)
+                    else bubbleMessages[key]?.let { MessageBubble(context, current, state, it) }
+                }
+            }
+        }
+    }
+
+    /** The floating pieces' own look: the page's colour, a mild shadow and a hairline. */
+    @Composable
+    private fun Modifier.floating(shape: androidx.compose.ui.graphics.Shape): Modifier =
+        shadow(3.dp, shape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.16f))
+            .background(LibraryColors.Background, shape)
+
+    @Composable
+    private fun Modifier.hairline(shape: androidx.compose.ui.graphics.Shape): Modifier =
+        border(0.5.dp, LibraryColors.OnBackground.copy(alpha = 0.10f), shape)
+
+    /** The face and the name; a tap opens the chat, a pull up sends it all away (its window's own touches). */
+    @Composable
+    private fun NamePill(context: Context, current: String, state: com.chencohen.ptt.messaging.MessagingState) {
+        var title by remember(current) { mutableStateOf(current) }
+        LaunchedEffect(current) { title = runCatching { chatName(context, current) }.getOrDefault(current) }
+        val typingUntil = if (Group.idOf(current) != null) state.typing.filterKeys { it.startsWith("$current/") }.values.maxOrNull() else state.typing[current]
+        var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+        LaunchedEffect(typingUntil) {
+            now = System.currentTimeMillis()
+            if (typingUntil != null && typingUntil > now) {
+                delay(typingUntil - now)
+                now = System.currentTimeMillis()
+            }
+        }
+        val open = stringResource(R.string.quick_reply_open)
+        Row(
+            Modifier.floating(CircleShape).hairline(CircleShape)
+                .semantics(mergeDescendants = true) {
+                    onClick(open) {
+                        openChat(context, current)
+                        true
+                    }
+                }
+                .testTag("quick-pill")
+                .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Avatar(current, size = 28.dp, name = title)
+            Text(title, color = LibraryColors.OnBackground, style = LibraryType.RowTitle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).widthIn(max = 180.dp))
+            if ((typingUntil ?: 0L) > now) {
+                Text(Gendered.string(context, R.string.chat_typing, current), color = LibraryColors.Accent, style = LibraryType.Caption, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+            }
+        }
+    }
+
+    /** One message as the chat's own bubble; a tap opens the chat (a voice's play button plays it here). */
+    @Composable
+    private fun MessageBubble(context: Context, current: String, state: com.chencohen.ptt.messaging.MessagingState, message: TextMessage) {
+        // Shared media is a bubble of one line here, in the words the chat list says it with.
+        val line = if (message.media != null) com.chencohen.ptt.ui.contacts.previewOf(message) else null
+        val group = Group.idOf(current) != null
+        // How far mine got, as the chat works it out.
+        val chatMessages = state.conversations[current].orEmpty()
+        val me = remember { myUser(context) }
+        val members = Group.idOf(current)?.let { id -> state.groups.firstOrNull { it.id == id }?.readers?.map { it.user }?.filter { it != me } }
+        val reach = remember(chatMessages, members) { com.chencohen.ptt.messaging.ReadMarks.reaches(chatMessages, members) }[message.id]
+        val author = message.author?.let { user -> state.contacts.firstOrNull { it.user == user }?.name ?: user }
+        val shownAs = message.copy(media = null, body = line ?: message.body, author = author, reactions = if (line != null) emptyMap() else message.reactions)
+        val actions = ConversationActions(
+            playClip = { id -> CoroutineScope(Dispatchers.Default).launch { runCatching { playClip(context, id) } } },
+            stopClip = { CoroutineScope(Dispatchers.Default).launch { runCatching { stopTalkPlayback(context) } } },
+            retry = { openChat(context, current) },
+        )
+        val calls = com.chencohen.ptt.ui.contacts.BubbleCalls(playVideo = { openChat(context, current) }, removeItem = { _, _ -> }, playing = { state.talk.playing })
+        val open = stringResource(R.string.quick_reply_open)
+        Box(
+            Modifier.floating(LibraryShapes.Card)
+                .clip(LibraryShapes.Card)
+                .clickable(onClickLabel = open) { openChat(context, current) }
+                .testTag("quick-bubble-${message.id}"),
+        ) {
+            com.chencohen.ptt.ui.contacts.Bubble(shownAs, actions, calls, showAuthor = group && !message.outgoing, group = group, reach = reach, fit = true, maxLines = BUBBLE_LINES)
+            Box(Modifier.matchParentSize().hairline(LibraryShapes.Card))
         }
     }
 
@@ -1352,29 +1500,25 @@ object QuickReplyWindow {
         fun mix(a: androidx.compose.ui.unit.Dp, b: androidx.compose.ui.unit.Dp) = a + (b - a) * g
         Column(
             Modifier.fillMaxWidth().padding(top = mix(8.dp, status)).pointerInput(Unit) {
+                // Split, this header only shows as the chat grows: nothing to drag.
+                if (inCard) return@pointerInput
                 detectVerticalDragGestures(
                     onDragEnd = {
-                        if (inCard) dragCard(context, pulled(), done = true) else drag(context, pulled(), done = true)
+                        drag(context, pulled(), done = true)
                         pull(0f)
                     },
                     onDragCancel = {
-                        if (inCard) dragCard(context, 0f, done = true) else drag(context, 0f, done = true)
+                        drag(context, 0f, done = true)
                         pull(0f)
                     },
                 ) { _, dy ->
-                    // The card at the top goes up and away (2026-11-29); the window at the bottom went down.
-                    if (inCard) {
-                        pull((pulled() + dy).coerceAtMost(0f))
-                        dragCard(context, pulled(), done = false)
-                    } else {
-                        pull((pulled() + dy).coerceAtLeast(0f))
-                        drag(context, pulled(), done = false)
-                    }
+                    pull((pulled() + dy).coerceAtLeast(0f))
+                    drag(context, pulled(), done = false)
                 }
             },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // The card's grab bar is at its bottom, and its × beside Push.
+            // Split, the pill is at the top and × beside Push.
             if (!inCard) Box(Modifier.size(width = 36.dp, height = 4.dp * (1f - g)).graphicsLayer { alpha = 1f - g }.background(LibraryColors.Muted.copy(alpha = 0.4f), CircleShape))
             Row(
                 Modifier.fillMaxWidth().padding(top = if (inCard) 0.dp else 6.dp * (1f - g)).height(mix(44.dp, 48.dp)).padding(start = mix(12.dp, 4.dp), end = mix(12.dp, 16.dp)),

@@ -40,6 +40,9 @@ TalkState: target=testbot chat=testbot pill=joined push=LIVE mode=HANDS_FREE_VOI
 `mode` is `HELD` or `HANDS_FREE_*`. Read it with `adb logcat -d -s TalkState | tail -1`, or ask for it now:
 `adb shell am broadcast -n com.chencohen.ptt/.DebugTriggers -a state --es chat x`.
 
+`-a bubble_add --es chat testbot --es text hi [--ez mine true] [--el agoSeconds 890]` shows a made-up message in that
+chat's floating chat only (nothing is sent or kept; `bubble_clear` removes them). Leave the app first.
+
 ## Tags
 
 Compose screens carry `Modifier.testTag`; `TalkTheme` turns on `testTagsAsResourceId`, so every window's tags show in
@@ -51,6 +54,7 @@ the same change**; names are `area-control`, kebab-case, never translated.
 | `chat-push`, `chat-silence`, `chat-stop-sending`, `chat-hang-up-<chat>`, `chat-hang-up-name-<chat>`, `chat-input`, `chat-send` | the chat's Push (state "silenced" while it is), Silence (selected while on), Stop, a live chat's Hang up beside Push and its name (two or more), writing field, send |
 | `live-pill-mine`, `live-pill-theirs-<user>`, `live-pill-joined`, `live-pill-other`, `live-pill-call-ended` | the voice pills (mine, theirs, both hands-free, another chat's, mine after they ended the call) |
 | `home-tab-talk`, `home-tab-chats`, `home-tab-calls` | the home tabs |
+| `quick-pill`, `quick-bubble-<message id>` | the floating chat's name pill and message bubbles |
 | `call-mute`, `call-camera`, `call-flip`, `call-hangup`, `call-answer`, `call-decline` | the call screen |
 | `chat-mute-camera-on`, `chat-mute-camera-off` | Stop sending's slide targets, only while it is held (`emu.sh slide chat-stop-sending 0 -300`) |
 | `talk-guest-mute-<chat>`, `talk-guest-hang-up-<chat>` | the Talk tab's guest row (a chat not on the tab, live to me): Silence, Hang up |
