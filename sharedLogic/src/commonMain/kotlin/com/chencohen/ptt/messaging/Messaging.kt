@@ -1235,6 +1235,7 @@ internal class Messaging(
         live.onHeard = { c, i, b, s -> talk.onRoomHeard(c, i, b, s) }
         live.onStopped = { identity -> talk.onStopped(identity) }
         live.onLost = { chat -> talk.onRoomLost(chat) }
+        live.msSinceShownLive = { talk.msSinceMicShownLive() }
         talk.sendVideo = { chat -> talkSettings().pushVideoFor(chat) }
         // A call carries the media (a call placed or on, or the talk room turned into one): no push touches it.
         talk.inCall = { com.chencohen.ptt.calls.CallStage.of(calls.state.value, talk.state.value.roomCall).carriesMedia }

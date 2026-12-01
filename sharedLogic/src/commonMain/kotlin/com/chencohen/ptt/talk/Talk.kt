@@ -44,6 +44,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.io.encoding.Base64
 import kotlin.random.Random
 import com.chencohen.ptt.talk.live.LiveRun
+import com.chencohen.ptt.talk.live.micShownLive
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.chencohen.ptt.talk.live.MyRun
 import com.chencohen.ptt.talk.live.PushEngine
 import com.chencohen.ptt.talk.live.PushEvent
@@ -552,6 +555,18 @@ internal class Talk(
     }
     val state: StateFlow<TalkUiState> = _state.asStateFlow()
 
+    /** When the screens last stopped showing my voice going out (the app's start: never shown yet). */
+    @kotlin.concurrent.Volatile private var micShownUntil = now()
+
+    init {
+        scope.launch {
+            _state.map { it.micShownLive }.distinctUntilChanged().collect { if (!it) micShownUntil = now() }
+        }
+    }
+
+    /** 0 while the screens show my voice going out ([micShownLive]), else how long ago they last did (AudioLeak). */
+    fun msSinceMicShownLive(): Long = if (_state.value.micShownLive) 0L else now() - micShownUntil
+
     /** A call carries the media now (a call, or the talk room turned into one): no push may touch it. */
     var inCall: () -> Boolean = { false }
 
@@ -784,6 +799,7 @@ internal class Talk(
                     if (!inRoom) {
                         // The room didn't take it (lost just now, its microphone couldn't be had): the press ends,
                         // shown as failed, with nothing sent or kept.
+                        why("push ${out.id.takeLast(6)}: the room didn't take it (${live?.sendingState(chat)})")
                         lost(out, TalkPhase.REFUSED, refusal = OwnTalk.ROOM)
                         return@launch
                     }
@@ -918,8 +934,15 @@ internal class Talk(
         if (out.voiceOnly || out.phase == TalkPhase.OFFLINE || out.cancelled) return
         if (out.roomMode) {
             // Into the room only: no segment goes up. The room stopped taking it (lost, left): the press ends here;
-            // what went into the room is the push.
-            if (!out.released && live?.sendingLive(out.chat) != true) roomLost(out)
+            // what went into the room is the push. Only once the room has taken it: sound can come before the unmute
+            // has (the room's microphone keeps the moment before a press), and whether the room takes it at all is
+            // that answer's to say (2026-12-01, hen: a press ended as refused 29 ms in).
+            @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+            val taken = out.room.isCompleted && out.room.getCompleted()
+            if (!out.released && taken && live?.sendingLive(out.chat) != true) {
+                why("push ${out.id.takeLast(6)}: segment ${segment.index} with nothing live (${live?.sendingState(out.chat)})")
+                roomLost(out)
+            }
             return
         }
         // A server without live talk: the clip goes up as it is said.
@@ -965,6 +988,7 @@ internal class Talk(
      */
     fun onRoomLost(chat: String) {
         val out = outgoing?.takeIf { it.chat == chat && it.roomMode } ?: return
+        why("push ${out.id.takeLast(6)}: the room was lost")
         scope.launch { roomLost(out) }
     }
 
@@ -1090,6 +1114,10 @@ internal class Talk(
                 // The listeners can't open it without the key: it goes again as a voice message.
             }
         }
+    }
+
+    private fun why(line: String) {
+        runCatching { host?.log(line) }
     }
 
     private fun lost(out: Outgoing, phase: TalkPhase, busyWith: String? = null, refusal: Int = 0) {
@@ -1330,6 +1358,7 @@ internal class Talk(
                 lost(o, TalkPhase.BUSY, busyWith = s.talkerUser)
             }
             TalkEvent.REFUSED -> out?.let {
+                why("push ${it.id.takeLast(6)}: the server refused it (${s.refusal} ${s.detail})")
                 // Refused after the floor was given (a segment the server couldn't take): let go of it at once.
                 if (it.granted) scope.launch { endFloor(it.id) }
                 it.granted = false

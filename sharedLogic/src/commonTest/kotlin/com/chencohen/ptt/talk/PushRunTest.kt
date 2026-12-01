@@ -187,6 +187,92 @@ class PushRunTest {
     }
 
     @Test
+    fun aCameraThatNeverPublishesNeitherEndsNorSticksTheVoice() = withPhones("testbot") { (hen, bot) ->
+        // 2026-12-01, hen's S25: the room's camera publish never returned, inside the lock every push's microphone
+        // goes through. First the microphone stayed live after Stop (20 s, until the app left the room); from then on
+        // no push unmuted it, and each switch to video ended as refused half a second in.
+        hen.server.liveTalk = true
+        val room = FakeRoom().also { hen.messaging.live.transport = it }
+        room.cameraStuck = true
+        repeat(2) { round ->
+            hen.send(PushEvent.PushDown("testbot", false))
+            advanceTimeBy(1_000)
+            hen.send(PushEvent.Lock(LockKind.VIDEO))
+            advanceTimeBy(PushRuns.RENEW_PAUSE_MS + 500)
+            // The clip camera's first picture makes a segment, which looks whether the voice goes out.
+            hen.camera.onFrame!!(TalkVideo.Frame(ptsMs = 0, key = true, rotation = 0, data = ByteArray(20_000)))
+            advanceTimeBy(1_000)
+            assertEquals(PushState.LIVE, hen.mine("testbot")?.state, "the voice goes on, round $round")
+            assertTrue(room.live, "my microphone in the room, round $round")
+            assertTrue(bot.hears(hen), "the floor was asked for, round $round")
+            hen.send(PushEvent.Stop("testbot"))
+            advanceTimeBy(2_000)
+            assertFalse(room.live, "Stop mutes the microphone, round $round")
+            assertFalse(bot.hears(hen))
+        }
+    }
+
+    @Test
+    fun soundBeforeTheUnmuteHasTakenDoesNotEndThePress() = withPhones("testbot") { (hen, bot) ->
+        // 2026-12-01 12:58:05, hen's S25: right after a push, the new press's first sound (the moment before it, kept
+        // by the room's microphone) came while the unmute still waited, and ended it as refused 29 ms in.
+        hen.server.liveTalk = true
+        val room = FakeRoom().also { hen.messaging.live.transport = it }
+        room.unmuteTakes = 600
+        hen.send(PushEvent.PushDown("testbot", false))
+        advanceTimeBy(100)
+        room.mic.say(0, 10)
+        advanceTimeBy(100)
+        assertEquals(PushState.LIVE, hen.mine("testbot")?.state)
+        advanceTimeBy(1_000)
+        assertEquals(PushState.LIVE, hen.mine("testbot")?.state)
+        assertTrue(room.live)
+        assertTrue(bot.hears(hen))
+        hen.send(PushEvent.PushUp(true))
+        advanceTimeBy(2_000)
+    }
+
+    @Test
+    fun theRoomIsToldWhenTheScreensStoppedShowingMeLive() = withPhones("testbot") { (hen, _) ->
+        // 2026-12-01, hen: transmit only while the UI shows live. The room's second watchdog (AudioLeak) asks what the
+        // screens show, not the microphone's own flags: here the mute never takes, as on hen's S25.
+        hen.server.liveTalk = true
+        val room = FakeRoom().also { hen.messaging.live.transport = it }
+        fun leaks() = com.chencohen.ptt.talk.live.AudioLeak.leaked(room.live, room.msSinceShownLive())
+        hen.send(PushEvent.PushDown("testbot", false))
+        advanceTimeBy(500)
+        hen.clock += 500
+        hen.send(PushEvent.Lock(LockKind.VOICE))
+        advanceTimeBy(500)
+        hen.clock += 10_000
+        assertEquals(0L, room.msSinceShownLive(), "shown live, however long")
+        assertFalse(leaks())
+        room.muteStuck = true
+        hen.send(PushEvent.Stop("testbot"))
+        advanceTimeBy(500)
+        assertTrue(room.live, "the transport still sends")
+        hen.clock += 1_000
+        assertFalse(leaks(), "a stop's tail")
+        hen.clock += 2_000
+        assertTrue(leaks(), "nothing shown live and the microphone still sends")
+        // A new press shown live: no longer a leak.
+        hen.send(PushEvent.PushDown("testbot", false))
+        advanceTimeBy(500)
+        assertFalse(leaks())
+        hen.send(PushEvent.PushUp(true))
+        advanceTimeBy(1_000)
+        // The room call's microphone counts as shown, off it doesn't.
+        hen.work.launch { hen.messaging.startRoomCall("testbot", video = false) }
+        advanceTimeBy(1_000)
+        hen.clock += 10_000
+        assertEquals(0L, room.msSinceShownLive())
+        hen.work.launch { hen.messaging.setRoomCallMedia(false, false) }
+        advanceTimeBy(1_000)
+        hen.clock += 3_000
+        assertTrue(room.msSinceShownLive() > com.chencohen.ptt.talk.live.AudioLeak.GRACE_MS)
+    }
+
+    @Test
     fun aPushLetGoBeforeItsFloorWasAskedForLeavesNoOwnPush() = withPhones("testbot") { (hen, _) ->
         // The room takes a while to be ready: the press is "requesting" while it joins.
         hen.send(PushEvent.PushDown("testbot", false))

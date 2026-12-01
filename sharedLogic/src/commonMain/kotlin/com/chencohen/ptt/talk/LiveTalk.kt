@@ -98,6 +98,14 @@ interface TalkTransport {
     /** The room's events: someone joined, someone's live audio started. */
     var listener: TalkTransportListener?
 
+    /**
+     * What the screens show, not what the transport believes: how long ago they last showed my voice going out (0:
+     * now). A room whose audio leaves after that is made quiet (talk.live.AudioLeak). LiveTalk sets it.
+     */
+    var msSinceShownLive: () -> Long
+        get() = { 0L }
+        set(_) {}
+
     /** While in a room, the clip records from the room's own microphone (so it isn't opened twice). */
     val capture: TalkCapture
 
@@ -261,7 +269,11 @@ internal class LiveTalk(
         set(value) {
             field = value
             value?.listener = events
+            value?.msSinceShownLive = { msSinceShownLive() }
         }
+
+    /** How long ago the screens last showed my voice going out (0: now): Talk's answer, for each room's [AudioLeak]. */
+    var msSinceShownLive: () -> Long = { 0L }
 
     private val _state = MutableStateFlow(LiveState())
     val state: StateFlow<LiveState> = _state.asStateFlow()
@@ -906,8 +918,8 @@ internal class LiveTalk(
                 if (audio) runCatching { t.setTalking(false) }
                 return false
             }
-            if (on && video) runCatching { t.setVideo(true) } else if (!on) runCatching { t.setVideo(false) }
         }
+        if (on && video) camera(t, true) { still() } else if (!on) camera(t, false)
         val live = on && sendingLive(chat)
         _state.update { if (it.sending == live) it else it.copy(sending = live) }
         return live
@@ -949,19 +961,36 @@ internal class LiveTalk(
     /** This phone's voice is going into [chat]'s room now (in it, its microphone unmuted there). */
     fun sendingLive(chat: String): Boolean = audio && _state.value.room == chat && transport?.talkingLive == true
 
+    /** Why [sendingLive] is what it is, for the log. */
+    internal fun sendingState(chat: String): String =
+        "room ${if (_state.value.room == chat) "its own" else if (_state.value.room == null) "none" else "another"}, microphone live ${transport?.talkingLive}"
+
     private var talkingSeq = 0
     private val talkingLock = kotlinx.coroutines.sync.Mutex()
 
     /**
-     * A room call's microphone and camera on or off, through the same lock as a push's ([talking]), so the two never
-     * interleave and leave the camera's track open with nothing live (2026-12-01).
+     * The room's camera for a push or a call, on its own: never inside [talkingLock], and the voice never waits for it.
+     * Putting its track in the room can take long or never return (2026-12-01, hen's S25): held inside the lock, that
+     * left the microphone live after Stop, and from then on no push unmuted it, each switch to video ending as refused.
+     * Nothing overlaps wrongly: the transport notes "wanted" or not before it first waits, and looks again after each
+     * wait (TalkTransport.setVideo). Started in the order asked; one overtaken by a later ask, or no longer [wanted],
+     * by its start does nothing.
+     */
+    private fun camera(t: TalkTransport, on: Boolean, wanted: () -> Boolean = { true }) {
+        val my = ++cameraSeq
+        scope.launch { if (my == cameraSeq && wanted()) runCatching { t.setVideo(on) } }
+    }
+
+    private var cameraSeq = 0
+
+    /**
+     * A room call's microphone and camera on or off: the microphone through the same lock as a push's ([talking]), the
+     * camera on its own as a push's is ([camera]).
      */
     suspend fun callMedia(microphone: Boolean, camera: Boolean) {
         val t = transport ?: return
-        talkingLock.withLock {
-            runCatching { t.setTalking(microphone) }
-            runCatching { t.setVideo(camera) }
-        }
+        talkingLock.withLock { runCatching { t.setTalking(microphone) } }
+        camera(t, camera)
     }
 
     /** The camera is warm for [chat] (null: not): its room's camera track reads it, muted, ready for a video burst. */
