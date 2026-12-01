@@ -1071,15 +1071,15 @@ writing bubble, in the place my own face's button had (the start side of the lin
 floating chat) my face's button stays as it was. The round **options button** (⚙, 48 dp, test tag `chat-options`) takes +'s old
 place at the far left of the bottom row (the row is laid out left to right whatever the language); Silence stays beside Push and
 Hang up right of it in calls. The options button steps aside while Push is held or hands-free. It is the chat's own, not on the
-Talk tab or in the floating chat. A tap opens a card above it, **This chat only** (`chat-options-card`; a tap outside closes
-it; **no long press anywhere**), with switches:
+Talk tab or in the floating chat. A tap opens a card above it (`chat-options-card`; a tap outside closes it; **no long press anywhere**). Design A of the mocks
+(chat-menu-v3, 2026-12-01, hen picked it): at the top **How my messages arrive** (Hebrew "איך ההודעות שלי יגיעו"), one three-way
+choice, **Normal / 🔕 Quiet / 🔔 Urgent** (רגיל / בשקט / דחוף; `chat-options-tone-normal/-quiet/-urgent`): the chosen segment fills
+neutral for Normal, teal for Quiet, red for Urgent. It is one choice (`ChatTones.set`: Quiet and Urgent can't both be on; there are no
+separate Send quietly and Send urgent switches). Right under it, only while Quiet or Urgent is chosen, the duration pills **Next message**,
+**1 hour**, **Until I turn it off** (`chat-options-len-next/-hour/-off`; urgent starts at the next message, quiet at 1 hour); they open and
+close in one move. A divider, then the plain switches:
 
 - **Live typing**: this chat's own switch, falling back to Settings › Privacy (`liveTypingFor`, `chat-options-live-typing`).
-- **Send quietly** (`chat-options-quiet`) and **Send urgent** (`chat-options-urgent`): one choice, turning one on turns the
-  other off (`ChatTones.set`). The duration line, shared by both (the same choice and length), sits directly under the switch that is on
-  (2026-12-01, hen: under Send urgent it looked like urgent's while quiet was on) and is hidden when neither is; moving from one to
-  the other is one simultaneous move (the old line folds as the new one opens): **Next message**, **1 hour**,
-  **Until I turn it off** (`chat-options-len-next/-hour/-off`). Urgent starts at the next message, quiet at 1 hour.
 - **Show I've read** (on; `chat-options-show-read`): off, my read receipts to this chat aren't sent (it is still read here).
 - **More…** (`chat-options-more`): the contact's or group's page, with mute, colour, direction and search.
 

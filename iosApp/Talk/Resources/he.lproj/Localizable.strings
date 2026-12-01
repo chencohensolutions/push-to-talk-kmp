@@ -1190,10 +1190,11 @@
 "notify_channel_urgent" = "הודעות דחופות";
 "notify_channel_urgent_description" = "הודעות דחופות מאנשים שהרשית להם לעבור את מצב נא לא להפריע.";
 "chat_options" = "אפשרויות לשיחה הזו";
-"chat_options_title" = "בשיחה הזו בלבד";
+"chat_options_how" = "איך ההודעות שלי יגיעו";
+"chat_tone_normal" = "רגיל";
+"chat_tone_quiet" = "בשקט";
+"chat_tone_urgent" = "דחוף";
 "chat_option_live_typing" = "הקלדה חיה";
-"chat_option_quiet" = "שליחה בשקט";
-"chat_option_urgent" = "שליחה דחופה";
 "chat_option_show_read" = "להראות שקראתי";
 "chat_option_more" = "עוד…";
 "chat_tone_next" = "ההודעה הבאה";

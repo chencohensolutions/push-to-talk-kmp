@@ -1245,10 +1245,11 @@
     <string name="notify_channel_urgent">Urgent messages</string>
     <string name="notify_channel_urgent_description">Urgent messages from contacts you let through Do Not Disturb.</string>
     <string name="chat_options">Options for this chat</string>
-    <string name="chat_options_title">This chat only</string>
+    <string name="chat_options_how">How my messages arrive</string>
+    <string name="chat_tone_normal">Normal</string>
+    <string name="chat_tone_quiet">Quiet</string>
+    <string name="chat_tone_urgent">Urgent</string>
     <string name="chat_option_live_typing">Live typing</string>
-    <string name="chat_option_quiet">Send quietly</string>
-    <string name="chat_option_urgent">Send urgent</string>
     <string name="chat_option_show_read">Show I’ve read</string>
     <string name="chat_option_more">More…</string>
     <string name="chat_tone_next">Next message</string>

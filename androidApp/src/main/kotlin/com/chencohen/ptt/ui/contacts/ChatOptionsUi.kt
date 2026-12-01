@@ -127,15 +127,19 @@ private fun OptionsCard(ui: ChatOptionsUi, reading: LayoutDirection, close: () -
                 Modifier.width(300.dp).shadow(12.dp, LibraryShapes.Card).background(LibraryColors.Raised, LibraryShapes.Card)
                     .testTag("chat-options-card").padding(vertical = 8.dp),
             ) {
-                Text(stringResource(R.string.chat_options_title), color = LibraryColors.Muted, style = LibraryType.Caption, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                // Design A (2026-12-01, hen picked it from the mocks): one three-way choice on top, how my messages arrive.
+                Text(stringResource(R.string.chat_options_how), color = LibraryColors.Muted, style = LibraryType.Caption, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                ToneChoice(view.tone) { tone ->
+                    when (tone) {
+                        Tone.QUIET -> ui.set(ChatOption.QUIET, true)
+                        Tone.URGENT -> ui.set(ChatOption.URGENT, true)
+                        else -> ui.set(ChatOption.QUIET, false)
+                    }
+                }
+                // The duration pills sit right under it, only for Quiet or Urgent; opening and closing are one move.
+                androidx.compose.animation.AnimatedVisibility(view.tone != Tone.NORMAL) { Lengths(view.length, ui.setLength) }
+                androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 6.dp), color = LibraryColors.Muted.copy(alpha = 0.25f))
                 OptionRow(R.string.chat_option_live_typing, view.liveTyping, "chat-options-live-typing") { ui.set(ChatOption.LIVE_TYPING, it) }
-                // The duration line (next message / 1 hour / until I turn it off) sits directly under the switch that is on,
-                // and is hidden when neither is. Moving from one to the other is one move: the old line folds away as the
-                // new one opens (2026-12-01, hen: it looked as if it belonged to Send urgent while Send quietly was on).
-                OptionRow(R.string.chat_option_quiet, view.quiet, "chat-options-quiet") { ui.set(ChatOption.QUIET, it) }
-                androidx.compose.animation.AnimatedVisibility(view.quiet) { Lengths(view.length, ui.setLength) }
-                OptionRow(R.string.chat_option_urgent, view.urgent, "chat-options-urgent") { ui.set(ChatOption.URGENT, it) }
-                androidx.compose.animation.AnimatedVisibility(view.urgent) { Lengths(view.length, ui.setLength) }
                 OptionRow(R.string.chat_option_show_read, view.showRead, "chat-options-show-read") { ui.set(ChatOption.SHOW_READ, it) }
                 Row(
                     Modifier.fillMaxWidth().testTag("chat-options-more").clickable(role = Role.Button) { close(); ui.more() }.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -156,6 +160,38 @@ private fun Lengths(current: Int, pick: (Int) -> Unit) {
         Length(R.string.chat_tone_next, ToneLength.NEXT, current, "chat-options-len-next", pick)
         Length(R.string.chat_tone_hour, ToneLength.HOUR, current, "chat-options-len-hour", pick)
         Length(R.string.chat_tone_until_off, ToneLength.UNTIL_OFF, current, "chat-options-len-off", pick)
+    }
+}
+
+/** Normal / 🔕 Quiet / 🔔 Urgent: the chosen one fills (neutral, teal, red). */
+@Composable
+private fun ToneChoice(tone: Int, pick: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ToneSegment(R.string.chat_tone_normal, Tone.NORMAL, tone, "chat-options-tone-normal", null, Modifier.weight(1f), pick)
+        ToneSegment(R.string.chat_tone_quiet, Tone.QUIET, tone, "chat-options-tone-quiet", LibraryIcons.BellOff, Modifier.weight(1f), pick)
+        ToneSegment(R.string.chat_tone_urgent, Tone.URGENT, tone, "chat-options-tone-urgent", LibraryIcons.Bell, Modifier.weight(1f), pick)
+    }
+}
+
+@Composable
+private fun ToneSegment(title: Int, value: Int, current: Int, tag: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, modifier: Modifier, pick: (Int) -> Unit) {
+    val on = value == current
+    val fill = if (!on) LibraryColors.Background else when (value) {
+        Tone.QUIET -> LibraryColors.Accent
+        Tone.URGENT -> LibraryColors.Error
+        else -> LibraryColors.Muted.copy(alpha = 0.3f)
+    }
+    val ink = if (on && value != Tone.NORMAL) Color.White else LibraryColors.OnBackground
+    Row(
+        modifier.testTag(tag)
+            .background(fill, RoundedCornerShape(50))
+            .clickable(role = Role.RadioButton) { pick(value) }
+            .semantics { selected = on }
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) Icon(icon, null, tint = ink, modifier = Modifier.size(14.dp).padding(end = 0.dp))
+        Text(stringResource(title), color = ink, style = LibraryType.Caption, modifier = Modifier.padding(start = if (icon != null) 4.dp else 0.dp))
     }
 }
 
