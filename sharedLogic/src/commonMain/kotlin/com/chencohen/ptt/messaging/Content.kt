@@ -449,13 +449,22 @@ internal data class ColorsContent(
 /**
  * About the sending phone: its app's version ("1.4.28"), and its screen in physical pixels, short side first, so a
  * phone sharing a picture makes a preview exactly as wide as this screen (2026-11-28, hen). 0: not said (older apps).
+ * [urgentOk] (2026-12-02, Fable's menu): whether the sender's phone lets the receiver's urgent pushes through its Do
+ * Not Disturb ([URGENT_OK], [URGENT_NOT_OK]; [URGENT_UNKNOWN]: not said), so the receiver's options card greys Urgent.
  */
 @Serializable
 internal data class AboutContent(
     @ProtoNumber(1) val version: String = "",
     @ProtoNumber(2) val screenWidthPx: Int = 0,
     @ProtoNumber(3) val screenHeightPx: Int = 0,
-)
+    @ProtoNumber(4) val urgentOk: Int = URGENT_UNKNOWN,
+) {
+    companion object {
+        const val URGENT_UNKNOWN = 0
+        const val URGENT_OK = 1
+        const val URGENT_NOT_OK = 2
+    }
+}
 
 /** A push's fate at one listener: [burstId] and one of HeardStatus. */
 @Serializable

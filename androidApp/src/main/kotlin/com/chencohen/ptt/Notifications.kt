@@ -71,15 +71,13 @@ class Notifications(private val context: Context) : MessageNotifier {
     }
 
     /**
-     * What the newest unread says about its sending: quiet, urgent (only an urgent one of a contact the user lets
-     * through Do Not Disturb counts; otherwise it is an ordinary message, [chat] or [from] being the contact), or
-     * ordinary.
+     * How the newest unread is notified (the shared ChatSilences.noticeTone): quiet when sent quietly or while the
+     * chat's messages are silenced (the options card's Messages tile), urgent only for a contact the user lets through
+     * Do Not Disturb ([chat] or [from] being the contact; an urgent one is never quieted), else ordinary.
      */
     private fun toneOf(unread: List<TextMessage>, chat: String, from: String): Int {
         val tone = unread.lastOrNull()?.tone ?: return Tone.NORMAL
-        if (tone != Tone.URGENT) return tone
-        val allowed = messagingState(context).value.talkSettings.urgentThroughDnd
-        return if (chat in allowed || from in allowed) Tone.URGENT else Tone.NORMAL
+        return com.chencohen.ptt.messaging.ChatSilences.noticeTone(messagingState(context).value.talkSettings, chat, from, tone, System.currentTimeMillis())
     }
 
     /** The window closed with [chat] unanswered: its notification now, silent. */
@@ -143,7 +141,7 @@ class Notifications(private val context: Context) : MessageNotifier {
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(if (tone == Tone.QUIET) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
-            // "🔕 silent" in the top line (2026-12-01, hen).
+            // "🌙 silent" in the top line (2026-12-01, hen; the moon since 2026-12-02).
             .apply { if (tone == Tone.QUIET) setSubText(context.getString(R.string.notify_silent_label)) }
             .addAction(reply)
             .addAction(read)

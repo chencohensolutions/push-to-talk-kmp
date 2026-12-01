@@ -22,7 +22,7 @@ object NoticeRules {
         status == HeardStatus.SAVED_URGENT_NOT_ALLOWED -> MissedKind.URGENT
         // Couldn't be played out loud (HeardStatus.SAVED_ASLEEP): "testbot pushed to you · tap to play".
         status == HeardStatus.SAVED_ASLEEP -> MissedKind.PUSHED
-        // Sent quietly (HeardStatus.SAVED_QUIET): kept as a voice message, "🔕 testbot sent you a voice message".
+        // Sent quietly (HeardStatus.SAVED_QUIET): kept as a voice message, "🌙 testbot sent you a voice message".
         status == HeardStatus.SAVED_QUIET -> MissedKind.QUIET
         video -> MissedKind.VIDEO
         else -> MissedKind.VOICE

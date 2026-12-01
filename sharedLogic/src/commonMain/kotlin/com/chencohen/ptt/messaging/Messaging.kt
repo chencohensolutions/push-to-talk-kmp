@@ -212,6 +212,20 @@ data class TalkSettings(
     val tones: Map<String, ChatTone> = emptyMap(),
     /** The chats whose "Show I've read" is off: no read receipt goes to them (2026-12-01, hen). */
     val hideRead: Set<String> = emptySet(),
+    /**
+     * The chats whose messages come without sound now, until when (2026-12-02, hen: the options card's Messages tile,
+     * [ChatSilences]); an urgent one still sounds. Read through [ChatSilences.messagesSilenced]: an ended one stays
+     * until the next write.
+     */
+    val silencedMessages: Map<String, Long> = emptyMap(),
+    /** Each chat's chosen duration of its silence ([SilenceLength]; 5 minutes when not here). */
+    val silenceLengths: Map<String, Int> = emptyMap(),
+    /**
+     * What each contact's phone said about my urgent pushes (AboutContent.urgentOk): true, they come through its Do Not
+     * Disturb; false, they don't (the options card's Urgent is greyed). Not here: not said. Theirs to say: read only,
+     * [Messaging.setTalkSettings] never writes it.
+     */
+    val urgentFrom: Map<String, Boolean> = emptyMap(),
     /** The chats there were when [liveTyping] (the default for new ones) was turned on: they keep their own choice. */
     val liveTypingKnown: Set<String> = emptySet(),
     /** Settings › Storage › Cache limit, in GB (2026-11-28, hen: 10 by default, 1 at least). */
@@ -1587,19 +1601,26 @@ internal class Messaging(
     /** This phone's app version ("1.4.28"), told to contacts (AboutContent); "" when the platform didn't set it. */
     var appVersion: String = ""
 
-    /** Tells each paired contact this phone's app version, when it isn't the one last told them. */
+    /**
+     * Tells each paired contact this phone's app version, when it isn't the one last told them, and whether their urgent
+     * pushes come through Do Not Disturb here (urgentOk).
+     */
     internal fun shareAbout() {
         val version = appVersion.ifEmpty { return }
         // The screen goes with it (2026-11-28): told again when either changes.
-        val said = if (screenWidthPx > 0) "$version|${screenWidthPx}x$screenHeightPx" else version
+        val base = if (screenWidthPx > 0) "$version|${screenWidthPx}x$screenHeightPx" else version
+        // And, per contact, whether I let their urgent through (2026-12-02, Fable's menu): told again when it changes.
+        val allowed = settings.urgentThroughDndChats
+        fun urgentOk(user: String) = if (user in allowed) AboutContent.URGENT_OK else AboutContent.URGENT_NOT_OK
+        fun said(user: String) = "$base|u${urgentOk(user)}"
         val told = settings.versionToldTo
-        val contacts = store.contacts().filter { it.paired && !it.blocked && told[it.user] != said }
+        val contacts = store.contacts().filter { it.paired && !it.blocked && told[it.user] != said(it.user) }
         if (contacts.isEmpty()) return
         scope.launch {
             for (c in contacts) {
                 try {
-                    sender.send(c.user, Content(about = AboutContent(version, screenWidthPx, screenHeightPx)), pushKind = PushKind.NONE)
-                    settings.versionToldTo = settings.versionToldTo + (c.user to said)
+                    sender.send(c.user, Content(about = AboutContent(version, screenWidthPx, screenHeightPx, urgentOk(c.user))), pushKind = PushKind.NONE)
+                    settings.versionToldTo = settings.versionToldTo + (c.user to said(c.user))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -1694,8 +1715,17 @@ internal class Messaging(
         all.filterValues { it.size >= 3 }.mapValues { (_, v) -> PeerBattery(v[0].toInt(), v[1] == 1L, v[2]) }
 
     /** [user]'s phone [device] runs [version] (it said so now). */
-    internal fun takeAbout(user: String, device: Int, version: String, screenWidth: Int = 0) {
+    internal fun takeAbout(user: String, device: Int, version: String, screenWidth: Int = 0, urgentOk: Int = AboutContent.URGENT_UNKNOWN) {
         if (screenWidth in 240..8192 && settings.contactScreens[user] != screenWidth) settings.contactScreens = settings.contactScreens + (user to screenWidth)
+        // Whether my urgent pushes come through their Do Not Disturb (the options card greys Urgent when not); an older
+        // app says nothing, and what was said stays.
+        if (urgentOk == AboutContent.URGENT_OK || urgentOk == AboutContent.URGENT_NOT_OK) {
+            val ok = urgentOk == AboutContent.URGENT_OK
+            if (settings.urgentFrom[user] != ok) {
+                settings.urgentFrom = settings.urgentFrom + (user to ok)
+                _state.update { it.copy(talkSettings = it.talkSettings.copy(urgentFrom = settings.urgentFrom)) }
+            }
+        }
         val v = version.trim().take(32).ifEmpty { return }
         val all = settings.contactVersions
         val mine = all[user].orEmpty() + (device.toString() to listOf(v, now().toString()))
@@ -1858,6 +1888,9 @@ internal class Messaging(
         liveTypingFor = settings.liveTypingFor,
         tones = settings.chatTones,
         hideRead = settings.hideReadChats,
+        silencedMessages = settings.silencedMessages,
+        silenceLengths = settings.silenceLengths,
+        urgentFrom = settings.urgentFrom,
         liveTypingKnown = settings.liveTypingKnown,
         mediaCacheGb = settings.mediaCacheGb,
         clearCacheWhenLow = settings.clearCacheWhenLow,
@@ -1927,6 +1960,8 @@ internal class Messaging(
         if (talk.liveTypingFor != before.liveTypingFor) settings.liveTypingFor = talk.liveTypingFor
         if (talk.tones != before.tones) settings.chatTones = talk.tones
         if (talk.hideRead != before.hideRead) settings.hideReadChats = talk.hideRead
+        if (talk.silencedMessages != before.silencedMessages) settings.silencedMessages = talk.silencedMessages
+        if (talk.silenceLengths != before.silenceLengths) settings.silenceLengths = talk.silenceLengths
         // The default turned on: the chats there are now keep theirs (off unless set), only new ones follow it.
         val known = if (talk.liveTyping && !before.liveTyping) knownChats() else talk.liveTypingKnown
         if (known != before.liveTypingKnown) settings.liveTypingKnown = known
@@ -1937,8 +1972,10 @@ internal class Messaging(
         settings.originalVideosFor = talk.originalVideosFor
         settings.tellMuted = talk.tellMuted
         if (talk.tellMutedFor != before.tellMutedFor) settings.tellMutedFor = talk.tellMutedFor
-        val talk = talk.copy(liveTypingKnown = known, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1))
+        val talk = talk.copy(liveTypingKnown = known, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1), urgentFrom = settings.urgentFrom)
         _state.update { it.copy(talkSettings = talk) }
+        // Whom I let through Do Not Disturb changed: the contacts are told (AboutContent.urgentOk), so their card knows.
+        if (talk.urgentThroughDnd != before.urgentThroughDnd) shareAbout()
         if (talk.mediaCacheGb < before.mediaCacheGb || (talk.clearCacheWhenLow && !before.clearCacheWhenLow)) scope.launch { runCatching { media.trimCache() } }
     }
 
@@ -2893,6 +2930,21 @@ internal class Messaging(
     /** The length of what is on for [chat] ([ToneLength]). */
     fun setToneLength(chat: String, length: Int) = setTalkSettings(ChatOptions.setLength(talkSettings(), chat, length, now()))
 
+    /**
+     * [chat]'s silence as the options card asks (2026-12-02, hen: Fable's menu; [ChatSilences.change]): their voice
+     * muted here ([voice], Talk's mute, which tells them as any mute does) and their messages without sound
+     * ([messages]), for [length] ([SilenceLength]); both off ends it.
+     */
+    fun setSilence(chat: String, voice: Boolean, messages: Boolean, length: Int) {
+        val at = now()
+        val talkNow = talkSettings()
+        val current = ChatSilences.of(talkNow, chat, talk.dismissedUntil(chat), at)
+        val next = ChatSilences.change(current, voice, messages, length, at)
+        if (next.voiceUntil == 0L && current.voiceUntil > 0L) talk.undismiss(chat)
+        else if (next.voiceUntil > 0L && next.voiceUntil != current.voiceUntil) talk.dismiss(chat, next.voiceUntil - at)
+        setTalkSettings(ChatOptions.withSilence(talkNow, chat, next, at))
+    }
+
     /** A message or push in [chat] used its tone: "just the next one" is over. */
     internal fun toneUsed(chat: String) = writeTones { ChatTones.sent(it, chat, now()) }
 
@@ -3766,7 +3818,7 @@ internal class Messaging(
         }
         content.typing?.let { typing -> takeTyping(contact.user, typing) }
         content.reaction?.let { takeReaction(contact.user, contact.user, it) }
-        content.about?.let { takeAbout(contact.user, envelope.senderDevice, it.version, it.screenWidthPx) }
+        content.about?.let { takeAbout(contact.user, envelope.senderDevice, it.version, it.screenWidthPx, it.urgentOk) }
         content.colors?.let { takeColors(contact.user, it) }
         content.battery?.let { takeBattery(contact.user, it) }
         if (content.batteryAsk != null && contact.paired && !contact.blocked) answerBatteryAsk(contact.user)

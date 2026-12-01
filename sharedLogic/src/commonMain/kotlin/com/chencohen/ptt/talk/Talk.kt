@@ -2148,6 +2148,9 @@ internal class Talk(
         }
     }
 
+    /** Until when [chat]'s pushes are dismissed here (0: not now). */
+    internal fun dismissedUntil(chat: String): Long = dismissals()[chat]?.takeIf { it > now() } ?: 0L
+
     /** [chat]'s pushes are dismissed here now (its 5 minutes not over). */
     internal fun isDismissed(chat: String): Boolean = dismissedNow(chat)
 

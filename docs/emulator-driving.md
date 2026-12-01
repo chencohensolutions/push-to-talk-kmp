@@ -52,6 +52,7 @@ the same change**; names are `area-control`, kebab-case, never translated.
 | Tag | Control |
 |---|---|
 | `chat-push`, `chat-silence`, `chat-stop-sending`, `chat-hang-up`, `chat-input`, `chat-send` | the chat's Push (state "silenced" while it is), Silence (selected while on), Stop, Hang up beside Push (state: the number, with two or more chats), writing field, send |
+| `chat-options`, `chat-options-pill`, `chat-options-card`, `chat-options-tone-normal/-quiet/-urgent`, `chat-options-len-next/-hour/-off`, `chat-options-silence-voice/-messages`, `chat-options-silence-len-5min/-hour/-off`, `chat-options-tell`, `chat-options-live-typing`, `chat-options-show-read`, `chat-options-more` | the chat's options button (its pill's words), its drawer from the bottom (a sheet: each control also has its words as text or description, for `tap text:`), and the drawer's controls (conversation.md, Options button) |
 | `chat-hang-up-menu`, `chat-hang-up-row-<chat>`, `chat-hang-up-all` | Hang up's menu (the chat's, the floating chat's and the floating bar's): the card, a chat's row, Hang up all |
 | `live-pill-mine`, `live-pill-theirs-<user>`, `live-pill-joined`, `live-pill-other`, `live-pill-call-ended` | the voice pills (mine, theirs, both hands-free, another chat's, mine after they ended the call) |
 | `home-tab-talk`, `home-tab-chats`, `home-tab-calls` | the home tabs |

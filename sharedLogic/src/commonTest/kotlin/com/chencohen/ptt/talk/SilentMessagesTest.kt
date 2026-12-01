@@ -67,12 +67,11 @@ class SilentMessagesTest {
     }
 
     @Test
-    fun theButtonLooksUrgentFirstThenQuietThenADotThenPlain() {
-        assertEquals(ChatTones.Look.BELL, ChatTones.look(Tone.URGENT, otherDiffers = true))
-        assertEquals(ChatTones.Look.QUIET, ChatTones.look(Tone.QUIET, otherDiffers = true))
-        assertEquals(ChatTones.Look.DOT, ChatTones.look(Tone.NORMAL, otherDiffers = true))
-        assertEquals(ChatTones.Look.PLAIN, ChatTones.look(Tone.NORMAL, otherDiffers = false))
+    fun anUnknownToneIsOrdinaryAndTheStampIsTheMoonOrTheBell() {
         assertEquals(Tone.NORMAL, ChatTones.known(9), "a newer app's tone is an ordinary message")
+        assertEquals("🌙 10:00", ChatTones.stamp(Tone.QUIET, "10:00"))
+        assertEquals("🔔 10:00", ChatTones.stamp(Tone.URGENT, "10:00"))
+        assertEquals("10:00", ChatTones.stamp(Tone.NORMAL, "10:00"))
     }
 
     @Test
@@ -204,16 +203,5 @@ class SilentMessagesTest {
         assertEquals(Tone.NORMAL, hen.messaging.toneOf("testbot"))
         hen.stop()
         bot.stop()
-    }
-
-    @Test
-    fun theDotShowsForLiveTypingOrHiddenReadsButNotForQuickTalk() {
-        val none = com.chencohen.ptt.messaging.TalkSettings()
-        fun look(talk: com.chencohen.ptt.messaging.TalkSettings) = com.chencohen.ptt.messaging.ChatOptions.view(talk, "a", now).look
-        assertEquals(ChatTones.Look.PLAIN, look(none))
-        assertEquals(ChatTones.Look.PLAIN, look(none.copy(quickTalk = listOf("a"))), "Quick talk is not in the card")
-        assertEquals(ChatTones.Look.DOT, look(none.copy(hideRead = setOf("a"))))
-        assertEquals(ChatTones.Look.DOT, look(none.copy(liveTypingFor = mapOf("a" to true))), "unlike Settings' off")
-        assertEquals(ChatTones.Look.PLAIN, look(none.copy(liveTyping = true, liveTypingFor = mapOf("a" to true))), "like Settings")
     }
 }

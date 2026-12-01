@@ -324,21 +324,34 @@ internal fun ChatRoute(
     }
     val lowBattery = remember(batteries, minute) { { u: String -> batteries[u]?.takeIf { it.low(System.currentTimeMillis()) } } }
     val headerBattery = remember(batteries, batterySettings, minute) { { u: String -> batterySettings.headerBattery(u, batteries[u], System.currentTimeMillis()) } }
-    // The chat's options card and button (2026-12-01, hen): not on the Talk tab (embedded) and not in the floating chat.
-    // Quiet for an hour ends by itself: looked at again the moment it does.
+    // The chat's options drawer and button (2026-12-01, hen; 2026-12-02, Fable's menu): not on the Talk tab (embedded)
+    // and not in the floating chat. What is on ends by itself (Quiet's hour, the silence): looked at again the moment it does.
     var toneNow by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
-    val toneEnds = com.chencohen.ptt.messaging.ChatTones.endsAt(batterySettings.tones, chat, toneNow)
-    LaunchedEffect(toneEnds) {
-        if (toneEnds != null) {
-            kotlinx.coroutines.delay((toneEnds - System.currentTimeMillis()).coerceAtLeast(0) + 200)
+    val voiceUntil = slice.talk.dismissed[chat] ?: 0L
+    val nextEnd = listOfNotNull(
+        com.chencohen.ptt.messaging.ChatTones.endsAt(batterySettings.tones, chat, toneNow),
+        voiceUntil.takeIf { it > toneNow },
+        batterySettings.silencedMessages[chat]?.takeIf { it > toneNow },
+    ).minOrNull()
+    LaunchedEffect(nextEnd) {
+        if (nextEnd != null) {
+            kotlinx.coroutines.delay((nextEnd - System.currentTimeMillis()).coerceAtLeast(0) + 200)
             toneNow = System.currentTimeMillis()
         }
     }
-    val chatOptions = remember(batterySettings, toneNow, chat, messaging, host) {
+    val optionsName = groupChat?.name ?: contact?.name ?: chat
+    val chatOptions = remember(batterySettings, toneNow, voiceUntil, chat, optionsName, messaging, host) {
         if (writeHint != null) null else com.chencohen.ptt.ui.contacts.ChatOptionsUi(
-            view = com.chencohen.ptt.messaging.ChatOptions.view(batterySettings, chat, toneNow),
+            view = com.chencohen.ptt.messaging.ChatOptions.view(batterySettings, chat, toneNow, voiceUntil),
+            name = optionsName,
+            user = chat.takeIf { !isGroup },
+            face = { size ->
+                if (groupChat != null) com.chencohen.ptt.ui.groups.GroupAvatar(groupChat.name, groupChat.picture, size)
+                else com.chencohen.ptt.ui.contacts.Avatar(chat, size, optionsName)
+            },
             set = { option, on -> messaging.setChatOption(chat, option, on) },
             setLength = { length -> messaging.setToneLength(chat, length) },
+            setSilence = { voice, messages, length -> messaging.setSilence(chat, voice, messages, length) },
             more = { Group.idOf(chat)?.let { host.now.push("group/$it") } ?: host.now.push("contact/$chat") },
         )
     }

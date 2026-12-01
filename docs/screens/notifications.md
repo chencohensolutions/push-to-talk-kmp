@@ -619,12 +619,19 @@ isn't a dismissal. Pushes (voice, video, urgent) play and show as always. `Quick
 A text carries `tone` inside its encrypted content: 1 sent quietly, 2 urgent. The notification follows the newest unread:
 
 - **Quiet**: the channel **Silent messages** (`messages_quiet`, importance low, no sound, no vibration, no heads-up, so no wake of
-  the screen) with the notification itself silent, "🔕 silent" in its top line, and **no quick-reply window and no message sound**.
+  the screen) with the notification itself silent, "🌙 silent" in its top line, and **no quick-reply window and no message sound**.
   It still counts as unread (the number, the chat list, Mark as read).
 - **Urgent**: Talk's message sound on the channel **Urgent messages**, which breaks through Do Not Disturb only where the receiver
   let urgent ones through from that contact (the contact's page: "Let urgent pushes through Do Not Disturb", needing the Do Not
   Disturb access the app asks for there); otherwise it is an ordinary message, and the sender sees no difference.
-- A quiet push is saved as a voice message with a silent "🔕 testbot sent you a voice message" notification with Play, never played out loud
+- A quiet push is saved as a voice message with a silent "🌙 testbot sent you a voice message" notification with Play, never played out loud
   off the chat's screen.
 
 An older app skips `tone` and shows an ordinary message.
+
+**Their messages silenced** (2026-12-02, hen: Fable's menu; conversation.md, the options drawer's "When Dana sends to me"):
+while a chat's **Messages** tile is on (until its 5 minutes, hour, or until turned off), every text from it is notified as a
+quiet one, whatever it was sent with: the Silent messages channel, silent, "🌙 silent" in its top line, no quick-reply
+window, still counted as unread. An **urgent** text from them is not quieted: it sounds as urgent (through Do Not Disturb
+where the contact is let through) or as an ordinary message. The rule is shared: `ChatSilences.noticeTone`, read by
+`Notifications.toneOf`. The silence is this phone's only; the sender isn't told about it.

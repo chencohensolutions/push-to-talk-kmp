@@ -15,7 +15,7 @@ object ToneLength {
     const val NEXT = 0
     /** One hour from when it was turned on. */
     const val HOUR = 1
-    /** Until the user turns it off. */
+    /** Until the user turns it off (Quiet only: urgent never stays on by itself, [ChatTones.lengths]). */
     const val UNTIL_OFF = 2
 }
 
@@ -25,12 +25,17 @@ data class ChatTone(val mode: Int, val length: Int = ToneLength.HOUR, val until:
 
 /**
  * A chat's quiet or urgent sending (2026-12-01, hen: "use recommendations"): local to this phone, per chat, ending by
- * itself. The two are one choice (turning one on turns the other off) and share one duration line: just the next
- * message, 1 hour, until turned off; urgent starts at the next message, quiet at 1 hour. The screens draw; every rule
- * is here, over the map in [TalkSettings.tones].
+ * itself. The two are one choice (turning one on turns the other off), each with its durations: Quiet just the next
+ * message, 1 hour (its start) or until turned off; Urgent only the next message (its start) or 1 hour (2026-12-02, hen:
+ * Fable's menu; a ring through Do Not Disturb never stays on by itself). The screens draw; every rule is here, over the
+ * map in [TalkSettings.tones].
  */
 object ChatTones {
     const val HOUR_MS = 60 * 60_000L
+
+    /** The durations [mode] offers, in the card's order. */
+    fun lengths(mode: Int): List<Int> =
+        if (mode == Tone.URGENT) listOf(ToneLength.NEXT, ToneLength.HOUR) else listOf(ToneLength.NEXT, ToneLength.HOUR, ToneLength.UNTIL_OFF)
 
     /** The length a [mode] starts with. */
     fun defaultLength(mode: Int): Int = if (mode == Tone.URGENT) ToneLength.NEXT else ToneLength.HOUR
@@ -52,9 +57,10 @@ object ChatTones {
         return tones + (chat to made(mode, defaultLength(mode), now))
     }
 
-    /** Changes the length of what is on for [chat]; nothing is on: unchanged. */
+    /** Changes the length of what is on for [chat]; nothing is on, or a length its mode doesn't offer: unchanged. */
     fun setLength(tones: Map<String, ChatTone>, chat: String, length: Int, now: Long): Map<String, ChatTone> {
         val on = active(tones, chat, now) ?: return tones
+        if (length !in lengths(on.mode)) return tones
         return tones + (chat to made(on.mode, length, now))
     }
 
@@ -66,26 +72,13 @@ object ChatTones {
         return if (t.length == ToneLength.NEXT || mode(tones, chat, now) == Tone.NORMAL) tones - chat else tones
     }
 
-    /** What the chat's header says: the mode, when it ends (null for the next message and until turned off). */
+    /** When an hour of [chat]'s tone ends (null for the next message and until turned off, or none on). */
     fun endsAt(tones: Map<String, ChatTone>, chat: String, now: Long): Long? =
         active(tones, chat, now)?.takeIf { it.length == ToneLength.HOUR }?.until
 
-    /**
-     * What the options button shows (2026-12-01, hen): [Look.BELL] red while urgent, [Look.QUIET] with the muted bell
-     * while quiet, else [Look.DOT] when another of the card's switches differs from its default, else [Look.PLAIN].
-     */
-    enum class Look { PLAIN, DOT, QUIET, BELL }
-
-    fun look(mode: Int, otherDiffers: Boolean): Look = when {
-        mode == Tone.URGENT -> Look.BELL
-        mode == Tone.QUIET -> Look.QUIET
-        otherDiffers -> Look.DOT
-        else -> Look.PLAIN
-    }
-
-    /** A message's time as the chat shows it (2026-12-01, hen): 🔕 or 🔔 by it, on both sides, when it was sent quietly or urgent. */
+    /** A message's time as the chat shows it (2026-12-01, hen): 🌙 or 🔔 by it, on both sides, when it was sent quietly or urgent (the moon since 2026-12-02, Fable's menu). */
     fun stamp(tone: Int, time: String): String = when (tone) {
-        Tone.QUIET -> "🔕 $time"
+        Tone.QUIET -> "🌙 $time"
         Tone.URGENT -> "🔔 $time"
         else -> time
     }

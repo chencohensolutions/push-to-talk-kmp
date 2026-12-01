@@ -492,10 +492,12 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   With several it carries their number, and a tap opens the menu above it: a row per chat (its face or letter on its
   bubble colour, its name) ending that call alone, and **Hang up all**; it stays while any row is left. In the floating
   chat a touch on the menu counts as one on the window. Nobody else live: no button. It comes and goes in one 300 ms
-  move. **Silence** (2026-12-01, hen) stands right beside Push on its left, always: this chat's 5-minute mute, a
-  crossed-out bell, grey, lit teal while on; then Push is grey with a crossed microphone and a tap on either turns it
-  off, sending nothing. It steps aside only while Push's side target, or Mute's camera off, shows in its place. On the
-  Talk tab it is the chosen chat's, in the floating chat its chat's. Push stays in the middle: the two halves beside it
+  move. **Silence** (2026-12-01, hen) stands right beside Push on its left where the chat has no options button (the
+  Talk tab, the floating chat): this chat's 5-minute mute, a crossed-out bell, grey, lit teal while on; then Push is
+  grey with a crossed microphone and a tap on either turns it off, sending nothing. It steps aside only while Push's
+  side target, or Mute's camera off, shows in its place. On the Talk tab it is the chosen chat's, in the floating chat
+  its chat's. In a chat with the options button it is gone (2026-12-02, hen: Fable's menu): their silence is in the
+  options drawer's "When <name> sends to me", and Push stays red while they are silenced. Push stays in the middle: the two halves beside it
   are as wide as each other, laid out the same in either language; in the floating chat's one line (Silence · Push ·
   Hang up) the line grows for Hang up. The button, menu and rules are the floating bar's, shared (`HangUps`,
   `HangUpButton`, `BarButtons`; notifications.md, "One Hang up"). The server ends a floor at 60 s, so at 55 s it is let go and taken again at once
@@ -1063,35 +1065,75 @@ Nothing about how the chat looks or behaves; only what work a change costs.
   The thread's page still finds its own faces as before. The day under the header now also shows while a thread's
   later part is the topmost row.
 
-## Options button, Send quietly and Send urgent (2026-12-01, hen: "use recommendations")
+## Options button, Send quietly and Send urgent (2026-12-01, hen: "use recommendations"; 2026-12-02: Fable's menu)
 
 Placement (2026-12-01, hen, changed while it was built): **+** (attach, `chat-attach`) is in the writing line, beside the
 writing bubble, in the place my own face's button had (the start side of the line: the right in Hebrew); its menu is
 **Gallery, Camera, File** and **Send a face** (what my face's button did: the faces tray above). Where there is no + (the
-floating chat) my face's button stays as it was. The round **options button** (⚙, 48 dp, test tag `chat-options`) takes +'s old
-place at the far left of the bottom row (the row is laid out left to right whatever the language); Silence stays beside Push and
-Hang up right of it in calls. The options button steps aside while Push is held or hands-free. It is the chat's own, not on the
-Talk tab or in the floating chat. A tap opens a card above it (`chat-options-card`; a tap outside closes it; **no long press anywhere**). Design A of the mocks
-(chat-menu-v3, 2026-12-01, hen picked it): at the top **How my messages arrive** (Hebrew "איך ההודעות שלי יגיעו"), one three-way
-choice, **Normal / 🔕 Quiet / 🔔 Urgent** (רגיל / בשקט / דחוף; `chat-options-tone-normal/-quiet/-urgent`): the chosen segment fills
-neutral for Normal, teal for Quiet, red for Urgent. It is one choice (`ChatTones.set`: Quiet and Urgent can't both be on; there are no
-separate Send quietly and Send urgent switches). Right under it, only while Quiet or Urgent is chosen, the duration pills **Next message**,
-**1 hour**, **Until I turn it off** (`chat-options-len-next/-hour/-off`; urgent starts at the next message, quiet at 1 hour); they open and
-close in one move. A divider, then the plain switches:
+floating chat) my face's button stays as it was. The **options button** (48 dp, test tag `chat-options`) takes +'s old
+place at the far left of the bottom row (the row is laid out left to right whatever the language); Hang up stays right of
+Push in calls, and there is no Silence beside Push in these chats (it moved into the drawer). The options button steps aside
+while Push is held or hands-free. It is the chat's own, not on the Talk tab or in the floating chat (those keep Silence).
+
+**The drawer** (2026-12-02, hen: "a bottom drawer, not a card"): a tap opens a sheet that slides up from the screen's bottom
+edge, full width, with a drag handle (`chat-options-card` on its content); a swipe down or a tap on the dimmed chat above
+closes it (**no long press anywhere**). It is one slide up, scrolls when its content is taller than the screen, and stays
+above the navigation bar. Its words are the chat's language and direction (Hebrew right to left); "Dana" below is the
+contact's name, or the group's. Fable's menu (2026-12-02, hen approved it) has two halves named by who sends, a divider
+between them:
+
+**When I send to Dana** (כשאני שולח ל…, the feminine form for a woman user; a small teal **Me** chip, אני, before it):
+- A two-way segment **Normal / Quiet** (רגיל / בשקט; `chat-options-tone-normal/-quiet`; Quiet with the **moon**, filled teal
+  when chosen, Normal neutral) and beside it, apart, a red-outlined **Urgent** button with the bell (דחוף;
+  `chat-options-tone-urgent`, filled red while on). It is one choice (`ChatTones.set`: Quiet and Urgent can't both be on);
+  tapping the chosen one again goes back to Normal.
+- Under it, while Quiet or Urgent is chosen, its durations (`chat-options-len-next/-hour/-off`), opening and closing in one
+  move: **Quiet**: Next message, **1 hour** (its start), Until I turn it off (עד שאכבה), and the line "Quiet until 00:47" /
+  "Quiet · next message" / "Quiet · until you turn it off". **Urgent**: only **Next message** (its start) and 1 hour, never
+  until turned off (`ChatTones.lengths`; `setLength` refuses it), and the line **Will ring at Dana even in Do Not Disturb**
+  (יצלצל אצל Dana גם ב״נא לא להפריע״).
+- **Whether Dana allows urgent**: Dana's phone tells mine, inside the encrypted About (`urgentOk`, docs/design.md), whether
+  it lets my urgent pushes through its Do Not Disturb (Dana's page, "urgent through Do Not Disturb"); it is told again
+  whenever Dana changes that. Where Dana's phone said no, Urgent is greyed and does nothing, with the line **Dana hasn't
+  allowed urgent** (Dana לא אישר / לא אישרה דחוף, by Dana's gender; neutral "אין אישור מ… לדחוף"). Not said yet (an
+  older app) and groups: allowed (`ChatSilences.urgentAllowed`, `TalkSettings.urgentFrom`).
+
+**When Dana sends to me** (כש… שולח / שולחת לי, by Dana's gender; neutral "כשמגיע לי מ…"; Dana's face before it):
+- Two amber tiles, either or both on: **Voice** (the crossed speaker; their pushes are saved to listen later: the chat's
+  voice mute, `Talk.dismiss`, which tells them as any mute does; `chat-options-silence-voice`) and **Messages** (the chat
+  bubble; their notifications come without sound: the quiet notification path, notifications.md;
+  `chat-options-silence-messages`).
+- One duration for both, while either is on: **5 min** (its start), 1 hour, Until I turn it off
+  (`chat-options-silence-len-5min/-hour/-off`). Turning on the second tile starts the time again for both; a new duration
+  starts it again for the tiles that are on; one turned off leaves the other's time; both off ends it (`ChatSilences.change`,
+  `Messaging.setSilence`). Until I turn it off is a year here; the talker's phone keeps what it is told to an hour
+  (`MuteLength.heard`).
+- The line **Urgent from Dana will still be heard** (דחוף מ… עדיין יישמע): an urgent push still plays, an urgent text still
+  sounds.
+- A switch **Dana will see I silenced** (… רואה שהשתקתי; `chat-options-tell`): the chat's own Tell them when I mute them
+  (`tellMutedFor`); set back to what Settings says, the chat's own choice is removed and it follows Settings again.
+
+A divider, then the plain switches:
 
 - **Live typing**: this chat's own switch, falling back to Settings › Privacy (`liveTypingFor`, `chat-options-live-typing`).
 - **Show I've read** (on; `chat-options-show-read`): off, my read receipts to this chat aren't sent (it is still read here).
-- **More…** (`chat-options-more`): the contact's or group's page, with mute, colour, direction and search.
+- **More about Dana ›** (עוד על …; `chat-options-more`): the contact's or group's page, with mute, colour, direction and search.
 
-It applies to **everything sent from the chat while it is on** (2026-12-01, hen: faces went loud while Quiet was on): texts, faces, pictures, videos and files, voice messages and pushes, each with the same 🔕/🔔 by its time and the same silent or urgent notification at the receiver (a voice message carries it in its clip, `quiet` or `urgent`). "Next message" is used up by the first of them. The choice is local to this phone, per chat, and ends by itself (an hour passes, or the next message goes out). Nothing of
+Rows are at least 48 dp tall; each control says its words to TalkBack and has them as its description, so
+`tools/emu.sh tap text:...` finds it in the sheet.
+
+Quiet and Urgent apply to **everything sent from the chat while on** (2026-12-01, hen: faces went loud while Quiet was on): texts, faces, pictures, videos and files, voice messages and pushes, each with the same 🌙/🔔 by its time and the same silent or urgent notification at the receiver (a voice message carries it in its clip, `quiet` or `urgent`). "Next message" is used up by the first of them. The choice is local to this phone, per chat, and ends by itself (an hour passes, or the next message goes out). Nothing of
 it is kept on the server; the receiver is told only inside the encrypted message (`tone`, see docs/design.md).
 
-**The button's look** (`ChatTones.look`): the plain ⚙ at rest; ⚙ with a small teal dot when another switch differs from a new
-chat's (Live typing unlike Settings', or Show I've read off; Quick talk was taken out of the card, 2026-12-01, hen: it stays on the contact or group page); the crossed bell on a light teal fill with a dot
-while **quiet**; a white bell on red while **urgent**. **Send**'s arrow gets a teal outline and a small crossed-bell badge
-while quiet, and turns red with a white-bell badge while urgent; Push carries the same badge on its corner. The header's line
-(where "typing…" goes; a group's line too) says **Quiet until 21:40**, **Quiet · next message**, **Urgent · next message** (`chat-tone-line`).
-The bubble shows **🔕** or **🔔** before its time, on both sides (`ChatTones.stamp`).
+**The button, a state pill** (2026-12-02, hen picked option B): round with the sliders at Normal, **never a dot** (Live typing
+and Show I've read show only inside the drawer). While something is on it opens sideways into a pill, in one smooth width
+move, and stays so while it is on (`ChatOptions.chips`): the teal **moon** with the end ("00:47"), **next** (הבאה) or **∞**
+for Quiet; the red **bell** with **next** or **1h** (שעה) for Urgent; the amber **crossed speaker** with a countdown (m:ss,
+h:mm for an hour) or **∞** for their silence. Two at once: my tone in full, the silence as a small icon inside the pill. The
+countdown ticks each second only while it shows, and the pill folds the moment the last thing ends. There is **no line in the
+header** for any of it any more (the old `chat-tone-line` is gone, in a group's header too). **Send**'s arrow gets a teal
+outline and a small moon badge while quiet, and turns red with a bell badge while urgent; Push carries the same badge on its
+corner. The bubble shows **🌙** or **🔔** before its time, on both sides (`ChatTones.stamp`).
 
 **Pushes**: Send urgent makes a push urgent (the red bell, as sliding onto it) and Send quietly sends it as a **quiet push**:
 no talk wake-up (a message push), `quiet` on its clip start. Its listeners never hear it out loud off that chat's screen: it
