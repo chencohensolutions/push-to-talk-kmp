@@ -46,10 +46,9 @@ class LockWakeTest {
     }
 
     @Test
-    fun theBarHasHangUpAndNoMuteToggle() {
+    fun theBarHasNoMuteToggle() {
         for (main in BarButtons.Main.entries) for (side in BarButtons.Side.entries) {
-            val bar = LockWake.bar(BarButtons.Shown(main, side, endCallShown = false))
-            assertEquals(BarButtons.Shown(main, BarButtons.Side.NONE, endCallShown = true), bar)
+            assertEquals(BarButtons.Shown(main, BarButtons.Side.NONE), LockWake.bar(BarButtons.Shown(main, side)))
         }
     }
 

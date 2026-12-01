@@ -885,7 +885,8 @@ internal object FloatingRow {
         // Nothing waits for a floor (2026-11-27, hen: "remove this logic"; before: "only when the UI
         // says it's transmitting, then transmit"): no pill or box of mine until its turn comes.
         // A lock from the side target is voice: my pill, staying through its renewals, never a box.
-        val voiceLock = locked && (urgent || sideVoice)
+        // Unless Mute's slide turned the camera on since.
+        val voiceLock = locked && (urgent || sideVoice) && !sendingVideo
         // The box grows open only once the camera's first picture is there (2026-12-01, hen); until then my pill stays
         // (topTick asks again), and a camera that fails never grows it.
         val mineWanted = ended == null && ((sendingVideo || goingLive || (locked && !voiceLock)) || out?.mine == LiveKind.Video)
