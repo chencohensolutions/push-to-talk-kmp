@@ -8,6 +8,7 @@ import com.chencohen.ptt.messaging.PushTextContent
 import com.chencohen.ptt.messaging.TextMessage
 import com.chencohen.ptt.store.MemoryStore
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
