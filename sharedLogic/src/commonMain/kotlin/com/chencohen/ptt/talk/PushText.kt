@@ -17,10 +17,10 @@ data class Spoken(val text: String, val starts: List<Int>)
  */
 interface SpeechToText {
     /**
-     * The words in one push: [opus] is its voice, Opus packets of 20 ms at 48 kHz, mono (TalkAudioFormat). Null when it
-     * can't now (no model yet, it failed); an empty [Spoken.text] when nothing was said.
+     * The words in one push, in [language]: [opus] is its voice, Opus packets of 20 ms at 48 kHz, mono (TalkAudioFormat).
+     * Null when it can't now (no model for that language yet, it failed); an empty [Spoken.text] when nothing was said.
      */
-    suspend fun transcribe(opus: List<ByteArray>): Spoken?
+    suspend fun transcribe(opus: List<ByteArray>, language: SpeechLanguage): Spoken?
 }
 
 /** A token of a speech model's answer, and when it was said, in seconds. */
@@ -29,9 +29,10 @@ data class TimedToken(val text: String, val seconds: Float)
 object SpokenWords {
     /**
      * Words from a transducer's tokens (sentencepiece pieces: a word starts with a space or "▁"): the text, one start
-     * per word. Pieces without letters or digits (noise marks) are left out.
+     * per word. Pieces without letters or digits (noise marks) are left out. English comes out of its model in capitals
+     * with no punctuation (LibriSpeech's transcripts): lowercased, the first letter and the word I capitalised.
      */
-    fun of(tokens: List<TimedToken>): Spoken {
+    fun of(tokens: List<TimedToken>, language: SpeechLanguage = SpeechLanguage.HEBREW): Spoken {
         val words = mutableListOf<StringBuilder>()
         val starts = mutableListOf<Int>()
         for (token in tokens) {
@@ -46,7 +47,18 @@ object SpokenWords {
                 words.last().append(piece)
             }
         }
-        return Spoken(words.joinToString(" "), starts)
+        val written = words.map { it.toString() }.let { if (language == SpeechLanguage.ENGLISH) english(it) else it }
+        return Spoken(written.joinToString(" "), starts)
+    }
+
+    /** [words] (capitals, as the English model writes them) in lower case, the first one and every "I", "I'm", "I'll" capitalised. */
+    internal fun english(words: List<String>): List<String> = words.mapIndexed { i, word ->
+        val lower = word.lowercase()
+        when {
+            lower == "i" || lower.startsWith("i'") -> "I" + lower.drop(1)
+            i == 0 -> lower.replaceFirstChar { it.uppercase() }
+            else -> lower
+        }
     }
 
     /** The word of [spoken] being said [playedMs] into the push: its index, or -1 before the first. */
@@ -79,6 +91,9 @@ internal class PushTexts(
     /** Settings › Talk › Write out voice (on by default). */
     var enabled: () -> Boolean = { true }
 
+    /** The language a chat's voice is written out in (Settings › Talk's Speech language, and the chat's own). */
+    var language: (chat: String) -> SpeechLanguage = { SpeechLanguage.HEBREW }
+
     /** A missed push's words came: its notification may show them (Android: TalkNotifications). */
     var onText: (chat: String, from: String, id: String, text: String) -> Unit = { _, _, _, _ -> }
 
@@ -94,7 +109,7 @@ internal class PushTexts(
                 val spoken = running.withLock {
                     if (store.message(id)?.clip?.text != null) return@launch
                     val opus = voice(id) ?: return@launch
-                    speech.transcribe(opus)
+                    speech.transcribe(opus, language(chat))
                 } ?: return@launch
                 if (spoken.text.isBlank()) return@launch
                 val message = store.message(id) ?: return@launch

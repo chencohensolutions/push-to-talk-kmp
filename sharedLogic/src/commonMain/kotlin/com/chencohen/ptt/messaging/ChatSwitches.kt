@@ -45,6 +45,10 @@ object ChatSwitches {
     fun withLiveTyping(settings: TalkSettings, chat: String, on: Boolean): TalkSettings =
         settings.copy(liveTypingFor = settings.liveTypingFor + (chat to on))
 
+    /** [settings] with [chat]'s own Speech language [choice] (a [com.chencohen.ptt.talk.SpeechLanguage] code; null: As in Settings). */
+    fun withSpeechLanguage(settings: TalkSettings, chat: String, choice: String?): TalkSettings =
+        settings.copy(speechLanguageFor = if (choice == null) settings.speechLanguageFor - chat else settings.speechLanguageFor + (chat to choice))
+
     private fun setOf(settings: TalkSettings, switch: ChatSwitch): Set<String> = when (switch) {
         ChatSwitch.NOTIFY_ONLY -> settings.notifyOnly
         ChatSwitch.URGENT_THROUGH_DND -> settings.urgentThroughDnd

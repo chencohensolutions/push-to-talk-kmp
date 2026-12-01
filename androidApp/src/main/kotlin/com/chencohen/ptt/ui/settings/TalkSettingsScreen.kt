@@ -152,7 +152,6 @@ internal fun TalkSettingsScreen(
             SwitchRow(stringResource(R.string.talk_write_out), stringResource(R.string.talk_write_out_body), settings.writeOutPushes) {
                 change(settings.copy(writeOutPushes = it))
             }
-            if (settings.writeOutPushes && speech != null && speechState != null) SpeechModelRow(speechState) { speech.download() }
             RowDivider()
             // Tell people when I mute them (2026-11-29, hen: "the user should know he is being mute", on by default):
             // off, Mute, Hang up and Dismiss silence them here and tell them nothing. A chat's page can choose its own.
@@ -165,6 +164,11 @@ internal fun TalkSettingsScreen(
             }
         }
         PageNote(stringResource(R.string.talk_stay_connected_note))
+        if (settings.writeOutPushes) SpeechLanguageSection(settings, speechState?.models, { new ->
+            change(new)
+            // A language chosen: its model comes by itself on Wi-Fi.
+            speech?.prepare(new.speechLanguagesInUse(java.util.Locale.getDefault().language))
+        }) { speech?.download(it) }
         SectionTitle(stringResource(R.string.talk_buttons_title))
         SettingsCard {
             SwitchRow(stringResource(R.string.talk_buttons), stringResource(R.string.talk_buttons_body), settings.hardwareButtons) {

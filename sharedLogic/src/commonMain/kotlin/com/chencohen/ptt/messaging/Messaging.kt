@@ -182,6 +182,10 @@ data class TalkSettings(
     val lowerOthersForTalk: Boolean = true,
     /** Settings › Talk › Write out my missed pushes (on by default; 2026-11-30, hen; PushTexts). */
     val writeOutPushes: Boolean = true,
+    /** Settings › Talk › Speech language: [com.chencohen.ptt.talk.SpeechLanguages.PHONE] (the phone's language, the default; 2026-12-01, hen), or a language's code. */
+    val speechLanguage: String = com.chencohen.ptt.talk.SpeechLanguages.PHONE,
+    /** A chat's own Speech language (its page; a chat not in it follows [speechLanguage]): a language's code. */
+    val speechLanguageFor: Map<String, String> = emptyMap(),
     /** Settings › Calls › Ringtone: Talk's soft chime (the default; 2026-11-22, hen), or the phone's own ringtone. */
     val softRing: Boolean = true,
     /** Settings › Notifications › Message sound: Talk's soft chime (the default; 2026-11-22, hen), or the phone's sound. */
@@ -428,6 +432,15 @@ data class TalkSettings(
 
     /** Whether [chat]'s talkers are told when I mute them: the chat's own choice, else Settings'. */
     fun tellsMuted(chat: String): Boolean = tellMutedFor[chat] ?: tellMuted
+
+    /** The language [chat]'s voice is written out in, on a phone set to [phoneLanguage] (a code such as "he"). */
+    fun speechLanguageIn(chat: String, phoneLanguage: String): com.chencohen.ptt.talk.SpeechLanguage =
+        com.chencohen.ptt.talk.SpeechLanguages.of(speechLanguage, speechLanguageFor[chat], phoneLanguage)
+
+    /** The languages anything is written out in here: Settings' and each chat's own; their models are the ones to have. */
+    fun speechLanguagesInUse(phoneLanguage: String): Set<com.chencohen.ptt.talk.SpeechLanguage> =
+        setOf(com.chencohen.ptt.talk.SpeechLanguages.of(speechLanguage, null, phoneLanguage)) +
+            speechLanguageFor.values.mapNotNull { com.chencohen.ptt.talk.SpeechLanguages.parse(it) }
 }
 
 /** A draft written live by someone ([MessagingState.drafts]): its text and when it last changed. */
@@ -1071,7 +1084,11 @@ internal class Messaging(
     ).also {
         it.hearNow = { hearNow }
         it.texts.enabled = { settings.writeOutPushes }
+        it.texts.language = { chat -> _state.value.talkSettings.speechLanguageIn(chat, phoneLanguage()) }
     }
+
+    /** The phone's language as a code ("he", "en", "de"; the platform sets it): Settings' Speech language "Phone's language". */
+    var phoneLanguage: () -> String = { "en" }
 
     /** This phone's screen, physical pixels, short side first (the platform sets it): told to contacts (AboutContent). */
     var screenWidthPx = 0
@@ -1812,6 +1829,8 @@ internal class Messaging(
         unmuteForTalk = settings.unmuteForTalk,
         lowerOthersForTalk = settings.lowerOthersForTalk,
         writeOutPushes = settings.writeOutPushes,
+        speechLanguage = settings.speechLanguage,
+        speechLanguageFor = settings.speechLanguageFor,
         talkVolume = settings.talkVolume,
         boostVoice = settings.boostVoice,
         keepMicReady = settings.keepMicReady,
@@ -1872,6 +1891,8 @@ internal class Messaging(
         settings.unmuteForTalk = talk.unmuteForTalk
         settings.lowerOthersForTalk = talk.lowerOthersForTalk
         settings.writeOutPushes = talk.writeOutPushes
+        settings.speechLanguage = talk.speechLanguage
+        if (talk.speechLanguageFor != before.speechLanguageFor) settings.speechLanguageFor = talk.speechLanguageFor
         settings.talkVolume = talk.talkVolume
         settings.boostVoice = talk.boostVoice
         settings.keepMicReady = talk.keepMicReady

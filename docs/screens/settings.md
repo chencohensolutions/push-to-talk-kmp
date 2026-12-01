@@ -123,12 +123,17 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   turns it on at once. Off: the recorder opens only on a press, on every surface, and closes after the push; the ring
   still shows ready (the track is published muted).
 - **In the background › Write out voice bubbles** (on by default; 2026-11-30, hen; 2026-12-01: each phone for itself): the
-  pushes I miss, the voice messages I send or get and my pushes kept for someone away are written out on this phone (Hebrew, ivrit.ai's Zipformer: on the
-  S25's NPU, on the CPU on any other phone), with Play to hear them. Nothing is sent: the talker's words and mine may
-  differ a little. It needs the Speech model below (design.md, "Pushes as text").
-- **In the background › Speech model** (under that switch while it is on; 2026-12-01): the model this phone uses: On
-  this phone, Not on this phone yet (it downloads by itself on Wi-Fi) with **Download** (any network), Downloading with
-  a bar and the MB so far, or The download didn't finish with **Try again**.
+  pushes I miss, the voice messages I send or get and my pushes kept for someone away are written out on this phone (in the Speech language below: Hebrew with ivrit.ai's Zipformer, English with icefall's;
+  on the S25's NPU, on the CPU on any other phone), with Play to hear them. Nothing is sent: the talker's words and mine may
+  differ a little. It needs the speech model of the language, below (design.md, "Pushes as text").
+- **Speech language** (a section under the Talk switches while Write out voice bubbles is on; 2026-12-01, hen: "the model
+  language should be selected per chat, default as system language and allowed to change in global settings"): **Phone's
+  language** (the default; it says which: Hebrew on a Hebrew phone, English on any other), **English** or **Hebrew**. A
+  contact's or group's page can choose its own (contacts.md, groups.md). A language whose model isn't on the phone is greyed and can't be chosen (2026-12-01, hen: "it should be greyed with explanation"): under it, "Download the English model first (156 MB), under Speech models in Settings › Talk" (or that it is downloading, or Not available yet); one already chosen stays chosen with the same words if its model was removed. Phone's language stays selectable and, when its model isn't here, says there are no words until it downloads on Wi-Fi.
+- **Speech models** (under it): one row for each language, **English model** and **Hebrew model** (so a model can be downloaded before its language is chosen): On this phone, Not on this phone yet (it downloads by itself on Wi-Fi)
+  with **Download** (any network), Downloading with a bar and the MB so far, The download didn't finish with **Try
+  again**, or Not available yet (a build for this phone's engine isn't published). A language whose model isn't here
+  writes nothing yet: its bubbles show without words.
 - **Advanced** (the page's last section, on a Snapdragon 8 Elite only, while the switch is on; 2026-12-01, hen): the
   NPU engine, **Qualcomm directly (QNN)** (the default) or **LiteRT on the NPU**, each with its own model and the last voice
   bubble it wrote out (the voice's length, the time, model load and memory), to compare them. A note says when the chosen

@@ -61,6 +61,12 @@ sent.
 when I mute them, Mute without telling them: whether Mute, Hang up and Dismiss tell this chat's talkers (talk.md,
 "Dismiss a push"). This phone's only.
 
+**Speech language** (2026-12-01, hen), under it: As in Settings (the default; it says
+which language that is now, and when its model isn't on the phone that there are no words until it downloads), English,
+Hebrew: the language this chat's voice bubbles are written out in (design.md, "Pushes as text"). A language whose model
+isn't on this phone is greyed and can't be chosen, with "Download the English model first (156 MB), under Speech models in
+Settings › Talk" under it; one already chosen stays chosen with the same words. This phone's only.
+
 **Videos › Download videos at once** (a contact's page and a group's page, after Chat colours; off by default,
 2026-11-28, hen): off, a shared video's preview is fetched when the chat is opened (and only then does it count as
 received); on, as soon as it comes. Pictures always come at once.

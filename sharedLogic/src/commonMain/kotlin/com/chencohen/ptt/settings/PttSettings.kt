@@ -298,6 +298,16 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_WRITE_OUT_PUSHES) != "false"
         set(value) = store.putString(KEY_WRITE_OUT_PUSHES, value.toString())
 
+    /** Settings › Talk › Speech language (TalkSettings.speechLanguage): "phone" unless a language was chosen. */
+    var speechLanguage: String
+        get() = store.getString(KEY_SPEECH_LANGUAGE) ?: com.chencohen.ptt.talk.SpeechLanguages.PHONE
+        set(value) = store.putString(KEY_SPEECH_LANGUAGE, value)
+
+    /** Each chat's own Speech language (TalkSettings.speechLanguageFor). */
+    var speechLanguageFor: Map<String, String>
+        get() = store.getString(KEY_SPEECH_LANGUAGE_FOR)?.let { runCatching { json.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_SPEECH_LANGUAGE_FOR, json.encodeToString(value))
+
     /** Settings › Calls › Ringtone: Talk's soft chime unless the phone's ringtone was chosen. */
     var softRing: Boolean
         get() = store.getString(KEY_SOFT_RING) != "false"
@@ -487,6 +497,8 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_VIDEOS_AT_ONCE = "talk_videos_at_once"
         private const val KEY_ORIGINAL_VIDEOS_FOR = "media_original_videos_for"
         private const val KEY_TELL_MUTED = "talk_tell_muted"
+        private const val KEY_SPEECH_LANGUAGE = "talk_speech_language"
+        private const val KEY_SPEECH_LANGUAGE_FOR = "talk_speech_language_for"
         private const val KEY_TELL_MUTED_FOR = "talk_tell_muted_for"
         private const val KEY_KEEP_VOICE = "talk_keep_voice"
         private const val KEY_BATTERY_SHARE = "battery_share"
