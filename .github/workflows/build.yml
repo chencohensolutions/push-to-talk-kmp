@@ -1,11 +1,10 @@
-# Builds and tests every push and pull request: the shared logic's tests on the JVM, its compile for iOS, and the
+# Builds and tests only when started by hand (Actions > Build > Run workflow); development builds happen on the
+# owner's Mac, so pushes and pull requests no longer start it. It builds: the shared logic's tests on the JVM, its compile for iOS, and the
 # Android debug APK. The machine this project is often written on can't download the Android SDK, so this is where
 # the Android build is checked. Actions are pinned by commit, as in journal-client-kmp.
 name: Build
 
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 
 permissions:
