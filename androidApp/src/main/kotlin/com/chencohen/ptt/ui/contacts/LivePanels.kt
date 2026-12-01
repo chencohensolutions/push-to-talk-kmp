@@ -1,5 +1,7 @@
 package com.chencohen.ptt.ui.contacts
 
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
@@ -1670,12 +1672,18 @@ private const val PDI = "\u2069"
  * microphone, no words, no red. A tap stops my sending.
  */
 @Composable
-internal fun StopSending(size: Dp, stop: () -> Unit) {
+internal fun StopSending(size: Dp, stop: () -> Unit, touch: Modifier) {
     val label = stringResource(R.string.talk_stop_sending)
     Box(
         Modifier.size(size).shadow(10.dp, CircleShape).background(Color(com.chencohen.ptt.talk.live.BarButtons.STOP_GREY), CircleShape)
             .testTag("chat-stop-sending")
-            .clickable(role = Role.Button, onClickLabel = label, onClick = stop).semantics { contentDescription = label },
+            .then(touch)
+            // The finger's tap and slides are [touch]'s (the shared MuteGesture); this is TalkBack's click.
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+                onClick(label) { stop(); true }
+            },
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_bubble_mic_off), null, Modifier.size(size * 0.42f))

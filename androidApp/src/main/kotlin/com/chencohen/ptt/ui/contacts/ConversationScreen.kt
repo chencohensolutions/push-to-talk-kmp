@@ -1926,6 +1926,17 @@ private fun ConversationScreenIn(
                             sliding = { sliding = it },
                             // One preview at a time: while the panel shows my camera, the button's corner doesn't.
                             thumb = !myPanel,
+                            // Mute's slide while I send hands-free (the shared MuteGesture): the camera on or off,
+                            // sending on.
+                            muteTarget = com.chencohen.ptt.talk.live.MuteGesture.offerFor(handsFree, here.mine?.state, here.mine?.video == true, chatLive.anyCall),
+                            switchCamera = { on ->
+                                say("mute slide: camera ${if (on) "on" else "off"}")
+                                // The camera is another app's: voice only, and said so.
+                                if (on && com.chencohen.ptt.talkVideoCapture?.cameraBusy?.value == true) {
+                                    android.widget.Toast.makeText(lockContext, cameraBusyNote, android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                                actions.lockPush(if (on) com.chencohen.ptt.talk.live.LockKind.VIDEO else com.chencohen.ptt.talk.live.LockKind.VOICE)
+                            },
                             // Stop is final (the store's): nothing of the run starts after it.
                             stopLive = {
                                 say("Stop (run ${here.mine?.state})")

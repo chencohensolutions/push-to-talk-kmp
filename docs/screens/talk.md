@@ -287,6 +287,9 @@ The floating window's bottom pill is a bar that stands out over any app, and is 
   light app, a dark one and a keyboard alike. The voice's teal ring is drawn on its face, in the rim's place.
 - **Two buttons**: Chat (48 dp) at the left and Push (60 dp) at the right, 12 dp apart, in a bar 76 dp tall; Push sits
   right of the bar's middle, under a right thumb. No ✕. The same places in Hebrew and English.
+- **Mute's slide** (2026-12-01, hen): while I send hands-free, holding the grey crossed microphone and sliding switches
+  the camera on (voice, slide up) or off (video, slide left) on release there; a tap still stops (conversation.md and
+  notifications.md, "Mute's slide"; design.md).
 - **While Push is held**, the Chat button's own place is the slide target (nothing new pops up beside the bar): a teal
   microphone, "Hands-free": slid onto it and let go, the push goes on as hands-free **voice** until Stop sending (the
   grey crossed microphone since 2026-11-30, notifications.md; renewed as voice; no time on it since 2026-11-29). Only while someone in the chat can't hear now (their phone says Do Not Disturb,

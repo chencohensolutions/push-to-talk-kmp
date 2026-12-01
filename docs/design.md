@@ -1265,6 +1265,18 @@ the press urgent on release, `Lock(URGENT)`), the camera asked once per press. T
 swipe in, the grip) are the shared `BarTouch` beside it. iOS feeds `IosPush` (the gesture with the controller's
 events) and gains the side target and Stop sending.
 
+**Mute's slide** (2026-12-01, hen; `talk/live/MuteGesture.kt`, `MuteGestureTest`). While I send hands-free, Mute
+(Stop sending) takes a slide beside its tap, fed like Push's gesture and decided in one state machine, `MuteGesture`:
+voice offers **camera on** where Push's video lock is, video offers **camera off** where Push's side target is
+(`PushAxes`: on a screen up and left, left in either language; on the floating bar toward the screen's inside and in
+Chat's place, up on a bar standing upright). The target lights past 72 dp (`TARGET_DP`, one buzz) while the finger
+heads for it (more along than across), goes out when the finger slides off, and only letting go on it switches: the
+store's `Lock(VIDEO)` or `Lock(VOICE)`, so it is one run and one call time, urgent stays urgent, and nothing about
+sending changes. Letting go anywhere else after a slide (past 16 dp), a cancelled touch or the screen going off
+changes nothing; a tap stops sending as before. Toward the camera the camera warms past 16 dp (`WARM_DP`); without
+the permission it is asked once per press, the target never lights and my sending goes on. No slide in a call, while
+my run is paused for a push elsewhere (`MuteGesture.offerFor`), or on iOS (no video push there yet).
+
 **Step 8, second sweep** (the inventory's "later" items, moved with both apps reading them; where Android and iOS did
 something differently, Android's way for both, 2026-11-30). Small and pure: byte sizes (`util/ByteSizes`: the chat's
 storage card, the viewer's Info and its "Get the original (N MB)", Storage's cache in GiB, each its own rule as

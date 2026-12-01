@@ -492,7 +492,13 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   call"). The server ends a floor at 60 s, so at 55 s it is let go and taken again at once
   (each part a burst of its own), by my push's shared store (talk.md, "My push's run, in shared code"; refactor step
   2): the chat sends PushDown, PushUp, Lock and Stop and draws `ChatLive.mine`, with no flag, loop or timer of its
-  own. A hands-free run here pauses while I push in another chat and comes back after. Leaving the chat keeps it going (2026-11-27, hen), drawn in the floating window; only when the window can't show (its setting or permission off, the screen off or locked) does closing the chat stop it, and the floating chat never stops it, closed or opened into this chat (2026-11-30: opening the full chat from the floating chat stopped hands-free). The rule is shared (`HandsFreeLeave`). There is no Voice | Video switch any more, and no
+  own. A hands-free run here pauses while I push in another chat and comes back after. Leaving the chat keeps it going (2026-11-27, hen), drawn in the floating window; only when the window can't show (its setting or permission off, the screen off or locked) does closing the chat stop it, and the floating chat never stops it, closed or opened into this chat (2026-11-30: opening the full chat from the floating chat stopped hands-free). The rule is shared (`HandsFreeLeave`). **Mute's slide** (2026-12-01, hen; the chat, the Talk tab and the
+  floating chat; design.md, "Mute's slide"): while I send hands-free voice, hold Stop sending and slide up: a camera
+  shows above it (`chat-mute-camera-on`), filling faintly as the thumb nears, full only on it, with one buzz; let go
+  there and the push goes on as hands-free video. On hands-free video, slide left (in either language) onto the
+  crossed camera (`chat-mute-camera-off`) and let go: the camera goes off, the voice keeps sending, the box goes back
+  into my face. Sliding off puts the target out; letting go anywhere else changes nothing; a tap stops sending. The
+  camera warms as the slide up starts; without it allowed, it is asked once per press. There is no Voice | Video switch any more, and no
   hands-free voice (it went with this gesture). Without the camera allowed, reaching the target asks for it (once per
   press since 2026-11-30; it asked again at every move past it).
 - **One gesture everywhere** (2026-11-30, refactor step 8's B13): the chat's Push, the Talk tab's (the chat's own
