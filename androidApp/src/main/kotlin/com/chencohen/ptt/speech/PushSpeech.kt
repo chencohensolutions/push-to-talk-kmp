@@ -470,10 +470,9 @@ class PushSpeech(private val context: Context) : SpeechToText {
             language = SpeechLanguage.ENGLISH,
         )
 
-        // TODO(English LiteRT, pending hen's go-ahead to upload): hencohen83/zipformer2-66m-streaming-en-litert and
-        // ...-en-litert-sm8750 are built (transcriptor-kmp/build/litert-en/hf) but not on Hugging Face yet. Until they are,
-        // `published` is false and nothing downloads; then put each repo's commit in these two URLs and set it true.
-        private const val EN_CPU_URL = "https://huggingface.co/hencohen83/zipformer2-66m-streaming-en-litert/resolve/TODO-COMMIT"
+        // English on LiteRT, published by hen (2026-12-01), at their first commits: hencohen83/zipformer2-66m-streaming-en-litert
+        // (CPU) and ...-en-litert-sm8750 (NPU, compiled ahead with QAIRT 2.52; not yet run on a phone).
+        private const val EN_CPU_URL = "https://huggingface.co/hencohen83/zipformer2-66m-streaming-en-litert/resolve/cef34450bfcafa3059aedac632b8a6f52525baff"
         val EN_CPU = Model(
             "icefall-zipformer2-66m-streaming-en-litert",
             listOf(
@@ -484,10 +483,9 @@ class PushSpeech(private val context: Context) : SpeechToText {
             ),
             engine = Engine.CPU,
             language = SpeechLanguage.ENGLISH,
-            published = false,
         )
 
-        private const val EN_LITERT_NPU_URL = "https://huggingface.co/hencohen83/zipformer2-66m-streaming-en-litert-sm8750/resolve/TODO-COMMIT"
+        private const val EN_LITERT_NPU_URL = "https://huggingface.co/hencohen83/zipformer2-66m-streaming-en-litert-sm8750/resolve/65a760caf48b14d69b0d9fffe4fbf84076576e94"
         val EN_LITERT_NPU = Model(
             "icefall-zipformer2-66m-streaming-en-litert-npu-sm8750",
             listOf(
@@ -498,7 +496,6 @@ class PushSpeech(private val context: Context) : SpeechToText {
             ),
             engine = Engine.LITERT_NPU,
             language = SpeechLanguage.ENGLISH,
-            published = false,
         )
     }
 }

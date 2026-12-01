@@ -1028,8 +1028,8 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   shows each language's model with its own Download). English's graphs have the Hebrew ones' shapes (141-frame chunks
   every 128, 98 states, 512-wide frames; the vocabulary, 500 tokens, is read from the joiner), checked on the
   litert-torch conversion. English QNN is published (hencohen83/zipformer2-66m-streaming-en-qnn-sm8750); English on
-  LiteRT (CPU, NPU) is built but not on Hugging Face yet: `PushSpeech` marks those models unpublished (a TODO for
-  their commits) and an S25 uses the QNN build for English meanwhile.
+  LiteRT is published too (2026-12-01, hen): hencohen83/zipformer2-66m-streaming-en-litert (CPU, 72 MB) and
+  ...-en-litert-sm8750 (NPU, compiled like the Hebrew one; not yet run on a phone).
 - **The Hebrew model** (Android, `speech/PushSpeech.kt` in androidApp): ivrit.ai's Zipformer2 66M streaming Hebrew model
   (CC-BY-4.0, Yakov Kolani), the one hen's Audio Logs app (`transcriptor-kmp`) runs. **The English model** is icefall's
   streaming Zipformer2 66M, the same architecture (Zengwei Yao and k2-fsa, Apache-2.0, trained on LibriSpeech, CC-BY-4.0). No onnxruntime and no sherpa-onnx
