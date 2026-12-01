@@ -129,16 +129,13 @@ private fun OptionsCard(ui: ChatOptionsUi, reading: LayoutDirection, close: () -
             ) {
                 Text(stringResource(R.string.chat_options_title), color = LibraryColors.Muted, style = LibraryType.Caption, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 OptionRow(R.string.chat_option_live_typing, view.liveTyping, "chat-options-live-typing") { ui.set(ChatOption.LIVE_TYPING, it) }
+                // The duration line (next message / 1 hour / until I turn it off) sits directly under the switch that is on,
+                // and is hidden when neither is. Moving from one to the other is one move: the old line folds away as the
+                // new one opens (2026-12-01, hen: it looked as if it belonged to Send urgent while Send quietly was on).
                 OptionRow(R.string.chat_option_quiet, view.quiet, "chat-options-quiet") { ui.set(ChatOption.QUIET, it) }
+                androidx.compose.animation.AnimatedVisibility(view.quiet) { Lengths(view.length, ui.setLength) }
                 OptionRow(R.string.chat_option_urgent, view.urgent, "chat-options-urgent") { ui.set(ChatOption.URGENT, it) }
-                // Quiet and Urgent share one duration line.
-                if (view.tone != Tone.NORMAL) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Length(R.string.chat_tone_next, ToneLength.NEXT, view.length, "chat-options-len-next", ui.setLength)
-                        Length(R.string.chat_tone_hour, ToneLength.HOUR, view.length, "chat-options-len-hour", ui.setLength)
-                        Length(R.string.chat_tone_until_off, ToneLength.UNTIL_OFF, view.length, "chat-options-len-off", ui.setLength)
-                    }
-                }
+                androidx.compose.animation.AnimatedVisibility(view.urgent) { Lengths(view.length, ui.setLength) }
                 OptionRow(R.string.chat_option_show_read, view.showRead, "chat-options-show-read") { ui.set(ChatOption.SHOW_READ, it) }
                 OptionRow(R.string.chat_option_quick, view.quick, "chat-options-quick") { ui.set(ChatOption.QUICK, it) }
                 Row(
@@ -150,6 +147,16 @@ private fun OptionsCard(ui: ChatOptionsUi, reading: LayoutDirection, close: () -
                 }
             }
         }
+    }
+}
+
+/** The duration pills of Send quietly or Send urgent. */
+@Composable
+private fun Lengths(current: Int, pick: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Length(R.string.chat_tone_next, ToneLength.NEXT, current, "chat-options-len-next", pick)
+        Length(R.string.chat_tone_hour, ToneLength.HOUR, current, "chat-options-len-hour", pick)
+        Length(R.string.chat_tone_until_off, ToneLength.UNTIL_OFF, current, "chat-options-len-off", pick)
     }
 }
 

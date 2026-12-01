@@ -1076,7 +1076,9 @@ it; **no long press anywhere**), with switches:
 
 - **Live typing**: this chat's own switch, falling back to Settings › Privacy (`liveTypingFor`, `chat-options-live-typing`).
 - **Send quietly** (`chat-options-quiet`) and **Send urgent** (`chat-options-urgent`): one choice, turning one on turns the
-  other off (`ChatTones.set`). Under them, while one is on, one duration line shared by both: **Next message**, **1 hour**,
+  other off (`ChatTones.set`). The duration line, shared by both (the same choice and length), sits directly under the switch that is on
+  (2026-12-01, hen: under Send urgent it looked like urgent's while quiet was on) and is hidden when neither is; moving from one to
+  the other is one simultaneous move (the old line folds as the new one opens): **Next message**, **1 hour**,
   **Until I turn it off** (`chat-options-len-next/-hour/-off`). Urgent starts at the next message, quiet at 1 hour.
 - **Show I've read** (on; `chat-options-show-read`): off, my read receipts to this chat aren't sent (it is still read here).
 - **Quick chat** (`chat-options-quick`): the contact's or group's Quick talk page switch.
