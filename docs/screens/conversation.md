@@ -659,6 +659,8 @@ the same way (250 ms, one move). The contact's face in the chat header and the m
 A tap on the floating chat's header (or on the floating bar's Chat button) doesn't close one thing and open another: the
 floating window itself grows into the chat.
 
+- (2026-12-01: the floating chat's top is a name pill and separate bubbles; the chat now grows out of their place as
+  they fade, [notifications.md](notifications.md), "The floating chat in two parts". The next bullet is the older look.)
 - **The floating chat**: its top edge rises to the top of the screen, its round corners flatten, and its header becomes
   the chat's in the same move (it rises under the status bar; the grab bar and × go; Back comes in before the face; the
   face and the name land where the chat has them). The draft and the buttons at the bottom don't move at all, the
