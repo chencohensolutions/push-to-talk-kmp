@@ -1038,6 +1038,7 @@ internal object FloatingRow {
                 val cell = moved.cells.getValue(c.key)
                 val pic = moved.pictures.getValue(c.key)
                 c.slotX = pic.x - cell.x
+                c.slotEnd = cell.x + cell.w - pic.x - pic.w
                 c.faceX = pic.centreX - cell.x
                 c.faceY = pic.y + pic.h / 2f
             }

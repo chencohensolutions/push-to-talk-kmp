@@ -86,6 +86,12 @@ Nothing is drawn below 11 sp. Text fields keep their own sizes.
   and fading, my face gliding to the middle and the clock cross-fading into the crossed microphone are one move (the
   row's 300 ms and curve). 2 s later, or on a tap, the pill leaves up past the screen's own top edge in one move, past
   the chat's header too. It is the one live item in the chat drawn over the header on its way out.
+- **A pill opening into a video is even all round** (2026-12-01, hen, from a recording: it must feel symmetrical,
+  without jumping, in one move). The picture is not its full size sliding to its place: it fills an opening inset
+  from the growing frame by the same amount left, right and on top in every frame (`VideoPill.opening`, scaled to
+  cover it, never stretched), so the grey rim grows with the frame; back into a pill the same. My own box shows no
+  large face while its picture is a moment away (it opens on the camera's first frame): only if there is still none
+  0.7 s later.
 - **A video that stops.** Mine: sending ends at the press, my box goes up showing my camera live, and the camera
   closes after. Theirs: their picture fades to black while their box goes up, in the same move (2026-11-25, hen).
   Their pill stays only about 1 s after their burst ends (a video may follow a slide up), never 3 s.

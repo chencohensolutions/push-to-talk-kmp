@@ -89,6 +89,11 @@ internal object FloatingPills {
         var vJoin = 0f
         /** Once joined: the picture's slot's left edge in this cell, and the voice's face centre in it, in px (-1: not known). */
         var slotX = -1f
+        /** Once joined: the room right of the picture's slot in this cell (-1: not known). */
+        var slotEnd = -1f
+        /** The picture's opening in the frame as it is now ([VideoPill.opening]), in the box's own unscaled place. */
+        private val opening = android.graphics.RectF()
+        private var openingRadius = 0f
         var faceX = -1f
         var faceY = -1f
         private var shellAlpha = 1f
@@ -219,7 +224,8 @@ internal object FloatingPills {
             // At the frame's top, centred sideways: the picture's place in it is [place]'s translation (inset, or a join's slot).
             view.addView(box, FrameLayout.LayoutParams((120 * density).toInt(), (160 * density).toInt(), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
             box.outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(v: View, outline: android.graphics.Outline) = outline.setRoundRect(0, 0, v.width, v.height, VIDEO_PICTURE_CORNER_DP * density)
+                override fun getOutline(v: View, outline: android.graphics.Outline) =
+                    outline.setRoundRect(opening.left.toInt(), opening.top.toInt(), kotlin.math.ceil(opening.right).toInt(), kotlin.math.ceil(opening.bottom).toInt(), openingRadius)
             }
             view.addView(videoTimer, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
                 bottomMargin = ((VIDEO_CLOCK_ROW_DP - 14) / 2 * density).toInt()
@@ -314,18 +320,30 @@ internal object FloatingPills {
                 view.invalidateOutline()
             }
             box.alpha = p
-            // The picture: inset by the padding at the frame's top (in a join, in its slot), its corners rounded; while the
-            // frame still grows from a pill it is uncovered from the frame's centre, as the box always was.
+            // The picture: inset evenly as the frame grows, filling what the rim leaves (VideoPill.opening, the chat's:
+            // one move, the same on both sides); in a join, toward its slot's own insets. Else (the card, a group) at
+            // its own size, uncovered from the frame's centre.
             val pad = VIDEO_PILL_PAD_DP * density
             val bh = box.layoutParams.height.toFloat()
             val bw = box.layoutParams.width.toFloat()
             val centreY = (rect.h - bh) / 2f
-            val centreX = (rect.w - bw) / 2f
-            if (pillVideo) {
-                val slotNow = pad + ((if (slotX >= 0f) slotX else pad) - pad) * vJoin
-                box.translationX = (slotNow - centreX) * p
-                box.translationY = centreY + (pad - centreY) * p
+            if (pillVideo && bw > 0f && bh > 0f) {
+                val lead = if (slotX >= 0f) pad + (slotX - pad) * vJoin else pad
+                val trail = if (slotEnd >= 0f) pad + (slotEnd - pad) * vJoin else pad
+                val o = com.chencohen.ptt.talk.live.VideoPill.opening(rect.w, rect.h, p, lead, trail, pad, VIDEO_CLOCK_ROW_DP * density)
+                val s = com.chencohen.ptt.talk.live.VideoPill.cover(o, bw, bh).coerceAtLeast(0.01f)
+                box.scaleX = s
+                box.scaleY = s
+                // The box is laid out at the frame's top, centred: its middle goes to the opening's.
+                box.translationX = o.centreX - rect.w / 2f
+                box.translationY = o.y + o.h / 2f - bh / 2f
+                opening.set(bw / 2f - o.w / 2f / s, bh / 2f - o.h / 2f / s, bw / 2f + o.w / 2f / s, bh / 2f + o.h / 2f / s)
+                openingRadius = (PILL_CORNER_DP + (VIDEO_PILL_CORNER_DP - PILL_CORNER_DP) * p) * density - o.y
+                openingRadius = openingRadius.coerceAtLeast(0f) / s
+                box.invalidateOutline()
             } else {
+                box.scaleX = 1f
+                box.scaleY = 1f
                 box.translationX = 0f
                 box.translationY = centreY
             }

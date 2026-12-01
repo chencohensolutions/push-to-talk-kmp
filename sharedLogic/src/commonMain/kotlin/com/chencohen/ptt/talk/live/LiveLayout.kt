@@ -112,6 +112,24 @@ object VideoPill {
     fun size(boxW: Float, boxH: Float, pad: Float = PAD, clockRow: Float = CLOCK_ROW): Pair<Float, Float> =
         (boxW + 2 * pad) to (pad + boxH + clockRow)
 
+    /**
+     * Where a picture shows while its pill grows into the video pill or shrinks back ([p] from 0, the voice pill, to 1),
+     * in the frame as it is now, [frameW] x [frameH] (2026-12-01, hen: "symmetrical, without jumping, in one move"):
+     * inset by [p] of what it rests inset by, [left] and [right] (both the pad, but in a joined pill), the pad on top
+     * and the clock's row under. So the grey rim grows evenly on both sides with the frame, from the first frame to the
+     * last; the picture, [boxW] x [boxH] at rest, fills this opening ([cover]). Before, the picture kept its full size
+     * and slid from the frame's middle to its place: the rim came on one side first and the picture drifted.
+     */
+    fun opening(frameW: Float, frameH: Float, p: Float, left: Float, right: Float, pad: Float = PAD, clockRow: Float = CLOCK_ROW): LiveRect {
+        val x = left * p
+        val y = pad * p
+        return LiveRect(x, y, (frameW - x - right * p).coerceAtLeast(0f), (frameH - y - clockRow * p).coerceAtLeast(0f), p)
+    }
+
+    /** How much a [boxW] x [boxH] picture is scaled, about its middle, to fill [opening] (cropped, never stretched). */
+    fun cover(opening: LiveRect, boxW: Float, boxH: Float): Float =
+        if (boxW <= 0f || boxH <= 0f) 1f else maxOf(opening.w / boxW, opening.h / boxH)
+
     /** One slot of a joined pill: [key] whose, [w] wide for the picture ([video]) or the voice's face. */
     data class Part(val key: String, val w: Float, val video: Boolean)
 

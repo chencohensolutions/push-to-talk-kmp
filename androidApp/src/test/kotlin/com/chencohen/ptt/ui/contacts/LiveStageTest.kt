@@ -75,8 +75,8 @@ class LiveStageTest {
                         sides.value, boxHeight = 200.dp, ring = { Color.Red }, joinKind = joinKind.value,
                         pill = { side, fill -> fills[side.key] = fill; Box(note(side.key).size(120.dp, 60.dp)) },
                     ) { side, w, h, _ ->
-                        // The picture's own place (the video pill's inset), and the frame round it, three boxes up.
-                        Box(Modifier.requiredSize(w, h)) { Box(note(side.key, 3).size(1.dp)); Box(note(side.key, 2, pictures).size(1.dp)) }
+                        // The picture's own place (the video pill's inset), and the frame round it, four boxes up.
+                        Box(Modifier.requiredSize(w, h)) { Box(note(side.key, 4).size(1.dp)); Box(note(side.key, 2, pictures).size(1.dp)) }
                     }
                 }
             }

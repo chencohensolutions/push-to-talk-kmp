@@ -894,19 +894,29 @@ internal fun LiveStage(
                                     val bh = with(density) { size.second.toDp() }
                                     if (!pillVideo) box(s, bw, bh, p)
                                     else {
-                                        // The picture inset by the padding (in a join, where its slot is), rounded, at the frame's
-                                        // top; while the frame still grows from a pill its centre uncovers it as the box did.
+                                        // The picture inset evenly as the frame grows, filling what the rim leaves
+                                        // (VideoPill.opening: one move, the same on both sides); in a join, toward its
+                                        // slot's own insets.
                                         val pad = with(density) { VideoPill.PAD.dp.toPx() }
-                                        val slot = joint[0]?.let { j -> j.pictures[k]?.let { pic -> j.cells[k]?.let { c -> pic.x - c.x } } } ?: pad
-                                        val targetX = pad + (slot - pad) * (if (inVideoJoin) merge else 0f)
+                                        val clockRowPx = with(density) { VideoPill.CLOCK_ROW.dp.toPx() }
+                                        val cell = joint[0]?.cells?.get(k)
+                                        val pic = joint[0]?.pictures?.get(k)
+                                        val m = if (inVideoJoin && cell != null && pic != null) merge else 0f
+                                        val lead = if (m > 0f) pad + (pic!!.x - cell!!.x - pad) * m else pad
+                                        val trail = if (m > 0f) pad + (cell!!.x + cell.w - pic!!.x - pic.w - pad) * m else pad
                                         val fw = rect?.w ?: (size.first + 2 * pad)
-                                        val fh = rect?.h ?: (size.second + pad)
-                                        val x = (fw - size.first) / 2 + (targetX - (fw - size.first) / 2) * p
-                                        val y = (fh - size.second) / 2 + (pad - (fh - size.second) / 2) * p
+                                        val fh = rect?.h ?: (size.second + pad + clockRowPx)
+                                        val open = VideoPill.opening(fw, fh, p, lead, trail, pad, clockRowPx)
+                                        val scale = VideoPill.cover(open, size.first, size.second)
+                                        // Corners that run beside the frame's: its own less the pad, at rest the picture's.
+                                        val corner = with(density) { (androidx.compose.ui.unit.lerp(32.dp, VIDEO_PILL_CORNER, p).toPx() - open.y).coerceAtLeast(0f).toDp() }
                                         Box(
-                                            Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).absoluteOffset { androidx.compose.ui.unit.IntOffset(kotlin.math.round(x).toInt(), kotlin.math.round(y).toInt()) }
-                                                .requiredSize(bw, bh).clip(RoundedCornerShape(VIDEO_PICTURE_CORNER)),
-                                        ) { box(s, bw, bh, p) }
+                                            Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).absoluteOffset { androidx.compose.ui.unit.IntOffset(kotlin.math.round(open.x).toInt(), kotlin.math.round(open.y).toInt()) }
+                                                .requiredSize(with(density) { open.w.toDp() }, with(density) { open.h.toDp() }).clip(RoundedCornerShape(corner)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Box(Modifier.requiredSize(bw, bh).graphicsLayer { scaleX = scale; scaleY = scale }) { box(s, bw, bh, p) }
+                                        }
                                         // The call time under the picture: its own clock; the joined pill's takes over.
                                         Text(
                                             com.chencohen.ptt.ui.talk.ticking(s.clock), color = LibraryColors.OnBackground, maxLines = 1, style = PILL_TIMER,
@@ -1057,13 +1067,25 @@ private fun handedBack(handoff: Boolean, origin: FloatArray, top: Float): ((Stri
 private fun androidx.compose.foundation.layout.BoxScope.LiveBoxInside(side: VoiceSide, tag: String, w: Dp, h: Dp, p: Float, pictured: Boolean, tagged: Boolean, picture: @Composable (Modifier) -> Unit) {
     val shown by androidx.compose.animation.core.animateFloatAsState(if (pictured) 1f else 0f, tween(250), label = "first picture")
     Box(Modifier.requiredSize(w, h).graphicsLayer { alpha = shown }) { picture(Modifier.fillMaxSize()) }
-    // Until the first picture: the face, large.
-    if (shown < 1f) {
+    // Until the first picture: the face, large. Not for my own box as it opens (it opens on the camera's first frame,
+    // so its picture is a moment away, and a second face beside the pill's own jumped in the move; 2026-12-01, hen's
+    // recording): only if my picture still isn't there [MY_FACE_AFTER_MS] later.
+    var late by remember { androidx.compose.runtime.mutableStateOf(!side.mine) }
+    LaunchedEffect(side.mine) {
+        if (side.mine) {
+            delay(MY_FACE_AFTER_MS)
+            late = true
+        }
+    }
+    if (shown < 1f && late) {
         Box(Modifier.graphicsLayer { alpha = p * (1f - shown) }) { BigFace(side) }
     }
     // A group's boxes name who they are; the one-to-one video pill has no name, no dot (2026-12-01, hen).
     if (tagged) LiveTag(tag, Modifier.align(Alignment.TopCenter).padding(8.dp).graphicsLayer { alpha = p })
 }
+
+/** How long my own box waits for its picture before it shows my face large in its place. */
+private const val MY_FACE_AFTER_MS = 700L
 
 /** The face, large, while the box waits for its first picture. */
 @Composable
