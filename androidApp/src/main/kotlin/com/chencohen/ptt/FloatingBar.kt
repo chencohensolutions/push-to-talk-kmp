@@ -755,6 +755,13 @@ internal object FloatingBar {
         button.setPadding(0, 0, 0, 0)
         button.scaleType = ImageView.ScaleType.CENTER_CROP
         button.clipToOutline = true
+        // No grey disc behind the face (2026-12-01, hen: "why my button is with grey circle?"): the pictures are cut-outs, so
+        // the button's translucent white showed through them. A thin ring in that person's colour, as the pills' faces have.
+        button.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.TRANSPARENT)
+            setStroke(dp(context, 2), theirPill?.ringColor ?: PillRings.THEIRS_DEFAULT)
+        }
         button.setImageBitmap(letterFace(context, title))
         if (com.chencohen.ptt.messaging.Group.idOf(chat) != null) return
         val app = context.applicationContext as? TalkApp ?: return
