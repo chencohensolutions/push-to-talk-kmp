@@ -1198,3 +1198,9 @@
 "chat_badge_urgent" = "Sending urgent";
 "chat_tone_silent_message" = "Sent quietly";
 "chat_tone_urgent_message" = "Sent urgent";
+"download_channel" = "Downloads";
+"download_video_from" = "Video from %1$@";
+"download_photo_from" = "Photo from %1$@";
+"download_file_from" = "File from %1$@";
+"download_done" = "Downloaded · tap to open the chat";
+"download_cancel" = "Cancel";

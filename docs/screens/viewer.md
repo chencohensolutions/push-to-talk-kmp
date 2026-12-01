@@ -13,7 +13,12 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   it is; elsewhere it comes from the sharing phone through the server and is kept in the cache. A picture switches to
   the original (no bigger than 4096 on its long side); a video plays the original (streamed from the server, never kept, when it is bigger than the cache limit or Settings ›
   Storage › Stream original videos is on), fitted whole in the screen at its own shape, black around it (hen: "when i play
-  video full screen i think it cropped"); a file opens in an app that reads it.
+  video full screen i think it cropped"); a file opens in an app that reads it, except a video sent as a plain file,
+  which plays here once it is here (in another app if it can't, 2026-12-01).
+- **Leaving while it comes** (2026-12-01, hen). A download goes on with the app left, in a notification (Downloads
+  channel, `OriginalDownloadService`): who sent it, how much came, Cancel. Android shows it after about 10 seconds, so
+  a quick one never does. Done or given up with the app off screen, a second notification says which; a tap opens the
+  chat. A video streamed from the server isn't downloaded, so it has none.
 - **The whole screen.** Not zoomed, the picture is as large as the screen allows (fitted, edge to edge, under the
   system bars; the bars float over it). A tap hides the top bar, the pill and the system's bars, so nothing covers
   it; another tap brings them back.

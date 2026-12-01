@@ -121,6 +121,9 @@ interface OriginalReader {
 
 /** Where opening an original stands, for the viewer (2026-11-28, hen: a small progress pill and Cancel). */
 sealed interface OriginalState {
+    /** Asked for or coming: not here yet, and not given up. */
+    val busy: Boolean get() = this is Asking || this is Coming
+
     /** Asked the phone that shared it; waiting for its answer. */
     data object Asking : OriginalState
 
@@ -323,6 +326,9 @@ internal class MediaSharing(
 
     /** The originals asked for on this phone, by "message/item". */
     val originals: StateFlow<Map<String, OriginalState>> = _originals.asStateFlow()
+
+    /** An original is being asked for or is coming: the connection stays for it in the back (2026-12-01). */
+    val gettingOriginals: Boolean get() = _originals.value.values.any { it.busy }
 
     private val opening = mutableMapOf<String, Job>()
     private val answers = mutableMapOf<String, CompletableDeferred<MediaReplyContent>>()
@@ -1367,7 +1373,7 @@ internal class MediaSharing(
             return setOriginal(key, OriginalState.Streaming(message.id, item.id, item.size))
         }
         // Not on the server (deleted from it, or made room for): the one who shared it is asked once, at once.
-        if (download(id, item, key) && again) fetchOriginal(message, item, key, again = false)
+        if (download(id, item, key, askingAgain = again) && again) fetchOriginal(message, item, key, again = false)
     }
 
     /** Whether [item]'s original is played from the server instead of fetched here. */
@@ -1437,7 +1443,7 @@ internal class MediaSharing(
      * The original [blob] of [item] fetched as it grows, opened chunk by chunk into this phone's cache. Answers true
      * when the server doesn't have it (404), so it can be asked for again.
      */
-    private suspend fun download(blob: String, item: AttachmentContent, key: String): Boolean {
+    private suspend fun download(blob: String, item: AttachmentContent, key: String, askingAgain: Boolean): Boolean {
         val partKey = originalKey(key.substringBefore('/'), item, blob) ?: return false.also { setOriginal(key, OriginalState.Failed) }
         val chunks = MediaCrypto.chunkCount(item.size)
         val lastSize = (MediaCrypto.sealedSize(item.size) - (chunks - 1) * MediaCrypto.SEALED).toInt()
@@ -1471,7 +1477,8 @@ internal class MediaSharing(
                 if (e.status == 404) {
                     files.deleteOriginal(blob)
                     store.putMediaSource(key.substringBefore('/'), "${item.id}$ORIGINAL_UPLOADED", "0")
-                    setOriginal(key, OriginalState.Failed)
+                    // Asked again at once: not "didn't come" in between (the notification would say so).
+                    if (!askingAgain) setOriginal(key, OriginalState.Failed)
                     return true
                 }
                 if (e.status == 0) {

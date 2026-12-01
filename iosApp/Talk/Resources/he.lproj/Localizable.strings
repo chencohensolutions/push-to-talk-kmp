@@ -1197,4 +1197,10 @@
 "chat_badge_urgent" = "שולח דחוף";
 "chat_tone_silent_message" = "נשלחה בשקט";
 "chat_tone_urgent_message" = "נשלחה כדחופה";
+"download_channel" = "הורדות";
+"download_video_from" = "סרטון מ־%1$@";
+"download_photo_from" = "תמונה מ־%1$@";
+"download_file_from" = "קובץ מ־%1$@";
+"download_done" = "ההורדה הסתיימה · הקשה לפתיחת הצ׳אט";
+"download_cancel" = "ביטול";
 "app_name" = "Talk";
