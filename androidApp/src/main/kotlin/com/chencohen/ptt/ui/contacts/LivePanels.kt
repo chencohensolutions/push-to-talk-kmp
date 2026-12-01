@@ -666,6 +666,11 @@ internal fun LiveStage(
         byKey[LiveLayout.THEIRS] != null && byKey[LiveLayout.MINE] != null
     val lastV = remember { arrayOf<List<String>>(emptyList()) }
     if (vjoining) lastV[0] = listOf(LiveLayout.THEIRS, LiveLayout.MINE)
+    // One kind of join starting makes the other forgotten: merge is one float for both, so going straight from a voice
+    // join to a video join (or back) never lets it reach 0, and the old keys would stay drawn. (2026-12-01, hen: from
+    // both hands-free on voice, sliding up to video left an empty video tile with the old joined pill in it.)
+    if (vjoining) lastJoined[0] = emptyList()
+    if (joining) lastV[0] = emptyList()
     // How far they are joined, in the same 300 ms and curve as the frames' move (LiveMotion): one move.
     val merge by androidx.compose.animation.core.animateFloatAsState(
         if (joining || vjoining) 1f else 0f, tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "pills join",
