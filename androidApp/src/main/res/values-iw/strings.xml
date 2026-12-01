@@ -1232,4 +1232,16 @@
     <string name="battery_save_body" formatted="false">ב-10% ומטה: לא מזמינים לחדר (הדחיפות שלך מחכות כהודעה), והקלדה חיה נעצרת בשני הכיוונים.</string>
     <string name="hear_low_battery">סוללה חלשה</string>
     <string name="heard_saved_low_battery">נשמר: סוללה חלשה</string>
+    <!-- A shared original on its way: its notification. -->
+    <string name="download_channel">הורדות</string>
+    <string name="download_video_from">סרטון מ־%1$s</string>
+    <string name="download_photo_from">תמונה מ־%1$s</string>
+    <string name="download_file_from">קובץ מ־%1$s</string>
+    <plurals name="download_many">
+        <item quantity="one">קובץ אחד בהורדה</item>
+        <item quantity="two">%1$d קבצים בהורדה</item>
+        <item quantity="other">%1$d קבצים בהורדה</item>
+    </plurals>
+    <string name="download_done">ההורדה הסתיימה · הקשה לפתיחת הצ׳אט</string>
+    <string name="download_cancel">ביטול</string>
 </resources>

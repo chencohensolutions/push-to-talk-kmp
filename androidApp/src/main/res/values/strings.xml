@@ -1222,4 +1222,15 @@
     <string name="battery_save_body" formatted="false">At 10% or less: not invited to the room (your pushes wait as messages), and live typing stops both ways.</string>
     <string name="hear_low_battery">Battery low</string>
     <string name="heard_saved_low_battery">Saved: battery low</string>
+    <!-- A shared original on its way: its notification. -->
+    <string name="download_channel">Downloads</string>
+    <string name="download_video_from">Video from %1$s</string>
+    <string name="download_photo_from">Photo from %1$s</string>
+    <string name="download_file_from">File from %1$s</string>
+    <plurals name="download_many">
+        <item quantity="one">Getting %1$d original</item>
+        <item quantity="other">Getting %1$d originals</item>
+    </plurals>
+    <string name="download_done">Downloaded · tap to open the chat</string>
+    <string name="download_cancel">Cancel</string>
 </resources>
