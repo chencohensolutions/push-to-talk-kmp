@@ -112,12 +112,18 @@ Calls, in the foreground (Calls.kt's rules, over LiveKit like live talk):
 
 ## What is next
 
-- **Live talk**, the rest of it: push-to-video's camera, playing clips and voice messages (`TalkPlayer`, Opus), the
+- **Live talk**, the rest of it: push-to-video in the chat itself (the live panel's boxes, sliding up to video), playing clips and voice messages (`TalkPlayer`, Opus), the
   floating bar's iOS form, the Talk tab, Silence and Hang up beside Push, Send quietly, talking from the background
   (the audio background mode and the PushToTalk framework, with notifications below).
 - **A contact's Voice call and Video call** (2026-12-01, hen) are hands-free in the chat, not the ringing call
-  (`ContactTalk`, shared with Android, docs/screens/contacts.md). On iOS both start hands-free voice for now: Video
-  call's camera and Full screen come with push-to-video.
+  (`ContactTalk`, shared with Android, docs/screens/contacts.md).
+- **Hands-free video and Full screen.** `IosTalkRoom` has the push-to-video camera (`publishCamera`, published muted so
+  the camera isn't read; `setCameraLive`; `unpublishCamera`), and `IosTalkTransport` drives it as Android's transport
+  does (`readyVideo`, `setVideo`). `LiveRoom` keeps the others' cameras for the screen. Full screen
+  (`MessagingState.fullScreen`) is drawn by the call screen as `FullScreen.view` says (`IosViews.fullScreen`), with
+  Full screen's own buttons (`fullScreenMedia`, `hangUpFullScreen`, the chevron's `closeFullScreen`). A phone without a
+  camera (a simulator) turns Camera off again and goes on with voice. Not yet: the chat's live panel of video boxes,
+  the floating bar, face hints.
 - **Calls**, the rest: ringing while the app is closed (PushKit, with notifications below), saved calls, Follow face.
 - **Media**: pictures and videos in chats (`MediaPreparer`, the viewer, the share extension).
 - **Notifications.** The server pushes through FCM only. iOS needs APNs: a notification service extension that

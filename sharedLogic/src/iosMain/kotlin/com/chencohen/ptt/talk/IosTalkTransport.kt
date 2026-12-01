@@ -123,6 +123,9 @@ internal class IosTalkTransport(private val room: IosTalkRoom) : TalkTransport {
         talkingNow = false
         liveNow = false
         micThere = false
+        cameraThere = false
+        cameraWarm = false
+        videoLive = false
         muting?.cancel()
         micRetry?.cancel()
         lock.locked {
@@ -204,6 +207,50 @@ internal class IosTalkTransport(private val room: IosTalkRoom) : TalkTransport {
                 liveNow = false
                 room.setMicLive(false) {}
             }
+        }
+    }
+
+    // --- Push-to-video's camera (hands-free video, Full screen) --------------------------------------------------
+
+    private val preparingCamera = Mutex()
+    @Volatile private var cameraThere = false
+    @Volatile private var cameraWarm = false
+    @Volatile private var videoLive = false
+
+    /** The camera's track, published muted; false when there is no camera or it isn't allowed. */
+    private suspend fun prepareCamera(): Boolean = preparingCamera.withLock {
+        if (cameraThere) return@withLock true
+        if (!joined) return@withLock false
+        val number = joinNumber
+        val ok = suspendCancellableCoroutine { waiting -> room.publishCamera { ok -> if (waiting.isActive) waiting.resume(ok) } }
+        if (number != joinNumber) return@withLock false
+        cameraThere = ok
+        ok
+    }
+
+    private suspend fun releaseCamera() = preparingCamera.withLock {
+        if (!cameraThere || videoLive || cameraWarm) return@withLock
+        cameraThere = false
+        suspendCancellableCoroutine { waiting -> room.unpublishCamera { if (waiting.isActive) waiting.resume(Unit) } }
+    }
+
+    /** The camera is warm (a video burst may come): its track waits in the room, muted; off, it closes. */
+    override suspend fun readyVideo(on: Boolean) {
+        if (!joined) return
+        cameraWarm = on
+        if (on) prepareCamera() else releaseCamera()
+    }
+
+    /** The camera goes out to the room with the voice (hands-free video), or stops; closed when not warm. */
+    override suspend fun setVideo(on: Boolean) {
+        if (!joined) return
+        if (on) {
+            if (!prepareCamera()) return
+            videoLive = suspendCancellableCoroutine { waiting -> room.setCameraLive(true) { ok -> if (waiting.isActive) waiting.resume(ok) } }
+        } else {
+            videoLive = false
+            if (cameraThere) room.setCameraLive(false) {}
+            releaseCamera()
         }
     }
 

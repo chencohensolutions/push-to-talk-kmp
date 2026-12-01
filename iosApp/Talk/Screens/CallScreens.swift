@@ -40,17 +40,44 @@ enum CallStart {
     }
 }
 
+/// Where a call screen's pictures come from: a call's room, or live talk's room for Full screen.
+protocol CallVideos: ObservableObject {
+    /// The others' cameras now, by user.
+    var videos: [String: VideoTrack] { get }
+    /// This phone's own camera while it is on.
+    var ownVideo: VideoTrack? { get }
+    /// Counts the times the camera couldn't be opened: the screen turns it off again.
+    var cameraFailures: Int { get }
+}
+
+extension CallRoom: CallVideos {}
+extension LiveRoom: CallVideos {}
+
+/// What the call screen's buttons do: a call's (MessagingController's call methods) or Full screen's (its media).
+struct CallActions {
+    var microphone: (Bool) -> Void
+    var camera: (Bool) -> Void
+    var flip: () -> Void
+    var hangUp: () -> Void
+    var decline: () -> Void = {}
+    var answer: () -> Void = {}
+    /// Full screen's way back to the chat (nil: a call has none, it ends with Hang up).
+    var back: (() -> Void)?
+    /// The call is over and its two seconds of words are done.
+    var dismissEnded: () -> Void = {}
+}
+
 /// The call screen (docs/screens/calls.md, "The call screen"), over everything while a call is on, dark whatever the
 /// theme: ringing with Decline and Answer; Calling… and Connecting…; in the call, the others' cameras (or the chat's
 /// circle and name), the length, my own camera in a corner, and Mute, Camera, Flip and Hang up.
-struct CallScreen: View {
+struct CallScreen<Room: CallVideos>: View {
     let call: CallUi
+    let actions: CallActions
     @EnvironmentObject var model: TalkModel
     @EnvironmentObject var chats: ChatStore
     @EnvironmentObject var messages: Messages
-    @ObservedObject var room: CallRoom
+    @ObservedObject var room: Room
 
-    private var controller: MessagingController { model.ptt.messaging }
     private var name: String { ChatNames.shared.chat(state: chats.state, chat: call.chat, unnamed: L("group_unnamed")) }
 
     var body: some View {
@@ -66,6 +93,20 @@ struct CallScreen: View {
                 }
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
+            }
+            if let back = actions.back {
+                // Full screen goes back to the chat (its hands-free run ends there, FullScreen.keepsRun).
+                Button(action: back) {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(Color.black.opacity(0.35), in: Circle())
+                }
+                .accessibilityLabel(L("talk_close"))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padding(.top, 8)
+                .padding(.leading, 16)
             }
             VStack(spacing: 0) {
                 header
@@ -87,14 +128,14 @@ struct CallScreen: View {
         }
         .environment(\.colorScheme, .dark)
         // No camera on this phone (or not allowed): the call goes on with voice, its Camera button off again.
-        .onChange(of: room.cameraFailures) { _, _ in controller.setCallCamera(on: false) }
+        .onChange(of: room.cameraFailures) { _, _ in actions.camera(false) }
         .onChange(of: call.phase) { _, now in
             if now == CallPhase.ended {
                 // "Call ended" for two seconds, then the screen goes (the shared code keeps the call's entry).
                 let id = call.id
                 Task {
                     try? await Task.sleep(nanoseconds: 2_000_000_000)
-                    if chats.state.call?.id == id { controller.dismissEndedCall() }
+                    if chats.state.call?.id == id { actions.dismissEnded() }
                 }
             }
         }
@@ -161,10 +202,10 @@ struct CallScreen: View {
         switch call.phase {
         case .ringing:
             HStack {
-                RoundButton(icon: "xmark", label: L("call_decline"), fill: Palette.error) { controller.declineCall() }
+                RoundButton(icon: "xmark", label: L("call_decline"), fill: Palette.error) { actions.decline() }
                 Spacer()
                 RoundButton(icon: call.video ? "video.fill" : "phone.fill", label: L("call_answer"), fill: Palette.accent) {
-                    CallStart.answer(model: model, messages: messages)
+                    actions.answer()
                 }
             }
             .padding(.horizontal, 24)
@@ -176,18 +217,18 @@ struct CallScreen: View {
                     icon: call.microphone ? "mic.fill" : "mic.slash.fill",
                     label: L(call.microphone ? "call_mute" : "call_unmute"),
                     fill: call.microphone ? plain : Palette.accent
-                ) { controller.setCallMicrophone(on: !call.microphone) }
+                ) { actions.microphone(!call.microphone) }
                 RoundButton(
                     icon: call.camera ? "video.fill" : "video.slash.fill",
                     label: L(call.camera ? "call_camera_off" : "call_camera_on"),
                     fill: call.camera ? Palette.accent : plain
-                ) { controller.setCallCamera(on: !call.camera) }
+                ) { actions.camera(!call.camera) }
                 if call.camera {
                     RoundButton(icon: "arrow.triangle.2.circlepath.camera", label: L("call_flip"), fill: plain) {
-                        controller.switchCallCamera()
+                        actions.flip()
                     }
                 }
-                RoundButton(icon: "phone.down.fill", label: L("call_hang_up"), fill: Palette.error) { controller.hangUp() }
+                RoundButton(icon: "phone.down.fill", label: L("call_hang_up"), fill: Palette.error) { actions.hangUp() }
             }
             // The same order in Hebrew and English, as Android's.
             .environment(\.layoutDirection, .leftToRight)

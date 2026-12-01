@@ -41,6 +41,18 @@ interface IosTalkRoom {
     /** The published microphone goes out to the room ([on]) or is muted again. [done]: whether it did. */
     fun setMicLive(on: Boolean, done: (Boolean) -> Unit)
 
+    /**
+     * The push-to-video camera's track, published muted and sending nothing (so a video burst only unmutes it).
+     * [done]: whether it is there now (false: no camera, or not allowed).
+     */
+    fun publishCamera(done: (Boolean) -> Unit)
+
+    /** The camera's track goes out to the room ([on]) or is muted again. [done]: whether it did. */
+    fun setCameraLive(on: Boolean, done: (Boolean) -> Unit)
+
+    /** The camera's track goes (unpublished and stopped): the camera is closed. */
+    fun unpublishCamera(done: () -> Unit)
+
     /** The microphone is someone else's now (a phone call, another app's recording): not to be taken. */
     fun micBusy(): Boolean
 

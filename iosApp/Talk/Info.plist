@@ -41,7 +41,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Talk uses the camera to scan QR codes: your server's enrollment code and a contact's code.</string>
+	<string>Talk uses the camera to scan QR codes, and for video calls and push-to-video.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Talk uses the microphone while you hold the Push button, to talk live to the chat.</string>
 	<key>NSLocalNetworkUsageDescription</key>

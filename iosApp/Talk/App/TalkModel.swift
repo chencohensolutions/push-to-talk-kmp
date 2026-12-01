@@ -14,6 +14,8 @@ final class TalkModel: ObservableObject {
     let settings: SettingsStore
     let messages = Messages()
     let pictures: Pictures
+    /// Live talk's room: Full screen draws its video tracks.
+    let liveRoom: LiveRoom
     /// The call's room: the call screen draws its video tracks.
     let callRoom: CallRoom
     private let callHost: CallKitHost
@@ -42,7 +44,9 @@ final class TalkModel: ObservableObject {
         self.ptt = ptt
         // Live talk's room (LiveKit): from now on a chat on screen joins its room. Its pipe to /rtc reads how the
         // server is known anew for each connection.
-        ptt.setTalkRoom(room: LiveRoom(serverCheck: { [weak ptt] in ptt?.serverCheck() }))
+        let liveRoom = LiveRoom(serverCheck: { [weak ptt] in ptt?.serverCheck() })
+        self.liveRoom = liveRoom
+        ptt.setTalkRoom(room: liveRoom)
         // Calls (LiveKit, and CallKit for the system's part): from now on calls are placed and answered here.
         let callRoom = CallRoom(serverCheck: { [weak ptt] in ptt?.serverCheck() })
         self.callRoom = callRoom

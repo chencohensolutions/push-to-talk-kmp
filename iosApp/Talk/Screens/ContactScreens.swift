@@ -263,17 +263,22 @@ struct ContactScreen: View {
 
     private var controller: MessagingController { model.ptt.messaging }
 
-    /// Back to the chat, then hands-free there: the microphone is asked for first, as for Push.
-    private func talk(_ user: String) {
-        let start = {
+    /// Back to the chat, then hands-free there (video: with the camera, in Full screen): the microphone is asked for
+    /// first, and the camera for video (without it, hands-free voice).
+    private func talk(_ user: String, video: Bool) {
+        let start = { (camera: Bool) in
             path = [.conversation(user)]
-            controller.talkFromContact(chat: user, video: false)
+            controller.talkFromContact(chat: user, video: camera)
+        }
+        let withCamera = {
+            guard video else { return start(false) }
+            AVCaptureDevice.requestAccess(for: .video) { allowed in DispatchQueue.main.async { start(allowed) } }
         }
         switch AVAudioApplication.shared.recordPermission {
-        case .granted: start()
+        case .granted: withCamera()
         case .undetermined:
             AVAudioApplication.requestRecordPermission { allowed in
-                DispatchQueue.main.async { if allowed { start() } else { messages.error(L("talk_mic_denied")) } }
+                DispatchQueue.main.async { if allowed { withCamera() } else { messages.error(L("talk_mic_denied")) } }
             }
         default: messages.error(L("talk_mic_denied"))
         }
@@ -316,15 +321,14 @@ struct ContactScreen: View {
             }
             .buttonStyle(.primary)
             // Voice call and Video call (2026-12-01, hen): they don't ring. The chat opens and my push there goes
-            // hands-free (ContactTalk, shared with Android). Video call is hands-free voice on iOS until its camera
-            // and Full screen are built (docs/ios.md).
+            // hands-free (ContactTalk, shared with Android): voice, or video with Full screen open on it.
             HStack(spacing: 12) {
-                Button { talk(contact.user) } label: {
+                Button { talk(contact.user, video: false) } label: {
                     Label(L("call_voice"), systemImage: "phone")
                 }
                 .buttonStyle(.secondary)
                 .accessibilityIdentifier("contact-voice-call")
-                Button { talk(contact.user) } label: {
+                Button { talk(contact.user, video: true) } label: {
                     Label(L("call_video"), systemImage: "video")
                 }
                 .buttonStyle(.secondary)
