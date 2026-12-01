@@ -1065,10 +1065,13 @@ Nothing about how the chat looks or behaves; only what work a change costs.
 
 ## Options button, Send quietly and Send urgent (2026-12-01, hen: "use recommendations")
 
-A round **options button** (⚙, 48 dp, test tag `chat-options`) sits in the writing line right after **+**, on the start
-side: the row is laid out left to right whatever the language, so it stays on the left in Hebrew like the other
-start-side controls. Like **+** it steps aside while Push is held or hands-free. It is the chat's own, not on the Talk
-tab or in the floating chat. A tap opens a card above it, **This chat only** (`chat-options-card`; a tap outside closes
+Placement (2026-12-01, hen, changed while it was built): **+** (attach, `chat-attach`) is in the writing line, beside the
+writing bubble, in the place my own face's button had (the start side of the line: the right in Hebrew); its menu is
+**Gallery, Camera, File** and **Send a face** (what my face's button did: the faces tray above). Where there is no + (the
+floating chat) my face's button stays as it was. The round **options button** (⚙, 48 dp, test tag `chat-options`) takes +'s old
+place at the far left of the bottom row (the row is laid out left to right whatever the language); Silence stays beside Push and
+Hang up right of it in calls. The options button steps aside while Push is held or hands-free. It is the chat's own, not on the
+Talk tab or in the floating chat. A tap opens a card above it, **This chat only** (`chat-options-card`; a tap outside closes
 it; **no long press anywhere**), with switches:
 
 - **Live typing**: this chat's own switch, falling back to Settings › Privacy (`liveTypingFor`, `chat-options-live-typing`).

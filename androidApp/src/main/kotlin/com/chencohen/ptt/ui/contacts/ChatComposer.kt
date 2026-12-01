@@ -451,44 +451,12 @@ internal fun ChatButtons(
             }
             // The row's two halves either side of Push are as wide as each other, so Push is in the middle of the screen.
             val leftSide: @Composable () -> Unit = {
-            if (close != null && actions.attach == null && !oneLine) Spacer(Modifier.size(small))
-            // +: share pictures, videos or files here (2026-11-28, hen): Gallery (Samsung's, else Android's photo
-            // picker) or File. Out of the way while Push is held or hands-free, as Voice message.
-            actions.attach?.let { attach ->
-                var menu by remember { androidx.compose.runtime.mutableStateOf(false) }
-                Box(Modifier.graphicsLayer { alpha = 1f - aside }) {
-                    if (aside < 0.99f) {
-                        RoundButton(LibraryIcons.Plus, stringResource(R.string.chat_attach), small) { menu = true }
-                    } else {
-                        Spacer(Modifier.size(small))
-                    }
-                    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides reading) {
-                        androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(stringResource(R.string.chat_attach_gallery)) },
-                                leadingIcon = { Icon(LibraryIcons.Photo, null) },
-                                onClick = { menu = false; attach(true) },
-                            )
-                            actions.camera?.let { camera ->
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chat_attach_camera)) },
-                                    leadingIcon = { Icon(LibraryIcons.Video, null) },
-                                    onClick = { menu = false; camera() },
-                                )
-                            }
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(stringResource(R.string.chat_attach_file)) },
-                                leadingIcon = { Icon(LibraryIcons.Paste, null) },
-                                onClick = { menu = false; attach(false) },
-                            )
-                        }
-                    }
-                }
-            }
-            // The chat's options (2026-12-01, hen): right after +, out of the way while Push is held, as +.
+            if (close != null && LocalChatOptions.current == null && !oneLine) Spacer(Modifier.size(small))
+            // The chat's options (2026-12-01, hen): far left of the bottom row, where + was (+ now sits in the writing line,
+            // in my face's place: PinnedDraft). Out of the way while Push is held or hands-free.
             LocalChatOptions.current?.let { ui ->
                 if (!oneLine) {
-                    Box(Modifier.padding(start = 8.dp).graphicsLayer { alpha = 1f - aside }) {
+                    Box(Modifier.graphicsLayer { alpha = 1f - aside }) {
                         if (aside < 0.99f) OptionsButton(small, ui, reading) else Spacer(Modifier.size(small))
                     }
                 }

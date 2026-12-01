@@ -3361,8 +3361,49 @@ private fun PinnedDraft(
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-    if (sendFace != null && myFace != null) {
-        // My faces to send (2026-11-24, hen): my own face, a tap opens them above.
+    val attach = actions.attach
+    if (attach != null) {
+        // + (2026-12-01, hen): in my face's old place, beside the writing bubble. Gallery, Camera, File, and my faces
+        // (the tray above), which my face's button opened before.
+        var menu by remember { mutableStateOf(false) }
+        val plus = stringResource(R.string.chat_attach)
+        Box(Modifier.padding(start = 8.dp)) {
+            Box(
+                Modifier.size(40.dp).shadow(6.dp, androidx.compose.foundation.shape.CircleShape)
+                    .background(LibraryColors.Raised, androidx.compose.foundation.shape.CircleShape)
+                    .testTag("chat-attach")
+                    .clickable(role = Role.Button, onClickLabel = plus) { menu = true },
+                contentAlignment = Alignment.Center,
+            ) { Icon(LibraryIcons.Plus, plus, tint = LibraryColors.OnBackground, modifier = Modifier.size(18.dp)) }
+            androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(stringResource(R.string.chat_attach_gallery)) },
+                    leadingIcon = { Icon(LibraryIcons.Photo, null) },
+                    onClick = { menu = false; attach(true) },
+                )
+                actions.camera?.let { camera ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chat_attach_camera)) },
+                        leadingIcon = { Icon(LibraryIcons.Video, null) },
+                        onClick = { menu = false; camera() },
+                    )
+                }
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(stringResource(R.string.chat_attach_file)) },
+                    leadingIcon = { Icon(LibraryIcons.Paste, null) },
+                    onClick = { menu = false; attach(false) },
+                )
+                if (sendFace != null && myFace != null) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(stringResource(R.string.face_send)) },
+                        leadingIcon = { androidx.compose.foundation.Image(myFace, null, Modifier.size(24.dp)) },
+                        onClick = { menu = false; faces = !faces },
+                    )
+                }
+            }
+        }
+    } else if (sendFace != null && myFace != null) {
+        // My faces to send (2026-11-24, hen): my own face, a tap opens them above (where there is no + here).
         val label = stringResource(R.string.face_send)
         androidx.compose.foundation.Image(
             myFace, label, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
