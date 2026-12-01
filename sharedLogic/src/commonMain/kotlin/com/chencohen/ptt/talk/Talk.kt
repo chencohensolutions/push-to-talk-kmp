@@ -241,6 +241,12 @@ class CallStarts(private val graceMs: Long = GRACE_MS) {
     private val since = HashMap<String, Long>()
     private val quietSince = HashMap<String, Long>()
 
+    /** A call that just ended in a chat: its start and when it ended, kept [RESUME_MS] for a restart to pick up. */
+    private val ended = HashMap<String, Pair<Long, Long>>()
+
+    /** Where a call's hang-ups count from: its start, or the moment it was picked up again (an old hang-up is history). */
+    private val hungFrom = HashMap<String, Long>()
+
     /** The chats where my hands-free was on at the last [update]: its going off is a Stop. */
     private var mineWas = emptySet<String>()
 
@@ -264,28 +270,41 @@ class CallStarts(private val graceMs: Long = GRACE_MS) {
         for ((chat, start) in handsFree) {
             quietSince.remove(chat)
             val was = since[chat]
-            since[chat] = if (was == null) start else minOf(was, start)
+            if (was == null) {
+                // 2026-12-01, hen: "when I end the call and start again within 5 seconds the timer should resume as if the
+                // call never ended". Each phone keeps its own end and picks the old start up, the two agree as the start is
+                // the first hands-free (theirs is read from their beats), so no extra message is needed.
+                val back = ended.remove(chat)?.takeIf { now - it.second <= RESUME_MS }
+                since[chat] = if (back != null) minOf(back.first, start) else start
+                hungFrom[chat] = if (back != null) now else start
+            } else since[chat] = minOf(was, start)
         }
+        ended.entries.removeAll { now - it.value.second > RESUME_MS }
         for (chat in since.keys.toList()) {
             if (chat in handsFree) continue
-            val hung = hungUp[chat]?.let { it.at >= (since[chat] ?: 0L) } == true
+            val hung = hungUp[chat]?.let { it.at >= (hungFrom[chat] ?: since[chat] ?: 0L) } == true
             val stopped = chat in mineWas && theirsAt[chat]?.let { now - it >= graceMs } != false
             if (hung || stopped) {
-                since.remove(chat)
-                quietSince.remove(chat)
+                end(chat, now)
                 continue
             }
             val quiet = quietSince.getOrPut(chat) { now }
-            if (now - quiet >= graceMs) {
-                since.remove(chat)
-                quietSince.remove(chat)
-            }
+            if (now - quiet >= graceMs) end(chat, quiet)
         }
         mineWas = mine.keys.toSet()
         return since.toMap()
     }
 
+    private fun end(chat: String, at: Long) {
+        since.remove(chat)?.let { ended[chat] = it to at }
+        quietSince.remove(chat)
+        hungFrom.remove(chat)
+    }
+
     companion object {
+        /** A call that restarts within this long of ending goes on with its old call time. */
+        const val RESUME_MS = 5_000L
+
         /** A chat with nobody hands-free for this long has ended its call: the one run gap (a renewal's is about a second). */
         const val GRACE_MS = LiveRun.GAP_MS
 
