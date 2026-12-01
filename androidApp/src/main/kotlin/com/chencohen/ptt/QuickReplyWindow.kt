@@ -1303,6 +1303,7 @@ object QuickReplyWindow {
                     // The Hang ups beside Push (HangUps), as the floating bar's: Talk.endCall.
                     hangUps = hangUps,
                     hangUp = { com.chencohen.ptt.endCall(context, it) },
+                    silence = { on -> com.chencohen.ptt.silence(context, current, on) },
                     startVoice = { startTalk(context, current, pushVideo) },
                     // A voice message needs the chat (its recording, its send).
                     startVoiceMessage = { openChat(context, current) },

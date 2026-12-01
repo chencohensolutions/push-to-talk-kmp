@@ -52,7 +52,7 @@ class TalkStateLog : ContentProvider() {
                     else -> "none"
                 }
                 "chat=${c.chat} pill=$pill push=${c.mine?.state ?: "none"} mode=${c.mine?.mode ?: "none"} talkers=${c.talkers.size} paused=${c.paused} " +
-                    "muted=${c.mutedUntil != null} call=${c.call != null} bar=${c.bar.main}/${c.bar.side}/hang=${com.chencohen.ptt.talk.live.HangUps.liveToMe(c)}"
+                    "muted=${c.mutedUntil != null} call=${c.call != null} bar=${c.bar.main}/${c.bar.silence}/hang=${com.chencohen.ptt.talk.live.HangUps.liveToMe(c)}"
             }
             return "target=${view.target ?: "none"} " + if (parts.isEmpty()) "idle" else parts.joinToString(" | ")
         }

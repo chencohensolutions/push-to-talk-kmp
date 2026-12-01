@@ -242,6 +242,7 @@ internal fun ChatRoute(
             sendLiveWaiting = { waiting -> messaging.sendLiveWaiting(chat, waiting) },
             hangUps = com.chencohen.ptt.hangUpLookFlow(context),
             hangUp = { messaging.endCall(it) },
+            silence = { on -> com.chencohen.ptt.silence(context, chat, on) },
             floatingAllowed = { com.chencohen.ptt.TalkBubble.allowed(context) },
             callInChat = {
                 // In the talk room already: it becomes the call at once. Without a room to turn, a

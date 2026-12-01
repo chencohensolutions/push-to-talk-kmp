@@ -99,7 +99,7 @@ or hung up without unlocking. It needs neither "Display over other apps" nor the
   lock screen; Stop sending in its place while I send hands-free, its slide switching the camera as on the bar,
   "Mute's slide", and doing nothing toward a camera not allowed) and the bar's **Hang up** in their colour, one for
   every chat live to me as everywhere (notifications.md, "A Hang up per live chat"; the view closes with the last one
-  tapped, unless my own sending goes on in its chat: Stop stays). No Mute toggle.
+  tapped, unless my own sending goes on in its chat: Stop stays). No Silence (Dismiss is that mute).
 - It isn't moved, folded or swiped away, a pill's tap doesn't open the chat, and nothing under it is touched or read
   (TalkBack included). Back goes to the lock screen. Unlocking opens the push's chat.
 

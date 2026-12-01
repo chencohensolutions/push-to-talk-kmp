@@ -490,7 +490,10 @@ comes after it is ignored (each live frame carries when it was written), so "Edi
   sending: 48 dp (40 with the keyboard up), that chat's bubble colour, a white handset; a tap ends the call with that
   chat only (talk.md, "End call": "hung up", nobody muted). With two or more, each chat's name is above its button;
   back at one, the names fade; they come, go and move in one 300 ms move, laid out left to right in either language.
-  Nobody else live: none. The two halves beside Push are as wide as each other, so Push stays in the middle, and the
+  Nobody else live: none. **Silence** (2026-12-01, hen) stands right beside Push, before the Hang ups, always: this
+  chat's 5-minute mute, a crossed-out bell, grey, lit teal while on; then Push is grey with a crossed microphone and a
+  tap on either turns it off, sending nothing. On the Talk tab it is the chosen chat's, in the floating chat its chat's.
+  The same button and rules as the floating bar's (notifications.md, "Silence"). The two halves beside Push are as wide as each other, so Push stays in the middle, and the
   buttons shrink when three or more don't fit their half; in the floating chat's one line the line grows for them. The
   list and rules are the floating bar's, shared (`HangUps`, `BarButtons`; notifications.md, "A Hang up per live
   chat"). The server ends a floor at 60 s, so at 55 s it is let go and taken again at once
