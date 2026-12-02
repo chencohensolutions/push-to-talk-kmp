@@ -527,7 +527,7 @@ private fun ConversationScreenIn(
             },
             label = "header or selection",
             modifier = Modifier.onGloballyPositioned { headerTop = it.positionInWindow().y }
-                .graphicsLayer { if (talkMove != null && pageMove != null) translationY = (talkMove - headerTop) * (1f - pageMove.shown) },
+                .graphicsLayer { if (talkMove != null && pageMove != null) translationY = ((if (pageMove.closing) TalkTabMove.rowTops[user] ?: talkMove else talkMove) - headerTop) * (1f - pageMove.shown) },
         ) { selecting ->
             if (selecting) {
                 val chosen = selected.mapNotNull { id -> allMessages.firstOrNull { it.id == id } }
