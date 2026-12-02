@@ -72,3 +72,42 @@ class ReplyBoxHandoverTest {
         assertFalse(landed.threadDrafts.any { it.draft.key == "box/a" })
     }
 }
+
+class MessagePagePendingTest {
+    private fun theirs(id: String, at: Long) = TextMessage(id, "sharon", outgoing = false, body = id, at = at)
+    private fun mine(id: String, at: Long, to: String, body: String) = TextMessage(id, "sharon", outgoing = true, body = body, at = at, replyTo = ReplyRef(to, ""))
+    private val box = SentBox("page/", "a", "", "see you", 50_000)
+
+    private fun runs(chat: List<TextMessage>, pending: SentBox?) =
+        MessagePage.of(chat, Replies(chat), "a", pending)!!.entries.filterIsInstance<MessagePage.Run>()
+
+    @Test
+    fun aFirstReplyIsARunOfItsOwnUntilItLandsThenInTheSameSlot() {
+        val before = runs(listOf(theirs("a", 1_000)), box)
+        assertEquals(1, before.size)
+        assertEquals(box, before.single().pending)
+        val after = runs(listOf(theirs("a", 1_000), mine("r", 50_200, "a", "see you")), box)
+        assertEquals(1, after.size)
+        assertEquals(null, after.single().pending)
+        assertEquals(listOf("r"), after.single().replies.map { it.id })
+    }
+
+    @Test
+    fun aReplyThatJoinsTheLatestRunEndsIt() {
+        val chat = listOf(theirs("a", 1_000), mine("r0", 2_000, "a", "first"))
+        val runs = runs(chat, box)
+        assertEquals(1, runs.size)
+        assertEquals(box, runs.single().pending)
+        assertEquals(listOf("r0"), runs.single().replies.map { it.id })
+    }
+
+    @Test
+    fun aReplyAfterOtherMessagesStartsALaterRun() {
+        val chat = listOf(theirs("a", 1_000), mine("r0", 2_000, "a", "first"), theirs("b", 3_000))
+        val runs = runs(chat, box)
+        assertEquals(2, runs.size)
+        assertEquals(null, runs[0].pending)
+        assertEquals(box, runs[1].pending)
+        assertTrue(runs[1].replies.isEmpty())
+    }
+}

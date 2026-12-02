@@ -1033,3 +1033,10 @@ internal fun ExpandThreadButton(item: String, open: () -> Unit, modifier: Modifi
         Text("⤢", color = androidx.compose.ui.graphics.Color.White, style = LibraryType.Small)
     }
 }
+
+/** A reply's chip, or my words just sent from a writing box ([text], then [message] null), in the tray's own chip: the box's and its reply's share [key], so one turns into the other in place. */
+@Composable
+internal fun PageChip(key: String, message: TextMessage?, text: String?) {
+    val d = text?.let { com.chencohen.ptt.messaging.ChatRow.LiveDraft(key, null, it, null, "", mine = true) }
+    ThreadChip(ChipEntry(key, message, d), showTime = false, unread = false)
+}

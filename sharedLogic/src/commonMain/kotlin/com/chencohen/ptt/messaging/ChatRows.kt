@@ -266,7 +266,15 @@ data class ThreadDraft(val draft: ChatRow.LiveDraft, val root: String, val item:
  * box's draft chip (mine); then the reply's chip takes the box's key ([ChatRows.chipKey]) and a later part the box
  * started takes its part row's, so nothing is removed and added.
  */
-data class SentBox(val key: String, val root: String, val item: String, val text: String, val at: Long)
+data class SentBox(val key: String, val root: String, val item: String, val text: String, val at: Long) {
+    /** The reply of [thread] (its replies, oldest first) that this box became: mine, the same words, sent from [at] on. */
+    fun landedIn(thread: List<TextMessage>): TextMessage? = thread.firstOrNull { it.outgoing && it.body == text && it.at >= at - SKEW_MS }
+
+    companion object {
+        /** A reply from a box may be stamped a little before the phone's clock says it was sent (the server's is ahead or behind). */
+        const val SKEW_MS = 10_000L
+    }
+}
 
 /** What a chat's rows are worked out from. */
 class ChatRowsInput(
@@ -378,9 +386,6 @@ class ChatRows private constructor(
         private const val RUN_GAP_MS = 10 * 60_000L
         private const val SHORT_MS = 500L
         private const val MINUTE_MS = 60_000L
-
-        /** A reply from a box may be stamped a little before the phone's clock says it was sent (the server's is ahead or behind). */
-        private const val BOX_SKEW_MS = 10_000L
 
         /**
          * When the clock's minute turns next after [at] (every time zone is whole minutes off UTC): a live draft's
@@ -495,7 +500,7 @@ class ChatRows private constructor(
             for (box in input.sentBoxes) {
                 val root = byId[box.root]?.takeIf { it.replyTo == null && !it.deleted } ?: continue
                 val item = box.item.takeIf { i -> i.isNotEmpty() && root.media?.items?.any { it.id == i } == true }.orEmpty()
-                val landed = replies.of(root.id, item).firstOrNull { it.outgoing && it.body == box.text && it.at >= box.at - BOX_SKEW_MS && (landedChip[it.id] ?: box.key) == box.key }
+                val landed = box.landedIn(replies.of(root.id, item).filter { (landedChip[it.id] ?: box.key) == box.key })
                 if (landed != null) {
                     landedChip = landedChip + (landed.id to box.key)
                     if (timeline.pieces.any { it.replies.first().id == landed.id }) landedPart = landedPart + (landed.id to partOf(box.key))

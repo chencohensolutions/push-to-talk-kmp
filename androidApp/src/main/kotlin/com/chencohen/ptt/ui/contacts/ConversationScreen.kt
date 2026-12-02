@@ -1843,7 +1843,7 @@ private fun ConversationScreenIn(
             LaunchedEffect(pageRef, actions.replying, threadSheet) {
                 if (pageRef != null && threadSheet == null && actions.replying == null) actions.replyTo?.invoke(pageRef.id, pageBox.orEmpty())
             }
-            val pageData = remember(pageRef?.id, allMessages, replies) { pageRef?.let { com.chencohen.ptt.messaging.MessagePage.of(allMessages, replies, it.id) } }
+            val pageData = remember(pageRef?.id, allMessages, replies, sendingBox) { pageRef?.let { com.chencohen.ptt.messaging.MessagePage.of(allMessages, replies, it.id, sendingBox?.takeIf { s -> s.key.startsWith("page/") }?.let { s -> com.chencohen.ptt.messaging.SentBox(s.key, s.root, s.item, s.text, s.at) }) } }
             LaunchedEffect(pageRef != null && pageData == null) { if (pageRef != null && pageData == null) closePage() }
             androidx.compose.animation.AnimatedVisibility(
                 pageData != null, Modifier.matchParentSize(),
@@ -1868,7 +1868,12 @@ private fun ConversationScreenIn(
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     LaterDivider(e.at, null)
-                                    e.replies.forEach { m -> replyRow(m, m.outgoing) }
+                                    e.replies.forEach { m ->
+                                        // A reply that was a box keeps the box's key and chip, so the one turns into the other in place.
+                                        val k = chipKey(m.id)
+                                        androidx.compose.runtime.key(k) { if (k != m.id) PageChip(k, m, null) else replyRow(m, m.outgoing) }
+                                    }
+                                    e.pending?.let { p -> androidx.compose.runtime.key(p.key) { PageChip(p.key, null, p.text) } }
                                 }
                                 is com.chencohen.ptt.messaging.MessagePage.Caption -> if (root.media == null) Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
                                     MemberHue(if (root.outgoing) null else root.author) {
@@ -1878,7 +1883,7 @@ private fun ConversationScreenIn(
                             }
                         },
                         box = { item ->
-                            PageReplyBox(
+                            if (sendingBox?.key != "page/$item") PageReplyBox(
                                 item, pageText[item].orEmpty(),
                                 change = { pageText[item] = it; actions.draft(it, it.length, it.length) },
                                 send = { text -> sendingBox = SentUi("page/$item", page.root.id, item, text, System.currentTimeMillis(), replies.of(page.root.id, item).size); actions.send(text); pageText.remove(item) },
