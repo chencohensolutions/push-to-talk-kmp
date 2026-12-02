@@ -10,8 +10,8 @@ import android.util.Log
 
 /**
  * Whether this phone's user can hear talk now (2026-11-25, hen: "who can hear you"): a phone call, Do Not Disturb
- * (any interruption filter but "all"), the ringer on silent or vibrate, or the media volume at 0 with Talk volume
- * off. Watched through Android's broadcasts; [onChange] gets each new state.
+ * (any interruption filter but "all"), the ringer on silent (not vibrate: 2026-12-02, hen), or the media volume at 0 with
+ * Talk volume off. Watched through Android's broadcasts; [onChange] gets each new state.
  */
 class AndroidHear(context: Context, private val talkVolumeOn: () -> Boolean, private val onChange: (Hear) -> Unit) {
     private val app = context.applicationContext
@@ -22,7 +22,9 @@ class AndroidHear(context: Context, private val talkVolumeOn: () -> Boolean, pri
     fun now(): Hear = Hear.of(
         inCall = audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_CALL_SCREENING,
         dnd = NoticeRules.doNotDisturb(notifications.currentInterruptionFilter),
-        ringerSilent = audio.ringerMode != AudioManager.RINGER_MODE_NORMAL,
+        // Vibrate still plays (2026-12-02, hen: a phone left on vibrate all day saved every push; Talk sounds on the
+        // media volume, which vibrate leaves as it is). Only silent mode saves them.
+        ringerSilent = audio.ringerMode == AudioManager.RINGER_MODE_SILENT,
         mediaMuted = !talkVolumeOn() && audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0,
     )
 

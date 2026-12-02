@@ -244,7 +244,7 @@ the floating chat's row (`FloatingRow.placeGroup`) show them all:
 
 A push to someone who can't hear it now (Do Not Disturb: any interruption filter but "all", an unreadable one not
 counted, `NoticeRules.doNotDisturb`, the one definition the message sound, the ringer, the woken screen and Talk volume
-read too; the phone on silent or vibrate, the media volume at 0 with Talk
+read too; the phone on silent (vibrate still plays, 2026-12-02, hen), the media volume at 0 with Talk
 volume off, or in a phone call) isn't played: it is saved, a quiet "Missed push from X" notification shows, and the
 talker is told why, end to end (TalkHeardContent; HeardStatus).
 
