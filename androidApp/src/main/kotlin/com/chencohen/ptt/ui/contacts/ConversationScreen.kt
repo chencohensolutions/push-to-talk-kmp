@@ -444,8 +444,13 @@ private fun ConversationScreenIn(
     // Folds the reader opened in place, kept per phone (ReplyFold.Fold.key).
     val foldPrefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("reply_folds", android.content.Context.MODE_PRIVATE)
     var openedFolds by remember { mutableStateOf<Set<String>>(foldPrefs.getStringSet("opened", emptySet()).orEmpty().toSet()) }
+    // The fold just toggled: its row keeps the tapped control where it is on screen through the move (the list is scrolled by the
+    // height it gains or loses every frame), and its chevron turns in.
+    var foldAnchor by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(foldAnchor) { if (foldAnchor != null) { delay(450); foldAnchor = null } }
     val setFold: (com.chencohen.ptt.messaging.ReplyFold.Fold, Boolean) -> Unit = { f, open ->
         val key = com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item)
+        foldAnchor = key
         openedFolds = if (open) openedFolds + key else openedFolds - key
         foldPrefs.edit().putStringSet("opened", openedFolds).apply()
     }
@@ -1693,7 +1698,19 @@ private fun ConversationScreenIn(
                                                     startsAt = if (pictureRow != null && several) ({ at -> !onPicture(at) }) else null,
                                                     shared = swipes.of(message.id), part = row.key,
                                                 ) {
-                                                    Column(Modifier.fillMaxWidth().onGloballyPositioned { places[0] = it }, horizontalAlignment = look.side) {
+                                                    // A picture that can collapse changes its height in one ease move (clipped, so it is revealed), and the list holds the
+                                                    // tapped control where it is: scrolled by the height gained or lost, every frame, while it is the one just toggled.
+                                                    val foldKey = (row as? ChatRow.MediaItem)?.fold?.let { com.chencohen.ptt.messaging.ReplyFold.Fold.key(it.root, it.item) }
+                                                    val lastHeight = remember { intArrayOf(-1) }
+                                                    Column(
+                                                        Modifier.fillMaxWidth().onGloballyPositioned { places[0] = it }
+                                                            .then(if (foldKey != null) Modifier.animateContentSize(androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)).clipToBounds().onSizeChanged { size ->
+                                                                val was = lastHeight[0]
+                                                                lastHeight[0] = size.height
+                                                                if (was >= 0 && foldAnchor == foldKey && size.height != was) list.dispatchRawDelta((size.height - was).toFloat())
+                                                            } else Modifier),
+                                                        horizontalAlignment = look.side,
+                                                    ) {
                                                         when (row) {
                                                             is ChatRow.MediaTop -> MediaTopPart(message, look, author = if (row.bubble.showAuthor && !message.outgoing) message.author else null)
                                                             is ChatRow.MediaItem -> {
@@ -1708,14 +1725,14 @@ private fun ConversationScreenIn(
                                                                     fold = row.fold?.takeIf { !it.open }?.let { f ->
                                                                         {
                                                                             Box(Modifier.align(look.side).padding(horizontal = 12.dp).width(bubbleMaxWidth())) {
-                                                                                CollapsedPicture(f, message, actions.mediaPreview, expand = { setFold(f, true) })
+                                                                                CollapsedPicture(f, message, actions.mediaPreview, expand = { setFold(f, true) }, animate = foldAnchor == com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item))
                                                                             }
                                                                         }
                                                                     },
                                                                 ) { picture ->
                                                                     SwipeToReply(several && replyItem != null && selected.isEmpty(), { replyItem?.invoke(row.item.id) }, Modifier.onGloballyPositioned { places[1] = it }) {
                                                                         // Opened in place: ⌃ in its corner collapses it again.
-                                                                        Box { picture(); row.fold?.takeIf { it.open }?.let { f -> CollapseButton({ setFold(f, false) }, Modifier.align(Alignment.TopEnd).padding(8.dp)) } }
+                                                                        Box { picture(); row.fold?.takeIf { it.open }?.let { f -> CollapseButton({ setFold(f, false) }, Modifier.align(Alignment.TopEnd).padding(8.dp), animate = foldAnchor == com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item)) } }
                                                                     }
                                                                 }
                                                             }

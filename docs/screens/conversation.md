@@ -1005,7 +1005,8 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   `fold-<id>-<item>`): a 32 dp rounded thumbnail, "Your picture · today 12:21" ("Picture 2" among several) and ⌄ at the
   end. The picture's tray stays under it with the replies BEFORE the latest part, ending with "↓ N more replies · time",
   which jumps to the part (instant, 600 ms glow); the part shows only its own run, with "↑ N earlier replies", as ever.
-  ⌄ (a tap on the line) opens the picture in place in one move and ⌃ in its corner (`CollapseButton`, tag `fold-collapse`)
+  ⌄ (a tap on the line; a drawn chevron in the icons' weight, 20 dp in a 28 dp circle, which turns 180° into ⌃ on the opened picture) opens the picture in place in one 300 ms ease move
+  during which the tapped control keeps its exact place on screen (the list is scrolled by the height gained or lost, every frame) and ⌃ in its corner (`CollapseButton`, tag `fold-collapse`)
   collapses it again, kept per phone (`ChatRowsInput.opened`; an opened picture's tray is the whole one again). Other pictures and
   the words are as they were; each picture collapses on its own. A reply to the WHOLE message, close case: the message's
   pictures collapse to one slim line with small thumbnails ("our trip · 3 pictures", `ChatRow.MediaFolded`), its words and its tray

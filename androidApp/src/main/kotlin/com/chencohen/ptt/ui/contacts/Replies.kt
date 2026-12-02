@@ -1008,6 +1008,8 @@ internal fun CollapsedPicture(
     preview: suspend (String, String) -> ByteArray?,
     expand: () -> Unit,
     modifier: Modifier = Modifier,
+    /** This line is the one the reader just tapped open's answer (a collapse): its chevron turns in. */
+    animate: Boolean = false,
 ) {
     val colour = if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs
     val ink = if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs
@@ -1038,20 +1040,46 @@ internal fun CollapsedPicture(
             }
         }
         Text(title, style = LibraryType.Message, color = ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Text("⌄", style = LibraryType.RowTitle, color = ink)
+        FoldChevron(open = false, tint = ink, fill = ink.copy(alpha = 0.12f), animate = animate)
+    }
+}
+
+/**
+ * The one chevron of a picture's collapse and expand (2026-12-02, hen: "the chevron is ugly"): drawn in the icons' own weight (a 2 dp
+ * stroke, round caps and joins), 20 dp in a 28 dp circle with a faint fill. Down (⌄) on the slim line, up (⌃) on the opened picture; the one
+ * that comes up after a tap ([animate]) starts as the other turned and rotates 180° in the move, so the two read as one icon.
+ */
+@Composable
+internal fun FoldChevron(open: Boolean, tint: androidx.compose.ui.graphics.Color, fill: androidx.compose.ui.graphics.Color, animate: Boolean, modifier: Modifier = Modifier) {
+    val target = if (open) 180f else 0f
+    val turn = remember { Animatable(if (animate) 180f - target else target) }
+    LaunchedEffect(Unit) { if (turn.value != target) turn.animateTo(target, tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    Box(modifier.size(28.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.size(20.dp).graphicsLayer { rotationZ = turn.value }) {
+            val w = size.width
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * 0.25f, w * 0.38f)
+                lineTo(w * 0.5f, w * 0.63f)
+                lineTo(w * 0.75f, w * 0.38f)
+            }
+            drawPath(
+                path, tint,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                ),
+            )
+        }
     }
 }
 
 /** ⌃ in the corner of a picture the reader opened in place: collapses it again. */
 @Composable
-internal fun CollapseButton(collapse: () -> Unit, modifier: Modifier = Modifier) {
+internal fun CollapseButton(collapse: () -> Unit, modifier: Modifier = Modifier, animate: Boolean = false) {
     val said = stringResource(R.string.fold_close)
     Box(
-        modifier.size(26.dp).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f), CircleShape)
-            .testTag("fold-collapse").semantics { contentDescription = said }
-            .clickable(role = Role.Button, onClick = collapse),
-        contentAlignment = Alignment.Center,
-    ) { Text("⌃", color = androidx.compose.ui.graphics.Color.White, style = LibraryType.RowTitle) }
+        modifier.testTag("fold-collapse").semantics { contentDescription = said }
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = collapse),
+    ) { FoldChevron(open = true, tint = androidx.compose.ui.graphics.Color.White, fill = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f), animate = animate) }
 }
 
 /** The ⤢ on a picture of the message page that has replies (a 26 dp circle in its top end corner): opens that picture's thread page. */
