@@ -112,14 +112,16 @@ class ReplyBoxTest {
         val composer = BoxRect(100f, 900f, 300f, 40f)
         val slot = BoxRect(20f, 500f, 280f, 44f)
         val opening = ReplyBox.Phase.Opening
-        // At the start nothing has moved: the box is the composer's, its slot has no height, the composer's room is whole.
+        // At the start nothing has moved: the box is the composer's, its slot has no height. The composer's room is the end's
+        // (none) at once, the list drawn from where it was (listShift), so the chat moves once, with the keyboard.
         assertEquals(composer, ReplyBoxMotion.frame(opening, 0f, composer, slot, null))
         assertEquals(0f, ReplyBoxMotion.slot(opening, 0f))
-        assertEquals(1f, ReplyBoxMotion.composerRoom(opening, 0f))
+        assertEquals(0f, ReplyBoxMotion.composerRoom(opening, 0f))
+        assertEquals(-300f, ReplyBoxMotion.listShift(opening, 0f, from = 1000f, now = 1300f))
         // Halfway everything is halfway, together.
         assertEquals(BoxRect(60f, 700f, 290f, 42f), ReplyBoxMotion.frame(opening, 0.5f, composer, slot, null))
         assertEquals(0.5f, ReplyBoxMotion.slot(opening, 0.5f))
-        assertEquals(0.5f, ReplyBoxMotion.composerRoom(opening, 0.5f))
+        assertEquals(-150f, ReplyBoxMotion.listShift(opening, 0.5f, from = 1000f, now = 1300f))
         assertEquals(22, ReplyBoxMotion.seatHeight(opening, 0.5f, isBox = true, held = false, boxHeight = 44, full = 44))
         // At the end the box is in its slot, which is whole, and the composer has given up its room.
         assertEquals(slot, ReplyBoxMotion.frame(opening, 1f, composer, slot, null))
@@ -129,6 +131,11 @@ class ReplyBoxTest {
         // Cancelling is the same path, read backwards.
         assertEquals(ReplyBoxMotion.frame(opening, 0.3f, composer, slot, null), ReplyBoxMotion.frame(ReplyBox.Phase.Cancelling, 0.3f, composer, slot, null))
         assertEquals(ReplyBoxMotion.slot(opening, 0.3f), ReplyBoxMotion.slot(ReplyBox.Phase.Cancelling, 0.3f))
+        // Going back lays out its end at once too (the composer's room whole), the list drawn from where it was: at its
+        // start (progress 1) all the way, at its end (0) not at all.
+        assertEquals(1f, ReplyBoxMotion.composerRoom(ReplyBox.Phase.Cancelling, 1f))
+        assertEquals(-200f, ReplyBoxMotion.listShift(ReplyBox.Phase.Cancelling, 1f, from = 1000f, now = 1200f))
+        assertEquals(0f, ReplyBoxMotion.listShift(ReplyBox.Phase.Cancelling, 0f, from = 1000f, now = 1200f) + 0f)
     }
 
     @Test

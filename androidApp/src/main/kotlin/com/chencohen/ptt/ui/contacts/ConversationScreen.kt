@@ -466,6 +466,8 @@ private fun ConversationScreenIn(
     val pageBox = boxUi.box.target?.item?.takeIf { boxUi.box.isIn(com.chencohen.ptt.messaging.ReplyBox.Place.Page) }
     // The opening the list has glided to already (it glides once, then lets the reader scroll).
     var boxGlided by remember(user) { mutableStateOf<String?>(null) }
+    // The chat was at its end as the box opened: going back returns it there (hen, 18:33).
+    var boxAtEnd by remember(user) { mutableStateOf(false) }
     // A tap on a thread (its tray, a part, a reply): its message page; where its writing box is open it only focuses the box again.
     val openThread: (String, String) -> Unit = { id, item ->
         if (boxUi.box.answers(id, item, com.chencohen.ptt.messaging.ReplyBox.Place.Chat)) boxUi.ask(id, item, com.chencohen.ptt.messaging.ReplyBox.Place.Chat)
@@ -497,8 +499,16 @@ private fun ConversationScreenIn(
     // eased move of its own, a little slower (2026-12-02, hen; KeyboardRoom).
     val keyboardRoom = rememberKeyboardRoom(
         gentleNow = { boxUi.box.phase != com.chencohen.ptt.messaging.ReplyBox.Phase.Closed },
-        // Send lays out its end at once (2026-12-02, hen 15:44: one move): no keyboard room while it turns into its reply.
-        offNow = { boxUi.box.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Sending && split == null },
+        // Each move of the box lays out its end at once (2026-12-02, hen 15:44 "one move", 18:33 "minimum movement, no slide
+        // down slide up"): no keyboard room on Send and going back, the keyboard's whole height as it opens (once known).
+        pinNow = { room ->
+            if (split != null) null else when (boxUi.box.phase) {
+                com.chencohen.ptt.messaging.ReplyBox.Phase.Sending, com.chencohen.ptt.messaging.ReplyBox.Phase.Cancelling -> 0
+                // Opening and open: the keyboard's whole height while it is (or is going) up; as it starts down, its own.
+                com.chencohen.ptt.messaging.ReplyBox.Phase.Opening, com.chencohen.ptt.messaging.ReplyBox.Phase.Open -> room.target().takeIf { it > 0 }
+                else -> null
+            }
+        },
     )
     val navBars = androidx.compose.foundation.layout.WindowInsets.navigationBars
     Column(
@@ -1446,27 +1456,64 @@ private fun ConversationScreenIn(
                   // (the tray's border) grows and the composer gives up its room, the list keeping the slot above the keyboard.
                   com.chencohen.ptt.messaging.ReplyBox.Phase.Opening -> {
                       val target = boxUi.box.target
+                      // At the chat's end as it opens: going back returns there (hen, 18:33).
+                      boxAtEnd = list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= 2
                       if (target != null && boxUi.box.place == place) actionsNow.value.replyTo?.invoke(target.id, target.item)
                       frames(45) { boxUi.bubble?.isAttached == true }
                       if (boxUi.bubble?.isAttached != true) { boxUi.cancel(); return@LaunchedEffect }
-                      if (split == null) kotlinx.coroutines.withTimeoutOrNull(250) { androidx.compose.runtime.snapshotFlow { imeBottom.value > 0 }.first { it } }
-                      run(1f)
+                      // The move is the keyboard's (2026-12-02, hen 18:33: "minimum movement"): its end (the keyboard's whole
+                      // height, no composer room) is laid out once the keyboard's move is known, the list drawn from where it was,
+                      // and the progress is how far the keyboard has come, so the chat goes up once, with it.
+                      val rose = split == null && kotlinx.coroutines.withTimeoutOrNull(250) { androidx.compose.runtime.snapshotFlow { keyboardRoom.raw() > 0 }.first { it } } != null
+                      val full = keyboardRoom.target()
+                      if (rose && full > 0) {
+                          boxUi.drive = { (keyboardRoom.raw().toFloat() / full / (1f - com.chencohen.ptt.messaging.ReplyBoxMotion.LANDED)).coerceIn(0f, 1f) }
+                          kotlinx.coroutines.withTimeoutOrNull(1_000) { androidx.compose.runtime.snapshotFlow { keyboardRoom.raw() }.first { it >= full * (1f - com.chencohen.ptt.messaging.ReplyBoxMotion.LANDED) } }
+                          boxUi.p = boxUi.p
+                          boxUi.drive = null
+                      }
+                      if (boxUi.p < 1f) run(1f)
                       boxUi.arrived()
                   }
                   // The keyboard going down closes an empty box (as Back does), so the next ask opens it fresh.
+                  // The keyboard starting to go down closes an empty box (as Back does): going back is then one move with it, not
+                  // the chat following the keyboard down and then the composer's room pushing it up again (hen's recording of 18:27).
                   com.chencohen.ptt.messaging.ReplyBox.Phase.Open -> {
-                      var seen = false
-                      androidx.compose.runtime.snapshotFlow { imeBottom.value > 0 }.collect { up ->
-                          if (up) seen = true else if (seen && boxWordsNow.value.isEmpty()) boxUi.cancel()
+                      var most = 0
+                      val drop = with(density) { 40.dp.toPx() }
+                      androidx.compose.runtime.snapshotFlow { imeBottom.value }.collect { now ->
+                          if (now > most) most = now
+                          else if (most > 0 && now < most - drop && boxWordsNow.value.isEmpty()) boxUi.cancel()
                       }
                   }
                   // The reverse: the keyboard drops and the box loses its focus where it stands, then it travels back while its slot
                   // shrinks and the composer takes its room again.
+                  // Going back is one move (hen, 18:33): its end is laid out at once (no keyboard room, the composer's room
+                  // whole, the faces' line back), the list drawn from where it was, and the progress follows the keyboard down:
+                  // the box travels home as its seat shrinks. At the chat's end when it opened, the list goes back to its end
+                  // in the same move.
                   com.chencohen.ptt.messaging.ReplyBox.Phase.Cancelling -> {
+                      val from = if (split == null) keyboardRoom.raw() else 0
                       keyboard?.hide()
-                      if (boxUi.p >= 1f) kotlinx.coroutines.withTimeoutOrNull(400) { androidx.compose.runtime.snapshotFlow { imeBottom.value }.first { it == 0 } }
                       boxUi.flying = true
-                      run(0f)
+                      val p0 = boxUi.p.coerceAtLeast(0.001f)
+                      val endFrom = if (boxAtEnd && list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset else 0
+                      val toEnd: () -> Unit = { if (endFrom > 0) list.requestScrollToItem(0, (endFrom * (boxUi.p / p0)).toInt()) }
+                      val moved = from > 0 && kotlinx.coroutines.withTimeoutOrNull(150) { androidx.compose.runtime.snapshotFlow { keyboardRoom.raw() }.first { it < from } } != null
+                      if (moved) {
+                          boxUi.drive = { p0 * (1f - com.chencohen.ptt.messaging.ReplyBoxMotion.sendProgress(1f, keyboardRoom.raw(), from)) }
+                          kotlinx.coroutines.withTimeoutOrNull(1_000) {
+                              androidx.compose.runtime.snapshotFlow { keyboardRoom.raw() }.first { raw -> toEnd(); raw <= from * com.chencohen.ptt.messaging.ReplyBoxMotion.LANDED }
+                          }
+                          boxUi.p = boxUi.p
+                          boxUi.drive = null
+                      }
+                      if (boxUi.p > 0f) {
+                          val ease = androidx.compose.animation.core.tween<Float>(com.chencohen.ptt.messaging.ReplyBoxMotion.MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                          androidx.compose.animation.core.animate(boxUi.p, 0f, animationSpec = ease) { v, _ -> boxUi.p = v; toEnd() }
+                      }
+                      boxUi.p = 0f
+                      toEnd()
                       closed(false)
                   }
                   // Send is ONE move (2026-12-02, hen 15:44: "one move between the state with the keyboard open and the final
@@ -2174,7 +2221,9 @@ private fun ConversationScreenIn(
             val density = androidx.compose.ui.platform.LocalDensity.current
             // How far the keyboard is open, 0 to 1, as it animates: the button row folds away by the same amount.
             // (As far as the chat has followed it: eased in a writing box's moves, KeyboardRoom.)
-            val imeNow = if (embedded) androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density) else keyboardRoom.px()
+            // (Opening a reply box: the keyboard's own, so the row folds as the keyboard comes over it, not before.)
+            val imeNow = if (embedded) androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density)
+                else if (boxUi.box.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Opening) keyboardRoom.raw() else keyboardRoom.px()
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
             val imeFull = maxOf(
                 androidx.compose.foundation.layout.WindowInsets.imeAnimationSource.getBottom(density),

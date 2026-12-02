@@ -154,9 +154,10 @@ object ReplyBoxMotion {
      * under the keyboard, uncovered as the keyboard goes.
      */
     fun composerRoom(phase: ReplyBox.Phase, p: Float): Float = when (phase) {
-        ReplyBox.Phase.Closed, ReplyBox.Phase.Sending -> 1f
-        ReplyBox.Phase.Opening, ReplyBox.Phase.Cancelling -> 1f - p.coerceIn(0f, 1f)
-        ReplyBox.Phase.Open -> 0f
+        // Each move lays out its end at once (2026-12-02, hen 18:33: "minimum movement, no slide down slide up") and the
+        // list is drawn from where it was (listShift): going back and Send end with the composer's room, opening without.
+        ReplyBox.Phase.Closed, ReplyBox.Phase.Sending, ReplyBox.Phase.Cancelling -> 1f
+        ReplyBox.Phase.Opening, ReplyBox.Phase.Open -> 0f
     }
 
     /**
@@ -210,8 +211,12 @@ object ReplyBoxMotion {
         return if (chip == null) riding else BoxRect.lerp(riding, chip, t)
     }
 
-    fun listShift(phase: ReplyBox.Phase, p: Float, from: Float, now: Float): Float =
-        if (phase == ReplyBox.Phase.Sending) (from - now) * (1f - p.coerceIn(0f, 1f)) else 0f
+    fun listShift(phase: ReplyBox.Phase, p: Float, from: Float, now: Float): Float = when (phase) {
+        ReplyBox.Phase.Sending, ReplyBox.Phase.Opening -> (from - now) * (1f - p.coerceIn(0f, 1f))
+        // Going back reads its progress from 1 to 0.
+        ReplyBox.Phase.Cancelling -> (from - now) * p.coerceIn(0f, 1f)
+        else -> 0f
+    }
 
     /** How far the box has turned into its chip (its fill, outline, corners and words): only on Send. */
     fun morph(phase: ReplyBox.Phase, p: Float): Float = if (phase == ReplyBox.Phase.Sending) p.coerceIn(0f, 1f) else 0f

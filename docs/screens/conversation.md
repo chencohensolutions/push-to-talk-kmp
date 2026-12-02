@@ -1078,7 +1078,14 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   gives up its room at the bottom by the same progress (`composerSeat`), so the chat above stays where it is. The keyboard
   comes first (hen, 15:26): once its seat is laid out the box, unseen in it, takes the focus and the keyboard rises, and the
   travel starts as the keyboard does (at most 250 ms later), the list keeping the seat above it; the travelling box is the box
-  being written in on its way (its outline and Send come as it travels), so it arrives as the box in its seat looks. Cancelling (Back, a tap outside, the keyboard going down when empty) is
+  being written in on its way (its outline and Send come as it travels), so it arrives as the box in its seat looks. Each move goes straight to its end, every part
+  moving once, one way (hen, 18:33: "minimum movement, no slide down slide up"; the 18:27 recording had the chat going up
+  with the keyboard and settling 30 px back as the composer gave up its room, and on going back following the keyboard
+  540 px down, then pushed 190 px up by the composer's room): opening and going back lay out their end at once (the
+  keyboard's whole height and no composer room, or no keyboard room and the composer's room; `ReplyBoxMotion.composerRoom`,
+  `KeyboardRoom.pin`) and the list is drawn from where it was (`ReplyBoxMotion.listShift`, as on Send), the progress being
+  how far the keyboard has come or gone. Going back starts as the keyboard starts down (an empty box), and if the chat was
+  at its end when the box opened it returns there in the same move. Cancelling (Back, a tap outside, the keyboard going down when empty) is
   the reverse: the keyboard drops and the box loses its focus where it stands (the bubble's own focus transition), then it
   travels back while its seat shrinks and the composer takes its room again. Send is ONE move (hen, 15:44: "one move between the state
   with the keyboard open and the final state with the message in thread and the keyboard off and the main textbox"; the

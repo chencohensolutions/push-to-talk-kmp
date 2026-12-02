@@ -134,7 +134,7 @@ internal class ReplyBoxUi {
 
     /** How far [place]'s rows, standing at [now], are drawn from where they are laid out ([ReplyBoxMotion.listShift]): on Send, from where they were to where they end. */
     fun listShift(place: ReplyBox.Place, now: Float): Float {
-        if (phase != ReplyBox.Phase.Sending || box.place != place) return 0f
+        if (box.place != place) return 0f
         return ReplyBoxMotion.listShift(phase, p, edgeFrom, now)
     }
 
@@ -144,12 +144,18 @@ internal class ReplyBoxUi {
     fun ask(id: String, item: String, place: ReplyBox.Place) {
         val was = box
         box = box.ask(id, item, place)
-        if (was.phase == ReplyBox.Phase.Closed && box.phase == ReplyBox.Phase.Opening) fresh()
+        if (was.phase == ReplyBox.Phase.Closed && box.phase == ReplyBox.Phase.Opening) { fresh(); edgeFrom = edge() ?: 0f }
+        if (box.phase == ReplyBox.Phase.Cancelling && was.phase != ReplyBox.Phase.Cancelling) edgeFrom = edge() ?: 0f
     }
 
     fun arrived() { box = box.arrived() }
 
-    fun cancel() { box = box.cancel() }
+    /** Going back: where the rows stand now is where the list is drawn from ([listShift]) as its end is laid out at once. */
+    fun cancel() {
+        val was = box.phase
+        box = box.cancel()
+        if (box.phase == ReplyBox.Phase.Cancelling && was != ReplyBox.Phase.Cancelling) edgeFrom = edge() ?: 0f
+    }
 
     /** Send from the open box: the words it sent ([SentBox], its chip's key the box's); null when nothing was sent. */
     fun send(text: String, at: Long): SentBox? {
@@ -175,7 +181,7 @@ internal class ReplyBoxUi {
         box = box.settled()
         flying = false
         if (was.phase == ReplyBox.Phase.Cancelling) cancelled = was.key
-        if (box.phase == ReplyBox.Phase.Opening) fresh()
+        if (box.phase == ReplyBox.Phase.Opening) { fresh(); edgeFrom = edge() ?: 0f }
     }
 
     /** Gone with no move (its page closed). */
@@ -497,8 +503,14 @@ internal class KeyboardRoom(private val ime: androidx.compose.foundation.layout.
     val eased = androidx.compose.animation.core.Animatable(0f)
     var gentle by mutableStateOf(false)
 
-    /** No room at all: a Send lays out its end at once, the keyboard gone (the list is drawn from where it was, [ReplyBoxUi.listShift]). */
-    var off: () -> Boolean = { false }
+    /**
+     * The room a writing box's move lays out at once, its end's (null: the keyboard's own): none on Send and going back,
+     * the keyboard's whole height as it opens; the list is drawn from where it was ([ReplyBoxUi.listShift]).
+     */
+    var pin: () -> Int? = { null }
+
+    /** Where the keyboard's move goes (its whole height as it opens, nothing as it goes). */
+    var target: () -> Int = { 0 }
 
     fun raw(): Int = ime.getBottom(density).also { if (it > full) full = it }
 
@@ -517,7 +529,7 @@ internal class KeyboardRoom(private val ime: androidx.compose.foundation.layout.
         private set
 
     fun px(): Int {
-        if (off()) return 0
+        pin()?.let { return it }
         val r = raw()
         return (if (jump) eased.value.roundToInt() else if (gentle) maxOf(r, eased.value.roundToInt()) else r).also { last = it }
     }
@@ -526,21 +538,24 @@ internal class KeyboardRoom(private val ime: androidx.compose.foundation.layout.
 /** The chat's [KeyboardRoom]; [gentleNow]: whether a keyboard move starting now is a writing box's. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun rememberKeyboardRoom(gentleNow: () -> Boolean, offNow: () -> Boolean): KeyboardRoom {
+internal fun rememberKeyboardRoom(gentleNow: () -> Boolean, pinNow: (KeyboardRoom) -> Int?): KeyboardRoom {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val ime = WindowInsets.ime
     val room = remember(density, ime) { KeyboardRoom(ime, density) }
     val target = WindowInsets.imeAnimationTarget.getBottom(density)
     val gentle = androidx.compose.runtime.rememberUpdatedState(gentleNow)
-    val off = androidx.compose.runtime.rememberUpdatedState(offNow)
-    room.off = { off.value() }
+    val pinned = androidx.compose.runtime.rememberUpdatedState(pinNow)
+    room.pin = { pinned.value(room) }
+    val targetInsets = WindowInsets.imeAnimationTarget
+    room.target = { targetInsets.getBottom(density) }
+    val off = { pinned.value(room) != null }
     val jumpPx = with(density) { 40.dp.toPx() }
     LaunchedEffect(room, target) {
-        if (!gentle.value() || off.value()) {
+        if (!gentle.value() || off()) {
             room.gentle = false
             val from = room.last
             // Already there as its target changes, and far from where the chat was: a jump, not a move. Eased.
-            if (!off.value() && from >= 0 && kotlin.math.abs(target - from) > jumpPx && room.raw() == target) {
+            if (!off() && from >= 0 && kotlin.math.abs(target - from) > jumpPx && room.raw() == target) {
                 room.eased.snapTo(from.toFloat())
                 room.jump = true
                 try {
