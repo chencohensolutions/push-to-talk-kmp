@@ -172,6 +172,12 @@ class ReplyBoxTest {
             val chipNow = BoxRect(20f, 1600f + shift, 300f, 50f)
             assertEquals(chipNow, ReplyBoxMotion.sendFrame(q, sentAt, chipNow, from = 1000f, now = 1600f))
         }
+        // The line of faces under my last message folds away while a reply is written, and comes back in the move that ends it.
+        assertEquals(1f, ReplyBoxMotion.facesShown(ReplyBox.Phase.Closed, 0f))
+        assertEquals(0.75f, ReplyBoxMotion.facesShown(ReplyBox.Phase.Opening, 0.25f))
+        assertEquals(0f, ReplyBoxMotion.facesShown(ReplyBox.Phase.Open, 1f))
+        assertEquals(0.75f, ReplyBoxMotion.facesShown(ReplyBox.Phase.Cancelling, 0.25f))
+        assertEquals(0.4f, ReplyBoxMotion.facesShown(sending, 0.4f))
         // Its progress never runs ahead of the keyboard (the list would go under it), nor faster than its own ease.
         assertEquals(0.25f, ReplyBoxMotion.sendProgress(0.9f, imeNow = 600, imeFrom = 800))
         assertEquals(0.4f, ReplyBoxMotion.sendProgress(0.4f, imeNow = 0, imeFrom = 800))

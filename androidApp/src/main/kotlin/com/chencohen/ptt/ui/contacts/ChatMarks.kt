@@ -340,7 +340,10 @@ internal class MarkHomes {
  * from my side inward, never over one another; with more than [most], the rest as "+N". A tap lists who and when.
  */
 @Composable
-internal fun MarkGap(host: String, marks: List<ReadMarks.Mark>, homes: MarkHomes, most: Int, name: (String) -> String, modifier: Modifier = Modifier, keep: Boolean = false) {
+internal fun MarkGap(host: String, marks: List<ReadMarks.Mark>, homes: MarkHomes, most: Int, name: (String) -> String, modifier: Modifier = Modifier, keep: Boolean = false,
+    /** How much of it shows, 0 to 1, read as it is laid out and drawn: the last line of faces folds away while a reply is written (ReplyBoxMotion.facesShown). */
+    shownBy: () -> Float = { 1f },
+) {
     val shown = marks.count { !it.under }
     val roomy = keep || shown > 0
     val room = remember { Animatable(if (roomy) 1f else 0f) }
@@ -363,7 +366,9 @@ internal fun MarkGap(host: String, marks: List<ReadMarks.Mark>, homes: MarkHomes
             .onPlaced { homes.anchors[host] = it }
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints.copy(minHeight = 0))
-                layout(placeable.width, (MARK_ROOM.toPx() * room.value).roundToInt()) { placeable.place(0, 0) }
+                val s = if (keep) shownBy().coerceIn(0f, 1f) else 1f
+                if (keep || room.value in 0.01f..0.99f) sendLog { "gap $host keep=$keep room=${room.value} shown=$s h=${(MARK_ROOM.toPx() * room.value * s).roundToInt()}" }
+                layout(placeable.width, (MARK_ROOM.toPx() * room.value * s).roundToInt()) { placeable.placeWithLayer(0, 0) { alpha = s } }
             },
     ) {
         Box(Modifier.fillMaxWidth().padding(top = MARK_TOP), contentAlignment = Alignment.TopEnd) {

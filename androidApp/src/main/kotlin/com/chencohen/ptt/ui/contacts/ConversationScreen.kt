@@ -1004,6 +1004,8 @@ private fun ConversationScreenIn(
         }
         val marks by remember(user) { androidx.compose.runtime.derivedStateOf { homes.shown(placesNow.value) } }
         // My last message (a reply too): its faces' room is always kept (MarkGap.keep), so their face only fades in there.
+        // The line of faces under my last message, folded away while a reply is written (hen: "in writing a reply, don't show the avatars line").
+        val facesLine: () -> Float = remember(boxUi) { { com.chencohen.ptt.messaging.ReplyBoxMotion.facesShown(boxUi.box.phase, boxUi.p) } }
         val lastMine = remember(allMessages) { allMessages.filter { it.outgoing && !it.deleted }.maxByOrNull { it.at }?.id }
         // While gaps open and close, the bubbles follow them in the same frame (no glide of their own trailing).
         val gapsNow = marks.filterValues { faces -> faces.any { !it.under } }.keys
@@ -1656,7 +1658,7 @@ private fun ConversationScreenIn(
                                         looksUnread = looksUnread,
                                     )
                                 }
-                                row.mineLast?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark, keep = it == lastMine) }
+                                row.mineLast?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark, keep = it == lastMine, shownBy = facesLine) }
                               }
                             }
                         }
@@ -1678,7 +1680,7 @@ private fun ConversationScreenIn(
                                         looksUnread = looksUnread,
                                     )
                                 }
-                                row.mineLast?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark, keep = it == lastMine) }
+                                row.mineLast?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark, keep = it == lastMine, shownBy = facesLine) }
                             }
                         }
                         // A picture message, a row for each part of it (2026-11-29, hen: "I think it's architecture"; one
@@ -1812,9 +1814,9 @@ private fun ConversationScreenIn(
                                     }
                                 }
                                 if (bottom != null) {
-                                    if (message.outgoing) MarkGap(message.id, faces, homes, marksAcross, nameOfMark, keep = message.id == lastMine)
+                                    if (message.outgoing) MarkGap(message.id, faces, homes, marksAcross, nameOfMark, keep = message.id == lastMine, shownBy = facesLine)
                                     // The faces of my last reply that stayed under it.
-                                    bottom.keptReply?.let { r -> MarkGap(r, marks[r].orEmpty(), homes, marksAcross, nameOfMark, keep = r == lastMine) }
+                                    bottom.keptReply?.let { r -> MarkGap(r, marks[r].orEmpty(), homes, marksAcross, nameOfMark, keep = r == lastMine, shownBy = facesLine) }
                                 }
                             }
                         }
@@ -1828,7 +1830,7 @@ private fun ConversationScreenIn(
                                         MemberHue(if (m.outgoing) null else m.author) { Bubble(m, actions, bubbleCalls, live = b.live, showAuthor = b.showAuthor, group = group != null, reach = b.reach, compact = true) }
                                     }
                                 }
-                                row.mine?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark, keep = it == lastMine) }
+                                row.mine?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark, keep = it == lastMine, shownBy = facesLine) }
                             }
                         }
                         // A burst the chat doesn't keep: nothing while it is live (the panels show it), then a muted
@@ -1898,9 +1900,9 @@ private fun ConversationScreenIn(
                             }
                           }
                           }
-                          if (message.outgoing) MarkGap(message.id, faces, homes, marksAcross, nameOfMark, keep = message.id == lastMine)
+                          if (message.outgoing) MarkGap(message.id, faces, homes, marksAcross, nameOfMark, keep = message.id == lastMine, shownBy = facesLine)
                           // The faces of my last reply that stayed under it.
-                          row.keptReply?.let { r -> MarkGap(r, marks[r].orEmpty(), homes, marksAcross, nameOfMark, keep = r == lastMine) }
+                          row.keptReply?.let { r -> MarkGap(r, marks[r].orEmpty(), homes, marksAcross, nameOfMark, keep = r == lastMine, shownBy = facesLine) }
                         }
                         }
                     }
@@ -2135,7 +2137,7 @@ private fun ConversationScreenIn(
                         val faces = if (m.outgoing) sheetMarks[m.id].orEmpty() else emptyList()
                         Column(itemModifier.zIndex(if (faces.isEmpty()) 0f else 1f)) {
                             replyRow(m, m.outgoing)
-                            if (m.outgoing) MarkGap(m.id, faces, sheetHomes, marksAcross, nameOfMark, keep = m.id == thread.lastOrNull { it.outgoing }?.id)
+                            if (m.outgoing) MarkGap(m.id, faces, sheetHomes, marksAcross, nameOfMark, keep = m.id == thread.lastOrNull { it.outgoing }?.id, shownBy = facesLine)
                         }
                     }
                 }
@@ -2164,7 +2166,7 @@ private fun ConversationScreenIn(
             // Opened from the Talk tab's row: the bottom starts where the tab's own bottom is (the same writing bubble and
             // buttons, above the tabs there) and comes down to its place in the chat's one move (2026-11-29, hen).
             Column(
-                Modifier.fillMaxWidth().onSizeChanged { floatingHeight = it.height }
+                Modifier.fillMaxWidth().onSizeChanged { if (it.height != floatingHeight) sendLog { "floating ${floatingHeight} -> ${it.height} phase=${boxUi.box.phase}" }; floatingHeight = it.height }
                     .onGloballyPositioned {
                         val edge = it.positionInWindow().y + it.size.height
                         if (stage != null) TalkTabMove.bottomEdge = edge else bottomEdge = edge

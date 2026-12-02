@@ -644,7 +644,10 @@ fill does):
   not (2026-12-02, hen: "could you always keep space there for the last avatars?"): their face coming in as they read
   what I just sent only fades in there, and nothing moves at the end of a Send. The chat's end is 5 dp closer to the
   writing box than before (11 dp, the message page's 7 dp; hen: "make the last avatar line a bit closer to the main
-  textbox"). The gap is part of its message's own list item, not a row of its own, so nothing is added to or taken from the
+  textbox"). While a reply is written in its thread's box the line of faces under my last message folds away (hen: "in
+  writing a reply, don't show the avatars line"): its room and its faces go in the box's opening move, stay away while it is
+  open, and come back with the move that ends it, going back or Send's one move, never a step of their own
+  (`ReplyBoxMotion.facesShown`). The gap is part of its message's own list item, not a row of its own, so nothing is added to or taken from the
   list as faces come and go.
 - When someone reads or receives further, their face glides from its gap to the new one (250 ms), over the bubbles
   between, while the gap it leaves closes and the one it comes to opens, all in one move; the bubbles follow in the same

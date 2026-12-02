@@ -546,6 +546,7 @@ internal fun Modifier.boxShift(ui: ReplyBoxUi, place: ReplyBox.Place, edge: (top
         .layout { measurable, constraints ->
             val placeable = measurable.measure(constraints)
             val now = edge(ui.tops[place] ?: 0f, placeable.height)
+            if (ui.edges[place] != now) sendLog { "edge $place ${ui.edges[place]} -> $now h=${placeable.height} phase=${ui.phase} p=${ui.p}" }
             ui.edges[place] = now
             layout(placeable.width, placeable.height) {
                 placeable.placeWithLayer(0, 0) { translationY = ui.listShift(place, now) }
@@ -561,4 +562,9 @@ internal fun sentIsRtl(text: String): Boolean? {
         }
     }
     return null
+}
+
+/** Send's moves, frame by frame, for checking on a phone: adb shell setprop log.tag.SendMove DEBUG (off otherwise). */
+internal inline fun sendLog(line: () -> String) {
+    if (android.util.Log.isLoggable("SendMove", android.util.Log.DEBUG)) android.util.Log.d("SendMove", line())
 }

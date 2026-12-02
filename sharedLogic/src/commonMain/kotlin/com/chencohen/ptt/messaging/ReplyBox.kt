@@ -159,6 +159,18 @@ object ReplyBoxMotion {
         ReplyBox.Phase.Open -> 0f
     }
 
+    /**
+     * How much the line of faces under my last message shows (2026-12-02, hen: "in writing a reply, don't show the
+     * avatars line"): it folds away in the box's opening move, stays away while the box is open, and is back with the
+     * move that ends it (going back, or Send's one move), never a step of its own.
+     */
+    fun facesShown(phase: ReplyBox.Phase, p: Float): Float = when (phase) {
+        ReplyBox.Phase.Closed -> 1f
+        ReplyBox.Phase.Opening, ReplyBox.Phase.Cancelling -> 1f - p.coerceIn(0f, 1f)
+        ReplyBox.Phase.Open -> 0f
+        ReplyBox.Phase.Sending -> p.coerceIn(0f, 1f)
+    }
+
     /** Whether the main writing box is drawn at its own place (else it is the box in the thread, or on its way). */
     fun composerShown(phase: ReplyBox.Phase): Boolean = phase == ReplyBox.Phase.Closed || phase == ReplyBox.Phase.Sending
 
