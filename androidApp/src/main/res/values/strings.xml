@@ -1319,4 +1319,6 @@
     </plurals>
     <string name="page_open_thread">Open this picture’s replies</string>
     <string name="page_reply_here">Write a reply here</string>
+    <string name="chat_open_page">Open</string>
+    <string name="chat_open_thread">Open thread</string>
 </resources>

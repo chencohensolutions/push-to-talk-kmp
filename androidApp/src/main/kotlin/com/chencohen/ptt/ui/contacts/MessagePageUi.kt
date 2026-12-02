@@ -3,6 +3,7 @@ package com.chencohen.ptt.ui.contacts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -104,7 +105,7 @@ internal fun MessagePageView(
  * left stay as the draft ([text] is the page's, kept by thread).
  */
 @Composable
-internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, send: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, send: (String) -> Unit, modifier: Modifier = Modifier, sending: String? = null, scope: String = "page") {
     val focus = remember { FocusRequester() }
     LaunchedEffect(item) { focus.requestFocus() }
     Row(
@@ -113,12 +114,14 @@ internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, 
         verticalAlignment = Alignment.Bottom,
     ) {
         Row(
-            Modifier.background(LibraryColors.Mine, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
+            Modifier.background(LibraryColors.Mine, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 8.dp)
+                .then(if (sending != null) Modifier.border(1.5.dp, LibraryColors.OnMine.copy(alpha = 0.5f), RoundedCornerShape(16.dp)) else Modifier),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            BasicTextField(
-                text, change, Modifier.focusRequester(focus).testTag("page-box-$item").heightIn(min = 22.dp).weight(1f, fill = false),
+            // Sent: the box itself is the reply, dashed while it goes, in the same place and shape (no clearing flash).
+            if (sending != null) Text(sending, style = LibraryType.Message, color = LibraryColors.OnMine, modifier = Modifier.testTag("$scope-box-sending-$item")) else BasicTextField(
+                text, change, Modifier.focusRequester(focus).testTag("$scope-box-$item").heightIn(min = 22.dp).weight(1f, fill = false),
                 textStyle = LibraryType.Message.copy(color = LibraryColors.OnMine),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(LibraryColors.OnMine),
                 decorationBox = { inner ->
@@ -128,9 +131,9 @@ internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, 
                     }
                 },
             )
-            if (text.isNotBlank()) Text(
+            if (sending == null && text.isNotBlank()) Text(
                 "↑", color = LibraryColors.OnMine, style = LibraryType.Message,
-                modifier = Modifier.testTag("page-box-send-$item").clickable { send(text.trim()) }.padding(horizontal = 6.dp),
+                modifier = Modifier.testTag("$scope-box-send-$item").clickable { send(text.trim()) }.padding(horizontal = 6.dp),
             )
         }
     }

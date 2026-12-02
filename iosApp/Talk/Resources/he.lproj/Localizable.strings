@@ -1247,4 +1247,6 @@
 "fold_jump" = "מעבר לתגובות ממש למטה";
 "page_open_thread" = "פתיחת התגובות של התמונה";
 "page_reply_here" = "כתיבת תגובה כאן";
+"chat_open_page" = "פתיחה";
+"chat_open_thread" = "פתיחת התגובות";
 "app_name" = "Talk";

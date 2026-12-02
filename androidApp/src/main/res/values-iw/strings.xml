@@ -1336,4 +1336,6 @@
     </plurals>
     <string name="page_open_thread">פתיחת התגובות של התמונה</string>
     <string name="page_reply_here">כתיבת תגובה כאן</string>
+    <string name="chat_open_page">פתיחה</string>
+    <string name="chat_open_thread">פתיחת התגובות</string>
 </resources>

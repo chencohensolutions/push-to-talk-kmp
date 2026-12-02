@@ -1022,10 +1022,18 @@ somehow below the message", then "i want to be able to collapse the replies"; af
 - **Replying in place** (`ChatRows.boxPlace` → `ReplyBoxPlace`, `DoubleTapRule`): the logic of where a reply written
   now lands is shared: under the message or picture when it joins the thread's latest run (`Replies.joinsLatest`), else
   at the chat's end as the start of a later part. Swipe-to-reply and a double tap (edit on my own words and sound on a
-  video stay; everywhere else a reply) no longer open the thread's sheet. **Not built yet:** the box in the chat's own
-  list where the reply will land; for now they open the message page with the thread's writing box open. Also not yet:
-  the box turning into the reply in place on Send, live typing from the page's box, "Open" in the long-press bar and
-  "Open thread" on a picture's long press, and iOS's screens.
+  video stay; everywhere else a reply, and a double tap on a thread's tray, part or reply) no longer open the sheet: a
+  writing box stands IN THE CHAT'S LIST where the reply will land (`ChatRows.boxPlace`; the list item "reply-box",
+  tags `chat-box-<item>`, `chat-box-send-<item>`): under the message or picture when it joins the latest run, else
+  at the chat's end; focused, keyboard up, the list gliding to it. A message with no thread shows only the box
+  there; back or a tap outside closes it (words stay as the draft). A single tap on a thread still opens the message
+  page. On Send, the box itself becomes the reply (its words stay in place, dashed while it goes, until the reply lands in
+  its tray; no clearing flash); both boxes (chat and page) send the live draft as they are written (`actions.draft`,
+  the reply's `reply_to`). The selection bar has "Open" (a message with replies: its page) and "Open thread" (one
+  picture with replies: its thread page). The fold line's dashes are in the thread's colour with light words.
+  **Not yet:** at the chat's end the box has no slim head with the picture or message beside it; the box's shape
+  doesn't morph into the bubble (it is replaced when the reply lands); jumping by row index is one off past an open box;
+  iOS's screens.
 - **New replies out of view.** A calm pill over the bottom: "↑ Dana replied" / "↑ תשובה מדנה", or "↑ 3 new replies";
   a tap glides to the oldest one's message and opens its sheet. Replies go from the pill once their message is in view.
 - **Elsewhere.** A reply whose message isn't in the chat (not loaded yet, or from before an install) shows in the flow as
