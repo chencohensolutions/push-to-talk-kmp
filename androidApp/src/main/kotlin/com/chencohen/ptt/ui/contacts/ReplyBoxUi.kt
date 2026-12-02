@@ -144,7 +144,7 @@ internal class ReplyBoxUi {
     fun ask(id: String, item: String, place: ReplyBox.Place) {
         val was = box
         box = box.ask(id, item, place)
-        if (was.phase == ReplyBox.Phase.Closed && box.phase == ReplyBox.Phase.Opening) { fresh(); edgeFrom = edge() ?: 0f }
+        if (was.phase == ReplyBox.Phase.Closed && box.phase == ReplyBox.Phase.Opening) { fresh(); edgeFrom = edge() ?: 0f; keepComposerRest() }
         if (box.phase == ReplyBox.Phase.Cancelling && was.phase != ReplyBox.Phase.Cancelling) edgeFrom = edge() ?: 0f
     }
 
@@ -181,7 +181,7 @@ internal class ReplyBoxUi {
         box = box.settled()
         flying = false
         if (was.phase == ReplyBox.Phase.Cancelling) cancelled = was.key
-        if (box.phase == ReplyBox.Phase.Opening) { fresh(); edgeFrom = edge() ?: 0f }
+        if (box.phase == ReplyBox.Phase.Opening) { fresh(); edgeFrom = edge() ?: 0f; keepComposerRest() }
     }
 
     /** Gone with no move (its page closed). */
@@ -244,7 +244,28 @@ internal class ReplyBoxUi {
             // Riding with the list's own move (its rows' edge then and as laid out now), only its turn into the chip on top.
             return ReplyBoxMotion.sendFrame(p, sent, rect(chip), edgeFrom, edge() ?: edgeFrom)
         }
-        return ReplyBoxMotion.frame(phase, p, rect(composer), rect(bubble), rect(chip))
+        // Opening and going back: the main box's own place at rest (on the screen, as it was before the move laid out its end)
+        // carried up by the keyboard as it comes or goes, so the box leaves from and lands on the main box riding the keyboard's
+        // top, as it did when the composer's room followed the keyboard (2026-12-02, hen 18:57: "the main textbox should move
+        // into the thread, it worked before": laid out at its end, the composer stood above the whole keyboard from the start).
+        val home = if (phase == ReplyBox.Phase.Opening || phase == ReplyBox.Phase.Cancelling) composerRest?.let { r ->
+            val at = root.windowToLocal(Offset(r.left, r.top))
+            BoxRect(at.x, at.y - lift(), r.width, r.height)
+        } else null
+        return ReplyBoxMotion.frame(phase, p, home ?: rect(composer), rect(bubble), rect(chip))
+    }
+
+    /** The main box at rest on the screen (window pixels), kept as a box opens: where it leaves from and comes home to. */
+    private var composerRest: BoxRect? = null
+
+    /** How far the keyboard lifts the main box now (its own height less the navigation bar's), pixels. */
+    var lift: () -> Float = { 0f }
+
+    private fun keepComposerRest() {
+        val c = composer?.takeIf { it.isAttached } ?: return
+        val at = c.localToWindow(Offset.Zero)
+        // Less the keyboard's lift as it stands, so it is the place at rest.
+        composerRest = BoxRect(at.x, at.y + lift(), c.size.width.toFloat(), c.size.height.toFloat())
     }
 }
 

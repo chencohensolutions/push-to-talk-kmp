@@ -511,6 +511,8 @@ private fun ConversationScreenIn(
         },
     )
     val navBars = androidx.compose.foundation.layout.WindowInsets.navigationBars
+    val navDensity = androidx.compose.ui.platform.LocalDensity.current
+    boxUi.lift = { if (split != null) 0f else (keyboardRoom.raw() - navBars.getBottom(navDensity)).coerceAtLeast(0).toFloat() }
     Column(
         Modifier.fillMaxSize().background(LibraryColors.Background.copy(alpha = seeThrough))
             // The keyboard's room follows its animation frame by frame (2026-11-24, hen); the window grows with it.
