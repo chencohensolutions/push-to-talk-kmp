@@ -1128,9 +1128,9 @@ it is kept on the server; the receiver is told only inside the encrypted message
 **The button, a state pill** (2026-12-02, hen picked option B): round with the sliders at Normal, **never a dot** (Live typing
 and Show I've read show only inside the drawer). While something is on it opens sideways into a pill, in one smooth width
 move, and stays so while it is on (`ChatOptions.chips`): the teal **moon** with the end ("00:47"), **next** (הבאה) or **∞**
-for Quiet; the red **bell** with **next** or **1h** (שעה) for Urgent; the amber **crossed speaker** with a countdown (m:ss,
-h:mm for an hour) or **∞** for their silence. Two at once: my tone in full, the silence as a small icon inside the pill. The
-countdown ticks each second only while it shows, and the pill folds the moment the last thing ends. There is **no line in the
+for Quiet; the red **bell** with **next** or **1h** (שעה) for Urgent; the amber **crossed speaker** with the end time (no countdown, 2026-12-02, hen: "don't show count down on menu")
+or **∞** for their silence. Two at once: my tone in full, the silence as a small icon inside the pill. The
+pill folds the moment the last thing ends. There is **no line in the
 header** for any of it any more (the old `chat-tone-line` is gone, in a group's header too). **Send**'s arrow gets a teal
 outline and a small moon badge while quiet, and turns red with a bell badge while urgent; Push carries the same badge on its
 corner. The bubble shows **🌙** or **🔔** before its time, on both sides (`ChatTones.stamp`).
