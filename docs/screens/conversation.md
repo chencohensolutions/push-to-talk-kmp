@@ -1051,7 +1051,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   Back, a tap outside or the keyboard going down (when empty), and a new double tap opens it again (`ReplyBoxState`: one box,
   every ask counted so asking where it is open focuses it again). The list glides to the box once when it opens and then
   scrolls freely. The message page's box sends the same way (its sent chips are `MessagePage.Run.pending`). The page rises
-  over the chat opaque, in one move, with no crossfade. **Not yet:** the read face still walks to its new place; iOS's screens.
+  over the chat opaque, in one move, with no crossfade. The read face of my replies in one thread's tray doesn't walk from chip to chip when a new reply lands: it grows in at its new place in the same move (`MarkHomes.together`). **Not yet:** iOS's screens.
 - **No banner, one look** (2026-12-02, hen: "the banner is useless"): the bar over the writing bubble that said what it answers
   (thumbnail, ×) is gone; a reply is written in a box in the chat or on the message page, which is the main writing bubble
   itself (`ComposeBubble`: dashed outline, fill, placeholder, the Send button once it has words), and while it is in the chat

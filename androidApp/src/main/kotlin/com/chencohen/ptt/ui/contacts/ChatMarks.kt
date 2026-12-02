@@ -310,6 +310,13 @@ internal class MarkHomes {
     val anchors = HashMap<String, LayoutCoordinates>()
     val last = HashMap<Pair<String, Boolean>, Home>()
 
+    /**
+     * Whether two of my messages' gaps are in one thread's tray (replies to the same message or picture): a face moving from
+     * one to the other doesn't walk over the chips between, it appears at its new place in the same move the new chip's slot
+     * grows in (2026-12-02, hen: the read face after Send).
+     */
+    var together: (String, String) -> Boolean = { _, _ -> false }
+
     /** The gaps that are on screen (composed), by message. */
     val present = mutableStateMapOf<String, Boolean>()
 
@@ -446,11 +453,14 @@ private fun MarkFace(mark: ReadMarks.Mark, host: String, slot: Int, homes: MarkH
     val id = mark.who to mark.read
     val home = remember { MarkHomes.Home(host) }
     // Where it was until now, if that was another gap (left within the last moment, or still there).
-    val from = remember {
+    val prior = remember {
         homes.last[id]?.takeIf { it.host != host && (it.leftAt == 0L || android.os.SystemClock.uptimeMillis() - it.leftAt < 1_000) }
     }
+    // Within one tray it doesn't glide: it grows in at its new place.
+    val near = remember { prior != null && homes.together(prior.host, host) }
+    val from = if (near) null else prior
     val glide = remember { Animatable(if (from != null) 0f else 1f) }
-    val grown = remember { Animatable(if (from == null && comesIn) 0f else 1f) }
+    val grown = remember { Animatable(if ((from == null && comesIn) || near) 0f else 1f) }
     val start = remember { arrayOfNulls<Offset>(1) }
     val place by animateFloatAsState(slot.toFloat(), lineMove(), label = "place")
     LaunchedEffect(Unit) {

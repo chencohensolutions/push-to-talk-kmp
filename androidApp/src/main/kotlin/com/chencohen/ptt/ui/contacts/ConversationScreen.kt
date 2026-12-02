@@ -977,6 +977,12 @@ private fun ConversationScreenIn(
         val time = rows.timeline
         val placesNow = androidx.compose.runtime.rememberUpdatedState(rows.places)
         val homes = remember(user) { MarkHomes() }
+        // Faces of one thread's tray don't walk from reply to reply: they come in at their new place.
+        homes.together = { a, b ->
+            val ra = allMessages.firstOrNull { it.id == a }?.replyTo
+            val rb = allMessages.firstOrNull { it.id == b }?.replyTo
+            ra != null && rb != null && ra.id == rb.id && ra.item == rb.item
+        }
         val marks by remember(user) { androidx.compose.runtime.derivedStateOf { homes.shown(placesNow.value) } }
         // While gaps open and close, the bubbles follow them in the same frame (no glide of their own trailing).
         val gapsNow = marks.filterValues { faces -> faces.any { !it.under } }.keys
