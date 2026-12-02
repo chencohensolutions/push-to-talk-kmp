@@ -122,6 +122,8 @@ internal fun ComposeBubble(
     opens: Boolean = false,
     /** How much of its shadow it has, 0 to 1: none inside a thread (2026-12-02, hen: "when textbox inside thread remove the shadow"). */
     lift: Float = 1f,
+    /** How far it is the bubble being written in, 0 (resting) to 1, given from outside: the travelling box's, by its move's progress. Null: its own 250 ms turn. */
+    openBy: Float? = null,
 ) {
     // The field's own value, composition included, kept as the keyboard gives it (2026-11-24, hen: suggestions and
     // autocorrect didn't take when it was rebuilt from the text each time): set from outside only when the text
@@ -133,10 +135,11 @@ internal fun ComposeBubble(
     // One element, resting ("Write a message…", dashed) or writing (coral outline), morphing both ways in 250 ms on the
     // keyboard's easing (2026-11-24, hen); with text in it, it stays writing. Same size in both (no jump), anchored on
     // my side, no label.
-    val open by androidx.compose.animation.core.animateFloatAsState(
+    val openOwn by androidx.compose.animation.core.animateFloatAsState(
         if (editing || text.isNotEmpty()) 1f else 0f,
         tween(250, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "writing",
     )
+    val open = openBy ?: openOwn
     val style = LibraryType.Message.copy(color = LibraryColors.OnBackground)
     val label = stringResource(R.string.chat_send)
     @Suppress("NAME_SHADOWING") val hint = hint ?: stringResource(R.string.chat_write_hint)

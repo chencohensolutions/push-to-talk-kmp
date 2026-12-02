@@ -343,6 +343,8 @@ internal class MarkHomes {
 internal fun MarkGap(host: String, marks: List<ReadMarks.Mark>, homes: MarkHomes, most: Int, name: (String) -> String, modifier: Modifier = Modifier, keep: Boolean = false,
     /** How much of it shows, 0 to 1, read as it is laid out and drawn: the last line of faces folds away while a reply is written (ReplyBoxMotion.facesShown). */
     shownBy: () -> Float = { 1f },
+    /** The chat's writing box, told where the kept line is and how tall (what stands over it moves as it folds: ReplyBoxUi.ahead). */
+    box: ReplyBoxUi? = null,
 ) {
     val shown = marks.count { !it.under }
     val roomy = keep || shown > 0
@@ -363,11 +365,12 @@ internal fun MarkGap(host: String, marks: List<ReadMarks.Mark>, homes: MarkHomes
     val more = ReadMarks.more(marks, most)
     Box(
         modifier.fillMaxWidth()
-            .onPlaced { homes.anchors[host] = it }
+            .onPlaced { homes.anchors[host] = it; if (keep && box != null) box.facesAt = it }
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints.copy(minHeight = 0))
                 val s = if (keep) shownBy().coerceIn(0f, 1f) else 1f
                 if (keep || room.value in 0.01f..0.99f) sendLog { "gap $host keep=$keep room=${room.value} shown=$s h=${(MARK_ROOM.toPx() * room.value * s).roundToInt()}" }
+                if (keep && box != null) { box.facesFull = (MARK_ROOM.toPx() * room.value).roundToInt(); box.facesNow = (MARK_ROOM.toPx() * room.value * s).roundToInt() }
                 layout(placeable.width, (MARK_ROOM.toPx() * room.value * s).roundToInt()) { placeable.placeWithLayer(0, 0) { alpha = s } }
             },
     ) {

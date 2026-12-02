@@ -450,16 +450,19 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
                 })
                 .combinedClickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = label, onClick = open, onDoubleClick = replyHere)
                 .padding(start = side, end = side, top = if (header != null) 0.dp else if (opens) 8.dp else 5.dp, bottom = if (footer != null || !closes) 0.dp else 8.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
+            // The room between what is in the tray is each chip's own, over it (ChipGap), so the writing box's comes and
+            // goes with its seat: as the tray's spacing it was there whole the moment the box's row was, a 14 px step up
+            // before the opening and down after going back (hen's recording of 19:05).
             header?.invoke()
             // The replies and then their drafts, each under its chip's key and drawn by the one chip, so a draft that
             // becomes its reply is the same chip, in place (2026-11-30, hen): its caret goes and its fill turns solid.
             val chips = replies.map { ChipEntry(chipKey(it.id), it, null) } + live.map { ChipEntry(it.key, null, it) }
             BoxHeld(onlyBox != null || LocalBoxHeld.current) {
-            chips.forEach { e ->
+            chips.forEachIndexed { i, e ->
                 androidx.compose.runtime.key(e.key) {
                     Column {
+                        if (i > 0 || header != null) ChipGap(e.key)
                         // Over a run of replies, the line with when it came; one that comes with the reply grows in
                         // with its chip's turn, not as a jump.
                         DividerSlot(e.message?.let { dividers[it.id] })
@@ -469,9 +472,22 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
                 }
             }
             }
-            footer?.invoke()
+            if (footer != null) { ChipGap(null); footer() }
         }
     }
+}
+
+/** The room over a chip in a tray (5 dp); the writing box's ([key] its chip's) grows and shrinks with its seat ([ReplyBoxUi.growOf]) unless what holds it does. */
+@Composable
+private fun ChipGap(key: String?) {
+    val ui = LocalReplyBox.current
+    val held = LocalBoxHeld.current
+    Box(Modifier.layout { measurable, constraints ->
+        measurable.measure(constraints)
+        val full = 5.dp.roundToPx()
+        layout(0, if (ui == null || key == null || held) full else kotlin.math.round(full * ui.growOf(key)).toInt())
+        { }
+    })
 }
 
 /** A replies window's bottom corners where it ends the bubble: the bubble's, less its outline. */
