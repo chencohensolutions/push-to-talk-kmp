@@ -22,9 +22,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -94,15 +92,6 @@ internal fun OptionsButton(size: Dp, ui: ChatOptionsUi, reading: LayoutDirection
     val label = stringResource(R.string.chat_options)
     val chips = ui.view.chips
     val first = chips.firstOrNull()
-    // A countdown ticks each second, only while one shows.
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val counting = chips.any { it.kind == OptionChipKind.SILENCE && it.endsAt != null }
-    LaunchedEffect(counting) {
-        while (counting) {
-            now = System.currentTimeMillis()
-            kotlinx.coroutines.delay(1_000 - now % 1_000)
-        }
-    }
     val state = chips.map { chipLine(it, ui.name) }.joinToString(", ")
     val fill = when (first?.kind) {
         OptionChipKind.URGENT -> LibraryColors.Error
@@ -144,7 +133,7 @@ internal fun OptionsButton(size: Dp, ui: ChatOptionsUi, reading: LayoutDirection
                 Row(Modifier.heightIn(min = size).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val ink = chipInk(first.kind, filled = true)
                     Icon(chipIcon(first.kind), null, tint = ink, modifier = Modifier.size(size * 0.4f))
-                    Text(chipShort(first, now), color = ink, style = LibraryType.Caption, maxLines = 1, modifier = Modifier.testTag("chat-options-pill"))
+                    Text(chipShort(first), color = ink, style = LibraryType.Caption, maxLines = 1, modifier = Modifier.testTag("chat-options-pill"))
                     chips.getOrNull(1)?.let { second ->
                         Box(
                             Modifier.size(22.dp).background(if (second.kind == OptionChipKind.URGENT) LibraryColors.Error else LibraryColors.Raised, CircleShape),
@@ -174,23 +163,19 @@ private fun chipInk(kind: OptionChipKind, filled: Boolean): Color = when (kind) 
     OptionChipKind.SILENCE -> LibraryColors.Warning
 }
 
-/** What the pill says of [chip]: "00:47", "next", "1h", "∞", or the silence's countdown (m:ss, h:mm for an hour). */
+/** What the pill says of [chip]: the end time ("00:47"), "next", "1h" or "∞". No countdown (2026-12-02, hen: "don't show count down on menu"). */
 @Composable
-private fun chipShort(chip: OptionChip, now: Long): String = when (chip.kind) {
+private fun chipShort(chip: OptionChip): String = when (chip.kind) {
     OptionChipKind.QUIET, OptionChipKind.URGENT -> when (chip.length) {
         ToneLength.NEXT -> stringResource(R.string.chat_pill_next)
         ToneLength.UNTIL_OFF -> "∞"
         else -> if (chip.kind == OptionChipKind.URGENT) stringResource(R.string.chat_pill_hour) else clock(chip.endsAt)
     }
-    OptionChipKind.SILENCE -> chip.endsAt?.let { countdown(it - now) } ?: "∞"
+    OptionChipKind.SILENCE -> chip.endsAt?.let { clock(it) } ?: "∞"
 }
 
 private fun clock(at: Long?): String = at?.let { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(it)) }.orEmpty()
 
-private fun countdown(leftMs: Long): String {
-    val s = (leftMs.coerceAtLeast(0) + 999) / 1000
-    return if (s >= 3600) "%d:%02d".format(java.util.Locale.ROOT, s / 3600, (s % 3600) / 60) else "%d:%02d".format(java.util.Locale.ROOT, s / 60, s % 60)
-}
 
 /** [chip] said in words, for TalkBack ("Quiet until 00:47", "Silenced until 00:52"). */
 @Composable
