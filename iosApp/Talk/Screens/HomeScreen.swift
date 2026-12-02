@@ -1,7 +1,8 @@
 import SharedLogic
 import SwiftUI
 
-/// Home: the Chats list with what needs doing above it, and the pages pushed over it (docs/screens/chats.md).
+/// Home: the Talk screen's list (docs/screens/quick-talk.md; 2026-12-02, hen: every contact on the Talk screen, the pinned
+/// ones first), with what needs doing above it and the pages pushed over it. The Android app's stage and Push are next.
 struct HomeScreen: View {
     @EnvironmentObject var model: TalkModel
     @EnvironmentObject var connection: ConnectionStore
@@ -9,11 +10,13 @@ struct HomeScreen: View {
     @EnvironmentObject var messages: Messages
     @State var path: [Route] = []
     @State var linking = false
+    @State var query = ""
 
     var body: some View {
         NavigationStack(path: $path) {
             list
-                .navigationTitle(L("chats_title"))
+                .navigationTitle(L("quick_talk_title"))
+                .searchable(text: $query, prompt: L("talk_search"))
                 .navigationBarTitleDisplayMode(.large)
                 .toolbarBackground(Palette.background, for: .navigationBar)
                 .toolbar {
@@ -71,19 +74,24 @@ struct HomeScreen: View {
     private var list: some View {
         let state = chats.state
         let me = model.ptt.myUser
-        let rows = IosViews.shared.chatRows(state: state, me: me)
+        let pinned = IosViews.shared.pinnedRows(state: state, me: me, query: query) { ChatRowView.name(of: $0) }
+        let everyone = IosViews.shared.everyoneRows(state: state, me: me, query: query) { ChatRowView.name(of: $0) }
         return ScrollView {
             LazyVStack(spacing: 0) {
                 cards(state, me: me)
-                if rows.isEmpty {
-                    EmptyState(icon: "bubble.left.and.bubble.right", text: L("chats_empty")).padding(.top, 96)
-                } else {
-                    ForEach(rows, id: \.chat) { row in
-                        Button { path.append(.conversation(row.chat)) } label: {
-                            ChatRowView(row: row)
-                        }
-                        .buttonStyle(.plain)
+                if pinned.isEmpty && everyone.isEmpty {
+                    if query.isEmpty {
+                        EmptyState(icon: "bubble.left.and.bubble.right", text: L("chats_empty")).padding(.top, 96)
+                    } else {
+                        Text(L("talk_search_none")).font(.bodyText).foregroundStyle(Palette.muted).padding(24)
                     }
+                } else {
+                    if !pinned.isEmpty {
+                        ListLabel(text: L("talk_pinned"), pin: true)
+                        rows(pinned)
+                        if !everyone.isEmpty { ListLabel(text: L("talk_everyone"), pin: false) }
+                    }
+                    rows(everyone)
                 }
             }
             .padding(.bottom, 24)
@@ -92,6 +100,15 @@ struct HomeScreen: View {
         .refreshable {
             model.ptt.connection.connect()
             model.ptt.messaging.refreshContacts()
+        }
+    }
+
+    private func rows(_ rows: [ChatListRow]) -> some View {
+        ForEach(rows, id: \.chat) { row in
+            Button { path.append(.conversation(row.chat)) } label: {
+                ChatRowView(row: row)
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -160,7 +177,7 @@ struct ChatRowView: View {
                     }
                 }
                 HStack(spacing: 6) {
-                    Text(line.text).font(.bodyText).foregroundStyle(line.warning ? Palette.warning : Palette.muted).lineLimit(1)
+                    Text(line.text).font(.bodyText).foregroundStyle(line.warning ? Palette.warning : IosViews.shared.missedCall(row: row) ? Palette.error : Palette.muted).lineLimit(1)
                     Spacer(minLength: 4)
                     if row.unread > 0 {
                         Text(ChatList.shared.badge(unread: row.unread))
@@ -179,7 +196,9 @@ struct ChatRowView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var name: String {
+    private var name: String { ChatRowView.name(of: row) }
+
+    static func name(of row: ChatListRow) -> String {
         if let group = row.group { return Lines.groupName(group) }
         return row.contact?.name ?? row.chat
     }
@@ -187,5 +206,23 @@ struct ChatRowView: View {
     private var line: (text: String, warning: Bool) {
         guard let line = ChatList.shared.lineOf(row: row) else { return ("", false) }
         return (Lines.row(line), line.warning)
+    }
+}
+
+/// "Pinned" (with a pin) and "Everyone": small muted words over their part of the list, a hairline after them.
+struct ListLabel: View {
+    let text: String
+    let pin: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if pin { Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Palette.muted) }
+            Text(text).font(.small.weight(.bold)).foregroundStyle(Palette.muted)
+            Rectangle().fill(Palette.muted.opacity(0.18)).frame(height: 1)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .padding(.bottom, 2)
+        .accessibilityAddTraits(.isHeader)
     }
 }
