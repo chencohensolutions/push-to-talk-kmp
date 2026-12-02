@@ -117,7 +117,7 @@ internal data class TalkListItem(
  * contact will be in talk screen"; mock talk-all-contacts, "B and still pinned first"). The chosen chat is on the stage, a
  * raised card at the top: its face, name and line, its live voice and video. Under it the list: the pinned chats (Quick
  * talk on: "show on the Talk screen" on their page) in the order they were pinned, then everyone else, the latest first
- * (shared TalkList). Three rules, as before: touch a row to put it on the stage, hold Push to talk to it, touch the
+ * (shared TalkList). Three rules, as before: touch a row to open its chat (the chat you open from here is on the stage when you come back), hold Push to talk to it, touch the
  * writing bubble to write to it; touching the stage opens its chat. Whoever starts talking is put on the stage, never
  * while my push runs. Scrolling the list shrinks the stage to a slim card, never away. The cards (an update, a pair
  * request, register again) are at the top of the list; "+" opens New chat; the magnifier searches by name.
@@ -204,12 +204,13 @@ internal fun QuickTalkHome(
     val meNow = androidx.compose.runtime.rememberUpdatedState(me)
     val nameOfNow = androidx.compose.runtime.rememberUpdatedState(nameOf)
     val writeNow = androidx.compose.runtime.rememberUpdatedState(write)
+    val pageShownNow = androidx.compose.runtime.rememberUpdatedState(pageShown)
     val cardsNow = androidx.compose.runtime.rememberUpdatedState(cards)
     val stageAndList = remember {
         androidx.compose.runtime.movableContentOf { overlay: @Composable () -> Unit ->
             StageAndList(
                 ui, list, meNow.value, { u -> nameOfNow.value(u) },
-                choose = { c -> com.chencohen.ptt.talk.live.TalkTabChoice.tap(c, ui.value.busy)?.let { asked = it } },
+                choose = { c -> com.chencohen.ptt.talk.live.TalkTabChoice.tap(c, ui.value.busy)?.let { pageShownNow.value(it) } },
                 open = { c ->
                     com.chencohen.ptt.ui.contacts.TalkTabMove.go(c)
                     writeNow.value(c)
@@ -444,7 +445,7 @@ private fun TalkRow(
             .background(LibraryColors.Raised.copy(alpha = bg), RoundedCornerShape(20.dp))
             .semantics { selected = chosen }
             .testTag(testTag)
-            .clickable(enabled = !busy || chosen, role = Role.Button) { if (chosen) open() else choose() }
+            .clickable(role = Role.Button) { if (!chosen) choose(); open() }
             .padding(horizontal = 10.dp, vertical = if (chosen) 8.dp else 4.dp),
     ) {
         // The pill inside the row (2026-11-30, hen's "row-pill" mock; the shared TalkRowLive decides): option A, my face at
