@@ -1010,7 +1010,11 @@ somehow below the message", then "i want to be able to collapse the replies"; af
 - **A tap on a part's head** (the slim line, or the words whole, over a later part) goes to what it answers with its
   glow: the picture's own row, or the message's head (a picture message's top half; a text message, its compact line
   when folded), a tall one shown from its start (2026-12-02, hen: "when tapping on replied message header it should scroll
-  to that header").
+  to that header"). However old it is: a message older than the ones shown (a chat opens with its newest 200, older ones
+  join as the scroll nears them) has its history shown back to it first (`ChatRowsController.showThrough`,
+  `ChatRows.windowFor`), then the same jump (2026-12-02, hen: "when i tap on the header of segments it should go to the
+  original message, its not working": its row wasn't in the list, so the tap did nothing). The "↑ N earlier replies"
+  link does the same.
 - **The original is always minimized where its thread goes on** (`ReplyFold`; 2026-12-02, hen approved "P", mock
   `collapse-picture.png`; 20:25: "i want always that the original will look minimized"). A thread's latest later part shows
   its picture big (a text message's: its words whole). Wherever a thread has a later part, however far below it is (until

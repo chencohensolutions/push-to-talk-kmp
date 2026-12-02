@@ -1317,9 +1317,22 @@ private fun ConversationScreenIn(
             // It and the thread's line below are made once for the chat, not each time the list is built (2026-11-29,
             // hen: "I think it's architecture"): a row given a new one each time counted as changed and was built again.
             val jumpEdge = with(density) { JUMP_EDGE.toPx() }
-            val jump: (String, Boolean) -> Unit = remember(user, list, jumpEdge) {
+            // A row older than the ones shown (a part's head going up to a message from days ago) isn't in the list: its
+            // history joins first, and the jump waits until its row is laid out (2026-12-02, hen: "when i tap on the header
+            // of segments it should go to the original message, its not working"; the tap did nothing).
+            val reveal: suspend (String) -> Boolean = remember(user, rowsController) {
+                { key ->
+                    rowsNow.value.index[key] != null || rowsController.showThrough(key) &&
+                        kotlinx.coroutines.withTimeoutOrNull(3_000) {
+                            androidx.compose.runtime.snapshotFlow { rowsNow.value.index[key] }.first { it != null }
+                            androidx.compose.runtime.withFrameNanos { }
+                        } != null
+                }
+            }
+            val jump: (String, Boolean) -> Unit = remember(user, list, jumpEdge, reveal) {
                 { key, down ->
                     scope.launch {
+                        if (!reveal(key)) return@launch
                         list.goTo(down, jumpEdge) {
                             rowsNow.value.index[key]
                         }
@@ -1333,9 +1346,13 @@ private fun ConversationScreenIn(
                 }
             }
             // To the head of what a part answers: a picture message's top half (its rows go down from there), the picture, a text message; a tall one shows its start.
+            // Its row is looked up once its history is shown.
             val jumpHead: (String, TextMessage, String) -> Unit = { up, root, item ->
-                val key = if (item.isEmpty() && root.media != null && !root.deleted) com.chencohen.ptt.messaging.ChatRow.topKey(root.id) else up
-                jump(if (rowsNow.value.index[key] != null) key else up, true)
+                scope.launch {
+                    if (!reveal(up)) return@launch
+                    val key = if (item.isEmpty() && root.media != null && !root.deleted) com.chencohen.ptt.messaging.ChatRow.topKey(root.id) else up
+                    jump(if (rowsNow.value.index[key] != null) key else up, true)
+                }
             }
             // The threads as they are now, for the thread's line (which stays the same one).
             val repliesNow = androidx.compose.runtime.rememberUpdatedState(replies)

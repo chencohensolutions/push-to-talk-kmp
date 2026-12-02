@@ -852,6 +852,21 @@ class ChatRows private constructor(
     /** The row with [key]; null when it isn't shown. */
     fun row(key: String): ChatRow? = byKey[key]
 
+    /**
+     * How many of the chat's newest messages must be shown for the row with [key] to be among the rows: a message's (its
+     * top half, one of its pictures, its tray) or a later part's (by its first reply); null when no message of the chat
+     * has it. A jump to a row not shown yet (a part's head going up to a message from days ago, older than the newest
+     * [window]) shows the history back to it first (2026-12-02, hen: "when i tap on the header of segments it should go to
+     * the original message, its not working").
+     */
+    fun windowFor(key: String): Int? {
+        val bare = key.removePrefix("more@")
+        val at = listOf(key, bare, bare.substringBefore('/')).firstNotNullOfOrNull { id ->
+            messages.indexOfFirst { it.id == id }.takeIf { it >= 0 }
+        } ?: return null
+        return messages.size - at
+    }
+
     /** Where the row of message [id]'s [item] ("" the whole message) is in [rows]: the picture's own row, else the message's; null when it isn't shown. */
     fun place(id: String, item: String): Int? = (if (item.isEmpty()) null else index[ChatRow.itemKey(id, item)]) ?: index[id]
 

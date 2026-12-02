@@ -86,6 +86,19 @@ class ChatRowsController(
         window.value = shown.window + STEP
     }
 
+    /**
+     * The history back to the row with [key] joins the rows, with [STEP] more above it, so a jump can land there (a part's
+     * head going up to a message older than the ones shown). Whether it is, or will be, among the rows: false when no
+     * message of the chat has it.
+     */
+    fun showThrough(key: String): Boolean {
+        val shown = _state.value
+        if (key in shown.index) return true
+        val needed = shown.windowFor(key) ?: return false
+        if (needed > window.value) window.value = needed + STEP
+        return true
+    }
+
     /** Callback-style observation for Swift; Android collects [state] directly. */
     fun observe(onChange: (ChatRows) -> Unit): ObservationHandle {
         val watching = scope.launch { state.collect(onChange) }
