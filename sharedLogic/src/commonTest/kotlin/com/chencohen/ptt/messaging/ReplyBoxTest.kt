@@ -179,7 +179,9 @@ class ReplyBoxTest {
         assertEquals(0.75f, ReplyBoxMotion.facesShown(ReplyBox.Phase.Cancelling, 0.25f))
         assertEquals(0.4f, ReplyBoxMotion.facesShown(sending, 0.4f))
         // Its progress never runs ahead of the keyboard (the list would go under it), nor faster than its own ease.
-        assertEquals(0.25f, ReplyBoxMotion.sendProgress(0.9f, imeNow = 600, imeFrom = 800))
+        assertEquals(0.255f, ReplyBoxMotion.sendProgress(0.9f, imeNow = 600, imeFrom = 800), 0.001f)
+        // Its last pixels count as landed: exactly 1 there, never a few hundredths short.
+        assertEquals(1f, ReplyBoxMotion.sendProgress(1f, imeNow = 15, imeFrom = 800))
         assertEquals(0.4f, ReplyBoxMotion.sendProgress(0.4f, imeNow = 0, imeFrom = 800))
         assertEquals(0.4f, ReplyBoxMotion.sendProgress(0.4f, imeNow = 0, imeFrom = 0))
     }

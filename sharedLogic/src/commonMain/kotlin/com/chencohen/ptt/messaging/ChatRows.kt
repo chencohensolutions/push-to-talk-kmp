@@ -386,6 +386,14 @@ class ChatRows private constructor(
     val folds: Map<Pair<String, String>, ReplyFold.Fold>,
     private val live: Live,
 ) {
+    /**
+     * My last message (a reply too) as these rows have it: its faces' room is always kept (2026-12-02, hen). Taken from
+     * the same rows as the gaps it keeps, never from messages newer than them: a reply just sent (in the messages before
+     * the rows have it) made the gap under the one before it lose its keep for the frames until the rows caught up, and
+     * the chat jumped by a faces' room at the start of Send (hen's recording of 17:42).
+     */
+    val lastMine: String? by lazy { messages.filter { it.outgoing && !it.deleted }.maxByOrNull { it.at }?.id }
+
     /** The live drafts' part, carried from one build to the next: which draft a message was, so it keeps the draft's row. */
     internal class Live(
         val lastNewest: String?,

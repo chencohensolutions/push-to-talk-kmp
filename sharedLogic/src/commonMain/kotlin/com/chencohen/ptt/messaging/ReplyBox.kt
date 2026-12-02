@@ -180,9 +180,17 @@ object ReplyBoxMotion {
      * never faster than the move's own length when the keyboard goes at once.
      */
     fun sendProgress(timeEased: Float, imeNow: Int, imeFrom: Int): Float {
-        val keyboard = if (imeFrom > 0) 1f - imeNow.coerceIn(0, imeFrom).toFloat() / imeFrom else 1f
+        // Its last [LANDED] of the way counts as landed: the progress is 1 exactly there, so the move ends at its very end
+        // (it ended at 0.98 and crept the rest on a clock of its own: the last frame stuck, a few pixels off, 17:42-17:49).
+        val keyboard = if (imeFrom > 0) {
+            val cut = imeFrom * LANDED
+            1f - ((imeNow.coerceIn(0, imeFrom) - cut).coerceAtLeast(0f) / (imeFrom - cut))
+        } else 1f
         return minOf(timeEased.coerceIn(0f, 1f), keyboard)
     }
+
+    /** How much of the keyboard's way counts as landed (its last pixels, which some keyboards take long to give). */
+    const val LANDED = 0.02f
 
     /**
      * How far the list is drawn from where it is laid out, on Send: it is laid out where it ends at once (the keyboard's

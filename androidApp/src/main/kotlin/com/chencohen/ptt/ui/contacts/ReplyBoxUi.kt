@@ -96,6 +96,12 @@ internal class ReplyBoxUi {
     /** The time its reply's chip shows beside its words (null: none there), so the box turning into it leaves room for it from the start. */
     var chipTime by mutableStateOf<String?>(null)
 
+    /** The travelling box's last place on Send (window pixels) and its progress then, for the frame log. */
+    var lastFlight: Pair<BoxRect, Float>? = null
+
+    /** The reply's chip's place now (window pixels), for the frame log. */
+    fun chipRect(): BoxRect? = chip?.takeIf { it.isAttached }?.let { c -> val at = c.localToWindow(Offset.Zero); BoxRect(at.x, at.y, c.size.width.toFloat(), c.size.height.toFloat()) }
+
     /** The width its reply's chip gives its words, as the chip laid them out (0: not laid out yet). */
     var chipWordsWidth by mutableIntStateOf(0)
 
@@ -330,6 +336,7 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
                 ui.tick
                 val now = root?.let { ui.frame(it) }
                 if (now == null) return@layout
+                if (ui.phase == ReplyBox.Phase.Sending) ui.lastFlight = now.moved(root!!.localToWindow(Offset.Zero).x, root!!.localToWindow(Offset.Zero).y) to ui.p
                 placeable.place(now.left.roundToInt(), now.top.roundToInt())
             }
         },

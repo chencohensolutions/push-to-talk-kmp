@@ -902,8 +902,10 @@ private fun ConversationScreenIn(
             com.chencohen.ptt.messaging.ChatDraftLine(who, text, draftCarets[w], if (drafts.any { it.first == who }) draftReplies[w] else heldReplies[w])
         }
         val screen = androidx.compose.ui.platform.LocalConfiguration.current
+        // The box as the rows have it: none from Send on (its words are their chip), so the move's end, closing the box, doesn't work the rows out again (it did, one heavy frame as the move landed: hen, 17:44 "janky on the last frame").
+        val rowsBox = boxUi.box.let { b -> if (b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Sending) null else chatBox?.let { com.chencohen.ptt.messaging.SentBox(b.key.orEmpty(), it.id, it.item, "", 0) } }
         val rowsInput = remember(
-            screen.screenWidthDp, screen.screenHeightDp, sentUi, chatBox, boxUi.box.key, boxUi.box.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Sending, openedFolds, allMessages, group?.members, hiddenReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
+            screen.screenWidthDp, screen.screenHeightDp, sentUi, rowsBox, openedFolds, allMessages, group?.members, hiddenReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
             here.onScreen?.clip, talk.playing?.clip, talk.playing?.live, chatLive.liveElsewhere, draftLines, liveEdits, talk.suggestCall == user,
         ) {
             com.chencohen.ptt.messaging.ChatRowsInput(
@@ -914,7 +916,7 @@ private fun ConversationScreenIn(
                 viewport = com.chencohen.ptt.messaging.ReplyFold.Viewport(screen.screenWidthDp, screen.screenHeightDp),
                 opened = openedFolds,
                 // Once sent, the box is its sent words' chip (and then its reply's): never a box beside them again, also after the words have landed.
-                box = chatBox?.takeIf { boxUi.box.phase != com.chencohen.ptt.messaging.ReplyBox.Phase.Sending }?.let { com.chencohen.ptt.messaging.SentBox(boxUi.box.key.orEmpty(), it.id, it.item, "", 0) },
+                box = rowsBox,
                 sentBoxes = sentUi.map { com.chencohen.ptt.messaging.SentBox(it.key, it.root, it.item, it.text, it.at) },
             )
         }
@@ -1006,7 +1008,7 @@ private fun ConversationScreenIn(
         // My last message (a reply too): its faces' room is always kept (MarkGap.keep), so their face only fades in there.
         // The line of faces under my last message, folded away while a reply is written (hen: "in writing a reply, don't show the avatars line").
         val facesLine: () -> Float = remember(boxUi) { { com.chencohen.ptt.messaging.ReplyBoxMotion.facesShown(boxUi.box.phase, boxUi.p) } }
-        val lastMine = remember(allMessages) { allMessages.filter { it.outgoing && !it.deleted }.maxByOrNull { it.at }?.id }
+        val lastMine = rows.lastMine
         // While gaps open and close, the bubbles follow them in the same frame (no glide of their own trailing).
         val gapsNow = marks.filterValues { faces -> faces.any { !it.under } }.keys
         val gapsWere = remember(user) { arrayOf(gapsNow) }
@@ -1315,6 +1317,11 @@ private fun ConversationScreenIn(
                     Unit
                 }
             }
+            // To the head of what a part answers: a picture message's top half (its rows go down from there), the picture, a text message; a tall one shows its start.
+            val jumpHead: (String, TextMessage, String) -> Unit = { up, root, item ->
+                val key = if (item.isEmpty() && root.media != null && !root.deleted) com.chencohen.ptt.messaging.ChatRow.topKey(root.id) else up
+                jump(if (rowsNow.value.index[key] != null) key else up, true)
+            }
             // The threads as they are now, for the thread's line (which stays the same one).
             val repliesNow = androidx.compose.runtime.rememberUpdatedState(replies)
             val timeNow = androidx.compose.runtime.rememberUpdatedState(time)
@@ -1482,24 +1489,29 @@ private fun ConversationScreenIn(
                           boxUi.drive = { com.chencohen.ptt.messaging.ReplyBoxMotion.sendProgress(1f, keyboardRoom.raw(), from) }
                           // Over the frame the keyboard lands (its last few pixels count as landed): from then only the reply
                           // itself is drawn, never the travelling box over it.
-                          kotlinx.coroutines.withTimeoutOrNull(1_000) { androidx.compose.runtime.snapshotFlow { keyboardRoom.raw() }.first { it <= from / 50 } }
+                          kotlinx.coroutines.withTimeoutOrNull(1_000) { androidx.compose.runtime.snapshotFlow { keyboardRoom.raw() }.first { it <= from * com.chencohen.ptt.messaging.ReplyBoxMotion.LANDED } }
+                          // Landed: the progress is 1 exactly (sendProgress), drawn so for a frame before only the reply is drawn.
                           boxUi.p = boxUi.p
                           boxUi.drive = null
+                          if (boxUi.p >= 1f) androidx.compose.runtime.withFrameNanos { }
                       }
                       // No keyboard to follow (it was down already, another window's, or one that doesn't animate): the
                       // move's own ease, from where it is.
                       val ease = androidx.compose.animation.core.FastOutSlowInEasing
                       val start = androidx.compose.runtime.withFrameNanos { it }
+                      // From where it is (a keyboard that stopped short), not from nothing: no slow creep at the end.
+                      val p0 = boxUi.p
                       while (boxUi.p < 1f) {
                           val now = androidx.compose.runtime.withFrameNanos { it }
                           val ms = (now - start) / 1_000_000f
                           val t = ease.transform((ms / com.chencohen.ptt.messaging.ReplyBoxMotion.MS).coerceIn(0f, 1f))
                           val next = com.chencohen.ptt.messaging.ReplyBoxMotion.sendProgress(t, if (split == null) keyboardRoom.raw() else 0, from)
-                          boxUi.p = maxOf(boxUi.p, next)
+                          boxUi.p = maxOf(boxUi.p, p0 + (1f - p0) * next)
                           // A keyboard that never says it went (another window's) is not waited on past two seconds.
                           if (boxUi.p >= 1f || ms > 2_000f) break
                       }
                       boxUi.p = 1f
+                      sendLog { "end flight=${boxUi.lastFlight} chip=${boxUi.chipRect()} raw=${keyboardRoom.raw()} from=$from" }
                       closed(true)
                   }
               }
@@ -1645,7 +1657,8 @@ private fun ConversationScreenIn(
                                         before = row.before,
                                         after = row.after, nextAt = row.nextAt,
                                         preview = actions.mediaPreview,
-                                        up = { jump(row.up, false) },
+                                        // A tap on the head goes to what it answers, its head on screen (hen, 17:44: "when tapping on replied message header it should scroll to that header").
+                                        up = { jumpHead(row.up, root, row.item) },
                                         earlier = { jump(row.earlier, false) },
                                         later = { row.later?.let { jump(it, true) } },
                                         glow = { if (litKey == row.group) glow.value else 0f },

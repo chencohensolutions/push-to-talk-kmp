@@ -647,7 +647,11 @@ fill does):
   textbox"). While a reply is written in its thread's box the line of faces under my last message folds away (hen: "in
   writing a reply, don't show the avatars line"): its room and its faces go in the box's opening move, stay away while it is
   open, and come back with the move that ends it, going back or Send's one move, never a step of their own
-  (`ReplyBoxMotion.facesShown`). The gap is part of its message's own list item, not a row of its own, so nothing is added to or taken from the
+  (`ReplyBoxMotion.facesShown`). Which message is my last is taken from the same rows as the gaps (`ChatRows.lastMine`):
+  taken from the messages, a reply just sent made the gap under the one before it lose its room for the frames until the
+  rows caught up, and the chat jumped by a faces' room at the start of Send (hen's recording of 17:42, "the first frame
+  seems jumping"). Closing the box after Send leaves the rows' input as it is (the box is out of it from Send on), so
+  the move's last frame doesn't work the rows out again (17:44, "janky on the last frame"). The gap is part of its message's own list item, not a row of its own, so nothing is added to or taken from the
   list as faces come and go.
 - When someone reads or receives further, their face glides from its gap to the new one (250 ms), over the bubbles
   between, while the gap it leaves closes and the one it comes to opens, all in one move; the bubbles follow in the same
@@ -1003,6 +1007,10 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   lands. On the page the draft turns into the reply's bubble the same way. A draft from an older
   app, or answering a message not in the chat (or kept under one not among the rows shown), is at the chat's end as
   before.
+- **A tap on a part's head** (the slim line, or the words whole, over a later part) goes to what it answers with its
+  glow: the picture's own row, or the message's head (a picture message's top half; a text message, its compact line
+  when folded), a tall one shown from its start (2026-12-02, hen: "when tapping on replied message header it should scroll
+  to that header").
 - **Never the same picture twice on one screen** (`ReplyFold`; 2026-12-02, hen approved "P", mock `collapse-picture.png`).
   A thread's latest later part shows its picture big. Far below its message (the usual case) nothing changes. When it
   lands less than one screen below ("one screen": the estimated height of everything between the message and the part,
