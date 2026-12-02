@@ -1591,6 +1591,10 @@ private fun ConversationScreenIn(
                                                                 Box(Modifier.align(look.side).padding(horizontal = 12.dp).width(bubbleMaxWidth()).clip(RoundedCornerShape(16.dp)).background(LibraryColors.Background)) {
                                                                     FoldedLine(row.fold, message, actions.mediaPreview, jump = { jump(row.fold.jump, true) }, open = { sheetQuiet = true; pageSheet = com.chencohen.ptt.messaging.ReplyRef(message.id, "") })
                                                                 }
+                                                                // Its earlier replies stay under the line, a segment thread with the message collapsed.
+                                                                if (row.thread != null || row.live.isNotEmpty()) Box(Modifier.align(look.side).padding(horizontal = 12.dp).width(bubbleMaxWidth())) {
+                                                                    threadLine(message, if (message.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs, row.live)
+                                                                }
                                                             }
                                                             is ChatRow.MediaTray -> {
                                                                 // The bubble's end only where nothing of it follows: under my last picture while its caption is still written.

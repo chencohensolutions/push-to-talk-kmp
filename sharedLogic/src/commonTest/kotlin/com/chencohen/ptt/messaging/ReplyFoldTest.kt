@@ -51,13 +51,13 @@ class ReplyFoldTest {
         assertFalse(fold.single)
         assertEquals("so nice · again", fold.words)
         assertEquals(rows.timeline.pieces.last().let { rows.partKey(it) }, fold.jump)
-        // Only that picture's slot: the others stay, and its tray goes with it.
+        // Only that picture's slot: the others stay, and its tray (all its replies, as the message shows them) stays under it.
         assertNull(rows.foldOf("m", "a"))
         val items = rows.rows.filterIsInstance<ChatRow.MediaItem>().associateBy { it.item.id }
         assertNotNull(items.getValue("b").fold)
         assertNull(items.getValue("a").fold)
         assertNull(items.getValue("c").fold)
-        assertTrue(rows.rows.none { it is ChatRow.MediaTray && it.item == "b" })
+        assertTrue(rows.rows.any { it is ChatRow.MediaTray && it.item == "b" })
     }
 
     @Test
@@ -186,17 +186,23 @@ class ReplyFoldTest {
     }
 
     @Test
-    fun foldedOriginalMakesTheLatestPartShowTheWholeThread() {
+    fun foldedOriginalKeepsItsEarlierRepliesUnderItAndThePartShowsOnlyItsOwn() {
         val rows = build(chat(between = 1))
+        // The latest part is only its own run, as before.
         val part = rows.rows.filterIsInstance<ChatRow.Piece>().single()
-        assertEquals(listOf("r1", "r2"), part.replies.map { it.id })
-        assertEquals(0, part.before)
-        assertEquals(listOf("r1", "r2"), part.dividers.map { it.first })
-        // Far away, nothing is folded: the part is its own run and says how many came before.
-        val far = build(chat(between = 30, long = true)).rows.filterIsInstance<ChatRow.Piece>().single()
-        assertEquals(listOf("r2"), far.replies.map { it.id })
-        assertEquals(1, far.before)
-        assertTrue(far.dividers.isEmpty())
+        assertEquals(listOf("r2"), part.replies.map { it.id })
+        assertEquals(1, part.before)
+        // The picture's slot is the dashed line and the earlier replies stay in its tray under it.
+        val tray = rows.rows.filterIsInstance<ChatRow.MediaTray>().single { it.item == "b" }
+        assertEquals(listOf("r1", "r2"), tray.replies.map { it.id })
+        assertNotNull(rows.rows.filterIsInstance<ChatRow.MediaItem>().single { it.item.id == "b" }.fold)
+    }
+
+    @Test
+    fun aFoldedWholeMessageKeepsItsRepliesUnderItsLine() {
+        val messages = listOf(photos("m", 1000, "a", "b"), reply("r1", 1100, "m"), text("x", 1200), reply("r2", 1300, "m"))
+        val folded = assertIs<ChatRow.MediaFolded>(build(messages).row("m"))
+        assertTrue(folded.thread!!.replies.any { it.id == "r1" })
     }
 
     @Test

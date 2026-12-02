@@ -1002,8 +1002,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   worked out in sharedLogic from the picture's aspect at the chat's width, text lines and row kinds, against the
   viewport's dp that `ChatRowsInput.viewport` carries; 0: nothing folds), the message's copy folds: in that picture's own
   slot a dashed one-line row (1.5 dp dashes, 24 dp thumbnail, "Picture 2 · its replies' words", a single picture "Your
-  picture · 02:31 · words", second line "continues just below ↓"; `FoldedLine`, tag `fold-<id>-<item>`), and its tray
-  goes with it. A tap jumps to the part (instant, 600 ms glow), a long press opens the message page. Only that
+  picture · 02:31 · words", second line "continues just below ↓"; `FoldedLine`, tag `fold-<id>-<item>`), and its tray stays under it. A tap jumps to the part (instant, 600 ms glow), a long press opens the message page. Only that
   picture's slot changes; each picture folds on its own. A reply to the whole message, close case: the whole message
   is one dashed line (`ChatRow.MediaFolded`: its pictures as small thumbnails, "our trip · 3 pictures") and its latest
   later part shows the full message above its replies (`Piece.showMessage`). Decided when the rows are worked out
@@ -1037,8 +1036,8 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   or picture when the reply joins the latest run, in an empty tray when there is no thread yet, and at the chat's end inside
   the later part it will be (its slim head and the picture or message over it as the part will have them). The chat draws it
   (`LocalReplyBox`); its key stays through Send (`ChatRows.rowOfDraft`).
-  A latest part whose original is folded shows the WHOLE thread, each run under its time (`Piece.dividers`), with no "earlier
-  replies" row. A long press on one picture of several selects the message and "Open thread" opens that picture's thread.
+  Where the original is folded, its replies stay in the tray under the dashed line (a segment thread with the picture
+  collapsed), and the latest part shows only its own run, as always. A long press on one picture of several selects the message and "Open thread" opens that picture's thread.
   **Send in the chat:** the box is taken out of the list and its words show as my chip in the thread's tray (`SentBox` →
   `ChatRow.LiveDraft.mine`), which the reply's chip then takes over under the same key (`ChatRows.chipKey`; a later part the
   box started keeps its row, `part@<box key>`), so its outline and fill turn into the bubble in one move. On the message page the same: the sent box is

@@ -125,7 +125,7 @@ sealed interface ChatRow {
      * message folded to one dashed line ([fold]: its pictures as small thumbnails, its words, "continues just below"),
      * in place of all its other rows. Its key is the message's own, as its bottom half's is.
      */
-    data class MediaFolded(override val bubble: Bubble, val fold: ReplyFold.Fold) : MediaPart {
+    data class MediaFolded(override val bubble: Bubble, val fold: ReplyFold.Fold, val thread: Thread?, val live: List<LiveDraft>) : MediaPart {
         override val key: String get() = bubble.message.id
         override val type: String get() = "media/folded"
     }
@@ -559,12 +559,7 @@ class ChatRows private constructor(
                     // What it answers: the picture's own row, or the message's.
                     val up = if (entry.item.isNotEmpty() && !root.deleted && root.media?.items?.any { it.id == entry.item } == true) ChatRow.itemKey(root.id, entry.item) else root.id
                     val latest = parts.lastOrNull() === entry && (root.id to entry.item) !in startsPart
-                    // The original's copy is folded: this part shows the whole thread, each run under its time (nothing is hidden).
-                    val folded = latest && (root.id to entry.item) in folds
-                    val shownReplies = if (folded) replies.of(root.id, entry.item) else entry.replies
-                    val starts = if (!folded) emptyList() else listOfNotNull(shownReplies.firstOrNull { it.id in timeline.kept }?.let { ChatRow.Part("", it.at, it.id) }) +
-                        parts.map { ChatRow.Part(partKey(it), it.at, it.replies.first().id) }
-                    val chunks = shownReplies.chunked(TRAY_CHUNK)
+                    val chunks = entry.replies.chunked(TRAY_CHUNK)
                     val key = partKey(entry)
                     val wide = entry.item.isNotEmpty() && latest &&
                         root.media?.items?.firstOrNull { it.id == entry.item }?.let { it.kind != MediaKind.FILE } == true
@@ -580,7 +575,6 @@ class ChatRows private constructor(
                             marks = if (closes) pieceMarks else emptyList(),
                             wide = wide,
                             live = liveFor("$key/$n"),
-                            dividers = starts.filter { st -> chunks[n].any { it.id == st.first } },
                         )
                     }
                     val whole = chunks.size == 1
@@ -590,7 +584,7 @@ class ChatRows private constructor(
                         item = entry.item,
                         replies = chunks[0],
                         latest = latest,
-                        before = if (folded) 0 else replies.of(root.id, entry.item).count { it.at < entry.at },
+                        before = replies.of(root.id, entry.item).count { it.at < entry.at },
                         after = later.sumOf { it.replies.size },
                         nextAt = later.firstOrNull()?.at ?: 0L,
                         earlier = parts.getOrNull(at0 - 1)?.let(::partKey) ?: up,
@@ -602,7 +596,6 @@ class ChatRows private constructor(
                         up = up,
                         live = if (whole) liveFor(key) else emptyList(),
                         showMessage = latest && entry.item.isEmpty() && root.media != null && !root.deleted && (root.id to "") in folds,
-                        dividers = starts.filter { st -> chunks[0].any { it.id == st.first } },
                     )
                     continue
                 }
@@ -639,15 +632,15 @@ class ChatRows private constructor(
                     val b = bubble(message)
                     val wholeFold = folds[message.id to ""]
                     if (wholeFold != null) {
-                        rows += ChatRow.MediaFolded(b, wholeFold)
+                        rows += ChatRow.MediaFolded(b, wholeFold, threads[""], liveFor(message.id))
                         continue
                     }
                     rows += ChatRow.MediaBottom(b, own, threads[""], keptReply?.id, keptReply?.let { marks[it.id] }.orEmpty(), liveFor(message.id), captionOf(message, members != null, input.liveEdits[message.id], clock))
                     // A picture with no replies whose first is being written: a tray of the draft alone.
-                    fun hasTray(i: Int) = (message.id to media.items[i].id) !in folds && threads[media.items[i].id] != null || ChatRow.trayKey(message.id, media.items[i].id, 0) in liveAt
+                    fun hasTray(i: Int) = threads[media.items[i].id] != null || ChatRow.trayKey(message.id, media.items[i].id, 0) in liveAt
                     for (i in media.items.indices.reversed()) {
                         val itemId = media.items[i].id
-                        val thread = threads[itemId]?.takeIf { (message.id to itemId) !in folds }
+                        val thread = threads[itemId]
                         if (thread != null) {
                             val chunks = thread.replies.chunked(TRAY_CHUNK)
                             for (n in chunks.indices.reversed()) {
