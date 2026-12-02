@@ -120,8 +120,8 @@ internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, 
     ComposeBubble(
         text = text, editing = true, focus = focus, startEditing = {}, change = change, send = { if (text.isNotBlank()) send(text.trim()) },
         modifier = modifier.padding(horizontal = if (inTray) 0.dp else 12.dp, vertical = if (inTray) 4.dp else 6.dp)
-            .onGloballyPositioned { onSlot?.invoke(androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))) }
             .testTag("$scope-box-$item"),
+        bubbleModifier = Modifier.onGloballyPositioned { onSlot?.invoke(androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))) },
     )
 }
 

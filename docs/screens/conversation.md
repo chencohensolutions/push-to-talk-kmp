@@ -1053,7 +1053,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   grows in hidden while the box's outline, fill, radius, padding and size ease into the chip's over the chat, its words staying), the keyboard
   drops and the main box slides up from below the screen's bottom edge, in one move; the box is closed after a Send. The message page does the
   same: its bottom box (the main one) travels into the thread's slot on the page, back on cancel, and rises from below after a Send.  A new double tap opens it again (`ReplyBoxState`: one box, every ask
-  counted so asking where it is open focuses it again). The list glides to the box once when it opens and then scrolls freely.
+  counted so asking where it is open focuses it again). The flight starts from and lands on the writing bubble's own bounds (the composer's, and the box's in the slot), the box's slot grows from nothing as it comes and shrinks as it goes (`BoxSlot`, kept through the flight back so the tray's frame is never open), and a tap on the thread (tray, part, reply) while its box is open only focuses the box. The list glides to the box once when it opens and then scrolls freely.
 The page's sent chips are `MessagePage.Run.pending`. The page rises
   over the chat opaque, in one move, with no crossfade. The read face of my replies in one thread's tray doesn't walk from chip to chip when a new reply lands: it grows in at its new place in the same move (`MarkHomes.together`). **Not yet:** iOS's screens.
 - **No banner, one look** (2026-12-02, hen: "the banner is useless"): the bar over the writing bubble that said what it answers
