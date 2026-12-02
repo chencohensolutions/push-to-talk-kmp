@@ -996,6 +996,36 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   lands. On the page the draft turns into the reply's bubble the same way. A draft from an older
   app, or answering a message not in the chat (or kept under one not among the rows shown), is at the chat's end as
   before.
+- **Never the same picture twice on one screen** (`ReplyFold`; 2026-12-02, hen approved "P", mocks `mockups/reply-once/`).
+  A thread's latest later part shows its picture big. Far below its message (the usual case) nothing changes. When it
+  lands less than one screen below ("one screen": the estimated height of everything between the message and the part,
+  worked out in sharedLogic from the picture's aspect at the chat's width, text lines and row kinds, against the
+  viewport's dp that `ChatRowsInput.viewport` carries; 0: nothing folds), the message's copy folds: in that picture's own
+  slot a dashed one-line row (1.5 dp dashes, 24 dp thumbnail, "Picture 2 · its replies' words", a single picture "Your
+  picture · 02:31 · words", second line "continues just below ↓"; `FoldedLine`, tag `fold-<id>-<item>`), and its tray
+  goes with it. A tap jumps to the part (instant, 600 ms glow), a long press opens the message page. Only that
+  picture's slot changes; each picture folds on its own. A reply to the whole message, close case: the whole message
+  is one dashed line (`ChatRow.MediaFolded`: its pictures as small thumbnails, "our trip · 3 pictures") and its latest
+  later part shows the full message above its replies (`Piece.showMessage`). Decided when the rows are worked out
+  (`ChatRows.folds`), never while scrolling.
+- **The message page** (`MessagePage`, `MessagePageView`; 2026-12-02, hen approved) replaces the thread's page as what
+  a tap on a thread (its head, tray or part, or a long press on a dashed line) opens: over the chat under its header,
+  rising in one move; back returns to the same place in the chat. Header: "our trip · 3 pictures · 7 replies". The
+  whole message unfolded: each picture full width with its replies under it (a time divider over each run), then the
+  caption and the whole message's replies; it opens scrolled to the tapped thread, which glows 600 ms. The bottom
+  writing box answers the whole message. A tap on a thread's tray shows a writing box at the end of that thread's
+  replies on my side, focused, keyboard up, the page scrolled so it sits above the keyboard (`PageReplyBox`, tag
+  `page-box-<item>`); back or a tap outside closes an empty box, words stay as the draft. A ⤢ button (26 dp circle,
+  top end corner, tag `page-expand-<item>`) on each picture that has replies opens that picture's thread page (the
+  old `ThreadPage`: the picture, the replies with times, read faces, the box answering the picture); back goes to the
+  message page, then the chat.
+- **Replying in place** (`ChatRows.boxPlace` → `ReplyBoxPlace`, `DoubleTapRule`): the logic of where a reply written
+  now lands is shared: under the message or picture when it joins the thread's latest run (`Replies.joinsLatest`), else
+  at the chat's end as the start of a later part. Swipe-to-reply and a double tap (edit on my own words and sound on a
+  video stay; everywhere else a reply) no longer open the thread's sheet. **Not built yet:** the box in the chat's own
+  list where the reply will land; for now they open the message page with the thread's writing box open. Also not yet:
+  the box turning into the reply in place on Send, live typing from the page's box, "Open" in the long-press bar and
+  "Open thread" on a picture's long press, and iOS's screens.
 - **New replies out of view.** A calm pill over the bottom: "↑ Dana replied" / "↑ תשובה מדנה", or "↑ 3 new replies";
   a tap glides to the oldest one's message and opens its sheet. Replies go from the pill once their message is in view.
 - **Elsewhere.** A reply whose message isn't in the chat (not loaded yet, or from before an install) shows in the flow as

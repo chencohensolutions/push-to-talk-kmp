@@ -64,6 +64,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -243,7 +245,7 @@ private fun kindWord(kind: Int): String = stringResource(
 
 /** A small preview of one picture or video of a message (the first one, for the whole), or null while it can't be had. */
 @Composable
-private fun replyThumb(message: TextMessage, item: String, preview: suspend (String, String) -> ByteArray?, side: Int = THUMB_SIDE): ImageBitmap? {
+internal fun replyThumb(message: TextMessage, item: String, preview: suspend (String, String) -> ByteArray?, side: Int = THUMB_SIDE): ImageBitmap? {
     val media = message.media ?: return null
     val one = media.items.firstOrNull { it.id == item } ?: media.items.firstOrNull { it.kind != MediaKind.FILE } ?: return null
     if (one.kind == MediaKind.FILE) return null
@@ -956,3 +958,75 @@ internal suspend fun androidx.compose.foundation.lazy.LazyListState.goTo(down: B
 
 /** How far from the screen's edge a part taller than the screen lands after a jump. */
 internal val JUMP_EDGE = 72.dp
+
+/**
+ * A picture (or a whole message) shown once on its screen (2026-12-02, hen approved P, `mockups/reply-once/`): where its
+ * latest later part lands close below, the message's copy is this dashed line in its place: 24 dp thumbnail(s), what it
+ * is and its replies' words, and "continues just below ↓". A tap jumps to the part, a long press opens the message page.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun FoldedLine(
+    fold: com.chencohen.ptt.messaging.ReplyFold.Fold,
+    root: TextMessage,
+    preview: suspend (String, String) -> ByteArray?,
+    jump: () -> Unit,
+    open: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ink = if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs
+    val line = ink.copy(alpha = 0.55f)
+    val title = when {
+        fold.whole -> pluralStringResource(R.plurals.fold_whole, fold.pictures, fold.caption.ifEmpty { stringResource(R.string.chat_reply_picture) }, fold.pictures)
+        fold.single -> stringResource(if (root.outgoing) R.string.fold_single_mine else R.string.fold_single_theirs, fold.time, fold.words)
+        else -> stringResource(R.string.fold_picture_n, fold.number, fold.words)
+    }
+    val said = stringResource(R.string.fold_jump)
+    val thumbs = if (fold.whole) fold.items.take(3) else listOf(fold.item)
+    val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(12f, 9f))
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)
+            .testTag("fold-${fold.root}-${fold.item}")
+            .drawBehind {
+                val w = 1.5.dp.toPx()
+                drawRoundRect(
+                    line, topLeft = Offset(w / 2, w / 2), size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = w, pathEffect = dash),
+                )
+            }
+            .semantics { contentDescription = said }
+            .combinedClickable(role = Role.Button, onClickLabel = said, onClick = jump, onLongClick = open)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            thumbs.forEach { id ->
+                val thumb = replyThumb(root, id, preview, THUMB_SIDE)
+                Box(Modifier.size(24.dp).clip(RoundedCornerShape(5.dp)).background(ink.copy(alpha = 0.10f))) {
+                    if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                }
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = LibraryType.Message, color = ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(stringResource(R.string.fold_continues), style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f), maxLines = 1)
+        }
+    }
+}
+
+/** The ⤢ on a picture of the message page that has replies (a 26 dp circle in its top end corner): opens that picture's thread page. */
+@Composable
+internal fun ExpandThreadButton(item: String, open: () -> Unit, modifier: Modifier = Modifier) {
+    val said = stringResource(R.string.page_open_thread)
+    Box(
+        modifier.size(26.dp).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f), CircleShape)
+            .testTag("page-expand-$item")
+            .semantics { contentDescription = said }
+            .clickable(role = Role.Button, onClick = open),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("⤢", color = androidx.compose.ui.graphics.Color.White, style = LibraryType.Small)
+    }
+}
