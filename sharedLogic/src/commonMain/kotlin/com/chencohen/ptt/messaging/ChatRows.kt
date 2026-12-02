@@ -113,11 +113,21 @@ sealed interface ChatRow {
      * Item [at] of a picture message (MediaContent.items). [trayBefore]: the item before it has replies under it, whose
      * tray reaches this one (no gap between them).
      */
-    data class MediaItem(override val bubble: Bubble, val at: Int, val trayBefore: Boolean) : MediaPart {
+    data class MediaItem(override val bubble: Bubble, val at: Int, val trayBefore: Boolean, val fold: ReplyFold.Fold? = null) : MediaPart {
         val item: AttachmentContent get() = bubble.message.media!!.items[at]
         override val key: String get() = itemKey(bubble.message.id, item.id)
-        override val type: String get() = if (item.kind == MediaKind.FILE) "media/file" else "media/item"
+        override val type: String get() = if (item.kind == MediaKind.FILE) "media/file" else if (fold != null) "media/item+fold" else "media/item"
         override val spaceAbove: Boolean get() = false
+    }
+
+    /**
+     * A picture message whose reply to the whole message has its latest part close below ([ReplyFold]): the whole
+     * message folded to one dashed line ([fold]: its pictures as small thumbnails, its words, "continues just below"),
+     * in place of all its other rows. Its key is the message's own, as its bottom half's is.
+     */
+    data class MediaFolded(override val bubble: Bubble, val fold: ReplyFold.Fold) : MediaPart {
+        override val key: String get() = bubble.message.id
+        override val type: String get() = "media/folded"
     }
 
     /**
@@ -188,8 +198,10 @@ sealed interface ChatRow {
         val more: Boolean,
         val up: String,
         val live: List<LiveDraft>,
+        /** The latest part of a reply to a whole picture message whose message is folded above ([ReplyFold]): it shows the full message over its replies. */
+        val showMessage: Boolean = false,
     ) : ChatRow {
-        override val type: String get() = if (wide) "piece+picture" else "piece"
+        override val type: String get() = if (showMessage) "piece+message" else if (wide) "piece+picture" else "piece"
     }
 
     /**
@@ -277,6 +289,8 @@ class ChatRowsInput(
     val liveEdits: Map<String, LiveEdit>,
     val suggestCall: Boolean,
     val now: Long,
+    /** The chat's screen in dp, for ReplyFold (a picture shown once on a screen); 0: nothing folds. */
+    val viewport: ReplyFold.Viewport = ReplyFold.Viewport(0, 0),
 ) {
     /** The same, showing the newest [window] messages. */
     fun showing(window: Int): ChatRowsInput = if (window == this.window) this else with(window, now)
@@ -286,7 +300,7 @@ class ChatRowsInput(
 
     private fun with(window: Int, now: Long) = ChatRowsInput(
         messages, window, members, hiddenReaders, predicted, keepVoice, keepVideo, ownClip, ownStartedAt, talkerClip, playingClip, playingLive,
-        liveElsewhere, drafts, liveEdits, suggestCall, now,
+        liveElsewhere, drafts, liveEdits, suggestCall, now, viewport,
     )
 }
 
@@ -323,6 +337,8 @@ class ChatRows private constructor(
     /** The chat's threads and how they fall in time. */
     val replies: Replies,
     val timeline: Replies.Timeline,
+    /** The threads whose picture is folded in their message (ReplyFold), by message id and item ("" the whole message). */
+    val folds: Map<Pair<String, String>, ReplyFold.Fold>,
     private val live: Live,
 ) {
     /** The live drafts' part, carried from one build to the next: which draft a message was, so it keeps the draft's row. */
@@ -456,6 +472,7 @@ class ChatRows private constructor(
             for (i in start until messages.size) messages[i].let { if (it.id !in replies.inThread) flow += it.at to it }
             for (piece in timeline.pieces) if ((place[piece.replies.first().id] ?: -1) >= start) flow += piece.at to piece
             flow.sortBy { it.first }
+            val folds = ReplyFold.decide(flow, replies, timeline, input.viewport, words::dayOf, ::partKey) { words.time(it.at) }
 
             val rows = ArrayList<ChatRow>(flow.size + 8)
             if (input.suggestCall) rows += ChatRow.SuggestCall
@@ -534,6 +551,7 @@ class ChatRows private constructor(
                         more = !whole,
                         up = up,
                         live = if (whole) liveFor(key) else emptyList(),
+                        showMessage = latest && entry.item.isEmpty() && root.media != null && !root.deleted && (root.id to "") in folds,
                     )
                     continue
                 }
@@ -568,12 +586,17 @@ class ChatRows private constructor(
                     // A picture message, newest first: its bottom half, each item from the last with its tray's rows
                     // under it (so before it here), its top half.
                     val b = bubble(message)
+                    val wholeFold = folds[message.id to ""]
+                    if (wholeFold != null) {
+                        rows += ChatRow.MediaFolded(b, wholeFold)
+                        continue
+                    }
                     rows += ChatRow.MediaBottom(b, own, threads[""], keptReply?.id, keptReply?.let { marks[it.id] }.orEmpty(), liveFor(message.id), captionOf(message, members != null, input.liveEdits[message.id], clock))
                     // A picture with no replies whose first is being written: a tray of the draft alone.
-                    fun hasTray(i: Int) = threads[media.items[i].id] != null || ChatRow.trayKey(message.id, media.items[i].id, 0) in liveAt
+                    fun hasTray(i: Int) = (message.id to media.items[i].id) !in folds && threads[media.items[i].id] != null || ChatRow.trayKey(message.id, media.items[i].id, 0) in liveAt
                     for (i in media.items.indices.reversed()) {
                         val itemId = media.items[i].id
-                        val thread = threads[itemId]
+                        val thread = threads[itemId]?.takeIf { (message.id to itemId) !in folds }
                         if (thread != null) {
                             val chunks = thread.replies.chunked(TRAY_CHUNK)
                             for (n in chunks.indices.reversed()) {
@@ -583,7 +606,7 @@ class ChatRows private constructor(
                         } else if (hasTray(i)) {
                             rows += ChatRow.MediaTray(b, itemId, 0, emptyList(), opens = true, closes = true, parts = emptyList(), live = liveFor(ChatRow.trayKey(message.id, itemId, 0)))
                         }
-                        rows += ChatRow.MediaItem(b, i, trayBefore = i > 0 && hasTray(i - 1))
+                        rows += ChatRow.MediaItem(b, i, trayBefore = i > 0 && hasTray(i - 1), fold = folds[message.id to itemId])
                     }
                     rows += ChatRow.MediaTop(b)
                     continue
@@ -632,7 +655,7 @@ class ChatRows private constructor(
             kept.forEachIndexed { i, row -> index[row.key] = i }
             return ChatRows(
                 kept, index, messages = messages, window = input.window, more = start > 0, readers = readerMessages,
-                drafts = kept.filterIsInstance<ChatRow.LiveDraft>(), threadDrafts = shownThreadDrafts, captionClosesAt = captionClosesAt, reaches = reaches, places = places, marks = marks, replies = replies, timeline = timeline, live = live,
+                drafts = kept.filterIsInstance<ChatRow.LiveDraft>(), threadDrafts = shownThreadDrafts, captionClosesAt = captionClosesAt, reaches = reaches, places = places, marks = marks, replies = replies, timeline = timeline, folds = folds, live = live,
             )
         }
 
@@ -717,6 +740,23 @@ class ChatRows private constructor(
     }
 
     private val byKey: Map<String, ChatRow> = rows.associateBy { it.key }
+
+    /** The fold of message [id]'s [item] ("" the whole message), when its picture is shown once, in the thread's later part (ReplyFold). */
+    fun foldOf(id: String, item: String): ReplyFold.Fold? = folds[id to item]
+
+    /**
+     * Where a reply written in place to message [id]'s [item] ("" the whole message) will land, for the writing box
+     * that stands there (2026-12-02, hen): under the message or picture when it joins its thread's latest run
+     * ([ReplyBoxPlace.joins]; [ReplyBoxPlace.row] is the row that holds the replies there), else at the chat's end as the
+     * start of a later part (row null). Null: nothing to answer (not in the chat, deleted, itself a reply).
+     */
+    fun boxPlace(id: String, item: String): ReplyBoxPlace? {
+        val root = messages.firstOrNull { it.id == id }?.takeIf { it.replyTo == null && !it.deleted } ?: return null
+        val own = item.takeIf { i -> i.isNotEmpty() && root.media?.items?.any { it.id == i } == true }.orEmpty()
+        val joins = replies.joinsLatest(messages, id, own)
+        val row = if (joins) placeOf(root, own, replies, timeline, ::partKey) else null
+        return ReplyBoxPlace(id, own, joins, row?.takeIf { it in index })
+    }
 
     /** The row with [key]; null when it isn't shown. */
     fun row(key: String): ChatRow? = byKey[key]
