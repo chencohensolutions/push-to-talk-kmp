@@ -40,6 +40,10 @@ import com.chencohen.ptt.messaging.SentBox
 import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryType
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.first
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
 
 /**
  * The in-place writing box on this screen (2026-12-02, hen): the shared [ReplyBox] (which phase it is in) with the one
@@ -74,6 +78,9 @@ internal class ReplyBoxUi {
     var bubble: LayoutCoordinates? = null
     var chip: LayoutCoordinates? = null
 
+    /** The time its reply's chip shows beside its words (null: none there), so the box turning into it leaves room for it from the start. */
+    var chipTime by mutableStateOf<String?>(null)
+
     /** The last ask the box took the focus for ([ReplyBox.asks]): a box scrolled out of the list and back is not focused again by itself. */
     var focusedAsk = -1
 
@@ -104,6 +111,7 @@ internal class ReplyBoxUi {
             BoxRect(at0.x, at0.y, b.size.width.toFloat(), b.size.height.toFloat())
         } else null
         chip = null
+        chipTime = null
         p = 0f
         box = next
         return next.sent
@@ -280,8 +288,13 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
         },
     ) {
         if (!sending) {
+            // On its way in it is already the box being written in (the keyboard is up for it: its outline and Send come as it
+            // travels, as the box in its seat has them when it arrives); on its way home it rests.
+            var writing by remember { mutableStateOf(false) }
+            val opening = ui.phase == ReplyBox.Phase.Opening
+            LaunchedEffect(opening) { writing = opening }
             // Its shadow goes as it comes into the thread (the box in a thread has none) and is back as it comes home.
-            ComposeBubble(text = words, editing = false, focus = remember { FocusRequester() }, startEditing = {}, change = {}, send = {}, modifier = Modifier.fillMaxSize(), lift = 1f - ui.p.coerceIn(0f, 1f))
+            ComposeBubble(text = words, editing = writing, focus = remember { FocusRequester() }, startEditing = {}, change = {}, send = {}, modifier = Modifier.fillMaxSize(), lift = 1f - ui.p.coerceIn(0f, 1f))
         } else {
             // The box's look (the page's fill, the writing outline) into the look of my words on their way (the chip
             // before its reply lands: a faint fill, a thin line), which the chip then has.
@@ -301,12 +314,33 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
                 },
             ) {
                 val t = ReplyBoxMotion.morph(ui.phase, ui.p)
-                // The words where the box's field has them (beside its Send button, each language on its own side) going to
-                // where the chip has them.
-                Text(
-                    sent, maxLines = 3, overflow = TextOverflow.Ellipsis, style = LibraryType.Message, color = lerp(wordsFrom, wordsTo, t),
-                    modifier = Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(start = (14f - 2f * t).dp, end = (52f - 40f * t).dp),
-                )
+                val time = ui.chipTime
+                // Laid out as the chip lays them out (its row: the words, then its time 8 dp after them), the words' width
+                // the chip's from the start: they land where they will sit with the time beside them, and the time fades in
+                // in the same move (2026-12-02, hen: the time used to come at the end and push the words in one frame).
+                val chip = ui.chip
+                val chipWords = if (chip != null && chip.isAttached) chip.size.width else 0
+                androidx.compose.foundation.layout.Row(
+                    Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(start = (14f - 2f * t).dp, end = (52f - 40f * t).dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                ) {
+                    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+                    val timeWidth = remember(time) { if (time == null) 0 else measurer.measure(time, LibraryType.Tiny).size.width }
+                    Text(
+                        sent, maxLines = 3, overflow = TextOverflow.Ellipsis, style = LibraryType.Message, color = lerp(wordsFrom, wordsTo, t),
+                        modifier = Modifier.weight(1f, fill = false).layout { measurable, constraints ->
+                            // The chip's own room for its words: its width less its sides (12 dp each) and its time with the gap.
+                            val most = if (chipWords > 0) (chipWords - 24.dp.roundToPx() - (if (time != null) timeWidth + 8.dp.roundToPx() else 0)).coerceAtLeast(0) else constraints.maxWidth
+                            val placeable = measurable.measure(constraints.copy(maxWidth = minOf(constraints.maxWidth, most).coerceAtLeast(constraints.minWidth)))
+                            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                        },
+                    )
+                    if (time != null) Text(
+                        time, style = LibraryType.Tiny, color = LibraryColors.OnMine.copy(alpha = 0.7f * t),
+                        modifier = Modifier.padding(bottom = 2.dp),
+                    )
+                }
             }
         }
     }
@@ -338,4 +372,59 @@ internal class LiveRoom(private val side: androidx.compose.ui.unit.Dp, private v
     override fun calculateRightPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) = side
     override fun calculateTopPadding() = top
     override fun calculateBottomPadding() = bottom()
+}
+
+/** How long the chat takes to follow the keyboard in a writing box's moves (2026-12-02, hen: "a bit slower and eased"). */
+internal const val KEYBOARD_ROOM_MS = 350
+
+/**
+ * The keyboard's room under the chat ([px], in the IME inset's pixels, navigation bar included). Normally the keyboard's
+ * own inset, frame by frame (2026-11-24, hen). In a writing box's moves ([gentle]: the keyboard's move started while a box
+ * was out) the chat follows it through its own eased move of [KEYBOARD_ROOM_MS] instead, never lower than the keyboard
+ * itself: as the keyboard drops, the chat comes down after it, slower, and lands smoothly (the chat's own background fills
+ * the room it leaves for a moment); as it rises, the chat is never under it.
+ */
+internal class KeyboardRoom(private val ime: androidx.compose.foundation.layout.WindowInsets, private val density: androidx.compose.ui.unit.Density) {
+    val eased = androidx.compose.animation.core.Animatable(0f)
+    var gentle by mutableStateOf(false)
+
+    fun raw(): Int = ime.getBottom(density)
+
+    fun px(): Int {
+        val r = raw()
+        return if (gentle) maxOf(r, eased.value.roundToInt()) else r
+    }
+}
+
+/** The chat's [KeyboardRoom]; [gentleNow]: whether a keyboard move starting now is a writing box's. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun rememberKeyboardRoom(gentleNow: () -> Boolean): KeyboardRoom {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val ime = WindowInsets.ime
+    val room = remember(density, ime) { KeyboardRoom(ime, density) }
+    val target = WindowInsets.imeAnimationTarget.getBottom(density)
+    val gentle = androidx.compose.runtime.rememberUpdatedState(gentleNow)
+    LaunchedEffect(room, target) {
+        if (!gentle.value()) {
+            room.gentle = false
+            room.eased.snapTo(target.toFloat())
+            return@LaunchedEffect
+        }
+        // From where the chat is now (the keyboard's own place when it wasn't easing).
+        if (!room.gentle) room.eased.snapTo(room.raw().toFloat())
+        room.gentle = true
+        room.eased.animateTo(target.toFloat(), androidx.compose.animation.core.tween(KEYBOARD_ROOM_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        // Back to the keyboard's own inset once it is where the eased move landed (a keyboard slower than the move is followed to its end).
+        kotlinx.coroutines.withTimeoutOrNull(600) { androidx.compose.runtime.snapshotFlow { room.raw() }.first { it == target } }
+        room.gentle = false
+    }
+    return room
+}
+
+/** Room for the keyboard under this ([KeyboardRoom.px]), less what [below] took already (the navigation bar), read as it is measured. */
+internal fun Modifier.keyboardRoom(room: KeyboardRoom, below: androidx.compose.foundation.layout.WindowInsets): Modifier = this.layout { measurable, constraints ->
+    val pad = (room.px() - below.getBottom(this)).coerceAtLeast(0)
+    val placeable = measurable.measure(constraints.copy(minHeight = (constraints.minHeight - pad).coerceAtLeast(0), maxHeight = if (constraints.hasBoundedHeight) (constraints.maxHeight - pad).coerceAtLeast(0) else constraints.maxHeight))
+    layout(placeable.width, placeable.height + pad) { placeable.place(0, 0) }
 }

@@ -8,15 +8,16 @@ package com.chencohen.ptt.messaging
  *     Closed → Opening → Open → Cancelling → Closed
  *                           ↘ Sending → Rising → Closed
  *
- * - [Phase.Opening]: move one. The slot in the thread grows (the tray's border with it) while the box travels from the
- *   composer's place into it, one eased progress 0 → 1 ([ReplyBoxMotion]).
- * - [Phase.Open]: move two. The box has arrived: it takes the focus and the keyboard rises.
+ * - [Phase.Opening]: the box, unseen in its slot, takes the focus and the keyboard rises first; then the slot in the
+ *   thread grows (the tray's border with it) while the box travels from the composer's place into it, one eased
+ *   progress 0 → 1 ([ReplyBoxMotion]).
+ * - [Phase.Open]: the box has arrived and is written in.
  * - [Phase.Cancelling]: the reverse. The keyboard drops, then the progress goes back to 0: the box travels home and the
  *   border shortens.
- * - [Phase.Sending]: the box turns into its reply's chip where it stands, one progress 0 → 1; the keyboard stays up
- *   through it (2026-12-02, hen: "is it possible that the keyboard will dismissed after the animation?").
- * - [Phase.Rising]: the box is its reply now. The keyboard drops and the main box comes up from below the screen's
- *   edge, one progress 0 → 1. The box is closed after a Send.
+ * - [Phase.Sending]: the keyboard drops first (2026-12-02, hen, 15:26), then the box turns into its reply's chip where
+ *   it stands, one progress 0 → 1.
+ * - [Phase.Rising]: the box is its reply now. The main box comes up from below the screen's edge, one progress 0 → 1.
+ *   The box is closed after a Send.
  *
  * [target] is the thread it answers, [place] where it is drawn. [key] is its chip's key in the thread's tray
  * ([ChatRow.LiveDraft.key]), new at every opening and kept by the words it sends ([sent]) and then by the reply itself

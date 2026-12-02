@@ -566,6 +566,8 @@ private fun ThreadChipBody(e: ChipEntry, showTime: Boolean, unread: Boolean) {
     val at = m?.at
     val formatted = remember(at, showTime) { if (showTime && at != null) java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(at)) else null }
     val time = if (!showTime) null else d?.time ?: formatted
+    // The box turning into this chip leaves room for its time from the start (ReplyBoxFlight).
+    if (boxUi != null && boxHome && boxUi.key == e.key) androidx.compose.runtime.SideEffect { boxUi.chipTime = time }
     val style = if (unread) LibraryType.Message.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) else LibraryType.Message
     // Mine on the left edge, theirs on the right edge, as the chat's own bubbles (2026-11-29, hen: "the chips should
     // align to left and right as if it a chat screen"); absolute, so Hebrew and English alike.

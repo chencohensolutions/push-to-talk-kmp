@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -492,6 +493,10 @@ private fun ConversationScreenIn(
             }
         },
     ) {
+    // The keyboard's room: frame by frame with the keyboard, but in a writing box's moves the chat follows it through an
+    // eased move of its own, a little slower (2026-12-02, hen; KeyboardRoom).
+    val keyboardRoom = rememberKeyboardRoom { boxUi.box.phase != com.chencohen.ptt.messaging.ReplyBox.Phase.Closed }
+    val navBars = androidx.compose.foundation.layout.WindowInsets.navigationBars
     Column(
         Modifier.fillMaxSize().background(LibraryColors.Background.copy(alpha = seeThrough))
             // The keyboard's room follows its animation frame by frame (2026-11-24, hen); the window grows with it.
@@ -500,7 +505,7 @@ private fun ConversationScreenIn(
                     // The card at the top of the screen: the keyboard and the system's bars are the bottom window's.
                     split != null -> if (embeddedFull) Modifier.statusBarsPadding() else Modifier
                     embedded -> Modifier.navigationBarsPadding().imePadding()
-                    else -> Modifier.statusBarsPadding().navigationBarsPadding().imePadding()
+                    else -> Modifier.statusBarsPadding().navigationBarsPadding().keyboardRoom(keyboardRoom, navBars)
                 },
             ),
     ) {
@@ -1416,13 +1421,15 @@ private fun ConversationScreenIn(
               }
               when (boxUi.box.phase) {
                   com.chencohen.ptt.messaging.ReplyBox.Phase.Closed -> Unit
-                  // Move one: once its slot is laid out, the box travels into it while the slot (the tray's border) grows and the
-                  // composer gives up its room. Then it has arrived: move two, the focus and the keyboard.
+                  // The keyboard first (2026-12-02, hen): once its slot is laid out the box, unseen in it, takes the focus
+                  // (PageReplyBox's focusAgain) and the keyboard rises; as it does, the box travels into the slot while the slot
+                  // (the tray's border) grows and the composer gives up its room, the list keeping the slot above the keyboard.
                   com.chencohen.ptt.messaging.ReplyBox.Phase.Opening -> {
                       val target = boxUi.box.target
                       if (target != null && boxUi.box.place == place) actionsNow.value.replyTo?.invoke(target.id, target.item)
                       frames(45) { boxUi.bubble?.isAttached == true }
                       if (boxUi.bubble?.isAttached != true) { boxUi.cancel(); return@LaunchedEffect }
+                      if (split == null) kotlinx.coroutines.withTimeoutOrNull(250) { androidx.compose.runtime.snapshotFlow { imeBottom.value > 0 }.first { it } }
                       run(1f)
                       boxUi.arrived()
                   }
@@ -1442,19 +1449,19 @@ private fun ConversationScreenIn(
                       run(0f)
                       closed(false)
                   }
-                  // Send: the keyboard stays up through the turn (2026-12-02, hen), so the main writing box, unseen, holds the focus
-                  // for it; once the chip is laid out the box turns into it.
+                  // Send: the keyboard drops first (2026-12-02, hen, 15:26), the chat coming down after it (KeyboardRoom); as it
+                  // goes, once the chip is laid out, the box turns into it where it stands.
                   com.chencohen.ptt.messaging.ReplyBox.Phase.Sending -> {
-                      androidx.compose.runtime.withFrameNanos { }
-                      if (split == null) runCatching { focus.requestFocus() }
+                      val up = imeBottom.value
+                      focusManager.clearFocus()
+                      keyboard?.hide()
+                      if (split == null && up > 0) kotlinx.coroutines.withTimeoutOrNull(200) { androidx.compose.runtime.snapshotFlow { imeBottom.value }.first { it < up } }
                       frames(180) { boxUi.chip?.isAttached == true }
                       if (boxUi.chip?.isAttached == true) run(1f) else boxUi.p = 1f
                       closed(true)
                   }
-                  // Then the keyboard drops and the main box comes up from below the screen's edge, one move.
+                  // Then the main box comes up from below the screen's edge, one move.
                   com.chencohen.ptt.messaging.ReplyBox.Phase.Rising -> {
-                      focusManager.clearFocus()
-                      keyboard?.hide()
                       if (draft.text.isEmpty()) draft.editing = false
                       run(1f)
                       boxUi.settled()
@@ -1496,7 +1503,7 @@ private fun ConversationScreenIn(
                       change = { pageText[words] = it; actionsNow.value.draft(it, it.length, it.length) },
                       send = { text -> sendBox(text) },
                       scope = "chat", inTray = true,
-                      focusAgain = if (b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Open) b.asks else -1,
+                      focusAgain = if (b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Open || b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Opening) b.asks else -1,
                       leaving = b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Cancelling,
                       seated = { boxUi.seated() },
                       onBubble = { boxUi.bubble = it },
@@ -2005,7 +2012,7 @@ private fun ConversationScreenIn(
                             b.key?.let { key ->
                                 BoxSeat(key, isBox = true) { PageReplyBox(
                                     item, pageText[words].orEmpty(),
-                                    focusAgain = if (b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Open) b.asks else -1,
+                                    focusAgain = if (b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Open || b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Opening) b.asks else -1,
                                     leaving = b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Cancelling,
                                     seated = { boxUi.seated() },
                                     onBubble = { boxUi.bubble = it },
@@ -2103,7 +2110,8 @@ private fun ConversationScreenIn(
             val bottom: @Composable () -> Unit = {
             val density = androidx.compose.ui.platform.LocalDensity.current
             // How far the keyboard is open, 0 to 1, as it animates: the button row folds away by the same amount.
-            val imeNow = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density)
+            // (As far as the chat has followed it: eased in a writing box's moves, KeyboardRoom.)
+            val imeNow = if (embedded) androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density) else keyboardRoom.px()
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
             val imeFull = maxOf(
                 androidx.compose.foundation.layout.WindowInsets.imeAnimationSource.getBottom(density),
