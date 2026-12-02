@@ -720,6 +720,8 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     live: List<com.chencohen.ptt.messaging.ChatRow.LiveDraft> = emptyList(),
     chipKey: (String) -> String = { it },
     looksUnread: (TextMessage) -> Boolean = { !it.outgoing && !it.read },
+    /** Its message is folded above to a compact line (ReplyFold, a text message): the head has its words whole, wrapped, not cut short. */
+    fullText: Boolean = false,
 ) {
     val mine = root.outgoing
     val dividerMap = rememberDividers(dividers)
@@ -761,8 +763,8 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
             // A picture's thread names only that picture's own words, never the message's (2026-11-29, hen: "if the thread
             // is on an image, not the whole message, don't show the message text"); with none, only the time.
             Text(
-                if (item.isNotEmpty()) picture?.text.orEmpty().trim() else replySnippet(root, ""), style = LibraryType.Message, color = ink,
-                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                if (item.isNotEmpty()) picture?.text.orEmpty().trim() else if (fullText) root.body.trim() else replySnippet(root, ""), style = LibraryType.Message, color = ink,
+                maxLines = if (fullText) Int.MAX_VALUE else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             Text(sent, maxLines = 1, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f))
         }
@@ -1045,6 +1047,39 @@ internal fun CollapsedPicture(
         Text(title, style = LibraryType.Message, color = ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         FoldChevron(open = false, tint = ink, fill = ink.copy(alpha = 0.12f), animate = animate)
     }
+}
+
+/**
+ * A text message folded to one compact line (2026-12-02, hen: "when replying on a message, can you make the original
+ * message compact and the last segment thread of that message with the full message and not ellipsis?"), by the
+ * pictures' rule: where its latest later part lands close below (and shows the words whole), its bubble here is its first
+ * words on one line, their time and ⌄, which opens it in place; its tray of earlier replies stays under it.
+ */
+@Composable
+internal fun CollapsedText(fold: com.chencohen.ptt.messaging.ReplyFold.Fold, root: TextMessage, expand: () -> Unit, animate: Boolean = false) {
+    val ink = if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs
+    val time = remember(root.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(root.at)) }
+    val said = stringResource(R.string.fold_open)
+    Row(
+        Modifier.testTag("fold-${fold.root}-").semantics { contentDescription = said }
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = said, onClick = expand),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(root.body.replace('\n', ' ').trim(), style = LibraryType.Message, color = ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(time, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f), maxLines = 1)
+        FoldChevron(open = false, tint = ink, fill = ink.copy(alpha = 0.12f), animate = animate)
+    }
+}
+
+/** ⌃ by the time of a text message opened in place from its compact line: folds it again. */
+@Composable
+internal fun FoldToggle(open: Boolean, ink: androidx.compose.ui.graphics.Color, toggle: () -> Unit, animate: Boolean = false) {
+    val said = stringResource(if (open) R.string.fold_close else R.string.fold_open)
+    Box(
+        Modifier.testTag("fold-collapse").semantics { contentDescription = said }
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = toggle),
+    ) { FoldChevron(open = open, tint = ink, fill = ink.copy(alpha = 0.12f), animate = animate) }
 }
 
 /**

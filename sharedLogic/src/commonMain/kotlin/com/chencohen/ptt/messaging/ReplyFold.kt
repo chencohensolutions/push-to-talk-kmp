@@ -38,6 +38,9 @@ object ReplyFold {
     ) {
         val whole: Boolean get() = item.isEmpty()
 
+        /** A text message's fold (2026-12-02, hen): its words, compact on one line; its latest part shows them whole. */
+        val text: Boolean get() = whole && pictures == 0
+
         companion object {
             /** The key of a thread's fold in the set of those opened ([ChatRowsInput.opened]). */
             fun key(root: String, item: String): String = "$root|$item"
@@ -104,6 +107,9 @@ object ReplyFold {
         return if (all.length <= max) all else all.take(max - 1).trimEnd() + "…"
     }
 
+    /** Whether a message without pictures folds as text: words of its own, not a voice clip, a call or a face. */
+    fun foldsAsText(m: TextMessage): Boolean = m.media == null && m.clip == null && m.call == null && m.face == 0 && m.body.isNotBlank()
+
     /** The message's words cut short for a folded line. */
     fun caption(m: TextMessage, max: Int = 28): String {
         val text = (m.media?.caption?.takeIf { it.isNotBlank() } ?: m.body).replace('\n', ' ').trim()
@@ -156,7 +162,23 @@ object ReplyFold {
             val i = at[rootId] ?: continue
             val root = flow[i].second as? TextMessage ?: continue
             if (root.deleted) continue
-            val media = root.media ?: continue
+            val media = root.media
+            if (media == null) {
+                // A text message (2026-12-02, hen: "when replying on a message, can you make the original message compact and
+                // the last segment thread of that message with the full message and not ellipsis?"), by the pictures' rule: its
+                // words fold to one compact line where its latest later part lands close below, and that part shows them whole.
+                // A voice or call message keeps its own head.
+                if (!foldsAsText(root)) continue
+                val latest = timeline.piecesOf(rootId, "").lastOrNull() ?: continue
+                val j = at[latest] ?: continue
+                val distance = sum[j] - sum[i + 1] + HEAD
+                if (distance >= tall) continue
+                out[rootId to ""] = Fold(
+                    root = rootId, item = "", number = 0, single = false, time = time(root), words = words(replies.of(rootId, "")),
+                    pictures = 0, items = emptyList(), caption = caption(root), jump = partKey(latest), open = Fold.key(rootId, "") in opened,
+                )
+                continue
+            }
             if (media.quiet) continue
             for (item in items.keys) {
                 val latest = timeline.piecesOf(rootId, item).lastOrNull() ?: continue

@@ -1018,7 +1018,14 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   the words are as they were; each picture collapses on its own. A reply to the WHOLE message, close case: the message's
   pictures collapse to one slim line with small thumbnails ("our trip · 3 pictures"; the first picture's row shows it, the others stay as empty rows, `ChatRow.MediaItem.hidden`, so opening is one eased move of all their heights, placement glides off meanwhile), its words and its tray
   (replies before the latest part, the link down) stay. Decided when the rows are worked out (`ChatRows.folds`), never
-  while scrolling. A tap on a thread's tray, part or reply shows no press indication: a double tap replies in place, a single
+  while scrolling. A reply to a TEXT message, close case (2026-12-02, hen: "when replying on a message, can you make the
+  original message compact and the last segment thread of that message with the full message and not ellipsis?"), by the
+  same rule and distance: the message folds to one compact line in its bubble (its words on one line cut short, their time
+  and ⌄, `CollapsedText`, tag `fold-<id>-`), its tray of the replies before the latest part stays under it with the link
+  down, and the latest part's head has the message's words whole, wrapped over as many lines as they need, no ellipsis
+  (`ChatRow.Piece.fullText`). ⌄ opens the message in place (⌃ by its time folds it again, `FoldToggle`), kept per phone, the
+  tapped control keeping its place as with pictures; opened, the part's head is its usual slim line. A voice message, a call
+  or a face keeps its own head (`ReplyFold.foldsAsText`). A tap on a thread's tray, part or reply shows no press indication: a double tap replies in place, a single
   tap opens the message page (whose opening move is the feedback).
 - **The message page** (`MessagePage`, `MessagePageView`; 2026-12-02, hen approved) replaces the thread's page as what
   a tap on a thread (its head, tray or part, or a long press on a dashed line) opens: over the chat under its header,

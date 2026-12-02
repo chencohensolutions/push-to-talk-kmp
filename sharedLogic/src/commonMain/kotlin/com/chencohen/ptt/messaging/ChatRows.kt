@@ -95,6 +95,8 @@ sealed interface ChatRow {
         val keptReply: String?,
         val keptMarks: List<ReadMarks.Mark>,
         val live: List<LiveDraft>,
+        /** Its words folded to one compact line, its latest part close below showing them whole ([ReplyFold.Fold.text]); open: the reader opened it in place. */
+        val fold: ReplyFold.Fold? = null,
     ) : ChatRow {
         override val key: String get() = bubble.message.id
         override val type: String get() = typeOf(bubble.message, threads.isNotEmpty())
@@ -218,6 +220,8 @@ sealed interface ChatRow {
         val showMessage: Boolean = false,
         /** A latest part that shows its whole thread (the original is folded): where each run starts, for its time divider. */
         val dividers: List<Part> = emptyList(),
+        /** The latest part of a reply to a text message folded above ([ReplyFold.Fold.text]): its head has the message's words whole, not cut short. */
+        val fullText: Boolean = false,
     ) : ChatRow {
         override val type: String get() = if (showMessage) "piece+message" else if (wide) "piece+picture" else "piece"
     }
@@ -614,6 +618,7 @@ class ChatRows private constructor(
                         up = up,
                         live = if (whole) liveFor(key) else emptyList(),
                         showMessage = false,
+                        fullText = latest && entry.item.isEmpty() && folds[root.id to ""]?.let { it.text && !it.open } == true,
                     )
                     continue
                 }
@@ -688,6 +693,7 @@ class ChatRows private constructor(
                     keptReply = keptReply?.id,
                     keptMarks = keptReply?.let { marks[it.id] }.orEmpty(),
                     live = liveFor(message.id),
+                    fold = folds[message.id to ""]?.takeIf { it.text },
                 )
             }
             newerDay?.let { divider(it) }

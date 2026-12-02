@@ -1656,6 +1656,7 @@ private fun ConversationScreenIn(
                                         dividers = row.dividers,
                                         chipKey = chipKey,
                                         looksUnread = looksUnread,
+                                        fullText = row.fullText,
                                     )
                                 }
                                 row.mineLast?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark, keep = it == lastMine, shownBy = facesLine) }
@@ -1861,7 +1862,15 @@ private fun ConversationScreenIn(
                         // (Above the other items while it has faces: one gliding in passes over the bubbles between.)
                         Column(Modifier.animateItem(if (message.outgoing) null else ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f).rowSpace(row)) {
                           SwipeToReply(canReply(message) && !slot, { actions.replyTo?.invoke(message.id, "") }) {
-                          Box((if (grows) Modifier.growIn(true, FLIGHT_MS) else Modifier).then(if (fresh) Modifier.fadeIn() else Modifier)) {
+                          val textFold = row.fold?.let { com.chencohen.ptt.messaging.ReplyFold.Fold.key(it.root, it.item) }
+                          val foldHeight = remember { intArrayOf(-1) }
+                          Box((if (grows) Modifier.growIn(true, FLIGHT_MS) else Modifier).then(if (fresh) Modifier.fadeIn() else Modifier)
+                              // Folding and opening in place: the list holds the tapped control where it is (scrolled by the height gained or lost, every frame).
+                              .then(if (textFold != null) Modifier.onSizeChanged { size ->
+                                  val was = foldHeight[0]
+                                  foldHeight[0] = size.height
+                                  if (was >= 0 && foldAnchor == textFold && size.height != was) list.dispatchRawDelta((size.height - was).toFloat())
+                              } else Modifier)) {
                             val edit = edits.of(message.id)
                             if (edit != null) {
                                 EditBubble(
@@ -1895,6 +1904,9 @@ private fun ConversationScreenIn(
                                     select = { if (message.id in selected) selected.remove(message.id) else selected.add(message.id) },
                                     selecting = selected.isNotEmpty(),
                                     foot = if (row.threads[""] != null || row.live.isNotEmpty()) ({ ink -> threadLine(message, ink, row.live) }) else null,
+                                    // Its words folded to one compact line, its latest part close below showing them whole (ReplyFold).
+                                    collapsed = row.fold?.takeIf { !it.open }?.let { f -> { CollapsedText(f, message, expand = { setFold(f, true) }, animate = foldAnchor == com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item)) } },
+                                    collapse = row.fold?.takeIf { it.open }?.let { f -> { FoldToggle(open = true, ink = if (message.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs, toggle = { setFold(f, false) }, animate = foldAnchor == com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item)) } },
                                 )
                                 }
                             }
@@ -2889,6 +2901,10 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
     fit: Boolean = false,
     /** A long text is cut after this many lines (there too). */
     maxLines: Int = Int.MAX_VALUE,
+    /** Its words folded to one compact line, their time and ⌄ beside them (ReplyFold, a text message): drawn in place of the words and the time. */
+    collapsed: (@Composable () -> Unit)? = null,
+    /** Opened in place from its compact line: ⌃ by its time folds it again. */
+    collapse: (@Composable () -> Unit)? = null,
 ) {
     // Shared media (2026-11-28, hen): as wide as the screen, outside a bubble.
     if (message.media != null && !message.deleted) {
@@ -2999,6 +3015,8 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
             } else if (isFace) {
                 val author = if (mine) "" else message.author ?: message.user
                 com.chencohen.ptt.ui.face.FaceSticker(author, message.face - 1, message.body)
+            } else if (collapsed != null) {
+                collapsed()
             } else {
                 if (liveEdit != null) Text(stringResource(R.string.chat_editing), color = LibraryColors.Accent, style = LibraryType.Small, modifier = Modifier.padding(bottom = 2.dp))
                 Text(
@@ -3016,8 +3034,9 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
             }
             // 🌙 or 🔔 by the time when it was sent quietly or urgent (2026-12-01, hen), on both sides.
             val time = com.chencohen.ptt.messaging.ChatTones.stamp(message.tone, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)))
-            // The time, and for mine how far it got: no "read" mark (their circle says it).
-            Row(Modifier.align(Alignment.End).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The time, and for mine how far it got: no "read" mark (their circle says it). (On the compact line it is beside the words.)
+            if (collapsed == null) Row(Modifier.align(Alignment.End).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                collapse?.let { Box(Modifier.padding(end = 6.dp)) { it() } }
                 if (message.editedAt != null) {
                     Text(stringResource(R.string.chat_edited), color = if (mine) LibraryColors.OnMineMuted else LibraryColors.OnTheirsMuted, style = LibraryType.Tiny, modifier = Modifier.padding(end = 4.dp))
                 }

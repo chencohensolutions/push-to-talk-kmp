@@ -266,4 +266,44 @@ class ReplyFoldTest {
         assertTrue(page.slots("").last() is MessagePage.Slot.Box)
         assertEquals(page.entries.size, page.slots(null).size)
     }
+
+    @Test
+    fun textMessageFoldsToACompactLineAndItsLatestPartShowsItWhole() {
+        // 2026-12-02, hen: "make the original message compact and the last segment thread of that message with the full message and not ellipsis".
+        val long = "Yes hen, all good. testbot typing a long answer that would be cut short on one line"
+        val messages = listOf(text("m", 1000, long), reply("r1", 1100, "m"), text("x", 1200), reply("r2", 1300, "m", body = "again"))
+        val rows = build(messages)
+        val fold = assertNotNull(rows.foldOf("m", ""))
+        assertTrue(fold.text)
+        assertEquals(rows.timeline.pieces.last().let { rows.partKey(it) }, fold.jump)
+        val message = rows.rows.filterIsInstance<ChatRow.Message>().single { it.bubble.message.id == "m" }
+        assertEquals(fold, message.fold)
+        val part = assertIs<ChatRow.Piece>(rows.row(fold.jump))
+        assertTrue(part.fullText)
+        assertEquals(listOf("r2"), part.replies.map { it.id })
+        // Opened in place: the message is whole again and the part's head is the slim line it was.
+        val opened = ChatRowsInput(
+            messages, 200, null, emptySet(), emptyMap(), false, false, null, null, null, null, false, false, emptyList(), emptyMap(), false, 10_000_000, view,
+            opened = setOf(ReplyFold.Fold.key("m", "")),
+        )
+        val open = ChatRows.build(opened, words, null)
+        assertTrue(assertNotNull(open.rows.filterIsInstance<ChatRow.Message>().single { it.bubble.message.id == "m" }.fold).open)
+        assertFalse(assertIs<ChatRow.Piece>(open.row(fold.jump)).fullText)
+    }
+
+    @Test
+    fun textMessageFarAboveItsLatestPartStaysWhole() {
+        val messages = listOf(text("m", 1000), reply("r1", 1100, "m")) +
+            (0 until 40).map { text("x$it", 1200L + it, "word ".repeat(120)) } + reply("r2", 3000, "m")
+        val rows = build(messages)
+        assertNull(rows.foldOf("m", ""))
+        assertFalse(rows.rows.filterIsInstance<ChatRow.Piece>().single().fullText)
+    }
+
+    @Test
+    fun voiceMessageKeepsItsHead() {
+        val voice = TextMessage("m", "sharon", outgoing = false, body = "", at = 1000, clip = Clip("c", "k", ClipKind.VOICE))
+        assertFalse(ReplyFold.foldsAsText(voice))
+        assertTrue(ReplyFold.foldsAsText(text("t", 1)))
+    }
 }
