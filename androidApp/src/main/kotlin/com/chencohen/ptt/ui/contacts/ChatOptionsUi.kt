@@ -113,9 +113,11 @@ internal fun OptionsButton(size: Dp, ui: ChatOptionsUi, reading: LayoutDirection
     val shape = RoundedCornerShape(50)
     Box(
         Modifier.heightIn(min = size)
+            // The shadow outside the size animation (2026-12-02, hen: "shadow cropping in menu button"): animateContentSize
+            // clips what is inside it, so a shadow drawn there was cut to the button's box.
+            .shadow(6.dp, shape)
             // One smooth move sideways as it opens into a pill or folds back to the round button.
             .animateContentSize(tween(220))
-            .shadow(6.dp, shape)
             .background(fill, shape)
             .then(
                 when (first?.kind) {
