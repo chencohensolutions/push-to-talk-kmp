@@ -297,7 +297,8 @@ class ReplyFoldTest {
             (0 until 40).map { text("x$it", 1200L + it, "word ".repeat(120)) } + reply("r2", 3000, "m")
         val rows = build(messages)
         assertNull(rows.foldOf("m", ""))
-        assertFalse(rows.rows.filterIsInstance<ChatRow.Piece>().single().fullText)
+        // Far above, the message stays whole, and its latest part still has its words whole (as a picture's shows its picture).
+        assertTrue(rows.rows.filterIsInstance<ChatRow.Piece>().single().fullText)
     }
 
     @Test

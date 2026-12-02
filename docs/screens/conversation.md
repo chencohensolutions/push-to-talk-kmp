@@ -1022,8 +1022,9 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   original message compact and the last segment thread of that message with the full message and not ellipsis?"), by the
   same rule and distance: the message folds to one compact line in its bubble (its words on one line cut short, their time
   and ⌄, `CollapsedText`, tag `fold-<id>-`), its tray of the replies before the latest part stays under it with the link
-  down, and the latest part's head has the message's words whole, wrapped over as many lines as they need, no ellipsis
-  (`ChatRow.Piece.fullText`). ⌄ opens the message in place (⌃ by its time folds it again, `FoldToggle`), kept per phone, the
+  down. The latest part's head always has the message's words whole, wrapped over as many lines as they need, no
+  ellipsis, close or far, as a picture's latest part always shows its picture (`ChatRow.Piece.fullText`; hen's screenshot
+  of 17:18, the message from Thursday cut to "Yes hen, all good. testbot typing…"). ⌄ opens the message in place (⌃ by its time folds it again, `FoldToggle`), kept per phone, the
   tapped control keeping its place as with pictures; opened, the part's head is its usual slim line. A voice message, a call
   or a face keeps its own head (`ReplyFold.foldsAsText`). A tap on a thread's tray, part or reply shows no press indication: a double tap replies in place, a single
   tap opens the message page (whose opening move is the feedback).

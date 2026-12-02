@@ -220,7 +220,7 @@ sealed interface ChatRow {
         val showMessage: Boolean = false,
         /** A latest part that shows its whole thread (the original is folded): where each run starts, for its time divider. */
         val dividers: List<Part> = emptyList(),
-        /** The latest part of a reply to a text message folded above ([ReplyFold.Fold.text]): its head has the message's words whole, not cut short. */
+        /** The latest part of a reply to a text message: its head has the message's words whole, not cut short, as a picture's latest part shows its picture (not when the reader opened the message in place close above). */
         val fullText: Boolean = false,
     ) : ChatRow {
         override val type: String get() = if (showMessage) "piece+message" else if (wide) "piece+picture" else "piece"
@@ -618,7 +618,8 @@ class ChatRows private constructor(
                         up = up,
                         live = if (whole) liveFor(key) else emptyList(),
                         showMessage = false,
-                        fullText = latest && entry.item.isEmpty() && folds[root.id to ""]?.let { it.text && !it.open } == true,
+                        // As a picture's latest part always shows its picture big: unless the reader opened the message in place close above.
+                        fullText = latest && entry.item.isEmpty() && !root.deleted && ReplyFold.foldsAsText(root) && folds[root.id to ""]?.open != true,
                     )
                     continue
                 }
