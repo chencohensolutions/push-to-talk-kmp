@@ -1044,16 +1044,32 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   (`LocalReplyBox`); its key stays through Send (`ChatRows.rowOfDraft`).
   Where the original is folded, its replies stay in the tray under the dashed line (a segment thread with the picture
   collapsed), and the latest part shows only its own run, as always. A long press on one picture of several selects the message and "Open thread" opens that picture's thread.
-  **Opening, closing and Send** (2026-12-02, hen's own words; ease in-out, 300 ms): a double tap on a thread is two moves. One: the
-  tray's border grows down for the box (`animateContentSize`) while the MAIN writing box itself travels from the composer to the
-  slot inside the thread (one box drawn over the chat, its bounds eased from the composer's measured place to the slot's; the
-  composer's place is empty, the box in the tray hidden until it arrives); two, once it has arrived, it takes the focus and the
-  keyboard rises. Cancelling (Back, a tap outside, the keyboard going down when empty) is the reverse: the keyboard drops, the box
-  travels back and the border shortens. Send: the box turns into its reply's chip, one element (`SentChipHooks`: the chip, with its own key which the real reply takes, `ChatRows.chipKey`,
-  grows in hidden while the box's outline, fill, radius, padding and size ease into the chip's over the chat, its words staying), the keyboard
-  drops and the main box slides up from below the screen's bottom edge, in one move; the box is closed after a Send. The message page does the
-  same: its bottom box (the main one) travels into the thread's slot on the page, back on cancel, and rises from below after a Send.  A new double tap opens it again (`ReplyBoxState`: one box, every ask
-  counted so asking where it is open focuses it again). The flight starts from and lands on the writing bubble's own bounds (the composer's, and the box's in the slot), the box's slot grows from nothing as it comes and shrinks as it goes (`BoxSlot`, kept through the flight back so the tray's frame is never open), and a tap on the thread (tray, part, reply) while its box is open only focuses the box. The box arrives with the unfocused (dashed) look of the main box it was, takes its focused look through the bubble's own focus transition when it is focused (move 2), and loses the focus first (as the keyboard drops, 200 ms) before it flies back. The list glides to the box once when it opens and then scrolls freely.
+  **Opening, closing and Send** (2026-12-02, hen's own words; ease in-out, 300 ms). The box is one state machine in sharedLogic
+  (`ReplyBox`: closed → opening → open → cancelling, or sending; one box for the chat and the message page, an ask for another
+  thread while one is open sends that one back first), and each move is ONE eased progress that every part reads
+  (`ReplyBoxMotion`), so the parts move in the same frame; the screen only draws (`ReplyBoxUi`). A double tap on a thread is two
+  moves. One: the box's seat in the tray grows from nothing, so the tray's border grows down (`BoxSeat`; a tray of only the box,
+  or the later part the box starts at the chat's end, grows as a whole, the part rising from the bottom edge), while the MAIN
+  writing box itself travels from the composer to that seat (one box drawn over the chat, `ReplyBoxFlight`) and the composer
+  gives up its room at the bottom by the same progress (`composerSeat`), so the chat above stays where it is. Two, once it has
+  arrived, it takes the focus and the keyboard rises. Cancelling (Back, a tap outside, the keyboard going down when empty) is
+  the reverse: the keyboard drops and the box loses its focus where it stands (the bubble's own focus transition), then it
+  travels back while its seat shrinks and the composer takes its room again. Send: the box turns into its reply's chip where it
+  stands, one element (its outline, fill, corners and size eased into the chip's, its words staying where the field had them),
+  its seat going from the box's height to the chip's; the keyboard drops and the main box comes up from below the screen's
+  bottom edge, all one progress; the box is closed after a Send. The box, the words it sent and the reply are one chip under one
+  key (`ReplyBox.key`, new at every opening; `SentBox`, then `ChatRows.chipKey`), so the reply lands exactly where the box was.
+  The travelling box is placed from the layout as it is in that very frame (the composer's bubble, the box's bubble in its seat,
+  the chip: never a rectangle kept from an earlier frame), by its left and top in the screen's own pixels, so it follows the
+  list as the keyboard moves it and nothing flips in Hebrew. The message page does the same with its bottom box. A tap on the
+  thread (tray, part, reply) while its box is open only focuses the box (`ReplyBox.asks`). The list glides to the box once when
+  it opens and then scrolls freely.
+  The floating bottom's height (it changes every frame while the box or the keyboard moves) is read where things are measured
+  (`roomBelow`, `LiveRoom`: the list's bottom padding, the pills over it, the pages), not while the screen is composed, so a
+  move lays the chat out again without composing the whole screen each frame.
+  **A box's reply says what it answers** (`Messaging.sendReply`, `ConversationActions.sendReply`): the thread goes with the send
+  itself. Before, Send relied on what the composer answered when the send ran on the work thread, and the box, which closes on
+  Send, had cleared that first: the reply went out as a plain message (shown in the thread for a moment only as the sent words).
 The page's sent chips are `MessagePage.Run.pending`. The page rises
   over the chat opaque, in one move, with no crossfade. The read face of my replies in one thread's tray doesn't walk from chip to chip when a new reply lands: it grows in at its new place in the same move (`MarkHomes.together`). **Not yet:** iOS's screens.
 - **No banner, one look** (2026-12-02, hen: "the banner is useless"): the bar over the writing bubble that said what it answers

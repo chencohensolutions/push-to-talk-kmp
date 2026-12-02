@@ -223,6 +223,11 @@ internal fun ChatRoute(
                     if (result is ContactResult.Failed) host.messages.post(resources.getString(R.string.contact_failed, result.message))
                 }
             },
+            sendReply = { body, id, item ->
+                messaging.sendReply(chat, body, id, item) { result ->
+                    if (result is ContactResult.Failed) host.messages.post(resources.getString(R.string.contact_failed, result.message))
+                }
+            },
             retry = messaging::retry,
             typing = { messaging.typing(chat, it) },
             draft = { text, s, e -> if (text.isEmpty()) messaging.draftDone(chat) else messaging.draft(chat, text, s, e) },

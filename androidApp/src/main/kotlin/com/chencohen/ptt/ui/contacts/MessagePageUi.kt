@@ -31,7 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.testTag
@@ -57,7 +59,8 @@ internal fun MessagePageView(
     closeBox: () -> Unit,
     close: () -> Unit,
     modifier: Modifier = Modifier,
-    bottomRoom: androidx.compose.ui.unit.Dp = 0.dp,
+    /** The floating bottom's height in pixels, read as the page is laid out. */
+    bottomRoom: () -> Int = { 0 },
     entry: @Composable (MessagePage.Entry) -> Unit,
     box: @Composable (item: String) -> Unit,
 ) {
@@ -85,14 +88,16 @@ internal fun MessagePageView(
     val tint = LibraryColors.Accent
     BoxWithConstraints(modifier.fillMaxWidth().background(LibraryColors.Background).clickable(interactionSource = null, indication = null) { if (boxItem != null) closeBox() }) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = maxHeight).padding(bottom = 12.dp + bottomRoom).testTag("message-page"),
+            Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = maxHeight).roomBelow(bottomRoom).padding(bottom = 12.dp).testTag("message-page"),
         ) {
             val slots = page.slots(boxItem)
             var shown = 0
             slots.forEach { slot ->
-                if (slot is MessagePage.Slot.Box) { box(slot.item); return@forEach }
+                // The box keeps its place in the composition (its field, its focus, its seat) as entries come above it.
+                if (slot is MessagePage.Slot.Box) { androidx.compose.runtime.key("box") { box(slot.item) }; return@forEach }
                 val e = (slot as MessagePage.Slot.Shown).entry
                 val i = shown++
+                androidx.compose.runtime.key(i) {
                 // The words on top and the first picture are one bubble (the halves of the chat's message): no room between them.
                 if (i > 0 && !(page.entries[i - 1] is MessagePage.Caption && e is MessagePage.Picture)) androidx.compose.foundation.layout.Spacer(Modifier.height(6.dp))
                 val inTarget = e.item == target && (target.isNotEmpty() || e is MessagePage.Caption || e is MessagePage.Run)
@@ -100,6 +105,7 @@ internal fun MessagePageView(
                     Modifier.fillMaxWidth().onGloballyPositioned { offsets[i] = it.positionInParent().y.toInt() }
                         .then(if (inTarget) Modifier.drawBehind { drawRect(tint.copy(alpha = 0.18f * glow.value)) } else lit),
                 ) { entry(e) }
+                }
             }
         }
     }
@@ -107,34 +113,27 @@ internal fun MessagePageView(
 
 /**
  * The writing box of a reply to one thread of the message page or the chat, the very box of the main writing bubble
- * ([ComposeBubble]: its dashed outline, fill, padding, placeholder and Send button), on my side, focused with the keyboard
- * up. Send hands the words over ([send]); the box goes with Back or a tap outside, words left stay as the draft ([text]
- * is the page's, kept by thread). While it is sent ([sending]) its words are the reply's chip in the tray instead.
+ * ([ComposeBubble]: its dashed outline, fill, padding, placeholder and Send button), on my side. It is the main box
+ * arrived in the thread ([ReplyBoxUi]): unseen until it has landed ([seated]), then it takes the focus and the keyboard
+ * rises ([focusAgain] counts the asks; a tap where it is open only focuses it again); going back ([leaving]) it loses
+ * the focus first, its look following through the bubble's own transition. Send hands the words over ([send]); words
+ * left stay as the thread's draft ([text]).
  */
 @Composable
-internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, send: (String) -> Unit, modifier: Modifier = Modifier, sending: String? = null, scope: String = "page", inTray: Boolean = false, focusAgain: Int = 0, leaving: Boolean = false, onSlot: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null) {
-    if (sending != null) return
+internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, send: (String) -> Unit, modifier: Modifier = Modifier, scope: String = "page", inTray: Boolean = false, focusAgain: Int = 0, leaving: Boolean = false, seated: () -> Boolean = { true }, onBubble: ((androidx.compose.ui.layout.LayoutCoordinates) -> Unit)? = null) {
     val focus = remember { FocusRequester() }
-    // A tap where it is open only focuses it again ([focusAgain] counts them).
-    LaunchedEffect(item, focusAgain) { if (focusAgain > (focused[item] ?: -1)) { focused[item] = focusAgain; focus.requestFocus() } }
-    // The box arrives unfocused, as the main box was (the overlay's look), takes the focus (move 2) through the bubble's own transition, and
-    // loses it first when it goes back: the look follows the focus, never a switch.
+    val boxUi = LocalReplyBox.current
+    LaunchedEffect(item, focusAgain) { if (focusAgain > (boxUi?.focusedAsk ?: -1)) { boxUi?.focusedAsk = focusAgain; focus.requestFocus() } }
     var editing by remember { mutableStateOf(false) }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(leaving) { if (leaving) { editing = false; focusManager.clearFocus() } }
     ComposeBubble(
         text = text, editing = editing && !leaving, focus = focus, startEditing = { editing = true }, focused = { editing = true }, change = change, send = { if (text.isNotBlank()) send(text.trim()) },
-        modifier = modifier.padding(horizontal = if (inTray) 0.dp else 12.dp, vertical = if (inTray) 4.dp else 6.dp)
+        modifier = modifier.graphicsLayer { alpha = if (seated()) 1f else 0f }.padding(horizontal = if (inTray) 0.dp else 12.dp, vertical = if (inTray) 4.dp else 6.dp)
             .testTag("$scope-box-$item"),
-        bubbleModifier = Modifier.onGloballyPositioned { onSlot?.invoke(androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))) },
+        bubbleModifier = Modifier.onPlaced { onBubble?.invoke(it) },
     )
 }
-
-/** The writing box of the chat, drawn by the chat's screen where a tray holds its chip ([com.chencohen.ptt.messaging.ChatRow.LiveDraft.box]); the chip's key is its argument. */
-internal val LocalReplyBox = androidx.compose.runtime.compositionLocalOf<(@Composable (String) -> Unit)?> { null }
-
-/** Which ask for each thread's box has been focused already: a box scrolled out of the list and back is not focused again by itself. */
-private val focused = HashMap<String, Int>()
 
 /**
  * [androidx.activity.compose.BackHandler] where something answers Back: a window that hosts the chat without an activity (the

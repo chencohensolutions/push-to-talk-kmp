@@ -773,8 +773,8 @@ class ChatRows private constructor(
             return root.id
         }
 
-        /** The row of the later part a draft (its row's key [draft]) starts in its thread. */
-        private fun partOf(draft: String): String = "part@$draft"
+        /** The row of the later part that draft [draft] (a writing box, a live draft) starts at the chat's end. */
+        fun partOf(draft: String): String = "part@$draft"
 
         /**
          * Push-to-talk runs (both sides, nothing else between, ten minutes apart at most): by the last burst of each

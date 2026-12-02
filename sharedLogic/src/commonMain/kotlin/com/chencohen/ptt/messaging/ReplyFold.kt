@@ -205,13 +205,3 @@ object DoubleTapRule {
         else -> DoubleTap.REPLY
     }
 }
-
-/**
- * Which thread's in-place writing box is open in the chat (2026-12-02, hen): at most one. [taps] counts every ask for it, so
- * asking again where it is open focuses it again (a new ask never goes unheard, also after the box was cancelled by the
- * keyboard going down or a tap outside: [cancel] leaves nothing behind but the count).
- */
-data class ReplyBoxState(val target: ReplyRef? = null, val taps: Int = 0) {
-    fun open(root: String, item: String): ReplyBoxState = ReplyBoxState(ReplyRef(root, item), taps + 1)
-    fun cancel(): ReplyBoxState = ReplyBoxState(null, taps)
-}

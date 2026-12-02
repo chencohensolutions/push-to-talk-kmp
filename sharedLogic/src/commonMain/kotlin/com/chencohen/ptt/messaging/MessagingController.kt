@@ -121,6 +121,9 @@ class MessagingController internal constructor(
     /** Sends [body] to [user] end to end; offline, it waits in the outbox. [done] says Failed only for an error before it was kept. */
     fun sendText(user: String, body: String, done: (ContactResult) -> Unit) = act(done) { messaging.sendText(user, body) }
 
+    /** Sends [body] in [chat] as a reply to message [id] (its item [item], "" the whole): a thread's writing box. What it answers goes with the call. */
+    fun sendReply(chat: String, body: String, id: String, item: String, done: (ContactResult) -> Unit) = act(done) { messaging.sendReply(chat, body, id, item) }
+
     /** [chat]'s composer answers message [id] (its item [item], "" the whole), or nothing ([id] null): a reply. */
     fun replyTo(chat: String, id: String?, item: String) = messaging.replyTo(chat, id, item)
 

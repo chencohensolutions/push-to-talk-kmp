@@ -1,0 +1,329 @@
+package com.chencohen.ptt.ui.contacts
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import com.chencohen.ptt.messaging.BoxRect
+import com.chencohen.ptt.messaging.ReplyBox
+import com.chencohen.ptt.messaging.ReplyBoxMotion
+import com.chencohen.ptt.messaging.SentBox
+import com.chencohen.ptt.ui.style.LibraryColors
+import com.chencohen.ptt.ui.style.LibraryType
+import kotlin.math.roundToInt
+
+/**
+ * The in-place writing box on this screen (2026-12-02, hen): the shared [ReplyBox] (which phase it is in) with the one
+ * progress [p] every part of the move reads ([ReplyBoxMotion]), and where its parts are laid out. The screen only
+ * renders: the composer's seat ([composerSeat]), the box's seat in its tray ([BoxSeat], [boxGrow]) and the travelling
+ * box ([ReplyBoxFlight]) each read the phase and the progress while they are measured and placed, so they move in the
+ * same frame. Places are read from the layout itself as the travelling box is placed (never a rectangle kept from an
+ * earlier frame), in the screen's own left-to-right pixels, so nothing flips in Hebrew.
+ */
+internal class ReplyBoxUi {
+    var box by mutableStateOf(ReplyBox())
+        private set
+
+    /** The progress of the phase's move, 0 to 1, eased (driven by the screen's one effect). */
+    var p by mutableFloatStateOf(0f)
+
+    /** Cancelling: the travel back has started (before it, the keyboard drops and the box loses its focus where it stands). */
+    var flying by mutableStateOf(false)
+
+    /** The box that last went back: its slot has no height until its row is gone from the list. */
+    private var cancelled by mutableStateOf<String?>(null)
+
+    /** Each frame while the box travels, so it is placed again when only the list moved (the keyboard, a scroll). */
+    var tick by mutableLongStateOf(0L)
+
+    /** Draws the chat's box where a tray holds its chip (its key). */
+    var content: @Composable (String) -> Unit = {}
+
+    /** The main writing bubble, the box's seat in its tray, the box's bubble there, and its reply's chip. */
+    var composer: LayoutCoordinates? = null
+    var seat: LayoutCoordinates? = null
+    var bubble: LayoutCoordinates? = null
+    var chip: LayoutCoordinates? = null
+
+    /** The last ask the box took the focus for ([ReplyBox.asks]): a box scrolled out of the list and back is not focused again by itself. */
+    var focusedAsk = -1
+
+    /** Where the box's bubble was in its seat when it was sent: the turn into the chip starts from there. */
+    private var boxInSeat: BoxRect? = null
+
+    val phase: ReplyBox.Phase get() = box.phase
+    val key: String? get() = box.key
+
+    fun ask(id: String, item: String, place: ReplyBox.Place) {
+        val was = box
+        box = box.ask(id, item, place)
+        if (was.phase == ReplyBox.Phase.Closed && box.phase == ReplyBox.Phase.Opening) fresh()
+    }
+
+    fun arrived() { box = box.arrived() }
+
+    fun cancel() { box = box.cancel() }
+
+    /** Send from the open box: the words it sent ([SentBox], its chip's key the box's); null when nothing was sent. */
+    fun send(text: String, at: Long): SentBox? {
+        val next = box.send(text, at)
+        if (next.phase != ReplyBox.Phase.Sending || box.phase == ReplyBox.Phase.Sending) return null
+        val s = seat
+        val b = bubble
+        boxInSeat = if (s != null && b != null && s.isAttached && b.isAttached) {
+            val at0 = s.localPositionOf(b, Offset.Zero)
+            BoxRect(at0.x, at0.y, b.size.width.toFloat(), b.size.height.toFloat())
+        } else null
+        chip = null
+        p = 0f
+        box = next
+        return next.sent
+    }
+
+    fun settled() {
+        val was = box
+        box = box.settled()
+        flying = false
+        if (was.phase == ReplyBox.Phase.Cancelling) cancelled = was.key
+        if (box.phase == ReplyBox.Phase.Opening) fresh()
+    }
+
+    /** Gone with no move (its page closed). */
+    fun drop() {
+        box = box.dropped()
+        flying = false
+    }
+
+    private fun fresh() {
+        p = 0f
+        flying = false
+        seat = null
+        bubble = null
+        chip = null
+        boxInSeat = null
+    }
+
+    /** How much of its height the slot of the box with [key] takes ([ReplyBoxMotion.slot]); others are whole. */
+    fun growOf(key: String?): Float = when {
+        key == null -> 1f
+        key == cancelled -> 0f
+        key == box.key -> ReplyBoxMotion.slot(phase, p)
+        else -> 1f
+    }
+
+    /** Whether [key] is this box's, now or just gone back. */
+    fun isMine(key: String?): Boolean = key != null && (key == box.key || key == cancelled)
+
+    /** The box (now, or just gone back) whose later part at the chat's end is row [row]; null: not a part a box starts. */
+    fun boxOfPart(row: String): String? {
+        val now = box.key
+        val gone = cancelled
+        return when {
+            now != null && com.chencohen.ptt.messaging.ChatRows.partOf(now) == row -> now
+            gone != null && com.chencohen.ptt.messaging.ChatRows.partOf(gone) == row -> gone
+            else -> null
+        }
+    }
+
+    /** The box in its seat is the one seen and written in (else the travelling one is drawn, or nothing yet). */
+    fun seated(): Boolean = phase == ReplyBox.Phase.Open || (phase == ReplyBox.Phase.Cancelling && !flying)
+
+    /** The travelling box is drawn. */
+    fun flies(): Boolean = phase == ReplyBox.Phase.Opening || phase == ReplyBox.Phase.Sending || (phase == ReplyBox.Phase.Cancelling && flying)
+
+    /** Whether the reply's chip with [key] is hidden: the box is turning into it. */
+    fun hides(key: String): Boolean = phase == ReplyBox.Phase.Sending && key == box.key
+
+    /** Where the travelling box is now, in [root]'s pixels, from the layout as it is this frame. */
+    fun frame(root: LayoutCoordinates): BoxRect? {
+        if (!root.isAttached) return null
+        val window = root.findRootCoordinates()
+        fun rect(c: LayoutCoordinates?): BoxRect? {
+            if (c == null || !c.isAttached || c.findRootCoordinates() != window) return null
+            val at = root.localPositionOf(c, Offset.Zero)
+            return BoxRect(at.x, at.y, c.size.width.toFloat(), c.size.height.toFloat())
+        }
+        val slot = if (phase == ReplyBox.Phase.Sending) {
+            val inSeat = boxInSeat
+            rect(seat)?.let { s -> inSeat?.moved(s.left, s.top) }
+        } else rect(bubble)
+        return ReplyBoxMotion.frame(phase, p, rect(composer), slot, rect(chip))
+    }
+}
+
+/** The screen's writing box, for what draws its seat, its chip and the composer. */
+internal val LocalReplyBox = compositionLocalOf<ReplyBoxUi?> { null }
+
+/** Whether what is around a box's seat grows with it already (a tray of only the box, a later part it starts). */
+internal val LocalBoxHeld = compositionLocalOf { false }
+
+/**
+ * Grows and shrinks with the box whose chip is [key] ([ReplyBoxUi.growOf]), clipped: what is in it keeps its top
+ * ([fromBottom]: its bottom, for a part rising at the chat's end, so its box stays by the bottom edge).
+ */
+internal fun Modifier.boxGrow(ui: ReplyBoxUi, key: String?, fromBottom: Boolean = false): Modifier = this.clipToBounds().layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val h = (placeable.height * ui.growOf(key)).toInt()
+    layout(placeable.width, h) { placeable.place(0, if (fromBottom) h - placeable.height else 0) }
+}
+
+/**
+ * A chip's seat in a tray that the writing box takes part in: the box's own, which grows as it comes and shrinks as it
+ * goes, and the chip of the words it sent, whose seat goes from the box's height to the chip's on Send
+ * ([ReplyBoxMotion.seatHeight]). The same seat under the same key holds the box, then its sent words, then the reply.
+ */
+@Composable
+internal fun BoxSeat(key: String, isBox: Boolean, content: @Composable () -> Unit) {
+    val ui = LocalReplyBox.current
+    if (ui == null) { content(); return }
+    val held = LocalBoxHeld.current
+    val boxHeight = remember { intArrayOf(-1) }
+    Box(
+        Modifier.clipToBounds()
+            .onPlaced { if (ui.key == key && (isBox || ui.seat?.isAttached != true)) ui.seat = it }
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                if (isBox) boxHeight[0] = placeable.height
+                val h = when {
+                    !ui.isMine(key) -> placeable.height
+                    ui.key != key -> 0
+                    else -> ReplyBoxMotion.seatHeight(ui.phase, ui.p, isBox, held, boxHeight[0], placeable.height)
+                }
+                layout(placeable.width, h) { placeable.place(0, 0) }
+            },
+    ) { content() }
+}
+
+/**
+ * The main writing box's seat at the bottom: it gives up its room as the box goes into a thread and takes it again as
+ * it comes back ([ReplyBoxMotion.composerRoom]), its bottom edge staying where it is; while the box is in the thread it
+ * isn't there at all, and after a Send it comes up from below the screen's edge.
+ */
+internal fun Modifier.composerSeat(ui: ReplyBoxUi?): Modifier = if (ui == null) this else this.layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val phase = ui.phase
+    val h = (placeable.height * ReplyBoxMotion.composerRoom(phase, ui.p)).roundToInt()
+    layout(placeable.width, h) {
+        if (phase != ReplyBox.Phase.Open) placeable.placeWithLayer(0, h - placeable.height) {
+            alpha = if (ReplyBoxMotion.composerShown(ui.phase)) 1f else 0f
+            translationY = ReplyBoxMotion.composerRise(ui.phase, ui.p) * placeable.height * 3f
+        }
+    }
+}
+
+/**
+ * The travelling box, over the screen: the main writing bubble on its way into the thread and back, and on Send the
+ * box turning into its reply's chip (its outline, fill, corners and size eased into the chip's, its words staying).
+ * Placed by its left and top in the screen's own pixels as the layout is this frame.
+ */
+@Composable
+internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = Modifier) {
+    // Its own place on the screen is known before the box first travels, so the travelling box is there from the first frame.
+    var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    Box(modifier.fillMaxSize().zIndex(6f).onPlaced { root = it }) {
+    if (!ui.flies()) return@Box
+    LaunchedEffect(Unit) { while (true) withFrameNanos { ui.tick = it } }
+    val sending = ui.phase == ReplyBox.Phase.Sending
+    val sent = ui.box.sent?.text.orEmpty()
+    Box(
+        Modifier.fillMaxSize().layout { measurable, constraints ->
+            val f = root?.let { ui.frame(it) }
+            val placeable = measurable.measure(
+                if (f == null) Constraints.fixed(0, 0) else Constraints.fixed(f.width.roundToInt().coerceAtLeast(0), f.height.roundToInt().coerceAtLeast(0)),
+            )
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                // Read again as it is placed: the list and the bottom were placed before it this frame.
+                ui.tick
+                val now = root?.let { ui.frame(it) } ?: return@layout
+                placeable.place(now.left.roundToInt(), now.top.roundToInt())
+            }
+        },
+    ) {
+        if (!sending) {
+            ComposeBubble(text = words, editing = false, focus = remember { FocusRequester() }, startEditing = {}, change = {}, send = {}, modifier = Modifier.fillMaxSize())
+        } else {
+            // The box's look (the page's fill, the writing outline) into the look of my words on their way (the chip
+            // before its reply lands: a faint fill, a thin line), which the chip then has.
+            val fillFrom = LibraryColors.Background
+            val mine = LibraryColors.Mine
+            val fillTo = mine.copy(alpha = mine.alpha * 0.5f)
+            val lineFrom = LibraryColors.Writing
+            val lineTo = LibraryColors.TheirLine.copy(alpha = 0.5f)
+            val wordsFrom = LibraryColors.OnBackground
+            val wordsTo = LibraryColors.OnMine.copy(alpha = 0.75f)
+            Box(
+                Modifier.fillMaxSize().drawBehind {
+                    val t = ReplyBoxMotion.morph(ui.phase, ui.p)
+                    val r = (16f + t).dp.toPx()
+                    drawRoundRect(lerp(fillFrom, fillTo, t), cornerRadius = CornerRadius(r))
+                    drawRoundRect(lerp(lineFrom, lineTo, t), cornerRadius = CornerRadius(r), style = Stroke((1.5f - 0.5f * t).dp.toPx()))
+                },
+            ) {
+                val t = ReplyBoxMotion.morph(ui.phase, ui.p)
+                // The words where the box's field has them (beside its Send button, each language on its own side) going to
+                // where the chip has them.
+                Text(
+                    sent, maxLines = 3, overflow = TextOverflow.Ellipsis, style = LibraryType.Message, color = lerp(wordsFrom, wordsTo, t),
+                    modifier = Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(start = (14f - 2f * t).dp, end = (52f - 40f * t).dp),
+                )
+            }
+        }
+    }
+    }
+}
+
+/** What is in it has its box's seat held: it grows around the box itself ([LocalBoxHeld]). Always the same group, so a box inside keeps its state as [held] changes. */
+@Composable
+internal fun BoxHeld(held: Boolean, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalBoxHeld provides held, content = content)
+}
+
+/** [onPlaced], for files that have a member of that name in scope. */
+internal fun Modifier.onPlacedAt(placed: (LayoutCoordinates) -> Unit): Modifier = this.onPlaced(placed)
+
+/**
+ * Room for [px] pixels under this, taken as it is measured and placed (as padding(bottom) would, but read in the layout,
+ * not while composing): what follows the floating bottom's height follows it frame by frame without being composed again.
+ */
+internal fun Modifier.roomBelow(px: () -> Int): Modifier = this.layout { measurable, constraints ->
+    val room = px().coerceAtLeast(0)
+    val placeable = measurable.measure(constraints.copy(minHeight = (constraints.minHeight - room).coerceAtLeast(0), maxHeight = if (constraints.hasBoundedHeight) (constraints.maxHeight - room).coerceAtLeast(0) else constraints.maxHeight))
+    layout(placeable.width, placeable.height + room) { placeable.place(0, 0) }
+}
+
+/** A list's content padding whose bottom is read as the list is measured ([bottom]), so a change of it only measures the list again. */
+internal class LiveRoom(private val side: androidx.compose.ui.unit.Dp, private val top: androidx.compose.ui.unit.Dp, private val bottom: () -> androidx.compose.ui.unit.Dp) : androidx.compose.foundation.layout.PaddingValues {
+    override fun calculateLeftPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) = side
+    override fun calculateRightPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) = side
+    override fun calculateTopPadding() = top
+    override fun calculateBottomPadding() = bottom()
+}

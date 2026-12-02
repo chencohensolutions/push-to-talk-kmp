@@ -67,6 +67,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -394,6 +395,10 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     looksUnread: (TextMessage) -> Boolean = { !it.outgoing && !it.read },
 ) {
     if (replies.isEmpty() && live.isEmpty()) return
+    // A tray of only the writing box (no thread yet): the tray itself grows from nothing with the box, and shrinks with it.
+    val boxUi = LocalReplyBox.current
+    val onlyBox = if (boxUi != null && !LocalBoxHeld.current && replies.isEmpty() && header == null && footer == null && live.size == 1 && live[0].box) live[0].key else null
+    @Suppress("NAME_SHADOWING") val modifier = if (boxUi != null && onlyBox != null) modifier.boxGrow(boxUi, onlyBox) else modifier
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
     // The tray is the bubble's own lower part, outlined like my bubble before it's received (2026-11-29, hen: "the
     // border width ... should be even, just like a real bubble that hasn't received yet"): one 1.5 dp line in the
@@ -443,8 +448,6 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(rr), style = androidx.compose.ui.graphics.drawscope.Stroke(width = w),
                     )
                 })
-                // The tray's border grows and shortens with what is in it (the writing box coming in and going), one ease move.
-                .animateContentSize(tween(250, easing = androidx.compose.animation.core.FastOutSlowInEasing))
                 .combinedClickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = label, onClick = open, onDoubleClick = replyHere)
                 .padding(start = side, end = side, top = if (header != null) 0.dp else if (opens) 8.dp else 5.dp, bottom = if (footer != null || !closes) 0.dp else 8.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -453,6 +456,7 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
             // The replies and then their drafts, each under its chip's key and drawn by the one chip, so a draft that
             // becomes its reply is the same chip, in place (2026-11-30, hen): its caret goes and its fill turns solid.
             val chips = replies.map { ChipEntry(chipKey(it.id), it, null) } + live.map { ChipEntry(it.key, null, it) }
+            BoxHeld(onlyBox != null || LocalBoxHeld.current) {
             chips.forEach { e ->
                 androidx.compose.runtime.key(e.key) {
                     Column {
@@ -463,6 +467,7 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
                         e.message?.let { faces(it) }
                     }
                 }
+            }
             }
             footer?.invoke()
         }
@@ -533,26 +538,21 @@ private fun DividerSlot(divider: (@Composable () -> Unit)?) {
 private fun ThreadChip(e: ChipEntry, showTime: Boolean, unread: Boolean) {
     val m = e.message
     val d = e.draft
-    // My words just sent from a writing box, and the reply they become (it has the box's chip key): the chip's slot grows in
-    // one move, the chat's easing, the list holding the box where it is, so what is above rises by its height (2026-12-02, hen).
-    val handed = (d?.mine == true && !d.box) || (m != null && m.outgoing && e.key != m.id)
+    // The writing box, the words it sent and the reply they become are one chip under one key, in one seat ([BoxSeat]): it grows
+    // as the box comes, and on Send goes from the box's height to the chip's while the box turns into the chip (2026-12-02, hen).
+    val handed = d?.mine == true || (m != null && m.outgoing && e.key != m.id)
     if (!handed) { ThreadChipBody(e, showTime, unread); return }
-    val state = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } }
-    androidx.compose.animation.AnimatedVisibility(
-        state,
-        enter = androidx.compose.animation.expandVertically(tween(250, easing = androidx.compose.animation.core.FastOutSlowInEasing), expandFrom = Alignment.Top) +
-            androidx.compose.animation.fadeIn(tween(250, easing = androidx.compose.animation.core.FastOutSlowInEasing)),
-    ) { ThreadChipBody(e, showTime, unread) }
+    BoxSeat(e.key, isBox = d?.box == true) { ThreadChipBody(e, showTime, unread) }
 }
 
 @Composable
 private fun ThreadChipBody(e: ChipEntry, showTime: Boolean, unread: Boolean) {
-    val hooks = LocalSentChip.current
+    val boxUi = LocalReplyBox.current
     val m = e.message
     val d = e.draft
     // The writing box, in the tray where its reply will land: the chat draws it (the same chip key goes on to its sent words and its reply).
     if (d?.box == true) {
-        Box(Modifier.fillMaxWidth().padding(top = 6.dp)) { LocalReplyBox.current?.invoke(d.key) }
+        Box(Modifier.fillMaxWidth().padding(top = 6.dp)) { boxUi?.content?.invoke(d.key) }
         return
     }
     val outgoing = m?.outgoing == true || d?.mine == true
@@ -580,7 +580,7 @@ private fun ThreadChipBody(e: ChipEntry, showTime: Boolean, unread: Boolean) {
                 Modifier.align(if (outgoing) androidx.compose.ui.AbsoluteAlignment.CenterLeft else androidx.compose.ui.AbsoluteAlignment.CenterRight)
                     .widthUpTo(0.8f)
                     // A Send's box is turning into this chip: it is hidden and measured meanwhile (the box's look is eased into it over the chat).
-                    .then(if (hooks != null && hooks.hiddenKey == e.key) Modifier.graphicsLayer { alpha = 0f }.onGloballyPositioned { hooks.report(androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))) } else Modifier)
+                    .then(if (boxUi != null && boxUi.key == e.key) Modifier.graphicsLayer { alpha = if (boxUi.hides(e.key)) 0f else 1f }.onPlaced { boxUi.chip = it } else Modifier)
                     // Its fill drawn in its shape, not a box cut to it (2026-11-29, hen: "the scroll is still janky"):
                     // nothing in a chip reaches its corners, and the cut was a layer and a clip of its own per chip,
                     // made as its row came on screen and drawn apart from its neighbours every frame.
