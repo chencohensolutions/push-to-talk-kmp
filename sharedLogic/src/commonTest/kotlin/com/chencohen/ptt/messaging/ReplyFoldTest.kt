@@ -107,7 +107,11 @@ class ReplyFoldTest {
         assertTrue(fold.whole)
         assertEquals(listOf("a", "b", "c"), fold.items)
         assertEquals("our trip", fold.caption)
-        assertEquals(fold, assertIs<ChatRow.MediaFolded>(rows.row(ChatRow.itemKey("m", "*"))).fold)
+        // The pictures stay rows (so opening them is one eased move): the first shows the slim line, the others nothing.
+        val items = rows.rows.filterIsInstance<ChatRow.MediaItem>().sortedBy { it.at }
+        assertEquals(listOf("a", "b", "c"), items.map { it.item.id })
+        assertEquals(fold, items[0].fold)
+        assertEquals(listOf(false, true, true), items.map { it.hidden })
         val part = assertIs<ChatRow.Piece>(rows.row(fold.jump))
         assertFalse(part.showMessage)
         assertEquals(listOf("r2"), part.replies.map { it.id })
@@ -218,11 +222,11 @@ class ReplyFoldTest {
     fun aCollapsedWholeMessageKeepsItsWordsAndTrayAndOneSlimLineForItsPictures() {
         val messages = listOf(photos("m", 1000, "a", "b"), reply("r1", 1100, "m"), text("x", 1200), reply("r2", 1300, "m"))
         val rows = build(messages)
-        val folded = assertIs<ChatRow.MediaFolded>(rows.row(ChatRow.itemKey("m", "*")))
-        assertTrue(folded.fold.whole)
+        val items = rows.rows.filterIsInstance<ChatRow.MediaItem>().sortedBy { it.at }
+        assertTrue(assertNotNull(items[0].fold).whole)
+        assertEquals(listOf(false, true), items.map { it.hidden })
         assertIs<ChatRow.MediaBottom>(rows.row("m"))
         assertIs<ChatRow.MediaTop>(rows.row(ChatRow.topKey("m")))
-        assertTrue(rows.rows.none { it is ChatRow.MediaItem })
     }
 
     @Test

@@ -112,13 +112,18 @@ internal fun MessagePageView(
  * is the page's, kept by thread). While it is sent ([sending]) its words are the reply's chip in the tray instead.
  */
 @Composable
-internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, send: (String) -> Unit, modifier: Modifier = Modifier, sending: String? = null, scope: String = "page", inTray: Boolean = false, focusAgain: Int = 0, onSlot: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null) {
+internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, send: (String) -> Unit, modifier: Modifier = Modifier, sending: String? = null, scope: String = "page", inTray: Boolean = false, focusAgain: Int = 0, leaving: Boolean = false, onSlot: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null) {
     if (sending != null) return
     val focus = remember { FocusRequester() }
     // A tap where it is open only focuses it again ([focusAgain] counts them).
     LaunchedEffect(item, focusAgain) { if (focusAgain > (focused[item] ?: -1)) { focused[item] = focusAgain; focus.requestFocus() } }
+    // The box arrives unfocused, as the main box was (the overlay's look), takes the focus (move 2) through the bubble's own transition, and
+    // loses it first when it goes back: the look follows the focus, never a switch.
+    var editing by remember { mutableStateOf(false) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    LaunchedEffect(leaving) { if (leaving) { editing = false; focusManager.clearFocus() } }
     ComposeBubble(
-        text = text, editing = true, focus = focus, startEditing = {}, change = change, send = { if (text.isNotBlank()) send(text.trim()) },
+        text = text, editing = editing && !leaving, focus = focus, startEditing = { editing = true }, focused = { editing = true }, change = change, send = { if (text.isNotBlank()) send(text.trim()) },
         modifier = modifier.padding(horizontal = if (inTray) 0.dp else 12.dp, vertical = if (inTray) 4.dp else 6.dp)
             .testTag("$scope-box-$item"),
         bubbleModifier = Modifier.onGloballyPositioned { onSlot?.invoke(androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))) },

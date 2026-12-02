@@ -121,7 +121,14 @@ sealed interface ChatRow {
      * Item [at] of a picture message (MediaContent.items). [trayBefore]: the item before it has replies under it, whose
      * tray reaches this one (no gap between them).
      */
-    data class MediaItem(override val bubble: Bubble, val at: Int, val trayBefore: Boolean, val fold: ReplyFold.Fold? = null) : MediaPart {
+    data class MediaItem(
+        override val bubble: Bubble,
+        val at: Int,
+        val trayBefore: Boolean,
+        val fold: ReplyFold.Fold? = null,
+        /** The whole message's pictures are collapsed (ReplyFold): the first item shows their one slim line ([fold]), the others nothing; the rows stay so opening them is one eased move. */
+        val hidden: Boolean = false,
+    ) : MediaPart {
         val item: AttachmentContent get() = bubble.message.media!!.items[at]
         override val key: String get() = itemKey(bubble.message.id, item.id)
         override val type: String get() = if (item.kind == MediaKind.FILE) "media/file" else if (fold != null) "media/item+fold" else "media/item"
@@ -647,11 +654,6 @@ class ChatRows private constructor(
                     fun hasTray(i: Int) = threads[media.items[i].id] != null || ChatRow.trayKey(message.id, media.items[i].id, 0) in liveAt
                     // Collapsed whole: one slim line for all its pictures (their trays stay under it, in the bottom half's foot).
                     val collapsedAll = wholeFold != null && !wholeFold.open
-                    if (collapsedAll) {
-                        rows += ChatRow.MediaFolded(b, wholeFold!!)
-                        rows += ChatRow.MediaTop(b)
-                        continue
-                    }
                     for (i in media.items.indices.reversed()) {
                         val itemId = media.items[i].id
                         // A collapsed picture keeps its tray with the replies before the latest part, ending with the link down to it.
@@ -674,7 +676,7 @@ class ChatRows private constructor(
                         } else if (hasTray(i)) {
                             rows += ChatRow.MediaTray(b, itemId, 0, emptyList(), opens = true, closes = true, parts = emptyList(), live = liveFor(ChatRow.trayKey(message.id, itemId, 0)))
                         }
-                        rows += ChatRow.MediaItem(b, i, trayBefore = i > 0 && hasTray(i - 1), fold = folds[message.id to itemId] ?: wholeFold?.takeIf { i == 0 })
+                        rows += ChatRow.MediaItem(b, i, trayBefore = i > 0 && hasTray(i - 1), fold = folds[message.id to itemId] ?: wholeFold?.takeIf { i == 0 || collapsedAll }, hidden = collapsedAll && i > 0)
                     }
                     rows += ChatRow.MediaTop(b)
                     continue

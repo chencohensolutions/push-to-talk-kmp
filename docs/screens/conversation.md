@@ -1009,7 +1009,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   during which the tapped control keeps its exact place on screen (the list is scrolled by the height gained or lost, every frame) and ⌃ in its corner (`CollapseButton`, tag `fold-collapse`)
   collapses it again, kept per phone (`ChatRowsInput.opened`; an opened picture's tray is the whole one again). Other pictures and
   the words are as they were; each picture collapses on its own. A reply to the WHOLE message, close case: the message's
-  pictures collapse to one slim line with small thumbnails ("our trip · 3 pictures", `ChatRow.MediaFolded`), its words and its tray
+  pictures collapse to one slim line with small thumbnails ("our trip · 3 pictures"; the first picture's row shows it, the others stay as empty rows, `ChatRow.MediaItem.hidden`, so opening is one eased move of all their heights, placement glides off meanwhile), its words and its tray
   (replies before the latest part, the link down) stay. Decided when the rows are worked out (`ChatRows.folds`), never
   while scrolling. A tap on a thread's tray, part or reply shows no press indication: a double tap replies in place, a single
   tap opens the message page (whose opening move is the feedback).
@@ -1053,7 +1053,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   grows in hidden while the box's outline, fill, radius, padding and size ease into the chip's over the chat, its words staying), the keyboard
   drops and the main box slides up from below the screen's bottom edge, in one move; the box is closed after a Send. The message page does the
   same: its bottom box (the main one) travels into the thread's slot on the page, back on cancel, and rises from below after a Send.  A new double tap opens it again (`ReplyBoxState`: one box, every ask
-  counted so asking where it is open focuses it again). The flight starts from and lands on the writing bubble's own bounds (the composer's, and the box's in the slot), the box's slot grows from nothing as it comes and shrinks as it goes (`BoxSlot`, kept through the flight back so the tray's frame is never open), and a tap on the thread (tray, part, reply) while its box is open only focuses the box. The list glides to the box once when it opens and then scrolls freely.
+  counted so asking where it is open focuses it again). The flight starts from and lands on the writing bubble's own bounds (the composer's, and the box's in the slot), the box's slot grows from nothing as it comes and shrinks as it goes (`BoxSlot`, kept through the flight back so the tray's frame is never open), and a tap on the thread (tray, part, reply) while its box is open only focuses the box. The box arrives with the unfocused (dashed) look of the main box it was, takes its focused look through the bubble's own focus transition when it is focused (move 2), and loses the focus first (as the keyboard drops, 200 ms) before it flies back. The list glides to the box once when it opens and then scrolls freely.
 The page's sent chips are `MessagePage.Run.pending`. The page rises
   over the chat opaque, in one move, with no crossfade. The read face of my replies in one thread's tray doesn't walk from chip to chip when a new reply lands: it grows in at its new place in the same move (`MarkHomes.together`). **Not yet:** iOS's screens.
 - **No banner, one look** (2026-12-02, hen: "the banner is useless"): the bar over the writing bubble that said what it answers

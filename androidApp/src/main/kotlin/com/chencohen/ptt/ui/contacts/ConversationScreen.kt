@@ -479,6 +479,7 @@ private fun ConversationScreenIn(
     var boxReturning by remember(user) { mutableStateOf(false) }
     // The box is on its way back: its slot (and so the tray's frame) stays and shrinks with the flight, then goes.
     var boxLeaving by remember(user) { mutableStateOf(false) }
+    var boxSlotLeaving by remember(user) { mutableStateOf(false) }
     var rootOrigin by remember(user) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val boxFlight = remember(user) { androidx.compose.animation.core.Animatable(1f) }
     // Send: the box turns into its reply's chip (one element: outline, fill, radius, padding and size eased from the box's look to the chip's,
@@ -1427,16 +1428,20 @@ private fun ConversationScreenIn(
                   if (actions.replying != null && pageSheet == null && threadSheet == null) actions.replyTo?.invoke(null, "")
               }
               if (!sent && boxArrived && back != null && home != null) {
-                  // The box travels back while its slot shrinks with it: the tray's frame is never open; the slot goes when the flight ends.
+                  // The box loses its focus first (its own transition, as the keyboard drops), then flies back while its slot shrinks with it:
+                  // the tray's frame is never open; the slot goes when the flight ends.
                   closeSlot = back
                   boxReturning = true
-                  boxFlying = true
                   boxLeaving = true
                   scope.launch {
+                      delay(200)
+                      boxSlotLeaving = true
+                      boxFlying = true
                       boxFlight.snapTo(1f)
                       boxFlight.animateTo(0f, androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing))
                       boxFlying = false
                       boxReturning = false
+                      boxSlotLeaving = false
                       finish()
                   }
               } else finish()
@@ -1521,14 +1526,15 @@ private fun ConversationScreenIn(
           val boxUi: @Composable (String) -> Unit = { key ->
               val box = chatBox
               if (box != null && key == "chat/${box.id}/${box.item}") {
-                BoxSlot(boxLeaving) {
+                BoxSlot(boxSlotLeaving) {
                   PageReplyBox(
                       box.item, pageText[key].orEmpty(),
                       change = { pageText[key] = it; actions.draft(it, it.length, it.length) },
                       send = { text -> sendBox(key, box.id, box.item, text) },
                       scope = "chat", inTray = true,
                       // Hidden while the main box is on its way here; then it is the box, focused (move 2).
-                      modifier = Modifier.graphicsLayer { alpha = if (boxArrived) 1f else 0f },
+                      modifier = Modifier.graphicsLayer { alpha = if (boxArrived && !boxFlying) 1f else 0f },
+                      leaving = boxLeaving,
                       onSlot = { slotRect = it },
                       focusAgain = if (boxArrived) chatBoxTaps.coerceAtLeast(1) else -1,
                   )
@@ -1566,7 +1572,7 @@ private fun ConversationScreenIn(
                 // it in the same frame: no placement animation of their own trailing it (2026-11-24, hen: "don't make
                 // the surrounding objects move with delay"). Otherwise (one added or gone) they glide.
                 // (Send's flight is not one: its slot is kept unseen, so the others make room for it in one glide.)
-                val morphing = editing != null || edits.closing.isNotEmpty() || shownDrafts.isNotEmpty() || rows.threadDrafts.isNotEmpty() || liveEdits.isNotEmpty() || gapsChanged || gapsMoving
+                val morphing = foldAnchor != null || editing != null || edits.closing.isNotEmpty() || shownDrafts.isNotEmpty() || rows.threadDrafts.isNotEmpty() || liveEdits.isNotEmpty() || gapsChanged || gapsMoving
                 val move = if (morphing) null else androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)
                 // The chat's rows as ChatRows worked them out, newest first: each row only draws what it is given.
                 val shown = rows.rows
@@ -1736,7 +1742,8 @@ private fun ConversationScreenIn(
                                                             is ChatRow.MediaItem -> {
                                                                 // The replies under the picture before it reach this one, unless they are in their page now.
                                                                 val before = media?.items?.getOrNull(row.at - 1)?.id
-                                                                MediaItemPart(
+                                                                // A picture of a collapsed whole message shows nothing (its row stays, so opening is one eased move).
+                                                                if (!row.hidden) MediaItemPart(
                                                                     message, row.at, look, actions.mediaPreview, actions.openMedia, actions.retry, { select(); if (message.id in selected) pressedItem = message.id to row.item.id }, selected.isNotEmpty(),
                                                                     texting = isSelected && message.outgoing,
                                                                     setText = { itemId, text -> actions.mediaText(message.id, itemId, text) },
@@ -2026,10 +2033,11 @@ private fun ConversationScreenIn(
                             }
                         },
                         box = { item ->
-                            BoxSlot(boxLeaving) { PageReplyBox(
+                            BoxSlot(boxSlotLeaving) { PageReplyBox(
                                 item, pageText[item].orEmpty(),
                                 focusAgain = if (boxArrived) pageBoxTaps.coerceAtLeast(1) else -1,
-                                modifier = Modifier.graphicsLayer { alpha = if (boxArrived) 1f else 0f },
+                                modifier = Modifier.graphicsLayer { alpha = if (boxArrived && !boxFlying) 1f else 0f },
+                                leaving = boxLeaving,
                                 onSlot = { slotRect = it },
                                 change = { pageText[item] = it; actions.draft(it, it.length, it.length) },
                                 send = { text ->
