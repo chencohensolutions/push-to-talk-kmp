@@ -1011,8 +1011,9 @@ somehow below the message", then "i want to be able to collapse the replies"; af
 - **The message page** (`MessagePage`, `MessagePageView`; 2026-12-02, hen approved) replaces the thread's page as what
   a tap on a thread (its head, tray or part, or a long press on a dashed line) opens: over the chat under its header,
   rising in one move; back returns to the same place in the chat. Header: "our trip · 3 pictures · 7 replies". The
-  whole message unfolded: each picture full width with its replies under it (a time divider over each run), then the
-  caption and the whole message's replies; it opens scrolled to the tapped thread, which glows 600 ms. The bottom
+  whole message unfolded: its words on top as the top half of its bubble, joined to the first picture with no room
+  between (a message of only text: its bubble), each picture full width with its replies under it (a time divider over
+  each run), then the whole message's replies; it opens scrolled to the tapped thread, which glows 600 ms. The bottom
   writing box answers the whole message. A tap on a thread's tray shows a writing box at the end of that thread's
   replies on my side, focused, keyboard up, the page scrolled so it sits above the keyboard (`PageReplyBox`, tag
   `page-box-<item>`); back or a tap outside closes an empty box, words stay as the draft. A ⤢ button (26 dp circle,
