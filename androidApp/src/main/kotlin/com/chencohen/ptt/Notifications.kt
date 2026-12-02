@@ -192,18 +192,21 @@ class Notifications(private val context: Context) : MessageNotifier {
         /**
          * Talk's message sound, res/raw/message_tone.wav (hen picked "e", a soft E4 tone, uncompressed 16-bit 48 kHz mono, 2026-11-23; sound-candidates/ on its branch): the default. A new channel id
          * (2026-11-23, hen: "too alarming"), since a channel's sound can't change; the old one's settings carry over.
+         * "_chime" since 2026-12-02: the earlier channels named the sound by a number that went stale (useTalkTone).
          */
-        const val SOFT_CHANNEL = "messages_tone"
+        const val SOFT_CHANNEL = "messages_chime"
         /** Texts sent quietly (2026-12-01, hen): in the shade only, no sound, no vibration, no heads-up. */
         const val QUIET_CHANNEL = "messages_quiet"
         /**
          * Urgent texts of a contact the user lets through Do Not Disturb (2026-12-01, hen): Talk's message sound, and it
          * breaks through Do Not Disturb (the app has been given the policy access it asks for there).
          */
-        const val URGENT_CHANNEL = "messages_urgent"
-        private const val URGENT_DND_CHANNEL = "messages_urgent_dnd"
+        const val URGENT_CHANNEL = "messages_urgent_chime"
+        private const val URGENT_DND_CHANNEL = "messages_urgent_dnd_chime"
+        private const val OLD_URGENT_CHANNEL = "messages_urgent"
+        private const val OLD_URGENT_DND_CHANNEL = "messages_urgent_dnd"
         /** Earlier channels whose sound can't change: their settings carry over, then they go. */
-        private val OLD_SOFT_CHANNELS = listOf("messages_calm", "messages_soft")
+        private val OLD_SOFT_CHANNELS = listOf("messages_tone", "messages_calm", "messages_soft")
         const val ACTION_OPEN = "com.chencohen.ptt.OPEN_CHAT"
         const val ACTION_REPLY = "com.chencohen.ptt.REPLY"
         const val ACTION_READ = "com.chencohen.ptt.MARK_READ"
@@ -215,16 +218,10 @@ class Notifications(private val context: Context) : MessageNotifier {
         /** Even ids, so a conversation's Mark as read (id + 1) never meets another's; a missed push's too (NoticeRules). */
         private fun idOf(user: String): Int = com.chencohen.ptt.talk.NoticeRules.chatId(user)
 
-        private fun urgentChannel(context: Context, id: String, bypass: Boolean) =
-            NotificationChannel(id, context.getString(R.string.notify_channel_urgent), NotificationManager.IMPORTANCE_HIGH).apply {
+        private fun urgentChannel(context: Context, id: String, bypass: Boolean, old: NotificationChannel? = null) =
+            NotificationChannel(id, context.getString(R.string.notify_channel_urgent), old?.importance ?: NotificationManager.IMPORTANCE_HIGH).apply {
                 description = context.getString(R.string.notify_channel_urgent_description)
-                setSound(
-                    android.net.Uri.parse("android.resource://${context.packageName}/${R.raw.message_tone}"),
-                    android.media.AudioAttributes.Builder()
-                        .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
-                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build(),
-                )
+                useTalkTone(context, old)
                 // Only an app given Do Not Disturb access can set this; a channel's setting can't change afterwards.
                 if (bypass) setBypassDnd(true)
             }
@@ -259,8 +256,13 @@ class Notifications(private val context: Context) : MessageNotifier {
                     enableVibration(false)
                 },
             )
-            manager.createNotificationChannel(urgentChannel(context, URGENT_CHANNEL, bypass = manager.isNotificationPolicyAccessGranted))
-            OLD_SOFT_CHANNELS.forEach { id -> if (manager.getNotificationChannel(id) != null) manager.deleteNotificationChannel(id) }
+            // With Do Not Disturb access the one in use was the _dnd channel where there was one: its settings carry over.
+            val access = manager.isNotificationPolicyAccessGranted
+            val oldUrgent = (if (access) listOf(OLD_URGENT_DND_CHANNEL, OLD_URGENT_CHANNEL) else listOf(OLD_URGENT_CHANNEL, OLD_URGENT_DND_CHANNEL))
+                .firstNotNullOfOrNull { manager.getNotificationChannel(it) }
+            manager.createNotificationChannel(urgentChannel(context, URGENT_CHANNEL, bypass = access, old = oldUrgent))
+            (OLD_SOFT_CHANNELS + OLD_URGENT_CHANNEL + OLD_URGENT_DND_CHANNEL)
+                .forEach { id -> if (manager.getNotificationChannel(id) != null) manager.deleteNotificationChannel(id) }
         }
     }
 }
@@ -269,11 +271,14 @@ class Notifications(private val context: Context) : MessageNotifier {
  * Gives a new channel Talk's own sound (res/raw/message_tone.wav) and carries over what the user set on [old], the
  * channel it takes over from. Every incoming notification of Talk's sounds like this (2026-12-02, hen), and a channel's
  * sound can't change once made, so each needs a channel id of its own.
+ *
+ * The sound is named, not numbered, because resource numbers change between builds and a channel's sound can't
+ * (2026-12-02).
  */
 internal fun NotificationChannel.useTalkTone(context: Context, old: NotificationChannel?) {
     // The notification volume (USAGE_NOTIFICATION), so Do Not Disturb, silent and vibrate apply as for any app.
     setSound(
-        android.net.Uri.parse("android.resource://${context.packageName}/${R.raw.message_tone}"),
+        android.net.Uri.parse("android.resource://${context.packageName}/raw/message_tone"),
         android.media.AudioAttributes.Builder()
             .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
             .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)

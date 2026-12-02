@@ -819,7 +819,8 @@ object TalkNotifications {
     /** Missed pushes with the phone's notification sound (the first channel). */
     const val TALK_CHANNEL = "talk"
     /** Missed pushes with Talk's sound, used when Settings' Notification sound is Talk's (2026-12-02, hen). */
-    const val TALK_TONE_CHANNEL = "talk_tone"
+    const val TALK_TONE_CHANNEL = "talk_chime"
+    private const val OLD_TALK_TONE_CHANNEL = "talk_tone"
     const val SESSION_CHANNEL = "talk_session"
     const val STAY_CHANNEL = "stay_connected"
     const val READY_CHANNEL = "talk_ready"
@@ -833,14 +834,15 @@ object TalkNotifications {
             NotificationChannel(TALK_CHANNEL, context.getString(R.string.talk_channel), NotificationManager.IMPORTANCE_HIGH)
                 .apply { description = context.getString(R.string.talk_channel_description) },
         )
-        // What the user set on the phone-sound channel carries over (2026-12-02, hen).
-        val talk = manager.getNotificationChannel(TALK_CHANNEL)
+        // What the user set on the earlier channel, or else the phone-sound one, carries over (2026-12-02, hen).
+        val talk = manager.getNotificationChannel(OLD_TALK_TONE_CHANNEL) ?: manager.getNotificationChannel(TALK_CHANNEL)
         manager.createNotificationChannel(
             NotificationChannel(TALK_TONE_CHANNEL, context.getString(R.string.talk_channel), talk?.importance ?: NotificationManager.IMPORTANCE_HIGH).apply {
                 description = context.getString(R.string.talk_channel_description)
                 useTalkTone(context, talk)
             },
         )
+        manager.deleteNotificationChannel(OLD_TALK_TONE_CHANNEL)
         manager.createNotificationChannel(NotificationChannel(SESSION_CHANNEL, context.getString(R.string.talk_session_channel), NotificationManager.IMPORTANCE_DEFAULT))
         manager.createNotificationChannel(NotificationChannel(STAY_CHANNEL, context.getString(R.string.stay_channel), NotificationManager.IMPORTANCE_LOW))
         manager.createNotificationChannel(NotificationChannel(READY_CHANNEL, context.getString(R.string.ready_channel), NotificationManager.IMPORTANCE_MIN))

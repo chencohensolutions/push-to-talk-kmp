@@ -21,15 +21,19 @@ Every incoming notification of Talk's plays Talk's own sound, `res/raw/message_t
 
 | Notification | Channel with Talk's sound | Follows Settings › Notifications › Notification sound |
 | --- | --- | --- |
-| Messages | `messages_tone` | yes: Phone's sound posts on `messages` |
-| Urgent messages | `messages_urgent` (`messages_urgent_dnd`) | no, always Talk's |
-| Missed push, Pushed to you | `talk_tone` | yes: Phone's sound posts on `talk` |
-| Missed call | `calls_missed_tone` | yes: Phone's sound posts on `calls_missed` |
-| App updates | `app_updates_tone` | no, always Talk's |
+| Messages | `messages_chime` | yes: Phone's sound posts on `messages` |
+| Urgent messages | `messages_urgent_chime` (`messages_urgent_dnd_chime`) | no, always Talk's |
+| Missed push, Pushed to you | `talk_chime` | yes: Phone's sound posts on `talk` |
+| Missed call | `calls_missed_chime` | yes: Phone's sound posts on `calls_missed` |
+| App updates | `app_updates_chime` | no, always Talk's |
 
-`talk_tone`, `calls_missed_tone` and `app_updates_tone` took over importance, vibration, badge and lock-screen
-visibility from `talk`, `calls_missed` and `app_updates`; the old `app_updates` is deleted, the other two stay for
-Phone's sound. The talk session's ongoing call notification is silent: the user started it. Quiet messages, ringing
+The channel names the sound by name (`android.resource://<package>/raw/message_tone`), never by resource number:
+numbers change between builds and a channel's sound can't, so the earlier channels (numbered) came to point at other
+resources. Each channel above takes over importance, vibration, badge and lock-screen visibility from its earlier
+one, which is then deleted: `messages_tone` (or `messages_calm`, `messages_soft`), `messages_urgent`,
+`messages_urgent_dnd`, `talk_tone`, `calls_missed_tone`, `app_updates_tone` and `app_updates`. Where there was no
+earlier one, missed pushes and missed calls take them from `talk` and `calls_missed`, which stay for Phone's sound.
+The talk session's ongoing call notification is silent: the user started it. Quiet messages, ringing
 and the Talk playing channels are as before.
 
 ## App updates

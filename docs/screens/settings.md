@@ -50,8 +50,8 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
 - **Catch up to live**: Shorten pauses and speed up (the default), Shorten pauses only, or Off, with a line under
   each; the chosen one has a teal check.
 - **Notifications › Notification sound** (2026-11-22, hen; renamed from Message sound 2026-12-02, hen): **Talk soft
-  chime** (the default: `res/raw/message_tone.wav`) or **Phone's sound**. It covers messages (`messages_tone` or
-  `messages`), missed pushes (`talk_tone` or `talk`) and missed calls (`calls_missed_tone` or `calls_missed`); urgent
+  chime** (the default: `res/raw/message_tone.wav`) or **Phone's sound**. It covers messages (`messages_chime` or
+  `messages`), missed pushes (`talk_chime` or `talk`) and missed calls (`calls_missed_chime` or `calls_missed`); urgent
   messages and app updates always play Talk's ([notifications.md](notifications.md), "Sound"). Each choice is its own
   channel because a channel's sound can't change once made; Android's own settings for each still apply.
 - **Call settings** ("Ringtone, video quality, saving calls"; 2026-11-22, hen: not only recording): first a
