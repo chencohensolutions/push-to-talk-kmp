@@ -2,6 +2,7 @@ package com.chencohen.ptt.talk
 
 import com.chencohen.ptt.server.ServerHttp
 import io.ktor.client.request.delete
+import io.ktor.client.request.head
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.request.post
@@ -45,6 +46,12 @@ internal interface BlobApi {
      */
     suspend fun putMediaPiece(id: String, peer: String?, group: String?, keepDays: Int, only: Boolean, total: Long, offset: Long, bytes: ByteArray): Long =
         putPiece(id, peer, group, true, total, offset, bytes)
+
+    /**
+     * The size the server has of blob [id] (a HEAD: it doesn't touch the blob's read mark): -1 when it answers that it has
+     * none (404: gone, or not this phone's to read), null when it couldn't be asked.
+     */
+    suspend fun size(id: String): Long? = null
 
     /** Deletes blob [id] this phone made (an upload given up, or one that turned out not to be the shared file). */
     suspend fun delete(id: String): Unit = Unit
@@ -141,6 +148,14 @@ internal class KtorBlobApi(private val http: ServerHttp) : BlobApi {
     override suspend fun delete(id: String) {
         val client = http.client() ?: return
         runCatching { client.delete(http.url("/blob/$id")) }
+    }
+
+    override suspend fun size(id: String): Long? {
+        val client = http.client() ?: return null
+        val response = runCatching { client.head(http.url("/blob/$id")) }.getOrNull() ?: return null
+        if (response.status.value == 404) return -1
+        if (!response.status.isSuccess()) return null
+        return (response.headers[HEADER_TOTAL] ?: response.headers["Content-Length"] ?: response.headers[HEADER_OFFSET])?.toLongOrNull()?.takeIf { it >= 0 }
     }
 
     private fun conversation(peer: String?, group: String?) =

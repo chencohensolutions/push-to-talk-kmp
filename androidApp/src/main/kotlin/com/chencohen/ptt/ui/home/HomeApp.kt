@@ -428,6 +428,7 @@ fun HomeApp(
                             clipBytes = { m, i -> messaging.mediaClip(m, i) },
                             videosAtOnce = messagingState.talkSettings.originalVideosIn(message.user),
                             keeping = { m, i -> messaging.askHoldings(m, i); messaging.mediaKeeping(m, i) },
+                            serverParts = { m, i -> messaging.serverParts(m, i) },
                             back = ::pop,
                             crop = if (!message.deleted) { i -> cropSent(message, i) } else null,
                         )
