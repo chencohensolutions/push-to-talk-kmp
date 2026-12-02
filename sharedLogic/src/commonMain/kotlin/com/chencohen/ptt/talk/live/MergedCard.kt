@@ -1,0 +1,172 @@
+package com.chencohen.ptt.talk.live
+
+// The merged floating bar (hen 2026-12-02/03, picked over six rounds of mocks; the build plan's step 2): docked at the
+// top, one card that holds a row of Silence, her face (Push) and Hang up, the videos above it, one timer and the chat
+// under it. The whole layout is worked out here, a port of the mock's layout(), and the screen only draws it. Nothing
+// draws it yet. Units are the screen's dp (the app scales). x is counted from the screen's middle line, to the right,
+// and is never mirrored: there is no language here at all. y is counted from the card's top, down.
+
+/** One side's state: quiet, holds Push, hands-free voice, hands-free video. */
+enum class SideState { QUIET, HOLD, HANDS_FREE, VIDEO }
+
+/** Whose time the card's one timer shows: nobody's, hers, mine, or the call's when both are hands-free. */
+enum class MergedTimer { NONE, HERS, MINE, JOINT }
+
+/** A rectangle of the merged card, with how much it shows ([alpha]) and its corner [radius]. */
+data class MRect(val x: Float, val y: Float, val w: Float, val h: Float, val alpha: Float = 1f, val radius: Float = 0f) {
+    val centreX: Float get() = x + w / 2
+    val centreY: Float get() = y + h / 2
+    val right: Float get() = x + w
+    val bottom: Float get() = y + h
+
+    companion object {
+        /** A circle of diameter [d] centred on ([cx], [cy]). */
+        fun circle(cx: Float, cy: Float, d: Float, alpha: Float = 1f): MRect = MRect(cx - d / 2, cy - d / 2, d, d, alpha, d / 2)
+    }
+}
+
+/**
+ * What the layout is worked out from: each side's state ([her], [me]), whether the chat is open and, only then, how tall
+ * its messages want to be ([chatWant]), and the screen's size.
+ */
+data class MergedInput(
+    val her: SideState,
+    val me: SideState,
+    val chatOpen: Boolean,
+    val chatWant: Float,
+    val screenW: Float,
+    val screenH: Float,
+)
+
+/** Every part's place in one state; a move between two states takes each part in a straight line from one to the other. */
+data class MergedLayout(
+    val card: MRect,
+    val silence: MRect,
+    val face: MRect,
+    val hang: MRect,
+    val handle: MRect,
+    val timer: MRect,
+    val timerKind: MergedTimer,
+    /** Alpha 0 and the face's 48 dp circle while not showing: a video grows from her face's place and back. */
+    val videoHers: MRect,
+    val videoMine: MRect,
+    /** The hold's video target; zero size at the face's bottom while not held. */
+    val lock: MRect,
+    /** The hold's hands-free target: Silence's place while held, else nothing at Silence's centre. */
+    val sideTarget: MRect,
+    /** The chat's area; no height and alpha 0 while closed. */
+    val chat: MRect,
+    /** The row's centre y. */
+    val rowY: Float,
+)
+
+object MergedCard {
+    const val WIDTH = 160f
+    const val ROW = 56f
+    const val FACE = 48f
+    const val FACE_HELD = 54f
+    const val BUTTON = 40f
+    const val BUTTON_X = 50f
+    const val VIDEO_W = 138f
+    const val VIDEO_H = 184f
+    const val VIDEO_GAP = 8f
+    const val VIDEO_TOP = 8f
+    const val UNDER_VIDEO = 6f
+    const val TIMER_W = 64f
+    const val TIMER_H = 22f
+    const val TIMER_LINE = 26f
+    const val HANG_FAINT = 0.22f
+    const val LOCK = 34f
+    const val LOCK_BELOW = 52f
+    const val HANDLE_W = 28f
+    const val HANDLE_H = 3f
+    const val SIDE_MARGIN = 8f
+    const val CHAT_MAX_SHARE = 0.55f
+    const val RADIUS = 26f
+
+    private const val VIDEO_RADIUS = 16f
+    private const val TIMER_TOP = 7f
+    private const val TIMER_OVER_VIDEO = 28f
+    private const val ROW_TOP = 4f
+
+    /** The timer shows while either side is hands-free; both: the call's one time. A held push has none. */
+    fun timer(her: SideState, me: SideState): MergedTimer {
+        val herHf = handsFree(her)
+        val meHf = handsFree(me)
+        return when {
+            herHf && meHf -> MergedTimer.JOINT
+            herHf -> MergedTimer.HERS
+            meHf -> MergedTimer.MINE
+            else -> MergedTimer.NONE
+        }
+    }
+
+    private fun handsFree(s: SideState): Boolean = s == SideState.HANDS_FREE || s == SideState.VIDEO
+
+    fun layout(i: MergedInput): MergedLayout {
+        val herVideo = i.her == SideState.VIDEO
+        val meVideo = i.me == SideState.VIDEO
+        val herHf = handsFree(i.her)
+        val held = i.me == SideState.HOLD
+        val videos = (if (herVideo) 1 else 0) + (if (meVideo) 1 else 0)
+        val videosWidth = videos * VIDEO_W + (if (videos == 2) VIDEO_GAP else 0f)
+        val videosX = -videosWidth / 2
+        // Above the row: the videos, else the timer's own line, else the card's small top margin.
+        val above = when {
+            videos > 0 -> VIDEO_TOP + VIDEO_H + UNDER_VIDEO
+            herHf || handsFree(i.me) -> ROW_TOP + TIMER_LINE
+            else -> ROW_TOP
+        }
+        val rowY = above + FACE / 2
+
+        val silence = MRect.circle(-BUTTON_X, rowY, BUTTON)
+        val face = MRect.circle(0f, rowY, if (held) FACE_HELD else FACE)
+        val hang = MRect.circle(BUTTON_X, rowY, BUTTON, if (herHf) 1f else HANG_FAINT)
+
+        // Hers on the left, mine on the right, in both languages.
+        val noVideo = MRect.circle(0f, rowY, FACE, 0f)
+        val videoHers = if (herVideo) MRect(videosX, VIDEO_TOP, VIDEO_W, VIDEO_H, 1f, VIDEO_RADIUS) else noVideo
+        val videoMine = if (meVideo) {
+            MRect(videosX + (if (herVideo) VIDEO_W + VIDEO_GAP else 0f), VIDEO_TOP, VIDEO_W, VIDEO_H, 1f, VIDEO_RADIUS)
+        } else {
+            noVideo
+        }
+
+        val timerKind = timer(i.her, i.me)
+        val timer = MRect(
+            -TIMER_W / 2,
+            if (videos > 0) VIDEO_TOP + VIDEO_H - TIMER_OVER_VIDEO else TIMER_TOP,
+            TIMER_W,
+            TIMER_H,
+            if (timerKind != MergedTimer.NONE) 1f else 0f,
+            TIMER_H / 2,
+        )
+
+        val lock = if (held) MRect.circle(0f, rowY + LOCK_BELOW, LOCK) else MRect.circle(0f, rowY + FACE / 2, 0f, 0f)
+        val sideTarget = if (held) silence else MRect.circle(-BUTTON_X, rowY, 0f, 0f)
+
+        // The card's bottom with the chat closed; a held push makes room for the video target.
+        var below = rowY + FACE / 2 + 4f + (if (held) 40f else 0f) + 8f
+        val width = maxOf(WIDTH, videosWidth + 2 * SIDE_MARGIN)
+        var cardX = -width / 2
+        var cardW = width
+        val handle = MRect(-HANDLE_W / 2, below - 7f, HANDLE_W, HANDLE_H, if (i.chatOpen) 0f else 0.5f, 2f)
+
+        val wideX = -i.screenW / 2 + SIDE_MARGIN
+        val wideW = i.screenW - 2 * SIDE_MARGIN
+        val chat = if (i.chatOpen) {
+            cardX = wideX
+            cardW = wideW
+            // With videos showing, the messages get what is left of the screen's share.
+            val messages = minOf(i.chatWant, i.screenH * CHAT_MAX_SHARE - (below - 8f)).coerceAtLeast(0f)
+            val area = MRect(wideX, below - 8f, wideW, messages + 62f)
+            below += messages + 54f
+            area
+        } else {
+            MRect(wideX, below, wideW, 0f, 0f)
+        }
+        val card = MRect(cardX, 0f, cardW, below, 1f, if (below <= 70f) below / 2 else RADIUS)
+
+        return MergedLayout(card, silence, face, hang, handle, timer, timerKind, videoHers, videoMine, lock, sideTarget, chat, rowY)
+    }
+}

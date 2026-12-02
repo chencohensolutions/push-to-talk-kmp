@@ -291,7 +291,9 @@ internal object FloatingWindows {
             return
         }
         // Put away here (Close, a call answered, the camera asked for): not again until something changes.
-        if (pillWindow == null && next == prev && !blocked) return
+        // The merged card's content isn't drawn yet (step 2), so a change of it alone isn't one: it must not bring back
+        // a bar that was put away.
+        if (pillWindow == null && next.copy(merged = null) == prev.copy(merged = null) && !blocked) return
         blocked = false
         val chats = bar.faces.ifEmpty { listOf(bar.chat) }
         // Each chat's news, the chosen one's last (the bar and its row follow it).
