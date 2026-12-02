@@ -449,10 +449,29 @@ private fun ConversationScreenIn(
         openedFolds = if (open) openedFolds + key else openedFolds - key
         foldPrefs.edit().putStringSet("opened", openedFolds).apply()
     }
-    var chatBox by remember(user) { mutableStateOf<com.chencohen.ptt.messaging.ReplyRef?>(null) }
-    var sendingBox by remember(user) { mutableStateOf<SentUi?>(null) }
-    // Opened by a tap on its line (not a swipe): the keyboard waits for a tap on the writing bubble.
     var sheetQuiet by remember(user) { mutableStateOf(false) }
+    var boxState by remember(user) { mutableStateOf(com.chencohen.ptt.messaging.ReplyBoxState()) }
+    var chatBox by remember(user) { mutableStateOf<com.chencohen.ptt.messaging.ReplyRef?>(null) }
+    var chatBoxTaps by remember(user) { androidx.compose.runtime.mutableIntStateOf(0) }
+    // Whether the list has glided to the box already for this opening (it glides once, then lets the reader scroll).
+    var boxGlided by remember(user) { mutableStateOf(false) }
+    // The box asked for (a double tap, a swipe): opened, or focused again where it is open; on a message page, its box there.
+    val openReplyBox: (String, String) -> Unit = { id, item ->
+        sheetQuiet = true
+        if (pageSheet != null) {
+            pageSheet = com.chencohen.ptt.messaging.ReplyRef(id, item); pageBox = item; pageBoxTaps++
+        } else {
+            val was = boxState.target
+            boxState = boxState.open(id, item)
+            chatBox = boxState.target
+            chatBoxTaps = boxState.taps
+            if (was != boxState.target) boxGlided = false
+            actions.replyTo?.invoke(id, item)
+        }
+    }
+    var sentUi by remember(user) { mutableStateOf<List<SentUi>>(emptyList()) }
+    var sendSeq by remember(user) { androidx.compose.runtime.mutableIntStateOf(0) }
+    // Opened by a tap on its line (not a swipe): the keyboard waits for a tap on the writing bubble.
     Box(
         Modifier.fillMaxSize().onGloballyPositioned { flight.origin = it.positionInWindow() }.pointerInput(Unit) {
             // Every touch counts (the camera's idle time).
@@ -866,7 +885,7 @@ private fun ConversationScreenIn(
         }
         val screen = androidx.compose.ui.platform.LocalConfiguration.current
         val rowsInput = remember(
-            screen.screenWidthDp, screen.screenHeightDp, sendingBox, chatBox, openedFolds, allMessages, group?.members, hiddenReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
+            screen.screenWidthDp, screen.screenHeightDp, sentUi, chatBox, openedFolds, allMessages, group?.members, hiddenReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
             here.onScreen?.clip, talk.playing?.clip, talk.playing?.live, chatLive.liveElsewhere, draftLines, liveEdits, talk.suggestCall == user,
         ) {
             com.chencohen.ptt.messaging.ChatRowsInput(
@@ -877,7 +896,7 @@ private fun ConversationScreenIn(
                 viewport = com.chencohen.ptt.messaging.ReplyFold.Viewport(screen.screenWidthDp, screen.screenHeightDp),
                 opened = openedFolds,
                 box = chatBox?.let { com.chencohen.ptt.messaging.SentBox("chat/${it.id}/${it.item}", it.id, it.item, "", 0) },
-                sentBoxes = sendingBox?.let { listOf(com.chencohen.ptt.messaging.SentBox(it.key, it.root, it.item, it.text, it.at)) }.orEmpty(),
+                sentBoxes = sentUi.map { com.chencohen.ptt.messaging.SentBox(it.key, it.root, it.item, it.text, it.at) },
             )
         }
         val resources = androidx.compose.ui.platform.LocalContext.current.resources
@@ -1298,7 +1317,7 @@ private fun ConversationScreenIn(
                         // A tray opens its own thread: one picture's, or the whole message's (2026-11-29, hen: "there
                         // should be threads on image, or whole message", a picture's showing the whole message's "is confusing").
                         { sheetQuiet = true; pageSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, item) },
-                        replyHere = { actions.replyTo?.invoke(root.id, item) },
+                        replyHere = { openReplyBox(root.id, item) },
                         // Over each run of replies a divider with when it came, grouping it; a later run's goes down to
                         // where it shows. The replies here show no time of their own (2026-11-29, hen: "isn't it supposed
                         // to group messages in a row?", "show time only on deviders, non on messages in the main thread").
@@ -1329,7 +1348,7 @@ private fun ConversationScreenIn(
                         ReplyCard(
                             row.replies, root.outgoing, true, if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs, colour,
                             { sheetQuiet = true; pageSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, row.item) },
-                            replyHere = { actions.replyTo?.invoke(root.id, row.item) },
+                            replyHere = { openReplyBox(root.id, row.item) },
                             end = end,
                             dividers = dividers,
                             times = false,
@@ -1345,38 +1364,58 @@ private fun ConversationScreenIn(
             }
           // The writing box in the chat list (2026-12-02, hen): where it stands, how it closes and sends.
           val closeChatBox: () -> Unit = {
+              boxState = boxState.cancel()
+              boxGlided = false
               chatBox = null
-              sendingBox = null
+              sentUi = sentUi.filter { !it.key.startsWith("chat/") }
               actions.draft("", -1, -1)
               if (actions.replying != null && pageSheet == null && threadSheet == null) actions.replyTo?.invoke(null, "")
           }
           val chatBoxKey = chatBox?.let { "chat/${it.id}/${it.item}" }
           val chatBoxRow = chatBoxKey?.let { rows.rowOfDraft(it) }
           val chatBoxAt = chatBoxRow?.let { rows.index[it] } ?: 0
+          // Send (2026-12-02, hen: one move): the words become the reply's chip above the box, in the same frame (its own key, which
+          // the real reply then takes), and the box, still open and focused, is empty to write the next one.
           val sendBox: (String, String, String, String) -> Unit = { key, id, item, text ->
-              sendingBox = SentUi(key, id, item, text, System.currentTimeMillis(), rows.replies.of(id, item).size)
+              sentUi = sentUi + SentUi("$key#${++sendSeq}", id, item, text, System.currentTimeMillis(), rows.replies.of(id, item).size)
               actions.send(text)
-              pageText.remove(key)
+              pageText[key] = ""
+              actions.draft("", -1, -1)
           }
           androidx.activity.compose.BackHandler(chatBox != null) { closeChatBox() }
           LaunchedEffect(chatBox != null && rows.boxPlace(chatBox!!.id, chatBox!!.item) == null) { if (chatBox != null && rows.boxPlace(chatBox!!.id, chatBox!!.item) == null) closeChatBox() }
           // The list glides to the box, which sits just above the keyboard.
           LaunchedEffect(chatBox, chatBoxRow) {
-              if (chatBox == null) return@LaunchedEffect
+              if (chatBox == null || boxGlided || chatBoxRow == null) return@LaunchedEffect
               androidx.compose.runtime.withFrameNanos { }
+              boxGlided = true
               list.animateScrollToItem(chatBoxAt)
           }
-          // The reply landed: the box was it.
-          val sentAt = sendingBox
-          val landedCount = sentAt?.let { rows.replies.of(it.root, it.item).size }
-          LaunchedEffect(landedCount) {
-              if (sentAt != null && landedCount != null && landedCount > sentAt.count) { if (sentAt.key.startsWith("chat/")) closeChatBox() else sendingBox = null }
+          // The keyboard going down closes an empty box (as Back does), so the next ask opens it fresh.
+          val imeUp = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density) > 0
+          LaunchedEffect(chatBox != null) {
+              if (chatBox == null) return@LaunchedEffect
+              var seen = false
+              androidx.compose.runtime.snapshotFlow { imeUp }.collect { up ->
+                  if (up) seen = true
+                  else if (seen && chatBox != null && pageText["chat/${chatBox!!.id}/${chatBox!!.item}"].isNullOrEmpty()) closeChatBox()
+              }
           }
-          // A reply that never lands (it failed): the box comes back with its words.
-          LaunchedEffect(sentAt?.key, sentAt?.at) {
-              val sent = sentAt ?: return@LaunchedEffect
+          // A reply that landed has its chip (the sent one's key) already: the sent words are let go of. One that never lands
+          // (it failed) is let go of after 8 s, its words back in the box when it is empty.
+          LaunchedEffect(rows, sentUi) {
+              val done = sentUi.filter { rows.boxLanded(it.key) }
+              if (done.isNotEmpty()) sentUi = sentUi - done.toSet()
+          }
+          LaunchedEffect(sentUi.size) {
+              if (sentUi.isEmpty()) return@LaunchedEffect
               delay(8_000)
-              if (sendingBox == sent) { pageText[sent.key] = sent.text; sendingBox = null }
+              val now = System.currentTimeMillis()
+              val stale = sentUi.filter { now - it.at >= 8_000 && !rows.boxLanded(it.key) }
+              if (stale.isNotEmpty()) {
+                  stale.forEach { s -> val k = s.key.substringBefore('#'); if (pageText[k].isNullOrEmpty()) pageText[k] = s.text }
+                  sentUi = sentUi - stale.toSet()
+              }
           }
           // After a reply goes the writing bubble answers nothing: it answers this box again.
           LaunchedEffect(chatBox, actions.replying) {
@@ -1391,7 +1430,7 @@ private fun ConversationScreenIn(
                       box.item, pageText[key].orEmpty(),
                       change = { pageText[key] = it; actions.draft(it, it.length, it.length) },
                       send = { text -> sendBox(key, box.id, box.item, text) },
-                      scope = "chat", inTray = true,
+                      scope = "chat", inTray = true, focusAgain = chatBoxTaps,
                   )
               }
           }
@@ -1489,7 +1528,7 @@ private fun ConversationScreenIn(
                                         later = { row.later?.let { jump(it, true) } },
                                         glow = { if (litKey == row.group) glow.value else 0f },
                                         open = { sheetQuiet = true; pageSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, row.item) },
-                                        replyHere = { actions.replyTo?.invoke(root.id, row.item) },
+                                        replyHere = { openReplyBox(root.id, row.item) },
                                         look = { item -> actions.openMedia(root.id, item) },
                                         live = row.live,
                                         dividers = row.dividers,
@@ -1510,7 +1549,7 @@ private fun ConversationScreenIn(
                                         root, row.wide, row.replies, closes = row.closes, after = row.after, nextAt = row.nextAt,
                                         later = { row.later?.let { jump(it, true) } },
                                         open = { sheetQuiet = true; pageSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, row.item) },
-                                        replyHere = { actions.replyTo?.invoke(root.id, row.item) },
+                                        replyHere = { openReplyBox(root.id, row.item) },
                                         glow = { if (litKey == row.group) glow.value else 0f },
                                         live = row.live,
                                         dividers = row.dividers,
@@ -1715,7 +1754,7 @@ private fun ConversationScreenIn(
                                     liveEdit = liveEdits[message.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
                                     startEdit = if (!slot && message.outgoing && message.clip == null && message.call == null && !message.deleted && canWrite && selected.isEmpty()) { offset, width -> edits.start(Editing(message.id, message.body, offset, width)) } else null,
                                     // Edit on my own words (startEdit), sound on a video, everywhere else a reply in place (DoubleTapRule).
-                                    doubleTap = if (selected.isNotEmpty()) null else if (message.clip?.video == true) { { actions.playClip(message.id) } } else if (canReply(message) && !slot) { { actions.replyTo?.invoke(message.id, "") } } else null,
+                                    doubleTap = if (selected.isNotEmpty()) null else if (message.clip?.video == true) { { actions.playClip(message.id) } } else if (canReply(message) && !slot) { { openReplyBox(message.id, "") } } else null,
                                     selected = message.id in selected,
                                     select = { if (message.id in selected) selected.remove(message.id) else selected.add(message.id) },
                                     selecting = selected.isNotEmpty(),
@@ -1826,12 +1865,13 @@ private fun ConversationScreenIn(
             LaunchedEffect(pageRef, actions.replying, threadSheet) {
                 if (pageRef != null && threadSheet == null && actions.replying == null) actions.replyTo?.invoke(pageRef.id, pageBox.orEmpty())
             }
-            val pageData = remember(pageRef?.id, allMessages, replies, sendingBox) { pageRef?.let { com.chencohen.ptt.messaging.MessagePage.of(allMessages, replies, it.id, sendingBox?.takeIf { s -> s.key.startsWith("page/") }?.let { s -> com.chencohen.ptt.messaging.SentBox(s.key, s.root, s.item, s.text, s.at) }) } }
+            val pageData = remember(pageRef?.id, allMessages, replies, sentUi) { pageRef?.let { com.chencohen.ptt.messaging.MessagePage.of(allMessages, replies, it.id, sentUi.filter { s -> s.key.startsWith("page/") }.map { s -> com.chencohen.ptt.messaging.SentBox(s.key, s.root, s.item, s.text, s.at) }) } }
             LaunchedEffect(pageRef != null && pageData == null) { if (pageRef != null && pageData == null) closePage() }
             androidx.compose.animation.AnimatedVisibility(
                 pageData != null, Modifier.matchParentSize(),
-                enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 4 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)),
-                exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 4 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)),
+                // Opaque, rising over the chat in one move: no crossfade, so the chat doesn't show through it.
+                enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it },
+                exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it },
             ) {
                 var shown by remember { mutableStateOf(pageData to pageRef) }
                 if (pageData != null && pageRef != null) shown = pageData to pageRef
@@ -1856,7 +1896,7 @@ private fun ConversationScreenIn(
                                         val k = chipKey(m.id)
                                         androidx.compose.runtime.key(k) { if (k != m.id) PageChip(k, m, null) else replyRow(m, m.outgoing) }
                                     }
-                                    e.pending?.let { p -> androidx.compose.runtime.key(p.key) { PageChip(p.key, null, p.text) } }
+                                    e.pending.forEach { p -> androidx.compose.runtime.key(p.key) { PageChip(p.key, null, p.text) } }
                                 }
                                 is com.chencohen.ptt.messaging.MessagePage.Caption -> if (root.media == null) Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
                                     MemberHue(if (root.outgoing) null else root.author) {
@@ -1872,11 +1912,13 @@ private fun ConversationScreenIn(
                             }
                         },
                         box = { item ->
-                            if (sendingBox?.key != "page/$item") PageReplyBox(
+                            PageReplyBox(
                                 item, pageText[item].orEmpty(), focusAgain = pageBoxTaps,
                                 change = { pageText[item] = it; actions.draft(it, it.length, it.length) },
-                                send = { text -> sendingBox = SentUi("page/$item", page.root.id, item, text, System.currentTimeMillis(), replies.of(page.root.id, item).size); actions.send(text); pageText.remove(item) },
-                                sending = sendingBox?.takeIf { it.key == "page/$item" }?.text,
+                                send = { text ->
+                                    sentUi = sentUi + SentUi("page/$item#${++sendSeq}", page.root.id, item, text, System.currentTimeMillis(), replies.of(page.root.id, item).size)
+                                    actions.send(text); pageText[item] = ""; actions.draft("", -1, -1)
+                                },
                             )
                         },
                     )
@@ -1897,7 +1939,7 @@ private fun ConversationScreenIn(
                     // Swipe or double tap: a writing box in the chat where the reply will land, focused (2026-12-02, hen); with a
                     // message page up, at the end of that thread on the page.
                     sheetQuiet = true
-                    if (pageSheet != null) { pageSheet = r; pageBox = r.item } else chatBox = r
+                    openReplyBox(r.id, r.item)
                 }
             }
             // While it is up the writing bubble answers it, again after each reply is sent.

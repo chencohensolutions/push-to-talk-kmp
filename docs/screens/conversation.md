@@ -1043,11 +1043,15 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   (`LocalReplyBox`); its key stays through Send (`ChatRows.rowOfDraft`).
   Where the original is folded, its replies stay in the tray under the dashed line (a segment thread with the picture
   collapsed), and the latest part shows only its own run, as always. A long press on one picture of several selects the message and "Open thread" opens that picture's thread.
-  **Send in the chat:** the box is taken out of the list and its words show as my chip in the thread's tray (`SentBox` →
-  `ChatRow.LiveDraft.mine`), which the reply's chip then takes over under the same key (`ChatRows.chipKey`; a later part the
-  box started keeps its row, `part@<box key>`), so its outline and fill turn into the bubble in one move. On the message page the same: the sent box is
-  a chip at the end of its thread's last run (or a run of its own: `MessagePage.Run.pending`) which the reply's chip takes
-  over under the box's key. **Not yet:** iOS's screens.
+  **Send** is one move (2026-12-02, hen: "it should feel that I write inside a thread"): the box stays open, focused, keyboard up, the
+  main box still hidden, empty for the next reply; the words become the reply's chip right above it in the same frame
+  (`SentBox` → `ChatRow.LiveDraft.mine`, a key of its own which the real reply then takes, `ChatRows.chipKey`; a later part the
+  box started keeps its row), whose slot grows in one 250 ms move while the list holds the box where it is, so what is above
+  rises by the chip's height; nothing clears first and nothing is removed and added when the reply lands. The box closes on
+  Back, a tap outside or the keyboard going down (when empty), and a new double tap opens it again (`ReplyBoxState`: one box,
+  every ask counted so asking where it is open focuses it again). The list glides to the box once when it opens and then
+  scrolls freely. The message page's box sends the same way (its sent chips are `MessagePage.Run.pending`). The page rises
+  over the chat opaque, in one move, with no crossfade. **Not yet:** the read face still walks to its new place; iOS's screens.
 - **No banner, one look** (2026-12-02, hen: "the banner is useless"): the bar over the writing bubble that said what it answers
   (thumbnail, ×) is gone; a reply is written in a box in the chat or on the message page, which is the main writing bubble
   itself (`ComposeBubble`: dashed outline, fill, placeholder, the Send button once it has words), and while it is in the chat

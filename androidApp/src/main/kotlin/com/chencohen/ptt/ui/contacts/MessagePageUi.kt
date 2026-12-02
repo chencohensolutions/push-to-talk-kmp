@@ -115,7 +115,7 @@ internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, 
     if (sending != null) return
     val focus = remember { FocusRequester() }
     // A tap where it is open only focuses it again ([focusAgain] counts them).
-    LaunchedEffect(item, focusAgain) { focus.requestFocus() }
+    LaunchedEffect(item, focusAgain) { if (focusAgain > (focused[item] ?: -1)) { focused[item] = focusAgain; focus.requestFocus() } }
     ComposeBubble(
         text = text, editing = true, focus = focus, startEditing = {}, change = change, send = { if (text.isNotBlank()) send(text.trim()) },
         modifier = modifier.padding(horizontal = if (inTray) 0.dp else 12.dp, vertical = if (inTray) 4.dp else 6.dp).testTag("$scope-box-$item"),
@@ -124,3 +124,6 @@ internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, 
 
 /** The writing box of the chat, drawn by the chat's screen where a tray holds its chip ([com.chencohen.ptt.messaging.ChatRow.LiveDraft.box]); the chip's key is its argument. */
 internal val LocalReplyBox = androidx.compose.runtime.compositionLocalOf<(@Composable (String) -> Unit)?> { null }
+
+/** Which ask for each thread's box has been focused already: a box scrolled out of the list and back is not focused again by itself. */
+private val focused = HashMap<String, Int>()

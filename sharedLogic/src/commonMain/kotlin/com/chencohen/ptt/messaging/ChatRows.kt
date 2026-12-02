@@ -809,6 +809,9 @@ class ChatRows private constructor(
 
     private val byKey: Map<String, ChatRow> = rows.associateBy { it.key }
 
+    /** Whether the reply sent from a box under [key] (a [SentBox]) has landed: its chip has the key, so the screen lets go of the sent words. */
+    fun boxLanded(key: String): Boolean = live.landedChip.containsValue(key)
+
     /** The row that shows draft [key] (a writing box's or a sent reply's chip): the thread's row where it stands, else the later part it starts; null: not shown. */
     fun rowOfDraft(key: String): String? = threadDrafts.firstOrNull { it.draft.key == key }?.row?.takeIf { it in index } ?: partOf(key).takeIf { it in index }
 

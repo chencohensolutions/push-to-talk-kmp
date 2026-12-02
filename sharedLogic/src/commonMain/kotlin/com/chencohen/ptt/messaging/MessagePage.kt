@@ -15,7 +15,7 @@ class MessagePage private constructor(val root: TextMessage, val entries: List<E
     data class Picture(override val item: String, val at: Int, val hasReplies: Boolean) : Entry
 
     /** A time divider over a run of replies (when it came) and the run, oldest first. */
-    data class Run(override val item: String, val at: Long, val replies: List<TextMessage>, val pending: SentBox? = null) : Entry
+    data class Run(override val item: String, val at: Long, val replies: List<TextMessage>, val pending: List<SentBox> = emptyList()) : Entry
 
     /** The message's words and time (a message of only text: its whole body). */
     data class Caption(override val item: String, val text: String) : Entry
@@ -64,18 +64,18 @@ class MessagePage private constructor(val root: TextMessage, val entries: List<E
 
     companion object {
         /** Page of message [rootId] from the chat's [messages]; null when it isn't there, is deleted, or is itself a reply. */
-        fun of(messages: List<TextMessage>, replies: Replies, rootId: String, pending: SentBox? = null): MessagePage? {
+        fun of(messages: List<TextMessage>, replies: Replies, rootId: String, pending: List<SentBox> = emptyList()): MessagePage? {
             val root = messages.firstOrNull { it.id == rootId }?.takeIf { it.replyTo == null && !it.deleted } ?: return null
             val entries = ArrayList<Entry>()
             val media = root.media
             // A reply just sent from this thread's box (not landed yet) ends its last run, or is a run of its own, as it will be.
-            val sending = pending?.takeIf { it.root == rootId && it.landedIn(replies.of(rootId, it.item.takeIf { i -> i.isEmpty() || media?.items?.any { m -> m.id == i } == true }.orEmpty())) == null }
+            val sending = pending.filter { it.root == rootId && it.landedIn(replies.of(rootId, it.item.takeIf { i -> i.isEmpty() || media?.items?.any { m -> m.id == i } == true }.orEmpty())) == null }
             fun runs(item: String) {
                 val all = runsOf(messages, replies, root, item)
-                val mine = sending?.takeIf { it.item == item }
-                val joins = mine != null && all.isNotEmpty() && replies.joinsLatest(messages, rootId, item)
-                all.forEachIndexed { i, run -> entries += Run(item, run.first().at, run, if (joins && i == all.lastIndex) mine else null) }
-                if (mine != null && !joins) entries += Run(item, mine.at, emptyList(), mine)
+                val mine = sending.filter { it.item == item }
+                val joins = mine.isNotEmpty() && all.isNotEmpty() && replies.joinsLatest(messages, rootId, item)
+                all.forEachIndexed { i, run -> entries += Run(item, run.first().at, run, if (joins && i == all.lastIndex) mine else emptyList()) }
+                if (mine.isNotEmpty() && !joins) entries += Run(item, mine.first().at, emptyList(), mine)
             }
             if (media != null) {
                 // The message's own words on top, above its pictures (2026-12-02, hen), not after the last of them.

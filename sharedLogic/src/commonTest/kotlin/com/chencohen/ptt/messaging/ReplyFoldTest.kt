@@ -262,4 +262,26 @@ class ReplyFoldTest {
         assertTrue(page.slots("").last() is MessagePage.Slot.Box)
         assertEquals(page.entries.size, page.slots(null).size)
     }
+
+    @Test
+    fun theBoxOpensAgainAfterItWasCancelled() {
+        var box = ReplyBoxState()
+        box = box.open("m", "b")
+        assertEquals(ReplyRef("m", "b"), box.target)
+        val first = box.taps
+        // Cancelled (keyboard down, tap outside): nothing stays open or remembered but the count.
+        box = box.cancel()
+        assertNull(box.target)
+        box = box.open("m", "b")
+        assertEquals(ReplyRef("m", "b"), box.target)
+        assertTrue(box.taps > first)
+        // Asked for again where it is open: still one box, and the count says "focus it again".
+        val before = box.taps
+        box = box.open("m", "b")
+        assertEquals(ReplyRef("m", "b"), box.target)
+        assertEquals(before + 1, box.taps)
+        // Another thread's: it replaces it, never a second.
+        box = box.open("m", "a")
+        assertEquals(ReplyRef("m", "a"), box.target)
+    }
 }

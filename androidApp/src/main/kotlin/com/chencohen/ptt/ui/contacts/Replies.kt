@@ -529,6 +529,22 @@ private fun DividerSlot(divider: (@Composable () -> Unit)?) {
 private fun ThreadChip(e: ChipEntry, showTime: Boolean, unread: Boolean) {
     val m = e.message
     val d = e.draft
+    // My words just sent from a writing box, and the reply they become (it has the box's chip key): the chip's slot grows in
+    // one move, the chat's easing, the list holding the box where it is, so what is above rises by its height (2026-12-02, hen).
+    val handed = (d?.mine == true && !d.box) || (m != null && m.outgoing && e.key != m.id)
+    if (!handed) { ThreadChipBody(e, showTime, unread); return }
+    val state = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } }
+    androidx.compose.animation.AnimatedVisibility(
+        state,
+        enter = androidx.compose.animation.expandVertically(tween(250, easing = androidx.compose.animation.core.FastOutSlowInEasing), expandFrom = Alignment.Top) +
+            androidx.compose.animation.fadeIn(tween(250, easing = androidx.compose.animation.core.FastOutSlowInEasing)),
+    ) { ThreadChipBody(e, showTime, unread) }
+}
+
+@Composable
+private fun ThreadChipBody(e: ChipEntry, showTime: Boolean, unread: Boolean) {
+    val m = e.message
+    val d = e.draft
     // The writing box, in the tray where its reply will land: the chat draws it (the same chip key goes on to its sent words and its reply).
     if (d?.box == true) {
         Box(Modifier.fillMaxWidth().padding(top = 6.dp)) { LocalReplyBox.current?.invoke(d.key) }
