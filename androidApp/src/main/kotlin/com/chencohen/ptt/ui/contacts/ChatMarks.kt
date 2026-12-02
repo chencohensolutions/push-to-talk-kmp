@@ -334,14 +334,17 @@ internal class MarkHomes {
 
 /**
  * The gap under a message of mine ([host]): no room at all without faces, [MARK_ROOM] with; the room opens and closes
- * in the same move as the faces glide, so one gap gives its room as the other takes it. The faces stand side by side
+ * in the same move as the faces glide, so one gap gives its room as the other takes it. Under my last message ([keep])
+ * the room is always there, faces or not (2026-12-02, hen: "could you always keep space there for the last avatars?"):
+ * their face coming in as they read what I just sent only fades in, nothing moves. The faces stand side by side
  * from my side inward, never over one another; with more than [most], the rest as "+N". A tap lists who and when.
  */
 @Composable
-internal fun MarkGap(host: String, marks: List<ReadMarks.Mark>, homes: MarkHomes, most: Int, name: (String) -> String, modifier: Modifier = Modifier) {
+internal fun MarkGap(host: String, marks: List<ReadMarks.Mark>, homes: MarkHomes, most: Int, name: (String) -> String, modifier: Modifier = Modifier, keep: Boolean = false) {
     val shown = marks.count { !it.under }
-    val room = remember { Animatable(if (shown > 0) 1f else 0f) }
-    LaunchedEffect(shown > 0) { room.animateTo(if (shown > 0) 1f else 0f, lineMove()) }
+    val roomy = keep || shown > 0
+    val room = remember { Animatable(if (roomy) 1f else 0f) }
+    LaunchedEffect(roomy) { room.animateTo(if (roomy) 1f else 0f, lineMove()) }
     DisposableEffect(host) {
         homes.present[host] = true
         onDispose {

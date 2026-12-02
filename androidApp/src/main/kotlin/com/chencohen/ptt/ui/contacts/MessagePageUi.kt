@@ -92,7 +92,7 @@ internal fun MessagePageView(
                 .clipToBounds()
                 .then(if (boxUi != null) Modifier.boxShift(boxUi, com.chencohen.ptt.messaging.ReplyBox.Place.Page) { top, _ -> top - scroll.value } else Modifier)
                 .verticalScroll(scroll)
-                .heightIn(min = maxHeight).roomBelow(bottomRoom).padding(bottom = 12.dp).testTag("message-page"),
+                .heightIn(min = maxHeight).roomBelow(bottomRoom).padding(bottom = 7.dp).testTag("message-page"),
         ) {
             val slots = page.slots(boxItem)
             var shown = 0

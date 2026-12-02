@@ -640,7 +640,11 @@ fill does):
 - A face in a whole green ring after the last message of mine they read (not when they hide their presence); a faint
   face in a dashed circle under the last one their phone has. In the same gap only the ringed face shows.
 - The gap between two messages is the chat's usual 6 dp. Only a gap with faces is taller (26 dp more), the faces in its
-  middle. The gap is part of its message's own list item, not a row of its own, so nothing is added to or taken from the
+  middle, and the gap under my last message (a reply too, and the last of mine on a thread's page) always is, faces or
+  not (2026-12-02, hen: "could you always keep space there for the last avatars?"): their face coming in as they read
+  what I just sent only fades in there, and nothing moves at the end of a Send. The chat's end is 5 dp closer to the
+  writing box than before (11 dp, the message page's 7 dp; hen: "make the last avatar line a bit closer to the main
+  textbox"). The gap is part of its message's own list item, not a row of its own, so nothing is added to or taken from the
   list as faces come and go.
 - When someone reads or receives further, their face glides from its gap to the new one (250 ms), over the bubbles
   between, while the gap it leaves closes and the one it comes to opens, all in one move; the bubbles follow in the same
@@ -1075,7 +1079,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   where it was is carried with the list, and from there it goes to the chip, which moves with the list already; a plain line
   from its old place on the screen to the moving chip trailed the list by up to a quarter of the move, hen 16:35: "it feels
   like the box move slower than the feed"), its Send button
-  fades, and the keyboard uncovers the main box, which never moves. The chip's words are laid out as the chip lays them out
+  fades, and the keyboard uncovers the main box, which never moves. The chip's words are laid out apart from the box's own row (the time's room taken out of the box's width broke words that fill the box in two at the first frame, hen's recording of 16:54), as the chip lays them out
   from the start, the chip's width for them and its time's room beside them, and the time fades in in the same move, so
   nothing reflows when the chip takes over (`ReplyBoxUi.chipTime`); the words get exactly the width the chip itself gives
   them (`ReplyBoxUi.chipWordsWidth`, a pixel of slack): worked out from the chip's width less its time, they came out a

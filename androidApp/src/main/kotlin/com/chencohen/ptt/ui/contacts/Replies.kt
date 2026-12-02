@@ -673,7 +673,7 @@ internal fun ThreadPage(
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth().background(LibraryColors.Background).clickable(interactionSource = null, indication = null) {}) {
         val page = maxHeight
         Column(
-            Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = page).padding(bottom = 12.dp + bottomRoom),
+            Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = page).padding(bottom = 7.dp + bottomRoom),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Box(Modifier.fillMaxWidth().padding(bottom = 6.dp), contentAlignment = Alignment.TopCenter) { top() }

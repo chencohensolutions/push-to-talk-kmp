@@ -376,40 +376,48 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
                 val chipWords = if (chip != null && chip.isAttached) chip.size.width else 0
                 val rtlScreen = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
                 val across = remember(sent, rtlScreen) { sentIsRtl(sent)?.let { it != rtlScreen } ?: false }
-                androidx.compose.foundation.layout.Row(
-                    Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(start = (14f - 2f * t).dp, end = (52f - 40f * t).dp),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-                ) {
-                    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-                    val timeWidth = remember(time) { if (time == null) 0 else measurer.measure(time, LibraryType.Tiny).size.width }
-                    Text(
-                        sent, maxLines = 3, overflow = TextOverflow.Ellipsis, style = LibraryType.Message, color = lerp(wordsFrom, wordsTo(ui.chipLook().coerceIn(0f, 1f)), t),
-                        modifier = Modifier.weight(1f, fill = false).layout { measurable, constraints ->
-                            // The width the chip itself gives its words (and a pixel of slack): they wrap as the chip has them
-                            // from the start, never a pixel short (it broke "ma ma ma" in two and cut it short: hen's recording
-                            // of 16:38). Until the chip is laid out, its width less its sides and its time.
-                            val most = when {
-                                ui.chipWordsWidth > 0 -> ui.chipWordsWidth + 1
-                                chipWords > 0 -> (chipWords - 24.dp.roundToPx() - (if (time != null) timeWidth + 8.dp.roundToPx() else 0)).coerceAtLeast(0)
-                                else -> constraints.maxWidth
-                            }
-                            val placeable = measurable.measure(constraints.copy(maxWidth = minOf(constraints.maxWidth, most).coerceAtLeast(constraints.minWidth)))
-                            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-                        }.graphicsLayer {
-                            // Words written the other way from the screen (English in Hebrew, Hebrew in English) stand on the
-                            // field's far side, as the field lays them out: they travel from there to the chip's place in the
-                            // same move (they jumped across the box at the tap: hen's recording of 16:30).
-                            if (across) {
-                                val room = (ui.sentWidth - 66.dp.toPx() - size.width).coerceAtLeast(0f)
-                                translationX = (if (rtlScreen) -room else room) * (1f - ReplyBoxMotion.morph(ui.phase, ui.p))
-                            }
-                        },
-                    )
-                    if (time != null) Text(
-                        time, style = LibraryType.Tiny, color = LibraryColors.OnMine.copy(alpha = 0.7f * t),
-                        modifier = Modifier.padding(bottom = 2.dp),
-                    )
+                val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+                val timeWidth = remember(time) { if (time == null) 0 else measurer.measure(time, LibraryType.Tiny).size.width }
+                // The words and the time laid out on their own, not in a row that fits them into the box: the time's room
+                // came out of the box's own width, and words that fill the box broke in two at the first frame (hen's
+                // recording of 16:54). The words get the width the chip itself gives them from the start (a pixel of
+                // slack), the time stands 8 dp after them and fades in; what doesn't fit the box yet runs over its end,
+                // where the Send button fades.
+                androidx.compose.ui.layout.Layout(
+                    content = {
+                        Text(
+                            sent, maxLines = 3, overflow = TextOverflow.Ellipsis, style = LibraryType.Message, color = lerp(wordsFrom, wordsTo(ui.chipLook().coerceIn(0f, 1f)), t),
+                            modifier = Modifier.graphicsLayer {
+                                // Words written the other way from the screen (English in Hebrew, Hebrew in English) stand on the
+                                // field's far side, as the field lays them out: they travel from there to the chip's place in the
+                                // same move (they jumped across the box at the tap: hen's recording of 16:30).
+                                if (across) {
+                                    val room = (ui.sentWidth - 66.dp.toPx() - size.width).coerceAtLeast(0f)
+                                    translationX = (if (rtlScreen) -room else room) * (1f - ReplyBoxMotion.morph(ui.phase, ui.p))
+                                }
+                            },
+                        )
+                        if (time != null) Text(
+                            time, style = LibraryType.Tiny, color = LibraryColors.OnMine.copy(alpha = 0.7f * t),
+                            modifier = Modifier.padding(bottom = 2.dp),
+                        )
+                    },
+                    modifier = Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(start = (14f - 2f * t).dp, end = (52f - 40f * t).dp),
+                ) { measurables, constraints ->
+                    val gap = 8.dp.roundToPx()
+                    val most = when {
+                        ui.chipWordsWidth > 0 -> ui.chipWordsWidth + 1
+                        chipWords > 0 -> (chipWords - 24.dp.roundToPx() - (if (time != null) timeWidth + gap else 0)).coerceAtLeast(0)
+                        else -> (constraints.maxWidth - (if (time != null) timeWidth + gap else 0)).coerceAtLeast(0)
+                    }
+                    val words = measurables[0].measure(Constraints(maxWidth = most.coerceAtLeast(1)))
+                    val clock = measurables.getOrNull(1)?.measure(Constraints())
+                    val h = maxOf(words.height, clock?.height ?: 0)
+                    layout(constraints.maxWidth, h) {
+                        // Bottom aligned, as the chip's row has them; placeRelative puts them from the start, each language its side.
+                        words.placeRelative(0, h - words.height)
+                        clock?.placeRelative(words.width + gap, h - clock.height)
+                    }
                 }
                 // The box's Send button, where the box has it, fading with the same progress (it used to vanish at the tap,
                 // before anything moved: hen's recording of 16:26).
