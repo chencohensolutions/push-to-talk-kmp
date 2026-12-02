@@ -1,7 +1,46 @@
-# Quick talk (the Talk tab)
+# The Talk screen (home)
 
-The app opens on **Talk**, the first home tab, before Chats and Calls (2026-11-22, hen: the main screen is push to
-talk). It is `ui/talk/QuickTalkHome.kt`; the list and its order are `talk/QuickTalk` in sharedLogic.
+The app opens on **Talk**, its home (2026-11-22, hen: the main screen is push to talk). It is `ui/talk/QuickTalkHome.kt`;
+the list and its order are `talk/TalkList` and `talk/QuickTalk` in sharedLogic.
+
+## Everyone on one screen (2026-12-02, hen)
+
+hen: "remove call screen and chat screen. every contact will be in talk screen", then picked option B of
+`mockups/talk-all-contacts/talk-all.png` "and still pinned first, the pinned is when 'show in talk screen' enabled in
+contact chat settings". The Chats and Calls tabs are gone, and so is the tab pill: Push sits lower, where it was
+([chats.md](chats.md) says where each tab's parts went).
+
+- **The stage:** the chosen chat, in a raised card fixed under the header (`talk-stage`): its face (56 dp) with its
+  ring, its name (17 sp) and its line; its live voice and video are drawn in it as they were in the chosen row (below).
+  A touch opens its chat (the chat rises out of the card, as it rose out of the row). Scrolling the list shrinks the
+  stage to a slim card (the face 36 dp, no line; 250 ms), never away, so who Push talks to stays in sight; back at the
+  list's top it grows again.
+- **The list** under it, everyone but the chosen one (`TalkList.sections`): **Pinned** (a small pin, muted words, a
+  hairline) with the pinned chats in the order they were pinned (faces 48 dp), then **Everyone** with all the other
+  contacts and groups, the latest first (`ChatList.rows`' order; faces 40 dp; the label only when there are pinned
+  ones). A row: its face and ring, its name, its line (the Chats row's: Blocked, "Safety number changed" in orange,
+  "Waiting for them to confirm", "You: …", a group's "author: …", Paired; a missed call of theirs in red; someone
+  talking in teal), its unread count. A touch puts it on the stage (`talk-row-<chat>`). The stage and the list are one
+  piece moved from chat to chat (`movableContentOf`) as the chosen one changes, so the stage's card fades in as the old
+  one goes (300 ms) and the rows glide to their places (`animateItem`), together, and the list keeps its scroll.
+- **Pinned** is Quick talk: the **Show on the Talk screen** switch on a contact's or group's page ("Pinned at the top
+  of the Talk screen, in the order you pinned them."). The "+" sheet of switches is gone.
+- **The header:** "Talk" beside my profile circle, then the **magnifier** (`talk-search`) and **+** (`talk-add`), which
+  opens [New chat](contacts.md). The magnifier puts a search field in place of the title (`talk-search-field`, with a
+  cross, `talk-search-close`, that ends the search): the list keeps the chats whose name has the words in it (any
+  case), "No one by that name" when none does; the stage stays.
+- **The cards** (an update, register again, a pair request, linking) are at the top of the list.
+- **Someone live to me in a chat that isn't on the stage** (my push runs elsewhere, so the stage stays): its row's face
+  glows and its line says who talks, with **Silence** and **Hang up** at the row's end (as the guest rows had); a
+  chat I silenced keeps its lit Silence there for the 5 minutes. The guest rows themselves are gone: every chat is on
+  the list (`TalkTabGuests` is no longer used here).
+- **Which one is on the stage** is as the chosen row was (`TalkTabChoice`): the chat someone just started talking to me
+  in, unless my push runs; else the one touched, or the one on the stage last time (`TalkSettings.quickTalkPage`); else
+  the first pinned, else the latest.
+- **No contact or group yet:** the cards, "No chats yet. Add a contact by scanning their QR code." and **New chat**.
+
+What follows is the screen as it was before, as the Talk tab of the Quick talk chats; the stage keeps what is said of
+the chosen row.
 
 - **Made simple** (2026-11-26, hen: "its too complicated", "only chats marked as quick chat should appear there, its
   not many", "the video and voice do not integrate nicely", "the chat ux and animation should resemble the chat
