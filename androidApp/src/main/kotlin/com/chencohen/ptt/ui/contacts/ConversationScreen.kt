@@ -1476,7 +1476,9 @@ private fun ConversationScreenIn(
                       val moved = from > 0 && kotlinx.coroutines.withTimeoutOrNull(150) { androidx.compose.runtime.snapshotFlow { keyboardRoom.raw() }.first { it < from } } != null
                       if (moved) {
                           boxUi.drive = { com.chencohen.ptt.messaging.ReplyBoxMotion.sendProgress(1f, keyboardRoom.raw(), from) }
-                          kotlinx.coroutines.withTimeoutOrNull(1_000) { androidx.compose.runtime.snapshotFlow { keyboardRoom.raw() }.first { it == 0 } }
+                          // Over the frame the keyboard lands (its last few pixels count as landed): from then only the reply
+                          // itself is drawn, never the travelling box over it.
+                          kotlinx.coroutines.withTimeoutOrNull(1_000) { androidx.compose.runtime.snapshotFlow { keyboardRoom.raw() }.first { it <= from / 50 } }
                           boxUi.p = boxUi.p
                           boxUi.drive = null
                       }

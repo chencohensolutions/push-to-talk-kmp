@@ -1077,7 +1077,10 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   like the box move slower than the feed"), its Send button
   fades, and the keyboard uncovers the main box, which never moves. The chip's words are laid out as the chip lays them out
   from the start, the chip's width for them and its time's room beside them, and the time fades in in the same move, so
-  nothing reflows when the chip takes over (`ReplyBoxUi.chipTime`). The box turns into the chip as the chip looks in that very
+  nothing reflows when the chip takes over (`ReplyBoxUi.chipTime`); the words get exactly the width the chip itself gives
+  them (`ReplyBoxUi.chipWordsWidth`, a pixel of slack): worked out from the chip's width less its time, they came out a
+  pixel short, and "ma ma ma" broke in two, ran into the time and was cut to "ma ma …" (hen's recording of 16:38). The move
+  is over in the frame the keyboard lands (its last pixels count as landed), and from then only the reply itself is drawn. The box turns into the chip as the chip looks in that very
   frame (`ReplyBoxUi.chipLook`): my words on their way (a faint fill, a thin line) or, once the server took the reply, solid,
   the chip's own eased change as it lands. The words go to the server at once (hen, 16:33: "update the status from server while
   the animation"): a reply that lands during the move is part of the move; one that lands after it changes the chip itself, as

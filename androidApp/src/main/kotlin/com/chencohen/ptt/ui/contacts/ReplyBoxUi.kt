@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,6 +96,9 @@ internal class ReplyBoxUi {
     /** The time its reply's chip shows beside its words (null: none there), so the box turning into it leaves room for it from the start. */
     var chipTime by mutableStateOf<String?>(null)
 
+    /** The width its reply's chip gives its words, as the chip laid them out (0: not laid out yet). */
+    var chipWordsWidth by mutableIntStateOf(0)
+
     /**
      * How far its reply's chip has gone from my words on their way to the reply the server took (0 to 1, the chip's own
      * eased change as the reply lands): the box turns into the chip as it looks in that very frame, so a reply that lands
@@ -153,6 +157,7 @@ internal class ReplyBoxUi {
         edgeFrom = edge() ?: 0f
         chip = null
         chipTime = null
+        chipWordsWidth = 0
         chipLook = { 0f }
         p = 0f
         box = next
@@ -323,7 +328,8 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
             layout(constraints.maxWidth, constraints.maxHeight) {
                 // Read again as it is placed: the list and the bottom were placed before it this frame.
                 ui.tick
-                val now = root?.let { ui.frame(it) } ?: return@layout
+                val now = root?.let { ui.frame(it) }
+                if (now == null) return@layout
                 placeable.place(now.left.roundToInt(), now.top.roundToInt())
             }
         },
@@ -380,8 +386,14 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
                     Text(
                         sent, maxLines = 3, overflow = TextOverflow.Ellipsis, style = LibraryType.Message, color = lerp(wordsFrom, wordsTo(ui.chipLook().coerceIn(0f, 1f)), t),
                         modifier = Modifier.weight(1f, fill = false).layout { measurable, constraints ->
-                            // The chip's own room for its words: its width less its sides (12 dp each) and its time with the gap.
-                            val most = if (chipWords > 0) (chipWords - 24.dp.roundToPx() - (if (time != null) timeWidth + 8.dp.roundToPx() else 0)).coerceAtLeast(0) else constraints.maxWidth
+                            // The width the chip itself gives its words (and a pixel of slack): they wrap as the chip has them
+                            // from the start, never a pixel short (it broke "ma ma ma" in two and cut it short: hen's recording
+                            // of 16:38). Until the chip is laid out, its width less its sides and its time.
+                            val most = when {
+                                ui.chipWordsWidth > 0 -> ui.chipWordsWidth + 1
+                                chipWords > 0 -> (chipWords - 24.dp.roundToPx() - (if (time != null) timeWidth + 8.dp.roundToPx() else 0)).coerceAtLeast(0)
+                                else -> constraints.maxWidth
+                            }
                             val placeable = measurable.measure(constraints.copy(maxWidth = minOf(constraints.maxWidth, most).coerceAtLeast(constraints.minWidth)))
                             layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                         }.graphicsLayer {

@@ -598,7 +598,7 @@ private fun ThreadChipBody(e: ChipEntry, showTime: Boolean, unread: Boolean) {
                 Text(
                     m?.let { replySnippet(it, "") } ?: d?.text.orEmpty(), maxLines = 3, overflow = TextOverflow.Ellipsis, style = style,
                     color = if (s < 1f) words.copy(alpha = 0.75f + 0.25f * s) else words,
-                    onTextLayout = { layout = it },
+                    onTextLayout = { layout = it; if (boxUi != null && boxHome && boxUi.key == e.key) boxUi.chipWordsWidth = it.size.width },
                     modifier = Modifier.weight(1f, fill = false)
                         .then(if (caret != null) Modifier.liveCaret(layout, caret.first, caret.second, LibraryColors.TheirLine.copy(alpha = 0.7f)) else Modifier),
                 )
