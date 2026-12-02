@@ -438,6 +438,8 @@ private fun ConversationScreenIn(
     val pageText = remember(user) { androidx.compose.runtime.mutableStateMapOf<String, String>() }
     // The writing box in the chat's own list, where a reply written now will land (ChatRows.boxPlace); [sendingBox]: a reply
     // just sent from a box (its key, words, and how many replies the thread had), which stays as it until the reply lands.
+    // The picture of a message that the long press selected (message id, item id), for "Open thread".
+    var pressedItem by remember(user) { mutableStateOf<Pair<String, String>?>(null) }
     var chatBox by remember(user) { mutableStateOf<com.chencohen.ptt.messaging.ReplyRef?>(null) }
     var sendingBox by remember(user) { mutableStateOf<Triple<String, String, Int>?>(null) }
     // Opened by a tap on its line (not a swipe): the keyboard waits for a tap on the writing bubble.
@@ -494,7 +496,7 @@ private fun ConversationScreenIn(
                     open = one?.takeIf { !it.deleted && com.chencohen.ptt.messaging.Replies(allMessages).count(it.id) > 0 }?.let { m -> { selected.clear(); sheetQuiet = true; pageSheet = com.chencohen.ptt.messaging.ReplyRef(m.id, "") } },
                     openThread = one?.takeIf { !it.deleted }?.let { m ->
                         val pictures = m.media?.items?.filter { it.kind != com.chencohen.ptt.messaging.MediaKind.FILE }.orEmpty()
-                        val only = pictures.singleOrNull()?.takeIf { com.chencohen.ptt.messaging.Replies(allMessages).of(m.id, it.id).isNotEmpty() }
+                        val only = (pictures.singleOrNull() ?: pictures.firstOrNull { p -> pressedItem == (m.id to p.id) })?.takeIf { com.chencohen.ptt.messaging.Replies(allMessages).of(m.id, it.id).isNotEmpty() }
                         only?.let { p -> { selected.clear(); sheetQuiet = true; threadSheet = com.chencohen.ptt.messaging.ReplyRef(m.id, p.id) } }
                     },
                     // A burst or voice message: Save as file (it was the long press; now that selects).
@@ -1237,7 +1239,12 @@ private fun ConversationScreenIn(
             val jump: (String, Boolean) -> Unit = remember(user, list, jumpEdge) {
                 { key, down ->
                     scope.launch {
-                        list.goTo(down, jumpEdge) { rowsNow.value.index[key] }
+                        list.goTo(down, jumpEdge) {
+                            // The writing box is an item of the list too: the rows under it are one later.
+                            val at = rowsNow.value.index[key] ?: return@goTo null
+                            val box = chatBox?.let { b -> rowsNow.value.boxPlace(b.id, b.item) }?.let { if (it.atEnd) 0 else rowsNow.value.index[it.row] ?: 0 }
+                            if (box != null && at >= box) at + 1 else at
+                        }
                         // What glows is the whole it is a row of: every row of the part, the trays of the message.
                         litKey = rowsNow.value.row(key)?.group ?: key
                         glow.snapTo(1f)
@@ -1497,7 +1504,7 @@ private fun ConversationScreenIn(
                             val faces = if (bottom != null && message.outgoing) marks[message.id].orEmpty() else emptyList()
                             val fresh = remember { message.outgoing && !slot && System.currentTimeMillis() - message.at < 2_000 }
                             val isSelected = message.id in selected
-                            val select: () -> Unit = { if (message.id in selected) selected.remove(message.id) else selected.add(message.id) }
+                            val select: () -> Unit = { pressedItem = null; if (message.id in selected) selected.remove(message.id) else selected.add(message.id) }
                             val replyItem: ((String) -> Unit)? = if (canReply(message) && !slot) ({ item -> actions.replyTo?.invoke(message.id, item) }) else null
                             Column(Modifier.animateItem(if (message.outgoing) null else ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f).rowSpace(row)) {
                                 Box((if (grows) Modifier.growIn(true, FLIGHT_MS) else Modifier).then(if (fresh) Modifier.fadeIn() else Modifier)) {
@@ -1547,7 +1554,7 @@ private fun ConversationScreenIn(
                                                                 // The replies under the picture before it reach this one, unless they are in their page now.
                                                                 val before = media?.items?.getOrNull(row.at - 1)?.id
                                                                 MediaItemPart(
-                                                                    message, row.at, look, actions.mediaPreview, actions.openMedia, actions.retry, select, selected.isNotEmpty(),
+                                                                    message, row.at, look, actions.mediaPreview, actions.openMedia, actions.retry, { select(); if (message.id in selected) pressedItem = message.id to row.item.id }, selected.isNotEmpty(),
                                                                     texting = isSelected && message.outgoing,
                                                                     setText = { itemId, text -> actions.mediaText(message.id, itemId, text) },
                                                                     removeItem = { itemId -> bubbleCalls.removeItem(message.id, itemId) },
@@ -1698,9 +1705,33 @@ private fun ConversationScreenIn(
                 items(splitAt, key = { shown[it].key }, contentType = { shown[it].type }) { at -> rowBody(at) }
                 if (chatBox != null) item(key = "reply-box", contentType = "reply-box") {
                     val box = chatBox
-                    if (box != null) Box(Modifier.animateItem(ease, move, ease).fillMaxWidth().padding(vertical = 4.dp)) {
+                    val root = box?.let { b -> allMessages.firstOrNull { it.id == b.id } }
+                    if (box != null && root != null) Column(Modifier.animateItem(ease, move, ease).fillMaxWidth().padding(vertical = 4.dp)) {
                         val key = "chat/${box.id}/${box.item}"
-                        MemberHue(null) {
+                        val thread = rows.replies.of(box.id, box.item)
+                        val atEnd = chatBoxPlace?.atEnd == true
+                        // The reply starts a later part: its slim head (what it answers, when, ↑, "N earlier replies") and, where
+                        // the fold rule has the message folded above, the picture or the whole message, as the part will be.
+                        if (atEnd) MemberHue(if (root.outgoing) null else root.author) {
+                            val up = if (box.item.isNotEmpty() && ChatRow.itemKey(root.id, box.item) in rows.index) ChatRow.itemKey(root.id, box.item) else root.id
+                            val parts = rows.timeline.piecesOf(root.id, box.item)
+                            if (box.item.isEmpty() && root.media != null && rows.foldOf(root.id, "") != null) {
+                                androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalTransfers provides actions.transfers, com.chencohen.ptt.ui.media.LocalClips provides actions.mediaClip, com.chencohen.ptt.ui.media.LocalEncoding provides actions.encoding) {
+                                    com.chencohen.ptt.ui.media.MediaMessage(root, actions.mediaPreview, actions.openMedia, actions.retry, reach = if (root.outgoing) ReadMarks.Reach.RECEIVED else null, modifier = Modifier.padding(bottom = 6.dp))
+                                }
+                            }
+                            ThreadPiece(
+                                root, box.item, emptyList(), latest = true, before = thread.size, after = 0, nextAt = 0L,
+                                preview = actions.mediaPreview, up = { jump(up, false) },
+                                earlier = { jump(parts.lastOrNull()?.let { rows.partKey(it) } ?: up, false) }, later = {}, open = {}, replyHere = null,
+                                look = { item -> actions.openMedia(root.id, item) }, glow = { 0f },
+                            )
+                        }
+                        // A message with no thread: its empty tray round the box, in one move with it.
+                        val framed = thread.isEmpty() && !atEnd
+                        Box(
+                            Modifier.fillMaxWidth().then(if (framed) Modifier.padding(horizontal = 4.dp).border(1.5.dp, if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs, RoundedCornerShape(16.dp)).padding(vertical = 6.dp).animateContentSize() else Modifier),
+                        ) {
                             PageReplyBox(
                                 box.item, pageText[key].orEmpty(),
                                 change = { pageText[key] = it; actions.draft(it, it.length, it.length) },

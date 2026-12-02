@@ -1031,9 +1031,12 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   its tray; no clearing flash); both boxes (chat and page) send the live draft as they are written (`actions.draft`,
   the reply's `reply_to`). The selection bar has "Open" (a message with replies: its page) and "Open thread" (one
   picture with replies: its thread page). The fold line's dashes are in the thread's colour with light words.
-  **Not yet:** at the chat's end the box has no slim head with the picture or message beside it; the box's shape
-  doesn't morph into the bubble (it is replaced when the reply lands); jumping by row index is one off past an open box;
-  iOS's screens.
+  At the chat's end the box sits inside the later part it starts: its slim head (what it answers, when, ↑, earlier replies) and,
+  where the message is folded above, the whole message over it (`ThreadPiece` with no replies, then the box); a message
+  with no thread has its empty tray framed round the box. Jumps count the box as a list item. A long press on one picture
+  of several selects the message and "Open thread" opens that picture's thread.
+  **Not yet:** the box's shape doesn't morph into the reply's bubble (the two don't share a key: the box is replaced when
+  the reply lands); iOS's screens.
 - **New replies out of view.** A calm pill over the bottom: "↑ Dana replied" / "↑ תשובה מדנה", or "↑ 3 new replies";
   a tap glides to the oldest one's message and opens its sheet. Replies go from the pill once their message is in view.
 - **Elsewhere.** A reply whose message isn't in the chat (not loaded yet, or from before an install) shows in the flow as
