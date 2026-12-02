@@ -1127,12 +1127,14 @@ Rows are at least 48 dp tall; each control says its words to TalkBack and has th
 Quiet and Urgent apply to **everything sent from the chat while on** (2026-12-01, hen: faces went loud while Quiet was on): texts, faces, pictures, videos and files, voice messages and pushes, each with the same 🌙/🔔 by its time and the same silent or urgent notification at the receiver (a voice message carries it in its clip, `quiet` or `urgent`). "Next message" is used up by the first of them. The choice is local to this phone, per chat, and ends by itself (its hour or 8 hours pass, or the next message goes out). Nothing of
 it is kept on the server; the receiver is told only inside the encrypted message (`tone`, see docs/design.md).
 
-**The button, a state pill** (2026-12-02, hen picked option B): round with the sliders at Normal, **never a dot** (Live typing
-and Show I've read show only inside the drawer). While something is on it opens sideways into a pill, in one smooth width
-move, and stays so while it is on (`ChatOptions.chips`): the teal **moon** with the end ("00:47"), **next** (הבאה) or **∞**
-for Quiet (the end for 1 hour and 8 hours); the red **bell** with **next** or **1h** (שעה) for Urgent; the amber **crossed speaker** with the end time (1 hour, 8 hours or 5 min, guessed from the time left) (no countdown, 2026-12-02, hen: "don't show count down on menu")
-or **∞** for their silence. Two at once: my tone in full, the silence as a small icon inside the pill. The
-pill folds the moment the last thing ends. There is **no line in the
+**The button shows the state by its icon** (2026-12-02, hen picked option B, a state pill; then "remove the time from the
+menu button, only icon, show in menu the time it will went off"): round with the sliders at Normal, **never a dot** (Live
+typing and Show I've read show only inside the drawer). While something is on, the sliders give way to its icon on a tinted
+round button (`ChatOptions.chips`), with **no time on it**: the teal **moon** for Quiet, the red **bell** for Urgent, the
+amber **crossed speaker** for their silence. Two at once: my tone's icon and the silence as a small second icon, the button
+widening into a short pill in one smooth move. It goes back to the sliders the moment the last thing ends. **Until when is
+said in the drawer**: "Quiet until 00:47" under Quiet's durations, "Urgent until 00:47" above Urgent's ring line (1 hour),
+and "Silenced until 00:52" / "Silenced until you turn it off" (amber) under their silence's durations. There is **no line in the
 header** for any of it any more (the old `chat-tone-line` is gone, in a group's header too). **Send**'s arrow gets a teal
 outline and a small moon badge while quiet, and turns red with a bell badge while urgent; Push carries the same badge on its
 corner. The bubble shows **🌙** or **🔔** before its time, on both sides (`ChatTones.stamp`).
