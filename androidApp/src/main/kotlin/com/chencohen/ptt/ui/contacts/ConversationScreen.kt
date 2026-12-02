@@ -1468,12 +1468,23 @@ private fun ConversationScreenIn(
                       val from = if (split == null) keyboardRoom.raw() else 0
                       focusManager.clearFocus()
                       keyboard?.hide()
-                      // The box stands as it is until the keyboard starts to go (the system takes ~100 ms; at most 150 ms):
-                      // the move's clock starts then, not at the tap, so nothing catches up with a lurch (hen's recording of 16:26).
-                      if (from > 0) kotlinx.coroutines.withTimeoutOrNull(150) { androidx.compose.runtime.snapshotFlow { keyboardRoom.raw() }.first { it < from } }
+                      // The box stands as it is until the keyboard starts to go (the system takes ~100 ms; at most 150 ms). From
+                      // then the move IS the keyboard's own animation (2026-12-02, hen: "can you get the keyboard animation and
+                      // adjust to it?"): the progress is how far the keyboard has gone, read where each part is laid out and
+                      // drawn, so the chat, the box turning into its reply, the Send button and the time move in the keyboard's
+                      // frames, with its length and its curve (on the S25: ~160 ms, a slow start, a fast middle, a soft landing).
+                      val moved = from > 0 && kotlinx.coroutines.withTimeoutOrNull(150) { androidx.compose.runtime.snapshotFlow { keyboardRoom.raw() }.first { it < from } } != null
+                      if (moved) {
+                          boxUi.drive = { com.chencohen.ptt.messaging.ReplyBoxMotion.sendProgress(1f, keyboardRoom.raw(), from) }
+                          kotlinx.coroutines.withTimeoutOrNull(1_000) { androidx.compose.runtime.snapshotFlow { keyboardRoom.raw() }.first { it == 0 } }
+                          boxUi.p = boxUi.p
+                          boxUi.drive = null
+                      }
+                      // No keyboard to follow (it was down already, another window's, or one that doesn't animate): the
+                      // move's own ease, from where it is.
                       val ease = androidx.compose.animation.core.FastOutSlowInEasing
                       val start = androidx.compose.runtime.withFrameNanos { it }
-                      while (true) {
+                      while (boxUi.p < 1f) {
                           val now = androidx.compose.runtime.withFrameNanos { it }
                           val ms = (now - start) / 1_000_000f
                           val t = ease.transform((ms / com.chencohen.ptt.messaging.ReplyBoxMotion.MS).coerceIn(0f, 1f))

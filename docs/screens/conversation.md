@@ -1061,20 +1061,22 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   15:34 recording had the list coming down after the keyboard, then a jump when the composer stopped answering the thread, then
   the list going up again as the main box came up from below). The end is laid out at once: the reply's chip in the thread
   (hidden while the box turns into it), no keyboard room (`KeyboardRoom.off`), the main box at rest at its place with its
-  buttons, answering nothing. One progress takes the screen from where it was to there: the list is drawn from where its rows
-  stood to where they stand now (`ReplyBoxMotion.listShift`, `ReplyBoxUi.listShift`: the chat's rows by their bottom edge, the
-  message page's by its content's top; worked out as they are laid out, from what was just measured (`boxShift`), so the 2–3
-  layouts the end takes to settle, the keyboard's room gone one frame and the main box's height measured the next, are each
-  drawn in place: worked out only as the progress changed, those frames were drawn with an old offset, the chat dropping by a
-  keyboard's height and coming back halfway in the first 80 ms, hen's recording of 16:19), the box turns into the chip (from where it was on the screen to the chip as laid out),
-  and the keyboard drops, uncovering the main box, which never moves. The progress follows the keyboard's own and never runs
-  ahead of it, so the list is never under it, nor faster than the move's ease (`ReplyBoxMotion.sendProgress`). The
-  box stands exactly as it is, its Send button too, until the keyboard starts to go (the system takes about 100 ms; at most
-  150 ms), and the move's 300 ms clock starts then, not at the tap: started at the tap, the progress was held back by the
-  keyboard and then caught up in two frames once it went (hen's recording of 16:26: a freeze, a lurch, a slow tail). The Send
-  button fades out with the same progress. The chip's words
-  are laid out as the chip lays them out from the start, the chip's width for them and its time's room beside them, and the time
-  fades in in the same move, so nothing reflows when the chip takes over (`ReplyBoxUi.chipTime`). The box is closed after a Send. Once sent, the box is never drawn beside its words again (the rows get no box while it is
+  buttons, answering nothing. One progress takes the screen from where it was to there, and it is the keyboard's own animation (hen, 16:31: "can you get
+  the keyboard animation and adjust to it?"): the box stands exactly as it is, its Send button too, until the keyboard starts
+  to go (the system takes about 100 ms; at most 150 ms), then the progress is how far the keyboard has gone, read where each
+  part is laid out and drawn (`ReplyBoxUi.drive`), so every part moves in the keyboard's own frames, with its length and its
+  curve (the S25's, measured in hen's recording of 16:30: about 160 ms, a slow start, most of the way in the middle 40 ms, a
+  soft landing). With no keyboard to follow (down already, another window's) the move eases on its own, 300 ms. On that one
+  progress: the list is drawn from where its rows stood to where they stand now (`ReplyBoxMotion.listShift`,
+  `ReplyBoxUi.listShift`: the chat's rows by their bottom edge, the message page's by its content's top; worked out as they are
+  laid out, from what was just measured (`boxShift`), so the 2–3 layouts the end takes to settle are each drawn in place; hen's
+  recording of 16:19 had the chat dropping by a keyboard's height and coming back halfway when it was worked out only as the
+  progress changed), the box turns into the chip (from where it was on the screen to the chip as laid out), its Send button
+  fades, and the keyboard uncovers the main box, which never moves. The chip's words are laid out as the chip lays them out
+  from the start, the chip's width for them and its time's room beside them, and the time fades in in the same move, so
+  nothing reflows when the chip takes over (`ReplyBoxUi.chipTime`). Words written the other way from the screen (English in
+  Hebrew) start on the field's far side, where the field had them, and travel to the chip's place in the same move (they
+  jumped across the box at the tap in hen's recording of 16:30). The box is closed after a Send. Once sent, the box is never drawn beside its words again (the rows get no box while it is
   sending): it used to come back under its own chip for a few frames when the reply landed, which pushed the travelling box
   down by a chip's height (hen's recording of 15:03). The same reply shows in two places (the message's own tray and its later
   part): the box turns only into the chip that stands where it stood (`LocalBoxHome`). The box in a thread has no shadow

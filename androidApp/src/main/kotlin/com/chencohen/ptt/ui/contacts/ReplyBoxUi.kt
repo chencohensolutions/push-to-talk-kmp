@@ -62,7 +62,17 @@ internal class ReplyBoxUi {
         private set
 
     /** The progress of the phase's move, 0 to 1, eased (driven by the screen's one effect). */
-    var p by mutableFloatStateOf(0f)
+    var p: Float
+        get() = drive?.invoke() ?: progress
+        set(value) { progress = value }
+    private var progress by mutableFloatStateOf(0f)
+
+    /**
+     * What the progress is read from while it follows the keyboard's own animation frame by frame (Send, 2026-12-02,
+     * hen: "can you get the keyboard animation and adjust to it?"): read where it is drawn and laid out, so every part
+     * moves in the very frame the keyboard does. Null: [progress], driven by the screen's own ease.
+     */
+    var drive by mutableStateOf<(() -> Float)?>(null)
 
     /** Cancelling: the travel back has started (before it, the keyboard drops and the box loses its focus where it stands). */
     var flying by mutableStateOf(false)
@@ -90,6 +100,9 @@ internal class ReplyBoxUi {
 
     /** Where the box's bubble was on the screen (in the window's pixels) when it was sent: the turn into the chip starts there. */
     private var sentFrom: BoxRect? = null
+
+    /** The box's width when it was sent (its field's room is this less its sides and its Send button). */
+    val sentWidth: Float get() = sentFrom?.width ?: 0f
 
     /**
      * Where the rows the box is in stand on the screen (window pixels), as last laid out ([boxShift]): the chat's, the
@@ -338,6 +351,8 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
                 // in the same move (2026-12-02, hen: the time used to come at the end and push the words in one frame).
                 val chip = ui.chip
                 val chipWords = if (chip != null && chip.isAttached) chip.size.width else 0
+                val rtlScreen = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+                val across = remember(sent, rtlScreen) { sentIsRtl(sent)?.let { it != rtlScreen } ?: false }
                 androidx.compose.foundation.layout.Row(
                     Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(start = (14f - 2f * t).dp, end = (52f - 40f * t).dp),
                     verticalAlignment = Alignment.Bottom,
@@ -352,6 +367,14 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
                             val most = if (chipWords > 0) (chipWords - 24.dp.roundToPx() - (if (time != null) timeWidth + 8.dp.roundToPx() else 0)).coerceAtLeast(0) else constraints.maxWidth
                             val placeable = measurable.measure(constraints.copy(maxWidth = minOf(constraints.maxWidth, most).coerceAtLeast(constraints.minWidth)))
                             layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                        }.graphicsLayer {
+                            // Words written the other way from the screen (English in Hebrew, Hebrew in English) stand on the
+                            // field's far side, as the field lays them out: they travel from there to the chip's place in the
+                            // same move (they jumped across the box at the tap: hen's recording of 16:30).
+                            if (across) {
+                                val room = (ui.sentWidth - 66.dp.toPx() - size.width).coerceAtLeast(0f)
+                                translationX = (if (rtlScreen) -room else room) * (1f - ReplyBoxMotion.morph(ui.phase, ui.p))
+                            }
                         },
                     )
                     if (time != null) Text(
@@ -491,3 +514,14 @@ internal fun Modifier.boxShift(ui: ReplyBoxUi, place: ReplyBox.Place, edge: (top
                 placeable.placeWithLayer(0, 0) { translationY = ui.listShift(place, now) }
             }
         }
+
+/** Whether [text] reads right to left, by its first letter that has a direction; null: none has. */
+internal fun sentIsRtl(text: String): Boolean? {
+    for (c in text) {
+        when (Character.getDirectionality(c)) {
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> return true
+            Character.DIRECTIONALITY_LEFT_TO_RIGHT -> return false
+        }
+    }
+    return null
+}
