@@ -62,13 +62,20 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   it is kept here and which one is drawn here; then the original: the file shared from this phone, a copy fetched here
   (its size), or not here; and, once it went up to the server for someone, until when the server keeps it, from
   the message's own days (`MediaSharing.onServerUntil`: its days less one, an older app's 30 less one), or that it
-  keeps it with no date for a message kept for good (every message shared since 2026-11-28). *Who has what*: the one who
-  shared it has the original; each other member the preview made for their screen width, received or not yet when
-  this phone has their receipt (`MediaKeeping`, from `MessagingController.mediaKeeping`; a peer's own cache isn't
-  seen, so "has" means the message reached them). Opening it asks the chat's phones what they hold, and a moment later
-  each phone's own word replaces the guess: the original (the file shared), a copy of it, the only copy kept, a
-  preview so wide, or nothing, with when it said so (a user's phones each on a line). *On this phone* also says when
-  its copy is kept as the only one known, and when the original isn't known to be anywhere.
+  keeps it with no date for a message kept for good (every message shared since 2026-11-28). *On the server* (a HEAD on each blob, `MediaSharing.serverParts`; it marks nothing read): a row for the original
+  (when it went up from here or a copy is known here), the video's 1080p clip and each preview, with its size on
+  the server and a teal dot (for the original also "until <date>" or "kept for good"), or a hollow red dot and "gone"
+  with the part's own size, or "?" while it is asked; the poster is never sent, so it isn't there. A muted line adds
+  up what the server has. The original is never said to be "nowhere" while the server keeps it. *On this phone* also
+  has the clip row, and says when its copy is kept as the only one known. *Who has what*: a block for the server
+  (the parts it has), this phone and each other phone (a user's phones each, "Name (phone N)", and when it said so),
+  with a chip for each part it keeps: the original in coral ("Original (shared from here)", "Original copy",
+  "Original kept"; dashed when not held), the clip, each preview width (widest first) and, here, the poster, in
+  teal. A part known not to be held isn't shown. A phone that hasn't said what it holds shows what is inferred (the
+  one who shared it has the original; one that got the message has the preview made for its screen), else a dashed
+  "hasn't said yet". Opening the sheet asks the chat's phones what they hold (`HoldingContent.previewWidths`,
+  `clip`; an older app only says its widest preview), and a moment later each phone's own word replaces the guess.
+  When the server has the original a muted line says it isn't lost even if no phone keeps it.
   *Asked for its original* (mine): every request for it, newest first: whose phone, when, and what came of it (sent,
   already on the server, gone, changed, or refused and why).
 

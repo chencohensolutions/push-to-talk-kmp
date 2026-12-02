@@ -614,6 +614,8 @@ internal class FakeServer {
             shares.remove(id)
         }
 
+        override suspend fun size(id: String): Long? = (files[id]?.size ?: clips[id]?.sumOf { it.size })?.toLong() ?: -1
+
         override suspend fun share(id: String, peer: String?, group: String?): Boolean {
             if (id !in files) return false
             shareCalls += id

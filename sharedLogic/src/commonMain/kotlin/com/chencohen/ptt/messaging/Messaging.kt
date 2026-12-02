@@ -1167,13 +1167,17 @@ internal class Messaging(
         val reported = holders.groupBy { it.user }
         val merged = peers.flatMap { peer ->
             reported[peer.user]?.map { h ->
-                peer.copy(original = h.original == HeldOriginal.SOURCE, device = h.device, held = h.original, keptWidth = h.previewWidth, journal = h.journal, toldAt = h.at, has = peer.has ?: (h.previewWidth > 0 || h.original != HeldOriginal.NONE))
+                peer.copy(original = h.original == HeldOriginal.SOURCE, device = h.device, held = h.original, keptWidth = h.previewWidth, journal = h.journal, toldAt = h.at, keptWidths = keptWidths(h), keptClip = h.clip, has = peer.has ?: (h.previewWidth > 0 || h.original != HeldOriginal.NONE))
             } ?: listOf(peer)
         } + reported.filterKeys { u -> peers.none { it.user == u } }.values.flatten().map { h ->
-            com.chencohen.ptt.media.PeerHolds(h.user, h.original == HeldOriginal.SOURCE, 0, true, h.device, h.original, h.previewWidth, h.journal, h.at)
+            com.chencohen.ptt.media.PeerHolds(h.user, h.original == HeldOriginal.SOURCE, 0, true, h.device, h.original, h.previewWidth, h.journal, h.at, keptWidths(h), h.clip)
         }
         return kept.copy(peers = merged)
     }
+
+    /** Every preview width [h]'s phone said it keeps; an old report only has its widest. */
+    private fun keptWidths(h: com.chencohen.ptt.media.MediaSharing.Holder): List<Int> =
+        h.widths.ifEmpty { listOfNotNull(h.previewWidth.takeIf { it > 0 }) }
 
     /** Asks the chat's phones what they hold of an item (the viewer's Info, so it is fresh). */
     fun askHoldings(messageId: String, itemId: String) = media.askHoldings(messageId, itemId)
