@@ -1,5 +1,6 @@
 package com.chencohen.ptt.talk
 
+import com.chencohen.ptt.messaging.BatteryContent
 import com.chencohen.ptt.messaging.BatteryRules
 import com.chencohen.ptt.relay.PushKind
 import kotlinx.coroutines.launch
@@ -33,6 +34,13 @@ class BatteryShareTest {
         messaging.setTalkSettings(talk.copy(batteryShare = if (on) talk.batteryShare + with else talk.batteryShare - with))
     }
 
+    /** [asker] opens the chat with [with] once: asked, answered, and the chat left again. */
+    private fun TestScope.askOnce(asker: TalkPhone, with: String) {
+        asker.messaging.openChat = with
+        advanceTimeBy(1_000)
+        asker.messaging.openChat = null
+    }
+
     @Test
     fun stepsAreTensThenTenFiveAndEachBelow() {
         assertEquals("60", BatteryRules.step(55, false))
@@ -55,6 +63,7 @@ class BatteryShareTest {
         bot.share("hen", true)
         bot.messaging.setBattery(55, false)
         advanceUntilIdle()
+        askOnce(hen, "testbot")
         fun header() = hen.messaging.talkSettings().headerBattery("testbot", hen.state.battery["testbot"], hen.clock)?.percent
         assertTrue("testbot" !in hen.messaging.talkSettings().batteryHeader, "off by default")
         assertNull(header(), "above 10% it isn't in the header")
@@ -68,7 +77,9 @@ class BatteryShareTest {
         hen.messaging.setTalkSettings(hen.messaging.talkSettings().let { it.copy(batteryHeader = it.batteryHeader - "testbot") })
         assertTrue(hen.messaging.talkSettings().batteryHeader.isEmpty())
         bot.messaging.setBattery(9, false)
-        advanceUntilIdle()
+        hen.clock += BatteryRules.ASK_EVERY_MS
+        bot.clock += BatteryRules.ASK_EVERY_MS
+        askOnce(hen, "testbot")
         assertEquals(9, header(), "off: still shown at 10% or less")
         hen.stop()
         bot.stop()
@@ -90,7 +101,7 @@ class BatteryShareTest {
         // Moves within the step: nothing is told by itself.
         bot.messaging.setBattery(52, false)
         advanceUntilIdle()
-        assertEquals(55, hen.state.battery["testbot"]?.percent)
+        assertNull(hen.state.battery["testbot"], "nothing is told by itself")
 
         hen.clock += BatteryRules.ASK_EVERY_MS
         bot.clock += BatteryRules.ASK_EVERY_MS
@@ -135,26 +146,25 @@ class BatteryShareTest {
         advanceTimeBy(1_000)
         assertNull(hen.state.battery["testbot"], "not shared: nothing goes back")
         repeat(3) { minute(hen, bot) }
-        // Shared now (told by itself), a move within the step not: after three unanswered asks no more are made.
+        // Shared now: nothing goes by itself, and no more asks are made until the chat is opened again.
         bot.share("hen", true)
         advanceTimeBy(1_000)
-        assertEquals(55, hen.state.battery["testbot"]?.percent)
-        bot.messaging.setBattery(52, false)
+        assertNull(hen.state.battery["testbot"])
         repeat(3) { minute(hen, bot) }
-        assertEquals(55, hen.state.battery["testbot"]?.percent, "stopped asking")
+        assertNull(hen.state.battery["testbot"], "stopped asking")
 
         // The chat opened again: asked again.
         hen.messaging.openChat = null
         hen.messaging.openChat = "testbot"
         advanceTimeBy(1_000)
-        assertEquals(52, hen.state.battery["testbot"]?.percent)
+        assertEquals(55, hen.state.battery["testbot"]?.percent)
 
         // Opened again within 20 s: not answered twice.
         bot.messaging.setBattery(53, false)
         hen.messaging.openChat = null
         hen.messaging.openChat = "testbot"
         advanceTimeBy(1_000)
-        assertEquals(52, hen.state.battery["testbot"]?.percent, "answers are limited")
+        assertEquals(55, hen.state.battery["testbot"]?.percent, "answers are limited")
         minute(hen, bot)
         assertEquals(53, hen.state.battery["testbot"]?.percent)
         hen.messaging.openChat = null
@@ -163,30 +173,54 @@ class BatteryShareTest {
     }
 
     @Test
-    fun theBatteryGoesOnlyToAChatItIsSharedWithAndOnlyWhenItsStepChanges() = runTest {
+    fun theBatteryGoesOnlyToAChatItIsSharedWithAndOnlyInAnswerToAnAsk() = runTest {
         val (server, hen, bot) = pairedPhones("testbot")
         bot.messaging.setBattery(55, false)
         advanceUntilIdle()
+        askOnce(hen, "testbot")
         assertNull(hen.state.battery["testbot"], "off by default")
 
+        val sent = server.pushKinds.size
         bot.share("hen", true)
         advanceUntilIdle()
-        assertEquals(55, hen.state.battery["testbot"]?.percent, "told when turned on")
-        assertEquals(PushKind.NONE, server.pushKinds.last(), "never a wake-up")
-        val sent = server.pushKinds.size
+        assertNull(hen.state.battery["testbot"], "turning it on tells nothing")
+        hen.clock += BatteryRules.ASK_EVERY_MS
+        bot.clock += BatteryRules.ASK_EVERY_MS
+        askOnce(hen, "testbot")
+        assertEquals(55, hen.state.battery["testbot"]?.percent, "told when asked")
+        assertTrue(server.pushKinds.drop(sent).all { it == PushKind.NONE }, "never a wake-up")
+
+        // A step change, even to low, sends nothing.
         bot.messaging.setBattery(52, false)
-        advanceUntilIdle()
-        assertEquals(sent, server.pushKinds.size, "the same step: nothing sent")
         bot.messaging.setBattery(9, false)
         advanceUntilIdle()
+        assertEquals(55, hen.state.battery["testbot"]?.percent)
+
+        // Asked again: now low.
+        hen.clock += BatteryRules.ASK_EVERY_MS
+        bot.clock += BatteryRules.ASK_EVERY_MS
+        askOnce(hen, "testbot")
         assertEquals(9, hen.state.battery["testbot"]?.percent)
         assertTrue(hen.state.battery.getValue("testbot").low(hen.clock))
         assertTrue(hen.messaging.savesBattery("testbot"))
 
-        // Charging: not low any more.
+        // Plugged in: told by itself, not low any more.
         bot.messaging.setBattery(9, true)
         advanceUntilIdle()
+        assertTrue(hen.state.battery.getValue("testbot").charging)
         assertFalse(hen.state.battery.getValue("testbot").low(hen.clock))
+        assertEquals(PushKind.NONE, server.pushKinds.last(), "never a wake-up push")
+
+        // Charging changes only: a level step while plugged in sends nothing.
+        bot.messaging.setBattery(30, true)
+        advanceUntilIdle()
+        assertEquals(9, hen.state.battery["testbot"]?.percent, "a level step sends nothing")
+
+        // Unplugged: told.
+        bot.messaging.setBattery(30, false)
+        advanceUntilIdle()
+        assertEquals(30, hen.state.battery["testbot"]?.percent)
+        assertFalse(hen.state.battery.getValue("testbot").charging)
 
         // Turned off: gone from hen's phone.
         bot.share("hen", false)
@@ -202,6 +236,7 @@ class BatteryShareTest {
         bot.share("hen", true)
         bot.messaging.setBattery(8, false)
         advanceUntilIdle()
+        askOnce(hen, "testbot")
         assertTrue(hen.messaging.savesBattery("testbot"), "on by default")
 
         // Not brought into the room: a message, not a talk wake-up, and kept on testbot's phone.
@@ -229,6 +264,8 @@ class BatteryShareTest {
         bot.share("hen", true)
         bot.messaging.setBattery(8, false)
         advanceUntilIdle()
+        // Their reading is put in as an answer would (asking means opening the chat, which joins the room).
+        hen.messaging.takeBattery("testbot", BatteryContent(8, false))
         return Triple(hen, bot, room)
     }
 
@@ -273,6 +310,7 @@ class BatteryShareTest {
         bot.share("hen", true)
         bot.messaging.setBattery(7, false)
         advanceTimeBy(1_000)
+        askOnce(hen, "testbot")
 
         hen.messaging.draft("testbot", "Hello")
         advanceTimeBy(500)
