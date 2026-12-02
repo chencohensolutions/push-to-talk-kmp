@@ -1468,6 +1468,9 @@ private fun ConversationScreenIn(
                       val from = if (split == null) keyboardRoom.raw() else 0
                       focusManager.clearFocus()
                       keyboard?.hide()
+                      // The box stands as it is until the keyboard starts to go (the system takes ~100 ms; at most 150 ms):
+                      // the move's clock starts then, not at the tap, so nothing catches up with a lurch (hen's recording of 16:26).
+                      if (from > 0) kotlinx.coroutines.withTimeoutOrNull(150) { androidx.compose.runtime.snapshotFlow { keyboardRoom.raw() }.first { it < from } }
                       val ease = androidx.compose.animation.core.FastOutSlowInEasing
                       val start = androidx.compose.runtime.withFrameNanos { it }
                       while (true) {

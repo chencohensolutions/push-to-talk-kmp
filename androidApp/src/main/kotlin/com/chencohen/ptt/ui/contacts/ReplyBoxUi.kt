@@ -2,6 +2,10 @@ package com.chencohen.ptt.ui.contacts
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -311,7 +315,8 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
         } else {
             // The box's look (the page's fill, the writing outline) into the look of my words on their way (the chip
             // before its reply lands: a faint fill, a thin line), which the chip then has.
-            val fillFrom = LibraryColors.Background
+            // The box's own fill: the page's, with the writing outline's faint tint over it.
+            val fillFrom = LibraryColors.Writing.copy(alpha = 0.08f).compositeOver(LibraryColors.Background)
             val mine = LibraryColors.Mine
             val fillTo = mine.copy(alpha = mine.alpha * 0.5f)
             val lineFrom = LibraryColors.Writing
@@ -353,6 +358,23 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
                         time, style = LibraryType.Tiny, color = LibraryColors.OnMine.copy(alpha = 0.7f * t),
                         modifier = Modifier.padding(bottom = 2.dp),
                     )
+                }
+                // The box's Send button, where the box has it, fading with the same progress (it used to vanish at the tap,
+                // before anything moved: hen's recording of 16:26).
+                val tone = LocalChatOptions.current?.view?.tone ?: com.chencohen.ptt.messaging.Tone.NORMAL
+                val urgent = tone == com.chencohen.ptt.messaging.Tone.URGENT
+                Box(
+                    Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(36.dp)
+                        .graphicsLayer {
+                            val m = ReplyBoxMotion.morph(ui.phase, ui.p)
+                            alpha = 1f - m
+                            scaleX = 1f - 0.3f * m
+                            scaleY = 1f - 0.3f * m
+                        }
+                        .background(if (urgent) LibraryColors.Error else LibraryColors.Writing, androidx.compose.foundation.shape.CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.ArrowUp, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(18.dp))
                 }
             }
         }

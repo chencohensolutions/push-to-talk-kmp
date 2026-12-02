@@ -1068,7 +1068,11 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   drawn in place: worked out only as the progress changed, those frames were drawn with an old offset, the chat dropping by a
   keyboard's height and coming back halfway in the first 80 ms, hen's recording of 16:19), the box turns into the chip (from where it was on the screen to the chip as laid out),
   and the keyboard drops, uncovering the main box, which never moves. The progress follows the keyboard's own and never runs
-  ahead of it, so the list is never under it, nor faster than the move's ease (`ReplyBoxMotion.sendProgress`). The chip's words
+  ahead of it, so the list is never under it, nor faster than the move's ease (`ReplyBoxMotion.sendProgress`). The
+  box stands exactly as it is, its Send button too, until the keyboard starts to go (the system takes about 100 ms; at most
+  150 ms), and the move's 300 ms clock starts then, not at the tap: started at the tap, the progress was held back by the
+  keyboard and then caught up in two frames once it went (hen's recording of 16:26: a freeze, a lurch, a slow tail). The Send
+  button fades out with the same progress. The chip's words
   are laid out as the chip lays them out from the start, the chip's width for them and its time's room beside them, and the time
   fades in in the same move, so nothing reflows when the chip takes over (`ReplyBoxUi.chipTime`). The box is closed after a Send. Once sent, the box is never drawn beside its words again (the rows get no box while it is
   sending): it used to come back under its own chip for a few frames when the reply landed, which pushed the travelling box
