@@ -237,8 +237,9 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     chat's screen draws the same.
   - **Push stays where it is** (2026-12-01, hen: Silence on the left of Push, Hang up on the right, Push in the middle):
     the bar is Chat (or the faces) · Silence · Push · Hang up, upright the same top to bottom. At the top and bottom
-    Push is at the screen's middle, and the bar grows around it: Hang up coming or going never moves Push, so the bar
-    itself is not centred. Only a bar that wouldn't fit the screen there moves over. On a side edge Push stays at the
+    the bar at rest (Chat, Silence, Push) is centred on the screen, and Push keeps that place as the bar grows around
+    it: Hang up coming or going never moves Push (2026-12-02, hen: "why i can't center the bar at top?", "its a bug":
+    Push itself had been put at the screen's middle, the rest of the bar hanging left of it). Only a bar that wouldn't fit the screen there moves over. On a side edge Push stays at the
     height the bar was put (`BarAnchor`, tested; the window holds one size for a move and the row is placed in it).
     Push's side target (hands-free, Urgent) and Mute's camera off take Silence's place, right beside Push, while they
     show; Silence steps aside for them.

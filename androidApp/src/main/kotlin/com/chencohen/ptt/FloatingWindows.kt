@@ -730,7 +730,10 @@ internal object FloatingWindows {
         val screen = context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
         val upright = dock.edge.upright
         val room = dp(context, BAR_SHADOW_ROOM_DP).toFloat()
-        val anchor = if (upright) screen.height() * dock.along + dp(context, IDLE_PUSH_DP) else screen.width() / 2f
+        // Push's place is the idle bar's (Chat, Silence and Push) centre put at the screen's middle, or at `along` on a
+        // side, so the bar at rest is centred at the top and bottom (2026-12-02, hen: "why i can't center the bar at
+        // top?": Push itself had been put at the middle, the bar's left part hanging left of it).
+        val anchor = (if (upright) screen.height() * dock.along else screen.width() / 2f) + dp(context, IDLE_PUSH_DP)
         val from = if (upright) maxOf(sideTop.toFloat(), room) else room
         val to = if (upright) (screen.height() - sideBottom).toFloat() else screen.width() - room
         return com.chencohen.ptt.talk.live.BarAnchor.start(anchor, length / 2f + push, length.toFloat(), from, to)
