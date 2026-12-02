@@ -66,6 +66,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -545,6 +547,7 @@ private fun ThreadChip(e: ChipEntry, showTime: Boolean, unread: Boolean) {
 
 @Composable
 private fun ThreadChipBody(e: ChipEntry, showTime: Boolean, unread: Boolean) {
+    val hooks = LocalSentChip.current
     val m = e.message
     val d = e.draft
     // The writing box, in the tray where its reply will land: the chat draws it (the same chip key goes on to its sent words and its reply).
@@ -576,6 +579,8 @@ private fun ThreadChipBody(e: ChipEntry, showTime: Boolean, unread: Boolean) {
             Row(
                 Modifier.align(if (outgoing) androidx.compose.ui.AbsoluteAlignment.CenterLeft else androidx.compose.ui.AbsoluteAlignment.CenterRight)
                     .widthUpTo(0.8f)
+                    // A Send's box is turning into this chip: it is hidden and measured meanwhile (the box's look is eased into it over the chat).
+                    .then(if (hooks != null && hooks.hiddenKey == e.key) Modifier.graphicsLayer { alpha = 0f }.onGloballyPositioned { hooks.report(androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))) } else Modifier)
                     // Its fill drawn in its shape, not a box cut to it (2026-11-29, hen: "the scroll is still janky"):
                     // nothing in a chip reaches its corners, and the cut was a layer and a clip of its own per chip,
                     // made as its row came on screen and drawn apart from its neighbours every frame.

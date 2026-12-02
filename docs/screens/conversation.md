@@ -1048,11 +1048,12 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   slot inside the thread (one box drawn over the chat, its bounds eased from the composer's measured place to the slot's; the
   composer's place is empty, the box in the tray hidden until it arrives); two, once it has arrived, it takes the focus and the
   keyboard rises. Cancelling (Back, a tap outside, the keyboard going down when empty) is the reverse: the keyboard drops, the box
-  travels back and the border shortens. Send: the box's words are the reply's chip in the same frame (its own key, which the real
-  reply takes, `ChatRows.chipKey`; its slot grows in), the keyboard drops and the main box slides up from below the screen's
-  bottom edge, in one move; the box is closed after a Send. A new double tap opens it again (`ReplyBoxState`: one box, every ask
+  travels back and the border shortens. Send: the box turns into its reply's chip, one element (`SentChipHooks`: the chip, with its own key which the real reply takes, `ChatRows.chipKey`,
+  grows in hidden while the box's outline, fill, radius, padding and size ease into the chip's over the chat, its words staying), the keyboard
+  drops and the main box slides up from below the screen's bottom edge, in one move; the box is closed after a Send. The message page does the
+  same: its bottom box (the main one) travels into the thread's slot on the page, back on cancel, and rises from below after a Send.  A new double tap opens it again (`ReplyBoxState`: one box, every ask
   counted so asking where it is open focuses it again). The list glides to the box once when it opens and then scrolls freely.
-The message page's box keeps its words as a chip at the thread's end (`MessagePage.Run.pending`), and stays open there. The page rises
+The page's sent chips are `MessagePage.Run.pending`. The page rises
   over the chat opaque, in one move, with no crossfade. The read face of my replies in one thread's tray doesn't walk from chip to chip when a new reply lands: it grows in at its new place in the same move (`MarkHomes.together`). **Not yet:** iOS's screens.
 - **No banner, one look** (2026-12-02, hen: "the banner is useless"): the bar over the writing bubble that said what it answers
   (thumbnail, ×) is gone; a reply is written in a box in the chat or on the message page, which is the main writing bubble

@@ -452,6 +452,7 @@ private fun ConversationScreenIn(
     var sheetQuiet by remember(user) { mutableStateOf(false) }
     var boxState by remember(user) { mutableStateOf(com.chencohen.ptt.messaging.ReplyBoxState()) }
     var chatBox by remember(user) { mutableStateOf<com.chencohen.ptt.messaging.ReplyRef?>(null) }
+    // A box asked for on the message page (a tap on a thread's tray there): its main box travels into the thread there too.
     var chatBoxTaps by remember(user) { androidx.compose.runtime.mutableIntStateOf(0) }
     // Whether the list has glided to the box already for this opening (it glides once, then lets the reader scroll).
     var boxGlided by remember(user) { mutableStateOf(false) }
@@ -466,11 +467,21 @@ private fun ConversationScreenIn(
     var boxReturning by remember(user) { mutableStateOf(false) }
     var rootOrigin by remember(user) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val boxFlight = remember(user) { androidx.compose.animation.core.Animatable(1f) }
+    // Send: the box turns into its reply's chip (one element: outline, fill, radius, padding and size eased from the box's look to the chip's,
+    // its words staying where they are). The chip is hidden and measured meanwhile ([SentChipHooks]).
+    var morphKey by remember(user) { mutableStateOf<String?>(null) }
+    var morphText by remember(user) { mutableStateOf("") }
+    var morphFrom by remember(user) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var morphChip by remember(user) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val morphT = remember(user) { androidx.compose.animation.core.Animatable(0f) }
+    val chipHooks = SentChipHooks(morphKey) { morphChip = it }
     // The box asked for (a double tap, a swipe): opened, or focused again where it is open; on a message page, its box there.
     val openReplyBox: (String, String) -> Unit = { id, item ->
         sheetQuiet = true
         if (pageSheet != null) {
-            pageSheet = com.chencohen.ptt.messaging.ReplyRef(id, item); pageBox = item; pageBoxTaps++
+            pageSheet = com.chencohen.ptt.messaging.ReplyRef(id, item)
+            if (pageBox != item) { slotRect = null; boxArrived = composerRect == null }
+            pageBox = item; pageBoxTaps++
         } else {
             val was = boxState.target
             boxState = boxState.open(id, item)
@@ -1388,6 +1399,7 @@ private fun ConversationScreenIn(
               val back = slotRect
               val home = composerRect
               boxFlying = false
+              pageBox = null
               if (!sent && boxArrived && back != null && home != null) {
                   closeSlot = back
                   boxReturning = true
@@ -1415,13 +1427,25 @@ private fun ConversationScreenIn(
           val sendBox: (String, String, String, String) -> Unit = { key, id, item, text ->
               sentUi = sentUi + SentUi("$key#${++sendSeq}", id, item, text, System.currentTimeMillis(), rows.replies.of(id, item).size)
               actions.send(text)
+              val sentKey = sentUi.last().key
+              // The box turns into the chip: from the box's own rect to the chip's, which grows in at the same time.
+              morphKey = sentKey; morphText = text; morphFrom = slotRect; morphChip = null
+              scope.launch {
+                  var waited = 0
+                  while (morphChip == null && waited < 400) { androidx.compose.runtime.withFrameNanos { }; waited += 16 }
+                  if (morphChip != null && morphFrom != null) {
+                      morphT.snapTo(0f)
+                      morphT.animateTo(1f, androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                  }
+                  morphKey = null
+              }
               pageText[key] = ""
               closeBox(true)
           }
           androidx.activity.compose.BackHandler(chatBox != null) { closeChatBox() }
           // Move 1: the main box travels into its slot while the tray's border grows; move 2 (below): it takes the focus, the keyboard opens.
-          LaunchedEffect(chatBox) {
-              if (chatBox == null || boxArrived) return@LaunchedEffect
+          LaunchedEffect(chatBox, pageBox) {
+              if ((chatBox == null && pageBox == null) || boxArrived) return@LaunchedEffect
               var waited = 0
               while (slotRect == null && waited < 400) { androidx.compose.runtime.withFrameNanos { }; waited += 16 }
               if (slotRect == null || composerRect == null) { boxArrived = true; return@LaunchedEffect }
@@ -1486,7 +1510,7 @@ private fun ConversationScreenIn(
                   )
               }
           }
-          androidx.compose.runtime.CompositionLocalProvider(LocalVideoAutoplay provides autoplay, LocalReplyBox provides boxUi) {
+          androidx.compose.runtime.CompositionLocalProvider(LocalVideoAutoplay provides autoplay, LocalReplyBox provides boxUi, LocalSentChip provides chipHooks) {
             // The Talk tab: its stage where the messages are, clear of the strip.
             // Live video there fills the stage, and the pills and video are drawn in it, not over the top.
             if (stage != null) Box(Modifier.fillMaxSize().padding(bottom = floatingRoom)) { stage(videoPanel || myPanel) { liveOverlay() } } else
@@ -1930,8 +1954,9 @@ private fun ConversationScreenIn(
                 val (page, ref) = shown
                 if (page != null && ref != null) {
                     val root = page.root
+                    androidx.compose.runtime.CompositionLocalProvider(LocalSentChip provides chipHooks) {
                     MessagePageView(
-                        page, ref.item, pageBox, closeBox = { pageBox = null }, close = closePage, Modifier.fillMaxSize(), bottomRoom = floatingRoom,
+                        page, ref.item, pageBox, closeBox = { closeBox(false) }, close = closePage, Modifier.fillMaxSize(), bottomRoom = floatingRoom,
                         entry = { e ->
                             when (e) {
                                 is com.chencohen.ptt.messaging.MessagePage.Picture -> Box(Modifier.fillMaxWidth()) {
@@ -1939,7 +1964,7 @@ private fun ConversationScreenIn(
                                     if (e.hasReplies) ExpandThreadButton(e.item, { threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, e.item) }, Modifier.align(Alignment.TopEnd).padding(8.dp))
                                 }
                                 is com.chencohen.ptt.messaging.MessagePage.Run -> Column(
-                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp).clickable(interactionSource = null, indication = null, enabled = canWrite) { pageBox = e.item; pageBoxTaps++ },
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp).clickable(interactionSource = null, indication = null, enabled = canWrite) { openReplyBox(root.id, e.item) },
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     LaterDivider(e.at, null)
@@ -1965,15 +1990,30 @@ private fun ConversationScreenIn(
                         },
                         box = { item ->
                             PageReplyBox(
-                                item, pageText[item].orEmpty(), focusAgain = pageBoxTaps,
+                                item, pageText[item].orEmpty(),
+                                focusAgain = if (boxArrived) pageBoxTaps.coerceAtLeast(1) else -1,
+                                modifier = Modifier.graphicsLayer { alpha = if (boxArrived) 1f else 0f },
+                                onSlot = { slotRect = it },
                                 change = { pageText[item] = it; actions.draft(it, it.length, it.length) },
                                 send = { text ->
                                     sentUi = sentUi + SentUi("page/$item#${++sendSeq}", page.root.id, item, text, System.currentTimeMillis(), replies.of(page.root.id, item).size)
-                                    actions.send(text); pageText[item] = ""; actions.draft("", -1, -1)
+                                    val sentKey = sentUi.last().key
+                                    morphKey = sentKey; morphText = text; morphFrom = slotRect; morphChip = null
+                                    scope.launch {
+                                        var waited = 0
+                                        while (morphChip == null && waited < 400) { androidx.compose.runtime.withFrameNanos { }; waited += 16 }
+                                        if (morphChip != null && morphFrom != null) {
+                                            morphT.snapTo(0f)
+                                            morphT.animateTo(1f, androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                                        }
+                                        morphKey = null
+                                    }
+                                    actions.send(text); pageText[item] = ""; closeBox(true)
                                 },
                             )
                         },
                     )
+                    }
                 }
             }
             // A thread's page (2026-11-29, hen: "the sheet need to be the whole screen with the relevant image or bubble
@@ -2063,6 +2103,35 @@ private fun ConversationScreenIn(
                 val h = lerp(flyFrom.height, flyTo.height)
                 Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()) }.size(with(density) { w.toDp() }, with(density) { h.toDp() }).zIndex(5f)) {
                     ComposeBubble(text = "", editing = false, focus = remember { androidx.compose.ui.focus.FocusRequester() }, startEditing = {}, change = {}, send = {}, modifier = Modifier.fillMaxSize())
+                }
+            }
+            // Send: the box, one element, turning into its reply's chip.
+            val mFrom = morphFrom
+            val mTo = morphChip
+            if (morphKey != null && mFrom != null && mTo != null) {
+                val t = morphT.value
+                fun lerp(a: Float, b: Float) = a + (b - a) * t
+                val left = lerp(mFrom.left, mTo.left) - rootOrigin.x
+                val top = lerp(mFrom.top, mTo.top) - rootOrigin.y
+                val w = lerp(mFrom.width, mTo.width)
+                val h = lerp(mFrom.height, mTo.height)
+                val fillFrom = LibraryColors.Background
+                val fillTo = LibraryColors.Mine
+                val line = LibraryColors.Writing
+                val wordsFrom = LibraryColors.OnBackground
+                val wordsTo = LibraryColors.OnMine
+                Box(
+                    Modifier.offset { androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()) }.size(with(density) { w.toDp() }, with(density) { h.toDp() }).zIndex(6f)
+                        .drawBehind {
+                            val r = (16f + t).dp.toPx()
+                            drawRoundRect(androidx.compose.ui.graphics.lerp(fillFrom, fillTo, t), cornerRadius = androidx.compose.ui.geometry.CornerRadius(r))
+                            drawRoundRect(line.copy(alpha = 1f - t), cornerRadius = androidx.compose.ui.geometry.CornerRadius(r), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+                        },
+                ) {
+                    Text(
+                        morphText, maxLines = 3, style = LibraryType.Message, color = androidx.compose.ui.graphics.lerp(wordsFrom, wordsTo, t),
+                        modifier = Modifier.align(Alignment.CenterStart).padding(start = (14f - 2f * t).dp),
+                    )
                 }
             }
             // The live pills and boxes, floating over the chat under the header.
@@ -3934,3 +4003,8 @@ internal fun <T> rememberOffMain(vararg keys: Any?, compute: () -> T): T {
 
 /** A reply just sent from a writing box (key as ChatRows' SentBox): until it lands, the box shows as its chip. */
 internal data class SentUi(val key: String, val root: String, val item: String, val text: String, val at: Long, val count: Int)
+
+/** The chip a Send's box is turning into (its key): hidden while the box's look is eased into it, and measured for where it lands. */
+internal class SentChipHooks(val hiddenKey: String?, val report: (androidx.compose.ui.geometry.Rect) -> Unit)
+
+internal val LocalSentChip = androidx.compose.runtime.compositionLocalOf<SentChipHooks?> { null }
