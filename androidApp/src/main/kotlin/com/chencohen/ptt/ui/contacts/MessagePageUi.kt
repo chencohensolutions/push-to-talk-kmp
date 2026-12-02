@@ -46,8 +46,8 @@ import com.chencohen.ptt.ui.style.LibraryType
 
 /**
  * The message page (2026-12-02, hen approved; what a tap on a thread opens, over the chat under its header): the whole
- * message unfolded, top to bottom as [MessagePage.entries] has it, each kind drawn by [entry]. It opens scrolled to the
- * thread of [target] ("" the whole message's), which glows for 600 ms (held 200, fading 400) as a jump does. While a
+ * message unfolded, top to bottom as [MessagePage.entries] has it, each kind drawn by [entry]. It opens at its end, the
+ * newest replies at the bottom over the writing box (2026-12-02, hen; [target] is the thread that was tapped). While a
  * thread's writing [box] is open ([boxItem]) it stands at the end of that thread's replies and the page scrolls so it
  * sits just above the keyboard. Back closes the empty box first, then the page.
  */
@@ -67,15 +67,13 @@ internal fun MessagePageView(
     SafeBackHandler(true) { if (boxItem != null) closeBox() else close() }
     val scroll = rememberScrollState()
     val offsets = remember { mutableStateMapOf<Int, Int>() }
-    val glow = remember { Animatable(0f) }
-    val first = page.indexOf(target).coerceAtLeast(0)
-    // Opened scrolled to the tapped thread, which glows: held 200 ms, fading 400.
-    LaunchedEffect(page.root.id, target, offsets[first] != null) {
-        val at = offsets[first] ?: return@LaunchedEffect
-        scroll.scrollTo(at)
-        glow.snapTo(1f)
-        kotlinx.coroutines.delay(200)
-        glow.animateTo(0f, tween(400))
+    // It opens at its end, the newest replies at the bottom over the writing box (2026-12-02, hen), whichever thread was
+    // tapped; nothing glows. (The end is known once the page is laid out: a frame or two, pictures keep their place.)
+    LaunchedEffect(page.root.id) {
+        repeat(3) {
+            androidx.compose.runtime.withFrameNanos { }
+            scroll.scrollTo(scroll.maxValue)
+        }
     }
     // The box opens: the page goes to where it sits, just above the keyboard.
     val boxAt = boxItem?.let { page.boxIndex(it) } ?: -1
@@ -84,8 +82,6 @@ internal fun MessagePageView(
         androidx.compose.runtime.withFrameNanos { }
         scroll.animateScrollTo(scroll.maxValue, tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing))
     }
-    val lit = Modifier
-    val tint = LibraryColors.Accent
     BoxWithConstraints(modifier.fillMaxWidth().background(LibraryColors.Background).clickable(interactionSource = null, indication = null) { if (boxItem != null) closeBox() }) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = maxHeight).roomBelow(bottomRoom).padding(bottom = 12.dp).testTag("message-page"),
@@ -100,10 +96,8 @@ internal fun MessagePageView(
                 androidx.compose.runtime.key(i) {
                 // The words on top and the first picture are one bubble (the halves of the chat's message): no room between them.
                 if (i > 0 && !(page.entries[i - 1] is MessagePage.Caption && e is MessagePage.Picture)) androidx.compose.foundation.layout.Spacer(Modifier.height(6.dp))
-                val inTarget = e.item == target && (target.isNotEmpty() || e is MessagePage.Caption || e is MessagePage.Run)
                 Box(
-                    Modifier.fillMaxWidth().onGloballyPositioned { offsets[i] = it.positionInParent().y.toInt() }
-                        .then(if (inTarget) Modifier.drawBehind { drawRect(tint.copy(alpha = 0.18f * glow.value)) } else lit),
+                    Modifier.fillMaxWidth().onGloballyPositioned { offsets[i] = it.positionInParent().y.toInt() },
                 ) { entry(e) }
                 }
             }
@@ -132,6 +126,8 @@ internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, 
         modifier = modifier.graphicsLayer { alpha = if (seated()) 1f else 0f }.padding(horizontal = if (inTray) 0.dp else 12.dp, vertical = if (inTray) 4.dp else 6.dp)
             .testTag("$scope-box-$item"),
         bubbleModifier = Modifier.onPlaced { onBubble?.invoke(it) },
+        // In a thread it lies flat: no shadow.
+        lift = 0f,
     )
 }
 

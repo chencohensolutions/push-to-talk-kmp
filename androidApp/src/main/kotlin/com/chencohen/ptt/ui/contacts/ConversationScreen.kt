@@ -894,7 +894,7 @@ private fun ConversationScreenIn(
         }
         val screen = androidx.compose.ui.platform.LocalConfiguration.current
         val rowsInput = remember(
-            screen.screenWidthDp, screen.screenHeightDp, sentUi, chatBox, boxUi.box.key, openedFolds, allMessages, group?.members, hiddenReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
+            screen.screenWidthDp, screen.screenHeightDp, sentUi, chatBox, boxUi.box.key, boxUi.box.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Sending, openedFolds, allMessages, group?.members, hiddenReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
             here.onScreen?.clip, talk.playing?.clip, talk.playing?.live, chatLive.liveElsewhere, draftLines, liveEdits, talk.suggestCall == user,
         ) {
             com.chencohen.ptt.messaging.ChatRowsInput(
@@ -904,7 +904,8 @@ private fun ConversationScreenIn(
                 liveElsewhere = chatLive.liveElsewhere, drafts = draftLines, liveEdits = liveEdits, suggestCall = talk.suggestCall == user, now = System.currentTimeMillis(),
                 viewport = com.chencohen.ptt.messaging.ReplyFold.Viewport(screen.screenWidthDp, screen.screenHeightDp),
                 opened = openedFolds,
-                box = chatBox?.let { com.chencohen.ptt.messaging.SentBox(boxUi.box.key.orEmpty(), it.id, it.item, "", 0) },
+                // Once sent, the box is its sent words' chip (and then its reply's): never a box beside them again, also after the words have landed.
+                box = chatBox?.takeIf { boxUi.box.phase != com.chencohen.ptt.messaging.ReplyBox.Phase.Sending }?.let { com.chencohen.ptt.messaging.SentBox(boxUi.box.key.orEmpty(), it.id, it.item, "", 0) },
                 sentBoxes = sentUi.map { com.chencohen.ptt.messaging.SentBox(it.key, it.root, it.item, it.text, it.at) },
             )
         }
@@ -1441,12 +1442,22 @@ private fun ConversationScreenIn(
                       run(0f)
                       closed(false)
                   }
-                  // Send: once the chip is laid out, the box turns into it while the main box comes up from below; the keyboard drops.
+                  // Send: the keyboard stays up through the turn (2026-12-02, hen), so the main writing box, unseen, holds the focus
+                  // for it; once the chip is laid out the box turns into it.
                   com.chencohen.ptt.messaging.ReplyBox.Phase.Sending -> {
-                      keyboard?.hide()
-                      frames(45) { boxUi.chip?.isAttached == true }
+                      androidx.compose.runtime.withFrameNanos { }
+                      if (split == null) runCatching { focus.requestFocus() }
+                      frames(180) { boxUi.chip?.isAttached == true }
                       if (boxUi.chip?.isAttached == true) run(1f) else boxUi.p = 1f
                       closed(true)
+                  }
+                  // Then the keyboard drops and the main box comes up from below the screen's edge, one move.
+                  com.chencohen.ptt.messaging.ReplyBox.Phase.Rising -> {
+                      focusManager.clearFocus()
+                      keyboard?.hide()
+                      if (draft.text.isEmpty()) draft.editing = false
+                      run(1f)
+                      boxUi.settled()
                   }
               }
           }
@@ -1486,7 +1497,7 @@ private fun ConversationScreenIn(
                       send = { text -> sendBox(text) },
                       scope = "chat", inTray = true,
                       focusAgain = if (b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Open) b.asks else -1,
-                      leaving = b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Cancelling || b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Sending,
+                      leaving = b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Cancelling,
                       seated = { boxUi.seated() },
                       onBubble = { boxUi.bubble = it },
                   )
@@ -1995,7 +2006,7 @@ private fun ConversationScreenIn(
                                 BoxSeat(key, isBox = true) { PageReplyBox(
                                     item, pageText[words].orEmpty(),
                                     focusAgain = if (b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Open) b.asks else -1,
-                                    leaving = b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Cancelling || b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Sending,
+                                    leaving = b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Cancelling,
                                     seated = { boxUi.seated() },
                                     onBubble = { boxUi.bubble = it },
                                     change = { pageText[words] = it; actions.draft(it, it.length, it.length) },

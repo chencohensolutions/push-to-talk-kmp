@@ -1018,7 +1018,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   rising in one move; back returns to the same place in the chat. Header: "our trip · 3 pictures · 7 replies". The
   whole message unfolded: its words on top as the top half of its bubble, joined to the first picture with no room
   between (a message of only text: its bubble), each picture full width with its replies under it (a time divider over
-  each run), then the whole message's replies; it opens scrolled to the tapped thread, which glows 600 ms. The bottom
+  each run), then the whole message's replies; it opens at its END, the newest replies at the bottom over the writing box, whichever thread was tapped, and nothing glows (2026-12-02, hen 15:07; the picture's own thread page opens at its end too). The bottom
   writing box answers the whole message. A tap on a thread's tray shows a writing box at the end of that thread's
   replies on my side, focused, keyboard up, the page scrolled so it sits above the keyboard (`PageReplyBox`, tag
   `page-box-<item>`; `MessagePage.slots`: exactly one box on the page, a tap where it is open only focuses it, and while it is open the bottom box is hidden, back after it closes); back or a tap outside closes an empty box, words stay as the draft. A ⤢ button (26 dp circle,
@@ -1054,10 +1054,17 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   gives up its room at the bottom by the same progress (`composerSeat`), so the chat above stays where it is. Two, once it has
   arrived, it takes the focus and the keyboard rises. Cancelling (Back, a tap outside, the keyboard going down when empty) is
   the reverse: the keyboard drops and the box loses its focus where it stands (the bubble's own focus transition), then it
-  travels back while its seat shrinks and the composer takes its room again. Send: the box turns into its reply's chip where it
-  stands, one element (its outline, fill, corners and size eased into the chip's, its words staying where the field had them),
-  its seat going from the box's height to the chip's; the keyboard drops and the main box comes up from below the screen's
-  bottom edge, all one progress; the box is closed after a Send. The box, the words it sent and the reply are one chip under one
+  travels back while its seat shrinks and the composer takes its room again. Send is two moves (hen, 15:06: "is it possible
+  that the keyboard will dismissed after the animation?"). One: the box turns into its reply's chip where it stands, one
+  element (its outline, fill, corners and size eased into the chip's, its words staying where the field had them), its seat
+  going from the box's height to the chip's, the keyboard still up (the main box, unseen, holds the focus for it). Two
+  (`ReplyBox.Phase.Rising`): the keyboard drops and the main box comes up from below the screen's bottom edge, one progress;
+  the box is closed after a Send. Once sent, the box is never drawn beside its words again (the rows get no box while it is
+  sending): it used to come back under its own chip for a few frames when the reply landed, which pushed the travelling box
+  down by a chip's height (hen's recording of 15:03). The same reply shows in two places (the message's own tray and its later
+  part): the box turns only into the chip that stands where it stood (`LocalBoxHome`). The box in a thread has no shadow
+  (hen: "when textbox inside thread remove the shadow"); the travelling box loses it on the way in and has it again on the way
+  home (`ComposeBubble.lift`). The box, the words it sent and the reply are one chip under one
   key (`ReplyBox.key`, new at every opening; `SentBox`, then `ChatRows.chipKey`), so the reply lands exactly where the box was.
   The travelling box is placed from the layout as it is in that very frame (the composer's bubble, the box's bubble in its seat,
   the chip: never a rectangle kept from an earlier frame), by its left and top in the screen's own pixels, so it follows the

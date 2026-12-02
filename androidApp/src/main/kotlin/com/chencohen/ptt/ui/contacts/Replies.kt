@@ -535,19 +535,20 @@ private fun DividerSlot(divider: (@Composable () -> Unit)?) {
  * reply the caret goes and the fill turns solid in one move ([MORPH_MS]), the words and the time where they were.
  */
 @Composable
-private fun ThreadChip(e: ChipEntry, showTime: Boolean, unread: Boolean) {
+private fun ThreadChip(e: ChipEntry, showTime: Boolean, unread: Boolean, home: Boolean = false) {
     val m = e.message
     val d = e.draft
     // The writing box, the words it sent and the reply they become are one chip under one key, in one seat ([BoxSeat]): it grows
     // as the box comes, and on Send goes from the box's height to the chip's while the box turns into the chip (2026-12-02, hen).
     val handed = d?.mine == true || (m != null && m.outgoing && e.key != m.id)
     if (!handed) { ThreadChipBody(e, showTime, unread); return }
-    BoxSeat(e.key, isBox = d?.box == true) { ThreadChipBody(e, showTime, unread) }
+    BoxSeat(e.key, isBox = d?.box == true, home = home) { ThreadChipBody(e, showTime, unread) }
 }
 
 @Composable
 private fun ThreadChipBody(e: ChipEntry, showTime: Boolean, unread: Boolean) {
     val boxUi = LocalReplyBox.current
+    val boxHome = LocalBoxHome.current
     val m = e.message
     val d = e.draft
     // The writing box, in the tray where its reply will land: the chat draws it (the same chip key goes on to its sent words and its reply).
@@ -580,7 +581,7 @@ private fun ThreadChipBody(e: ChipEntry, showTime: Boolean, unread: Boolean) {
                 Modifier.align(if (outgoing) androidx.compose.ui.AbsoluteAlignment.CenterLeft else androidx.compose.ui.AbsoluteAlignment.CenterRight)
                     .widthUpTo(0.8f)
                     // A Send's box is turning into this chip: it is hidden and measured meanwhile (the box's look is eased into it over the chat).
-                    .then(if (boxUi != null && boxUi.key == e.key) Modifier.graphicsLayer { alpha = if (boxUi.hides(e.key)) 0f else 1f }.onPlaced { boxUi.chip = it } else Modifier)
+                    .then(if (boxUi != null && boxUi.key == e.key) Modifier.graphicsLayer { alpha = if (boxUi.hides(e.key)) 0f else 1f }.onPlaced { if (boxHome) boxUi.chip = it } else Modifier)
                     // Its fill drawn in its shape, not a box cut to it (2026-11-29, hen: "the scroll is still janky"):
                     // nothing in a chip reaches its corners, and the cut was a layer and a clip of its own per chip,
                     // made as its row came on screen and drawn apart from its neighbours every frame.
@@ -1101,7 +1102,7 @@ internal fun ExpandThreadButton(item: String, open: () -> Unit, modifier: Modifi
 @Composable
 internal fun PageChip(key: String, message: TextMessage?, text: String?) {
     val d = text?.let { com.chencohen.ptt.messaging.ChatRow.LiveDraft(key, null, it, null, "", mine = true) }
-    ThreadChip(ChipEntry(key, message, d), showTime = false, unread = false)
+    ThreadChip(ChipEntry(key, message, d), showTime = false, unread = false, home = true)
 }
 
 @Composable

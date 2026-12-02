@@ -61,6 +61,11 @@ class ReplyBoxTest {
         box = box.arrived().send("see you", 500)
         assertEquals(ReplyBox.Phase.Sending, box.phase)
         assertEquals(SentBox(second, "m", "b", "see you", 500), box.sent)
+        // Turned into its reply: the box is gone (no key, not in the chat any more) while the main box comes up.
+        box = box.settled()
+        assertEquals(ReplyBox.Phase.Rising, box.phase)
+        assertNull(box.key)
+        assertFalse(box.isIn(chat))
         box = box.settled()
         assertEquals(ReplyBox.Phase.Closed, box.phase)
     }
@@ -87,6 +92,8 @@ class ReplyBoxTest {
         // Asked for while a Send is turning into its reply: opened once that is over, never a second box.
         box = box.arrived().send("hi", 1).ask("m", "a", page)
         assertEquals(ReplyBox.Phase.Sending, box.phase)
+        box = box.settled()
+        assertEquals(ReplyBox.Phase.Rising, box.phase)
         box = box.settled()
         assertEquals(ReplyBox.Phase.Opening, box.phase)
         assertEquals(page, box.place)
@@ -135,7 +142,7 @@ class ReplyBoxTest {
     }
 
     @Test
-    fun sendTurnsTheBoxIntoItsChipWhileTheMainBoxComesUp() {
+    fun sendTurnsTheBoxIntoItsChipThenTheMainBoxComesUp() {
         val slot = BoxRect(20f, 500f, 280f, 44f)
         val chip = BoxRect(20f, 496f, 90f, 30f)
         val sending = ReplyBox.Phase.Sending
@@ -153,12 +160,18 @@ class ReplyBoxTest {
         assertEquals(30, ReplyBoxMotion.seatHeight(sending, 1f, isBox = false, held = false, boxHeight = 44, full = 30))
         assertEquals(15, ReplyBoxMotion.seatHeight(sending, 0.5f, isBox = false, held = false, boxHeight = -1, full = 30))
         assertEquals(22, ReplyBoxMotion.seatHeight(sending, 0.5f, isBox = true, held = false, boxHeight = 44, full = 44))
-        // The main box: shown again, its room growing as it comes up from below the edge.
-        assertTrue(ReplyBoxMotion.composerShown(sending))
-        assertEquals(0f, ReplyBoxMotion.composerRoom(sending, 0f))
-        assertEquals(1f, ReplyBoxMotion.composerRise(sending, 0f))
-        assertEquals(1f, ReplyBoxMotion.composerRoom(sending, 1f))
-        assertEquals(0f, ReplyBoxMotion.composerRise(sending, 1f))
+        // The main box stays away through the turn (the keyboard is still up), then comes up from below the edge, its
+        // room growing with it.
+        assertFalse(ReplyBoxMotion.composerShown(sending))
+        assertEquals(0f, ReplyBoxMotion.composerRoom(sending, 0.5f))
+        val rising = ReplyBox.Phase.Rising
+        assertTrue(ReplyBoxMotion.composerShown(rising))
+        assertEquals(0f, ReplyBoxMotion.composerRoom(rising, 0f))
+        assertEquals(1f, ReplyBoxMotion.composerRise(rising, 0f))
+        assertEquals(1f, ReplyBoxMotion.composerRoom(rising, 1f))
+        assertEquals(0f, ReplyBoxMotion.composerRise(rising, 1f))
+        assertNull(ReplyBoxMotion.frame(rising, 0.5f, slot, slot, chip))
+        assertEquals(30, ReplyBoxMotion.seatHeight(rising, 0.5f, isBox = false, held = false, boxHeight = 44, full = 30))
     }
 
     @Test

@@ -115,6 +115,7 @@ internal class ReplyBoxUi {
         flying = false
         if (was.phase == ReplyBox.Phase.Cancelling) cancelled = was.key
         if (box.phase == ReplyBox.Phase.Opening) fresh()
+        if (box.phase == ReplyBox.Phase.Rising) p = 0f
     }
 
     /** Gone with no move (its page closed). */
@@ -183,6 +184,13 @@ internal class ReplyBoxUi {
 /** The screen's writing box, for what draws its seat, its chip and the composer. */
 internal val LocalReplyBox = compositionLocalOf<ReplyBoxUi?> { null }
 
+/**
+ * Whether a chip stands where the box stood (its own seat in the tray it was written in; on the message page, its thread's
+ * run): only that chip is what the box turns into. The same reply shows in other places too (the message's own tray and
+ * its later part both have it), and those are not where the travelling box goes.
+ */
+internal val LocalBoxHome = compositionLocalOf { false }
+
 /** Whether what is around a box's seat grows with it already (a tray of only the box, a later part it starts). */
 internal val LocalBoxHeld = compositionLocalOf { false }
 
@@ -202,14 +210,17 @@ internal fun Modifier.boxGrow(ui: ReplyBoxUi, key: String?, fromBottom: Boolean 
  * ([ReplyBoxMotion.seatHeight]). The same seat under the same key holds the box, then its sent words, then the reply.
  */
 @Composable
-internal fun BoxSeat(key: String, isBox: Boolean, content: @Composable () -> Unit) {
+internal fun BoxSeat(key: String, isBox: Boolean, home: Boolean = false, content: @Composable () -> Unit) {
     val ui = LocalReplyBox.current
     if (ui == null) { content(); return }
     val held = LocalBoxHeld.current
     val boxHeight = remember { intArrayOf(-1) }
+    // This seat held the box itself: what stands in it next is the box's own chip.
+    val hadBox = remember { booleanArrayOf(false) }
+    if (isBox) hadBox[0] = true
     Box(
         Modifier.clipToBounds()
-            .onPlaced { if (ui.key == key && (isBox || ui.seat?.isAttached != true)) ui.seat = it }
+            .onPlaced { if (ui.key == key && isBox) ui.seat = it }
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints)
                 if (isBox) boxHeight[0] = placeable.height
@@ -220,7 +231,7 @@ internal fun BoxSeat(key: String, isBox: Boolean, content: @Composable () -> Uni
                 }
                 layout(placeable.width, h) { placeable.place(0, 0) }
             },
-    ) { content() }
+    ) { CompositionLocalProvider(LocalBoxHome provides (hadBox[0] || home), content = content) }
 }
 
 /**
@@ -269,7 +280,8 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
         },
     ) {
         if (!sending) {
-            ComposeBubble(text = words, editing = false, focus = remember { FocusRequester() }, startEditing = {}, change = {}, send = {}, modifier = Modifier.fillMaxSize())
+            // Its shadow goes as it comes into the thread (the box in a thread has none) and is back as it comes home.
+            ComposeBubble(text = words, editing = false, focus = remember { FocusRequester() }, startEditing = {}, change = {}, send = {}, modifier = Modifier.fillMaxSize(), lift = 1f - ui.p.coerceIn(0f, 1f))
         } else {
             // The box's look (the page's fill, the writing outline) into the look of my words on their way (the chip
             // before its reply lands: a faint fill, a thin line), which the chip then has.

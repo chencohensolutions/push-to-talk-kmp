@@ -6,15 +6,17 @@ package com.chencohen.ptt.messaging
  * there is never more than one box and every move has one owner:
  *
  *     Closed → Opening → Open → Cancelling → Closed
- *                           ↘ Sending → Closed
+ *                           ↘ Sending → Rising → Closed
  *
  * - [Phase.Opening]: move one. The slot in the thread grows (the tray's border with it) while the box travels from the
  *   composer's place into it, one eased progress 0 → 1 ([ReplyBoxMotion]).
  * - [Phase.Open]: move two. The box has arrived: it takes the focus and the keyboard rises.
  * - [Phase.Cancelling]: the reverse. The keyboard drops, then the progress goes back to 0: the box travels home and the
  *   border shortens.
- * - [Phase.Sending]: the box turns into its reply's chip where it stands while the main box comes up from below the
- *   screen, one progress 0 → 1. The box is closed after a Send.
+ * - [Phase.Sending]: the box turns into its reply's chip where it stands, one progress 0 → 1; the keyboard stays up
+ *   through it (2026-12-02, hen: "is it possible that the keyboard will dismissed after the animation?").
+ * - [Phase.Rising]: the box is its reply now. The keyboard drops and the main box comes up from below the screen's
+ *   edge, one progress 0 → 1. The box is closed after a Send.
  *
  * [target] is the thread it answers, [place] where it is drawn. [key] is its chip's key in the thread's tray
  * ([ChatRow.LiveDraft.key]), new at every opening and kept by the words it sends ([sent]) and then by the reply itself
@@ -31,7 +33,7 @@ data class ReplyBox(
     val sent: SentBox? = null,
     val next: Ask? = null,
 ) {
-    enum class Phase { Closed, Opening, Open, Cancelling, Sending }
+    enum class Phase { Closed, Opening, Open, Cancelling, Sending, Rising }
 
     /** Where the box is drawn: in the chat's own list, or on the message page. */
     enum class Place { Chat, Page }
@@ -43,7 +45,7 @@ data class ReplyBox(
     val key: String? get() = target?.let { keyOf(it.id, it.item, place, opening) }
 
     /** Whether a box stands (or is on its way) in [place]. */
-    fun isIn(place: Place): Boolean = phase != Phase.Closed && this.place == place
+    fun isIn(place: Place): Boolean = target != null && this.place == place
 
     /** Whether the box answers message [id]'s [item] in [place] and can be written in (or soon will). */
     fun answers(id: String, item: String, place: Place): Boolean =
@@ -58,7 +60,7 @@ data class ReplyBox(
                 if (answers(id, item, place)) copy(asks = asks + 1)
                 else copy(phase = Phase.Cancelling, next = ask)
             // On its way out: the ask is kept and answered once it has settled.
-            Phase.Cancelling, Phase.Sending -> copy(next = ask)
+            Phase.Cancelling, Phase.Sending, Phase.Rising -> copy(next = ask)
         }
     }
 
@@ -76,11 +78,17 @@ data class ReplyBox(
         return copy(phase = Phase.Sending, sent = SentBox(k, t.id, t.item, text, at))
     }
 
-    /** The move back, or the turn into the reply, is over: closed, or opening what was asked for meanwhile. */
-    fun settled(): ReplyBox {
-        if (phase != Phase.Cancelling && phase != Phase.Sending) return this
-        val closed = ReplyBox(opening = opening, asks = asks)
-        return next?.let { closed.opened(it) } ?: closed
+    /**
+     * The phase's move is over. The turn into the reply: the box is gone (its chip is the reply's), and the main box
+     * comes up ([Phase.Rising]). The move back, or the main box's coming up: closed, or opening what was asked for meanwhile.
+     */
+    fun settled(): ReplyBox = when (phase) {
+        Phase.Sending -> ReplyBox(Phase.Rising, null, place, opening, asks, null, next)
+        Phase.Cancelling, Phase.Rising -> {
+            val closed = ReplyBox(opening = opening, asks = asks)
+            next?.let { closed.opened(it) } ?: closed
+        }
+        else -> this
     }
 
     /** Dropped with no move (its page closed, its message gone). */
@@ -141,19 +149,19 @@ object ReplyBoxMotion {
         else -> full
     }
 
-    /** How much of its room the main writing box keeps at the bottom: it gives it up as it goes into the thread, and takes it again as it comes back or, after a Send, comes up. */
+    /** How much of its room the main writing box keeps at the bottom: it gives it up as it goes into the thread, and takes it again as it comes back or, after a Send has turned into its reply, comes up. */
     fun composerRoom(phase: ReplyBox.Phase, p: Float): Float = when (phase) {
         ReplyBox.Phase.Closed -> 1f
         ReplyBox.Phase.Opening, ReplyBox.Phase.Cancelling -> 1f - p.coerceIn(0f, 1f)
-        ReplyBox.Phase.Open -> 0f
-        ReplyBox.Phase.Sending -> p.coerceIn(0f, 1f)
+        ReplyBox.Phase.Open, ReplyBox.Phase.Sending -> 0f
+        ReplyBox.Phase.Rising -> p.coerceIn(0f, 1f)
     }
 
     /** Whether the main writing box is drawn at its own place (else it is the box in the thread, or on its way). */
-    fun composerShown(phase: ReplyBox.Phase): Boolean = phase == ReplyBox.Phase.Closed || phase == ReplyBox.Phase.Sending
+    fun composerShown(phase: ReplyBox.Phase): Boolean = phase == ReplyBox.Phase.Closed || phase == ReplyBox.Phase.Rising
 
-    /** How far below its place the main writing box is as it comes up after a Send: 1 below the screen's edge, 0 home. */
-    fun composerRise(phase: ReplyBox.Phase, p: Float): Float = if (phase == ReplyBox.Phase.Sending) 1f - p.coerceIn(0f, 1f) else 0f
+    /** How far below its place the main writing box is as it comes up after a Send ([ReplyBox.Phase.Rising]): 1 below the screen's edge, 0 home. */
+    fun composerRise(phase: ReplyBox.Phase, p: Float): Float = if (phase == ReplyBox.Phase.Rising) 1f - p.coerceIn(0f, 1f) else 0f
 
     /** How far the box has turned into its chip (its fill, outline, corners and words): only on Send. */
     fun morph(phase: ReplyBox.Phase, p: Float): Float = if (phase == ReplyBox.Phase.Sending) p.coerceIn(0f, 1f) else 0f
