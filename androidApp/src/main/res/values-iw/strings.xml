@@ -419,7 +419,7 @@
     <string name="notify_channel">הודעות</string>
     <string name="notify_channel_phone">הודעות (הצליל של הטלפון)</string>
     <string name="settings_notifications_title">התראות</string>
-    <string name="settings_message_sound">צליל הודעה</string>
+    <string name="settings_message_sound">צליל התראות</string>
     <string name="settings_message_sound_soft">צליל רך של Talk</string>
     <string name="settings_message_sound_soft_body">שני צלילים רגועים.</string>
     <string name="settings_message_sound_phone">הצליל של הטלפון</string>

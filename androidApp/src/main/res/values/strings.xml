@@ -418,7 +418,7 @@
     <string name="notify_channel">Messages</string>
     <string name="notify_channel_phone">Messages (phone\'s sound)</string>
     <string name="settings_notifications_title">Notifications</string>
-    <string name="settings_message_sound">Message sound</string>
+    <string name="settings_message_sound">Notification sound</string>
     <string name="settings_message_sound_soft">Talk soft chime</string>
     <string name="settings_message_sound_soft_body">Two calm notes.</string>
     <string name="settings_message_sound_phone">Phone\'s sound</string>

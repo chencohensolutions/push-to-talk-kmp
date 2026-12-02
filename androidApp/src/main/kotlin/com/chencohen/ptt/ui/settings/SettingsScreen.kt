@@ -74,7 +74,7 @@ internal fun SettingsScreen(
     /** Settings › Profile: how the app refers to this user (Gender). */
     myGender: Int = 0,
     setMyGender: (Int) -> Unit = {},
-    /** Settings › Notifications › Message sound: Talk's soft chime (true, the default) or the phone's sound. */
+    /** Settings › Notifications › Notification sound: Talk's soft chime (true, the default) or the phone's sound. */
     softMessage: Boolean = true,
     setSoftMessage: (Boolean) -> Unit = {},
     /** Settings › Your picture (2026-11-24, hen). */

@@ -394,7 +394,7 @@
 "notify_channel" = "הודעות";
 "notify_channel_phone" = "הודעות (הצליל של הטלפון)";
 "settings_notifications_title" = "התראות";
-"settings_message_sound" = "צליל הודעה";
+"settings_message_sound" = "צליל התראות";
 "settings_message_sound_soft" = "צליל רך של Talk";
 "settings_message_sound_soft_body" = "שני צלילים רגועים.";
 "settings_message_sound_phone" = "הצליל של הטלפון";
