@@ -61,13 +61,11 @@ class ReplyBoxTest {
         box = box.arrived().send("see you", 500)
         assertEquals(ReplyBox.Phase.Sending, box.phase)
         assertEquals(SentBox(second, "m", "b", "see you", 500), box.sent)
-        // Turned into its reply: the box is gone (no key, not in the chat any more) while the main box comes up.
-        box = box.settled()
-        assertEquals(ReplyBox.Phase.Rising, box.phase)
-        assertNull(box.key)
-        assertFalse(box.isIn(chat))
+        // Turned into its reply in one move: the box is gone (no key, not in the chat any more).
         box = box.settled()
         assertEquals(ReplyBox.Phase.Closed, box.phase)
+        assertNull(box.key)
+        assertFalse(box.isIn(chat))
     }
 
     @Test
@@ -92,8 +90,6 @@ class ReplyBoxTest {
         // Asked for while a Send is turning into its reply: opened once that is over, never a second box.
         box = box.arrived().send("hi", 1).ask("m", "a", page)
         assertEquals(ReplyBox.Phase.Sending, box.phase)
-        box = box.settled()
-        assertEquals(ReplyBox.Phase.Rising, box.phase)
         box = box.settled()
         assertEquals(ReplyBox.Phase.Opening, box.phase)
         assertEquals(page, box.place)
@@ -160,18 +156,18 @@ class ReplyBoxTest {
         assertEquals(30, ReplyBoxMotion.seatHeight(sending, 1f, isBox = false, held = false, boxHeight = 44, full = 30))
         assertEquals(15, ReplyBoxMotion.seatHeight(sending, 0.5f, isBox = false, held = false, boxHeight = -1, full = 30))
         assertEquals(22, ReplyBoxMotion.seatHeight(sending, 0.5f, isBox = true, held = false, boxHeight = 44, full = 44))
-        // The main box stays away through the turn (the keyboard is still up), then comes up from below the edge, its
-        // room growing with it.
-        assertFalse(ReplyBoxMotion.composerShown(sending))
-        assertEquals(0f, ReplyBoxMotion.composerRoom(sending, 0.5f))
-        val rising = ReplyBox.Phase.Rising
-        assertTrue(ReplyBoxMotion.composerShown(rising))
-        assertEquals(0f, ReplyBoxMotion.composerRoom(rising, 0f))
-        assertEquals(1f, ReplyBoxMotion.composerRise(rising, 0f))
-        assertEquals(1f, ReplyBoxMotion.composerRoom(rising, 1f))
-        assertEquals(0f, ReplyBoxMotion.composerRise(rising, 1f))
-        assertNull(ReplyBoxMotion.frame(rising, 0.5f, slot, slot, chip))
-        assertEquals(30, ReplyBoxMotion.seatHeight(rising, 0.5f, isBox = false, held = false, boxHeight = 44, full = 30))
+        // Send is one move to the end as it is laid out: the main box is at its place, whole, from the start (the keyboard
+        // uncovers it), and the list is drawn from where it was to where it ends by the same progress.
+        assertTrue(ReplyBoxMotion.composerShown(sending))
+        assertEquals(1f, ReplyBoxMotion.composerRoom(sending, 0f))
+        assertEquals(-600f, ReplyBoxMotion.listShift(sending, 0f, from = 1000f, now = 1600f))
+        assertEquals(-150f, ReplyBoxMotion.listShift(sending, 0.75f, from = 1000f, now = 1600f))
+        assertEquals(0f, ReplyBoxMotion.listShift(sending, 1f, from = 1000f, now = 1600f) + 0f)
+        assertEquals(0f, ReplyBoxMotion.listShift(ReplyBox.Phase.Open, 0f, from = 1000f, now = 1600f))
+        // Its progress never runs ahead of the keyboard (the list would go under it), nor faster than its own ease.
+        assertEquals(0.25f, ReplyBoxMotion.sendProgress(0.9f, imeNow = 600, imeFrom = 800))
+        assertEquals(0.4f, ReplyBoxMotion.sendProgress(0.4f, imeNow = 0, imeFrom = 800))
+        assertEquals(0.4f, ReplyBoxMotion.sendProgress(0.4f, imeNow = 0, imeFrom = 0))
     }
 
     @Test

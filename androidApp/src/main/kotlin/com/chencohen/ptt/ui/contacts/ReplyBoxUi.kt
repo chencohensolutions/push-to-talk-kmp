@@ -84,8 +84,25 @@ internal class ReplyBoxUi {
     /** The last ask the box took the focus for ([ReplyBox.asks]): a box scrolled out of the list and back is not focused again by itself. */
     var focusedAsk = -1
 
-    /** Where the box's bubble was in its seat when it was sent: the turn into the chip starts from there. */
-    private var boxInSeat: BoxRect? = null
+    /** Where the box's bubble was on the screen (in the window's pixels) when it was sent: the turn into the chip starts there. */
+    private var sentFrom: BoxRect? = null
+
+    /**
+     * Where the rows the box is in stand on the screen (window pixels), as laid out (before they are drawn moved): the
+     * chat's, the bottom edge of its rows (they stand on it); the message page's, the top of its content. Null: not laid out.
+     */
+    var chatEdge: () -> Float? = { null }
+    var pageEdge: () -> Float? = { null }
+    private var edgeFrom = 0f
+
+    private fun edge(): Float? = if (box.place == ReplyBox.Place.Page) pageEdge() else chatEdge()
+
+    /** How far [place]'s rows are drawn from where they are laid out ([ReplyBoxMotion.listShift]): on Send, from where they were to where they end. */
+    fun listShift(place: ReplyBox.Place): Float {
+        if (phase != ReplyBox.Phase.Sending || box.place != place) return 0f
+        val now = edge() ?: return 0f
+        return ReplyBoxMotion.listShift(phase, p, edgeFrom, now)
+    }
 
     val phase: ReplyBox.Phase get() = box.phase
     val key: String? get() = box.key
@@ -104,12 +121,12 @@ internal class ReplyBoxUi {
     fun send(text: String, at: Long): SentBox? {
         val next = box.send(text, at)
         if (next.phase != ReplyBox.Phase.Sending || box.phase == ReplyBox.Phase.Sending) return null
-        val s = seat
         val b = bubble
-        boxInSeat = if (s != null && b != null && s.isAttached && b.isAttached) {
-            val at0 = s.localPositionOf(b, Offset.Zero)
+        sentFrom = if (b != null && b.isAttached) {
+            val at0 = b.localToWindow(Offset.Zero)
             BoxRect(at0.x, at0.y, b.size.width.toFloat(), b.size.height.toFloat())
         } else null
+        edgeFrom = edge() ?: 0f
         chip = null
         chipTime = null
         p = 0f
@@ -123,7 +140,6 @@ internal class ReplyBoxUi {
         flying = false
         if (was.phase == ReplyBox.Phase.Cancelling) cancelled = was.key
         if (box.phase == ReplyBox.Phase.Opening) fresh()
-        if (box.phase == ReplyBox.Phase.Rising) p = 0f
     }
 
     /** Gone with no move (its page closed). */
@@ -138,7 +154,7 @@ internal class ReplyBoxUi {
         seat = null
         bubble = null
         chip = null
-        boxInSeat = null
+        sentFrom = null
     }
 
     /** How much of its height the slot of the box with [key] takes ([ReplyBoxMotion.slot]); others are whole. */
@@ -182,8 +198,7 @@ internal class ReplyBoxUi {
             return BoxRect(at.x, at.y, c.size.width.toFloat(), c.size.height.toFloat())
         }
         val slot = if (phase == ReplyBox.Phase.Sending) {
-            val inSeat = boxInSeat
-            rect(seat)?.let { s -> inSeat?.moved(s.left, s.top) }
+            sentFrom?.let { f -> val at = root.windowToLocal(Offset(f.left, f.top)); BoxRect(at.x, at.y, f.width, f.height) }
         } else rect(bubble)
         return ReplyBoxMotion.frame(phase, p, rect(composer), slot, rect(chip))
     }
@@ -245,7 +260,7 @@ internal fun BoxSeat(key: String, isBox: Boolean, home: Boolean = false, content
 /**
  * The main writing box's seat at the bottom: it gives up its room as the box goes into a thread and takes it again as
  * it comes back ([ReplyBoxMotion.composerRoom]), its bottom edge staying where it is; while the box is in the thread it
- * isn't there at all, and after a Send it comes up from below the screen's edge.
+ * isn't there at all. On Send it is at rest at its place from the start, the keyboard uncovering it as it goes.
  */
 internal fun Modifier.composerSeat(ui: ReplyBoxUi?): Modifier = if (ui == null) this else this.layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
@@ -254,7 +269,6 @@ internal fun Modifier.composerSeat(ui: ReplyBoxUi?): Modifier = if (ui == null) 
     layout(placeable.width, h) {
         if (phase != ReplyBox.Phase.Open) placeable.placeWithLayer(0, h - placeable.height) {
             alpha = if (ReplyBoxMotion.composerShown(ui.phase)) 1f else 0f
-            translationY = ReplyBoxMotion.composerRise(ui.phase, ui.p) * placeable.height * 3f
         }
     }
 }
@@ -371,7 +385,11 @@ internal class LiveRoom(private val side: androidx.compose.ui.unit.Dp, private v
     override fun calculateLeftPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) = side
     override fun calculateRightPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) = side
     override fun calculateTopPadding() = top
-    override fun calculateBottomPadding() = bottom()
+    override fun calculateBottomPadding() = bottom().also { last = it }
+
+    /** The bottom as the list last measured it (what its rows stand on now). */
+    var last: androidx.compose.ui.unit.Dp = 0.dp
+        private set
 }
 
 /** How long the chat takes to follow the keyboard in a writing box's moves (2026-12-02, hen: "a bit slower and eased"). */
@@ -388,9 +406,13 @@ internal class KeyboardRoom(private val ime: androidx.compose.foundation.layout.
     val eased = androidx.compose.animation.core.Animatable(0f)
     var gentle by mutableStateOf(false)
 
+    /** No room at all: a Send lays out its end at once, the keyboard gone (the list is drawn from where it was, [ReplyBoxUi.listShift]). */
+    var off: () -> Boolean = { false }
+
     fun raw(): Int = ime.getBottom(density)
 
     fun px(): Int {
+        if (off()) return 0
         val r = raw()
         return if (gentle) maxOf(r, eased.value.roundToInt()) else r
     }
@@ -399,14 +421,16 @@ internal class KeyboardRoom(private val ime: androidx.compose.foundation.layout.
 /** The chat's [KeyboardRoom]; [gentleNow]: whether a keyboard move starting now is a writing box's. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun rememberKeyboardRoom(gentleNow: () -> Boolean): KeyboardRoom {
+internal fun rememberKeyboardRoom(gentleNow: () -> Boolean, offNow: () -> Boolean): KeyboardRoom {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val ime = WindowInsets.ime
     val room = remember(density, ime) { KeyboardRoom(ime, density) }
     val target = WindowInsets.imeAnimationTarget.getBottom(density)
     val gentle = androidx.compose.runtime.rememberUpdatedState(gentleNow)
+    val off = androidx.compose.runtime.rememberUpdatedState(offNow)
+    room.off = { off.value() }
     LaunchedEffect(room, target) {
-        if (!gentle.value()) {
+        if (!gentle.value() || off.value()) {
             room.gentle = false
             room.eased.snapTo(target.toFloat())
             return@LaunchedEffect

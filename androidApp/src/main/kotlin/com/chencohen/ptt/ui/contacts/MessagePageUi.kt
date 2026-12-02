@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
@@ -65,6 +66,7 @@ internal fun MessagePageView(
     box: @Composable (item: String) -> Unit,
 ) {
     SafeBackHandler(true) { if (boxItem != null) closeBox() else close() }
+    val boxUi = LocalReplyBox.current
     val scroll = rememberScrollState()
     val offsets = remember { mutableStateMapOf<Int, Int>() }
     // It opens at its end, the newest replies at the bottom over the writing box (2026-12-02, hen), whichever thread was
@@ -84,7 +86,14 @@ internal fun MessagePageView(
     }
     BoxWithConstraints(modifier.fillMaxWidth().background(LibraryColors.Background).clickable(interactionSource = null, indication = null) { if (boxItem != null) closeBox() }) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = maxHeight).roomBelow(bottomRoom).padding(bottom = 12.dp).testTag("message-page"),
+            // Send's one move (ReplyBoxUi.listShift): laid out where it ends, drawn from where it was.
+            // Where its content stands: the top of the page less how far it is scrolled, read outside the move's own layer.
+            Modifier.fillMaxWidth()
+                .onPlaced { at -> boxUi?.pageEdge = { at.takeIf { it.isAttached }?.localToWindow(androidx.compose.ui.geometry.Offset.Zero)?.y?.minus(scroll.value) } }
+                .clipToBounds()
+                .graphicsLayer { translationY = boxUi?.listShift(com.chencohen.ptt.messaging.ReplyBox.Place.Page) ?: 0f }
+                .verticalScroll(scroll)
+                .heightIn(min = maxHeight).roomBelow(bottomRoom).padding(bottom = 12.dp).testTag("message-page"),
         ) {
             val slots = page.slots(boxItem)
             var shown = 0

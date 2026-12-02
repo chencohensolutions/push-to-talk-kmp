@@ -495,7 +495,11 @@ private fun ConversationScreenIn(
     ) {
     // The keyboard's room: frame by frame with the keyboard, but in a writing box's moves the chat follows it through an
     // eased move of its own, a little slower (2026-12-02, hen; KeyboardRoom).
-    val keyboardRoom = rememberKeyboardRoom { boxUi.box.phase != com.chencohen.ptt.messaging.ReplyBox.Phase.Closed }
+    val keyboardRoom = rememberKeyboardRoom(
+        gentleNow = { boxUi.box.phase != com.chencohen.ptt.messaging.ReplyBox.Phase.Closed },
+        // Send lays out its end at once (2026-12-02, hen 15:44: one move): no keyboard room while it turns into its reply.
+        offNow = { boxUi.box.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Sending && split == null },
+    )
     val navBars = androidx.compose.foundation.layout.WindowInsets.navigationBars
     Column(
         Modifier.fillMaxSize().background(LibraryColors.Background.copy(alpha = seeThrough))
@@ -1405,6 +1409,11 @@ private fun ConversationScreenIn(
               pageText[com.chencohen.ptt.messaging.ReplyBox.wordsKey(sent.key)] = ""
               val reply = actions.sendReply
               if (reply != null) reply(text, target.id, target.item) else { actions.replyTo?.invoke(target.id, target.item); actions.send(text) }
+              // The end is laid out at once: the main box at rest, answering nothing (not once the move is over: that was
+              // a jump of its own at the end).
+              actions.draft("", -1, -1)
+              if (reply != null && boxUi.box.place == place && pageSheet == null && threadSheet == null) actions.replyTo?.invoke(null, "")
+              if (draft.text.isEmpty()) draft.editing = false
           }
           SafeBackHandler(chatBox != null && boxUi.box.answers(chatBox.id, chatBox.item, place)) { boxUi.cancel() }
           LaunchedEffect(boxUi.box.phase, boxUi.box.key) {
@@ -1449,22 +1458,29 @@ private fun ConversationScreenIn(
                       run(0f)
                       closed(false)
                   }
-                  // Send: the keyboard drops first (2026-12-02, hen, 15:26), the chat coming down after it (KeyboardRoom); as it
-                  // goes, once the chip is laid out, the box turns into it where it stands.
+                  // Send is ONE move (2026-12-02, hen 15:44: "one move between the state with the keyboard open and the final
+                  // state"). Its end is laid out at once: the reply's chip in the thread (hidden while the box turns into it), no
+                  // keyboard room, the main box at rest at its place under the keyboard. One progress takes the screen there: the
+                  // keyboard drops, the list is drawn from where it was to where it ends (ReplyBoxUi.listShift), the box turns into
+                  // the chip, and the keyboard uncovers the main box as it goes. The progress follows the keyboard's own (never
+                  // ahead of it: the list would go under it) and never runs faster than the move's ease.
                   com.chencohen.ptt.messaging.ReplyBox.Phase.Sending -> {
-                      val up = imeBottom.value
+                      val from = if (split == null) keyboardRoom.raw() else 0
                       focusManager.clearFocus()
                       keyboard?.hide()
-                      if (split == null && up > 0) kotlinx.coroutines.withTimeoutOrNull(200) { androidx.compose.runtime.snapshotFlow { imeBottom.value }.first { it < up } }
-                      frames(180) { boxUi.chip?.isAttached == true }
-                      if (boxUi.chip?.isAttached == true) run(1f) else boxUi.p = 1f
+                      val ease = androidx.compose.animation.core.FastOutSlowInEasing
+                      val start = androidx.compose.runtime.withFrameNanos { it }
+                      while (true) {
+                          val now = androidx.compose.runtime.withFrameNanos { it }
+                          val ms = (now - start) / 1_000_000f
+                          val t = ease.transform((ms / com.chencohen.ptt.messaging.ReplyBoxMotion.MS).coerceIn(0f, 1f))
+                          val next = com.chencohen.ptt.messaging.ReplyBoxMotion.sendProgress(t, if (split == null) keyboardRoom.raw() else 0, from)
+                          boxUi.p = maxOf(boxUi.p, next)
+                          // A keyboard that never says it went (another window's) is not waited on past two seconds.
+                          if (boxUi.p >= 1f || ms > 2_000f) break
+                      }
+                      boxUi.p = 1f
                       closed(true)
-                  }
-                  // Then the main box comes up from below the screen's edge, one move.
-                  com.chencohen.ptt.messaging.ReplyBox.Phase.Rising -> {
-                      if (draft.text.isEmpty()) draft.editing = false
-                      run(1f)
-                      boxUi.settled()
                   }
               }
           }
@@ -1510,13 +1526,22 @@ private fun ConversationScreenIn(
                   )
               }
           }
+          // The list's room under its rows, as it last measured it (what Send's one move reads where the rows stand).
+          val chatRoom = remember(density, split) { LiveRoom(side = 12.dp, top = 8.dp - ROW_SPACE) { 16.dp + with(density) { floatingPx().toDp() } } }
+          val chatRoomPx: () -> Float = { with(density) { chatRoom.last.toPx() } }
           androidx.compose.runtime.CompositionLocalProvider(LocalVideoAutoplay provides autoplay, LocalReplyBox provides boxUi) {
             // The Talk tab: its stage where the messages are, clear of the strip.
             // Live video there fills the stage, and the pills and video are drawn in it, not over the top.
             if (stage != null) Box(Modifier.fillMaxSize().roomBelow(floatingPx)) { stage(videoPanel || myPanel) { liveOverlay() } } else
             LazyColumn(
                 Modifier.fillMaxSize()
-                    .graphicsLayer { if (talkMove != null && pageMove != null) translationY = 40.dp.toPx() * (1f - pageMove.shown) }
+                    // Send's one move: laid out where it ends, drawn from where it was (ReplyBoxUi.listShift), clipped to its place.
+                    .onPlacedAt { at -> boxUi.chatEdge = { at.takeIf { c -> c.isAttached }?.let { it.localToWindow(androidx.compose.ui.geometry.Offset(0f, it.size.height.toFloat())).y - chatRoomPx() } } }
+                    .clipToBounds()
+                    .graphicsLayer {
+                        translationY = boxUi.listShift(com.chencohen.ptt.messaging.ReplyBox.Place.Chat)
+                        if (talkMove != null && pageMove != null) translationY += 40.dp.toPx() * (1f - pageMove.shown)
+                    }
                     .pointerInput(Unit) {
                     // A tap on the chat puts the keyboard away (the draft stays).
                     detectTapGestures(onTap = {
@@ -1533,7 +1558,7 @@ private fun ConversationScreenIn(
                 reverseLayout = true,
                 // The room between two rows is each row's own, over it (rowSpace): the rows of one message have none
                 // between them. The first row's is part of the 8 dp over the chat.
-                contentPadding = remember(density, split) { LiveRoom(side = 12.dp, top = 8.dp - ROW_SPACE) { 16.dp + with(density) { floatingPx().toDp() } } },
+                contentPadding = chatRoom,
             ) {
                 // Every change eases in and out (2026-11-23, hen: "everything with a transition, no sharp changes").
                 val ease = androidx.compose.animation.core.tween<Float>(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)

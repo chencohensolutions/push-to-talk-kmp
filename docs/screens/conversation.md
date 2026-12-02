@@ -1056,13 +1056,18 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   travel starts as the keyboard does (at most 250 ms later), the list keeping the seat above it; the travelling box is the box
   being written in on its way (its outline and Send come as it travels), so it arrives as the box in its seat looks. Cancelling (Back, a tap outside, the keyboard going down when empty) is
   the reverse: the keyboard drops and the box loses its focus where it stands (the bubble's own focus transition), then it
-  travels back while its seat shrinks and the composer takes its room again. Send is two moves, the keyboard first (hen, 15:26: it drops before the
-  turn starts; the 15:06 round kept it up through the turn). One: the keyboard drops (as it starts to, at most 200 ms) and the box
-  turns into its reply's chip where it stands, one element (its outline, fill, corners and size eased into the chip's), its seat
-  going from the box's height to the chip's. Its words are laid out as the chip lays them out from the start, the chip's width
-  for them and its time's room beside them, and the time fades in in the same move, so nothing reflows when the chip takes
-  over (hen: the time used to come at the end and push the words in one frame; `ReplyBoxUi.chipTime`). Two
-  (`ReplyBox.Phase.Rising`): the main box comes up from below the screen's bottom edge, one progress; the box is closed after a Send. Once sent, the box is never drawn beside its words again (the rows get no box while it is
+  travels back while its seat shrinks and the composer takes its room again. Send is ONE move (hen, 15:44: "one move between the state
+  with the keyboard open and the final state with the message in thread and the keyboard off and the main textbox"; the
+  15:34 recording had the list coming down after the keyboard, then a jump when the composer stopped answering the thread, then
+  the list going up again as the main box came up from below). The end is laid out at once: the reply's chip in the thread
+  (hidden while the box turns into it), no keyboard room (`KeyboardRoom.off`), the main box at rest at its place with its
+  buttons, answering nothing. One progress takes the screen from where it was to there: the list is drawn from where its rows
+  stood to where they stand now (`ReplyBoxMotion.listShift`, `ReplyBoxUi.listShift`: the chat's rows by their bottom edge, the
+  message page's by its content's top), the box turns into the chip (from where it was on the screen to the chip as laid out),
+  and the keyboard drops, uncovering the main box, which never moves. The progress follows the keyboard's own and never runs
+  ahead of it, so the list is never under it, nor faster than the move's ease (`ReplyBoxMotion.sendProgress`). The chip's words
+  are laid out as the chip lays them out from the start, the chip's width for them and its time's room beside them, and the time
+  fades in in the same move, so nothing reflows when the chip takes over (`ReplyBoxUi.chipTime`). The box is closed after a Send. Once sent, the box is never drawn beside its words again (the rows get no box while it is
   sending): it used to come back under its own chip for a few frames when the reply landed, which pushed the travelling box
   down by a chip's height (hen's recording of 15:03). The same reply shows in two places (the message's own tray and its later
   part): the box turns only into the chip that stands where it stood (`LocalBoxHome`). The box in a thread has no shadow
@@ -1075,7 +1080,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   thread (tray, part, reply) while its box is open only focuses the box (`ReplyBox.asks`). The list glides to the box once when
   it opens and then scrolls freely.
   **The chat follows the keyboard gently in the box's moves** (hen, 15:26: the keyboard's own speed is the system's, the
-  screen's isn't): while a box is out (any phase but closed) a keyboard move is followed through an eased move of the chat's
+  screen's isn't): while a box is out (opening, open, cancelling; Send has its one move above) a keyboard move is followed through an eased move of the chat's
   own, 350 ms (`KeyboardRoom`, the column's `keyboardRoom` in place of `imePadding`, and the button row folding by the same),
   never lower than the keyboard itself: as it drops the chat comes down after it, slower, the chat's own background in the room
   it leaves for a moment; as it rises the chat is never under it. Elsewhere (the main box, the floating chat) it is frame by
