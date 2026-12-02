@@ -88,19 +88,18 @@ internal class ReplyBoxUi {
     private var sentFrom: BoxRect? = null
 
     /**
-     * Where the rows the box is in stand on the screen (window pixels), as laid out (before they are drawn moved): the
-     * chat's, the bottom edge of its rows (they stand on it); the message page's, the top of its content. Null: not laid out.
+     * Where the rows the box is in stand on the screen (window pixels), as last laid out ([boxShift]): the chat's, the
+     * bottom edge of its rows (they stand on it); the message page's, the top of its content.
      */
-    var chatEdge: () -> Float? = { null }
-    var pageEdge: () -> Float? = { null }
+    internal val edges = HashMap<ReplyBox.Place, Float>()
+    internal val tops = HashMap<ReplyBox.Place, Float>()
     private var edgeFrom = 0f
 
-    private fun edge(): Float? = if (box.place == ReplyBox.Place.Page) pageEdge() else chatEdge()
+    private fun edge(): Float? = edges[box.place]
 
-    /** How far [place]'s rows are drawn from where they are laid out ([ReplyBoxMotion.listShift]): on Send, from where they were to where they end. */
-    fun listShift(place: ReplyBox.Place): Float {
+    /** How far [place]'s rows, standing at [now], are drawn from where they are laid out ([ReplyBoxMotion.listShift]): on Send, from where they were to where they end. */
+    fun listShift(place: ReplyBox.Place, now: Float): Float {
         if (phase != ReplyBox.Phase.Sending || box.place != place) return 0f
-        val now = edge() ?: return 0f
         return ReplyBoxMotion.listShift(phase, p, edgeFrom, now)
     }
 
@@ -452,3 +451,21 @@ internal fun Modifier.keyboardRoom(room: KeyboardRoom, below: androidx.compose.f
     val placeable = measurable.measure(constraints.copy(minHeight = (constraints.minHeight - pad).coerceAtLeast(0), maxHeight = if (constraints.hasBoundedHeight) (constraints.maxHeight - pad).coerceAtLeast(0) else constraints.maxHeight))
     layout(placeable.width, placeable.height + pad) { placeable.place(0, 0) }
 }
+
+/**
+ * Send's one move for [place]'s rows (2026-12-02, hen 15:44 and 16:19): they are laid out where they end and drawn from
+ * where they were. Worked out as they are laid out, from what was just measured ([edge]: where the rows stand, given the
+ * top of this on the screen and its measured height), so every layout of the end as it settles (the keyboard's room gone
+ * one frame, the main box's height a frame later) is drawn in place in the same frame; a layer worked out only when the
+ * progress changed was drawn with an old offset for those frames (the jump at the start of Send in hen's recording of 16:19).
+ */
+internal fun Modifier.boxShift(ui: ReplyBoxUi, place: ReplyBox.Place, edge: (top: Float, height: Int) -> Float): Modifier =
+    this.onPlaced { ui.tops[place] = it.localToWindow(Offset.Zero).y }
+        .layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            val now = edge(ui.tops[place] ?: 0f, placeable.height)
+            ui.edges[place] = now
+            layout(placeable.width, placeable.height) {
+                placeable.placeWithLayer(0, 0) { translationY = ui.listShift(place, now) }
+            }
+        }

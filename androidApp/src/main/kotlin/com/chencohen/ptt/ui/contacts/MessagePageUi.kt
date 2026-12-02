@@ -87,11 +87,10 @@ internal fun MessagePageView(
     BoxWithConstraints(modifier.fillMaxWidth().background(LibraryColors.Background).clickable(interactionSource = null, indication = null) { if (boxItem != null) closeBox() }) {
         Column(
             // Send's one move (ReplyBoxUi.listShift): laid out where it ends, drawn from where it was.
-            // Where its content stands: the top of the page less how far it is scrolled, read outside the move's own layer.
+            // Its content stands at the top of the page less how far it is scrolled (as just measured).
             Modifier.fillMaxWidth()
-                .onPlaced { at -> boxUi?.pageEdge = { at.takeIf { it.isAttached }?.localToWindow(androidx.compose.ui.geometry.Offset.Zero)?.y?.minus(scroll.value) } }
                 .clipToBounds()
-                .graphicsLayer { translationY = boxUi?.listShift(com.chencohen.ptt.messaging.ReplyBox.Place.Page) ?: 0f }
+                .then(if (boxUi != null) Modifier.boxShift(boxUi, com.chencohen.ptt.messaging.ReplyBox.Place.Page) { top, _ -> top - scroll.value } else Modifier)
                 .verticalScroll(scroll)
                 .heightIn(min = maxHeight).roomBelow(bottomRoom).padding(bottom = 12.dp).testTag("message-page"),
         ) {

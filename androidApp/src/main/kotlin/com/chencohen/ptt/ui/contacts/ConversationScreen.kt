@@ -1535,13 +1535,11 @@ private fun ConversationScreenIn(
             if (stage != null) Box(Modifier.fillMaxSize().roomBelow(floatingPx)) { stage(videoPanel || myPanel) { liveOverlay() } } else
             LazyColumn(
                 Modifier.fillMaxSize()
-                    // Send's one move: laid out where it ends, drawn from where it was (ReplyBoxUi.listShift), clipped to its place.
-                    .onPlacedAt { at -> boxUi.chatEdge = { at.takeIf { c -> c.isAttached }?.let { it.localToWindow(androidx.compose.ui.geometry.Offset(0f, it.size.height.toFloat())).y - chatRoomPx() } } }
+                    // Send's one move: laid out where it ends, drawn from where it was (boxShift), clipped to its place. Its rows
+                    // stand on its bottom less the room it just measured under them.
                     .clipToBounds()
-                    .graphicsLayer {
-                        translationY = boxUi.listShift(com.chencohen.ptt.messaging.ReplyBox.Place.Chat)
-                        if (talkMove != null && pageMove != null) translationY += 40.dp.toPx() * (1f - pageMove.shown)
-                    }
+                    .boxShift(boxUi, com.chencohen.ptt.messaging.ReplyBox.Place.Chat) { top, height -> top + height - chatRoomPx() }
+                    .graphicsLayer { if (talkMove != null && pageMove != null) translationY = 40.dp.toPx() * (1f - pageMove.shown) }
                     .pointerInput(Unit) {
                     // A tap on the chat puts the keyboard away (the draft stays).
                     detectTapGestures(onTap = {

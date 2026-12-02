@@ -1063,7 +1063,10 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   (hidden while the box turns into it), no keyboard room (`KeyboardRoom.off`), the main box at rest at its place with its
   buttons, answering nothing. One progress takes the screen from where it was to there: the list is drawn from where its rows
   stood to where they stand now (`ReplyBoxMotion.listShift`, `ReplyBoxUi.listShift`: the chat's rows by their bottom edge, the
-  message page's by its content's top), the box turns into the chip (from where it was on the screen to the chip as laid out),
+  message page's by its content's top; worked out as they are laid out, from what was just measured (`boxShift`), so the 2–3
+  layouts the end takes to settle, the keyboard's room gone one frame and the main box's height measured the next, are each
+  drawn in place: worked out only as the progress changed, those frames were drawn with an old offset, the chat dropping by a
+  keyboard's height and coming back halfway in the first 80 ms, hen's recording of 16:19), the box turns into the chip (from where it was on the screen to the chip as laid out),
   and the keyboard drops, uncovering the main box, which never moves. The progress follows the keyboard's own and never runs
   ahead of it, so the list is never under it, nor faster than the move's ease (`ReplyBoxMotion.sendProgress`). The chip's words
   are laid out as the chip lays them out from the start, the chip's width for them and its time's room beside them, and the time
