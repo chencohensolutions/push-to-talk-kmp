@@ -149,15 +149,68 @@ object ReplyBoxMotion {
     }
 
     /**
-     * How much of its room the main writing box keeps at the bottom: it gives it up as it goes into the thread, and takes
-     * it again as it comes back. On Send it has it all from the start: the end is laid out at once, the main box at rest
-     * under the keyboard, uncovered as the keyboard goes.
+     * Whether an opening in [place] keeps the screen laid out as it started until the move is over (2026-12-02, hen's
+     * recording of 19:05). The chat's does: the keyboard's room and the bottom's fold are taken only in the frame the move
+     * ends, and until then the rows are drawn going up to where that layout will have them ([openShift]). Laid out at its
+     * end from the start, the list was already as short as it ends, so the rows above it were not there to draw (a black
+     * band over the chat for the whole move), the buttons stood over the keyboard's place before it came, and the main box
+     * was not at rest to leave from. Going back and Send end in the tall layout, so they lay their end out at once.
      */
-    fun composerRoom(phase: ReplyBox.Phase, p: Float): Float = when (phase) {
-        ReplyBox.Phase.Closed, ReplyBox.Phase.Sending -> 1f
-        ReplyBox.Phase.Opening, ReplyBox.Phase.Cancelling -> 1f - p.coerceIn(0f, 1f)
+    fun opensHeld(place: ReplyBox.Place): Boolean = place == ReplyBox.Place.Chat
+
+    /**
+     * How much of its room the main writing box keeps at the bottom. An opening that keeps its start ([opensHeld]) has it
+     * until the box has arrived; while the box is open there is none; going back and Send lay out their end, with it.
+     */
+    fun composerRoom(phase: ReplyBox.Phase, place: ReplyBox.Place): Float = when (phase) {
+        ReplyBox.Phase.Closed, ReplyBox.Phase.Sending, ReplyBox.Phase.Cancelling -> 1f
+        ReplyBox.Phase.Opening -> if (opensHeld(place)) 1f else 0f
         ReplyBox.Phase.Open -> 0f
     }
+
+    /**
+     * How much what stands beside the main writing box (the + button) shows: it fades as the box leaves for the thread and
+     * comes back as it comes home, in the same move (it used to vanish at the tap and pop back at the end).
+     */
+    fun composerSide(phase: ReplyBox.Phase, p: Float, place: ReplyBox.Place): Float = when (phase) {
+        ReplyBox.Phase.Closed, ReplyBox.Phase.Sending -> 1f
+        ReplyBox.Phase.Open -> 0f
+        ReplyBox.Phase.Opening -> if (opensHeld(place)) 1f - p.coerceIn(0f, 1f) else 0f
+        ReplyBox.Phase.Cancelling -> 1f - p.coerceIn(0f, 1f)
+    }
+
+    /**
+     * The keyboard's room a move lays out, in pixels ([target]: the keyboard's whole height where its move is going,
+     * nothing as it goes down); null: the keyboard's own, frame by frame. None on Send and going back (their end); what it
+     * had as the box was asked for ([from]: nothing, or a keyboard already up for the main box) through an opening that
+     * keeps its start ([opensHeld]); the whole height while the box is open and the keyboard is up ([now]: its inset; one
+     * that comes late, after the box has opened without it, is followed as it comes).
+     */
+    fun keyboardRoom(phase: ReplyBox.Phase, place: ReplyBox.Place, target: Int, from: Int, now: Int): Int? = when (phase) {
+        ReplyBox.Phase.Closed -> null
+        ReplyBox.Phase.Sending, ReplyBox.Phase.Cancelling -> 0
+        ReplyBox.Phase.Opening -> if (opensHeld(place)) from else target.takeIf { it > 0 }
+        ReplyBox.Phase.Open -> target.takeIf { it > 0 && now >= it * (1f - LANDED) }
+    }
+
+    /**
+     * How far up the chat's rows end when a box has opened, in pixels: the room the keyboard takes over the bottom of the
+     * screen ([keyboardTo], less what it had already, [keyboardFrom]), less what the bottom gives up under them (the main
+     * box's seat, [composer], and, folded under a keyboard, the button row as it stands now, [buttons]). With no keyboard
+     * (another window's), or one that was up already, only the main box's room goes, and the rows come down by it.
+     */
+    fun openRise(keyboardFrom: Int, keyboardTo: Int, composer: Int, buttons: Int): Float =
+        ((keyboardTo - keyboardFrom).coerceAtLeast(0) - composer - (if (keyboardTo > 0) buttons else 0)).toFloat()
+
+    /**
+     * An opening's progress from the keyboard's own: how far it has come ([now]) from where it was ([from]) to its whole
+     * height ([full]), its last [LANDED] counting as come.
+     */
+    fun openProgress(now: Int, from: Int, full: Int): Float =
+        if (full <= from) 1f else ((now - from).toFloat() / (full - from) / (1f - LANDED)).coerceIn(0f, 1f)
+
+    /** How far the rows are drawn from where they are laid out through an opening that keeps its start: up by [rise] at its end. */
+    fun openShift(p: Float, rise: Float): Float = -rise * p.coerceIn(0f, 1f)
 
     /**
      * How much the line of faces under my last message shows (2026-12-02, hen: "in writing a reply, don't show the
@@ -210,8 +263,35 @@ object ReplyBoxMotion {
         return if (chip == null) riding else BoxRect.lerp(riding, chip, t)
     }
 
-    fun listShift(phase: ReplyBox.Phase, p: Float, from: Float, now: Float): Float =
-        if (phase == ReplyBox.Phase.Sending) (from - now) * (1f - p.coerceIn(0f, 1f)) else 0f
+    fun listShift(phase: ReplyBox.Phase, p: Float, from: Float, now: Float): Float = when (phase) {
+        // (An opening laid out at its end, the message page's; the chat's keeps its start: openShift.)
+        ReplyBox.Phase.Sending, ReplyBox.Phase.Opening -> (from - now) * (1f - p.coerceIn(0f, 1f))
+        // Going back reads its progress from 1 to 0.
+        ReplyBox.Phase.Cancelling -> (from - now) * p.coerceIn(0f, 1f)
+        else -> 0f
+    }
+
+    /**
+     * How far down the screen what the travelling box goes to (the box in its seat as it opens, its reply's chip on Send)
+     * still has to go before the move is over, in pixels (negative: up), so the box can go to where that WILL be, on one
+     * straight line by the one progress (2026-12-02, hen 19:24: "all objects should move only in straight line, not
+     * jumping or curve movements"): going to where it is in each frame, itself on its way, bent the path. What is left
+     * of: the rows' drawn shift ([shiftNow] to [shiftEnd]), the growing of its seat and of what holds the seat
+     * ([growLeft]: what they still gain in height, which lifts what stands on top in them), the line of faces under it
+     * ([facesNow] to [facesEnd], its height; 0 and 0 where it is not under the box), and the list's glide to the box
+     * ([glideLeft]).
+     */
+    fun ahead(shiftNow: Float, shiftEnd: Float, growLeft: Int, facesNow: Int, facesEnd: Int, glideLeft: Float): Float =
+        (shiftEnd - shiftNow) - growLeft - (facesEnd - facesNow) + glideLeft
+
+    /**
+     * The travelling box on its straight line: from where it leaves ([from]) to where it lands ([to], fixed through the
+     * move), every edge by the same progress. Going back reads the progress from 1 to 0 on the same line.
+     */
+    fun straight(p: Float, from: BoxRect?, to: BoxRect?): BoxRect? = when {
+        from != null && to != null -> BoxRect.lerp(from, to, p.coerceIn(0f, 1f))
+        else -> to ?: from
+    }
 
     /** How far the box has turned into its chip (its fill, outline, corners and words): only on Send. */
     fun morph(phase: ReplyBox.Phase, p: Float): Float = if (phase == ReplyBox.Phase.Sending) p.coerceIn(0f, 1f) else 0f

@@ -525,7 +525,7 @@ class ChatRows private constructor(
             for (i in start until messages.size) messages[i].let { if (it.id !in replies.inThread) flow += it.at to it }
             for (piece in timeline.pieces) if ((place[piece.replies.first().id] ?: -1) >= start) flow += piece.at to piece
             flow.sortBy { it.first }
-            val folds = ReplyFold.decide(flow, replies, timeline, input.viewport, words::dayOf, ::partKey, { words.time(it.at) }, input.opened)
+            val folds = ReplyFold.decide(flow, replies, timeline, input.viewport, ::partKey, { words.time(it.at) }, input.opened)
 
             val rows = ArrayList<ChatRow>(flow.size + 8)
             if (input.suggestCall) rows += ChatRow.SuggestCall

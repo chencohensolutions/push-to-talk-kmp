@@ -1,16 +1,16 @@
 package com.chencohen.ptt.messaging
 
-import kotlin.math.ceil
-
 /**
- * Never the same picture twice on one screen (2026-12-02, hen approved "P", mocks `mockups/reply-once/`). A thread's
- * latest later part shows its picture big; when that part lands less than one screen below its message, the message's
- * own copy of the picture (or, for a reply to the whole message, the whole message) folds to one dashed line that jumps
- * to the part. Decided when the rows are worked out ([ChatRows.build]), never while scrolling, from the heights
- * estimated here (picture aspect at the chat's width, text lines, row kinds), not from what was measured.
+ * The original is always minimized where its thread goes on (2026-12-02, hen 20:25: "i want always that the original
+ * will look minimized"; before, only where the latest part landed less than one screen below, by an estimate of
+ * heights, so the same thread was folded one day and whole the next, hen 20:15: "i don't understand when"). A thread's
+ * latest later part shows its picture big, or its message's words whole; wherever a thread has a later part, the
+ * message's own copy of that picture (or, for a reply to the whole message, the whole message; a text message, its
+ * words) folds to one slim line that jumps to the part, however far below the part is. A thread with no later part
+ * (its replies only under the message) folds nothing. Decided when the rows are worked out ([ChatRows.build]).
  */
 object ReplyFold {
-    /** The chat's screen as the rows are worked out for it, in dp; 0 height: nothing folds (tests, an unknown screen). */
+    /** The chat's screen as the rows are worked out for it, in dp; not known (tests, a screen not measured yet): nothing folds. */
     data class Viewport(val widthDp: Int, val heightDp: Int) {
         val known: Boolean get() = widthDp > 0 && heightDp > 0
     }
@@ -47,60 +47,6 @@ object ReplyFold {
         }
     }
 
-    // The estimate's numbers, dp, as the chat draws things now (no more than a guess: a screen of difference is not close).
-    const val DAY_LINE = 36f
-    const val OTHER_ROW = 56f
-    const val TRACE_ROW = 28f
-    const val BUBBLE_PAD = 34f
-    const val LINE = 22f
-    const val CHIP = 36f
-    const val TRAY_PAD = 14f
-    const val HEAD = 30f
-    const val LINK_ROW = 30f
-    const val ROW_GAP = 6f
-
-    /** A picture's height at chat width [width] (its kept part and shape: the aspect of what the chat shows, kept between 0.4 and 1.5). */
-    fun pictureHeight(item: AttachmentContent, width: Float): Float {
-        if (item.kind == MediaKind.FILE) return 64f
-        val w = item.shownWidth
-        val h = item.shownHeight
-        val aspect = if (w > 0 && h > 0) h.toFloat() / w else 0.75f
-        return width * aspect.coerceIn(0.4f, 1.5f)
-    }
-
-    /** How many lines [text] takes in a bubble at chat width [width]. */
-    fun lines(text: String, width: Float): Int {
-        if (text.isEmpty()) return 0
-        val perLine = ((width * 0.8f - 28f) / 7.5f).toInt().coerceAtLeast(8)
-        return text.split('\n').sumOf { ceil(it.length.coerceAtLeast(1).toFloat() / perLine).toInt() }
-    }
-
-    /** The height of a tray of [replies] (words only). */
-    fun trayHeight(replies: List<TextMessage>, width: Float): Float =
-        if (replies.isEmpty()) 0f else TRAY_PAD + replies.sumOf { (CHIP + (lines(it.body, width * 0.8f) - 1).coerceAtLeast(0) * LINE).toDouble() }.toFloat()
-
-    /** What a message takes in the chat, with its trays ([threads]: its replies by item, "" the whole message). */
-    fun messageHeight(m: TextMessage, threads: Map<String, List<TextMessage>>, width: Float): Float {
-        val media = m.media?.takeIf { !m.deleted }
-        if (media == null) {
-            val base = when {
-                m.clip != null || m.call != null -> OTHER_ROW
-                else -> BUBBLE_PAD + lines(m.body, width) * LINE
-            }
-            return base + ROW_GAP + trayHeight(threads[""].orEmpty(), width)
-        }
-        var h = BUBBLE_PAD + ROW_GAP
-        for (item in media.items) h += pictureHeight(item, width) + trayHeight(threads[item.id].orEmpty(), width)
-        h += BUBBLE_PAD + lines(media.caption, width) * LINE + trayHeight(threads[""].orEmpty(), width)
-        return h
-    }
-
-    /** What a later part takes: its head, its picture across the screen when [wide], its replies, its links. */
-    fun partHeight(part: Replies.Piece, root: TextMessage, wide: Boolean, width: Float): Float {
-        val picture = if (wide) root.media?.items?.firstOrNull { it.id == part.item }?.let { pictureHeight(it, width) } ?: 0f else 0f
-        return HEAD + picture + trayHeight(part.replies, width) + LINK_ROW * 2 + ROW_GAP
-    }
-
     /** The replies' words in one line, [max] characters at most, cut with an ellipsis. */
     fun words(replies: List<TextMessage>, max: Int = 40): String {
         val all = replies.map { it.body.replace('\n', ' ').trim() }.filter { it.isNotEmpty() }.joinToString(" · ")
@@ -118,61 +64,37 @@ object ReplyFold {
 
     /**
      * The folds of a chat: [flow] is what the rows are made from, oldest first (a message of the chat's own flow or a
-     * later [Replies.Piece]), each with its [dayOf]. For each thread whose latest part is in [flow], the distance from
-     * its picture's place in its message to that part's head is estimated; under one screen it folds. [partKey] gives a
-     * part's row key, [time] a message's time.
+     * later [Replies.Piece]). Every thread whose latest later part is in [flow], with its message, folds. [partKey] gives
+     * a part's row key, [time] a message's time; [opened]: those the reader opened in place. [view] not known (tests, a
+     * screen not measured yet): nothing folds.
      */
     fun decide(
         flow: List<Pair<Long, Any>>,
         replies: Replies,
         timeline: Replies.Timeline,
         view: Viewport,
-        dayOf: (Long) -> Long,
         partKey: (Replies.Piece) -> String,
         time: (TextMessage) -> String,
-        opened: Set<String> = emptySet(),
+        opened: Set<String>,
     ): Map<Pair<String, String>, Fold> {
         if (!view.known) return emptyMap()
-        val width = view.widthDp.toFloat()
-        val tall = view.heightDp.toFloat()
         val out = HashMap<Pair<String, String>, Fold>()
-        // Heights of the flow's entries, and running sums so a distance is two lookups.
-        val heights = FloatArray(flow.size)
-        val at = HashMap<Any, Int>()
-        var prevDay: Long? = null
-        flow.forEachIndexed { i, (t, entry) ->
-            val day = dayOf(t)
-            val line = if (prevDay != null && prevDay != day) DAY_LINE else 0f
-            prevDay = day
-            heights[i] = line + when (entry) {
-                is TextMessage -> messageHeight(entry, replies.threads[entry.id]?.mapValues { (_, l) -> l.filter { it.id in timeline.kept } }.orEmpty(), width)
-                is Replies.Piece -> {
-                    val root = flow.firstNotNullOfOrNull { (it.second as? TextMessage)?.takeIf { m -> m.id == entry.root } }
-                    val wide = entry.item.isNotEmpty() && timeline.piecesOf(entry.root, entry.item).lastOrNull() === entry
-                    if (root != null) partHeight(entry, root, wide, width) else HEAD + trayHeight(entry.replies, width)
-                }
-                else -> OTHER_ROW
-            }
-            at[if (entry is Replies.Piece) entry else (entry as TextMessage).id] = i
+        val shown = HashSet<Any>()
+        val messages = HashMap<String, TextMessage>()
+        for ((_, entry) in flow) {
+            if (entry is Replies.Piece) shown += entry
+            if (entry is TextMessage) messages[entry.id] = entry
         }
-        val sum = FloatArray(flow.size + 1)
-        for (i in flow.indices) sum[i + 1] = sum[i] + heights[i]
-
         for ((rootId, items) in replies.threads) {
-            val i = at[rootId] ?: continue
-            val root = flow[i].second as? TextMessage ?: continue
+            val root = messages[rootId] ?: continue
             if (root.deleted) continue
             val media = root.media
             if (media == null) {
                 // A text message (2026-12-02, hen: "when replying on a message, can you make the original message compact and
-                // the last segment thread of that message with the full message and not ellipsis?"), by the pictures' rule: its
-                // words fold to one compact line where its latest later part lands close below, and that part shows them whole.
-                // A voice or call message keeps its own head.
+                // the last segment thread of that message with the full message and not ellipsis?"): its words fold to one
+                // compact line, and its latest later part shows them whole. A voice or call message keeps its own head.
                 if (!foldsAsText(root)) continue
-                val latest = timeline.piecesOf(rootId, "").lastOrNull() ?: continue
-                val j = at[latest] ?: continue
-                val distance = sum[j] - sum[i + 1] + HEAD
-                if (distance >= tall) continue
+                val latest = timeline.piecesOf(rootId, "").lastOrNull()?.takeIf { it in shown } ?: continue
                 out[rootId to ""] = Fold(
                     root = rootId, item = "", number = 0, single = false, time = time(root), words = words(replies.of(rootId, "")),
                     pictures = 0, items = emptyList(), caption = caption(root), jump = partKey(latest), open = Fold.key(rootId, "") in opened,
@@ -181,23 +103,11 @@ object ReplyFold {
             }
             if (media.quiet) continue
             for (item in items.keys) {
-                val latest = timeline.piecesOf(rootId, item).lastOrNull() ?: continue
-                val j = at[latest] ?: continue
+                val latest = timeline.piecesOf(rootId, item).lastOrNull()?.takeIf { it in shown } ?: continue
                 if (item.isNotEmpty() && media.items.none { it.id == item && it.kind != MediaKind.FILE }) continue
-                // Under the picture's place: the rest of the message, then everything up to the part's head.
-                var below = 0f
-                if (item.isNotEmpty()) {
-                    val n = media.items.indexOfFirst { it.id == item }
-                    for (k in n + 1 until media.items.size) below += pictureHeight(media.items[k], width) + trayHeight(replies.of(rootId, media.items[k].id).filter { it.id in timeline.kept }, width)
-                    below += BUBBLE_PAD + lines(media.caption, width) * LINE + trayHeight(replies.of(rootId, "").filter { it.id in timeline.kept }, width)
-                }
-                val between = sum[j] - sum[i + 1]
-                val distance = below + between + HEAD
-                if (distance >= tall) continue
-                val words = words(replies.of(rootId, item))
                 val number = if (item.isEmpty()) 0 else media.items.indexOfFirst { it.id == item } + 1
                 out[rootId to item] = Fold(
-                    root = rootId, item = item, number = number, single = media.items.size == 1, time = time(root), words = words,
+                    root = rootId, item = item, number = number, single = media.items.size == 1, time = time(root), words = words(replies.of(rootId, item)),
                     pictures = media.items.size, items = media.items.map { it.id }, caption = caption(root), jump = partKey(latest), open = Fold.key(rootId, item) in opened,
                 )
             }

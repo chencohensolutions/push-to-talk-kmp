@@ -112,23 +112,103 @@ class ReplyBoxTest {
         val composer = BoxRect(100f, 900f, 300f, 40f)
         val slot = BoxRect(20f, 500f, 280f, 44f)
         val opening = ReplyBox.Phase.Opening
-        // At the start nothing has moved: the box is the composer's, its slot has no height, the composer's room is whole.
+        val chat = ReplyBox.Place.Chat
+        val page = ReplyBox.Place.Page
+        // At the start nothing has moved: the box is the composer's, its slot has no height. The chat keeps its start laid
+        // out through the move (the composer's room, no keyboard room, the + beside the box) and its rows are drawn going
+        // up to where the end will have them: the keyboard's room less what the bottom gives up under them.
         assertEquals(composer, ReplyBoxMotion.frame(opening, 0f, composer, slot, null))
         assertEquals(0f, ReplyBoxMotion.slot(opening, 0f))
-        assertEquals(1f, ReplyBoxMotion.composerRoom(opening, 0f))
+        assertTrue(ReplyBoxMotion.opensHeld(chat))
+        assertEquals(1f, ReplyBoxMotion.composerRoom(opening, chat))
+        assertEquals(0, ReplyBoxMotion.keyboardRoom(opening, chat, 819, 0, 400))
+        assertEquals(1f, ReplyBoxMotion.composerSide(opening, 0f, chat))
+        // (hen's S25, 19:05: a keyboard 777 px over the navigation bar, the main box's seat 181, the buttons 245: 351 up.)
+        val rise = ReplyBoxMotion.openRise(keyboardFrom = 0, keyboardTo = 777, composer = 181, buttons = 245)
+        assertEquals(351f, rise)
+        assertEquals(0f, ReplyBoxMotion.openShift(0f, rise) + 0f)
+        assertEquals(-175.5f, ReplyBoxMotion.openShift(0.5f, rise))
+        assertEquals(-351f, ReplyBoxMotion.openShift(1f, rise))
+        // Never back down on the way: each step is further up.
+        var last = 0f
+        for (i in 1..20) { val y = ReplyBoxMotion.openShift(i / 20f, rise); assertTrue(y < last); last = y }
+        // With no keyboard to come (another window's), only the main box's room goes.
+        assertEquals(-181f, ReplyBoxMotion.openRise(keyboardFrom = 0, keyboardTo = 0, composer = 181, buttons = 245))
+        // A keyboard up already (the main box was written in): its room stays laid out, the button row is folded already,
+        // and only the main box's room goes.
+        assertEquals(819, ReplyBoxMotion.keyboardRoom(opening, chat, 819, 819, 819))
+        assertEquals(-181f, ReplyBoxMotion.openRise(keyboardFrom = 777, keyboardTo = 777, composer = 181, buttons = 0))
+        // The progress is the keyboard's own way, its last pixels counting as come.
+        assertEquals(0f, ReplyBoxMotion.openProgress(now = 0, from = 0, full = 800))
+        assertEquals(0.5f, ReplyBoxMotion.openProgress(now = 392, from = 0, full = 800))
+        assertEquals(1f, ReplyBoxMotion.openProgress(now = 790, from = 0, full = 800))
+        assertEquals(1f, ReplyBoxMotion.openProgress(now = 800, from = 800, full = 800))
+        // The + fades as the box leaves and is gone while it is open.
+        assertEquals(0.75f, ReplyBoxMotion.composerSide(opening, 0.25f, chat))
+        assertEquals(0f, ReplyBoxMotion.composerSide(ReplyBox.Phase.Open, 1f, chat))
+        // Arrived: the end's layout, in one frame (the keyboard's whole room, no composer room).
+        assertEquals(0f, ReplyBoxMotion.composerRoom(ReplyBox.Phase.Open, chat))
+        assertEquals(819, ReplyBoxMotion.keyboardRoom(ReplyBox.Phase.Open, chat, 819, 0, 810))
+        // (A keyboard that comes after the box has opened is followed as it comes.)
+        assertEquals(null, ReplyBoxMotion.keyboardRoom(ReplyBox.Phase.Open, chat, 819, 0, 300))
+        assertEquals(null, ReplyBoxMotion.keyboardRoom(ReplyBox.Phase.Open, chat, 0, 0, 0))
+        assertEquals(null, ReplyBoxMotion.keyboardRoom(ReplyBox.Phase.Closed, chat, 819, 0, 819))
+        // The message page's opening lays out its end at once, as before, its content drawn from where it was.
+        assertFalse(ReplyBoxMotion.opensHeld(page))
+        assertEquals(0f, ReplyBoxMotion.composerRoom(opening, page))
+        assertEquals(819, ReplyBoxMotion.keyboardRoom(opening, page, 819, 0, 0))
+        assertEquals(-300f, ReplyBoxMotion.listShift(opening, 0f, from = 1000f, now = 1300f))
         // Halfway everything is halfway, together.
         assertEquals(BoxRect(60f, 700f, 290f, 42f), ReplyBoxMotion.frame(opening, 0.5f, composer, slot, null))
         assertEquals(0.5f, ReplyBoxMotion.slot(opening, 0.5f))
-        assertEquals(0.5f, ReplyBoxMotion.composerRoom(opening, 0.5f))
+        assertEquals(-150f, ReplyBoxMotion.listShift(opening, 0.5f, from = 1000f, now = 1300f))
         assertEquals(22, ReplyBoxMotion.seatHeight(opening, 0.5f, isBox = true, held = false, boxHeight = 44, full = 44))
         // At the end the box is in its slot, which is whole, and the composer has given up its room.
         assertEquals(slot, ReplyBoxMotion.frame(opening, 1f, composer, slot, null))
         assertEquals(1f, ReplyBoxMotion.slot(opening, 1f))
-        assertEquals(0f, ReplyBoxMotion.composerRoom(opening, 1f))
         assertFalse(ReplyBoxMotion.composerShown(opening))
         // Cancelling is the same path, read backwards.
         assertEquals(ReplyBoxMotion.frame(opening, 0.3f, composer, slot, null), ReplyBoxMotion.frame(ReplyBox.Phase.Cancelling, 0.3f, composer, slot, null))
         assertEquals(ReplyBoxMotion.slot(opening, 0.3f), ReplyBoxMotion.slot(ReplyBox.Phase.Cancelling, 0.3f))
+        // Going back lays out its end at once too (the composer's room whole), the list drawn from where it was: at its
+        // start (progress 1) all the way, at its end (0) not at all.
+        assertEquals(1f, ReplyBoxMotion.composerRoom(ReplyBox.Phase.Cancelling, chat))
+        assertEquals(0, ReplyBoxMotion.keyboardRoom(ReplyBox.Phase.Cancelling, chat, 0, 0, 500))
+        // The + comes back as the box comes home (going back reads its progress from 1 to 0).
+        assertEquals(0f, ReplyBoxMotion.composerSide(ReplyBox.Phase.Cancelling, 1f, chat))
+        assertEquals(1f, ReplyBoxMotion.composerSide(ReplyBox.Phase.Cancelling, 0f, chat))
+        assertEquals(-200f, ReplyBoxMotion.listShift(ReplyBox.Phase.Cancelling, 1f, from = 1000f, now = 1200f))
+        assertEquals(0f, ReplyBoxMotion.listShift(ReplyBox.Phase.Cancelling, 0f, from = 1000f, now = 1200f) + 0f)
+    }
+
+    @Test
+    fun theTravellingBoxGoesOnAStraightLine() {
+        // The box in its seat is itself on its way while the box travels to it: the rows are drawn going up 351 px, its
+        // seat grows 150 px under the tray's last reply, the 73 px line of faces under the tray folds away. Where it will
+        // be at the end is the same from every frame, so the box's line to it is straight.
+        val composer = BoxRect(35f, 1890f, 420f, 144f)
+        val rise = 351f
+        fun seatedTop(p: Float) = 1700f + ReplyBoxMotion.openShift(p, rise) - 150f * p - 73f * (1f - p)
+        val end = seatedTop(1f)
+        val steps = (0..10).map { it / 10f }
+        val tops = steps.map { p ->
+            val ahead = ReplyBoxMotion.ahead(ReplyBoxMotion.openShift(p, rise), ReplyBoxMotion.openShift(1f, rise), growLeft = (150f * (1f - p)).toInt(), facesNow = (73f * (1f - p)).toInt(), facesEnd = 0, glideLeft = 0f)
+            val to = BoxRect(60f, seatedTop(p) + ahead, 400f, 144f)
+            assertEquals(end, to.top, 1.5f)
+            ReplyBoxMotion.straight(p, composer, to)!!
+        }
+        // Equal steps of the progress are equal steps on the screen, in x and in y, always the same way.
+        val dy = tops.zipWithNext { a, b -> b.top - a.top }
+        val dx = tops.zipWithNext { a, b -> b.left - a.left }
+        dy.forEach { assertEquals(dy[0], it, 2f); assertTrue(it < 0f) }
+        dx.forEach { assertEquals(2.5f, it, 0.01f) }
+        assertEquals(composer, tops.first())
+        assertEquals(end, tops.last().top, 0.01f)
+        // Going back is the same line, read from 1 to 0.
+        val open = BoxRect(60f, 1306f, 400f, 144f)
+        assertEquals(open, ReplyBoxMotion.straight(1f, composer, open))
+        assertEquals(composer, ReplyBoxMotion.straight(0f, composer, open))
+        assertEquals(1598f, ReplyBoxMotion.straight(0.5f, composer, open)!!.top)
     }
 
     @Test
@@ -159,7 +239,9 @@ class ReplyBoxTest {
         // Send is one move to the end as it is laid out: the main box is at its place, whole, from the start (the keyboard
         // uncovers it), and the list is drawn from where it was to where it ends by the same progress.
         assertTrue(ReplyBoxMotion.composerShown(sending))
-        assertEquals(1f, ReplyBoxMotion.composerRoom(sending, 0f))
+        assertEquals(1f, ReplyBoxMotion.composerRoom(sending, ReplyBox.Place.Chat))
+        assertEquals(0, ReplyBoxMotion.keyboardRoom(sending, ReplyBox.Place.Chat, 0, 0, 500))
+        assertEquals(1f, ReplyBoxMotion.composerSide(sending, 0.3f, ReplyBox.Place.Chat))
         assertEquals(-600f, ReplyBoxMotion.listShift(sending, 0f, from = 1000f, now = 1600f))
         assertEquals(-150f, ReplyBoxMotion.listShift(sending, 0.75f, from = 1000f, now = 1600f))
         assertEquals(0f, ReplyBoxMotion.listShift(sending, 1f, from = 1000f, now = 1600f) + 0f)

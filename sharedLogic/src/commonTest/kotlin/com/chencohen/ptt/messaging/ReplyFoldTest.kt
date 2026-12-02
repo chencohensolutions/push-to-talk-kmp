@@ -61,11 +61,19 @@ class ReplyFoldTest {
     }
 
     @Test
-    fun farLaterPartKeepsTheMessageAsItWas() {
+    fun aFarLaterPartFoldsTheOriginalToo() {
+        // Always minimized where the thread goes on, however far below (2026-12-02, hen 20:25): thirty long messages between.
         val rows = build(chat(between = 30, long = true))
-        assertNull(rows.foldOf("m", "b"))
-        assertTrue(rows.rows.filterIsInstance<ChatRow.MediaItem>().all { it.fold == null })
+        val fold = assertNotNull(rows.foldOf("m", "b"))
+        assertEquals(rows.timeline.pieces.last().let { rows.partKey(it) }, fold.jump)
+        val items = rows.rows.filterIsInstance<ChatRow.MediaItem>().associateBy { it.item.id }
+        assertNotNull(items.getValue("b").fold)
+        assertNull(items.getValue("a").fold)
         assertTrue(rows.rows.any { it is ChatRow.MediaTray && it.item == "b" })
+        // A text message the same.
+        val texts = listOf(text("t", 1000, "the plan for friday"), reply("r1", 1100, "t")) +
+            (0 until 40).map { text("x$it", 1200L + it, "word ".repeat(120)) } + reply("r2", 3000, "t")
+        assertTrue(assertNotNull(build(texts).foldOf("t", "")).text)
     }
 
     @Test
@@ -84,8 +92,7 @@ class ReplyFoldTest {
     fun eachPictureFoldsOnItsOwn() {
         val messages = chat(between = 1) + listOf(reply("r3", 2100, "m", "a", body = "a1")) +
             listOf(text("y", 2200), reply("r4", 2300, "m", "a", body = "a2"))
-        // (A taller screen: under picture a lie two more pictures, the caption and the thread's way down.)
-        val rows = build(messages.sortedBy { it.at }, ReplyFold.Viewport(400, 3000))
+        val rows = build(messages.sortedBy { it.at })
         assertNotNull(rows.foldOf("m", "b"))
         assertNotNull(rows.foldOf("m", "a"))
         assertNull(rows.foldOf("m", "c"))
@@ -133,25 +140,16 @@ class ReplyFoldTest {
     }
 
     @Test
-    fun farWholeMessageKeepsItsSlimLine() {
+    fun aFarWholeMessageFoldsAndItsPartKeepsItsOwnRun() {
         val messages = listOf(photos("m", 1000, "a"), reply("r1", 1100, "m")) +
             (0 until 40).map { text("x$it", 1200L + it, "word ".repeat(120)) } + reply("r2", 3000, "m")
         val rows = build(messages)
-        assertNull(rows.foldOf("m", ""))
+        assertTrue(assertNotNull(rows.foldOf("m", "")).whole)
         val part = rows.rows.filterIsInstance<ChatRow.Piece>().single()
         assertFalse(part.showMessage)
+        assertEquals(listOf("r2"), part.replies.map { it.id })
     }
 
-    @Test
-    fun heightEstimateFollowsAspectAndText() {
-        assertEquals(400f, ReplyFold.pictureHeight(pic("a"), 400f))
-        assertEquals(160f, ReplyFold.pictureHeight(pic("a", 1000, 100), 400f)) // wide strip held at 0.4
-        assertEquals(600f, ReplyFold.pictureHeight(pic("a", 100, 1000), 400f)) // tall held at 1.5
-        assertEquals(0, ReplyFold.lines("", 400f))
-        assertTrue(ReplyFold.lines("x".repeat(500), 400f) > ReplyFold.lines("x".repeat(50), 400f))
-        assertEquals("so nice · again", ReplyFold.words(listOf(reply("a", 1, "m", body = "so nice"), reply("b", 2, "m", body = "again"))))
-        assertEquals(10, ReplyFold.words(listOf(reply("a", 1, "m", body = "x".repeat(30))), 10).length)
-    }
 
     @Test
     fun boxLandsUnderTheMessageOrAtTheEnd() {
@@ -292,12 +290,12 @@ class ReplyFoldTest {
     }
 
     @Test
-    fun textMessageFarAboveItsLatestPartStaysWhole() {
+    fun textMessageFarAboveItsLatestPartFoldsToo() {
         val messages = listOf(text("m", 1000), reply("r1", 1100, "m")) +
             (0 until 40).map { text("x$it", 1200L + it, "word ".repeat(120)) } + reply("r2", 3000, "m")
         val rows = build(messages)
-        assertNull(rows.foldOf("m", ""))
-        // Far above, the message stays whole, and its latest part still has its words whole (as a picture's shows its picture).
+        assertTrue(assertNotNull(rows.foldOf("m", "")).text)
+        // Far above too, the message is its compact line, and its latest part has its words whole (as a picture's shows its picture).
         assertTrue(rows.rows.filterIsInstance<ChatRow.Piece>().single().fullText)
     }
 
