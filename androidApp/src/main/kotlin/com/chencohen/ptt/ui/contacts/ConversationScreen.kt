@@ -1479,11 +1479,10 @@ private fun ConversationScreenIn(
                   // The keyboard starting to go down closes an empty box (as Back does): going back is then one move with it, not
                   // the chat following the keyboard down and then the composer's room pushing it up again (hen's recording of 18:27).
                   com.chencohen.ptt.messaging.ReplyBox.Phase.Open -> {
-                      var most = 0
-                      val drop = with(density) { 40.dp.toPx() }
-                      androidx.compose.runtime.snapshotFlow { imeBottom.value }.collect { now ->
-                          if (now > most) most = now
-                          else if (most > 0 && now < most - drop && boxWordsNow.value.isEmpty()) boxUi.cancel()
+                      // As its move starts (its target nothing), not once it has gone some way (the chat slid 26 px first: 18:48).
+                      var up = false
+                      androidx.compose.runtime.snapshotFlow { keyboardRoom.target() }.collect { target ->
+                          if (target > 0) up = true else if (up && boxWordsNow.value.isEmpty()) boxUi.cancel()
                       }
                   }
                   // The reverse: the keyboard drops and the box loses its focus where it stands, then it travels back while its slot
@@ -1514,6 +1513,7 @@ private fun ConversationScreenIn(
                       }
                       boxUi.p = 0f
                       toEnd()
+                      keyboardRoom.settle()
                       closed(false)
                   }
                   // Send is ONE move (2026-12-02, hen 15:44: "one move between the state with the keyboard open and the final
@@ -1559,6 +1559,7 @@ private fun ConversationScreenIn(
                       }
                       boxUi.p = 1f
                       sendLog { "end flight=${boxUi.lastFlight} chip=${boxUi.chipRect()} raw=${keyboardRoom.raw()} from=$from" }
+                      keyboardRoom.settle()
                       closed(true)
                   }
               }
@@ -2223,7 +2224,8 @@ private fun ConversationScreenIn(
             // (As far as the chat has followed it: eased in a writing box's moves, KeyboardRoom.)
             // (Opening a reply box: the keyboard's own, so the row folds as the keyboard comes over it, not before.)
             val imeNow = if (embedded) androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density)
-                else if (boxUi.box.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Opening) keyboardRoom.raw() else keyboardRoom.px()
+                // (its last pixels counting as come, so the row is wholly folded as the move ends: it lost its last 5 px in one frame, 18:48)
+                else if (boxUi.box.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Opening) keyboardRoom.target().let { t -> if (t > 0) minOf(t, (keyboardRoom.raw() / (1f - com.chencohen.ptt.messaging.ReplyBoxMotion.LANDED)).toInt()) else keyboardRoom.raw() } else keyboardRoom.px()
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
             val imeFull = maxOf(
                 androidx.compose.foundation.layout.WindowInsets.imeAnimationSource.getBottom(density),

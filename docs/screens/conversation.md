@@ -1085,7 +1085,10 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   keyboard's whole height and no composer room, or no keyboard room and the composer's room; `ReplyBoxMotion.composerRoom`,
   `KeyboardRoom.pin`) and the list is drawn from where it was (`ReplyBoxMotion.listShift`, as on Send), the progress being
   how far the keyboard has come or gone. Going back starts as the keyboard starts down (an empty box), and if the chat was
-  at its end when the box opened it returns there in the same move. Cancelling (Back, a tap outside, the keyboard going down when empty) is
+  at its end when the box opened it returns there in the same move. Going back starts in the frame the keyboard's move down starts
+  (its target nothing), the button row is wholly folded as an opening ends, and as any of these moves ends nothing of
+  the chat's eased following of the keyboard goes on after it (`KeyboardRoom.settle`; hen's recording of 18:48: a 26 px
+  slide before going back, the bottom dipping 17 px after it, 3 px after a Send). Cancelling (Back, a tap outside, the keyboard going down when empty) is
   the reverse: the keyboard drops and the box loses its focus where it stands (the bubble's own focus transition), then it
   travels back while its seat shrinks and the composer takes its room again. Send is ONE move (hen, 15:44: "one move between the state
   with the keyboard open and the final state with the message in thread and the keyboard off and the main textbox"; the

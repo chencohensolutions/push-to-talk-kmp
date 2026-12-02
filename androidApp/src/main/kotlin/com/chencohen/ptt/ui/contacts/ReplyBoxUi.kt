@@ -524,6 +524,17 @@ internal class KeyboardRoom(private val ime: androidx.compose.foundation.layout.
      */
     var jump by mutableStateOf(false)
 
+    /**
+     * A writing box's move is over: nothing of a follow started meanwhile keeps going after it (hen's recording of 18:48:
+     * the eased follow of the keyboard, started as it began down, ran on past the move's end and the bottom dipped 17 px
+     * and came back).
+     */
+    suspend fun settle() {
+        gentle = false
+        jump = false
+        eased.snapTo(raw().toFloat())
+    }
+
     /** What [px] gave last, where a jump starts from. */
     var last = -1
         private set
