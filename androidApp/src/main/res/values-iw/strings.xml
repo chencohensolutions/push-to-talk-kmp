@@ -1288,6 +1288,7 @@
     <string name="chat_silence_messages_hint">התראות בלי צליל</string>
     <string name="chat_silence_5min">5 דקות</string>
     <string name="chat_silence_hour">שעה</string>
+    <string name="chat_length_8h">8 שעות</string>
     <string name="chat_silence_urgent_heard">דחוף מ%1$s עדיין יישמע</string>
     <string name="chat_silence_tell">%1$s רואה שהשתקתי</string>
     <string name="chat_option_more_about">עוד על %1$s</string>
