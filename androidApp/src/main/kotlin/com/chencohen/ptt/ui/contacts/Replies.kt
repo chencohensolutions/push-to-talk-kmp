@@ -915,7 +915,7 @@ internal fun ThreadLink(label: String, go: () -> Unit, top: Boolean = false) {
     // The top row sits close under what is above it, the head or the picture (2026-11-29, hen: "too much spacing between
     // the link and the image, make it a bit closer"): 4 dp over its words, 6 under.
     Box(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = go).then(if (top) Modifier.padding(top = 4.dp, bottom = 6.dp) else Modifier.height(30.dp)),
+        Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null, role = Role.Button, onClick = go).then(if (top) Modifier.padding(top = 4.dp, bottom = 6.dp) else Modifier.height(30.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = LibraryType.Tiny, color = LibraryColors.Muted, maxLines = 1)
@@ -935,7 +935,7 @@ internal fun LaterDivider(at: Long, go: (() -> Unit)?) {
     val day = dayLabel(dayOf(at))
     val said = if (go != null) stringResource(R.string.chat_part_at, day, time) else "$day $time"
     Row(
-        Modifier.fillMaxWidth().then(if (go != null) Modifier.clickable(role = Role.Button, onClickLabel = said, onClick = go) else Modifier).padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().then(if (go != null) Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = said, onClick = go) else Modifier).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
