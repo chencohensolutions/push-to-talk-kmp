@@ -1133,8 +1133,13 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   The travelling box is placed from the layout as it is in that very frame (the composer's bubble, the box's bubble in its seat,
   the chip: never a rectangle kept from an earlier frame), by its left and top in the screen's own pixels, so it follows the
   list as the keyboard moves it and nothing flips in Hebrew. The message page does the same with its bottom box. A tap on the
-  thread (tray, part, reply) while its box is open only focuses the box (`ReplyBox.asks`). The list goes to the box in the opening's own move (how far the box's row is from
-  standing on the chat's end, scrolled by the one progress; a row out of view is glided to) and then scrolls freely.
+  thread (tray, part, reply) while its box is open only focuses the box (`ReplyBox.asks`). The list goes to the box in the opening's own move: the box's row comes to stand on
+  the chat's end on a straight line by the one progress (each frame the list is scrolled by how far the row is from its
+  place on that line as just laid out, so what the row gains meanwhile is taken up), and then scrolls freely. A box whose
+  row is out of view (a reply to a message up in the chat lands at the chat's end; hen, 20:07: "when I'm trying to comment
+  on a message up in the feed it doesn't scroll to bottom and I can't see the textbox") is glided to first, and the
+  opening starts once its row is on the screen, taking the glide over from where it is: with the list's own glide gone
+  into the opening's move, such a box was never laid out and was given up after 45 frames.
   **The chat's opening, from its start to its end** (2026-12-02, hen's recording of 19:05, frame by frame with the
   `SendMove` log; hen: "think from the start and end states of each move"). What was wrong, and why: (1) at the tap the main
   box jumped 182 px up over the thread, and going back the box flew to that same wrong place and jumped 182 px home in the last

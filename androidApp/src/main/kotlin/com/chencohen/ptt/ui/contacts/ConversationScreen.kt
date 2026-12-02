@@ -1466,7 +1466,24 @@ private fun ConversationScreenIn(
                       // At the chat's end as it opens: going back returns there (hen, 18:33).
                       boxAtEnd = list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= 2
                       if (target != null && boxUi.box.place == place) actionsNow.value.replyTo?.invoke(target.id, target.item)
-                      frames(45) { boxUi.bubble?.isAttached == true }
+                      // A box whose row is out of view (a reply to a message up in the chat lands at the chat's end; a thread
+                      // scrolled past) is never laid out by itself: the list goes to it first (2026-12-02, hen 20:07: "when
+                      // I'm trying to comment on a message up in the feed it doesn't scroll to bottom and I can't see the
+                      // textbox"; the list's own glide to the box had gone with the opening's one move, and the box, never
+                      // laid out, was given up after 45 frames). Once its row is known (its rows are worked out in a frame or
+                      // three), a row not on the screen is glided to; the opening takes over from wherever that glide is.
+                      val held = com.chencohen.ptt.messaging.ReplyBoxMotion.opensHeld(boxUi.box.place) && boxUi.box.place == place
+                      fun rowIndex(): Int? = chatBoxRowNow.value?.let { rowsNow.value.index[it] }
+                      fun rowInfo() = rowIndex()?.let { i -> list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == i } }
+                      if (boxUi.box.place == place) {
+                          frames(45) { rowIndex() != null }
+                          val to = rowIndex()
+                          sendLog { "open row=$to visible=${rowInfo() != null} first=${list.firstVisibleItemIndex}" }
+                          if (to != null && rowInfo() == null) launch { list.animateScrollToItem(to) }
+                      }
+                      // (Up to two seconds: a glide from far up the chat takes its time. Laid out is not enough: the box, which
+                      // has the focus, is laid out beyond the list's edge before its row is on the screen.)
+                      frames(240) { boxUi.bubble?.isAttached == true && (boxUi.box.place != place || rowInfo() != null) }
                       if (boxUi.bubble?.isAttached != true) { boxUi.cancel(); return@LaunchedEffect }
                       // The chat's opening is ONE move, the keyboard's (2026-12-02, hen 18:33 "minimum movement"; the 19:05
                       // recording): nothing moves until the keyboard does (the travelling box stands on the main box, which is
@@ -1475,21 +1492,25 @@ private fun ConversationScreenIn(
                       // seat and the tray's border growing, the faces' line folding, the + fading, the box travelling from the
                       // main box's place into its seat. In the frame it ends the end is laid out (the keyboard's room, no
                       // composer room, the button row folded) exactly where the rows were drawn.
-                      val held = com.chencohen.ptt.messaging.ReplyBoxMotion.opensHeld(boxUi.box.place) && boxUi.box.place == place
-                      // The list goes to the box in the same move (it used to glide on a clock of its own): how far its row is
-                      // from standing on the chat's end now, scrolled by the progress. A row out of view is glided to, as before.
-                      val rowIndex = chatBoxRowNow.value?.let { rowsNow.value.index[it] }
-                      val rowInfo = rowIndex?.let { i -> list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == i } }
-                      val glide = if (held && rowInfo != null) rowInfo.offset.toFloat() else 0f
-                      sendLog { "open row=$rowIndex offset=${rowInfo?.offset} glide=$glide rise=${boxUi.openRise()} seat=${boxUi.composerSeatHeight} strip=$stripHeight" }
-                      if (boxUi.box.place == place && rowIndex != null && rowInfo == null) launch { list.animateScrollToItem(rowIndex) }
-                      var glided = 0f
+                      // The list goes to the box in the same move: its row comes to stand on the chat's end by the progress, on
+                      // a straight line from where it is as the progress starts (a glide to a row that was out of view may
+                      // still be on its way: this takes it over from where it is). Each frame the list is scrolled by how far
+                      // the row is from its place on that line as it was just laid out, so what the row gains meanwhile (its
+                      // seat, a part growing at the chat's end under another row) is taken up too.
+                      var glide: Float? = null
+                      var glideAt = 0f
+                      fun offsetNow(): Float? = if (held) rowInfo()?.offset?.toFloat() else null
                       suspend fun glideTo(p: Float) {
-                          val want = glide * p.coerceIn(0f, 1f)
-                          if (want != glided) { val by = want - glided; glided = want; list.scroll { scrollBy(by) } }
+                          if (!held || p <= 0f) return
+                          val now = offsetNow() ?: return
+                          val first = glide == null
+                          val all = glide ?: now.also { glide = it; glideAt = p; sendLog { "open glide=$it at p=$p" } }
+                          val plan = if (p >= 1f || glideAt >= 1f) 0f else all * (1f - p) / (1f - glideAt)
+                          // (The first one even with nothing to go: it takes the list from a glide still on its way.)
+                          if (first || now != plan) list.scroll { scrollBy(now - plan) }
                       }
-                      boxUi.glideLeft = { glide - glided }
-                      val glider = if (glide != 0f) launch { while (true) { androidx.compose.runtime.withFrameNanos { }; glideTo(boxUi.p) } } else null
+                      boxUi.glideLeft = { offsetNow() ?: 0f }
+                      val glider = if (held) launch { while (true) { androidx.compose.runtime.withFrameNanos { }; glideTo(boxUi.p) } } else null
                       // (A keyboard up already, for the main box, has no move to follow: the move eases on its own.)
                       val was = boxUi.keyboardFrom
                       val rose = split == null && kotlinx.coroutines.withTimeoutOrNull(OPEN_KEYBOARD_WAIT_MS) { androidx.compose.runtime.snapshotFlow { keyboardRoom.raw() > was }.first { it } } != null
