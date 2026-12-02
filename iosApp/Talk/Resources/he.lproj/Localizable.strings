@@ -605,9 +605,7 @@
 "quick_talk_switch_body" = "נעוץ בראש מסך הדיבור, לפי סדר הנעיצה.";
 "talk_pinned" = "נעוצים";
 "talk_everyone" = "כולם";
-"talk_search" = "חיפוש";
 "talk_search_none" = "אין אף אחד בשם הזה";
-"talk_search_close" = "סגירת החיפוש";
 "quick_talk_empty" = "עוד אין צ׳אטים לדיבור מהיר. אפשר להפעיל דיבור מהיר בדף של איש קשר או של קבוצה.";
 "quick_talk_open_chats" = "לצ׳אטים";
 "quick_talk_page" = "דף %1$ld מתוך %2$ld";

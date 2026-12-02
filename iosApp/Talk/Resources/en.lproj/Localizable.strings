@@ -606,9 +606,7 @@
 "quick_talk_switch_body" = "Pinned at the top of the Talk screen, in the order you pinned them.";
 "talk_pinned" = "Pinned";
 "talk_everyone" = "Everyone";
-"talk_search" = "Search";
 "talk_search_none" = "No one by that name";
-"talk_search_close" = "Close search";
 "quick_talk_empty" = "No quick talk chats yet. Turn on Quick talk on a contact’s or group’s page.";
 "quick_talk_open_chats" = "Open Chats";
 "quick_talk_page" = "Page %1$ld of %2$ld";
