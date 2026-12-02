@@ -14,12 +14,34 @@ woken by the server's push and reads the texts from its queue; nothing of a text
 - The app asks for the notifications permission at first start (after the local network one); the answer goes to
   the server with the push token, which sends high-priority pushes only to phones that show notifications.
 
+## Sound
+
+Every incoming notification of Talk's plays Talk's own sound, `res/raw/message_tone.wav`, not the phone's default
+(2026-12-02, hen). A channel's sound can't change once made, so each kind has a channel of its own for it:
+
+| Notification | Channel with Talk's sound | Follows Settings › Notifications › Notification sound |
+| --- | --- | --- |
+| Messages | `messages_chime` | yes: Phone's sound posts on `messages` |
+| Urgent messages | `messages_urgent_chime` (`messages_urgent_dnd_chime`) | no, always Talk's |
+| Missed push, Pushed to you | `talk_chime` | yes: Phone's sound posts on `talk` |
+| Missed call | `calls_missed_chime` | yes: Phone's sound posts on `calls_missed` |
+| App updates | `app_updates_chime` | no, always Talk's |
+
+The channel names the sound by name (`android.resource://<package>/raw/message_tone`), never by resource number:
+numbers change between builds and a channel's sound can't, so the earlier channels (numbered) came to point at other
+resources. Each channel above takes over importance, vibration, badge and lock-screen visibility from its earlier
+one, which is then deleted: `messages_tone` (or `messages_calm`, `messages_soft`), `messages_urgent`,
+`messages_urgent_dnd`, `talk_tone`, `calls_missed_tone`, `app_updates_tone` and `app_updates`. Where there was no
+earlier one, missed pushes and missed calls take them from `talk` and `calls_missed`, which stay for Phone's sound.
+The talk session's ongoing call notification is silent: the user started it. Quiet messages, ringing
+and the Talk playing channels are as before.
+
 ## App updates
 
 When the server pushes `app_update` and its release is newer than the app (release builds only): with Install updates
 automatically (the default) the update installs by itself when nothing is going on, and this notification shows only
 when Android wants the user to confirm (a tap opens Android's screen) or Install unknown apps is off. Otherwise, once
-per version, "Talk 1.3.0 is available", "Tap to update.", on the App updates channel; a
+per version, "Talk 1.3.0 is available", "Tap to update.", on the App updates channel (Talk's sound); a
 tap opens the app and starts the update ([design.md](../design.md), "App updates").
 
 ## Talk (background)
@@ -38,14 +60,14 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   didn't know. A tap opens that conversation's Talk screen. When it ends it goes at once (2026-11-25, hen: "show
   notification only if i missed the stream"): a push that was heard, played or live in the room, leaves nothing in
   the shade.
-- **Missed push** (the Talk channel, high importance, its sound): only for a push the user didn't hear: Notify only,
+- **Missed push** (the Talk channel, high importance, the chosen Notification sound): only for a push the user didn't hear: Notify only,
   muted for an hour, the phone couldn't play it, or it reached the phone too late to play (over 30 s old, the app
   not on screen). "Missed push from Sharon" ("Missed video push from Sharon", "… in Family" in a group), "Tap to open
   the chat"; a tap opens the chat, with **Play**, **Reply**, a typed reply and Mark as read. One per chat (the newest
   replaces it), and it goes when the chat is read, here or on another phone of the user.
   When this phone wrote the push out (nothing comes from the talker) (2026-11-30, hen), its words are the text instead of "Tap to open the
   chat"; words that come after the notification change it without a sound (design.md, "Pushes as text").
-- **Pushed to you** (the Talk channel, its sound; 2026-11-30, hen): a push that reached the phone but couldn't sound,
+- **Pushed to you** (the Talk channel, the chosen Notification sound; 2026-11-30, hen): a push that reached the phone but couldn't sound,
   because Android muted it (Talk with no right to play from the background, after a restart, an update or the app
   closed; with the screen on such a push first plays late, by itself, in the call session, and this notice comes only
   if that is muted too): "testbot pushed to you" ("… in Family"; Hebrew "testbot דיבר", "דיבור מאת testbot" with no
@@ -495,7 +517,7 @@ section and the next say about its bottom window, header, message list and card 
 default; needs "Display over other apps"). A message (or a voice message) that comes in while the phone is in use, its
 screen on, shows its conversation in a window at the bottom of the screen, full width, 40% of its height, over other
 apps, sliding up from the bottom edge (250 ms) and down off it when it closes; a swipe down follows the finger. While it
-shows a message there is no notification, only the message sound (`MessageAlert`); if it closes unanswered (×, swipe,
+shows a message there is no notification, only the chosen notification sound (`MessageAlert`); if it closes unanswered (×, swipe,
 Back, by itself, or switching away) the notification is posted then, silently, so the message stays unread. Not for
 the conversation open in the app while it is in front; skipped (off, not allowed, screen off) the notification shows as
 always. What is held and when a chat counts as answered are shared (`QuickReplyHold`, `QuickReplyAnswer`). Every
