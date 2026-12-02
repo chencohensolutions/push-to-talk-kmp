@@ -555,7 +555,8 @@ The server's side is its docs/messaging.md, "Calls": `callToken(call, peer | gro
   when it hangs up or is the last one in the room (the caller's hang-up while ringing stops the ringing). A call
   releases Talk and leaves the talk room first.
 - **The call log** is in the chats: each call is a `TextMessage` with `call` (`CallEntry`: video, `CallOutcome`,
-  length), keyed by the call's id. A missed one is unread. The Calls tab lists them.
+  length), keyed by the call's id. A missed one is unread. Its chat's row on the Talk screen says it in red (the Calls tab, which listed them, is gone
+  since 2026-12-02).
 - **`calls/LiveKitCallTransport.kt`** (Android): LiveKit with the same mTLS OkHttp client, the call's key as
   LiveKit's shared key (frames dropped while a cryptor isn't ready), LiveKit's own audio handling (focus, call audio
   mode), the camera and microphone published at join, video in LiveKit's simulcast layers.

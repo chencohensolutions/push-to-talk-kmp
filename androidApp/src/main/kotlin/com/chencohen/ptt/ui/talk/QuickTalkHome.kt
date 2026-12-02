@@ -3,6 +3,8 @@ package com.chencohen.ptt.ui.talk
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.testTag
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -41,7 +43,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -83,6 +84,7 @@ import com.chencohen.ptt.talk.TalkUiState
 import com.chencohen.ptt.ui.contacts.Avatar
 import com.chencohen.ptt.ui.contacts.morphRing
 import com.chencohen.ptt.ui.contacts.previewOf
+import com.chencohen.ptt.ui.contacts.rowLineText
 import com.chencohen.ptt.ui.groups.GroupAvatar
 import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryIcons
@@ -96,7 +98,7 @@ import kotlinx.coroutines.delay
  */
 internal val LocalLiveInRows = compositionLocalOf { false }
 
-/** One Quick talk chat on the Talk tab. */
+/** One chat on the Talk screen: a contact's or a group's. */
 internal data class TalkListItem(
     val chat: String,
     val name: String,
@@ -106,25 +108,25 @@ internal data class TalkListItem(
     val unread: Int = 0,
     /** A group's other members (who can't hear my push). */
     val members: List<String> = emptyList(),
-    /** Not one of the tab's: here while it is live to me (TalkTabGuests), with its Mute and Hang up. */
-    val guest: Boolean = false,
+    /** Its row in the shared chat list, for what its line says (blocked, not confirmed, the last message). */
+    val row: com.chencohen.ptt.messaging.ChatListRow? = null,
 )
 
-/** A chat for the "+" list: on the Talk tab or not. */
-internal data class TalkChoice(val chat: String, val name: String, val group: Boolean, val groupPicture: String?, val on: Boolean)
-
 /**
- * The Talk tab, made simple (docs/screens/quick-talk.md; 2026-11-26, hen: "its too complicated", "only chats marked as
- * quick chat should appear there", "the chat ux and animation should resemble the chat screen"; option A of
- * docs/screens/mocks/talk-live-list-review.png). Three rules: touch a name to choose it, hold Push to talk, touch the
- * writing bubble to write. Only the Quick talk chats, as big rows in the order they were marked (never re-sorted); the
- * chosen one raised. Under them the chosen chat's own bottom (its screen is under the tab): the writing bubble
- * ("Message to testbot", a tap opens the chat to write) and its strip. Live voice and video are in the talker's row,
- * and my video at the end of the chosen row (my voice pill only in the live row at the bottom). Whoever starts talking is chosen, never while my push runs.
+ * The Talk screen, home, with every contact and group on it (2026-12-02, hen: "remove call screen and chat screen. every
+ * contact will be in talk screen"; mock talk-all-contacts, "B and still pinned first"). The chosen chat is on the stage, a
+ * raised card at the top: its face, name and line, its live voice and video. Under it the list: the pinned chats (Quick
+ * talk on: "show on the Talk screen" on their page) in the order they were pinned, then everyone else, the latest first
+ * (shared TalkList). Three rules, as before: touch a row to put it on the stage, hold Push to talk to it, touch the
+ * writing bubble to write to it; touching the stage opens its chat. Whoever starts talking is put on the stage, never
+ * while my push runs. Scrolling the list shrinks the stage to a slim card, never away. The cards (an update, a pair
+ * request, register again) are at the top of the list; "+" opens New chat; the magnifier searches by name.
  */
 @Composable
 internal fun QuickTalkHome(
     items: List<TalkListItem>,
+    /** The pinned chats, in the order they were pinned. */
+    pinned: List<String>,
     startChat: String?,
     me: String,
     talk: TalkUiState,
@@ -132,21 +134,21 @@ internal fun QuickTalkHome(
     /** The chat to write in: the app's chat opens, writing. */
     write: (String) -> Unit,
     pageShown: (String) -> Unit,
-    /** Everyone who may be on the tab ("+"), and turning one on or off. */
-    choices: List<TalkChoice>,
-    setOn: (chat: String, on: Boolean) -> Unit,
+    /** "+": New chat (add a contact, a new group, invite a friend). */
+    add: () -> Unit,
     /** The contacts and groups have come (no "empty" before they have). */
     loaded: Boolean,
     modifier: Modifier = Modifier,
+    /** What needs doing (Home's cards), at the top of the list. */
+    cards: @Composable () -> Unit = {},
     warmMicrophone: (Boolean) -> Unit = {},
     setHere: (String?) -> Unit = {},
     viewing: (String) -> Boolean = { false },
     chat: @Composable (chat: String, header: @Composable () -> Unit, stage: @Composable (live: Boolean, overlay: @Composable () -> Unit) -> Unit) -> Unit = { _, _, _ -> },
 ) {
-    var adding by rememberSaveable { mutableStateOf(false) }
-    if (adding) AddSheet(choices, setOn) { adding = false }
     var asked by rememberSaveable { mutableStateOf(startChat) }
-    // My push runs (held, asking, waiting, or between hands-free renewals): the chosen row stays.
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     // Who talks to me in each chat, and my push (the live view: refactor step 1).
     val context = LocalContext.current
     val arriving by com.chencohen.ptt.talk.LiveTalkVideo.arriving.collectAsState()
@@ -162,25 +164,14 @@ internal fun QuickTalkHome(
             ),
         )
     }
-    // A chat that isn't on the tab, live to me: a guest row of its own (2026-12-01, hen; shared TalkTabGuests).
-    val guestList = remember { com.chencohen.ptt.talk.live.TalkTabGuests() }
-    var guestTick by remember { mutableStateOf(0) }
-    val guests = remember(view, asked, guestTick) { guestList.update(view, items.map { it.chat }, asked, System.currentTimeMillis()) }
-    // One held over a renewal's gap goes when the gap is over, though nothing else changed.
-    LaunchedEffect(guests, guestTick, view) {
-        guestList.until?.let { delay((it - System.currentTimeMillis()).coerceAtLeast(0L)); guestTick++ }
-    }
-    val rows = items + guests.map { c ->
-        val choice = choices.firstOrNull { it.chat == c }
-        TalkListItem(c, choice?.name ?: nameOf(c), choice?.group ?: (com.chencohen.ptt.messaging.Group.idOf(c) != null), choice?.groupPicture, guest = true)
-    }
-    if (rows.isEmpty()) {
-        if (loaded) Empty(modifier) { adding = true } else Box(modifier.fillMaxSize())
+    val list = rememberLazyListState()
+    if (items.isEmpty()) {
+        if (loaded) Empty(modifier, cards, add) else Box(modifier.fillMaxSize())
         return
     }
     WarmMicrophone(warmMicrophone)
-    // Which row is chosen is shared (TalkTabChoice): who just started talking to me, unless my push runs; else the
-    // one asked for; else the first.
+    // Which chat is on the stage is shared (TalkTabChoice): who just started talking to me, unless my push runs; else
+    // the one asked for; else the first (the first pinned, else the latest).
     val busy = com.chencohen.ptt.talk.live.TalkTabChoice.busy(view)
     val talkingTo = com.chencohen.ptt.talk.live.TalkTabChoice.talkingTo(view, me)
     var heardTalkers by remember { mutableStateOf(talkingTo) }
@@ -189,50 +180,58 @@ internal fun QuickTalkHome(
         started = com.chencohen.ptt.talk.live.TalkTabChoice.started(talkingTo, heardTalkers)
         heardTalkers = talkingTo
     }
-    val chosen = com.chencohen.ptt.talk.live.TalkTabChoice.chosen(rows.map { it.chat }, busy, started, asked) ?: return
+    val chosen = com.chencohen.ptt.talk.live.TalkTabChoice.chosen(items.map { it.chat }, busy, started, asked) ?: return
     LaunchedEffect(chosen) {
         asked = chosen
         started = null
-        // A guest isn't kept as the tab's chat for next time.
-        if (chosen !in guests) pageShown(chosen)
+        pageShown(chosen)
     }
     Here(chosen, setHere)
     val live by remember { com.chencohen.ptt.liveState(context) }.collectAsState()
     fun ringOf(c: String): Int =
         com.chencohen.ptt.talk.live.TalkTabChoice.ring(c, items.firstOrNull { it.chat == c }?.group == true, viewing(c), live.room, live.present)
-    val list = rememberLazyListState()
-    // A guest is added at the end: brought into view, so who it is can be seen.
-    LaunchedEffect(guests.lastOrNull()) { if (guests.isNotEmpty()) list.animateScrollToItem(rows.lastIndex) }
-    // What the rows show, read where they are drawn: they are drawn inside the chat's screen, which may hold on to an
-    // older copy of the lambda that draws them.
+    val byChat = items.associateBy { it.chat }
+    val sections = com.chencohen.ptt.talk.TalkList.sections(pinned, items.map { it.chat }, chosen, if (searching) query else "") { c -> byChat[c]?.name.orEmpty() }
+    // What the stage and the list show, read where they are drawn: they are drawn inside the chat's screen, which may
+    // hold on to an older copy of the lambda that draws them.
     val ui = androidx.compose.runtime.rememberUpdatedState(
-        RowsUi(rows, chosen, busy, talk, view, rows.associate { it.chat to ringOf(it.chat) }),
+        RowsUi(byChat, sections, chosen, busy, talk, view, items.associate { it.chat to ringOf(it.chat) }, searching && query.isNotBlank()),
     )
+    // The stage and the list are one piece moved from chat to chat as the chosen one changes (the chat's screen under
+    // them is made again for the new chat), so the stage's card and the list's rows glide to their new places in one
+    // move, the list keeps its scroll, and nothing is built again.
+    // Made once: what it calls is read through these, as it is now.
+    val meNow = androidx.compose.runtime.rememberUpdatedState(me)
+    val nameOfNow = androidx.compose.runtime.rememberUpdatedState(nameOf)
+    val writeNow = androidx.compose.runtime.rememberUpdatedState(write)
+    val cardsNow = androidx.compose.runtime.rememberUpdatedState(cards)
+    val stageAndList = remember {
+        androidx.compose.runtime.movableContentOf { overlay: @Composable () -> Unit ->
+            StageAndList(
+                ui, list, meNow.value, { u -> nameOfNow.value(u) },
+                choose = { c -> com.chencohen.ptt.talk.live.TalkTabChoice.tap(c, ui.value.busy)?.let { asked = it } },
+                open = { c ->
+                    com.chencohen.ptt.ui.contacts.TalkTabMove.go(c)
+                    writeNow.value(c)
+                },
+                cards = { cardsNow.value() }, overlay = overlay,
+            )
+        }
+    }
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalLiveInRows provides true) {
             key(chosen) {
                 chat(
                     chosen,
-                    { Header { adding = true } },
-                    { _, overlay ->
-                        Box(Modifier.fillMaxSize()) {
-                            val u = ui.value
-                            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp)) {
-                                items(u.items, key = { it.chat }) { item ->
-                                    TalkRow(
-                                        item, item.chat == u.chosen, u.busy, u.talk, u.view.chat(item.chat), me, nameOf, u.rings[item.chat] ?: 0,
-                                        choose = { com.chencohen.ptt.talk.live.TalkTabChoice.tap(item.chat, ui.value.busy)?.let { asked = it } },
-                                        open = {
-                                            com.chencohen.ptt.ui.contacts.TalkTabMove.go(item.chat)
-                                            write(item.chat)
-                                        },
-                                    )
-                                }
-                            }
-                            // What's left of the chat's live row here: who can't hear me, "Make it a call".
-                            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { overlay() }
-                        }
+                    {
+                        Header(
+                            searching, query, { query = it },
+                            search = { searching = true },
+                            closeSearch = { searching = false; query = "" },
+                            add = add,
+                        )
                     },
+                    { _, overlay -> stageAndList(overlay) },
                 )
             }
         }
@@ -240,29 +239,158 @@ internal fun QuickTalkHome(
 }
 
 private class RowsUi(
-    val items: List<TalkListItem>,
+    val byChat: Map<String, TalkListItem>,
+    val sections: com.chencohen.ptt.talk.TalkListSections,
     val chosen: String,
     val busy: Boolean,
     val talk: TalkUiState,
     val view: com.chencohen.ptt.talk.live.LiveView,
     val rings: Map<String, Int>,
+    /** A search with words in it: "No one by that name" when nothing is found. */
+    val searched: Boolean,
 )
 
-/** "דיבור" next to my profile circle (home's own, in the corner), and "+" at the other end. */
+/** The stage (the chosen chat, raised), then the list: the cards, the pinned chats, everyone else. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Header(add: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 64.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.quick_talk_title), color = LibraryColors.OnBackground, style = LibraryType.PageTitle, modifier = Modifier.weight(1f).semantics { heading() })
-        val label = stringResource(R.string.quick_talk_add)
-        Box(Modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = label, onClick = add), contentAlignment = Alignment.Center) {
-            Icon(LibraryIcons.Plus, label, tint = LibraryColors.OnBackground, modifier = Modifier.size(24.dp))
+private fun StageAndList(
+    ui: androidx.compose.runtime.State<RowsUi>,
+    list: androidx.compose.foundation.lazy.LazyListState,
+    me: String,
+    nameOf: (String) -> String,
+    choose: (String) -> Unit,
+    open: (String) -> Unit,
+    cards: @Composable () -> Unit,
+    overlay: @Composable () -> Unit,
+) {
+    val u = ui.value
+    // The list scrolled: the stage shrinks to a slim card (its face smaller, no line), never away.
+    val scrolled by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 24 } }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            val stage = u.byChat[u.chosen]
+            if (stage != null) {
+                androidx.compose.animation.AnimatedContent(
+                    stage,
+                    transitionSpec = {
+                        (fadeIn(tween(300)) + scaleIn(tween(300), initialScale = 0.96f)) togetherWith fadeOut(tween(200)) using
+                            androidx.compose.animation.SizeTransform(clip = false)
+                    },
+                    contentKey = { it.chat },
+                    label = "stage",
+                ) { item ->
+                    val v = ui.value
+                    TalkRow(
+                        item, chosen = true, busy = v.busy, talk = v.talk, live = v.view.chat(item.chat), me = me, nameOf = nameOf,
+                        ring = v.rings[item.chat] ?: 0, face = if (scrolled) STAGE_FACE_SLIM else STAGE_FACE, line = !scrolled, testTag = "talk-stage",
+                        choose = {}, open = { open(item.chat) },
+                    )
+                }
+            }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp)) {
+                item(key = "cards") { cards() }
+                val s = ui.value.sections
+                if (s.pinned.isNotEmpty()) {
+                    item(key = "pinned-label") { ListLabel(stringResource(R.string.talk_pinned), pin = true, Modifier.animateItem()) }
+                    items(s.pinned, key = { it }) { c -> ListRow(ui, c, PINNED_FACE, me, nameOf, choose, open, Modifier.animateItem()) }
+                }
+                if (s.everyone.isNotEmpty()) {
+                    if (s.pinned.isNotEmpty()) item(key = "everyone-label") { ListLabel(stringResource(R.string.talk_everyone), pin = false, Modifier.animateItem()) }
+                    items(s.everyone, key = { it }) { c -> ListRow(ui, c, EVERYONE_FACE, me, nameOf, choose, open, Modifier.animateItem()) }
+                }
+                if (s.pinned.isEmpty() && s.everyone.isEmpty() && ui.value.searched) {
+                    item(key = "none") {
+                        Text(
+                            stringResource(R.string.talk_search_none), color = LibraryColors.Muted, style = LibraryType.Body,
+                            modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
+                }
+            }
         }
+        // What's left of the chat's live row here: who can't hear me, "Make it a call".
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { overlay() }
+    }
+}
+
+@Composable
+private fun ListRow(
+    ui: androidx.compose.runtime.State<RowsUi>,
+    chat: String,
+    face: Dp,
+    me: String,
+    nameOf: (String) -> String,
+    choose: (String) -> Unit,
+    open: (String) -> Unit,
+    modifier: Modifier,
+) {
+    val u = ui.value
+    val item = u.byChat[chat] ?: return
+    Box(modifier) {
+        TalkRow(
+            item, chosen = false, busy = u.busy, talk = u.talk, live = u.view.chat(chat), me = me, nameOf = nameOf, ring = u.rings[chat] ?: 0,
+            face = face, line = true, testTag = "talk-row-$chat", choose = { choose(chat) }, open = { open(chat) },
+        )
+    }
+}
+
+/** "Pinned" (with a pin) and "Everyone": small muted words over their part of the list, a hairline after them. */
+@Composable
+private fun ListLabel(text: String, pin: Boolean, modifier: Modifier) {
+    Row(modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (pin) Icon(LibraryIcons.Pin, null, tint = LibraryColors.Muted, modifier = Modifier.size(13.dp).padding(end = 2.dp))
+        Text(text, color = LibraryColors.Muted, style = LibraryType.Tiny.copy(fontWeight = FontWeight.Bold), modifier = Modifier.semantics { heading() })
+        Box(Modifier.padding(start = 8.dp).weight(1f).height(1.dp).background(LibraryColors.Muted.copy(alpha = 0.18f)))
     }
 }
 
 /**
- * One Quick talk chat: its face (56 dp) with its ring and can't-hear badge, its name, one line, its unread count; the
- * chosen one raised. Someone talking there: the ring glows with it and the line says so, in teal; their video grows
+ * "דיבור" next to my profile circle (home's own, in the corner), then the magnifier and "+" at the other end. While
+ * searching: the words to look for in place of the title, and a cross that ends the search.
+ */
+@Composable
+private fun Header(searching: Boolean, query: String, setQuery: (String) -> Unit, search: () -> Unit, closeSearch: () -> Unit, add: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 64.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (searching) {
+            val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(Unit) { focus.requestFocus() }
+            Box(
+                Modifier.weight(1f).height(40.dp).background(LibraryColors.Raised, CircleShape).padding(horizontal = 14.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (query.isEmpty()) Text(stringResource(R.string.talk_search), color = LibraryColors.Muted, style = LibraryType.Body)
+                androidx.compose.foundation.text.BasicTextField(
+                    query, setQuery, singleLine = true,
+                    textStyle = LibraryType.Body.copy(color = LibraryColors.OnBackground),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(LibraryColors.Accent),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("talk-search-field"),
+                )
+            }
+            HeaderButton(LibraryIcons.Close, stringResource(R.string.talk_search_close), "talk-search-close", closeSearch)
+        } else {
+            Text(stringResource(R.string.quick_talk_title), color = LibraryColors.OnBackground, style = LibraryType.PageTitle, modifier = Modifier.weight(1f).semantics { heading() })
+            HeaderButton(LibraryIcons.Search, stringResource(R.string.talk_search), "talk-search", search)
+        }
+        HeaderButton(LibraryIcons.Plus, stringResource(R.string.chats_new), "talk-add", add)
+    }
+}
+
+@Composable
+private fun HeaderButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tag: String, onClick: () -> Unit) {
+    Box(Modifier.size(48.dp).testTag(tag).clickable(role = Role.Button, onClickLabel = label, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = LibraryColors.OnBackground, modifier = Modifier.size(24.dp))
+    }
+}
+
+/** The faces' sizes: the stage's (and slim, once the list is scrolled), a pinned row's, everyone else's. */
+private val STAGE_FACE = 56.dp
+private val STAGE_FACE_SLIM = 36.dp
+private val PINNED_FACE = 48.dp
+private val EVERYONE_FACE = 40.dp
+
+/**
+ * One chat: its face ([face]) with its ring and can't-hear badge, its name, one line (unless not [line]), its unread
+ * count; the chosen one (the stage) raised. Someone talking there: the ring glows with it and the line says so, in teal; their video grows
  * out of their face inside the row (one move, 300 ms). Mine, in the chosen row: my camera's box at its end while I send
  * video, and who can't hear me under the name; my voice pill is in the live row at the bottom only (2026-11-30, hen).
  */
@@ -276,9 +404,17 @@ private fun TalkRow(
     me: String,
     nameOf: (String) -> String,
     ring: Int,
+    face: Dp,
+    line: Boolean,
+    testTag: String,
     choose: () -> Unit,
     open: () -> Unit,
 ) {
+    // The face's box (the face in its ring) and how much wider the joined pill is (C): my face beside theirs; animated, so
+    // the stage's face shrinks and grows with the list's scroll.
+    val faceSize by androidx.compose.animation.core.animateDpAsState(face, tween(250), label = "row face")
+    val ROW_FACE_BOX = faceSize + 8.dp
+    val JOIN_EXTRA = faceSize
     val talker = live.talkers.lastOrNull { it.user != me }
     val own = live.mine
     // Their video: through the talk room while its pictures come, or the clip playing here.
@@ -291,7 +427,7 @@ private fun TalkRow(
     val myVideoShown = own != null && own.video && !own.connecting
     // One time for the whole run, its renewals included.
     val mySince = own?.since ?: 0L
-    val bg by animateFloatAsState(if (chosen) 1f else 0f, tween(200), label = "chosen")
+    val bg = if (chosen) 1f else 0f
     // A row grown with video is scrolled whole into view once it has grown.
     val inView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     LaunchedEffect(theirVideoNow || myVideoShown) {
@@ -303,12 +439,13 @@ private fun TalkRow(
     Column(
         Modifier.bringIntoViewRequester(inView)
             .onGloballyPositioned { com.chencohen.ptt.ui.contacts.TalkTabMove.rowTops[item.chat] = it.positionInWindow().y }
-            .fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)
+            .fillMaxWidth().padding(horizontal = 12.dp, vertical = if (chosen) 6.dp else 1.dp)
             .shadow((3 * bg).dp, RoundedCornerShape(20.dp))
             .background(LibraryColors.Raised.copy(alpha = bg), RoundedCornerShape(20.dp))
             .semantics { selected = chosen }
+            .testTag(testTag)
             .clickable(enabled = !busy || chosen, role = Role.Button) { if (chosen) open() else choose() }
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = if (chosen) 8.dp else 4.dp),
     ) {
         // The pill inside the row (2026-11-30, hen's "row-pill" mock; the shared TalkRowLive decides): option A, my face at
         // the row's other end; option C, my face joined to theirs where the row's face is, one pill, the call clock under
@@ -349,12 +486,18 @@ private fun TalkRow(
                                 .morphRing(if (talker != null) 2 else ring, LibraryColors.Accent, width = if (talker != null) 3.dp else 2.dp),
                         ),
                     contentAlignment = Alignment.Center,
-                ) { RowFace(item, 56.dp) }
+                ) { RowFace(item, faceSize) }
             }
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(item.name, color = if (talker != null) LibraryColors.Accent else LibraryColors.OnBackground, style = LibraryType.RowTitle.copy(fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val line = when {
+                Text(item.name, color = if (talker != null) LibraryColors.Accent else LibraryColors.OnBackground, style = LibraryType.RowTitle.copy(fontSize = if (chosen && line) 17.sp else 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // What is wrong first (blocked, a changed safety number, not confirmed), else the last message (the
+                // chats list's line, shared); a call of theirs I didn't answer in red, now that there is no Calls tab.
+                val rowLine = item.row?.let { com.chencohen.ptt.messaging.ChatList.lineOf(it) }
+                val missed = com.chencohen.ptt.talk.TalkList.missedCall(item.last)
+                val text = when {
+                    !line && talker == null -> ""
                     talker != null -> talkLine(item.chat, talk, nameOf, me)
+                    rowLine != null -> rowLineText(rowLine)
                     else -> item.last?.let { previewOf(it) }.orEmpty()
                 }
                 // The call clock in place of the line while we are both hands-free (C), crossfading.
@@ -365,10 +508,16 @@ private fun TalkRow(
                             color = LibraryColors.OnBackground, maxLines = 1,
                             style = LibraryType.Small.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
                         )
-                    } else if (line.isNotEmpty()) {
+                    } else if (text.isNotEmpty()) {
                         Text(
-                            line,
-                            color = if (talker != null) LibraryColors.Accent else if (item.unread > 0) LibraryColors.OnBackground else LibraryColors.Muted,
+                            text,
+                            color = when {
+                                talker != null -> LibraryColors.Accent
+                                missed -> LibraryColors.Error
+                                rowLine?.warning == true -> LibraryColors.Warning
+                                item.unread > 0 -> LibraryColors.OnBackground
+                                else -> LibraryColors.Muted
+                            },
                             style = LibraryType.Small.copy(fontSize = 13.sp, fontWeight = if (item.unread > 0) FontWeight.SemiBold else FontWeight.Normal),
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
@@ -383,12 +532,14 @@ private fun TalkRow(
                 }
             }
             when {
-                item.unread > 0 && !item.guest -> Text(
+                item.unread > 0 -> Text(
                     item.unread.toString(), color = Color.White, style = LibraryType.Tiny,
                     modifier = Modifier.background(com.chencohen.ptt.ui.style.Pink, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
-            if (item.guest) GuestButtons(item.chat, live.muted)
+            // Someone live to me in a chat that isn't on the stage (my push runs elsewhere), or one I silenced: its
+            // Silence and Hang up on its row (as the guest rows had, 2026-12-01).
+            if (!chosen && (talker != null || live.muted)) GuestButtons(item.chat, live.muted)
             // My face's room at the row's end (A).
             Spacer(Modifier.width(ROW_FACE_BOX * endP))
         }
@@ -400,7 +551,7 @@ private fun TalkRow(
                 Modifier.align(Alignment.CenterStart).offset(x = x).size(ROW_FACE_BOX).graphicsLayer { alpha = mineP }
                     .oneRing(myColour, shownLive.myConnecting, talking = false, fill = if (shownLive.meFilled) 1f else 0f, pulse = 0f),
                 contentAlignment = Alignment.Center,
-            ) { MyRowFace(me) }
+            ) { MyRowFace(me, faceSize) }
         }
         }
         // Video in the row: theirs at the start side, grown out of their face; mine at the end.
@@ -482,9 +633,6 @@ private fun VideoTile(who: String, since: Long, mine: Boolean, content: @Composa
 }
 
 
-/** A row's face box (the face 56 dp in its ring), and how much wider the joined pill is (C): my face beside theirs. */
-private val ROW_FACE_BOX = 64.dp
-private val JOIN_EXTRA = 56.dp
 
 /**
  * A face's one ring in the Talk tab's row (2026-11-30, hen; the chat's pills' rule): [color], glowing while [talking];
@@ -517,15 +665,15 @@ private fun Modifier.oneRing(color: Color, cantHear: Boolean, talking: Boolean, 
  * faces; my letter circle only while I have none (2026-11-30, testbot: it showed the letter of "You").
  */
 @Composable
-private fun MyRowFace(me: String) {
+private fun MyRowFace(me: String, size: Dp) {
     val face = com.chencohen.ptt.ui.face.faceOf("")
     val you = stringResource(R.string.talk_you)
     if (face != null) {
         androidx.compose.foundation.Image(
             face, you, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-            modifier = Modifier.size(56.dp).clip(CircleShape),
+            modifier = Modifier.size(size).clip(CircleShape),
         )
-    } else Avatar(me, 56.dp)
+    } else Avatar(me, size)
 }
 
 @Composable
@@ -534,42 +682,28 @@ private fun RowFace(item: TalkListItem, size: Dp) {
     else HearFace(item.chat, size) { Avatar(item.chat, size) }
 }
 
-/** No Quick talk chat yet: one line, and Add (the same list as "+"). No Push, no writing bubble. */
+/**
+ * No contact or group yet: the cards (a pair request may be waiting), one line, and New chat (add a contact, a group,
+ * invite a friend). No Push, no writing bubble.
+ */
 @Composable
-private fun Empty(modifier: Modifier, add: () -> Unit) {
-    Column(modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(stringResource(R.string.quick_talk_empty_simple), color = LibraryColors.Muted, style = LibraryType.Body, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Text(
-            stringResource(R.string.quick_talk_add),
-            color = LibraryColors.OnBackground, style = LibraryType.RowTitle,
-            modifier = Modifier.padding(top = 20.dp)
-                .background(LibraryColors.Raised, CircleShape)
-                .clickable(role = Role.Button, onClick = add)
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-        )
-    }
-}
-
-/** "+": every contact and group with a switch: on, it's a row on the Talk tab. */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-private fun AddSheet(choices: List<TalkChoice>, setOn: (String, Boolean) -> Unit, close: () -> Unit) {
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = close, containerColor = LibraryColors.Background) {
-        Text(
-            stringResource(R.string.quick_talk_add_title), color = LibraryColors.OnBackground, style = LibraryType.PageTitle,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-        )
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-            items(choices, key = { it.chat }) { c ->
-                Row(
-                    Modifier.fillMaxWidth().clickable(role = Role.Switch) { setOn(c.chat, !c.on) }.padding(horizontal = 20.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (c.group) GroupAvatar(c.name, c.groupPicture, 40.dp) else Avatar(c.chat, 40.dp)
-                    Text(c.name, color = LibraryColors.OnBackground, style = LibraryType.RowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
-                    Switch(c.on, { on -> setOn(c.chat, on) })
-                }
-            }
+private fun Empty(modifier: Modifier, cards: @Composable () -> Unit, add: () -> Unit) {
+    Column(modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 64.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.quick_talk_title), color = LibraryColors.OnBackground, style = LibraryType.PageTitle, modifier = Modifier.weight(1f).semantics { heading() })
+            HeaderButton(LibraryIcons.Plus, stringResource(R.string.chats_new), "talk-add", add)
+        }
+        cards()
+        Column(Modifier.fillMaxWidth().weight(1f).padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(R.string.chats_empty), color = LibraryColors.Muted, style = LibraryType.Body, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(
+                stringResource(R.string.chats_new),
+                color = LibraryColors.OnBackground, style = LibraryType.RowTitle,
+                modifier = Modifier.padding(top = 20.dp)
+                    .background(LibraryColors.Raised, CircleShape)
+                    .clickable(role = Role.Button, onClick = add)
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+            )
         }
     }
 }

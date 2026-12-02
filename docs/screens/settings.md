@@ -224,4 +224,4 @@ notification, and you tap to update."), and **Check now** (asks the server, whic
 their phones write about this user in the right Hebrew form (כותב / כותבת: typing, writing, talking, read up to here,
 notifications, the widget and the car); several people at once take the plural. On Android 14+ the app's own words to
 this user follow it too (values-iw-masculine / values-iw-feminine, GrammaticalInflectionManager). English is unchanged.
-Asked once as a card on Chats for those who never chose (✕ dismisses it).
+Asked once as a card at the top of the Talk screen's list (on Chats until 2026-12-02) for those who never chose (✕ dismisses it).

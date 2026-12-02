@@ -45,7 +45,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chencohen.ptt.R
-import com.chencohen.ptt.reportsAppBottomBar
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -100,13 +99,9 @@ import com.chencohen.ptt.ui.style.LocalMessages
 import com.chencohen.ptt.ui.style.MessageHost
 import com.chencohen.ptt.ui.style.Messages
 import com.chencohen.ptt.ui.style.OfflinePill
-import com.chencohen.ptt.ui.style.SegmentedBar
 import com.chencohen.ptt.ui.style.barsRoom
 import com.chencohen.ptt.ui.style.navigationBarRoom
 import com.chencohen.ptt.ui.style.statusBarRoom
-
-/** The home tabs: Talk (the Quick talk chats, docs/screens/quick-talk.md) first, then Signal's two (docs/screens/chats.md). */
-enum class HomeTab { TALK, CHATS, CALLS }
 
 /** What the home screens render: the server's health, who this is (the profile circle's letter), and messaging's. */
 data class HomeState(
@@ -233,7 +228,6 @@ fun HomeApp(
     fun home() {
         saved = ""
     }
-    var tab by rememberSaveable { mutableStateOf(HomeTab.TALK) }
     // A kept call being played (its page is "kept/<call>").
     val keptCalls = remember { mutableMapOf<String, com.chencohen.ptt.messaging.TextMessage>() }
     val keptSaveAsked = remember { mutableSetOf<String>() }
@@ -493,8 +487,6 @@ fun HomeApp(
             when {
                 page == null -> HomeScreen(
                     state = HomeState(state.health, state.device?.user, messagingState, (updates as? com.chencohen.ptt.update.UpdateState.Available)?.release),
-                    tab = tab,
-                    selectTab = { tab = it },
                     actions = HomeActions(
                         openSettings = { push("settings") },
                         registerAgain = onRegisterAgain,
@@ -1199,199 +1191,153 @@ fun HomeApp(
 }
 
 /**
- * Chats or Calls: the top bar (the profile circle that opens Settings, the tab's title, Offline while the server
- * can't be reached), the cards (Register again, a pair request, another phone holding the keys), the tab's list, the
- * pencil, and the tabs at the bottom.
+ * Home: the Talk screen with every contact and group (docs/screens/quick-talk.md; 2026-12-02, hen: "remove call screen
+ * and chat screen. every contact will be in talk screen"), my profile circle in its corner (it opens Settings), Offline
+ * while the server can't be reached, and the cards (an update, register again, a pair request, linking) at the top of
+ * its list. No tabs: the Chats and Calls tabs are gone (a call's entry stays in its chat; a missed one is the red line
+ * of its row).
  */
 @Composable
-internal fun HomeScreen(state: HomeState, tab: HomeTab, selectTab: (HomeTab) -> Unit, actions: HomeActions) {
+internal fun HomeScreen(state: HomeState, actions: HomeActions) {
     val insets = barsRoom()
     val chats = state.messaging
     Box(Modifier.fillMaxSize().background(LibraryColors.Background)) {
-        if (tab == HomeTab.TALK) {
-            val me = state.user.orEmpty()
-            val unnamed = stringResource(R.string.group_unnamed)
-            val contactNames = com.chencohen.ptt.messaging.ChatPicks.contacts(chats.contacts).associate { c -> c.user to c.name }
-            val groups = chats.groups.filter { com.chencohen.ptt.messaging.ChatPicks.canPick(it, me) }.associateBy { it.chat }
-            // Only the Quick talk chats, in the order they were marked (2026-11-26, hen: "only chats marked as quick chat
-            // should appear there, its not many").
-            val quick = chats.talkSettings.quickTalk
-            val items = com.chencohen.ptt.talk.QuickTalk.pages(quick, contactNames.keys + groups.keys).map { chat ->
-                val g = groups[chat]
-                com.chencohen.ptt.ui.talk.TalkListItem(
-                    chat = chat,
-                    name = g?.let { com.chencohen.ptt.messaging.ChatNames.group(it) ?: unnamed } ?: contactNames.getValue(chat),
-                    group = g != null,
-                    groupPicture = g?.picture,
-                    last = chats.lastMessages[chat],
-                    unread = chats.unread[chat] ?: 0,
-                    members = g?.readers?.map { it.user }?.filter { it != me }.orEmpty(),
-                )
-            }
-            val choices = (contactNames.map { (u, n) -> com.chencohen.ptt.ui.talk.TalkChoice(u, n, false, null, u in quick) } +
-                groups.values.map { g -> com.chencohen.ptt.ui.talk.TalkChoice(g.chat, com.chencohen.ptt.messaging.ChatNames.group(g) ?: unnamed, true, g.picture, g.chat in quick) })
-                .sortedBy { it.name.lowercase() }
-            // "Empty" only once the chats have had time to come (it flashed at start).
-            var waited by remember { mutableStateOf(false) }
-            LaunchedEffect(Unit) {
-                kotlinx.coroutines.delay(2_000)
-                waited = true
-            }
-            // No top bar on Talk (2026-11-22, hen): the profile circle sits small in the corner instead.
-            val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-            Column(Modifier.fillMaxSize().padding(top = insets.calculateTopPadding() + 8.dp, bottom = insets.calculateBottomPadding() + if (landscape) 60.dp else 80.dp)) {
-            state.update?.let { release -> UpdateCard(release, actions.update) }
+        val me = state.user.orEmpty()
+        val unnamed = stringResource(R.string.group_unnamed)
+        // Every chat, the latest first (ChatList, shared); the pinned ones (Quick talk) go first on the screen, in the
+        // order they were pinned (TalkList).
+        val rows = com.chencohen.ptt.messaging.ChatList.rows(chats, me)
+        val byChat = rows.associateBy { it.chat }
+        val contactNames = chats.contacts.associate { c -> c.user to c.name }
+        val quick = chats.talkSettings.quickTalk
+        val items = com.chencohen.ptt.talk.TalkList.order(quick, rows.map { it.chat }).map { chat ->
+            val row = byChat.getValue(chat)
+            val g = row.group
+            com.chencohen.ptt.ui.talk.TalkListItem(
+                chat = chat,
+                name = g?.let { com.chencohen.ptt.messaging.ChatNames.group(it) ?: unnamed } ?: row.contact?.name ?: chat,
+                group = g != null,
+                groupPicture = g?.picture,
+                last = row.last,
+                unread = row.unread,
+                members = g?.readers?.map { it.user }?.filter { it != me }.orEmpty(),
+                row = row,
+            )
+        }
+        // "Empty" only once the chats have had time to come (it flashed at start).
+        var waited by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            kotlinx.coroutines.delay(2_000)
+            waited = true
+        }
+        Column(Modifier.fillMaxSize().padding(top = insets.calculateTopPadding() + 8.dp, bottom = insets.calculateBottomPadding())) {
             val nowMs = System.currentTimeMillis()
             com.chencohen.ptt.ui.talk.QuickTalkHome(
                 items = items,
+                pinned = quick,
                 startChat = chats.talkSettings.quickTalkPage,
                 me = me,
                 talk = chats.talk,
                 nameOf = { u -> contactNames[u] ?: u },
                 write = { c -> actions.openContact(c) },
                 pageShown = actions.quickTalkShown,
-                choices = choices,
-                setOn = actions.setQuickTalk,
-                loaded = waited || contactNames.isNotEmpty() || groups.isNotEmpty(),
-                // The chat's own insets are the tab's here (it already keeps clear of the bars and the tabs).
+                add = actions.newChat,
+                loaded = waited || chats.contacts.isNotEmpty() || chats.groups.isNotEmpty(),
+                // The chat's own insets are the screen's here (it already keeps clear of the bars).
                 modifier = Modifier.weight(1f).consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.Companion.systemBars),
+                cards = { HomeCards(state, actions) },
                 warmMicrophone = actions.warmMicrophone,
                 setHere = actions.setHere,
                 viewing = { c -> viewingIn(chats.viewing, c, nowMs, Group.idOf(c) != null).isNotEmpty() },
                 chat = actions.talkChat,
             )
-            }
-        } else Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(top = insets.calculateTopPadding() + 72.dp, bottom = insets.calculateBottomPadding() + 96.dp),
-        ) {
-            if (state.health == ServerHealth.REJECTED) {
-                HomeCard(
-                    title = stringResource(R.string.home_rejected_title),
-                    body = stringResource(R.string.home_rejected_body),
-                    action = stringResource(R.string.home_rejected_action),
-                    onAction = actions.registerAgain,
-                    warning = true,
-                )
-            }
-            state.update?.let { release -> UpdateCard(release, actions.update) }
-            when (tab) {
-                HomeTab.TALK -> {}
-                HomeTab.CHATS -> {
-                    // Once, for those who never said how the app should refer to them (2026-11-23, hen; docs/screens/
-                    // settings.md: a card on Chats). It sat in the Talk tab's branch asking for Chats, so it never showed.
-                    val homeContext = androidx.compose.ui.platform.LocalContext.current
-                    var genderAsked by remember { mutableStateOf(com.chencohen.ptt.ui.settings.GenderAsked.asked(homeContext)) }
-                    if (!genderAsked) {
-                        com.chencohen.ptt.ui.settings.GenderCard(
-                            choose = { g ->
-                                actions.setMyGender(g)
-                                com.chencohen.ptt.ui.settings.GenderAsked.mark(homeContext)
-                                com.chencohen.ptt.Gendered.applyMine(homeContext, g)
-                                genderAsked = true
-                            },
-                            dismiss = {
-                                com.chencohen.ptt.ui.settings.GenderAsked.mark(homeContext)
-                                genderAsked = true
-                            },
-                        )
-                    }
-                    (chats.keys as? KeysState.Linking)?.let { linking ->
-                        HomeCard(
-                            title = stringResource(R.string.chats_linking_title),
-                            body = stringResource(R.string.chats_linking_body),
-                            action = "",
-                            onAction = {},
-                        )
-                    }
-                    if (chats.keys is KeysState.OtherIdentity) {
-                        HomeCard(
-                            title = stringResource(R.string.chats_link_here_title),
-                            body = stringResource(R.string.chats_link_here_body),
-                            action = stringResource(R.string.chats_link_here_action),
-                            onAction = actions.linkHere,
-                        )
-                        HomeCard(
-                            title = stringResource(R.string.chats_other_identity_title),
-                            body = stringResource(R.string.chats_other_identity_body),
-                            action = stringResource(R.string.chats_other_identity_action),
-                            onAction = actions.replaceIdentityKey,
-                            warning = true,
-                        )
-                    }
-                    (chats.keys as? KeysState.Failed)?.let { PageNote(stringResource(R.string.chats_keys_failed, it.message), top = 4, bottom = 4) }
-                    com.chencohen.ptt.messaging.ChatList.invitations(chats, state.user.orEmpty()).forEach { group ->
-                        HomeCard(
-                            title = stringResource(R.string.chats_group_invite_title, group.owner, groupName(group)),
-                            body = stringResource(R.string.chats_group_invite_body),
-                            action = stringResource(R.string.chats_group_invite_action),
-                            onAction = { actions.openGroup(group.id) },
-                        )
-                    }
-                    chats.requests.forEach { request ->
-                        HomeCard(
-                            title = stringResource(R.string.chats_request_title, request.user),
-                            body = stringResource(R.string.chats_request_body),
-                            action = stringResource(R.string.chats_request_action),
-                            onAction = { actions.reviewRequest(request.user) },
-                        )
-                    }
-                    val groups = chats.groups.filter { !it.isInvitation(state.user.orEmpty()) }
-                    if (chats.contacts.isEmpty() && groups.isEmpty()) {
-                        Spacer(Modifier.height(96.dp))
-                        EmptyTab(LibraryIcons.Chat, stringResource(R.string.chats_empty))
-                    } else {
-                        // The latest text first, then the newest contacts and groups (ChatList, shared with iOS).
-                        com.chencohen.ptt.messaging.ChatList.rows(chats, state.user.orEmpty()).forEach { row ->
-                            val key = row.chat
-                            val group = row.group
-                            val contact = row.contact
-                            if (group != null) {
-                                GroupRow(group, row.last, row.unread) { actions.openContact(key) }
-                            } else if (contact != null) {
-                                ContactRow(contact, row.last, row.unread, openSafety = { actions.openSafety(contact.user) }) { actions.openContact(key) }
-                            }
-                        }
-                    }
-                }
-                HomeTab.CALLS -> {
-                    val calls = com.chencohen.ptt.messaging.ChatList.calls(chats)
-                    if (calls.isEmpty()) {
-                        Spacer(Modifier.height(96.dp))
-                        EmptyTab(LibraryIcons.Call, stringResource(R.string.calls_empty))
-                    } else {
-                        com.chencohen.ptt.ui.calls.CallsList(calls, actions.chatName, actions.call, actions.openContact, actions.shareCall, actions.playKept, actions.saveKept, state.messaging.talkSettings.downloadedCalls)
-                    }
-                }
+        }
+        Row(Modifier.align(Alignment.TopStart).statusBarRoom().padding(start = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ProfileCircle(state.user, actions.openSettings)
+            if (state.health == ServerHealth.OFFLINE) {
+                Spacer(Modifier.width(8.dp))
+                OfflinePill()
             }
         }
-        if (tab == HomeTab.TALK) {
-            Row(Modifier.align(Alignment.TopStart).statusBarRoom().padding(start = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                ProfileCircle(state.user, actions.openSettings)
-                if (state.health == ServerHealth.OFFLINE) {
-                    Spacer(Modifier.width(8.dp))
-                    OfflinePill()
-                }
-            }
-        } else {
-            TopBar(state, tab, actions.openSettings, Modifier.align(Alignment.TopCenter))
+    }
+}
+
+/**
+ * What needs doing, at the top of the Talk screen's list (they were on Chats): register again, an update, how the app
+ * should refer to me, linking, another phone holding the keys, keys that couldn't be uploaded, group invitations, pair
+ * requests.
+ */
+@Composable
+private fun HomeCards(state: HomeState, actions: HomeActions) {
+    val chats = state.messaging
+    Column(Modifier.fillMaxWidth()) {
+        if (state.health == ServerHealth.REJECTED) {
+            HomeCard(
+                title = stringResource(R.string.home_rejected_title),
+                body = stringResource(R.string.home_rejected_body),
+                action = stringResource(R.string.home_rejected_action),
+                onAction = actions.registerAgain,
+                warning = true,
+            )
         }
-        if (tab == HomeTab.CHATS) {
-            NewChatButton(actions.newChat, Modifier.align(Alignment.BottomEnd).navigationBarRoom().padding(end = 20.dp, bottom = 84.dp))
+        state.update?.let { release -> UpdateCard(release, actions.update) }
+        // Once, for those who never said how the app should refer to them (2026-11-23, hen; docs/screens/settings.md).
+        val homeContext = androidx.compose.ui.platform.LocalContext.current
+        var genderAsked by remember { mutableStateOf(com.chencohen.ptt.ui.settings.GenderAsked.asked(homeContext)) }
+        if (!genderAsked) {
+            com.chencohen.ptt.ui.settings.GenderCard(
+                choose = { g ->
+                    actions.setMyGender(g)
+                    com.chencohen.ptt.ui.settings.GenderAsked.mark(homeContext)
+                    com.chencohen.ptt.Gendered.applyMine(homeContext, g)
+                    genderAsked = true
+                },
+                dismiss = {
+                    com.chencohen.ptt.ui.settings.GenderAsked.mark(homeContext)
+                    genderAsked = true
+                },
+            )
         }
-        SegmentedBar(
-            options = listOf(
-                HomeTab.TALK to stringResource(R.string.quick_talk_title),
-                HomeTab.CHATS to stringResource(R.string.chats_title),
-                HomeTab.CALLS to stringResource(R.string.calls_title),
-            ),
-            selected = tab,
-            onSelect = selectTab,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarRoom().padding(bottom = if (androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) 4.dp else 16.dp)
-                .reportsAppBottomBar(),
-        )
+        if (chats.keys is KeysState.Linking) {
+            HomeCard(
+                title = stringResource(R.string.chats_linking_title),
+                body = stringResource(R.string.chats_linking_body),
+                action = "",
+                onAction = {},
+            )
+        }
+        if (chats.keys is KeysState.OtherIdentity) {
+            HomeCard(
+                title = stringResource(R.string.chats_link_here_title),
+                body = stringResource(R.string.chats_link_here_body),
+                action = stringResource(R.string.chats_link_here_action),
+                onAction = actions.linkHere,
+            )
+            HomeCard(
+                title = stringResource(R.string.chats_other_identity_title),
+                body = stringResource(R.string.chats_other_identity_body),
+                action = stringResource(R.string.chats_other_identity_action),
+                onAction = actions.replaceIdentityKey,
+                warning = true,
+            )
+        }
+        (chats.keys as? KeysState.Failed)?.let { PageNote(stringResource(R.string.chats_keys_failed, it.message), top = 4, bottom = 4) }
+        com.chencohen.ptt.messaging.ChatList.invitations(chats, state.user.orEmpty()).forEach { group ->
+            HomeCard(
+                title = stringResource(R.string.chats_group_invite_title, group.owner, groupName(group)),
+                body = stringResource(R.string.chats_group_invite_body),
+                action = stringResource(R.string.chats_group_invite_action),
+                onAction = { actions.openGroup(group.id) },
+            )
+        }
+        chats.requests.forEach { request ->
+            HomeCard(
+                title = stringResource(R.string.chats_request_title, request.user),
+                body = stringResource(R.string.chats_request_body),
+                action = stringResource(R.string.chats_request_action),
+                onAction = { actions.reviewRequest(request.user) },
+            )
+        }
     }
 }
 
@@ -1404,34 +1350,6 @@ private fun UpdateCard(release: com.chencohen.ptt.update.AppRelease, update: (co
         action = stringResource(R.string.update_action),
         onAction = { update(release) },
     )
-}
-
-@Composable
-private fun TopBar(state: HomeState, tab: HomeTab, openSettings: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .background(LibraryColors.TopFade)
-            .statusBarRoom()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ProfileCircle(state.user, openSettings)
-        Spacer(Modifier.width(14.dp))
-        Text(
-            stringResource(
-                when (tab) {
-                    HomeTab.TALK -> R.string.quick_talk_title
-                    HomeTab.CHATS -> R.string.chats_title
-                    HomeTab.CALLS -> R.string.calls_title
-                },
-            ),
-            color = LibraryColors.OnBackground,
-            style = LibraryType.ScreenTitle,
-            modifier = Modifier.weight(1f).semantics { heading() },
-        )
-        if (state.health == ServerHealth.OFFLINE) OfflinePill()
-    }
 }
 
 /** The user's own face (2026-11-24, hen), else their first letter in an ink circle; opens Settings. */
@@ -1464,50 +1382,22 @@ private fun ProfileCircle(user: String?, onClick: () -> Unit) {
     }
 }
 
-/** The pencil for a new chat, in ink: the screen's one main action. */
-@Composable
-private fun NewChatButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val label = stringResource(R.string.chats_new)
-    Box(
-        modifier
-            .size(56.dp)
-            .shadow(8.dp, CircleShape)
-            .clip(CircleShape)
-            .background(LibraryColors.Inverse)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(LibraryIcons.Edit, null, tint = LibraryColors.OnInverse, modifier = Modifier.size(24.dp))
-    }
-}
-
-@Composable
-private fun EmptyTab(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(72.dp).background(LibraryColors.Raised, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = LibraryColors.Muted, modifier = Modifier.size(32.dp))
-        }
-        EmptyState(text)
-    }
-}
-
 @Preview
 @Composable
 private fun ChatsEmptyPreview() {
-    TalkTheme { HomeScreen(HomeState(ServerHealth.OK, "hen"), HomeTab.CHATS, {}, HomeActions()) }
+    TalkTheme { HomeScreen(HomeState(ServerHealth.OK, "hen"), HomeActions()) }
 }
 
 @Preview
 @Composable
 private fun ChatsOfflinePreview() {
-    TalkTheme { HomeScreen(HomeState(ServerHealth.OFFLINE, "hen"), HomeTab.CHATS, {}, HomeActions()) }
+    TalkTheme { HomeScreen(HomeState(ServerHealth.OFFLINE, "hen"), HomeActions()) }
 }
 
 @Preview
 @Composable
 private fun ChatsRejectedPreview() {
-    TalkTheme { HomeScreen(HomeState(ServerHealth.REJECTED, null), HomeTab.CALLS, {}, HomeActions()) }
+    TalkTheme { HomeScreen(HomeState(ServerHealth.REJECTED, null), HomeActions()) }
 }
 
 @Preview
@@ -1524,8 +1414,6 @@ private fun ChatsListPreview() {
                     lastMessages = mapOf("dana" to TextMessage("1", "dana", outgoing = true, body = "Testing the way there", at = 5)),
                 ),
             ),
-            HomeTab.CHATS,
-            {},
             HomeActions(),
         )
     }

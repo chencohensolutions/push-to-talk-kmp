@@ -140,7 +140,7 @@ microphone on it (the bell while urgent). There is no Voice message button (2026
 button, keep only the push to transmit button, use the mic icon for the main button"): its place on Push's left stays
 empty for the side target while Push is held. No call buttons in the chat (2026-11-25, hen: "in chat screen, remove the video and voice call buttons"),
 in the full chat and the floating chat alike: voice and video calls start from Talk mode's actions and from a call's
-row in the Calls tab ([calls.md](calls.md)).
+entry in the chat ([calls.md](calls.md); the Calls tab is gone, 2026-12-02).
 
 **The writing bubble** (2026-11-24, hen: "a bit wider"): the empty "Write a message" one is 38.2% of the row (1 − 0.618, the golden ratio); writing,
 it starts at that width (nothing shrinks as the first letter goes in) and grows with the text, at once, up to 85%,
