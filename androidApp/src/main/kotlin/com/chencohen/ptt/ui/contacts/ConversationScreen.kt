@@ -975,7 +975,8 @@ private fun ConversationScreenIn(
         val draftsWere = remember(user) { booleanArrayOf(false) }
         if (draftsShownNow != draftsWere[0]) {
             draftsWere[0] = draftsShownNow
-            if (androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { list.firstVisibleItemIndex } <= 1) list.requestScrollToItem(0)
+            // Not while my reply box is open or opening: their draft never moves the list then (2026-12-02, hen: "when someone is live typing i can't reply to any message until i leave the chat and return").
+            if (androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { list.firstVisibleItemIndex <= 1 && boxUi.box.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Closed }) list.requestScrollToItem(0)
         }
         LaunchedEffect(newest?.id) {
             if (newest == null) return@LaunchedEffect
@@ -984,7 +985,11 @@ private fun ConversationScreenIn(
             // Only a text I send takes me to the end from up the list. A push of mine (held, hands-free and its renewals,
             // a voice message) leaves the list where I am, and shows as unseen at the arrow (2026-11-30, hen: "when I
             // scrolled up and push the record button it scrolls to the end, I don't think it should").
-            val atEnd = list.firstVisibleItemIndex <= 1
+            // While my reply box is open or opening nothing of theirs moves the list: their message counts as unseen, as
+            // when scrolled up, and my own sent reply is carried by the box's Send move (2026-12-02, hen: "when someone is live typing i can't reply to any message until i leave the chat and return").
+            val boxOut = boxUi.box.phase != com.chencohen.ptt.messaging.ReplyBox.Phase.Closed
+            if (boxOut && newest.outgoing) return@LaunchedEffect
+            val atEnd = list.firstVisibleItemIndex <= 1 && !boxOut
             if (atEnd || (newest.outgoing && newest.clip == null)) {
                 list.glideToEnd()
                 unseen = false
@@ -1203,7 +1208,8 @@ private fun ConversationScreenIn(
         // A draft that grows (a new line) stays in view, if the list was at the bottom (2026-11-23, hen).
         // Their draft counts as a new message for scrolling: appearing or growing at the bottom, the list glides to it.
         val draftText = shownDrafts.joinToString("\n") { it.text }
-        LaunchedEffect(draftText) { if (draftText.isNotEmpty() && list.firstVisibleItemIndex <= 1) list.glideToEnd() }
+        // Never while my reply box is open or opening: the glide would preempt the box's own scrolls (2026-12-02, hen: "when someone is live typing i can't reply to any message until i leave the chat and return").
+        LaunchedEffect(draftText) { if (draftText.isNotEmpty() && list.firstVisibleItemIndex <= 1 && boxUi.box.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Closed) list.glideToEnd() }
         // Scroll positions are read in effects and in the small composables that show them, never in this one's
         // composition: a read here rebuilt the whole chat as the scroll crossed it (2026-11-28, hen: "the scroll in chat
         // still janky"; Perfetto on the S25: the slow frames were this screen recomposing, run in the interpreter).
@@ -1479,7 +1485,7 @@ private fun ConversationScreenIn(
                           frames(45) { rowIndex() != null }
                           val to = rowIndex()
                           sendLog { "open row=$to visible=${rowInfo() != null} first=${list.firstVisibleItemIndex}" }
-                          if (to != null && rowInfo() == null) launch { list.animateScrollToItem(to) }
+                          if (to != null && rowInfo() == null) launch { keepingOn { list.animateScrollToItem(to) } }
                       }
                       // (Up to two seconds: a glide from far up the chat takes its time. Laid out is not enough: the box, which
                       // has the focus, is laid out beyond the list's edge before its row is on the screen.)
@@ -1507,7 +1513,7 @@ private fun ConversationScreenIn(
                           val all = glide ?: now.also { glide = it; glideAt = p; sendLog { "open glide=$it at p=$p" } }
                           val plan = if (p >= 1f || glideAt >= 1f) 0f else all * (1f - p) / (1f - glideAt)
                           // (The first one even with nothing to go: it takes the list from a glide still on its way.)
-                          if (first || now != plan) list.scroll { scrollBy(now - plan) }
+                          if (first || now != plan) keepingOn { list.scroll { scrollBy(now - plan) } }
                       }
                       boxUi.glideLeft = { offsetNow() ?: 0f }
                       val glider = if (held) launch { while (true) { androidx.compose.runtime.withFrameNanos { }; glideTo(boxUi.p) } } else null
@@ -1519,9 +1525,10 @@ private fun ConversationScreenIn(
                       boxUi.keepRise()
                       if (rose && full > was) {
                           boxUi.drive = { com.chencohen.ptt.messaging.ReplyBoxMotion.openProgress(keyboardRoom.raw(), was, full) }
-                          kotlinx.coroutines.withTimeoutOrNull(1_000) { androidx.compose.runtime.snapshotFlow { boxUi.p }.first { it >= 1f } }
-                          boxUi.p = boxUi.p
-                          boxUi.drive = null
+                          try {
+                              kotlinx.coroutines.withTimeoutOrNull(1_000) { androidx.compose.runtime.snapshotFlow { boxUi.p }.first { it >= 1f } }
+                              boxUi.p = boxUi.p
+                          } finally { boxUi.drive = null }
                       }
                       if (boxUi.p < 1f) run(1f)
                       glider?.cancel()
@@ -4167,3 +4174,12 @@ internal fun <T> rememberOffMain(vararg keys: Any?, compute: () -> T): T {
 
 /** A reply just sent from a writing box (key as ChatRows' SentBox): until it lands, the box shows as its chip. */
 internal data class SentUi(val key: String, val root: String, val item: String, val text: String, val at: Long, val count: Int)
+
+/**
+ * A scroll of the reply box's own, which anyone else's scroll may preempt (a list's scrolls share one mutex, and each new
+ * one cancels the one in progress): the preempted scroll is over, the caller goes on; only a real cancel of the caller
+ * ends it (2026-12-02, hen: "when someone is live typing i can't reply to any message until i leave the chat and return").
+ */
+internal suspend fun keepingOn(scroll: suspend () -> Unit) {
+    try { scroll() } catch (e: kotlinx.coroutines.CancellationException) { if (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == false) throw e }
+}
