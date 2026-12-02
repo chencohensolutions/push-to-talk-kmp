@@ -1467,7 +1467,7 @@ internal class Messaging(
                 shareAbout()
             }
         }
-        // The battery's step, if it changed while the app was away.
+        // Plugged in or unplugged while the app was away.
         scope.launch {
             kotlinx.coroutines.withTimeoutOrNull(30_000) { socket.state.first { it is SocketState.Live } } ?: return@launch
             shareBattery()
@@ -1635,8 +1635,8 @@ internal class Messaging(
     private var ownCharging = false
 
     /**
-     * This phone's battery now (the platform tells it as it changes): told to the chats it is shared with when its
-     * step changes (BatteryRules.step).
+     * This phone's battery now (the platform tells it as it changes): recorded, and told to a chat only when it is
+     * plugged in or unplugged (shareBattery); the level itself goes only in answer to an ask (2026-12-02, hen).
      */
     fun setBattery(percent: Int, charging: Boolean) {
         val p = percent.coerceIn(0, 100)
@@ -1658,21 +1658,24 @@ internal class Messaging(
         talkSettings().savesBatteryOf(chat) && _state.value.battery[chat]?.low(now()) == true
 
     /**
-     * Tells each chat this user shares their battery with its step, when it isn't the one last told; and those it was
-     * turned off for that it stopped. Sent as a message (queued, never a wake-up), so the latest reaches a phone that
-     * was away.
+     * Tells each chat this user shares their battery with, and was already told it, that the phone was plugged in or
+     * unplugged (2026-12-02, hen: "keep the plug and unplug"); level steps are not told (they go in answer to an
+     * ask). And those it was turned off for that it stopped. Sent as a message (queued, never a wake-up push), so the
+     * latest reaches a phone that was away.
      */
     internal fun shareBattery() {
         val shared = talkSettings().batteryShare.filter { Group.idOf(it) == null }.toSet()
         val told = settings.batteryTold
-        val step = if (ownPercent >= 0) BatteryRules.step(ownPercent, ownCharging) else null
-        val tell = shared.filter { step != null && told[it] != step }.map { it to BatteryContent(ownPercent, ownCharging) } +
+        val tell = shared.filter { chat ->
+            val last = told[chat]
+            ownPercent >= 0 && last != null && last != OFF && last.startsWith("c") != ownCharging
+        }.map { it to BatteryContent(ownPercent, ownCharging) } +
             told.keys.filter { it !in shared && told[it] != OFF }.map { it to BatteryContent(-1) }
         if (tell.isEmpty()) return
         if (socket.state.value !is SocketState.Live) {
-            // In the background with the connection closed: it opens for this (a step is rare: 10%, 5%, charging),
-            // as a push would open it, and closes again.
-            if (!foreground && !batteryWaking && device() != null) {
+            // In the background with the connection closed: it opens for a plug or unplug (rare), as a push would
+            // open it, and closes again. Not for the one-off "stopped sharing".
+            if (!foreground && tell.any { it.second.percent >= 0 } && !batteryWaking && device() != null) {
                 batteryWaking = true
                 scope.launch {
                     try {

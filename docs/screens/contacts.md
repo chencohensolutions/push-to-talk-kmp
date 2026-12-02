@@ -98,11 +98,13 @@ Their level is under their name on the contact's page, and its switches are a ca
   (2026-12-01, hen: "the his battery below his name, on the same chat settings screen"): a drawn battery (it fills from
   the left in Hebrew too, as the system's) and "Battery 62%", then "4 minutes ago · not charging". Red at 10% or less,
   green while charging. The card has only the switches below.
-- **Share my battery**, off by default for every chat: on, this phone tells this contact its battery end to end
-  (`BatteryContent`, a message with `PushKind.NONE`: queued for a phone that is away, never a wake-up; the server sees
-  nothing). Only when its step changes (`BatteryRules.step`: tens above 10%, then 10, 5 and each below 5) or charging
-  starts or stops; in the background the connection opens for it, as a push would. Off, it is told I stopped, and my
-  battery goes from their phone. One-to-one chats only for now.
+- **Share my battery**, off by default for every chat: on, this phone answers this contact's asks for its battery end to
+  end (`BatteryContent`; the server sees nothing). The level is no longer sent by itself on step changes
+  (2026-12-02, hen: "send my battery state only when user requests"); it goes only in answer to an ask (below), and in
+  a message (`PushKind.NONE`: queued for a phone that is away, never a wake-up push) when the phone is plugged in or
+  unplugged ("keep the plug and unplug"), once the contact has been told a reading; in the background the connection
+  opens for that, as a push would. Off, it is told I stopped (-1), and my battery goes from their phone. One-to-one
+  chats only for now.
 - **Asked while the chat is open** (2026-12-01, hen: "request battery status when i enter the chat, and request update
   every one minute only when im in the chat"): opening a one-to-one chat asks the contact's phone for its battery
   (`BatteryAskContent`), and again every minute while the chat stays open and the app is in front; leaving the chat or

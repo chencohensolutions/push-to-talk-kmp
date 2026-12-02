@@ -8,8 +8,9 @@ import kotlinx.serialization.protobuf.ProtoNumber
 
 // Sharing the battery with a contact (2026-11-30, hen: "show the other peer what are my battery status"). Each chat's
 // own switch, off by default (its settings page, "Share my battery"). The level goes end to end, inside a message, so
-// the server never sees it; when its step changes (BatteryRules.step) or charging starts or stops, and when a contact
-// who has the chat open asks (BatteryAskContent, every minute while it is open).
+// the server never sees it. The level goes only in answer to an ask (BatteryAskContent: when a contact opens the chat,
+// then every minute while it is open; 2026-12-02, hen: "send my battery state only when user requests"), plus a
+// message when charging starts or stops ("keep the plug and unplug"), and -1 when sharing is turned off.
 
 /** The sender's battery: [percent] 0..100, or -1 when they stopped sharing it; [charging]. */
 @Serializable
@@ -48,7 +49,7 @@ object BatteryRules {
     const val ANSWER_EVERY_MS = 20_000L
 
     /**
-     * The step [percent] is in, told again only when it changes: tens above [LOW] (the contact page's number stays
+     * The step [percent] is in, kept with what was told (only charging is compared): tens above [LOW] (the contact page's number stays
      * close), then 10, 5 and each one below 5. Charging is a step of its own.
      */
     fun step(percent: Int, charging: Boolean): String {
