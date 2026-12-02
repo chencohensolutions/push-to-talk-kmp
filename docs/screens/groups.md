@@ -20,8 +20,8 @@
   each with what this phone knows of them: Owner, Invited, You, Verified, "Your contact, not verified", or "Added by the
   owner, not verified by you" (never paired with this user); a tap opens their page (or Add contact for one who isn't
   a contact). The owner has **Remove** (red, asked in the message bar) on each and **Add members** (the contacts not in
-  it, ticked, then **Invite**). For a member: **Quick talk** (a switch: the group is a page of the
-  [Talk tab](quick-talk.md)) and **When I’m away**. Last, in red: **Leave group** (a member) or **Delete group** (the owner), both asked
+  it, ticked, then **Invite**). For a member: **Show on the Talk screen** (a switch, Quick talk: the
+  group is pinned at the top of the [Talk screen](quick-talk.md)) and **When I’m away**. Last, in red: **Leave group** (a member) or **Delete group** (the owner), both asked
   first in the message bar.
 
 ## In the chat (2026-11-24, hen)
@@ -33,4 +33,10 @@ live counts any member hands-free and waiting.
 **When I mute them** (2026-11-29, hen), under those: As in Settings (the default; it says which it is now), Tell them
 when I mute them, Mute without telling them: whether Mute, Hang up and Dismiss tell this chat's talkers (talk.md,
 "Dismiss a push"). This phone's only.
+
+**Speech language** (2026-12-01, hen), under it: As in Settings (the default; it says
+which language that is now, and when its model isn't on the phone that there are no words until it downloads), English,
+Hebrew: the language this chat's voice bubbles are written out in (design.md, "Pushes as text"). A language whose model
+isn't on this phone is greyed and can't be chosen, with "Download the English model first (156 MB), under Speech models in
+Settings › Talk" under it; one already chosen stays chosen with the same words. This phone's only.
 

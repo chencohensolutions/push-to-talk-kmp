@@ -449,13 +449,22 @@ internal data class ColorsContent(
 /**
  * About the sending phone: its app's version ("1.4.28"), and its screen in physical pixels, short side first, so a
  * phone sharing a picture makes a preview exactly as wide as this screen (2026-11-28, hen). 0: not said (older apps).
+ * [urgentOk] (2026-12-02, Fable's menu): whether the sender's phone lets the receiver's urgent pushes through its Do
+ * Not Disturb ([URGENT_OK], [URGENT_NOT_OK]; [URGENT_UNKNOWN]: not said), so the receiver's options card greys Urgent.
  */
 @Serializable
 internal data class AboutContent(
     @ProtoNumber(1) val version: String = "",
     @ProtoNumber(2) val screenWidthPx: Int = 0,
     @ProtoNumber(3) val screenHeightPx: Int = 0,
-)
+    @ProtoNumber(4) val urgentOk: Int = URGENT_UNKNOWN,
+) {
+    companion object {
+        const val URGENT_UNKNOWN = 0
+        const val URGENT_OK = 1
+        const val URGENT_NOT_OK = 2
+    }
+}
 
 /** A push's fate at one listener: [burstId] and one of HeardStatus. */
 @Serializable
@@ -627,6 +636,8 @@ internal data class TextContent(
     @ProtoNumber(3) val id: String = "",
     /** One of the sender's own faces instead of words (2026-11-24, hen): its Expression code + 1; 0 none. [body] has an emoji for older apps. */
     @ProtoNumber(4) val face: Int = 0,
+    /** Sent quietly or urgent (2026-12-01, hen: the options button; [Tone]); 0 as always. Older apps skip it. */
+    @ProtoNumber(5) val tone: Int = 0,
 )
 
 /**
@@ -663,10 +674,15 @@ internal data class ClipContent(
      * kept for them as a saved push (HeardStatus.SAVED_LOW_BATTERY), unless urgent or they are in the room already.
      */
     @ProtoNumber(8) val saveBattery: Boolean = false,
+    /**
+     * A quiet push (2026-12-01, hen: Send quietly): never played out loud away from its chat's screen: kept for them as a
+     * saved push with a silent notice (HeardStatus.SAVED_QUIET), unless this chat is open there. Never with [urgent].
+     */
+    @ProtoNumber(9) val quiet: Boolean = false,
 ) {
     override fun equals(other: Any?): Boolean = other is ClipContent && id == other.id && key.contentEquals(other.key) &&
         kind == other.kind && sentAt == other.sentAt && durationMs == other.durationMs && video == other.video &&
-        urgent == other.urgent && saveBattery == other.saveBattery
+        urgent == other.urgent && saveBattery == other.saveBattery && quiet == other.quiet
 
     override fun hashCode(): Int = id.hashCode()
 

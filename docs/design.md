@@ -124,7 +124,7 @@ the phones read it), padded to a multiple of 160 bytes (a 0x80 byte, then zeros)
 `read`, `ids`), `typing` (5: `typing`), and on the copies for the sender's own devices `destination` (15). Later
 fields are added the same way and older apps skip them; among them `about` (27: the app version) and `colors` (28:
 `ColorsContent` `mine`, `theirs`, `at`; the chat colours the sender chose for a one-to-one chat, in the sender's
-words, sent with `PushKind.NONE` when they change; see docs/screens/conversation.md, Chat colours), and `reply_to` (36: `ReplyToContent` `id`, `item`; beside a `text`, the message, or the one picture of it, that the text answers; also kept in a history item, 9; see docs/screens/conversation.md, Replies). `battery_ask` (41: `BatteryAskContent`, empty; the sender has the chat open and asks for the receiver's battery, answered with `battery` only where it is shared; both ephemeral with `PushKind.NONE`; see docs/screens/contacts.md, Battery). `battery` (40: `BatteryContent` `percent`, `charging`; the sender's battery to a chat they share it with, -1 when they stopped; `PushKind.NONE`, queued, sent only when its step changes; see docs/screens/contacts.md, Battery), and on `clip` `save_battery` (8: the talker's phone saw the listener's shared battery low, so the push isn't to bring them into the room).
+words, sent with `PushKind.NONE` when they change; see docs/screens/conversation.md, Chat colours), and `reply_to` (36: `ReplyToContent` `id`, `item`; beside a `text`, the message, or the one picture of it, that the text answers; also kept in a history item, 9; see docs/screens/conversation.md, Replies). `battery_ask` (41: `BatteryAskContent`, empty; the sender has the chat open and asks for the receiver's battery, answered with `battery` only where it is shared; both ephemeral with `PushKind.NONE`; see docs/screens/contacts.md, Battery). `battery` (40: `BatteryContent` `percent`, `charging`; the sender's battery to a chat they share it with, -1 when they stopped; `PushKind.NONE`; sent in answer to `battery_ask` (ephemeral), and queued when the phone is plugged in or unplugged, plus -1 when sharing stops (2026-12-02: not on level steps); see docs/screens/contacts.md, Battery), and on `clip` `save_battery` (8: the talker's phone saw the listener's shared battery low, so the push isn't to bring them into the room), `quiet` (9: a quiet push, kept for the listener as a saved push unless the chat is open there; never with `urgent`), and on `text` `tone` (5: 1 sent quietly, 2 urgent, 0 as always; the receiver's notification and bubble follow it, an unknown value is an ordinary message; see docs/screens/conversation.md, Options button, and notifications.md, Quiet and urgent texts). On `about` `urgent_ok` (4, 2026-12-02: whether the sender's phone lets the receiver's urgent pushes through its Do Not Disturb, 1 yes, 2 no, 0 not said; sent with the About whenever it changes, per contact; the receiver keeps it in `urgent_from` and greys Urgent in the chat's options drawer on a no; an older app's silence counts as yes; see docs/screens/conversation.md, Options button). It is all inside the encrypted Content: the server learns nothing, and `ptt.proto` and the GraphQL schema are unchanged.
 
 ### Pairing
 
@@ -555,7 +555,8 @@ The server's side is its docs/messaging.md, "Calls": `callToken(call, peer | gro
   when it hangs up or is the last one in the room (the caller's hang-up while ringing stops the ringing). A call
   releases Talk and leaves the talk room first.
 - **The call log** is in the chats: each call is a `TextMessage` with `call` (`CallEntry`: video, `CallOutcome`,
-  length), keyed by the call's id. A missed one is unread. The Calls tab lists them.
+  length), keyed by the call's id. A missed one is unread. Its chat's row on the Talk screen says it in red (the Calls tab, which listed them, is gone
+  since 2026-12-02).
 - **`calls/LiveKitCallTransport.kt`** (Android): LiveKit with the same mTLS OkHttp client, the call's key as
   LiveKit's shared key (frames dropped while a cryptor isn't ready), LiveKit's own audio handling (focus, call audio
   mode), the camera and microphone published at join, video in LiveKit's simulcast layers.
@@ -804,8 +805,8 @@ https://claude.ai/artifact/K8LQASQNarMxVAYKQdMQoQ. The server side is done (ptt-
 - **Frames.** `Send.push_user` and `PushKind.MEDIA` (7), synced from the server's ptt.proto.
 
 - **Sending (A2).** `MediaSharing.prepare` reads each item through the platform's `MediaPreparer`
-  (`AndroidMediaPreparer`: name, size, type, SHA-256, EXIF time and place with `setRequireOriginal`, a video's own
-  metadata; for pictures one JPEG XL per width, upright, quality 95, effort 7: hen chose Journal's "max" preview
+  (`AndroidMediaPreparer`: name, size, type, SHA-256, EXIF time and place, a video's own
+  metadata; never through `setRequireOriginal`, which without `ACCESS_MEDIA_LOCATION` makes a URI unopenable; for pictures one JPEG XL per width, upright, quality 95, effort 7: hen chose Journal's "max" preview
   quality, and on hen's photos a 1080 × 1440 preview is about 450 to 500 KB). The widths are `PreviewSpec.widths`:
   each receiving screen's (from `AboutContent`, kept in `contact_screens`; 1080 when a phone didn't say) and this
   phone's, none wider than the picture, at most three. Each item gets its own key; its previews are sealed and kept in
@@ -1017,8 +1018,23 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   ones that already have words. Nothing is sent: the audio is the same on both phones but each writes its own words, so
   they may differ a little. A phone without the model (or iOS, for now) shows its bubbles without words. A missed
   push's notification shows the words (`TalkNotifications.words`, which re-posts it silently if it is still up).
-- **The model** (Android, `speech/PushSpeech.kt` in androidApp): ivrit.ai's Zipformer2 66M streaming Hebrew model
-  (CC-BY-4.0, Yakov Kolani), the one hen's Audio Logs app (`transcriptor-kmp`) runs. No onnxruntime and no sherpa-onnx
+- **The language** (2026-12-01, hen: "the model language should be selected per chat, default as system language and
+  allowed to change in global settings"): `SpeechLanguage` (Hebrew, English; sharedLogic `talk/SpeechLanguage.kt`) and
+  `SpeechLanguages.of`: the chat's own choice (`TalkSettings.speechLanguageFor`, set by `ChatSwitches.withSpeechLanguage`,
+  on its contact's or group's page), else Settings › Talk's Speech language (`speechLanguage`: the phone's language, the
+  default, English or Hebrew), else the phone's (Hebrew on a Hebrew phone, English on any other: those are the models there
+  are). `PushTexts.bubble` asks `SpeechToText.transcribe(opus, language)` for its chat's. English comes out of its model in
+  capitals with no punctuation (LibriSpeech's transcripts): `SpokenWords.of` lowercases it and capitalises the first
+  letter and the word I. A language's model not on the phone gives no words yet and downloads on Wi-Fi (Settings
+  shows each language's model with its own Download). The pickers (Settings, a chat's page) grey a language whose
+  model isn't here and say what to do (`SpeechLanguages.selectable`); the phone's language and As in Settings stay selectable. English's graphs have the Hebrew ones' shapes (141-frame chunks
+  every 128, 98 states, 512-wide frames; the vocabulary, 500 tokens, is read from the joiner), checked on the
+  litert-torch conversion. English QNN is published (hencohen83/zipformer2-66m-streaming-en-qnn-sm8750); English on
+  LiteRT is published too (2026-12-01, hen): hencohen83/zipformer2-66m-streaming-en-litert (CPU, 72 MB) and
+  ...-en-litert-sm8750 (NPU, compiled like the Hebrew one; not yet run on a phone).
+- **The Hebrew model** (Android, `speech/PushSpeech.kt` in androidApp): ivrit.ai's Zipformer2 66M streaming Hebrew model
+  (CC-BY-4.0, Yakov Kolani), the one hen's Audio Logs app (`transcriptor-kmp`) runs. **The English model** is icefall's
+  streaming Zipformer2 66M, the same architecture (Zengwei Yao and k2-fsa, Apache-2.0, trained on LibriSpeech, CC-BY-4.0). No onnxruntime and no sherpa-onnx
   since 2026-11-30 (hen: "Qualcomm NPU directly", and "support cpu for phones without Qualcomm"): Talk does what
   sherpa did itself, in sharedLogic (`talk/Fbank.kt`, `talk/Transducer.kt`, tested): Kaldi's 80-band fbank with
   sherpa's settings (checked against kaldi-native-fbank), 1.5 s of quiet after the push, the encoder over chunks of
@@ -1054,14 +1070,13 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   sha256-checked, into noBackupFiles/speech: by itself on Wi-Fi, or on any network from Download in Settings › Talk ›
   Speech model, which shows the model in use, its size and progress. It is kept loaded 2 minutes after a clip is
   written out. The whole clip is fed at once (48 kHz decoded with Android's Opus, low-passed and taken to 16 kHz by
-  `SpeechDownsample`); words and their starts come from the model's pieces (`SpokenWords`). Hebrew only for now, and
-  no punctuation of its own. Debug builds: `am broadcast -n com.chencohen.ptt/.DebugTriggers -a transcribe --es wav
+  `SpeechDownsample`); words and their starts come from the model's pieces (`SpokenWords`). No punctuation of its own. Debug builds: `am broadcast -n com.chencohen.ptt/.DebugTriggers -a transcribe --es wav
   <file in files/> --es engine qnn|litert_npu|cpu` writes out a 16 kHz WAV (logcat PushSpeech).
-- **Settings › Talk › Write out voice bubbles**: on by default (`PttSettings.writeOutPushes`); the Speech model row
-  under it and, on SM8750, the engine in Advanced (screens/settings.md).
+- **Settings › Talk › Write out voice bubbles**: on by default (`PttSettings.writeOutPushes`); the Speech language and
+  Speech models sections under the switches and, on SM8750, the engine in Advanced (screens/settings.md).
 - iOS: no `SpeechToText` yet (the shared fbank and search are ready for it; the graphs would need a runtime there);
   its bubbles show without words.
-- Not yet: Edit text on my bubble, Copy text, writing out again in another language, the listener writing out a push
+- Not yet: Edit text on my bubble, Copy text, writing out again in another language (a chat's language applies to bubbles written from now on), the listener writing out a push
   from an older app, the words in the Chats list's preview.
 
 ## The live talk code's refactor (2026-11-30, hen: "clever layers sound good")

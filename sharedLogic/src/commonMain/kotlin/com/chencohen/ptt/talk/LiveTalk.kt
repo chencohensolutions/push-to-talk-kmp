@@ -249,6 +249,14 @@ internal class LiveTalk(
         }.isSuccess
     }
 
+    /** My push [burstId] in [chat] really stopped: said to the room's others (TalkBeat). False when not in that room. */
+    suspend fun stopped(chat: String, burstId: String): Boolean {
+        val t = transport ?: return false
+        val key = ownKey ?: return false
+        if (_state.value.room != chat) return false
+        return runCatching { t.sendBeat(TalkBeat.sealStopped(key, burstId, random)) }.isSuccess
+    }
+
     /**
      * This phone really plays [talker]'s ("user.device") push [burstId] in [chat] ([status], HeardStatus.heard): said
      * through the room too, sealed with the talker's key (one copy per distinct key of theirs in this chat, normally one),

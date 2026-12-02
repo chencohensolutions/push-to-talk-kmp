@@ -94,9 +94,9 @@ says "Calls need the microphone. Allow it in the app's settings."
 ## Playing a kept call
 
 A call the server kept (someone recorded it) has **On the server · Play** under its line in the chat, and **Play** and
-**Save as file** buttons on its row in the Calls tab. The call's key stays on its entry (`CallEntry.keptKey`) once the
+**Save as file** in its player's top bar. The call's key stays on its entry (`CallEntry.keptKey`) once the
 room's metadata said the server keeps it; the server never has it. Once the call has been downloaded to this phone —
-here, or by Download saved calls — its **Save as file** button is gone, on the Calls-tab row and in the player's top
+here, or by Download saved calls — its **Save as file** button is gone from the player's top
 bar (2026-11-24, hen; the downloaded ids are kept in `TalkSettings.downloadedCalls`).
 
 - **Getting it**: "Getting the call from your server and opening it on this phone…" with a progress bar. The phone
@@ -143,16 +143,16 @@ no talk room is joined (`RoomPlan`'s `phoneCall`: every room None until the call
 before). The call's host callbacks (ring, ongoing, ended, missed) are taken one at a time in the order they came, and
 none for a call already over (`CallHostOrder`): a quick end can no longer leave a call ringing or its session open.
 
-## In the chat and the Calls tab
+## In the chat
 
 Each call is an entry in its chat, in a bubble on the caller's side: the call or video icon and "Voice call · 3:12",
 "Missed video call" (red), "Voice call · Declined", "· No answer", "· Busy", "· Cancelled", "· On another phone",
 "· Couldn't connect". A tap calls back the same way. A saved call adds "Saved · Share", which shares its MP4. Chats' preview line shows the same words.
 
-The **Calls** tab (`CallsList`) lists every call, newest first: the letter circle, the name (red for a missed call),
-"Outgoing" or "Incoming", the call's line and its date and time, a Share button for a saved call, and a call or video
-button at the right that calls back. A tap on the row opens the chat. With no calls yet, its empty state stays: "No calls yet. Calls you make and get
-show here."
+**No Calls tab** (2026-12-02, hen: "remove call screen and chat screen. every contact will be in talk screen"): a
+call's history is its entries in its chat, and a missed call of theirs, while it is the chat's last message, is that
+chat's row's line on the [Talk screen](quick-talk.md), in red (`TalkList.missedCall`). `CallsList` (the tab's list,
+until then: every call newest first, with call-back and Share buttons) is no longer shown.
 
 ## Live talk full screen (2026-11-27, hen)
 

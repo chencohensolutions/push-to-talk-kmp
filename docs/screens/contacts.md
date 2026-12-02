@@ -21,7 +21,8 @@
   kept one (`Contact.changedKey`): nothing is sent to them until **Accept the new number**, which keeps the new key and
   clears Verified.
 - **Safety number**: Verified, or "Not verified: compare it with them"; opens the safety number.
-- **Quick talk** (a switch; paired, not blocked): the contact is a page of the [Talk tab](quick-talk.md). Then
+- **Show on the Talk screen** (a switch, Quick talk; paired, not blocked): "Pinned at the top of the Talk screen, in the
+  order you pinned them." ([quick-talk.md](quick-talk.md); iOS has it too). Then
   **When I’m away** (Play aloud or Notify only).
 - **Block <user>** (red: "They can’t reach you and you can’t reach them until you unblock.") or **Unblock <user>**.
 - **Remove <user>** (red): asks first in the message bar, "Remove <user> from your contacts?" with **Remove**; then
@@ -61,6 +62,12 @@ sent.
 when I mute them, Mute without telling them: whether Mute, Hang up and Dismiss tell this chat's talkers (talk.md,
 "Dismiss a push"). This phone's only.
 
+**Speech language** (2026-12-01, hen), under it: As in Settings (the default; it says
+which language that is now, and when its model isn't on the phone that there are no words until it downloads), English,
+Hebrew: the language this chat's voice bubbles are written out in (design.md, "Pushes as text"). A language whose model
+isn't on this phone is greyed and can't be chosen, with "Download the English model first (156 MB), under Speech models in
+Settings › Talk" under it; one already chosen stays chosen with the same words. This phone's only.
+
 **Videos › Download videos at once** (a contact's page and a group's page, after Chat colours; off by default,
 2026-11-28, hen): off, a shared video's preview is fetched when the chat is opened (and only then does it count as
 received); on, as soon as it comes. Pictures always come at once.
@@ -91,11 +98,13 @@ Their level is under their name on the contact's page, and its switches are a ca
   (2026-12-01, hen: "the his battery below his name, on the same chat settings screen"): a drawn battery (it fills from
   the left in Hebrew too, as the system's) and "Battery 62%", then "4 minutes ago · not charging". Red at 10% or less,
   green while charging. The card has only the switches below.
-- **Share my battery**, off by default for every chat: on, this phone tells this contact its battery end to end
-  (`BatteryContent`, a message with `PushKind.NONE`: queued for a phone that is away, never a wake-up; the server sees
-  nothing). Only when its step changes (`BatteryRules.step`: tens above 10%, then 10, 5 and each below 5) or charging
-  starts or stops; in the background the connection opens for it, as a push would. Off, it is told I stopped, and my
-  battery goes from their phone. One-to-one chats only for now.
+- **Share my battery**, off by default for every chat: on, this phone answers this contact's asks for its battery end to
+  end (`BatteryContent`; the server sees nothing). The level is no longer sent by itself on step changes
+  (2026-12-02, hen: "send my battery state only when user requests"); it goes only in answer to an ask (below), and in
+  a message (`PushKind.NONE`: queued for a phone that is away, never a wake-up push) when the phone is plugged in or
+  unplugged ("keep the plug and unplug"), once the contact has been told a reading; in the background the connection
+  opens for that, as a push would. Off, it is told I stopped (-1), and my battery goes from their phone. One-to-one
+  chats only for now.
 - **Asked while the chat is open** (2026-12-01, hen: "request battery status when i enter the chat, and request update
   every one minute only when im in the chat"): opening a one-to-one chat asks the contact's phone for its battery
   (`BatteryAskContent`), and again every minute while the chat stays open and the app is in front; leaving the chat or

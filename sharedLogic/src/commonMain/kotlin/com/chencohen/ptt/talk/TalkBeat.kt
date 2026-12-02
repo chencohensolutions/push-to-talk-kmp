@@ -28,6 +28,13 @@ object TalkBeat {
      */
     private const val SINCE_AAD = "talk beat v1 hands-free since"
 
+    /**
+     * "I stopped" (2026-12-01, hen: "i want the real stop will be seen instantly"): sent once when my push really ends,
+     * never when it is renewed, so a listener ends my live state at once and holds it only for a floor that ends without
+     * it (a renewal, or an older app). An older app opens none of it and goes on as before.
+     */
+    private const val STOPPED_AAD = "talk beat v1 stopped"
+
     /** The data channel's topic for beats. */
     const val TOPIC = "beat"
 
@@ -48,12 +55,22 @@ object TalkBeat {
         return nonce + Aes256Gcm.seal(key, nonce, SINCE_AAD.encodeToByteArray(), "$burstId|${ageMs.coerceAtLeast(0L)}".encodeToByteArray())
     }
 
-    /** What a beat says: its burst, whether hands-free, and (the newer kind) how long ago its run went hands-free. */
-    data class Beat(val burstId: String, val handsFree: Boolean, val handsFreeAgeMs: Long? = null)
+    /** The message saying [burstId] really stopped ([STOPPED_AAD]). */
+    fun sealStopped(key: ByteArray, burstId: String, random: Random = Random.Default): ByteArray {
+        val nonce = random.nextBytes(12)
+        return nonce + Aes256Gcm.seal(key, nonce, STOPPED_AAD.encodeToByteArray(), burstId.encodeToByteArray())
+    }
+
+    /**
+     * What a beat says: its burst, whether hands-free, (the newer kind) how long ago its run went hands-free, and
+     * whether the push really stopped.
+     */
+    data class Beat(val burstId: String, val handsFree: Boolean, val handsFreeAgeMs: Long? = null, val stopped: Boolean = false)
 
     /** Any kind of beat in [bytes], or null when it doesn't open with [key]. */
     fun read(key: ByteArray, bytes: ByteArray): Beat? {
         openAny(key, bytes)?.let { (burst, handsFree) -> return Beat(burst, handsFree) }
+        opened(key, bytes, STOPPED_AAD)?.let { return Beat(it, false, stopped = true) }
         val plain = opened(key, bytes, SINCE_AAD, 96) ?: return null
         val burst = plain.substringBefore('|').takeIf { it.isNotEmpty() && it.length <= 64 } ?: return null
         val age = plain.substringAfter('|', "").toLongOrNull()?.takeIf { it >= 0 } ?: return null

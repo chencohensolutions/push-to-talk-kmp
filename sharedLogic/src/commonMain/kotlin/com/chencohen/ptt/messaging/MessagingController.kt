@@ -121,6 +121,9 @@ class MessagingController internal constructor(
     /** Sends [body] to [user] end to end; offline, it waits in the outbox. [done] says Failed only for an error before it was kept. */
     fun sendText(user: String, body: String, done: (ContactResult) -> Unit) = act(done) { messaging.sendText(user, body) }
 
+    /** Sends [body] in [chat] as a reply to message [id] (its item [item], "" the whole): a thread's writing box. What it answers goes with the call. */
+    fun sendReply(chat: String, body: String, id: String, item: String, done: (ContactResult) -> Unit) = act(done) { messaging.sendReply(chat, body, id, item) }
+
     /** [chat]'s composer answers message [id] (its item [item], "" the whole), or nothing ([id] null): a reply. */
     fun replyTo(chat: String, id: String?, item: String) = messaging.replyTo(chat, id, item)
 
@@ -584,6 +587,15 @@ class MessagingController internal constructor(
     val talkSettings: TalkSettings get() = messaging.talkSettings()
 
     fun setTalkSettings(settings: TalkSettings) = onWork { messaging.setTalkSettings(settings) }
+
+    /** The options card's switch [option] of [chat] (2026-12-01, hen); Quiet and Urgent turn each other off. */
+    fun setChatOption(chat: String, option: ChatOption, on: Boolean) = onWork { messaging.setChatOption(chat, option, on) }
+
+    /** The duration of [chat]'s Quiet or Urgent ([ToneLength]). */
+    fun setToneLength(chat: String, length: Int) = onWork { messaging.setToneLength(chat, length) }
+
+    /** [chat]'s silence from the options card: their voice and their messages, for [length] ([SilenceLength]). */
+    fun setSilence(chat: String, voice: Boolean, messages: Boolean, length: Int) = onWork { messaging.setSilence(chat, voice, messages, length) }
 
     /** Records that a kept call was downloaded from the server, so its Download button is gone. */
     fun markCallDownloaded(id: String) = onWork { messaging.markCallDownloaded(id) }

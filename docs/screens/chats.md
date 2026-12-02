@@ -1,41 +1,41 @@
-# Chats (home)
+# Home (the Talk screen) and its cards
 
-The app's home once this phone is enrolled (`ui/home/HomeApp.kt`), Signal's layout in Journal's look. It renders
-`ConnectionController`'s state and `MessagingController`'s (`MessagingState`: keys, /ws, contacts, pair requests, the
-conversations and how many texts of each aren't read). A contact opens their [conversation](conversation.md).
+Home is the [Talk screen](quick-talk.md) since 2026-12-02 (hen: "remove call screen and chat screen. every contact will
+be in talk screen"): every contact and group is a row there, the pinned ones first. **There are no tabs any more**: the
+Chats and Calls tabs and their segmented pill at the bottom are gone, and Push sits where the pill was. It is
+`ui/home/HomeApp.kt` (`HomeScreen`), rendering `ConnectionController`'s state and `MessagingController`'s
+(`MessagingState`). What each old tab did is now:
 
-- **Top bar:** the profile circle (the account's first letter in ink, or a person icon before the server says who
-  this is), which opens [Settings](settings.md); the tab's title, "Talk", "Chats" or "Calls", in ScreenTitle; and the
-  **Offline** pill (orange cloud), only while the server can't be reached (`ServerHealth.OFFLINE`).
-- **Cards** at the top (`HomeCard`), only when there is something to do:
-  - **"Talk 1.2.0 is available"** with **Update**, when a newer release is out (also on the Talk tab; see
-    [design.md](../design.md), "App updates").
+- **Chats' list**: the Talk screen's list (everyone but the pinned ones in Chats' order, the latest text first, then the
+  newest contacts and groups: `ChatList.rows`). Each row says what Chats' row said (`ChatList.line`: Blocked; "Safety
+  number changed" in orange; "Waiting for them to confirm"; "You: …"; a group's "author: …"; Paired) and its unread
+  count. A touch puts it on the stage; a touch on the stage opens the [conversation](conversation.md).
+- **Calls' list**: a call's entries are in its chat ([calls.md](calls.md)); a missed call of theirs, while it is the
+  chat's last message, is its row's line in red.
+- **The pencil** (New chat): the **+** in the Talk screen's header opens [New chat](contacts.md) (add a contact, a new
+  group, invite a friend).
+- **The cards**: at the top of the Talk screen's list (`HomeCards`), only when there is something to do:
   - **Register again** (warning mark), when the server refuses this phone's certificate or the phone has no identity
     (`ServerHealth.REJECTED`): **Register again** opens the [enrollment wizard](enrollment.md).
-  - **"<user> wants to pair"**, one per pair request (someone scanned this phone's code): **Review** opens
-    [Add contact](add-contact.md) on that request.
+  - **"Talk 1.2.0 is available"** with **Update**, when a newer release is out ([design.md](../design.md), "App updates").
+  - How the app should refer to me, once ([settings.md](settings.md)).
   - **"Finishing linking"**, no button, while this phone waits for the identity key from the phone whose Link a
-    phone code it enrolled with (`KeysState.Linking`): "Open Talk on your other phone and keep it
-    connected: it sends this phone your keys and contacts."
+    phone code it enrolled with (`KeysState.Linking`).
   - When the server has another identity key for this account (`KeysState.OtherIdentity`), two cards:
-    **"Link this phone to your other one"**: "On your other phone open Settings, Linked devices, and scan the code
-    it shows. …"; **Scan the code** opens the scanner (`linkWithScanned`; a code of another account says "That
-    isn't a Link a phone code of this account."). Then **"Another phone of yours holds your keys"** (warning mark):
-    **Start over** makes a new identity key (`replaceIdentityKey`); contacts then see a changed safety number.
-    Until then this phone uploads no keys.
-  - When the keys couldn't be uploaded (`KeysState.Failed`), a muted line says why; it is tried again at the next
-    connection.
-- **Chats** tab: the contacts (`ContactRow`): the letter in a Raised circle, the name, and one line: Blocked;
-  "Safety number changed" in orange; "Waiting for them to confirm"; else the last message ("You: …" for one sent): its words, a call's
-  line, "Talk · 0:04" or "Voice message · 0:12", "Message deleted", and for a picture, video or file without words its
-  caption, else "Picture", "Video" or "File" (`MessagePreview.of`, both apps; the Talk tab's line too); else Paired. The count of unread texts in an ink pill, and a shield (amber) only for a contact whose safety number is not verified; a tap on it opens the safety number (2026-11-26, hen: "show only when not verified"). A contact who can't hear now has a badge on their face (see talk.md, "Who can hear you"). The latest text first,
-  then the newest contacts. A tap opens the [conversation](conversation.md). With no contacts: a chat icon over "No chats yet. Add a contact by scanning their
-  QR code."
-- **Calls** tab: every call, newest first, with call-back buttons ([calls.md](calls.md)); before the first, a call
-  icon over "No calls yet. Calls you make and get show here."
-- **The pencil** (new chat), bottom right on Chats only, in ink: opens [New chat](contacts.md).
-- **Tabs** at the bottom: Talk, Chats and Calls in one segmented pill (`SegmentedBar`), the selected one in ink. The
-  app opens on [Talk](quick-talk.md), the Quick talk chats.
+    **"Link this phone to your other one"** with **Scan the code** (`linkWithScanned`; a code of another account says
+    "That isn't a Link a phone code of this account."), then **"Another phone of yours holds your keys"** (warning
+    mark) with **Start over** (`replaceIdentityKey`). Until then this phone uploads no keys.
+  - When the keys couldn't be uploaded (`KeysState.Failed`), a muted line says why.
+  - A group invitation: **"<owner> invited you to <group>"**, opening the group's page.
+  - **"<user> wants to pair"**, one per pair request: **Review** opens [Add contact](add-contact.md) on that request.
+- **No contact or group yet**: the header (Talk and +), the cards, then "No chats yet. Add a contact by scanning their
+  QR code." and **New chat**.
+- **The corner**: my profile circle (my own face, else my letter in ink), which opens [Settings](settings.md), and the
+  **Offline** pill (orange cloud) beside it while the server can't be reached (`ServerHealth.OFFLINE`).
+
+iOS's home (`HomeScreen.swift`) is its list in the same order, titled Talk: the pinned chats under "Pinned", then
+"Everyone", a search field, the cards above, the pencil for New chat; a touch opens the chat. The stage and Push come
+to iOS with its Talk screen.
 
 The pages over home (Settings, New chat, Add contact, a contact, a safety number) are a stack kept across rotations;
 Back closes the top one. Messages (`MessageBar`) sit above the tabs on home and at the bottom of a page.

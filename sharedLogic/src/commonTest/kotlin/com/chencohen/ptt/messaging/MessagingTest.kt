@@ -1171,6 +1171,19 @@ class MessagingTest {
         hen.messaging.sendText("dana", "plain")
         advanceUntilIdle()
         assertNull(dana.state.lastMessages["hen"]?.replyTo)
+        // A thread's writing box sends with what it answers (2026-12-02): the box closes on Send and the composer
+        // answers nothing by the time the send runs, and the reply is still that thread's, on both phones.
+        hen.messaging.replyTo("dana", root.id, "")
+        hen.messaging.replyTo("dana", null, "")
+        val boxed = hen.messaging.sendReply("dana", "from the box", root.id, "")
+        advanceUntilIdle()
+        assertEquals(ReplyRef(root.id), boxed.replyTo)
+        assertEquals(ReplyRef(root.id), dana.state.lastMessages["hen"]?.replyTo)
+        assertTrue(Replies(hen.state.conversations["dana"].orEmpty()).of(root.id).any { it.body == "from the box" })
+        assertTrue(Replies(dana.state.conversations["hen"].orEmpty()).of(root.id).any { it.body == "from the box" })
+        // From a box on a reply: the reply's own message, one level deep.
+        assertEquals(ReplyRef(root.id), hen.messaging.sendReply("dana", "deep", reply.id, "").replyTo)
+        advanceUntilIdle()
         dana.messaging.foldReplies(root.id, "", folded = true)
         assertEquals(setOf(""), dana.state.conversations["hen"]!!.first { it.id == root.id }.repliesFolded)
         assertTrue(hen.state.conversations["dana"]!!.first { it.id == root.id }.repliesFolded.isEmpty())

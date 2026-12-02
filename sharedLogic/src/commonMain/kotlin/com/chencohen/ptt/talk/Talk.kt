@@ -119,6 +119,11 @@ data class Talker(
     val handsFreeSince: Long = 0L,
     /** Their push is urgent (its floor said so): it comes through a mute (dismiss) of their chat. */
     val urgent: Boolean = false,
+    /**
+     * Their push before this one was video and this one carries it on (a renewal): video until its own clip says
+     * otherwise, so their picture's place stays while its first frames are on the way.
+     */
+    val videoCarried: Boolean = false,
 )
 
 /** A clip playing now. */
@@ -472,12 +477,22 @@ internal class Talk(
      */
     var saveBattery: (chat: String) -> Boolean = { false }
 
+    /**
+     * [chat]'s Send quietly or Send urgent now (Tone; 2026-12-01, hen: the options button): an urgent one makes every push
+     * there urgent, a quiet one marks it [ClipContent.quiet]. [toneUsed] after a push went with it ("just the next one").
+     */
+    var pushTone: (chat: String) -> Int = { 0 }
+    var toneUsed: (chat: String) -> Unit = {}
+
+    /** [chat] is open here, in front (or answered in its window): a quiet push still plays live in it. */
+    var chatOnScreen: (chat: String) -> Boolean = { false }
+
     /** This phone's own battery is low and shared with [chat]: a push there may be one its talker saves. */
     var ownBatteryLow: (chat: String) -> Boolean = { false }
     /** A push from [chat] going on now is saved for this phone's battery, or its clip start isn't here yet to say. */
     fun savingFrom(chat: String): Boolean = bursts.values.any {
         it.chat == chat && !it.ended && now() - it.createdAt < STALE_TALKER_MS &&
-            (it.awaitsClip || it.told == HeardStatus.SAVED_LOW_BATTERY)
+            (it.awaitsClip || it.told == HeardStatus.SAVED_LOW_BATTERY || it.told == HeardStatus.SAVED_QUIET)
     }
 
     var player: TalkPlayer? = null
@@ -598,7 +613,10 @@ internal class Talk(
         override val own: OwnTalk? get() = _state.value.own
         override val pressing: Boolean get() = outgoing != null || connecting != null
         override fun press(chat: String, video: Boolean?, urgent: Boolean) = this@Talk.press(chat, video, urgent)
-        override fun release(send: Boolean) = this@Talk.release(send)
+        override fun release(send: Boolean, renewing: Boolean) = this@Talk.release(send, renewing)
+        override fun stoppedRenewing(chat: String, clip: String) {
+            scope.launch { live?.stopped(chat, clip) }
+        }
         override fun markUrgent() {
             this@Talk.markUrgent()
         }
@@ -693,6 +711,10 @@ internal class Talk(
         var videoBytes = 0L
         var pendingBytes = 0
         var pendingAudio = 0
+        /** A quiet push (Send quietly): its listeners keep it unless the chat is open there. */
+        var quiet = false
+        /** The chat's Tone when it began, for a voice message. */
+        var tone = 0
         /** An urgent push (the red bell). */
         var urgent = false
     }
@@ -740,7 +762,7 @@ internal class Talk(
         store.message(out.id)?.let { m -> m.clip?.let { c -> store.putMessage(m.copy(clip = c.copy(video = true))) } }
         scope.launch {
             live?.talking(out.chat, true, true) { out.liveNow() }
-            runCatching { sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = true, urgent = out.urgent)), PushKind.NONE) }
+            runCatching { sendContent(out.chat, Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = true, urgent = out.urgent, quiet = out.quiet && !out.urgent)), PushKind.NONE) }
         }
         return true
     }
@@ -772,7 +794,11 @@ internal class Talk(
         // In the conversation's room, the room's microphone feeds the clip too.
         val mic = captureOverride ?: (if (voiceOnly) null else live?.captureFor(chat)) ?: capture ?: return refuse(chat, OwnTalk.MIC)
         val out = Outgoing(chat, voiceOnly, roomMode)
-        out.urgent = urgent && !voiceOnly
+        val tone = pushTone(chat)
+        out.urgent = (urgent || tone == com.chencohen.ptt.messaging.Tone.URGENT) && !voiceOnly
+        out.quiet = tone == com.chencohen.ptt.messaging.Tone.QUIET && !out.urgent && !voiceOnly
+        // A voice message carries it too (kept on the message, sent in its clip).
+        out.tone = tone
         out.mic = mic
         // One to one, both talk at once: what they say now goes on playing while I talk (2026-11-25, hen). Anything
         // else playing (an older clip, a group's burst) stops.
@@ -929,7 +955,7 @@ internal class Talk(
     val connectingIn: String? get() = connecting?.chat
 
     /** The button came up: the clip ends (and a voice message is sent, unless [send] is false: cancelled). */
-    fun release(send: Boolean = true) {
+    fun release(send: Boolean = true, renewing: Boolean = false) {
         connecting?.let { c ->
             // Let go while still connecting: nothing was recorded or sent.
             connecting = null
@@ -948,6 +974,9 @@ internal class Talk(
             videoCapture?.faces(null)
             videoCapture?.stop()
         }
+        // A real stop is said through the room, ahead of the floor's end, so the others see it at once (TalkBeat).
+        // Asked for is enough: the others may be told of the floor before this phone is.
+        if (!renewing && !out.voiceOnly && out.asked) scope.launch { live?.stopped(out.chat, out.id) }
         out.mic?.stop()
         out.packets.trySend(Captured.End)
         if (!out.voiceOnly) scope.launch { live?.talking(out.chat, false) }
@@ -1090,8 +1119,10 @@ internal class Talk(
                         out.id, out.chat, outgoing = true, body = "", at = out.startedAt, status = MessageStatus.PENDING,
                         author = if (Group.idOf(out.chat) != null) me()?.user else null,
                         clip = Clip(out.id, Base64.encode(out.key), ClipKind.VOICE, duration, kept = true, video = out.video),
+                        tone = out.tone,
                     )
                 )
+                if (out.tone != 0) toneUsed(out.chat)
                 publish()
                 scope.launch { deliverVoice(out.id) }
                 texts.bubble(out.id, out.chat, me()?.user.orEmpty(), duration)
@@ -1119,7 +1150,7 @@ internal class Talk(
                 store.putMessage(message.copy(clip = clip.copy(uploaded = true)))
             }
             val key = Base64.decode(clip.key)
-            sendContent(message.user, Content(clip = ClipContent(id, key, ClipContent.VOICE, message.at, clip.durationMs, video = clip.video)), PushKind.MESSAGE)
+            sendContent(message.user, Content(clip = ClipContent(id, key, ClipContent.VOICE, message.at, clip.durationMs, video = clip.video, urgent = message.tone == com.chencohen.ptt.messaging.Tone.URGENT, quiet = message.tone == com.chencohen.ptt.messaging.Tone.QUIET)), PushKind.MESSAGE)
             MessageStatus.SENT
         } catch (e: CancellationException) {
             throw e
@@ -1165,10 +1196,12 @@ internal class Talk(
         scope.launch {
             try {
                 val save = saveBattery(out.chat) && !out.urgent
+                val quiet = out.quiet && !out.urgent
+                if (out.urgent || quiet) toneUsed(out.chat)
                 sendContent(
                     out.chat,
-                    Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = out.urgent, saveBattery = save)),
-                    if (save) PushKind.MESSAGE else PushKind.TALK,
+                    Content(clip = ClipContent(out.id, out.key, ClipContent.BURST, out.startedAt, video = out.video, urgent = out.urgent, saveBattery = save, quiet = quiet)),
+                    if (save || quiet) PushKind.MESSAGE else PushKind.TALK,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -1219,10 +1252,9 @@ internal class Talk(
      * TalkBeat.LOST_MS, their microphone gone quiet in the room): gone from the live row at once, others' audio
      * undimmed, its message's length and heard set, and the server's copy fetched for what didn't come.
      */
-    private fun endTheirs(chat: String, burstId: String) {
+    private fun endTheirs(chat: String, burstId: String, keepOnRow: Boolean = false) {
         val talker = _state.value.talking[chat]?.firstOrNull { it.clip == burstId }
-        _state.update { state -> state.withoutTalker(burstId) }
-        dimmer.quiet("live:$burstId")
+        if (!keepOnRow) leaveRow(burstId)
         // Heard live (LiveKit): heard, and, with no clip stream counted, as long as the floor was held.
         if (talker != null) {
             store.message(burstId)?.let { m ->
@@ -1235,13 +1267,12 @@ internal class Talk(
                 }
             }
         }
-        // A room only listened in for this chat goes a while after its last push (LiveTalk.stopListening).
-        if (_state.value.talking[chat].orEmpty().none { it.clip != burstId }) live?.stopListening(chat)
+        if (!keepOnRow) listenedOut(chat, burstId)
         bursts[burstId]?.let { burst ->
             finishRecording(burst)
             burst.ended = true
             // A saved one over: the bar's Push may hold its room again (savingFrom).
-            if (burst.awaitsClip || burst.told == HeardStatus.SAVED_LOW_BATTERY) live?.replan()
+            if (burst.awaitsClip || burst.told == HeardStatus.SAVED_LOW_BATTERY || burst.told == HeardStatus.SAVED_QUIET) live?.replan()
             // Ended without its last segment here: the server's copy has the rest.
             // Heard live through the room: there may be no clip at all (the sender uploads it only when
             // someone can't hear it live), and nothing is missing.
@@ -1260,6 +1291,81 @@ internal class Talk(
         }
     }
 
+    /** [burstId] off the live row, others' audio no longer dimmed for it. */
+    private fun leaveRow(burstId: String) {
+        _state.update { state -> state.withoutTalker(burstId) }
+        dimmer.quiet("live:$burstId")
+    }
+
+    /** A room only listened in for this chat goes a while after its last push (LiveTalk.stopListening). */
+    private fun listenedOut(chat: String, burstId: String) {
+        if (_state.value.talking[chat].orEmpty().none { it.clip != burstId }) live?.stopListening(chat)
+    }
+
+    // --- Through a renewal ------------------------------------------------------------------------------------------
+
+    /** A talker whose floor ended a moment ago, still on the live row in case their next one is on its way. */
+    private class Held(val chat: String, val identity: String, val talker: Talker)
+
+    /** By burst id, until its next burst takes its place or [RENEW_HOLD_MS] pass. */
+    private val held = mutableMapOf<String, Held>()
+
+    /** Pushes their talker said they really stopped (TalkBeat), by burst: the identity that said it. */
+    private val saidStopped = LinkedHashMap<String, String>()
+
+    /** [identity] says [burstId] really stopped: off the live row now, held or not, and its floor's end holds nothing. */
+    private fun theyStopped(identity: String, burstId: String) {
+        saidStopped[burstId] = identity
+        stopsDue.remove(burstId)?.cancel()
+        if (saidStopped.size > 50) saidStopped.remove(saidStopped.keys.first())
+        held[burstId]?.let { h ->
+            if (h.identity != identity) return
+            held.remove(burstId)
+            leaveRow(burstId)
+            listenedOut(h.chat, burstId)
+            return
+        }
+        if (cleared[burstId]?.second?.let { "${it.user}.${it.device}" == identity } == true) {
+            cleared.remove(burstId)
+            return
+        }
+        val chat = _state.value.talking.entries.firstOrNull { (_, list) ->
+            list.any { it.clip == burstId && "${it.user}.${it.device}" == identity }
+        }?.key ?: return
+        signs.forget(burstId)
+        endTheirs(chat, burstId)
+        // Playing here live: what came still plays, then it stops.
+        bursts[burstId]?.takeIf { it.playing }?.let { watchPlayback(it) }
+    }
+
+    /** Hands-free and video talkers the room said stopped ([onStopped]), by burst: waiting to see if that was all. */
+    private val stopsDue = mutableMapOf<String, Job>()
+
+    private fun videoOf(chat: String, t: Talker): Boolean =
+        t.videoCarried || bursts[t.clip]?.video == true || store.message(t.clip)?.clip?.video == true
+
+    /**
+     * [talker]'s floor was let go of ([burstId]) with no word that they stopped ([theyStopped]). A hands-free or video
+     * push is renewed by a new floor under a second later, and the floor's end says the same for a renewal as for a
+     * Stop (an older app says nothing more), so they stay on the live row for [RENEW_HOLD_MS]
+     * (2026-12-01, hen: "sometimes her pill goes away and returns as not handsfree and the video return without she
+     * done anything"). All else that ends with a floor ends at once.
+     */
+    private fun holdTheirs(chat: String, talker: Talker, video: Boolean) {
+        val burstId = talker.clip
+        endTheirs(chat, burstId, keepOnRow = true)
+        val kept = talker.copy(videoCarried = video)
+        held[burstId] = Held(chat, "${talker.user}.${talker.device}", kept)
+        _state.update { it.withTalker(chat, kept) }
+        scope.launch {
+            delay(RENEW_HOLD_MS)
+            // Also after their next burst took its place: that one has begun to dim others' audio by now.
+            held.remove(burstId)
+            leaveRow(burstId)
+            listenedOut(chat, burstId)
+        }
+    }
+
     // --- Live for exactly as long as they transmit (2026-11-25, hen) --------------------------------------------------
 
     /** Each talker's last sign of life (TalkBeat): beats, live segments, its floor's start. */
@@ -1275,8 +1381,13 @@ internal class Talk(
      * here (2026-11-30, refactor step 3: a run paused for a push in another chat keeps its start, and with it the call
      * time; before, a gap longer than LiveRun.GAP_MS started a new one).
      */
-    fun onBeat(identity: String, burstId: String, handsFree: Boolean = false, handsFreeAgeMs: Long? = null) {
+    fun onBeat(identity: String, burstId: String, handsFree: Boolean = false, handsFreeAgeMs: Long? = null, stopped: Boolean = false) {
         if (!validId(burstId)) return
+        if (stopped) return theyStopped(identity, burstId)
+        // A beat of a floor that has ended, still shown for its renewal, or of a push they said they stopped.
+        if (burstId in held || saidStopped[burstId] == identity) return
+        // A beat again: their microphone going quiet wasn't a stop.
+        stopsDue.remove(burstId)?.cancel()
         val known = _state.value.talking.values.any { list -> list.any { it.clip == burstId && "${it.user}.${it.device}" == identity } } ||
             cleared[burstId]?.second?.let { "${it.user}.${it.device}" == identity } == true
         if (!known) return
@@ -1309,11 +1420,23 @@ internal class Talk(
     /** [identity] stopped transmitting in the room (microphone muted or unpublished, or gone): their live ends now. */
     fun onStopped(identity: String) {
         _state.value.talking.forEach { (chat, list) ->
-            list.filter { "${it.user}.${it.device}" == identity }.forEach { t -> loseTheirs(chat, t) }
+            list.filter { "${it.user}.${it.device}" == identity && it.clip !in held }.forEach { t ->
+                if (!t.handsFree && !videoOf(chat, t)) return@forEach loseTheirs(chat, t)
+                // A renewal mutes their microphone too, and its floor's end may be on a slower way here: a real stop
+                // says so itself ([theyStopped]), so this one waits as the floor's end does.
+                if (t.clip !in stopsDue) stopsDue[t.clip] = scope.launch {
+                    delay(RENEW_HOLD_MS)
+                    stopsDue.remove(t.clip)
+                    _state.value.talking[chat]?.firstOrNull { it.clip == t.clip }?.let {
+                        loseTheirs(chat, it)
+                        bursts[t.clip]?.takeIf { b -> b.playing }?.let { b -> watchPlayback(b) }
+                    }
+                }
+            }
         }
         // Their push playing here live ends too: what came still plays, then it stops (its end, as if it had come).
         _state.value.playing?.takeIf { it.live }?.let { p ->
-            bursts[p.clip]?.takeIf { b -> !b.ended && "${b.from}.${b.device}" == identity }?.let { b ->
+            bursts[p.clip]?.takeIf { b -> !b.ended && b.id !in stopsDue && "${b.from}.${b.device}" == identity }?.let { b ->
                 endTheirs(b.chat, b.id)
                 watchPlayback(b)
             }
@@ -1356,7 +1479,7 @@ internal class Talk(
     fun reconnected() {
         val fresh = signs.freshWithin(TalkBeat.LOST_MS)
         _state.value.talking.forEach { (chat, list) ->
-            list.filter { it.clip !in fresh }.forEach { t -> loseTheirs(chat, t) }
+            list.filter { it.clip !in fresh && it.clip !in held }.forEach { t -> loseTheirs(chat, t) }
         }
         val ends = unsentEnds.toList()
         unsentEnds.clear()
@@ -1468,15 +1591,31 @@ internal class Talk(
             }
             TalkEvent.STARTED -> {
                 val identity = "${s.talkerUser}.${s.talkerDevice}"
+                // Their last floor, ended a moment ago and still shown: this one carries it on.
+                val before = held.values.firstOrNull { it.chat == chat && it.identity == identity }?.talker
                 val seen = handsFreeSeen[identity]
-                val carried = seen != null && now() - seen < LiveRun.GAP_MS
+                val recently = seen != null && now() - seen < LiveRun.GAP_MS
+                val carried = before?.handsFree == true || recently
                 val talker = Talker(
                     s.talkerUser, s.talkerDevice, s.burstId, s.startedAt.takeIf { t -> t > 0 } ?: now(),
                     handsFree = carried,
-                    handsFreeSince = if (carried) handsFreeFrom[identity] ?: now() else 0L,
+                    handsFreeSince = when {
+                        before?.handsFree == true -> before.handsFreeSince
+                        carried -> handsFreeFrom[identity] ?: now()
+                        else -> 0L
+                    },
                     urgent = s.urgent,
+                    // Not when its own clip, come first, already says voice.
+                    videoCarried = before?.videoCarried == true && store.message(s.burstId)?.clip?.video != false,
                 )
-                _state.update { it.withTalker(chat, talker) }
+                why(
+                    "theirs ${s.burstId.takeLast(6)} $identity: hands-free ${talker.handsFree}, video carried ${talker.videoCarried}, " +
+                        "hands-free beat ${seen?.let { "${now() - it} ms ago" } ?: "none"}, " +
+                        (before?.let { "after ${it.clip.takeLast(6)} (hands-free ${it.handsFree}, video ${it.videoCarried})" } ?: "nothing held")
+                )
+                // One step: the row is never without them.
+                if (before != null) held.remove(before.clip)
+                _state.update { st -> (before?.let { st.withoutTalker(it.clip) } ?: st).withTalker(chat, talker) }
                 signs.started(s.burstId)
                 // A floor never longer than the server's limit: if its end never came (a dropped frame), it goes anyway.
                 scope.launch {
@@ -1504,8 +1643,16 @@ internal class Talk(
             }
             TalkEvent.ENDED -> {
                 signs.forget(s.burstId)
+                stopsDue.remove(s.burstId)?.cancel()
                 cleared.remove(s.burstId)
-                endTheirs(chat, s.burstId)
+                val talker = _state.value.talking[chat]?.firstOrNull { it.clip == s.burstId }
+                val video = talker != null && videoOf(chat, talker)
+                val said = saidStopped[s.burstId] == "${s.talkerUser}.${s.talkerDevice}"
+                if (!said && s.endReason == TalkEndReason.RELEASED && talker != null && talker.user != me()?.user && (talker.handsFree || video)) {
+                    holdTheirs(chat, talker, video)
+                } else {
+                    endTheirs(chat, s.burstId)
+                }
                 if (out != null && s.endReason != TalkEndReason.RELEASED) {
                     // The server ended it (60 s, or the connection dropped): what is recorded until now is the clip.
                     if (s.endReason == TalkEndReason.DROPPED) toVoice(out) else release()
@@ -1557,6 +1704,8 @@ internal class Talk(
         var urgent = false
         /** Its talker saves this phone's battery ([ClipContent.saveBattery]): kept for later unless in the room. */
         var saveBattery = false
+        /** Its talker sent it quietly ([ClipContent.quiet]): kept for later unless its chat is open here. */
+        var sentQuietly = false
         /** Announced while [ownBatteryLow]: nothing is decided, nor its room joined, before its clip start says. */
         var awaitsClip = false
         /** Played through Do Not Disturb or silence (an urgent push let through): its HeardStatus; 0 not. */
@@ -1845,6 +1994,8 @@ internal class Talk(
                     status = MessageStatus.SENT, read = outgoingCopy,
                     author = if (Group.idOf(chat) != null) from else null,
                     clip = Clip(clip.id, Base64.encode(clip.key), kind, clip.durationMs, video = clip.video, urgent = clip.urgent),
+                    // A voice message sent quietly or urgent (2026-12-01, hen), shown and notified as a text is.
+                    tone = if (kind != ClipKind.VOICE) 0 else if (clip.quiet) com.chencohen.ptt.messaging.Tone.QUIET else if (clip.urgent) com.chencohen.ptt.messaging.Tone.URGENT else 0,
                 )
             )
         } else {
@@ -1865,7 +2016,13 @@ internal class Talk(
         burst.key = clip.key
         burst.sentAt = clip.sentAt
         burst.video = clip.video
+        // What this burst's own clip says replaces what was carried into it (a renewal that turned to voice).
+        if (!clip.video) _state.update { st ->
+            val t = st.talking[chat]?.firstOrNull { it.clip == clip.id && it.videoCarried } ?: return@update st
+            st.withTalker(chat, t.copy(videoCarried = false))
+        }
         burst.saveBattery = clip.saveBattery
+        burst.sentQuietly = clip.quiet && !clip.urgent
         if (burst.awaitsClip) {
             burst.awaitsClip = false
             // Not one to save after all: its room is joined now.
@@ -1903,7 +2060,13 @@ internal class Talk(
         val lowBattery = burst.saveBattery && !burst.urgent && live?.inRoom(burst.chat) != true
         val heard = CanHearRules.decide(hearNow(), burst.urgent, allowed, dndGate?.canOpen() == true, dismissed)
         // Muted, Do Not Disturb or a call keep their own reason; low battery only saves what would have played.
-        val decision = if (lowBattery && heard == HearDecision.Play) HearDecision.Save(HeardStatus.SAVED_LOW_BATTERY) else heard
+        // A quiet push (2026-12-01, hen: Send quietly) is never played out loud away from its chat's screen.
+        val quiet = burst.sentQuietly && !burst.urgent && !chatOnScreen(burst.chat)
+        val decision = when {
+            quiet && heard == HearDecision.Play -> HearDecision.Save(HeardStatus.SAVED_QUIET)
+            lowBattery && heard == HearDecision.Play -> HearDecision.Save(HeardStatus.SAVED_LOW_BATTERY)
+            else -> heard
+        }
         when (val d = decision) {
             HearDecision.Play -> {
                 if (dismissed) burst.throughDnd = HeardStatus.HEARD_URGENT_DISMISSED
@@ -1984,6 +2147,9 @@ internal class Talk(
             }
         }
     }
+
+    /** Until when [chat]'s pushes are dismissed here (0: not now). */
+    internal fun dismissedUntil(chat: String): Long = dismissals()[chat]?.takeIf { it > now() } ?: 0L
 
     /** [chat]'s pushes are dismissed here now (its 5 minutes not over). */
     internal fun isDismissed(chat: String): Boolean = dismissedNow(chat)
@@ -2177,6 +2343,17 @@ internal class Talk(
     /** Whether to play [burst] now, asked once its conversation is known. */
     private suspend fun consider(burst: Incoming) {
         if (burst.decidedPlay || burst.chat.isEmpty() || burst.awaitsClip) return
+        // Not out loud before its clip start says whether it was sent quietly (2026-12-01, hen: Send quietly): off its
+        // chat's screen a push by clip waits a moment for it (it comes right after the floor's news), never for long; one
+        // heard live in a room isn't held back: if its clip start then says quiet, it is silenced and saved (saveIfCantHear).
+        if (burst.key == null && !burst.urgent && burst.announced && live?.takesVoice != true && !chatOnScreen(burst.chat)) {
+            var waited = 0L
+            while (burst.key == null && waited < CLIP_WAIT_MS) {
+                delay(50)
+                waited += 50
+            }
+            if (burst.decidedPlay) return
+        }
         burst.decidedPlay = true
         val age = now() - (burst.sentAt.takeIf { it > 0 } ?: burst.createdAt)
         val fresh = burst.announced || age < PLAY_IF_NEWER
@@ -2606,6 +2783,10 @@ internal class Talk(
         const val FIRST_SEGMENT_FRAMES = 3
 
         /** Someone's floor shown at most this long (the server's 60 s limit, and some): a lost end can't block it. */
+        /** How long a hands-free or video talker stays on the live row after their floor, for its renewal. */
+        const val RENEW_HOLD_MS = 1_500L
+        /** How long an off-screen push waits for its clip start, which says whether it is quiet (Send quietly). */
+        const val CLIP_WAIT_MS = 600L
         const val STALE_TALKER_MS = 75_000L
 
         /** How long past its length a live playback whose end is known may go on before it is stopped. */

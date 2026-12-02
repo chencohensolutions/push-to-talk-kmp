@@ -30,6 +30,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -179,6 +182,10 @@ data class TalkSettings(
     val lowerOthersForTalk: Boolean = true,
     /** Settings › Talk › Write out my missed pushes (on by default; 2026-11-30, hen; PushTexts). */
     val writeOutPushes: Boolean = true,
+    /** Settings › Talk › Speech language: [com.chencohen.ptt.talk.SpeechLanguages.PHONE] (the phone's language, the default; 2026-12-01, hen), or a language's code. */
+    val speechLanguage: String = com.chencohen.ptt.talk.SpeechLanguages.PHONE,
+    /** A chat's own Speech language (its page; a chat not in it follows [speechLanguage]): a language's code. */
+    val speechLanguageFor: Map<String, String> = emptyMap(),
     /** Settings › Calls › Ringtone: Talk's soft chime (the default; 2026-11-22, hen), or the phone's own ringtone. */
     val softRing: Boolean = true,
     /** Settings › Notifications › Message sound: Talk's soft chime (the default; 2026-11-22, hen), or the phone's sound. */
@@ -198,6 +205,27 @@ data class TalkSettings(
     val liveTyping: Boolean = false,
     /** Live typing to each contact or group, its own switch (2026-11-23, hen; off unless turned on there). */
     val liveTypingFor: Map<String, Boolean> = emptyMap(),
+    /**
+     * Each chat's Send quietly or Send urgent now (2026-12-01, hen: the options button; [ChatTones]): local, expires by
+     * itself. Read through [ChatTones.mode], never directly: an expired one is still here until the next write.
+     */
+    val tones: Map<String, ChatTone> = emptyMap(),
+    /** The chats whose "Show I've read" is off: no read receipt goes to them (2026-12-01, hen). */
+    val hideRead: Set<String> = emptySet(),
+    /**
+     * The chats whose messages come without sound now, until when (2026-12-02, hen: the options card's Messages tile,
+     * [ChatSilences]); an urgent one still sounds. Read through [ChatSilences.messagesSilenced]: an ended one stays
+     * until the next write.
+     */
+    val silencedMessages: Map<String, Long> = emptyMap(),
+    /** Each chat's chosen duration of its silence ([SilenceLength]; until turned off when not here). */
+    val silenceLengths: Map<String, Int> = emptyMap(),
+    /**
+     * What each contact's phone said about my urgent pushes (AboutContent.urgentOk): true, they come through its Do Not
+     * Disturb; false, they don't (the options card's Urgent is greyed). Not here: not said. Theirs to say: read only,
+     * [Messaging.setTalkSettings] never writes it.
+     */
+    val urgentFrom: Map<String, Boolean> = emptyMap(),
     /** The chats there were when [liveTyping] (the default for new ones) was turned on: they keep their own choice. */
     val liveTypingKnown: Set<String> = emptySet(),
     /** Settings › Storage › Cache limit, in GB (2026-11-28, hen: 10 by default, 1 at least). */
@@ -418,6 +446,15 @@ data class TalkSettings(
 
     /** Whether [chat]'s talkers are told when I mute them: the chat's own choice, else Settings'. */
     fun tellsMuted(chat: String): Boolean = tellMutedFor[chat] ?: tellMuted
+
+    /** The language [chat]'s voice is written out in, on a phone set to [phoneLanguage] (a code such as "he"). */
+    fun speechLanguageIn(chat: String, phoneLanguage: String): com.chencohen.ptt.talk.SpeechLanguage =
+        com.chencohen.ptt.talk.SpeechLanguages.of(speechLanguage, speechLanguageFor[chat], phoneLanguage)
+
+    /** The languages anything is written out in here: Settings' and each chat's own; their models are the ones to have. */
+    fun speechLanguagesInUse(phoneLanguage: String): Set<com.chencohen.ptt.talk.SpeechLanguage> =
+        setOf(com.chencohen.ptt.talk.SpeechLanguages.of(speechLanguage, null, phoneLanguage)) +
+            speechLanguageFor.values.mapNotNull { com.chencohen.ptt.talk.SpeechLanguages.parse(it) }
 }
 
 /** A draft written live by someone ([MessagingState.drafts]): its text and when it last changed. */
@@ -1061,7 +1098,11 @@ internal class Messaging(
     ).also {
         it.hearNow = { hearNow }
         it.texts.enabled = { settings.writeOutPushes }
+        it.texts.language = { chat -> _state.value.talkSettings.speechLanguageIn(chat, phoneLanguage()) }
     }
+
+    /** The phone's language as a code ("he", "en", "de"; the platform sets it): Settings' Speech language "Phone's language". */
+    var phoneLanguage: () -> String = { "en" }
 
     /** This phone's screen, physical pixels, short side first (the platform sets it): told to contacts (AboutContent). */
     var screenWidthPx = 0
@@ -1082,6 +1123,15 @@ internal class Messaging(
         unmetered = { unmetered() },
         myFiles = { api.myFiles() },
     )
+
+    init {
+        // The last original got (or given up) with the app in the back: the connection kept for it closes (2026-12-01).
+        scope.launch {
+            media.originals.map { all -> all.values.any { it.busy } }.distinctUntilChanged().drop(1).collect { getting ->
+                if (!getting && idleInBack() && waking == 0) socket.stop()
+            }
+        }
+    }
 
     /** Whether the phone is on Wi-Fi or another network that isn't metered (the platform sets it): originals go up at once. */
     var unmetered: () -> Boolean = { false }
@@ -1334,7 +1384,7 @@ internal class Messaging(
         live.mineIn = { talk.runs.activeChat }
         live.pausedIn = { talk.runs.pausedChats }
         // Live for exactly as long as they transmit (2026-11-25, hen): their beats, and their microphone going quiet.
-        live.onBeat = { identity, beat -> talk.onBeat(identity, beat.burstId, beat.handsFree, beat.handsFreeAgeMs) }
+        live.onBeat = { identity, beat -> talk.onBeat(identity, beat.burstId, beat.handsFree, beat.handsFreeAgeMs, beat.stopped) }
         talk.tellsMuted = { chat -> _state.value.talkSettings.tellsMuted(chat) }
         // "Playing now" through the room (RoomHeard), ahead of the chat message that says it.
         live.onHeard = { c, i, b, s -> talk.onRoomHeard(c, i, b, s) }
@@ -1346,6 +1396,11 @@ internal class Messaging(
         talk.inCall = { com.chencohen.ptt.calls.CallStage.of(calls.state.value, talk.state.value.roomCall).carriesMedia }
         talk.foreground = { foreground }
         talk.saveBattery = { chat -> savesBattery(chat) }
+        talk.pushTone = { chat -> toneOf(chat) }
+        media.toneOf = { chat -> toneOf(chat) }
+        media.toneUsed = { chat -> toneUsed(chat) }
+        talk.toneUsed = { chat -> toneUsed(chat) }
+        talk.chatOnScreen = { chat -> readsAtOnce(chat) }
         talk.ownBatteryLow = { chat -> ownBatteryLowFor(chat) }
         live.savingFor = { chat -> talk.savingFrom(chat) }
         // No talk room while a call has the media (P9): the plan joins none, and looks again when it ends.
@@ -1412,7 +1467,7 @@ internal class Messaging(
                 shareAbout()
             }
         }
-        // The battery's step, if it changed while the app was away.
+        // Plugged in or unplugged while the app was away.
         scope.launch {
             kotlinx.coroutines.withTimeoutOrNull(30_000) { socket.state.first { it is SocketState.Live } } ?: return@launch
             shareBattery()
@@ -1546,19 +1601,26 @@ internal class Messaging(
     /** This phone's app version ("1.4.28"), told to contacts (AboutContent); "" when the platform didn't set it. */
     var appVersion: String = ""
 
-    /** Tells each paired contact this phone's app version, when it isn't the one last told them. */
+    /**
+     * Tells each paired contact this phone's app version, when it isn't the one last told them, and whether their urgent
+     * pushes come through Do Not Disturb here (urgentOk).
+     */
     internal fun shareAbout() {
         val version = appVersion.ifEmpty { return }
         // The screen goes with it (2026-11-28): told again when either changes.
-        val said = if (screenWidthPx > 0) "$version|${screenWidthPx}x$screenHeightPx" else version
+        val base = if (screenWidthPx > 0) "$version|${screenWidthPx}x$screenHeightPx" else version
+        // And, per contact, whether I let their urgent through (2026-12-02, Fable's menu): told again when it changes.
+        val allowed = settings.urgentThroughDndChats
+        fun urgentOk(user: String) = if (user in allowed) AboutContent.URGENT_OK else AboutContent.URGENT_NOT_OK
+        fun said(user: String) = "$base|u${urgentOk(user)}"
         val told = settings.versionToldTo
-        val contacts = store.contacts().filter { it.paired && !it.blocked && told[it.user] != said }
+        val contacts = store.contacts().filter { it.paired && !it.blocked && told[it.user] != said(it.user) }
         if (contacts.isEmpty()) return
         scope.launch {
             for (c in contacts) {
                 try {
-                    sender.send(c.user, Content(about = AboutContent(version, screenWidthPx, screenHeightPx)), pushKind = PushKind.NONE)
-                    settings.versionToldTo = settings.versionToldTo + (c.user to said)
+                    sender.send(c.user, Content(about = AboutContent(version, screenWidthPx, screenHeightPx, urgentOk(c.user))), pushKind = PushKind.NONE)
+                    settings.versionToldTo = settings.versionToldTo + (c.user to said(c.user))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -1573,8 +1635,8 @@ internal class Messaging(
     private var ownCharging = false
 
     /**
-     * This phone's battery now (the platform tells it as it changes): told to the chats it is shared with when its
-     * step changes (BatteryRules.step).
+     * This phone's battery now (the platform tells it as it changes): recorded, and told to a chat only when it is
+     * plugged in or unplugged (shareBattery); the level itself goes only in answer to an ask (2026-12-02, hen).
      */
     fun setBattery(percent: Int, charging: Boolean) {
         val p = percent.coerceIn(0, 100)
@@ -1596,21 +1658,24 @@ internal class Messaging(
         talkSettings().savesBatteryOf(chat) && _state.value.battery[chat]?.low(now()) == true
 
     /**
-     * Tells each chat this user shares their battery with its step, when it isn't the one last told; and those it was
-     * turned off for that it stopped. Sent as a message (queued, never a wake-up), so the latest reaches a phone that
-     * was away.
+     * Tells each chat this user shares their battery with, and was already told it, that the phone was plugged in or
+     * unplugged (2026-12-02, hen: "keep the plug and unplug"); level steps are not told (they go in answer to an
+     * ask). And those it was turned off for that it stopped. Sent as a message (queued, never a wake-up push), so the
+     * latest reaches a phone that was away.
      */
     internal fun shareBattery() {
         val shared = talkSettings().batteryShare.filter { Group.idOf(it) == null }.toSet()
         val told = settings.batteryTold
-        val step = if (ownPercent >= 0) BatteryRules.step(ownPercent, ownCharging) else null
-        val tell = shared.filter { step != null && told[it] != step }.map { it to BatteryContent(ownPercent, ownCharging) } +
+        val tell = shared.filter { chat ->
+            val last = told[chat]
+            ownPercent >= 0 && last != null && last != OFF && last.startsWith("c") != ownCharging
+        }.map { it to BatteryContent(ownPercent, ownCharging) } +
             told.keys.filter { it !in shared && told[it] != OFF }.map { it to BatteryContent(-1) }
         if (tell.isEmpty()) return
         if (socket.state.value !is SocketState.Live) {
-            // In the background with the connection closed: it opens for this (a step is rare: 10%, 5%, charging),
-            // as a push would open it, and closes again.
-            if (!foreground && !batteryWaking && device() != null) {
+            // In the background with the connection closed: it opens for a plug or unplug (rare), as a push would
+            // open it, and closes again. Not for the one-off "stopped sharing".
+            if (!foreground && tell.any { it.second.percent >= 0 } && !batteryWaking && device() != null) {
                 batteryWaking = true
                 scope.launch {
                     try {
@@ -1653,8 +1718,17 @@ internal class Messaging(
         all.filterValues { it.size >= 3 }.mapValues { (_, v) -> PeerBattery(v[0].toInt(), v[1] == 1L, v[2]) }
 
     /** [user]'s phone [device] runs [version] (it said so now). */
-    internal fun takeAbout(user: String, device: Int, version: String, screenWidth: Int = 0) {
+    internal fun takeAbout(user: String, device: Int, version: String, screenWidth: Int = 0, urgentOk: Int = AboutContent.URGENT_UNKNOWN) {
         if (screenWidth in 240..8192 && settings.contactScreens[user] != screenWidth) settings.contactScreens = settings.contactScreens + (user to screenWidth)
+        // Whether my urgent pushes come through their Do Not Disturb (the options card greys Urgent when not); an older
+        // app says nothing, and what was said stays.
+        if (urgentOk == AboutContent.URGENT_OK || urgentOk == AboutContent.URGENT_NOT_OK) {
+            val ok = urgentOk == AboutContent.URGENT_OK
+            if (settings.urgentFrom[user] != ok) {
+                settings.urgentFrom = settings.urgentFrom + (user to ok)
+                _state.update { it.copy(talkSettings = it.talkSettings.copy(urgentFrom = settings.urgentFrom)) }
+            }
+        }
         val v = version.trim().take(32).ifEmpty { return }
         val all = settings.contactVersions
         val mine = all[user].orEmpty() + (device.toString() to listOf(v, now().toString()))
@@ -1688,10 +1762,10 @@ internal class Messaging(
     }
 
     /**
-     * In the back with nothing that needs /ws: no Stay connected, no burst going on, no warm room, and no floating
-     * bar whose Push shows ([pushShowing]). Only then is the connection closed.
+     * In the back with nothing that needs /ws: no Stay connected, no burst going on, no warm room, no floating
+     * bar whose Push shows ([pushShowing]), and no original on its way. Only then is the connection closed.
      */
-    private fun idleInBack() = !foreground && !stayConnected && !talk.busy && live.warmFor() <= now() && live.pushShown == null
+    private fun idleInBack() = !foreground && !stayConnected && !talk.busy && live.warmFor() <= now() && live.pushShown == null && !media.gettingOriginals
 
     /**
      * The floating bar's Push shows for [chat] (null: the bar went, or the screen turned off or locked under it). While
@@ -1764,7 +1838,7 @@ internal class Messaging(
         if (waking > 1) return
         host?.warm(null, false)
         // Not under the floating bar's Push: a press there goes out at once ([pushShowing]).
-        if (!foreground && !stayConnected && live.pushShown == null) socket.stop()
+        if (!foreground && !stayConnected && live.pushShown == null && !media.gettingOriginals) socket.stop()
     }
 
     fun talkSettings(): TalkSettings = TalkSettings(
@@ -1790,6 +1864,8 @@ internal class Messaging(
         unmuteForTalk = settings.unmuteForTalk,
         lowerOthersForTalk = settings.lowerOthersForTalk,
         writeOutPushes = settings.writeOutPushes,
+        speechLanguage = settings.speechLanguage,
+        speechLanguageFor = settings.speechLanguageFor,
         talkVolume = settings.talkVolume,
         boostVoice = settings.boostVoice,
         keepMicReady = settings.keepMicReady,
@@ -1813,6 +1889,11 @@ internal class Messaging(
         batteryHeader = settings.batteryHeaderChats,
         liveTyping = settings.liveTyping,
         liveTypingFor = settings.liveTypingFor,
+        tones = settings.chatTones,
+        hideRead = settings.hideReadChats,
+        silencedMessages = settings.silencedMessages,
+        silenceLengths = settings.silenceLengths,
+        urgentFrom = settings.urgentFrom,
         liveTypingKnown = settings.liveTypingKnown,
         mediaCacheGb = settings.mediaCacheGb,
         clearCacheWhenLow = settings.clearCacheWhenLow,
@@ -1848,6 +1929,8 @@ internal class Messaging(
         settings.unmuteForTalk = talk.unmuteForTalk
         settings.lowerOthersForTalk = talk.lowerOthersForTalk
         settings.writeOutPushes = talk.writeOutPushes
+        settings.speechLanguage = talk.speechLanguage
+        if (talk.speechLanguageFor != before.speechLanguageFor) settings.speechLanguageFor = talk.speechLanguageFor
         settings.talkVolume = talk.talkVolume
         settings.boostVoice = talk.boostVoice
         settings.keepMicReady = talk.keepMicReady
@@ -1878,6 +1961,10 @@ internal class Messaging(
         }
         settings.liveTyping = talk.liveTyping
         if (talk.liveTypingFor != before.liveTypingFor) settings.liveTypingFor = talk.liveTypingFor
+        if (talk.tones != before.tones) settings.chatTones = talk.tones
+        if (talk.hideRead != before.hideRead) settings.hideReadChats = talk.hideRead
+        if (talk.silencedMessages != before.silencedMessages) settings.silencedMessages = talk.silencedMessages
+        if (talk.silenceLengths != before.silenceLengths) settings.silenceLengths = talk.silenceLengths
         // The default turned on: the chats there are now keep theirs (off unless set), only new ones follow it.
         val known = if (talk.liveTyping && !before.liveTyping) knownChats() else talk.liveTypingKnown
         if (known != before.liveTypingKnown) settings.liveTypingKnown = known
@@ -1888,8 +1975,10 @@ internal class Messaging(
         settings.originalVideosFor = talk.originalVideosFor
         settings.tellMuted = talk.tellMuted
         if (talk.tellMutedFor != before.tellMutedFor) settings.tellMutedFor = talk.tellMutedFor
-        val talk = talk.copy(liveTypingKnown = known, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1))
+        val talk = talk.copy(liveTypingKnown = known, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1), urgentFrom = settings.urgentFrom)
         _state.update { it.copy(talkSettings = talk) }
+        // Whom I let through Do Not Disturb changed: the contacts are told (AboutContent.urgentOk), so their card knows.
+        if (talk.urgentThroughDnd != before.urgentThroughDnd) shareAbout()
         if (talk.mediaCacheGb < before.mediaCacheGb || (talk.clearCacheWhenLow && !before.clearCacheWhenLow)) scope.launch { runCatching { media.trimCache() } }
     }
 
@@ -1959,7 +2048,7 @@ internal class Messaging(
     /** Stay connected's service started ([on]) or stopped: /ws stays open in the background while it runs. */
     suspend fun keepConnected(on: Boolean) {
         stayConnected = on
-        if (on) open() else if (!foreground && live.pushShown == null) socket.stop()
+        if (on) open() else if (!foreground && live.pushShown == null && !media.gettingOriginals) socket.stop()
     }
 
     /** Uploads the keys if needed and opens /ws. */
@@ -2737,7 +2826,7 @@ internal class Messaging(
 
     /** Sends this user's face [code] (an Expression code) to [user] as a message; older apps see [fallback]. */
     suspend fun sendFace(user: String, code: Int, fallback: String): TextMessage {
-        val message = TextMessage(newId(), user, outgoing = true, body = fallback, at = now(), status = MessageStatus.PENDING, face = code + 1, replyTo = takeReplying(user))
+        val message = TextMessage(newId(), user, outgoing = true, body = fallback, at = now(), status = MessageStatus.PENDING, face = code + 1, replyTo = takeReplying(user), tone = takeTone(user))
         store.putMessage(message)
         publish()
         return deliver(message)
@@ -2824,10 +2913,72 @@ internal class Messaging(
      * connected it waits in the outbox and goes when it is ([flushOutbox]).
      */
     suspend fun sendText(user: String, body: String): TextMessage {
-        val message = TextMessage(newId(), user, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = takeReplying(user))
+        val message = TextMessage(newId(), user, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = takeReplying(user), tone = takeTone(user))
         store.putMessage(message)
         publish()
         return deliver(message)
+    }
+
+    /**
+     * Sends [body] in [chat] as a reply to message [id] (its item [item], "" the whole message): what a writing box in
+     * a thread sends. What it answers goes with the call, so it doesn't depend on what the composer answers by the time
+     * the send runs (2026-12-02: a box that closed on Send cleared it first, and its reply went as a plain message). A
+     * reply to a reply answers that one's message, as [replyTo]; a message not in the chat any more: a plain message.
+     */
+    suspend fun sendReply(chat: String, body: String, id: String, item: String): TextMessage {
+        val ref = replyRef(chat, id, item)
+        if (ref != null) store.message(ref.id)?.takeIf { ref.item in it.repliesFolded }?.let { store.putMessage(it.copy(repliesFolded = it.repliesFolded - ref.item)) }
+        val message = TextMessage(newId(), chat, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = ref, tone = takeTone(chat))
+        store.putMessage(message)
+        publish()
+        return deliver(message)
+    }
+
+    /** What a reply to message [id]'s [item] in [chat] answers: its own message when it is a reply, the picture only when the message has it; null when it isn't there. */
+    private fun replyRef(chat: String, id: String?, item: String): ReplyRef? {
+        val target = id?.let { store.message(it) }?.takeIf { it.user == chat && !it.deleted }
+        return target?.let { it.replyTo ?: ReplyRef(it.id, item.takeIf { i -> it.media?.items?.any { a -> a.id == i } == true }.orEmpty()) }
+    }
+
+    // --- Quiet and urgent (2026-12-01, hen: the options button; ChatTones) ------------------------------------------
+
+    /** [chat]'s Send quietly or Send urgent now ([Tone]). */
+    fun toneOf(chat: String): Int = ChatTones.mode(talkSettings().tones, chat, now())
+
+    /** Turns [chat]'s [mode] on with its default length, or off ([Tone.NORMAL]); the other one goes off with it. */
+    fun setTone(chat: String, mode: Int) = writeTones { ChatTones.set(it, chat, mode, now()) }
+
+    /** [option] of [chat]'s options card turned on or off (2026-12-01, hen). */
+    fun setChatOption(chat: String, option: ChatOption, on: Boolean) = setTalkSettings(ChatOptions.set(talkSettings(), chat, option, on, now()))
+
+    /** The length of what is on for [chat] ([ToneLength]). */
+    fun setToneLength(chat: String, length: Int) = setTalkSettings(ChatOptions.setLength(talkSettings(), chat, length, now()))
+
+    /**
+     * [chat]'s silence as the options card asks (2026-12-02, hen: Fable's menu; [ChatSilences.change]): their voice
+     * muted here ([voice], Talk's mute, which tells them as any mute does) and their messages without sound
+     * ([messages]), for [length] ([SilenceLength]); both off ends it.
+     */
+    fun setSilence(chat: String, voice: Boolean, messages: Boolean, length: Int) {
+        val at = now()
+        val talkNow = talkSettings()
+        val current = ChatSilences.of(talkNow, chat, talk.dismissedUntil(chat), at)
+        val next = ChatSilences.change(current, voice, messages, length, at)
+        if (next.voiceUntil == 0L && current.voiceUntil > 0L) talk.undismiss(chat)
+        else if (next.voiceUntil > 0L && next.voiceUntil != current.voiceUntil) talk.dismiss(chat, next.voiceUntil - at)
+        setTalkSettings(ChatOptions.withSilence(talkNow, chat, next, at))
+    }
+
+    /** A message or push in [chat] used its tone: "just the next one" is over. */
+    internal fun toneUsed(chat: String) = writeTones { ChatTones.sent(it, chat, now()) }
+
+    /** [chat]'s tone for the message being sent now, and used. */
+    private fun takeTone(chat: String): Int = toneOf(chat).also { if (it != Tone.NORMAL) toneUsed(chat) }
+
+    private fun writeTones(change: (Map<String, ChatTone>) -> Map<String, ChatTone>) {
+        val talk = talkSettings()
+        val next = change(talk.tones)
+        if (next != talk.tones) setTalkSettings(talk.copy(tones = next))
     }
 
     /**
@@ -2835,8 +2986,7 @@ internal class Messaging(
      * more. A reply to a reply answers that one's message and item, so a sub-thread stays one level deep.
      */
     fun replyTo(chat: String, id: String?, item: String) {
-        val target = id?.let { store.message(it) }?.takeIf { it.user == chat && !it.deleted }
-        val ref = target?.let { it.replyTo ?: ReplyRef(it.id, item.takeIf { i -> it.media?.items?.any { a -> a.id == i } == true }.orEmpty()) }
+        val ref = replyRef(chat, id, item)
         _state.update { it.copy(replying = if (ref == null) it.replying - chat else it.replying + (chat to ref)) }
         // A live draft going out now moves with it, into the thread or out of it.
         draftWanted[chat]?.let { draftWanted[chat] = it.copy(replyTo = ref) }
@@ -2872,7 +3022,7 @@ internal class Messaging(
             // Read again: pictures sent first may have had their caption written while they uploaded.
             val going = store.message(message.id) ?: message
             sentMedia = going.media
-            val text = Content(text = TextContent(going.body, going.at, going.id, face = going.face), media = going.media, replyTo = going.replyTo?.toContent())
+            val text = Content(text = TextContent(going.body, going.at, going.id, face = going.face, tone = going.tone), media = going.media, replyTo = going.replyTo?.toContent())
             val push = if (going.media?.quiet == true) PushKind.SYNC else PushKind.MESSAGE
             val group = Group.idOf(message.user)
             if (group != null) groups.send(group, text, push) else sender.send(message.user, text, pushKind = push)
@@ -2929,6 +3079,8 @@ internal class Messaging(
         unread.forEach { store.putMessage(it.copy(read = true)) }
         publish()
         notifier?.read(user)
+        // Show I've read off for this chat (2026-12-01, hen: the options card): read here, nothing is told.
+        if (user in settings.hideReadChats) return
         // In a group: one receipt to the members, end to end, no push (their circles; 2026-11-23, hen).
         Group.idOf(user)?.let { id ->
             try {
@@ -3607,7 +3759,7 @@ internal class Messaging(
             val to = content.destination.takeIf { it.isNotEmpty() } ?: return
             content.text?.let { text ->
                 val id = text.id.ifEmpty { envelope.id }
-                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = text.sentAt, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef()))
+                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = text.sentAt, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone)))
             }
             content.reaction?.let { takeReaction(to, null, it) }
             content.edit?.let { takeEdit(to, null, mine = true, it) }
@@ -3629,7 +3781,7 @@ internal class Messaging(
             val id = text.id.ifEmpty { envelope.id }
             if (store.message(id) != null) return
             val read = readsAtOnce(contact.user)
-            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef()))
+            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone)))
             _state.update { it.copy(typing = it.typing - contact.user, drafts = it.drafts - contact.user) }
             scope.launch {
                 // Shared media is received once its previews are on this phone (2026-11-28, hen): only then the face.
@@ -3689,7 +3841,7 @@ internal class Messaging(
         }
         content.typing?.let { typing -> takeTyping(contact.user, typing) }
         content.reaction?.let { takeReaction(contact.user, contact.user, it) }
-        content.about?.let { takeAbout(contact.user, envelope.senderDevice, it.version, it.screenWidthPx) }
+        content.about?.let { takeAbout(contact.user, envelope.senderDevice, it.version, it.screenWidthPx, it.urgentOk) }
         content.colors?.let { takeColors(contact.user, it) }
         content.battery?.let { takeBattery(contact.user, it) }
         if (content.batteryAsk != null && contact.paired && !contact.blocked) answerBatteryAsk(contact.user)

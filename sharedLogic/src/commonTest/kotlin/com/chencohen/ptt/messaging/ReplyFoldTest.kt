@@ -1,0 +1,310 @@
+package com.chencohen.ptt.messaging
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ReplyFoldTest {
+    private val day = 24 * 60 * 60_000L
+    private val words = object : ChatWords {
+        override fun dayOf(at: Long): Long = at - at % day
+        override fun dayLabel(day: Long): String = "day"
+        override fun time(at: Long): String = "t$at"
+    }
+    private val view = ReplyFold.Viewport(400, 800)
+
+    private fun pic(id: String, w: Int = 1000, h: Int = 1000) = AttachmentContent(id = id, kind = MediaKind.IMAGE, width = w, height = h)
+    private fun photos(id: String, at: Long, vararg items: String, caption: String = "our trip", outgoing: Boolean = true) =
+        TextMessage(id, "sharon", outgoing = outgoing, body = caption, at = at, media = MediaContent(id = id, caption = caption, items = items.map { pic(it) }))
+    private fun text(id: String, at: Long, body: String = "hello") = TextMessage(id, "sharon", outgoing = false, body = body, at = at)
+    private fun reply(id: String, at: Long, to: String, item: String = "", body: String = id) =
+        TextMessage(id, "sharon", outgoing = false, body = body, at = at, replyTo = ReplyRef(to, item))
+
+    private fun input(messages: List<TextMessage>, viewport: ReplyFold.Viewport = view) = ChatRowsInput(
+        messages = messages, window = 200, members = null, hiddenReaders = emptySet(), predicted = emptyMap(), keepVoice = false, keepVideo = false,
+        ownClip = null, ownStartedAt = null, talkerClip = null, playingClip = null, playingLive = false, liveElsewhere = false, drafts = emptyList(),
+        liveEdits = emptyMap(), suggestCall = false, now = 10_000_000, viewport = viewport,
+    )
+
+    private fun build(messages: List<TextMessage>, viewport: ReplyFold.Viewport = view) = ChatRows.build(input(messages, viewport), words, null)
+
+    /** A picture message, a reply to its picture "b" at once, then [between] short texts, then a later reply (a later part). */
+    private fun chat(between: Int, long: Boolean = false): List<TextMessage> {
+        val out = ArrayList<TextMessage>()
+        out += photos("m", 1000, "a", "b", "c")
+        out += reply("r1", 1100, "m", "b", body = "so nice")
+        for (i in 0 until between) out += text("x$i", 1200L + i, if (long) "word ".repeat(200) else "hi")
+        out += reply("r2", 2000, "m", "b", body = "again")
+        return out
+    }
+
+    @Test
+    fun closeLaterPartFoldsItsPicturesOwnSlot() {
+        val rows = build(chat(between = 1))
+        val fold = assertNotNull(rows.foldOf("m", "b"))
+        assertEquals(2, fold.number)
+        assertEquals(3, fold.pictures)
+        assertFalse(fold.single)
+        assertEquals("so nice · again", fold.words)
+        assertEquals(rows.timeline.pieces.last().let { rows.partKey(it) }, fold.jump)
+        // Only that picture's slot: the others stay, and its tray (all its replies, as the message shows them) stays under it.
+        assertNull(rows.foldOf("m", "a"))
+        val items = rows.rows.filterIsInstance<ChatRow.MediaItem>().associateBy { it.item.id }
+        assertNotNull(items.getValue("b").fold)
+        assertNull(items.getValue("a").fold)
+        assertNull(items.getValue("c").fold)
+        assertTrue(rows.rows.any { it is ChatRow.MediaTray && it.item == "b" })
+    }
+
+    @Test
+    fun farLaterPartKeepsTheMessageAsItWas() {
+        val rows = build(chat(between = 30, long = true))
+        assertNull(rows.foldOf("m", "b"))
+        assertTrue(rows.rows.filterIsInstance<ChatRow.MediaItem>().all { it.fold == null })
+        assertTrue(rows.rows.any { it is ChatRow.MediaTray && it.item == "b" })
+    }
+
+    @Test
+    fun nothingFoldsWithoutAScreen() {
+        val rows = build(chat(between = 1), ReplyFold.Viewport(0, 0))
+        assertTrue(rows.folds.isEmpty())
+    }
+
+    @Test
+    fun aThreadWithoutALaterPartDoesNotFold() {
+        val rows = build(listOf(photos("m", 1000, "a", "b"), reply("r1", 1100, "m", "b")))
+        assertTrue(rows.folds.isEmpty())
+    }
+
+    @Test
+    fun eachPictureFoldsOnItsOwn() {
+        val messages = chat(between = 1) + listOf(reply("r3", 2100, "m", "a", body = "a1")) +
+            listOf(text("y", 2200), reply("r4", 2300, "m", "a", body = "a2"))
+        // (A taller screen: under picture a lie two more pictures, the caption and the thread's way down.)
+        val rows = build(messages.sortedBy { it.at }, ReplyFold.Viewport(400, 3000))
+        assertNotNull(rows.foldOf("m", "b"))
+        assertNotNull(rows.foldOf("m", "a"))
+        assertNull(rows.foldOf("m", "c"))
+    }
+
+    @Test
+    fun singlePictureHasItsOwnLine() {
+        val messages = listOf(photos("m", 1000, "a", caption = ""), reply("r1", 1100, "m", "a"), text("x", 1200), reply("r2", 1300, "m", "a"))
+        val fold = assertNotNull(build(messages).foldOf("m", "a"))
+        assertTrue(fold.single)
+        assertEquals("t1000", fold.time)
+    }
+
+    @Test
+    fun wholeMessageCollapsesItsPicturesAndTheLatestPartStaysItsOwnRun() {
+        val messages = listOf(photos("m", 1000, "a", "b", "c"), reply("r1", 1100, "m"), text("x", 1200), reply("r2", 1300, "m", body = "lovely"))
+        val rows = build(messages)
+        val fold = assertNotNull(rows.foldOf("m", ""))
+        assertTrue(fold.whole)
+        assertEquals(listOf("a", "b", "c"), fold.items)
+        assertEquals("our trip", fold.caption)
+        // The pictures stay rows (so opening them is one eased move): the first shows the slim line, the others nothing.
+        val items = rows.rows.filterIsInstance<ChatRow.MediaItem>().sortedBy { it.at }
+        assertEquals(listOf("a", "b", "c"), items.map { it.item.id })
+        assertEquals(fold, items[0].fold)
+        assertEquals(listOf(false, true, true), items.map { it.hidden })
+        val part = assertIs<ChatRow.Piece>(rows.row(fold.jump))
+        assertFalse(part.showMessage)
+        assertEquals(listOf("r2"), part.replies.map { it.id })
+    }
+
+    @Test
+    fun openedFoldShowsThePictureAgainAndCanBeCollapsedAgain() {
+        val messages = chat(between = 1)
+        val opened = ChatRowsInput(
+            messages, 200, null, emptySet(), emptyMap(), false, false, null, null, null, null, false, false, emptyList(), emptyMap(), false, 10_000_000, view,
+            opened = setOf(ReplyFold.Fold.key("m", "b")),
+        )
+        val rows = ChatRows.build(opened, words, null)
+        val item = rows.rows.filterIsInstance<ChatRow.MediaItem>().single { it.item.id == "b" }
+        assertTrue(assertNotNull(item.fold).open)
+        // Opened, its tray is the whole one again (nothing is cut for a link down).
+        assertEquals(listOf("r1", "r2"), rows.rows.filterIsInstance<ChatRow.MediaTray>().single { it.item == "b" }.replies.map { it.id })
+        assertFalse(assertNotNull(build(messages).foldOf("m", "b")).open)
+    }
+
+    @Test
+    fun farWholeMessageKeepsItsSlimLine() {
+        val messages = listOf(photos("m", 1000, "a"), reply("r1", 1100, "m")) +
+            (0 until 40).map { text("x$it", 1200L + it, "word ".repeat(120)) } + reply("r2", 3000, "m")
+        val rows = build(messages)
+        assertNull(rows.foldOf("m", ""))
+        val part = rows.rows.filterIsInstance<ChatRow.Piece>().single()
+        assertFalse(part.showMessage)
+    }
+
+    @Test
+    fun heightEstimateFollowsAspectAndText() {
+        assertEquals(400f, ReplyFold.pictureHeight(pic("a"), 400f))
+        assertEquals(160f, ReplyFold.pictureHeight(pic("a", 1000, 100), 400f)) // wide strip held at 0.4
+        assertEquals(600f, ReplyFold.pictureHeight(pic("a", 100, 1000), 400f)) // tall held at 1.5
+        assertEquals(0, ReplyFold.lines("", 400f))
+        assertTrue(ReplyFold.lines("x".repeat(500), 400f) > ReplyFold.lines("x".repeat(50), 400f))
+        assertEquals("so nice · again", ReplyFold.words(listOf(reply("a", 1, "m", body = "so nice"), reply("b", 2, "m", body = "again"))))
+        assertEquals(10, ReplyFold.words(listOf(reply("a", 1, "m", body = "x".repeat(30))), 10).length)
+    }
+
+    @Test
+    fun boxLandsUnderTheMessageOrAtTheEnd() {
+        val joins = build(listOf(photos("m", 1000, "a", "b"), reply("r1", 1100, "m", "a")))
+        val under = assertNotNull(joins.boxPlace("m", "a"))
+        assertTrue(under.joins)
+        assertFalse(under.atEnd)
+        assertEquals(ChatRow.trayKey("m", "a", 0), under.row)
+        // Nothing yet under the other picture: its (empty) tray's place, nothing of the chat came after.
+        assertTrue(assertNotNull(joins.boxPlace("m", "b")).joins)
+
+        val later = build(listOf(photos("m", 1000, "a", "b"), reply("r1", 1100, "m", "a"), text("x", 1200)))
+        val end = assertNotNull(later.boxPlace("m", "a"))
+        assertFalse(end.joins)
+        assertTrue(end.atEnd)
+        assertNull(later.boxPlace("nobody", ""))
+        assertNull(later.boxPlace("r1", ""))
+    }
+
+    @Test
+    fun doubleTapKeepsEditAndSound() {
+        assertEquals(DoubleTap.EDIT, DoubleTapRule.of(TextMessage("a", "s", outgoing = true, body = "mine", at = 1), false))
+        assertEquals(DoubleTap.REPLY, DoubleTapRule.of(text("b", 1), false))
+        assertEquals(DoubleTap.SOUND, DoubleTapRule.of(photos("v", 1, "a"), onVideo = true))
+        assertEquals(DoubleTap.REPLY, DoubleTapRule.of(photos("p", 1, "a"), onVideo = false))
+    }
+
+    @Test
+    fun messagePageHoldsTheWholeMessageUnfolded() {
+        val messages = chat(between = 1) + reply("w1", 2500, "m", body = "all of it")
+        val sorted = messages.sortedBy { it.at }
+        val page = assertNotNull(MessagePage.of(sorted, Replies(sorted), "m"))
+        assertEquals(MessagePage.Header("our trip", 3, 3), page.header)
+        assertEquals(listOf("Caption", "Picture:a", "Picture:b", "Run:b", "Run:b", "Picture:c", "Run:"), page.entries.map {
+            when (it) {
+                is MessagePage.Picture -> "Picture:" + it.item
+                is MessagePage.Run -> "Run:" + it.item
+                is MessagePage.Caption -> "Caption"
+            }
+        })
+        // r1 and r2 are two runs (a message came between them), each under its own time.
+        assertEquals(listOf("r1"), page.entries.filterIsInstance<MessagePage.Run>().first().replies.map { it.id })
+        assertEquals(2, page.indexOf("b"))
+        assertEquals(5, page.boxIndex("b"))
+        assertEquals(page.entries.size, page.boxIndex(""))
+        assertEquals(2, page.boxIndex("a"))
+        assertNull(MessagePage.of(sorted, Replies(sorted), "r1"))
+    }
+
+    @Test
+    fun foldedOriginalKeepsItsEarlierRepliesUnderItAndThePartShowsOnlyItsOwn() {
+        val rows = build(chat(between = 1))
+        // The latest part is only its own run, as before.
+        val part = rows.rows.filterIsInstance<ChatRow.Piece>().single()
+        assertEquals(listOf("r2"), part.replies.map { it.id })
+        assertEquals(1, part.before)
+        // The picture's slot is the dashed line and the earlier replies stay in its tray under it.
+        val tray = rows.rows.filterIsInstance<ChatRow.MediaTray>().single { it.item == "b" }
+        assertEquals(listOf("r1"), tray.replies.map { it.id })
+        // ... ending with the link down to the latest part ("↓ 1 more reply · time").
+        assertEquals(1, tray.after)
+        assertEquals(part.key, tray.later)
+        assertEquals(rows.timeline.pieces.last().at, tray.nextAt)
+        assertNotNull(rows.rows.filterIsInstance<ChatRow.MediaItem>().single { it.item.id == "b" }.fold)
+    }
+
+    @Test
+    fun aCollapsedWholeMessageKeepsItsWordsAndTrayAndOneSlimLineForItsPictures() {
+        val messages = listOf(photos("m", 1000, "a", "b"), reply("r1", 1100, "m"), text("x", 1200), reply("r2", 1300, "m"))
+        val rows = build(messages)
+        val items = rows.rows.filterIsInstance<ChatRow.MediaItem>().sortedBy { it.at }
+        assertTrue(assertNotNull(items[0].fold).whole)
+        assertEquals(listOf(false, true), items.map { it.hidden })
+        assertIs<ChatRow.MediaBottom>(rows.row("m"))
+        assertIs<ChatRow.MediaTop>(rows.row(ChatRow.topKey("m")))
+    }
+
+    @Test
+    fun theOpenBoxIsAChipInTheTrayWhereItsReplyWillLand() {
+        val open = SentBox("chat/m/b", "m", "b", "", 0)
+        val inTray = ChatRows.build(input(listOf(photos("m", 1000, "a", "b"), reply("r1", 1100, "m", "b")), view).let { withBox(it, open) }, words, null)
+        val d = inTray.threadDrafts.single().draft
+        assertTrue(d.box)
+        assertEquals(ChatRow.trayKey("m", "b", 0), inTray.rowOfDraft("chat/m/b"))
+        // Nothing yet under the picture: a tray of only the box.
+        val empty = ChatRows.build(withBox(input(listOf(photos("m", 1000, "a", "b")), view), open), words, null)
+        assertEquals(ChatRow.trayKey("m", "b", 0), empty.rowOfDraft("chat/m/b"))
+        // Other messages came after: the box starts a later part at the chat's end.
+        val later = ChatRows.build(withBox(input(listOf(photos("m", 1000, "a", "b"), reply("r1", 1100, "m", "b"), text("x", 1200)), view), open), words, null)
+        assertEquals("part@chat/m/b", later.rowOfDraft("chat/m/b"))
+        assertTrue(assertIs<ChatRow.Piece>(later.row("part@chat/m/b")).live.single().box)
+    }
+
+    private fun withBox(i: ChatRowsInput, box: SentBox) = ChatRowsInput(
+        i.messages, i.window, i.members, i.hiddenReaders, i.predicted, i.keepVoice, i.keepVideo, i.ownClip, i.ownStartedAt, i.talkerClip, i.playingClip,
+        i.playingLive, i.liveElsewhere, i.drafts, i.liveEdits, i.suggestCall, i.now, i.viewport, i.sentBoxes, box,
+    )
+
+    @Test
+    fun theMessagePageHasOneBoxHoweverOftenItIsAskedFor() {
+        val messages = (chat(between = 1) + reply("w1", 2500, "m", body = "all")).sortedBy { it.at }
+        val page = assertNotNull(MessagePage.of(messages, Replies(messages), "m"))
+        for (item in listOf("a", "b", "c", "")) {
+            repeat(3) {
+                val slots = page.slots(item)
+                assertEquals(1, slots.count { it is MessagePage.Slot.Box }, "item $item")
+                assertEquals(page.entries.size + 1, slots.size)
+            }
+        }
+        // At the end of its thread's replies; the whole message's at the very end (the case that was drawn twice).
+        assertEquals(page.boxIndex("b"), page.slots("b").indexOfFirst { it is MessagePage.Slot.Box })
+        assertTrue(page.slots("").last() is MessagePage.Slot.Box)
+        assertEquals(page.entries.size, page.slots(null).size)
+    }
+
+    @Test
+    fun textMessageFoldsToACompactLineAndItsLatestPartShowsItWhole() {
+        // 2026-12-02, hen: "make the original message compact and the last segment thread of that message with the full message and not ellipsis".
+        val long = "Yes hen, all good. testbot typing a long answer that would be cut short on one line"
+        val messages = listOf(text("m", 1000, long), reply("r1", 1100, "m"), text("x", 1200), reply("r2", 1300, "m", body = "again"))
+        val rows = build(messages)
+        val fold = assertNotNull(rows.foldOf("m", ""))
+        assertTrue(fold.text)
+        assertEquals(rows.timeline.pieces.last().let { rows.partKey(it) }, fold.jump)
+        val message = rows.rows.filterIsInstance<ChatRow.Message>().single { it.bubble.message.id == "m" }
+        assertEquals(fold, message.fold)
+        val part = assertIs<ChatRow.Piece>(rows.row(fold.jump))
+        assertTrue(part.fullText)
+        assertEquals(listOf("r2"), part.replies.map { it.id })
+        // Opened in place: the message is whole again and the part's head is the slim line it was.
+        val opened = ChatRowsInput(
+            messages, 200, null, emptySet(), emptyMap(), false, false, null, null, null, null, false, false, emptyList(), emptyMap(), false, 10_000_000, view,
+            opened = setOf(ReplyFold.Fold.key("m", "")),
+        )
+        val open = ChatRows.build(opened, words, null)
+        assertTrue(assertNotNull(open.rows.filterIsInstance<ChatRow.Message>().single { it.bubble.message.id == "m" }.fold).open)
+        assertFalse(assertIs<ChatRow.Piece>(open.row(fold.jump)).fullText)
+    }
+
+    @Test
+    fun textMessageFarAboveItsLatestPartStaysWhole() {
+        val messages = listOf(text("m", 1000), reply("r1", 1100, "m")) +
+            (0 until 40).map { text("x$it", 1200L + it, "word ".repeat(120)) } + reply("r2", 3000, "m")
+        val rows = build(messages)
+        assertNull(rows.foldOf("m", ""))
+        // Far above, the message stays whole, and its latest part still has its words whole (as a picture's shows its picture).
+        assertTrue(rows.rows.filterIsInstance<ChatRow.Piece>().single().fullText)
+    }
+
+    @Test
+    fun voiceMessageKeepsItsHead() {
+        val voice = TextMessage("m", "sharon", outgoing = false, body = "", at = 1000, clip = Clip("c", "k", ClipKind.VOICE))
+        assertFalse(ReplyFold.foldsAsText(voice))
+        assertTrue(ReplyFold.foldsAsText(text("t", 1)))
+    }
+}

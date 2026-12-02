@@ -53,9 +53,12 @@ class TalkApp : Application() {
         // Voice bubbles as text (2026-11-30, hen; 2026-12-01: each phone for itself): written out here; a missed push's words go in its notification.
         val speech = com.chencohen.ptt.speech.PushSpeech(this).also { pushSpeech = it }
         setPushSpeech(this, speech) { chat, _, clip, text -> scope.launch { TalkNotifications.words(this@TalkApp, chat, clip, text) } }
-        if (messagingState(this).value.talkSettings.writeOutPushes) speech.prepare()
+        messagingState(this).value.talkSettings.let { talk ->
+            if (talk.writeOutPushes) speech.prepare(talk.speechLanguagesInUse(java.util.Locale.getDefault().language))
+        }
         CallNotifications.createChannels(this)
         AppUpdates.createChannel(this)
+        OriginalDownloadService.watch(this)
         // LiteRT from Play services for the car's speech detector (Android Auto); Silero in Kotlin without it.
         com.chencohen.ptt.talk.LiteRtSpeechDetector.initialize(this)
         setCallHost(this, AndroidCallHost(this))

@@ -141,6 +141,7 @@ private fun hub(context: Context): Messaging {
             it.screenWidthPx = minOf(bounds.width(), bounds.height())
             it.screenHeightPx = maxOf(bounds.width(), bounds.height())
         }
+        it.phoneLanguage = { java.util.Locale.getDefault().language }
         // Originals of what this phone shares go up at once on Wi-Fi (2026-11-28, hen).
         val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java)
         it.unmetered = {
@@ -603,6 +604,25 @@ fun markCallDownloaded(context: Context, id: String) {
 suspend fun playClip(context: Context, id: String) {
     val messaging = hub(context)
     withContext(messagingWork) { messaging.talk.play(id) }
+}
+
+/** The originals asked for on this phone, by "message/item" (OriginalDownloadService's notification). */
+fun originalStates(context: Context): kotlinx.coroutines.flow.StateFlow<Map<String, com.chencohen.ptt.media.OriginalState>> = hub(context).media.originals
+
+/** A kept message with shared media; null: not kept. */
+suspend fun mediaMessageOf(context: Context, id: String): com.chencohen.ptt.messaging.TextMessage? {
+    val messaging = hub(context)
+    return withContext(messagingWork) { messaging.media.message(id) }
+}
+
+/** Stops every original still being asked for or coming (the notification's Cancel); what came is kept. */
+suspend fun cancelGettingOriginals(context: Context) {
+    val messaging = hub(context)
+    withContext(messagingWork) {
+        messaging.media.originals.value.filterValues { it.busy }.keys.forEach { key ->
+            messaging.media.cancelOriginal(key.substringBefore('/'), key.substringAfter('/'))
+        }
+    }
 }
 
 /** The name to show for a chat: a contact's name, or a group's. */

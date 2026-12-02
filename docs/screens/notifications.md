@@ -483,8 +483,8 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
 
 ## Quick reply window
 
-**Since 2026-12-01 its top part is a name pill and separate bubbles** ("The floating chat in two parts", below); what
-this section and the next say about its header, message list and card is history.
+**Since 2026-12-01 it is one drawer from the top** ("The floating chat as a drawer from the top", below); what this
+section and the next say about its bottom window, header, message list and card is history.
 
 - **2026-11-23 (hen):** only the message that opens the window sounds; the ones that come while it shows are
   quiet (until it closes). A new message glides into view and slides in. "typing…" shows as three rising dots at the
@@ -551,57 +551,58 @@ lifecycle on the window's root view), so it never showed; fixed.
 - **Arriving**: 90% solid (was 50%) until it has landed, 450 ms (was a second), then full in 150 ms; it can't be
   touched for those 450 ms, as before. The floating bar arrives the same way.
 
-## The floating chat in two parts (2026-11-29, hen: "the textbox should be floating from the bottom with dismiss button, the chat should enter from the top of the screen")
+## The floating chat as a drawer from the top (2026-12-01, hen: "make drawer move from top with the messages from last 15 minutes with textbox below it with talk button, without bottom floating bar")
 
-**The top part is separate bubbles** (2026-12-01, hen picked A of `mockups/floating-chat-v2/floating-bubbles.png`): no
-card behind the messages. It replaces the card of 2026-11-29 (the whole conversation with its header, 36% of the
-screen, a border in their colour, a grab bar) and what only it had: scrolling back, live drafts, selecting, threads.
+hen picked **A** of `mockups/floating-drawer/drawer.png` (project files, also in the shots folder) and added "make it
+close on blur". It replaces the floating chat in two parts of 2026-11-29 (a card at the top and a bar at the bottom) and
+the short-lived name pill with separate bubbles of the same day (PR #168). Gone with them: the bottom window and its
+border, the card's 36% of the screen, scrolling back through the whole chat, live typing drafts (only "typing…" under the
+name), selecting, threads, and the header's × (hen, 2026-11-29: "remove the x button").
 
-- **The name pill**, centred under the status bar and the live row (`FloatingRow.topRoom`): their face (28 dp) and
-  name, in the page's colour; "typing…" after the name while they type. A tap opens the chat; pulled up 40 dp it sends
-  the whole floating chat away.
-- **The bubbles**, under it, 8 dp apart: the last **4** messages as the chat's own bubbles, theirs and **mine** (my
-  colour, on the opposite side, as in the chat; the chat's direction picks the sides, and nothing in the geometry is
-  mirrored). 12 dp in from the screen's sides. Each, and the pill, has a mild shadow (3 dp, ambient alpha 0.10, spot
-  0.16) and a 0.5 dp hairline. A long text is cut at 6 lines; shared media is a bubble of one line ("Picture", or the
-  caption). A tap on a bubble opens the chat; a voice message's play button plays it there.
-- **Which messages** (`FloatingBubbles.shown`, shared, tested): none **15 minutes** old or older; one that turns 15
-  minutes old while showing drops out, and with none left only the pill shows. No deleted ones, no calls' lines, no
-  push still being said (the live row has it), and a push only where the chat keeps it as a bubble. Nothing else
-  fades on a timer.
-- **One move** (`FloatingBubbles.move`, one animator, 300 ms): the older ones shift up as the oldest, with a fifth
-  coming, fades out where it is (alpha only); a new one fades in, gliding down into its place. With too little room
-  above the bottom part (a keyboard up, long texts) the oldest give way.
-- **A window each** (`QuickReplyBubbles`): the pill and every bubble is a window only as big as itself, so the app in
-  use takes the touches beside them. Android drops a touch that reaches another app through an overlay window's frame,
-  so each frame leaves little room for the shadow (5 dp at the sides, 1 dp over, 4 dp under): of the 8 dp between two
-  bubbles, 3 dp reach the app below, and a touch in those margins does nothing.
-- **Arrival and leaving**: they come down from above the screen's top edge together as the bottom part comes up from
-  the bottom one, in one move (it starts once they are measured, 600 ms at most), and go up and away as that goes down.
-- **The bottom part**: one line (2026-11-29, hen: "it all need be in one line"): the chat's writing bubble, filling the
-  line, with a faint grey dashed outline, writing or not ("the textbox border should be gray", "more faint and
-  dashed"), then Push with room round it inside the card's border ("the red border should wrap around the red button") (with its slides; its side target comes out
-  over the bubble while held). No × ("remove the x button") and no face of mine to send ("remove my avatar button from
-  there"). In a card of its own (the page's colour, rounded, a shadow, a border in **my** colour in the
-  chat: "the bottom bar border should be my color in the chat"; with nothing behind them the app under them showed
-  through and read as one muddled bar). It rides on the keyboard as the floating chat did, Push staying beside the
-  bubble. Its window is as tall as the line measures at its own height (the first build measured it in the window's
-  first, shorter guess, and the buttons were squeezed out: hen, "fix the bottom bar").
-- **A tap outside sends it all away** (2026-11-29, hen: "tapping outside the floating window should dismiss"), as the
-  pill's pull or Back do; the tap goes on to the app under it. The bottom window watches for touches outside it, and one
-  that neither the pill nor a bubble was given counts. Not while a keyboard is up: Android doesn't say where another
-  app's touch was, and a tap on the keyboard is outside too.
-- **The conversation screen** is still composed once, in a window of its own over the whole screen, wholly clear and
-  untouchable while the chat floats; it hands the bottom part to the bottom window (`SplitBottom`, with the chat's
-  direction and colours carried along) and says which messages are bubbles. It never takes the keys.
-- **Into the chat** (the pill, a bubble, or the floating bar's Chat button): that window shows, and the chat grows out
-  of the pill's and bubbles' place in one move, its top to the screen's top, its sides and corners away, its bottom down
-  to the buttons, which stay where they are, as the pill and bubbles fade away in it; then the app's chat takes over as
-  before. Back from that chat to the floating chat is the same move the other way. Out of the floating bar's pill it is
-  still one window growing over the screen.
-- `QuickReplyWindow` (`addCard`, `placeStack`, `Feed`, `Piece`, `Bottom`, `dragStack`, `outside`), `QuickReplyBubbles`,
-  `FloatingBubbles` (shared), `ConversationScreen` (`split`, `SplitBottom`, `DraftLine`, `Bubble`'s `fit`),
-  `ChatButtons` (`oneLine`), `ComposeBubble` (`LocalDraftFills`, `LocalDraftBorder`).
+- **One window, a drawer**, full width, coming down from the top edge in one move (the arrival of 2026-11-24: 400 ms,
+  decelerating, untouchable and 90% solid for its first 450 ms) and going back up through it in one (250 ms). Under the
+  live row (`FloatingRow.topRoom`) when there is one, 8 dp below it with round top corners; else against the screen's edge
+  with its content under the status bar. Page colour, bottom corners round (26 dp), a 0.5 dp line.
+- **Inside it**, top to bottom: the sender (their face and name, "typing…" or "online" under it; a tap opens the chat), the
+  messages, a hairline, the writing line with Push (the conversation screen's own: the writing bubble with its faint
+  grey dashed outline, then Push with its slides, and Send in Push's place while something is written, as in the chat),
+  and a handle.
+- **The messages** (`FloatingBubbles.shown`, shared, tested): everything from the last **15 minutes**, mine and theirs,
+  in the chat's own solid bubbles, mine on the other side (the chat's direction picks the sides; nothing in the geometry
+  is mirrored), oldest at the top, the newest at the bottom, at most 30. None 15 minutes old or older: one that turns
+  15 minutes old while the drawer shows drops out (it fades and the rest close up). No deleted ones, no calls' lines, no
+  push still being said (the live row has it), a push only where the chat keeps it as a bubble. A long text is cut at 8
+  lines; shared media is a bubble of one line ("Picture", or its caption). A tap on a bubble opens the chat; a voice
+  message's play button plays it there. With none left only the sender and the writing line show.
+- **Its height follows what it holds** up to about **55%** of the screen (`FloatingBubbles.mostHeight`), then the messages
+  scroll; a new one scrolls into view. The window changes height in one 300 ms move (the first height at once).
+  **The keyboard doesn't move it**: the keyboard comes up at the bottom; only a drawer too tall for what is left gives
+  way.
+- **Closing**: a pull up on the handle or the sender past 40 dp sends it away (it follows the finger); Back does too (with
+  the keyboard up, the first Back hides it). **Close on blur** (hen: "make it close on blur"): it closes when the user
+  moves on from it: a tap on the app below (it goes through), the notification shade or another app taking the keys
+  (`QuickReplyWindow.focused`), the screen going off. It doesn't take the keys as it comes (2026-11-26: the app in use
+  keeps its keyboard); a touch on it gives it them. **Never while something is written in the line or Push is held**
+  (`QuickReply.closesOnBlur`, tested), and not as the keyboard alone closes. While the keyboard is up (the writing line
+  in use) a tap on the app below does not close it: a window with the keys keeps them when the app below is tapped, and
+  Android says nothing of where a touch outside was (0,0), so a tap on the keyboard can't be told from one on the app.
+  Closing unanswered posts the silent notification, and a dismissal (a tap outside, a loss of the keys, a pull, Back)
+  holds the chat back for 5 minutes ("Dismissed until quiet", below); the screen going off and the 20 s of being left
+  alone don't count as a dismissal.
+- **Into the chat** (the sender, a bubble, or the floating bar's Chat button): the conversation screen shows and grows out
+  of the drawer's place in one move, its top to the screen's top, its corners away, its bottom down to the screen's, as the
+  drawer fades away; the chat has its own writing line and Push at the bottom then, and any keyboard goes down. Then the
+  app's chat takes over as before. Back from that chat to the floating chat is the same move the other way. Out of the
+  floating bar's pill it is still one window growing over the screen.
+- **The conversation screen** is still composed once, in a window over the whole screen, wholly clear (alpha 0) and
+  untouchable while the chat floats, so every touch goes through it; it hands the writing line and Push to the drawer
+  (`SplitBottom`, with the chat's direction and colours carried along), says which messages the drawer lists (`Feed`) and
+  is what grows. It never takes the keys.
+- Test tags: `quick-header`, `quick-messages`, `quick-bubble-<id>`, `quick-handle`; debug builds: `bubble_add`
+  (docs/emulator-driving.md).
+- `QuickReplyWindow` (`addDrawer`, `Drawer`, `DrawerBubble`, `Feed`, `fitDrawer`, `dragDrawer`, `outside`, `focused`),
+  `FloatingBubbles` and `QuickReply` (shared), `ConversationScreen` (`split`, `SplitBottom`, `DraftLine`, `Bubble`'s `fit`
+  and `maxLines`), `ChatButtons` (`oneLine`), `ComposeBubble` (`LocalDraftFills`, `LocalDraftBorder`).
 
 ## Dismissed until quiet (2026-11-26, hen: "after dismissing, new text messages should appear as notifications until the chat goes quiet")
 
@@ -613,3 +614,24 @@ app. Then the floating chat may come again. Each conversation by itself; a windo
 isn't a dismissal. Pushes (voice, video, urgent) play and show as always. `QuickReplyQuiet` (shared, tested),
 `QuickReplyWindow.arrive`.
 
+## Quiet and urgent texts (2026-12-01, hen: "use recommendations"; docs/screens/conversation.md, Options button)
+
+A text carries `tone` inside its encrypted content: 1 sent quietly, 2 urgent. The notification follows the newest unread:
+
+- **Quiet**: the channel **Silent messages** (`messages_quiet`, importance low, no sound, no vibration, no heads-up, so no wake of
+  the screen) with the notification itself silent, "🌙 silent" in its top line, and **no quick-reply window and no message sound**.
+  It still counts as unread (the number, the chat list, Mark as read).
+- **Urgent**: Talk's message sound on the channel **Urgent messages**, which breaks through Do Not Disturb only where the receiver
+  let urgent ones through from that contact (the contact's page: "Let urgent pushes through Do Not Disturb", needing the Do Not
+  Disturb access the app asks for there); otherwise it is an ordinary message, and the sender sees no difference.
+- A quiet push is saved as a voice message with a silent "🌙 testbot sent you a voice message" notification with Play, never played out loud
+  off the chat's screen.
+
+An older app skips `tone` and shows an ordinary message.
+
+**Their messages silenced** (2026-12-02, hen: Fable's menu; conversation.md, the options drawer's "When Dana sends to me"):
+while a chat's **Messages** tile is on (until its 5 minutes, hour, or until turned off), every text from it is notified as a
+quiet one, whatever it was sent with: the Silent messages channel, silent, "🌙 silent" in its top line, no quick-reply
+window, still counted as unread. An **urgent** text from them is not quieted: it sounds as urgent (through Do Not Disturb
+where the contact is let through) or as an ordinary message. The rule is shared: `ChatSilences.noticeTone`, read by
+`Notifications.toneOf`. The silence is this phone's only; the sender isn't told about it.

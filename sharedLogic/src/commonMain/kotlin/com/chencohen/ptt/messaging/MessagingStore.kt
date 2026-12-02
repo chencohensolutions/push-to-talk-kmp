@@ -132,6 +132,8 @@ data class TextMessage(
      * this (or after [at]), restart or not. This phone only.
      */
     val captionAt: Long? = null,
+    /** Sent quietly or urgent ([Tone]; 2026-12-01, hen): the chat shows 🌙 or 🔔 by its time, on both sides. 0 as always. */
+    val tone: Int = 0,
 )
 
 /**

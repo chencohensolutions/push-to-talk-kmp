@@ -115,6 +115,7 @@ internal object FloatingPills {
             fontFeatureSettings = "tnum"
             includeFontPadding = false
             maxLines = 1
+            roomForClock()
             visibility = View.GONE
         }
 
@@ -422,6 +423,7 @@ internal object FloatingPills {
                 fontFeatureSettings = "tnum"
                 includeFontPadding = false
                 maxLines = 1
+                roomForClock()
             }
             view.addView(clock, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
                 bottomMargin = ((VIDEO_CLOCK_ROW_DP - 14) / 2 * density).toInt()
@@ -567,6 +569,7 @@ internal object FloatingPills {
             fontFeatureSettings = "tnum"
             includeFontPadding = false
             maxLines = 1
+            roomForClock()
             visibility = View.GONE
             translationY = -dp(context, PILL_TIMER_UP_DP).toFloat()
         }
@@ -698,6 +701,7 @@ internal object FloatingPills {
                 fontFeatureSettings = "tnum"
                 includeFontPadding = false
                 maxLines = 1
+                roomForClock()
             }
             val badge = ImageView(context).apply {
                 background = badgeFill
@@ -978,6 +982,7 @@ internal object FloatingPills {
             fontFeatureSettings = "tnum"
             includeFontPadding = false
             maxLines = 1
+            roomForClock()
             translationY = -dp(context, PILL_TIMER_UP_DP).toFloat()
         }
 
@@ -1169,4 +1174,10 @@ internal object FloatingPills {
             if (joined != to || badge != badgeTo) postInvalidateOnAnimation()
         }
     }
+}
+
+/** Reserves the width of a full clock ("888:88") so a growing call time is never clipped, centred in it. */
+private fun TextView.roomForClock() {
+    minWidth = kotlin.math.ceil(paint.measureText("888:88")).toInt()
+    gravity = Gravity.CENTER_HORIZONTAL
 }

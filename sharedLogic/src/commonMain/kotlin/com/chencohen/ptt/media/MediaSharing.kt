@@ -8,6 +8,7 @@ import com.chencohen.ptt.messaging.MessageStatus
 import com.chencohen.ptt.messaging.MessagingStore
 import com.chencohen.ptt.messaging.PartContent
 import com.chencohen.ptt.messaging.TextMessage
+import com.chencohen.ptt.messaging.Tone
 import com.chencohen.ptt.talk.BlobApi
 import com.chencohen.ptt.talk.BlobException
 import com.chencohen.ptt.messaging.Content
@@ -121,6 +122,9 @@ interface OriginalReader {
 
 /** Where opening an original stands, for the viewer (2026-11-28, hen: a small progress pill and Cancel). */
 sealed interface OriginalState {
+    /** Asked for or coming: not here yet, and not given up. */
+    val busy: Boolean get() = this is Asking || this is Coming
+
     /** Asked the phone that shared it; waiting for its answer. */
     data object Asking : OriginalState
 
@@ -319,10 +323,17 @@ internal class MediaSharing(
 ) {
     var preparer: MediaPreparer? = null
 
+    /** A chat's Send quietly or urgent now ([Tone]; the options card), and a send that used it ("just the next one"). */
+    var toneOf: (chat: String) -> Int = { Tone.NORMAL }
+    var toneUsed: (chat: String) -> Unit = {}
+
     private val _originals = MutableStateFlow<Map<String, OriginalState>>(emptyMap())
 
     /** The originals asked for on this phone, by "message/item". */
     val originals: StateFlow<Map<String, OriginalState>> = _originals.asStateFlow()
+
+    /** An original is being asked for or is coming: the connection stays for it in the back (2026-12-01). */
+    val gettingOriginals: Boolean get() = _originals.value.values.any { it.busy }
 
     private val opening = mutableMapOf<String, Job>()
     private val answers = mutableMapOf<String, CompletableDeferred<MediaReplyContent>>()
@@ -360,16 +371,19 @@ internal class MediaSharing(
             }
         }
         val out = mutableListOf<TextMessage>()
+        // Sent quietly or urgent, as texts are (2026-12-01, hen): every message of this send carries the chat's tone.
+        val tone = toneOf(chat)
         items.chunked(MAX_ITEMS).forEachIndexed { i, chunk ->
             val id = newId()
             val at = now()
             val text = if (i == 0) caption.trim().take(MAX_CAPTION) else ""
             val attachments = chunk.map { item -> if (item is Again) again(id, item) else seal(id, item as PreparedItem) }
             val media = MediaContent(id, at, text, attachments, keepDays = MediaContent.FOREVER)
-            val message = TextMessage(id, chat, outgoing = true, body = fallback(media), at = at, status = MessageStatus.PENDING, media = media)
+            val message = TextMessage(id, chat, outgoing = true, body = fallback(media), at = at, status = MessageStatus.PENDING, media = media, tone = tone)
             if (keep) store.putMessage(message) else drafts[id] = message
             out += message
         }
+        if (tone != Tone.NORMAL) toneUsed(chat)
         // A draft's previews go up while the caption is written (2026-11-28, hen: "start sending the images to server
         // before writing"); the message that names them goes only on Send, and a dropped draft's are deleted.
         // Videos' clips are made meanwhile too (2026-11-28, hen: "the encoding should happen while writing a message with
@@ -1367,7 +1381,7 @@ internal class MediaSharing(
             return setOriginal(key, OriginalState.Streaming(message.id, item.id, item.size))
         }
         // Not on the server (deleted from it, or made room for): the one who shared it is asked once, at once.
-        if (download(id, item, key) && again) fetchOriginal(message, item, key, again = false)
+        if (download(id, item, key, askingAgain = again) && again) fetchOriginal(message, item, key, again = false)
     }
 
     /** Whether [item]'s original is played from the server instead of fetched here. */
@@ -1437,7 +1451,7 @@ internal class MediaSharing(
      * The original [blob] of [item] fetched as it grows, opened chunk by chunk into this phone's cache. Answers true
      * when the server doesn't have it (404), so it can be asked for again.
      */
-    private suspend fun download(blob: String, item: AttachmentContent, key: String): Boolean {
+    private suspend fun download(blob: String, item: AttachmentContent, key: String, askingAgain: Boolean): Boolean {
         val partKey = originalKey(key.substringBefore('/'), item, blob) ?: return false.also { setOriginal(key, OriginalState.Failed) }
         val chunks = MediaCrypto.chunkCount(item.size)
         val lastSize = (MediaCrypto.sealedSize(item.size) - (chunks - 1) * MediaCrypto.SEALED).toInt()
@@ -1471,7 +1485,8 @@ internal class MediaSharing(
                 if (e.status == 404) {
                     files.deleteOriginal(blob)
                     store.putMediaSource(key.substringBefore('/'), "${item.id}$ORIGINAL_UPLOADED", "0")
-                    setOriginal(key, OriginalState.Failed)
+                    // Asked again at once: not "didn't come" in between (the notification would say so).
+                    if (!askingAgain) setOriginal(key, OriginalState.Failed)
                     return true
                 }
                 if (e.status == 0) {

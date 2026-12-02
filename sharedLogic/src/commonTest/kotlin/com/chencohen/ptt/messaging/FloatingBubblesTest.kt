@@ -1,7 +1,5 @@
 package com.chencohen.ptt.messaging
 
-import com.chencohen.ptt.messaging.FloatingBubbles.Piece
-import com.chencohen.ptt.messaging.FloatingBubbles.Pose
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -18,9 +16,15 @@ class FloatingBubblesTest {
         FloatingBubbles.shown(messages, now, keepVoice, keepVideo = false, live = live).map { it.id }
 
     @Test
-    fun theLastFourMineAndTheirsOldestFirst() {
+    fun everythingFromTheLastFifteenMinutesMineAndTheirsOldestFirst() {
         val all = (1..6).map { message("m$it", ago = (10 - it) * 1_000L, mine = it % 2 == 0) }
-        assertEquals(listOf("m3", "m4", "m5", "m6"), ids(all))
+        assertEquals(listOf("m1", "m2", "m3", "m4", "m5", "m6"), ids(all))
+    }
+
+    @Test
+    fun theListKeepsTheNewestThirty() {
+        val all = (1..40).map { message("m$it", ago = (50 - it) * 1_000L) }
+        assertEquals((11..40).map { "m$it" }, ids(all))
     }
 
     @Test
@@ -52,48 +56,18 @@ class FloatingBubblesTest {
     }
 
     @Test
-    fun aLeftOutOneLeavesRoomForAnOlderOne() {
-        val all = listOf(message("a"), message("b"), message("c"), message("d"), message("e", deleted = true))
-        assertEquals(listOf("a", "b", "c", "d"), ids(all))
+    fun theDrawerIsAtMostAShareOfTheScreenAndKeepsClearOfTheKeyboard() {
+        assertEquals(1_320, FloatingBubbles.mostHeight(screen = 2_400, top = 0, keyboard = 0, gap = 24))
+        assertEquals(2_400 - 0 - 1_100 - 24, FloatingBubbles.mostHeight(2_400, 0, 1_100, 24))
+        assertEquals(1_320, FloatingBubbles.mostHeight(2_400, 0, 900, 24))
+        assertEquals(0, FloatingBubbles.mostHeight(100, 90, 50, 24))
     }
 
     @Test
-    fun mineAtTheEndSideOfTheChatWhicheverWayItRuns() {
-        assertTrue(FloatingBubbles.onRight(mine = true, rtl = false))
-        assertFalse(FloatingBubbles.onRight(mine = false, rtl = false))
-        assertFalse(FloatingBubbles.onRight(mine = true, rtl = true))
-        assertTrue(FloatingBubbles.onRight(mine = false, rtl = true))
-    }
-
-    private val pieces = listOf(Piece("pill", 40), Piece("a", 50), Piece("b", 60), Piece("c", 70))
-
-    @Test
-    fun theyRestFromTheTopAGapApart() {
-        val rest = FloatingBubbles.rest(pieces, top = 100, gap = 8, bottom = 1_000)
-        assertEquals(listOf("pill" to 100, "a" to 148, "b" to 206, "c" to 274), rest.map { it.first.key to it.second })
-    }
-
-    @Test
-    fun withTooLittleRoomTheOldestGiveWayAndThePillStays() {
-        assertEquals(listOf("pill", "b", "c"), FloatingBubbles.rest(pieces, top = 100, gap = 8, bottom = 300).map { it.first.key }.also { })
-        assertEquals(listOf("pill"), FloatingBubbles.rest(pieces, top = 100, gap = 8, bottom = 150).map { it.first.key })
-        assertEquals(emptyList(), FloatingBubbles.rest(emptyList(), 100, 8, 1_000))
-    }
-
-    @Test
-    fun aFifthShiftsTheOthersUpAndTheOldestOnlyFades() {
-        val before = FloatingBubbles.rest(pieces, 100, 8, 1_000).associate { it.first.key to Pose(it.second.toFloat(), 1f) }
-        val after = FloatingBubbles.rest(listOf(pieces[0], pieces[2], pieces[3], Piece("d", 40)), 100, 8, 1_000)
-        val moves = FloatingBubbles.move(before, after, enter = 24f).associateBy { it.key }
-        val a = moves.getValue("a")
-        assertTrue(a.leaves)
-        assertEquals(a.from.y, a.to.y)
-        assertEquals(0f, a.to.alpha)
-        assertEquals(206f to 148f, moves.getValue("b").let { it.from.y to it.to.y })
-        val d = moves.getValue("d")
-        assertEquals(Pose(d.to.y - 24f, 0f), d.from)
-        assertEquals(1f, d.to.alpha)
-        assertEquals(Pose(d.to.y - 12f, 0.5f), d.at(0.5f))
-        assertFalse(moves.getValue("pill").leaves)
+    fun blurClosesItOnlyWhileNotHoldingPushOrWriting() {
+        assertTrue(QuickReply.closesOnBlur("", talking = false))
+        assertTrue(QuickReply.closesOnBlur("  ", talking = false))
+        assertFalse(QuickReply.closesOnBlur("hi", talking = false))
+        assertFalse(QuickReply.closesOnBlur("", talking = true))
     }
 }

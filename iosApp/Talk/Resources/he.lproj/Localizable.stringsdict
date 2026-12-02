@@ -122,5 +122,83 @@
 			<string>%ld תגובות</string>
 		</dict>
 	</dict>
+	<key>download_many</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>קובץ אחד בהורדה</string>
+			<key>two</key>
+			<string>%ld קבצים בהורדה</string>
+			<key>other</key>
+			<string>%ld קבצים בהורדה</string>
+		</dict>
+	</dict>
+	<key>fold_whole</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%1$@ · תמונה אחת</string>
+			<key>two</key>
+			<string>%1$@ · שתי תמונות</string>
+			<key>many</key>
+			<string>%1$@ · %ld תמונות</string>
+			<key>other</key>
+			<string>%1$@ · %ld תמונות</string>
+		</dict>
+	</dict>
+	<key>page_pictures</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>תמונה אחת</string>
+			<key>two</key>
+			<string>שתי תמונות</string>
+			<key>many</key>
+			<string>%ld תמונות</string>
+			<key>other</key>
+			<string>%ld תמונות</string>
+		</dict>
+	</dict>
+	<key>page_replies</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>תגובה אחת</string>
+			<key>two</key>
+			<string>שתי תגובות</string>
+			<key>many</key>
+			<string>%ld תגובות</string>
+			<key>other</key>
+			<string>%ld תגובות</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

@@ -120,6 +120,8 @@ internal fun ComposeBubble(
     hint: String? = null,
     /** A tap opens the chat (the Talk tab): the field takes no focus here. */
     opens: Boolean = false,
+    /** How much of its shadow it has, 0 to 1: none inside a thread (2026-12-02, hen: "when textbox inside thread remove the shadow"). */
+    lift: Float = 1f,
 ) {
     // The field's own value, composition included, kept as the keyboard gives it (2026-11-24, hen: suggestions and
     // autocorrect didn't take when it was rebuilt from the text each time): set from outside only when the text
@@ -152,7 +154,7 @@ internal fun ComposeBubble(
     Box(modifier.fillMaxWidth(), contentAlignment = MySide) {
         Row(
             bubbleModifier.then(if (LocalDraftFills.current) Modifier.fillMaxWidth() else Modifier.width(width))
-                .shadow(6.dp + 2.dp * open, LibraryShapes.Card)
+                .shadow((6.dp + 2.dp * open) * lift, LibraryShapes.Card)
                 // Solid (2026-11-26, hen): a message passing behind it doesn't show through.
                 .background(LibraryColors.Background, LibraryShapes.Card)
                 .drawBehind {
@@ -217,17 +219,25 @@ internal fun ComposeBubble(
                     },
             )
             Spacer(Modifier.width(8.dp))
+            // Quiet or urgent (2026-12-01, hen): a teal outline and a crossed bell; red with a white bell.
+            val tone = LocalChatOptions.current?.view?.tone ?: com.chencohen.ptt.messaging.Tone.NORMAL
+            val urgentSend = tone == com.chencohen.ptt.messaging.Tone.URGENT
             Box(
                 Modifier.size(36.dp).graphicsLayer {
                     alpha = open
                     scaleX = 0.7f + 0.3f * open
                     scaleY = 0.7f + 0.3f * open
                 }
-                    .background(if (text.isNotBlank()) coral else coral.copy(alpha = 0.3f), CircleShape)
+                    .background(if (urgentSend) LibraryColors.Error.copy(alpha = if (text.isNotBlank()) 1f else 0.4f) else if (text.isNotBlank()) coral else coral.copy(alpha = 0.3f), CircleShape)
+                    .then(if (tone == com.chencohen.ptt.messaging.Tone.QUIET) Modifier.border(2.dp, LibraryColors.Accent, CircleShape) else Modifier)
                     .testTag("chat-send")
+                    .semantics { if (tone != com.chencohen.ptt.messaging.Tone.NORMAL) stateDescription = if (urgentSend) "urgent" else "quiet" }
                     .clickable(enabled = text.isNotBlank() && open > 0.5f, role = Role.Button, onClickLabel = label, onClick = send),
                 contentAlignment = Alignment.Center,
-            ) { Icon(LibraryIcons.ArrowUp, label, tint = Color.White, modifier = Modifier.size(18.dp)) }
+            ) {
+                Icon(LibraryIcons.ArrowUp, label, tint = Color.White, modifier = Modifier.size(18.dp))
+                ToneBadge(tone, Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp), size = 16.dp)
+            }
         }
     }
 }
@@ -443,37 +453,13 @@ internal fun ChatButtons(
             }
             // The row's two halves either side of Push are as wide as each other, so Push is in the middle of the screen.
             val leftSide: @Composable () -> Unit = {
-            if (close != null && actions.attach == null && !oneLine) Spacer(Modifier.size(small))
-            // +: share pictures, videos or files here (2026-11-28, hen): Gallery (Samsung's, else Android's photo
-            // picker) or File. Out of the way while Push is held or hands-free, as Voice message.
-            actions.attach?.let { attach ->
-                var menu by remember { androidx.compose.runtime.mutableStateOf(false) }
-                Box(Modifier.graphicsLayer { alpha = 1f - aside }) {
-                    if (aside < 0.99f) {
-                        RoundButton(LibraryIcons.Plus, stringResource(R.string.chat_attach), small) { menu = true }
-                    } else {
-                        Spacer(Modifier.size(small))
-                    }
-                    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides reading) {
-                        androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(stringResource(R.string.chat_attach_gallery)) },
-                                leadingIcon = { Icon(LibraryIcons.Photo, null) },
-                                onClick = { menu = false; attach(true) },
-                            )
-                            actions.camera?.let { camera ->
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chat_attach_camera)) },
-                                    leadingIcon = { Icon(LibraryIcons.Video, null) },
-                                    onClick = { menu = false; camera() },
-                                )
-                            }
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(stringResource(R.string.chat_attach_file)) },
-                                leadingIcon = { Icon(LibraryIcons.Paste, null) },
-                                onClick = { menu = false; attach(false) },
-                            )
-                        }
+            if (close != null && LocalChatOptions.current == null && !oneLine) Spacer(Modifier.size(small))
+            // The chat's options (2026-12-01, hen): far left of the bottom row, where + was (+ now sits in the writing line,
+            // in my face's place: PinnedDraft). Out of the way while Push is held or hands-free.
+            LocalChatOptions.current?.let { ui ->
+                if (!oneLine) {
+                    Box(Modifier.graphicsLayer { alpha = 1f - aside }) {
+                        if (aside < 0.99f) OptionsButton(small, ui, reading) else Spacer(Modifier.size(small))
                     }
                 }
             }
@@ -689,6 +675,8 @@ internal fun ChatButtons(
                         com.chencohen.ptt.ui.style.IconsOnAccent { Icon(if (urgent || urgentNow || cantHearLook) LibraryIcons.Bell else LibraryIcons.Mic, null, tint = Color.White, modifier = Modifier.size(big * 0.42f)) }
                     }
                 }
+                // Sending quietly or urgent (2026-12-01, hen): the same badge as Send's, on Push's corner.
+                if (!handsFree && !pushSilenced) LocalChatOptions.current?.view?.tone?.let { ToneBadge(it, Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 2.dp), size = 20.dp) }
                 // The side target, left of Push while it is held: it fills as the thumb nears it. The microphone
                 // turns into the bell (and back) in one move when someone stops hearing while it is held.
                 if (lifting >= 0f && !handsFree) {
