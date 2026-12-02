@@ -1076,15 +1076,21 @@ internal fun CollapsedText(fold: com.chencohen.ptt.messaging.ReplyFold.Fold, roo
     val ink = if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs
     val time = remember(root.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(root.at)) }
     val said = stringResource(R.string.fold_open)
+    // Only words cut short have more to show: a message that fits on the line has no ⌄ and nothing to tap (2026-12-02, hen:
+    // "the toggle of the message header is not understood"; on "bodeka" it showed nothing more).
+    var cut by remember(root.body) { mutableStateOf(false) }
     Row(
-        Modifier.testTag("fold-${fold.root}-").semantics { contentDescription = said }
-            .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = said, onClick = expand),
+        Modifier.testTag("fold-${fold.root}-")
+            .then(if (cut) Modifier.semantics { contentDescription = said }.clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = said, onClick = expand) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(root.body.replace('\n', ' ').trim(), style = LibraryType.Message, color = ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(
+            root.body.replace('\n', ' ').trim(), style = LibraryType.Message, color = ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+            onTextLayout = { cut = it.hasVisualOverflow || root.body.trim().contains('\n') },
+        )
         Text(time, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f), maxLines = 1)
-        FoldChevron(open = false, tint = ink, fill = ink.copy(alpha = 0.12f), animate = animate)
+        if (cut) FoldChevron(open = false, tint = ink, fill = ink.copy(alpha = 0.12f), animate = animate)
     }
 }
 

@@ -134,8 +134,11 @@ class ReplyFoldTest {
         val rows = ChatRows.build(opened, words, null)
         val item = rows.rows.filterIsInstance<ChatRow.MediaItem>().single { it.item.id == "b" }
         assertTrue(assertNotNull(item.fold).open)
-        // Opened, its tray is the whole one again (nothing is cut for a link down).
-        assertEquals(listOf("r1", "r2"), rows.rows.filterIsInstance<ChatRow.MediaTray>().single { it.item == "b" }.replies.map { it.id })
+        // Opened, only the picture shows again: its tray is as folded, the replies before the latest part and the link
+        // down (2026-12-02, hen: "it toggles the last message in the thread").
+        val tray = rows.rows.filterIsInstance<ChatRow.MediaTray>().single { it.item == "b" }
+        assertEquals(listOf("r1"), tray.replies.map { it.id })
+        assertNotNull(tray.later)
         assertFalse(assertNotNull(build(messages).foldOf("m", "b")).open)
     }
 
@@ -279,14 +282,15 @@ class ReplyFoldTest {
         val part = assertIs<ChatRow.Piece>(rows.row(fold.jump))
         assertTrue(part.fullText)
         assertEquals(listOf("r2"), part.replies.map { it.id })
-        // Opened in place: the message is whole again and the part's head is the slim line it was.
+        // Opened in place: the message is whole again; nothing else changes.
         val opened = ChatRowsInput(
             messages, 200, null, emptySet(), emptyMap(), false, false, null, null, null, null, false, false, emptyList(), emptyMap(), false, 10_000_000, view,
             opened = setOf(ReplyFold.Fold.key("m", "")),
         )
         val open = ChatRows.build(opened, words, null)
         assertTrue(assertNotNull(open.rows.filterIsInstance<ChatRow.Message>().single { it.bubble.message.id == "m" }.fold).open)
-        assertFalse(assertIs<ChatRow.Piece>(open.row(fold.jump)).fullText)
+        // Opened in place, the latest part far below stays as it was: its words whole.
+        assertTrue(assertIs<ChatRow.Piece>(open.row(fold.jump)).fullText)
     }
 
     @Test

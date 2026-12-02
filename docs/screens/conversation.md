@@ -1027,7 +1027,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   which jumps to the part (instant, 600 ms glow); the part shows only its own run, with "↑ N earlier replies", as ever.
   ⌄ (a tap on the line; a drawn chevron in the icons' weight, 20 dp in a 28 dp circle, which turns 180° into ⌃ on the opened picture) opens the picture in place in one 300 ms ease move
   during which the tapped control keeps its exact place on screen (the list is scrolled by the height gained or lost, every frame) and ⌃ in its corner (`CollapseButton`, tag `fold-collapse`)
-  collapses it again, kept per phone (`ChatRowsInput.opened`; an opened picture's tray is the whole one again). Other pictures and
+  collapses it again, kept per phone (`ChatRowsInput.opened`). Opening shows or hides only the picture itself: its tray stays as folded (the replies before the latest part, the link down) and the latest part below doesn't change (2026-12-02, hen 22:15: "the toggle of the message header is not understood, it toggles the last message in the thread"; opened, the tray had become the whole one again, so the latest reply came and went). Other pictures and
   the words are as they were; each picture collapses on its own. A reply to the WHOLE message: the message's
   pictures collapse to one slim line with small thumbnails ("our trip · 3 pictures"; the first picture's row shows it, the others stay as empty rows, `ChatRow.MediaItem.hidden`, so opening is one eased move of all their heights, placement glides off meanwhile), its words and its tray
   (replies before the latest part, the link down) stay. Decided when the rows are worked out (`ChatRows.folds`), never
@@ -1037,9 +1037,9 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   and ⌄, `CollapsedText`, tag `fold-<id>-`), its tray of the replies before the latest part stays under it with the link
   down. The latest part's head always has the message's words whole, wrapped over as many lines as they need, no
   ellipsis, as a picture's latest part always shows its picture (`ChatRow.Piece.fullText`; hen's screenshot
-  of 17:18, the message from Thursday cut to "Yes hen, all good. testbot typing…"). ⌄ opens the message in place (⌃ by its time folds it again, `FoldToggle`), kept per phone, the
+  of 17:18, the message from Thursday cut to "Yes hen, all good. testbot typing…"). ⌄ (only when the words are cut short on the line: a message that fits, like "bodeka", has none and the line isn't a button) opens the message in place (⌃ by its time folds it again, `FoldToggle`), kept per phone, the
   bubble growing and shrinking from its bottom, which stays where it is (scrolling the list by its size change ran inside
-  the list's measuring and crashed the app, hen 18:07); opened, the part's head is its usual slim line. A voice message, a call
+  the list's measuring and crashed the app, hen 18:07); opened, only the message's words change: its tray and the latest part's head (its words whole) stay as they are. A voice message, a call
   or a face keeps its own head (`ReplyFold.foldsAsText`). A tap on a thread's tray, part or reply shows no press indication: a double tap replies in place, a single
   tap opens the message page (whose opening move is the feedback).
 - **The message page** (`MessagePage`, `MessagePageView`; 2026-12-02, hen approved) replaces the thread's page as what

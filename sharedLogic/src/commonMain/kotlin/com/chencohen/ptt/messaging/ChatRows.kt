@@ -627,7 +627,7 @@ class ChatRows private constructor(
                         live = if (whole) liveFor(key) else emptyList(),
                         showMessage = false,
                         // As a picture's latest part always shows its picture big: unless the reader opened the message in place close above.
-                        fullText = latest && entry.item.isEmpty() && !root.deleted && ReplyFold.foldsAsText(root) && folds[root.id to ""]?.open != true,
+                        fullText = latest && entry.item.isEmpty() && !root.deleted && ReplyFold.foldsAsText(root) && folds[root.id to ""] != null,
                     )
                     continue
                 }
@@ -670,8 +670,10 @@ class ChatRows private constructor(
                     val collapsedAll = wholeFold != null && !wholeFold.open
                     for (i in media.items.indices.reversed()) {
                         val itemId = media.items[i].id
-                        // A collapsed picture keeps its tray with the replies before the latest part, ending with the link down to it.
-                        val fold = folds[message.id to itemId]?.takeIf { !it.open }
+                        // A folded picture's tray has the replies before the latest part, ending with the link down to it, opened in
+                        // place or not: ⌄ shows or hides only the picture (2026-12-02, hen: "the toggle of the message header is not
+                        // understood, it toggles the last message in the thread").
+                        val fold = folds[message.id to itemId]
                         val thread = threads[itemId]?.let { full ->
                             val latest = if (fold == null) null else timeline.piecesOf(message.id, itemId).lastOrNull()
                             if (latest == null) full else {

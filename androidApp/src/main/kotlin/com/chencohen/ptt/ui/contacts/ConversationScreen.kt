@@ -1372,7 +1372,8 @@ private fun ConversationScreenIn(
                     // Every reply, the later ones too, also in the message itself (2026-11-29, hen: "i still want to be able to see
                     // all reactions in the original bubble"); the later ones show again where they came, as pieces.
                     // Its pictures collapsed (ReplyFold): only the replies before the latest part, ending with the link down to it.
-                    val latest = if (rowsNow.value.foldOf(root.id, item)?.open == false) timeNow.value.piecesOf(root.id, item).lastOrNull() else null
+                    // Opened in place or not: ⌄ shows or hides only the message's own words or pictures, never replies (hen, 22:15).
+                    val latest = if (rowsNow.value.foldOf(root.id, item) != null) timeNow.value.piecesOf(root.id, item).lastOrNull() else null
                     val gone = latest?.replies?.mapTo(HashSet()) { it.id }.orEmpty()
                     val thread = repliesNow.value.of(root.id, item).filter { it.id !in gone }
                     // The dividers are made once per thread, not each time the row is composed (2026-11-29, hen: "it's
