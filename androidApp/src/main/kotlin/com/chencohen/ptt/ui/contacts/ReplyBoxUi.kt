@@ -95,6 +95,14 @@ internal class ReplyBoxUi {
     /** The time its reply's chip shows beside its words (null: none there), so the box turning into it leaves room for it from the start. */
     var chipTime by mutableStateOf<String?>(null)
 
+    /**
+     * How far its reply's chip has gone from my words on their way to the reply the server took (0 to 1, the chip's own
+     * eased change as the reply lands): the box turns into the chip as it looks in that very frame, so a reply that lands
+     * during the move is part of the move and one that lands after it changes the chip itself (hen, 16:33: "update the
+     * status from server while the animation").
+     */
+    var chipLook by mutableStateOf<() -> Float>({ 0f })
+
     /** The last ask the box took the focus for ([ReplyBox.asks]): a box scrolled out of the list and back is not focused again by itself. */
     var focusedAsk = -1
 
@@ -145,6 +153,7 @@ internal class ReplyBoxUi {
         edgeFrom = edge() ?: 0f
         chip = null
         chipTime = null
+        chipLook = { 0f }
         p = 0f
         box = next
         return next.sent
@@ -330,15 +339,21 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
             // before its reply lands: a faint fill, a thin line), which the chip then has.
             // The box's own fill: the page's, with the writing outline's faint tint over it.
             val fillFrom = LibraryColors.Writing.copy(alpha = 0.08f).compositeOver(LibraryColors.Background)
+            // The chip's look in this frame (ThreadChipBody): on its way (a faint fill, a thin line) or landed (solid).
             val mine = LibraryColors.Mine
-            val fillTo = mine.copy(alpha = mine.alpha * 0.5f)
             val lineFrom = LibraryColors.Writing
-            val lineTo = LibraryColors.TheirLine.copy(alpha = 0.5f)
             val wordsFrom = LibraryColors.OnBackground
-            val wordsTo = LibraryColors.OnMine.copy(alpha = 0.75f)
+            val theirLine = LibraryColors.TheirLine
+            val onMine = LibraryColors.OnMine
+            fun fillTo(s: Float) = mine.copy(alpha = mine.alpha * (0.5f + 0.5f * s))
+            fun lineTo(s: Float) = theirLine.copy(alpha = 0.5f * (1f - s))
+            fun wordsTo(s: Float) = onMine.copy(alpha = 0.75f + 0.25f * s)
             Box(
                 Modifier.fillMaxSize().drawBehind {
                     val t = ReplyBoxMotion.morph(ui.phase, ui.p)
+                    val s = ui.chipLook().coerceIn(0f, 1f)
+                    val fillTo = fillTo(s)
+                    val lineTo = lineTo(s)
                     val r = (16f + t).dp.toPx()
                     drawRoundRect(lerp(fillFrom, fillTo, t), cornerRadius = CornerRadius(r))
                     drawRoundRect(lerp(lineFrom, lineTo, t), cornerRadius = CornerRadius(r), style = Stroke((1.5f - 0.5f * t).dp.toPx()))
@@ -361,7 +376,7 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
                     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
                     val timeWidth = remember(time) { if (time == null) 0 else measurer.measure(time, LibraryType.Tiny).size.width }
                     Text(
-                        sent, maxLines = 3, overflow = TextOverflow.Ellipsis, style = LibraryType.Message, color = lerp(wordsFrom, wordsTo, t),
+                        sent, maxLines = 3, overflow = TextOverflow.Ellipsis, style = LibraryType.Message, color = lerp(wordsFrom, wordsTo(ui.chipLook().coerceIn(0f, 1f)), t),
                         modifier = Modifier.weight(1f, fill = false).layout { measurable, constraints ->
                             // The chip's own room for its words: its width less its sides (12 dp each) and its time with the gap.
                             val most = if (chipWords > 0) (chipWords - 24.dp.roundToPx() - (if (time != null) timeWidth + 8.dp.roundToPx() else 0)).coerceAtLeast(0) else constraints.maxWidth

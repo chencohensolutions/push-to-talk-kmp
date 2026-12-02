@@ -1074,7 +1074,11 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   progress changed), the box turns into the chip (from where it was on the screen to the chip as laid out), its Send button
   fades, and the keyboard uncovers the main box, which never moves. The chip's words are laid out as the chip lays them out
   from the start, the chip's width for them and its time's room beside them, and the time fades in in the same move, so
-  nothing reflows when the chip takes over (`ReplyBoxUi.chipTime`). Words written the other way from the screen (English in
+  nothing reflows when the chip takes over (`ReplyBoxUi.chipTime`). The box turns into the chip as the chip looks in that very
+  frame (`ReplyBoxUi.chipLook`): my words on their way (a faint fill, a thin line) or, once the server took the reply, solid,
+  the chip's own eased change as it lands. The words go to the server at once (hen, 16:33: "update the status from server while
+  the animation"): a reply that lands during the move is part of the move; one that lands after it changes the chip itself, as
+  before (in the 16:30 recording it landed about 60 ms after the move and the chip went solid as a step of its own). Words written the other way from the screen (English in
   Hebrew) start on the field's far side, where the field had them, and travel to the chip's place in the same move (they
   jumped across the box at the tap in hen's recording of 16:30). The box is closed after a Send. Once sent, the box is never drawn beside its words again (the rows get no box while it is
   sending): it used to come back under its own chip for a few frames when the reply landed, which pushed the travelling box
