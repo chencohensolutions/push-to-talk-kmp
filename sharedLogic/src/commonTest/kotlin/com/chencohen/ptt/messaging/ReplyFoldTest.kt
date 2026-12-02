@@ -169,7 +169,7 @@ class ReplyFoldTest {
         val sorted = messages.sortedBy { it.at }
         val page = assertNotNull(MessagePage.of(sorted, Replies(sorted), "m"))
         assertEquals(MessagePage.Header("our trip", 3, 3), page.header)
-        assertEquals(listOf("Picture:a", "Picture:b", "Run:b", "Run:b", "Picture:c", "Caption", "Run:"), page.entries.map {
+        assertEquals(listOf("Caption", "Picture:a", "Picture:b", "Run:b", "Run:b", "Picture:c", "Run:"), page.entries.map {
             when (it) {
                 is MessagePage.Picture -> "Picture:" + it.item
                 is MessagePage.Run -> "Run:" + it.item
@@ -178,10 +178,45 @@ class ReplyFoldTest {
         })
         // r1 and r2 are two runs (a message came between them), each under its own time.
         assertEquals(listOf("r1"), page.entries.filterIsInstance<MessagePage.Run>().first().replies.map { it.id })
-        assertEquals(1, page.indexOf("b"))
-        assertEquals(4, page.boxIndex("b"))
+        assertEquals(2, page.indexOf("b"))
+        assertEquals(5, page.boxIndex("b"))
         assertEquals(page.entries.size, page.boxIndex(""))
-        assertEquals(1, page.boxIndex("a"))
+        assertEquals(2, page.boxIndex("a"))
         assertNull(MessagePage.of(sorted, Replies(sorted), "r1"))
     }
+
+    @Test
+    fun foldedOriginalMakesTheLatestPartShowTheWholeThread() {
+        val rows = build(chat(between = 1))
+        val part = rows.rows.filterIsInstance<ChatRow.Piece>().single()
+        assertEquals(listOf("r1", "r2"), part.replies.map { it.id })
+        assertEquals(0, part.before)
+        assertEquals(listOf("r1", "r2"), part.dividers.map { it.first })
+        // Far away, nothing is folded: the part is its own run and says how many came before.
+        val far = build(chat(between = 30, long = true)).rows.filterIsInstance<ChatRow.Piece>().single()
+        assertEquals(listOf("r2"), far.replies.map { it.id })
+        assertEquals(1, far.before)
+        assertTrue(far.dividers.isEmpty())
+    }
+
+    @Test
+    fun theOpenBoxIsAChipInTheTrayWhereItsReplyWillLand() {
+        val open = SentBox("chat/m/b", "m", "b", "", 0)
+        val inTray = ChatRows.build(input(listOf(photos("m", 1000, "a", "b"), reply("r1", 1100, "m", "b")), view).let { withBox(it, open) }, words, null)
+        val d = inTray.threadDrafts.single().draft
+        assertTrue(d.box)
+        assertEquals(ChatRow.trayKey("m", "b", 0), inTray.rowOfDraft("chat/m/b"))
+        // Nothing yet under the picture: a tray of only the box.
+        val empty = ChatRows.build(withBox(input(listOf(photos("m", 1000, "a", "b")), view), open), words, null)
+        assertEquals(ChatRow.trayKey("m", "b", 0), empty.rowOfDraft("chat/m/b"))
+        // Other messages came after: the box starts a later part at the chat's end.
+        val later = ChatRows.build(withBox(input(listOf(photos("m", 1000, "a", "b"), reply("r1", 1100, "m", "b"), text("x", 1200)), view), open), words, null)
+        assertEquals("part@chat/m/b", later.rowOfDraft("chat/m/b"))
+        assertTrue(assertIs<ChatRow.Piece>(later.row("part@chat/m/b")).live.single().box)
+    }
+
+    private fun withBox(i: ChatRowsInput, box: SentBox) = ChatRowsInput(
+        i.messages, i.window, i.members, i.hiddenReaders, i.predicted, i.keepVoice, i.keepVideo, i.ownClip, i.ownStartedAt, i.talkerClip, i.playingClip,
+        i.playingLive, i.liveElsewhere, i.drafts, i.liveEdits, i.suggestCall, i.now, i.viewport, i.sentBoxes, box,
+    )
 }

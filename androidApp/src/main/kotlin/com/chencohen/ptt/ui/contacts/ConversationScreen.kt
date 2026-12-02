@@ -857,7 +857,7 @@ private fun ConversationScreenIn(
         }
         val screen = androidx.compose.ui.platform.LocalConfiguration.current
         val rowsInput = remember(
-            screen.screenWidthDp, screen.screenHeightDp, sendingBox, allMessages, group?.members, hiddenReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
+            screen.screenWidthDp, screen.screenHeightDp, sendingBox, chatBox, allMessages, group?.members, hiddenReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
             here.onScreen?.clip, talk.playing?.clip, talk.playing?.live, chatLive.liveElsewhere, draftLines, liveEdits, talk.suggestCall == user,
         ) {
             com.chencohen.ptt.messaging.ChatRowsInput(
@@ -866,6 +866,7 @@ private fun ConversationScreenIn(
                 talkerClip = here.onScreen?.clip, playingClip = talk.playing?.clip, playingLive = talk.playing?.live == true,
                 liveElsewhere = chatLive.liveElsewhere, drafts = draftLines, liveEdits = liveEdits, suggestCall = talk.suggestCall == user, now = System.currentTimeMillis(),
                 viewport = com.chencohen.ptt.messaging.ReplyFold.Viewport(screen.screenWidthDp, screen.screenHeightDp),
+                box = chatBox?.let { com.chencohen.ptt.messaging.SentBox("chat/${it.id}/${it.item}", it.id, it.item, "", 0) },
                 sentBoxes = sendingBox?.let { listOf(com.chencohen.ptt.messaging.SentBox(it.key, it.root, it.item, it.text, it.at)) }.orEmpty(),
             )
         }
@@ -1241,10 +1242,7 @@ private fun ConversationScreenIn(
                 { key, down ->
                     scope.launch {
                         list.goTo(down, jumpEdge) {
-                            // The writing box is an item of the list too: the rows under it are one later.
-                            val at = rowsNow.value.index[key] ?: return@goTo null
-                            val box = chatBox?.let { b -> rowsNow.value.boxPlace(b.id, b.item) }?.let { if (it.atEnd) 0 else rowsNow.value.index[it.row] ?: 0 }
-                            if (box != null && at >= box) at + 1 else at
+                            rowsNow.value.index[key]
                         }
                         // What glows is the whole it is a row of: every row of the part, the trays of the message.
                         litKey = rowsNow.value.row(key)?.group ?: key
@@ -1337,21 +1335,18 @@ private fun ConversationScreenIn(
               actions.draft("", -1, -1)
               if (actions.replying != null && pageSheet == null && threadSheet == null) actions.replyTo?.invoke(null, "")
           }
-          val chatBoxPlace = chatBox?.let { rows.boxPlace(it.id, it.item) }
-          val chatBoxAt = when {
-              chatBoxPlace == null -> 0
-              chatBoxPlace.atEnd -> 0
-              else -> rows.index[chatBoxPlace.row] ?: 0
-          }
+          val chatBoxKey = chatBox?.let { "chat/${it.id}/${it.item}" }
+          val chatBoxRow = chatBoxKey?.let { rows.rowOfDraft(it) }
+          val chatBoxAt = chatBoxRow?.let { rows.index[it] } ?: 0
           val sendBox: (String, String, String, String) -> Unit = { key, id, item, text ->
               sendingBox = SentUi(key, id, item, text, System.currentTimeMillis(), rows.replies.of(id, item).size)
               actions.send(text)
               pageText.remove(key)
           }
           androidx.activity.compose.BackHandler(chatBox != null) { closeChatBox() }
-          LaunchedEffect(chatBox == null && chatBoxPlace == null) { if (chatBox != null && chatBoxPlace == null) closeChatBox() }
+          LaunchedEffect(chatBox != null && rows.boxPlace(chatBox!!.id, chatBox!!.item) == null) { if (chatBox != null && rows.boxPlace(chatBox!!.id, chatBox!!.item) == null) closeChatBox() }
           // The list glides to the box, which sits just above the keyboard.
-          LaunchedEffect(chatBox, chatBoxPlace?.row, chatBoxPlace?.joins) {
+          LaunchedEffect(chatBox, chatBoxRow) {
               if (chatBox == null) return@LaunchedEffect
               androidx.compose.runtime.withFrameNanos { }
               list.animateScrollToItem(chatBoxAt)
@@ -1373,7 +1368,19 @@ private fun ConversationScreenIn(
               val c = chatBox ?: return@LaunchedEffect
               if (actions.replying == null) actions.replyTo?.invoke(c.id, c.item)
           }
-          androidx.compose.runtime.CompositionLocalProvider(LocalVideoAutoplay provides autoplay) {
+          // The writing box is a chip of its own in its thread's tray (ChatRow.LiveDraft.box): drawn here.
+          val boxUi: @Composable (String) -> Unit = { key ->
+              val box = chatBox
+              if (box != null && key == "chat/${box.id}/${box.item}") {
+                  PageReplyBox(
+                      box.item, pageText[key].orEmpty(),
+                      change = { pageText[key] = it; actions.draft(it, it.length, it.length) },
+                      send = { text -> sendBox(key, box.id, box.item, text) },
+                      scope = "chat", inTray = true,
+                  )
+              }
+          }
+          androidx.compose.runtime.CompositionLocalProvider(LocalVideoAutoplay provides autoplay, LocalReplyBox provides boxUi) {
             // The Talk tab: its stage where the messages are, clear of the strip.
             // Live video there fills the stage, and the pills and video are drawn in it, not over the top.
             if (stage != null) Box(Modifier.fillMaxSize().padding(bottom = floatingRoom)) { stage(videoPanel || myPanel) { liveOverlay() } } else
@@ -1470,6 +1477,7 @@ private fun ConversationScreenIn(
                                         replyHere = { actions.replyTo?.invoke(root.id, row.item) },
                                         look = { item -> actions.openMedia(root.id, item) },
                                         live = row.live,
+                                        dividers = row.dividers,
                                         chipKey = chipKey,
                                         looksUnread = looksUnread,
                                     )
@@ -1490,6 +1498,7 @@ private fun ConversationScreenIn(
                                         replyHere = { actions.replyTo?.invoke(root.id, row.item) },
                                         glow = { if (litKey == row.group) glow.value else 0f },
                                         live = row.live,
+                                        dividers = row.dividers,
                                         chipKey = chipKey,
                                         looksUnread = looksUnread,
                                     )
@@ -1706,51 +1715,7 @@ private fun ConversationScreenIn(
                     }
 
                 }
-                // The writing box of a reply in place stands in the list where the reply will land: under the message or
-                // picture, or at the chat's end (2026-12-02, hen). The rows under it follow it, one item later.
-                val splitAt = chatBoxAt.coerceIn(0, shown.size)
-                items(splitAt, key = { shown[it].key }, contentType = { shown[it].type }) { at -> rowBody(at) }
-                // While it is sent the box is its reply's chip in the tray (the same key), so it is not here too.
-                if (chatBox != null && sendingBox?.key?.startsWith("chat/") != true) item(key = "reply-box", contentType = "reply-box") {
-                    val box = chatBox
-                    val root = box?.let { b -> allMessages.firstOrNull { it.id == b.id } }
-                    if (box != null && root != null) Column(Modifier.animateItem(ease, move, ease).fillMaxWidth().padding(vertical = 4.dp)) {
-                        val key = "chat/${box.id}/${box.item}"
-                        val thread = rows.replies.of(box.id, box.item)
-                        val atEnd = chatBoxPlace?.atEnd == true
-                        // The reply starts a later part: its slim head (what it answers, when, ↑, "N earlier replies") and, where
-                        // the fold rule has the message folded above, the picture or the whole message, as the part will be.
-                        if (atEnd) MemberHue(if (root.outgoing) null else root.author) {
-                            val up = if (box.item.isNotEmpty() && ChatRow.itemKey(root.id, box.item) in rows.index) ChatRow.itemKey(root.id, box.item) else root.id
-                            val parts = rows.timeline.piecesOf(root.id, box.item)
-                            if (box.item.isEmpty() && root.media != null && rows.foldOf(root.id, "") != null) {
-                                androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalTransfers provides actions.transfers, com.chencohen.ptt.ui.media.LocalClips provides actions.mediaClip, com.chencohen.ptt.ui.media.LocalEncoding provides actions.encoding) {
-                                    com.chencohen.ptt.ui.media.MediaMessage(root, actions.mediaPreview, actions.openMedia, actions.retry, reach = if (root.outgoing) ReadMarks.Reach.RECEIVED else null, modifier = Modifier.padding(bottom = 6.dp))
-                                }
-                            }
-                            ThreadPiece(
-                                root, box.item, emptyList(), latest = true, before = thread.size, after = 0, nextAt = 0L,
-                                preview = actions.mediaPreview, up = { jump(up, false) },
-                                earlier = { jump(parts.lastOrNull()?.let { rows.partKey(it) } ?: up, false) }, later = {}, open = {}, replyHere = null,
-                                look = { item -> actions.openMedia(root.id, item) }, glow = { 0f },
-                            )
-                        }
-                        // A message with no thread: its empty tray round the box, in one move with it.
-                        val framed = thread.isEmpty() && !atEnd
-                        Box(
-                            Modifier.fillMaxWidth().then(if (framed) Modifier.padding(horizontal = 4.dp).border(1.5.dp, if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs, RoundedCornerShape(16.dp)).padding(vertical = 6.dp).animateContentSize() else Modifier),
-                        ) {
-                            PageReplyBox(
-                                box.item, pageText[key].orEmpty(),
-                                change = { pageText[key] = it; actions.draft(it, it.length, it.length) },
-                                send = { text -> sendBox(key, box.id, box.item, text) },
-                                sending = sendingBox?.takeIf { it.key == key }?.text,
-                                scope = "chat",
-                            )
-                        }
-                    }
-                }
-                items(shown.size - splitAt, key = { shown[splitAt + it].key }, contentType = { shown[splitAt + it].type }) { at -> rowBody(splitAt + at) }
+                items(shown.size, key = { shown[it].key }, contentType = { shown[it].type }) { at -> rowBody(at) }
             }
           }
             // Messages scrolled under the header (the list is not at its oldest end), and under the buttons' strip
@@ -1880,10 +1845,10 @@ private fun ConversationScreenIn(
                                         Bubble(root, actions, bubbleCalls, showAuthor = group != null && !root.outgoing, group = group != null, reach = reaches[root.id])
                                     }
                                 } else if (e.text.isNotBlank()) Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = if (root.outgoing) androidx.compose.ui.AbsoluteAlignment.CenterLeft else androidx.compose.ui.AbsoluteAlignment.CenterRight) {
-                                    // The message's caption in its own bubble, as the chat's bottom half shows it, not loose text.
+                                    // The message's words on top, above its pictures, as the top half of its bubble.
                                     Text(
                                         e.text, style = LibraryType.Message, color = if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs,
-                                        modifier = Modifier.width(bubbleMaxWidth()).background(if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
+                                        modifier = Modifier.width(bubbleMaxWidth()).background(if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
                                     )
                                 }
                             }

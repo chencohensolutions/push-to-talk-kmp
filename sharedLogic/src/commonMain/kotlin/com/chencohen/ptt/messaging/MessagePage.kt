@@ -33,6 +33,8 @@ class MessagePage private constructor(val root: TextMessage, val entries: List<E
      * thread's replies, on my side). A picture with no replies: right under it.
      */
     fun boxIndex(item: String): Int {
+        // The whole message's replies are the page's last entries.
+        if (item.isEmpty()) return entries.size
         var last = indexOf(item)
         if (last < 0) return -1
         for (i in last + 1 until entries.size) if (entries[i] is Run && entries[i].item == item) last = i else break
@@ -55,11 +57,12 @@ class MessagePage private constructor(val root: TextMessage, val entries: List<E
                 if (mine != null && !joins) entries += Run(item, mine.at, emptyList(), mine)
             }
             if (media != null) {
+                // The message's own words on top, above its pictures (2026-12-02, hen), not after the last of them.
+                entries += Caption("", media.caption)
                 media.items.forEachIndexed { i, it ->
                     entries += Picture(it.id, i, replies.of(rootId, it.id).isNotEmpty())
                     runs(it.id)
                 }
-                entries += Caption("", media.caption)
             } else {
                 entries += Caption("", root.body)
             }

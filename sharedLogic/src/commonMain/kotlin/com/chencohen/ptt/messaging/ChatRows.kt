@@ -51,7 +51,7 @@ sealed interface ChatRow {
      * will be (2026-11-30, hen picked option A: no "Writing…"): their text, the caret, and under it [time], the clock's
      * time now as a message's time is written, which moves on as the minute turns while it shows ([ChatRows.nextMinute]).
      */
-    data class LiveDraft(override val key: String, val who: String?, val text: String, val caret: Pair<Int, Int>?, val time: String, val mine: Boolean = false) : ChatRow {
+    data class LiveDraft(override val key: String, val who: String?, val text: String, val caret: Pair<Int, Int>?, val time: String, val mine: Boolean = false, val box: Boolean = false) : ChatRow {
         override val type: String get() = "live"
     }
 
@@ -200,6 +200,8 @@ sealed interface ChatRow {
         val live: List<LiveDraft>,
         /** The latest part of a reply to a whole picture message whose message is folded above ([ReplyFold]): it shows the full message over its replies. */
         val showMessage: Boolean = false,
+        /** A latest part that shows its whole thread (the original is folded): where each run starts, for its time divider. */
+        val dividers: List<Part> = emptyList(),
     ) : ChatRow {
         override val type: String get() = if (showMessage) "piece+message" else if (wide) "piece+picture" else "piece"
     }
@@ -223,6 +225,7 @@ sealed interface ChatRow {
         val marks: List<ReadMarks.Mark>,
         val wide: Boolean,
         val live: List<LiveDraft>,
+        val dividers: List<Part> = emptyList(),
     ) : ChatRow {
         override val key: String get() = "$piece/$chunk"
         override val type: String get() = "piece/tray"
@@ -309,6 +312,8 @@ class ChatRowsInput(
     val viewport: ReplyFold.Viewport = ReplyFold.Viewport(0, 0),
     /** Replies just sent from a writing box ([SentBox]), until they have landed in their thread. */
     val sentBoxes: List<SentBox> = emptyList(),
+    /** The writing box open in the chat (2026-12-02, hen): a chip of its own in the tray where its reply will land ([SentBox.key] is its chip's, kept when it is sent). */
+    val box: SentBox? = null,
 ) {
     /** The same, showing the newest [window] messages. */
     fun showing(window: Int): ChatRowsInput = if (window == this.window) this else with(window, now)
@@ -318,7 +323,7 @@ class ChatRowsInput(
 
     private fun with(window: Int, now: Long) = ChatRowsInput(
         messages, window, members, hiddenReaders, predicted, keepVoice, keepVideo, ownClip, ownStartedAt, talkerClip, playingClip, playingLive,
-        liveElsewhere, drafts, liveEdits, suggestCall, now, viewport, sentBoxes,
+        liveElsewhere, drafts, liveEdits, suggestCall, now, viewport, sentBoxes, box,
     )
 }
 
@@ -508,6 +513,14 @@ class ChatRows private constructor(
                 }
                 boxLines += ChatDraftLine(null, box.text, null, ReplyRef(root.id, item)) to ChatRow.LiveDraft(box.key, null, box.text, null, clock, mine = true)
             }
+            // The writing box that is open: a chip of its own where its reply will land, which keeps its key once sent.
+            input.box?.takeIf { open -> input.sentBoxes.none { it.key == open.key } }?.let { open ->
+                val root = byId[open.root]?.takeIf { it.replyTo == null && !it.deleted }
+                if (root != null) {
+                    val item = open.item.takeIf { i -> i.isNotEmpty() && root.media?.items?.any { it.id == i } == true }.orEmpty()
+                    boxLines += ChatDraftLine(null, "", null, ReplyRef(root.id, item)) to ChatRow.LiveDraft(open.key, null, "", null, clock, mine = true, box = true)
+                }
+            }
             val draftRows = (if (members == null) shownDrafts.take(1) else shownDrafts).map { line ->
                 line to ChatRow.LiveDraft(draftKey(line.who), line.who, line.text, line.caret, clock)
             } + boxLines
@@ -545,8 +558,13 @@ class ChatRows private constructor(
                     val pieceMarks = mineLast?.let { marks[it.id] }.orEmpty()
                     // What it answers: the picture's own row, or the message's.
                     val up = if (entry.item.isNotEmpty() && !root.deleted && root.media?.items?.any { it.id == entry.item } == true) ChatRow.itemKey(root.id, entry.item) else root.id
-                    val chunks = entry.replies.chunked(TRAY_CHUNK)
                     val latest = parts.lastOrNull() === entry && (root.id to entry.item) !in startsPart
+                    // The original's copy is folded: this part shows the whole thread, each run under its time (nothing is hidden).
+                    val folded = latest && (root.id to entry.item) in folds
+                    val shownReplies = if (folded) replies.of(root.id, entry.item) else entry.replies
+                    val starts = if (!folded) emptyList() else listOfNotNull(shownReplies.firstOrNull { it.id in timeline.kept }?.let { ChatRow.Part("", it.at, it.id) }) +
+                        parts.map { ChatRow.Part(partKey(it), it.at, it.replies.first().id) }
+                    val chunks = shownReplies.chunked(TRAY_CHUNK)
                     val key = partKey(entry)
                     val wide = entry.item.isNotEmpty() && latest &&
                         root.media?.items?.firstOrNull { it.id == entry.item }?.let { it.kind != MediaKind.FILE } == true
@@ -562,6 +580,7 @@ class ChatRows private constructor(
                             marks = if (closes) pieceMarks else emptyList(),
                             wide = wide,
                             live = liveFor("$key/$n"),
+                            dividers = starts.filter { st -> chunks[n].any { it.id == st.first } },
                         )
                     }
                     val whole = chunks.size == 1
@@ -571,7 +590,7 @@ class ChatRows private constructor(
                         item = entry.item,
                         replies = chunks[0],
                         latest = latest,
-                        before = replies.of(root.id, entry.item).count { it.at < entry.at },
+                        before = if (folded) 0 else replies.of(root.id, entry.item).count { it.at < entry.at },
                         after = later.sumOf { it.replies.size },
                         nextAt = later.firstOrNull()?.at ?: 0L,
                         earlier = parts.getOrNull(at0 - 1)?.let(::partKey) ?: up,
@@ -583,6 +602,7 @@ class ChatRows private constructor(
                         up = up,
                         live = if (whole) liveFor(key) else emptyList(),
                         showMessage = latest && entry.item.isEmpty() && root.media != null && !root.deleted && (root.id to "") in folds,
+                        dividers = starts.filter { st -> chunks[0].any { it.id == st.first } },
                     )
                     continue
                 }
@@ -664,6 +684,7 @@ class ChatRows private constructor(
                     earlier = parts.lastOrNull()?.let(::partKey) ?: up, later = null,
                     wide = item.isNotEmpty() && root.media?.items?.firstOrNull { it.id == item }?.let { it.kind != MediaKind.FILE } == true,
                     mineLast = null, marks = emptyList(), more = false, up = up, live = listOf(draft),
+                    showMessage = item.isEmpty() && root.media != null && (root.id to "") in folds,
                 )
             }
             val inThread = threadDrafts.filter { it.row in placed }.mapTo(HashSet()) { it.draft.key }
@@ -771,6 +792,9 @@ class ChatRows private constructor(
     }
 
     private val byKey: Map<String, ChatRow> = rows.associateBy { it.key }
+
+    /** The row that shows draft [key] (a writing box's or a sent reply's chip): the thread's row where it stands, else the later part it starts; null: not shown. */
+    fun rowOfDraft(key: String): String? = threadDrafts.firstOrNull { it.draft.key == key }?.row?.takeIf { it in index } ?: partOf(key).takeIf { it in index }
 
     /** The fold of message [id]'s [item] ("" the whole message), when its picture is shown once, in the thread's later part (ReplyFold). */
     fun foldOf(id: String, item: String): ReplyFold.Fold? = folds[id to item]

@@ -1031,10 +1031,13 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   its tray; no clearing flash); both boxes (chat and page) send the live draft as they are written (`actions.draft`,
   the reply's `reply_to`). The selection bar has "Open" (a message with replies: its page) and "Open thread" (one
   picture with replies: its thread page). The fold line's dashes are in the thread's colour with light words.
-  At the chat's end the box sits inside the later part it starts: its slim head (what it answers, when, ↑, earlier replies) and,
-  where the message is folded above, the whole message over it (`ThreadPiece` with no replies, then the box); a message
-  with no thread has its empty tray framed round the box. Jumps count the box as a list item. A long press on one picture
-  of several selects the message and "Open thread" opens that picture's thread.
+  The box is a chip of its own inside its thread's tray, in the thread's frame, with room above it (`ChatRowsInput.box` →
+  `ChatRow.LiveDraft.box`, the same place a live draft in a thread takes): after the last reply of the tray under the message
+  or picture when the reply joins the latest run, in an empty tray when there is no thread yet, and at the chat's end inside
+  the later part it will be (its slim head and the picture or message over it as the part will have them). The chat draws it
+  (`LocalReplyBox`); its key stays through Send (`ChatRows.rowOfDraft`).
+  A latest part whose original is folded shows the WHOLE thread, each run under its time (`Piece.dividers`), with no "earlier
+  replies" row. A long press on one picture of several selects the message and "Open thread" opens that picture's thread.
   **Send in the chat:** the box is taken out of the list and its words show as my chip in the thread's tray (`SentBox` →
   `ChatRow.LiveDraft.mine`), which the reply's chip then takes over under the same key (`ChatRows.chipKey`; a later part the
   box started keeps its row, `part@<box key>`), so its outline and fill turn into the bubble in one move. On the message page the same: the sent box is

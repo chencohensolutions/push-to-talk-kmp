@@ -106,12 +106,15 @@ internal fun MessagePageView(
  * is the page's, kept by thread). While it is sent ([sending]) its words are the reply's chip in the tray instead.
  */
 @Composable
-internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, send: (String) -> Unit, modifier: Modifier = Modifier, sending: String? = null, scope: String = "page") {
+internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, send: (String) -> Unit, modifier: Modifier = Modifier, sending: String? = null, scope: String = "page", inTray: Boolean = false) {
     if (sending != null) return
     val focus = remember { FocusRequester() }
     LaunchedEffect(item) { focus.requestFocus() }
     ComposeBubble(
         text = text, editing = true, focus = focus, startEditing = {}, change = change, send = { if (text.isNotBlank()) send(text.trim()) },
-        modifier = modifier.padding(horizontal = 12.dp).testTag("$scope-box-$item"),
+        modifier = modifier.padding(horizontal = if (inTray) 0.dp else 12.dp, vertical = if (inTray) 4.dp else 0.dp).testTag("$scope-box-$item"),
     )
 }
+
+/** The writing box of the chat, drawn by the chat's screen where a tray holds its chip ([com.chencohen.ptt.messaging.ChatRow.LiveDraft.box]); the chip's key is its argument. */
+internal val LocalReplyBox = androidx.compose.runtime.compositionLocalOf<(@Composable (String) -> Unit)?> { null }

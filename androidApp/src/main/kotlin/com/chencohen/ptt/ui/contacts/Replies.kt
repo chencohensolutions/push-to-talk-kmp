@@ -529,6 +529,11 @@ private fun DividerSlot(divider: (@Composable () -> Unit)?) {
 private fun ThreadChip(e: ChipEntry, showTime: Boolean, unread: Boolean) {
     val m = e.message
     val d = e.draft
+    // The writing box, in the tray where its reply will land: the chat draws it (the same chip key goes on to its sent words and its reply).
+    if (d?.box == true) {
+        Box(Modifier.fillMaxWidth().padding(top = 6.dp)) { LocalReplyBox.current?.invoke(d.key) }
+        return
+    }
     val outgoing = m?.outgoing == true || d?.mine == true
     val settled = remember { Animatable(if (d != null) 0f else 1f) }
     LaunchedEffect(d != null) { settled.animateTo(if (d != null) 0f else 1f, tween(MORPH_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
@@ -683,12 +688,15 @@ internal fun ThreadPage(
 internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMessage>, latest: Boolean, before: Int, after: Int, nextAt: Long, preview: suspend (String, String) -> ByteArray?, up: () -> Unit, earlier: () -> Unit, later: () -> Unit, open: () -> Unit, replyHere: (() -> Unit)?, look: (itemId: String) -> Unit, glow: () -> Float,
     /** A long part: these are its first replies, and the rest follow in rows of their own ([ThreadPieceMore]), which end it. */
     more: Boolean = false,
+    /** A part that shows its whole thread: where each run starts, for its time divider. */
+    dividers: List<com.chencohen.ptt.messaging.ChatRow.Part> = emptyList(),
     /** Their live drafts in the thread, at this part's end (the latest part's). */
     live: List<com.chencohen.ptt.messaging.ChatRow.LiveDraft> = emptyList(),
     chipKey: (String) -> String = { it },
     looksUnread: (TextMessage) -> Boolean = { !it.outgoing && !it.read },
 ) {
     val mine = root.outgoing
+    val dividerMap = rememberDividers(dividers)
     val colour = if (mine) LibraryColors.Mine else LibraryColors.Theirs
     val ink = if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs
     val time = remember(root.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(root.at)) }
@@ -739,12 +747,12 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     val header: (@Composable () -> Unit)? = if (before > 0) ({ ThreadLink(earlierLabel(before), earlier, top = true) }) else null
     val footer: (@Composable () -> Unit)? = if (after > 0 && !more) ({ ThreadLink(laterLabel(after, nextAt), later) }) else null
     val tray: @Composable () -> Unit = {
-        if (wide) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, replyHere = replyHere, end = !more, header = header, footer = footer, glow = glow, closes = !more, live = live, chipKey = chipKey, looksUnread = looksUnread)
+        if (wide) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, replyHere = replyHere, dividers = dividerMap, times = dividers.isEmpty(), end = !more, header = header, footer = footer, glow = glow, closes = !more, live = live, chipKey = chipKey, looksUnread = looksUnread)
         // Its rest follows in rows of its own: a window in the bubble's colour here and there, its sides the bubble's
         // line and its replies where a whole part's are, open at the bottom.
-        else if (more) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, replyHere = replyHere, end = false, header = header, glow = glow, closes = false, side = PIECE_SIDE, chipKey = chipKey, looksUnread = looksUnread)
+        else if (more) ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, replyHere = replyHere, dividers = dividerMap, times = dividers.isEmpty(), end = false, header = header, glow = glow, closes = false, side = PIECE_SIDE, chipKey = chipKey, looksUnread = looksUnread)
         else Box(Modifier.padding(start = FOOT_SIDE, end = FOOT_SIDE, bottom = 8.dp)) {
-            ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, replyHere = replyHere, flush = true, header = header, footer = footer, glow = glow, live = live, chipKey = chipKey, looksUnread = looksUnread)
+            ReplyCard(replies, mine, onPicture = false, ink = ink, colour = colour, open = open, replyHere = replyHere, dividers = dividerMap, times = dividers.isEmpty(), flush = true, header = header, footer = footer, glow = glow, live = live, chipKey = chipKey, looksUnread = looksUnread)
         }
     }
     // Placed as the chat's own bubbles are, as wide as the widest (hen: "placed as a bubble, there is too spacing on the
@@ -813,8 +821,10 @@ internal fun ThreadPieceMore(root: TextMessage, wide: Boolean, replies: List<Tex
     live: List<com.chencohen.ptt.messaging.ChatRow.LiveDraft> = emptyList(),
     chipKey: (String) -> String = { it },
     looksUnread: (TextMessage) -> Boolean = { !it.outgoing && !it.read },
+    dividers: List<com.chencohen.ptt.messaging.ChatRow.Part> = emptyList(),
 ) {
     val mine = root.outgoing
+    val dividerMap = rememberDividers(dividers)
     val colour = if (mine) LibraryColors.Mine else LibraryColors.Theirs
     val ink = if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs
     val footer: (@Composable () -> Unit)? = if (after > 0 && closes) ({ ThreadLink(laterLabel(after, nextAt), later) }) else null
@@ -823,7 +833,7 @@ internal fun ThreadPieceMore(root: TextMessage, wide: Boolean, replies: List<Tex
     Box(Modifier.fillMaxWidth().then(if (wide) ring else Modifier), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Box(Modifier.width(bubbleMaxWidth()).then(if (wide) Modifier else ring).background(colour, shape)) {
             ReplyCard(
-                replies, mine, onPicture = true, ink = ink, colour = colour, open = open, replyHere = replyHere, end = closes, footer = footer, glow = glow,
+                replies, mine, onPicture = true, ink = ink, colour = colour, open = open, replyHere = replyHere, dividers = dividerMap, times = dividers.isEmpty(), end = closes, footer = footer, glow = glow,
                 opens = false, closes = closes, side = if (wide) 8.dp else PIECE_SIDE, live = live, chipKey = chipKey, looksUnread = looksUnread,
             )
         }
@@ -1040,3 +1050,7 @@ internal fun PageChip(key: String, message: TextMessage?, text: String?) {
     val d = text?.let { com.chencohen.ptt.messaging.ChatRow.LiveDraft(key, null, it, null, "", mine = true) }
     ThreadChip(ChipEntry(key, message, d), showTime = false, unread = false)
 }
+
+@Composable
+private fun rememberDividers(dividers: List<com.chencohen.ptt.messaging.ChatRow.Part>): Map<String, @Composable () -> Unit> =
+    remember(dividers) { buildMap<String, @Composable () -> Unit> { dividers.forEach { d -> put(d.first) { LaterDivider(d.at, null) } } } }
