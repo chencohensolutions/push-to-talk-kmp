@@ -455,6 +455,17 @@ private fun ConversationScreenIn(
     var chatBoxTaps by remember(user) { androidx.compose.runtime.mutableIntStateOf(0) }
     // Whether the list has glided to the box already for this opening (it glides once, then lets the reader scroll).
     var boxGlided by remember(user) { mutableStateOf(false) }
+    var boxClosedBySend by remember(user) { mutableStateOf(false) }
+    // The main writing box travels into the thread and back (2026-12-02, hen: one box, moving): where the composer and the box's slot
+    // in the tray are on screen, the flight between them (0 at the composer, 1 at the slot), and whether it has arrived.
+    var composerRect by remember(user) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var slotRect by remember(user) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var closeSlot by remember(user) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var boxArrived by remember(user) { mutableStateOf(true) }
+    var boxFlying by remember(user) { mutableStateOf(false) }
+    var boxReturning by remember(user) { mutableStateOf(false) }
+    var rootOrigin by remember(user) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val boxFlight = remember(user) { androidx.compose.animation.core.Animatable(1f) }
     // The box asked for (a double tap, a swipe): opened, or focused again where it is open; on a message page, its box there.
     val openReplyBox: (String, String) -> Unit = { id, item ->
         sheetQuiet = true
@@ -465,7 +476,7 @@ private fun ConversationScreenIn(
             boxState = boxState.open(id, item)
             chatBox = boxState.target
             chatBoxTaps = boxState.taps
-            if (was != boxState.target) boxGlided = false
+            if (was != boxState.target) { boxGlided = false; slotRect = null; boxArrived = composerRect == null }
             actions.replyTo?.invoke(id, item)
         }
     }
@@ -1369,14 +1380,33 @@ private fun ConversationScreenIn(
                 }
             }
           // The writing box in the chat list (2026-12-02, hen): where it stands, how it closes and sends.
-          val closeChatBox: () -> Unit = {
+          // Closing (2026-12-02, hen): the keyboard drops, the box travels back to the composer and the tray's border shortens, one ease
+          // move. After a Send ([sent]) the box has become its reply (its chip stays) and the main box comes in from below the screen.
+          val closeBox: (Boolean) -> Unit = { sent ->
+              boxClosedBySend = sent
+              keyboard?.hide()
+              val back = slotRect
+              val home = composerRect
+              boxFlying = false
+              if (!sent && boxArrived && back != null && home != null) {
+                  closeSlot = back
+                  boxReturning = true
+                  boxFlying = true
+                  scope.launch {
+                      boxFlight.snapTo(1f)
+                      boxFlight.animateTo(0f, androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                      boxFlying = false
+                      boxReturning = false
+                  }
+              }
               boxState = boxState.cancel()
               boxGlided = false
               chatBox = null
-              sentUi = sentUi.filter { !it.key.startsWith("chat/") }
+              if (!sent) sentUi = sentUi.filter { !it.key.startsWith("chat/") }
               actions.draft("", -1, -1)
               if (actions.replying != null && pageSheet == null && threadSheet == null) actions.replyTo?.invoke(null, "")
           }
+          val closeChatBox: () -> Unit = { closeBox(false) }
           val chatBoxKey = chatBox?.let { "chat/${it.id}/${it.item}" }
           val chatBoxRow = chatBoxKey?.let { rows.rowOfDraft(it) }
           val chatBoxAt = chatBoxRow?.let { rows.index[it] } ?: 0
@@ -1386,9 +1416,21 @@ private fun ConversationScreenIn(
               sentUi = sentUi + SentUi("$key#${++sendSeq}", id, item, text, System.currentTimeMillis(), rows.replies.of(id, item).size)
               actions.send(text)
               pageText[key] = ""
-              actions.draft("", -1, -1)
+              closeBox(true)
           }
           androidx.activity.compose.BackHandler(chatBox != null) { closeChatBox() }
+          // Move 1: the main box travels into its slot while the tray's border grows; move 2 (below): it takes the focus, the keyboard opens.
+          LaunchedEffect(chatBox) {
+              if (chatBox == null || boxArrived) return@LaunchedEffect
+              var waited = 0
+              while (slotRect == null && waited < 400) { androidx.compose.runtime.withFrameNanos { }; waited += 16 }
+              if (slotRect == null || composerRect == null) { boxArrived = true; return@LaunchedEffect }
+              boxFlying = true
+              boxFlight.snapTo(0f)
+              boxFlight.animateTo(1f, androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+              boxFlying = false
+              boxArrived = true
+          }
           LaunchedEffect(chatBox != null && rows.boxPlace(chatBox!!.id, chatBox!!.item) == null) { if (chatBox != null && rows.boxPlace(chatBox!!.id, chatBox!!.item) == null) closeChatBox() }
           // The list glides to the box, which sits just above the keyboard.
           LaunchedEffect(chatBox, chatBoxRow) {
@@ -1436,7 +1478,11 @@ private fun ConversationScreenIn(
                       box.item, pageText[key].orEmpty(),
                       change = { pageText[key] = it; actions.draft(it, it.length, it.length) },
                       send = { text -> sendBox(key, box.id, box.item, text) },
-                      scope = "chat", inTray = true, focusAgain = chatBoxTaps,
+                      scope = "chat", inTray = true,
+                      // Hidden while the main box is on its way here; then it is the box, focused (move 2).
+                      modifier = Modifier.graphicsLayer { alpha = if (boxArrived) 1f else 0f },
+                      onSlot = { slotRect = it },
+                      focusAgain = if (boxArrived) chatBoxTaps.coerceAtLeast(1) else -1,
                   )
               }
           }
@@ -2004,6 +2050,21 @@ private fun ConversationScreenIn(
                     }
                 }
             }
+            // The main writing box on its way into the thread and back: one box, its bounds eased from the composer's place to the slot.
+            Box(Modifier.matchParentSize().onGloballyPositioned { rootOrigin = it.positionInWindow() })
+            val flyFrom = composerRect
+            val flyTo = if (boxReturning) closeSlot else slotRect
+            if (boxFlying && flyFrom != null && flyTo != null) {
+                val t = boxFlight.value
+                fun lerp(a: Float, b: Float) = a + (b - a) * t
+                val left = lerp(flyFrom.left, flyTo.left) - rootOrigin.x
+                val top = lerp(flyFrom.top, flyTo.top) - rootOrigin.y
+                val w = lerp(flyFrom.width, flyTo.width)
+                val h = lerp(flyFrom.height, flyTo.height)
+                Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()) }.size(with(density) { w.toDp() }, with(density) { h.toDp() }).zIndex(5f)) {
+                    ComposeBubble(text = "", editing = false, focus = remember { androidx.compose.ui.focus.FocusRequester() }, startEditing = {}, change = {}, send = {}, modifier = Modifier.fillMaxSize())
+                }
+            }
             // The live pills and boxes, floating over the chat under the header.
             // (2026-11-25, hen: "just below the header"; they come out from under its edge.)
             // The live pills and boxes, floating over the chat under the header.
@@ -2119,12 +2180,19 @@ private fun ConversationScreenIn(
                 }
                 DraftLine(oneLine = split != null, under = stripUnder) {
                 // While a reply is written in the chat's own box, the main writing box is not there (2026-12-02, hen).
-                if (canWrite && chatBox == null && !(pageSheet != null && pageBox != null)) {
+                // The main box goes into the thread as the box opens (the flight is the move) and, after a Send, comes in from below the
+                // screen's bottom edge.
+                val boxEase = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                androidx.compose.animation.AnimatedVisibility(
+                    canWrite && chatBox == null && !boxReturning && !(pageSheet != null && pageBox != null),
+                    enter = if (boxClosedBySend) androidx.compose.animation.slideInVertically(boxEase) { it * 3 } else androidx.compose.animation.EnterTransition.None,
+                    exit = androidx.compose.animation.ExitTransition.None,
+                ) {
                     // Its place comes straight from the keyboard's animated insets (the column's imePadding): no size or
                     // position animation of its own, so it rises and sinks with the keyboard, frame by frame.
                     // Over the buttons' strip (drawn at zIndex 1 in the page's colour), so the strip doesn't cover the lower
                     // part of its shadow (2026-11-29, hen: "the shadow around the text box is clipped").
-                    Box(Modifier.zIndex(1.5f).fillMaxWidth().padding(start = 12.dp, end = if (split != null) 0.dp else 12.dp, top = 6.dp, bottom = 6.dp)) {
+                    Box(Modifier.zIndex(1.5f).fillMaxWidth().padding(start = 12.dp, end = if (split != null) 0.dp else 12.dp, top = 6.dp, bottom = 6.dp).onGloballyPositioned { composerRect = androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }) {
                         androidx.compose.animation.AnimatedContent(
                             recordingVoice,
                             // Not clipped to its own size (AnimatedContent's default), which cut the writing bubble's shadow

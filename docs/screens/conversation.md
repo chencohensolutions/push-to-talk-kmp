@@ -1043,14 +1043,16 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   (`LocalReplyBox`); its key stays through Send (`ChatRows.rowOfDraft`).
   Where the original is folded, its replies stay in the tray under the dashed line (a segment thread with the picture
   collapsed), and the latest part shows only its own run, as always. A long press on one picture of several selects the message and "Open thread" opens that picture's thread.
-  **Send** is one move (2026-12-02, hen: "it should feel that I write inside a thread"): the box stays open, focused, keyboard up, the
-  main box still hidden, empty for the next reply; the words become the reply's chip right above it in the same frame
-  (`SentBox` → `ChatRow.LiveDraft.mine`, a key of its own which the real reply then takes, `ChatRows.chipKey`; a later part the
-  box started keeps its row), whose slot grows in one 250 ms move while the list holds the box where it is, so what is above
-  rises by the chip's height; nothing clears first and nothing is removed and added when the reply lands. The box closes on
-  Back, a tap outside or the keyboard going down (when empty), and a new double tap opens it again (`ReplyBoxState`: one box,
-  every ask counted so asking where it is open focuses it again). The list glides to the box once when it opens and then
-  scrolls freely. The message page's box sends the same way (its sent chips are `MessagePage.Run.pending`). The page rises
+  **Opening, closing and Send** (2026-12-02, hen's own words; ease in-out, 300 ms): a double tap on a thread is two moves. One: the
+  tray's border grows down for the box (`animateContentSize`) while the MAIN writing box itself travels from the composer to the
+  slot inside the thread (one box drawn over the chat, its bounds eased from the composer's measured place to the slot's; the
+  composer's place is empty, the box in the tray hidden until it arrives); two, once it has arrived, it takes the focus and the
+  keyboard rises. Cancelling (Back, a tap outside, the keyboard going down when empty) is the reverse: the keyboard drops, the box
+  travels back and the border shortens. Send: the box's words are the reply's chip in the same frame (its own key, which the real
+  reply takes, `ChatRows.chipKey`; its slot grows in), the keyboard drops and the main box slides up from below the screen's
+  bottom edge, in one move; the box is closed after a Send. A new double tap opens it again (`ReplyBoxState`: one box, every ask
+  counted so asking where it is open focuses it again). The list glides to the box once when it opens and then scrolls freely.
+The message page's box keeps its words as a chip at the thread's end (`MessagePage.Run.pending`), and stays open there. The page rises
   over the chat opaque, in one move, with no crossfade. The read face of my replies in one thread's tray doesn't walk from chip to chip when a new reply lands: it grows in at its new place in the same move (`MarkHomes.together`). **Not yet:** iOS's screens.
 - **No banner, one look** (2026-12-02, hen: "the banner is useless"): the bar over the writing bubble that said what it answers
   (thumbnail, ×) is gone; a reply is written in a box in the chat or on the message page, which is the main writing bubble

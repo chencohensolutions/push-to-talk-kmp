@@ -33,6 +33,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -111,14 +112,16 @@ internal fun MessagePageView(
  * is the page's, kept by thread). While it is sent ([sending]) its words are the reply's chip in the tray instead.
  */
 @Composable
-internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, send: (String) -> Unit, modifier: Modifier = Modifier, sending: String? = null, scope: String = "page", inTray: Boolean = false, focusAgain: Int = 0) {
+internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, send: (String) -> Unit, modifier: Modifier = Modifier, sending: String? = null, scope: String = "page", inTray: Boolean = false, focusAgain: Int = 0, onSlot: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null) {
     if (sending != null) return
     val focus = remember { FocusRequester() }
     // A tap where it is open only focuses it again ([focusAgain] counts them).
     LaunchedEffect(item, focusAgain) { if (focusAgain > (focused[item] ?: -1)) { focused[item] = focusAgain; focus.requestFocus() } }
     ComposeBubble(
         text = text, editing = true, focus = focus, startEditing = {}, change = change, send = { if (text.isNotBlank()) send(text.trim()) },
-        modifier = modifier.padding(horizontal = if (inTray) 0.dp else 12.dp, vertical = if (inTray) 4.dp else 6.dp).testTag("$scope-box-$item"),
+        modifier = modifier.padding(horizontal = if (inTray) 0.dp else 12.dp, vertical = if (inTray) 4.dp else 6.dp)
+            .onGloballyPositioned { onSlot?.invoke(androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))) }
+            .testTag("$scope-box-$item"),
     )
 }
 

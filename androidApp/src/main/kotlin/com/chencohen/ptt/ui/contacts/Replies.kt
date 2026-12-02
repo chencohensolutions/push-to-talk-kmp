@@ -441,6 +441,8 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(rr), style = androidx.compose.ui.graphics.drawscope.Stroke(width = w),
                     )
                 })
+                // The tray's border grows and shortens with what is in it (the writing box coming in and going), one ease move.
+                .animateContentSize(tween(250, easing = androidx.compose.animation.core.FastOutSlowInEasing))
                 .combinedClickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = label, onClick = open, onDoubleClick = replyHere)
                 .padding(start = side, end = side, top = if (header != null) 0.dp else if (opens) 8.dp else 5.dp, bottom = if (footer != null || !closes) 0.dp else 8.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
