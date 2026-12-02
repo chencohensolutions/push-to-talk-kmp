@@ -1033,7 +1033,8 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   down. The latest part's head always has the message's words whole, wrapped over as many lines as they need, no
   ellipsis, close or far, as a picture's latest part always shows its picture (`ChatRow.Piece.fullText`; hen's screenshot
   of 17:18, the message from Thursday cut to "Yes hen, all good. testbot typing…"). ⌄ opens the message in place (⌃ by its time folds it again, `FoldToggle`), kept per phone, the
-  tapped control keeping its place as with pictures; opened, the part's head is its usual slim line. A voice message, a call
+  bubble growing and shrinking from its bottom, which stays where it is (scrolling the list by its size change ran inside
+  the list's measuring and crashed the app, hen 18:07); opened, the part's head is its usual slim line. A voice message, a call
   or a face keeps its own head (`ReplyFold.foldsAsText`). A tap on a thread's tray, part or reply shows no press indication: a double tap replies in place, a single
   tap opens the message page (whose opening move is the feedback).
 - **The message page** (`MessagePage`, `MessagePageView`; 2026-12-02, hen approved) replaces the thread's page as what

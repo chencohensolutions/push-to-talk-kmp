@@ -1875,15 +1875,10 @@ private fun ConversationScreenIn(
                         // (Above the other items while it has faces: one gliding in passes over the bubbles between.)
                         Column(Modifier.animateItem(if (message.outgoing) null else ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f).rowSpace(row)) {
                           SwipeToReply(canReply(message) && !slot, { actions.replyTo?.invoke(message.id, "") }) {
-                          val textFold = row.fold?.let { com.chencohen.ptt.messaging.ReplyFold.Fold.key(it.root, it.item) }
-                          val foldHeight = remember { intArrayOf(-1) }
-                          Box((if (grows) Modifier.growIn(true, FLIGHT_MS) else Modifier).then(if (fresh) Modifier.fadeIn() else Modifier)
-                              // Folding and opening in place: the list holds the tapped control where it is (scrolled by the height gained or lost, every frame).
-                              .then(if (textFold != null) Modifier.onSizeChanged { size ->
-                                  val was = foldHeight[0]
-                                  foldHeight[0] = size.height
-                                  if (was >= 0 && foldAnchor == textFold && size.height != was) list.dispatchRawDelta((size.height - was).toFloat())
-                              } else Modifier)) {
+                          // Folding and opening in place: the bubble grows and shrinks from its bottom, which stays where it is (the list keeps
+                          // its end). (Scrolling the list by the height from the bubble's size change ran inside the list's own measuring
+                          // and crashed the app: "performMeasureAndLayout called during measure layout", hen 18:07.)
+                          Box((if (grows) Modifier.growIn(true, FLIGHT_MS) else Modifier).then(if (fresh) Modifier.fadeIn() else Modifier)) {
                             val edit = edits.of(message.id)
                             if (edit != null) {
                                 EditBubble(
