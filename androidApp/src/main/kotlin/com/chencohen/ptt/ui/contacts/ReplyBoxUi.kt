@@ -566,5 +566,7 @@ internal fun sentIsRtl(text: String): Boolean? {
 
 /** Send's moves, frame by frame, for checking on a phone: adb shell setprop log.tag.SendMove DEBUG (off otherwise). */
 internal inline fun sendLog(line: () -> String) {
-    if (android.util.Log.isLoggable("SendMove", android.util.Log.DEBUG)) android.util.Log.d("SendMove", line())
+    if (android.util.Log.isLoggable(SEND_MOVE_TAG, android.util.Log.DEBUG)) android.util.Log.d(SEND_MOVE_TAG, line())
 }
+
+internal const val SEND_MOVE_TAG = "SendMove"
