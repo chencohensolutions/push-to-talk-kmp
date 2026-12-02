@@ -164,6 +164,14 @@ class ReplyBoxTest {
         assertEquals(-150f, ReplyBoxMotion.listShift(sending, 0.75f, from = 1000f, now = 1600f))
         assertEquals(0f, ReplyBoxMotion.listShift(sending, 1f, from = 1000f, now = 1600f) + 0f)
         assertEquals(0f, ReplyBoxMotion.listShift(ReplyBox.Phase.Open, 0f, from = 1000f, now = 1600f))
+        // The box rides with the list: with no turn of its own (the chip where the box was, as the list has it) it moves
+        // exactly as the list does, frame by frame.
+        val sentAt = BoxRect(20f, 1000f, 300f, 50f)
+        for (q in listOf(0f, 0.3f, 0.7f, 1f)) {
+            val shift = ReplyBoxMotion.listShift(sending, q, from = 1000f, now = 1600f)
+            val chipNow = BoxRect(20f, 1600f + shift, 300f, 50f)
+            assertEquals(chipNow, ReplyBoxMotion.sendFrame(q, sentAt, chipNow, from = 1000f, now = 1600f))
+        }
         // Its progress never runs ahead of the keyboard (the list would go under it), nor faster than its own ease.
         assertEquals(0.25f, ReplyBoxMotion.sendProgress(0.9f, imeNow = 600, imeFrom = 800))
         assertEquals(0.4f, ReplyBoxMotion.sendProgress(0.4f, imeNow = 0, imeFrom = 800))

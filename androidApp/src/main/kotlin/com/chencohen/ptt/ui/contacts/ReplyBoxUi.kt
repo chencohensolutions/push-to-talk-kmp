@@ -222,10 +222,12 @@ internal class ReplyBoxUi {
             val at = root.localPositionOf(c, Offset.Zero)
             return BoxRect(at.x, at.y, c.size.width.toFloat(), c.size.height.toFloat())
         }
-        val slot = if (phase == ReplyBox.Phase.Sending) {
-            sentFrom?.let { f -> val at = root.windowToLocal(Offset(f.left, f.top)); BoxRect(at.x, at.y, f.width, f.height) }
-        } else rect(bubble)
-        return ReplyBoxMotion.frame(phase, p, rect(composer), slot, rect(chip))
+        if (phase == ReplyBox.Phase.Sending) {
+            val sent = sentFrom?.let { f -> val at = root.windowToLocal(Offset(f.left, f.top)); BoxRect(at.x, at.y, f.width, f.height) }
+            // Riding with the list's own move (its rows' edge then and as laid out now), only its turn into the chip on top.
+            return ReplyBoxMotion.sendFrame(p, sent, rect(chip), edgeFrom, edge() ?: edgeFrom)
+        }
+        return ReplyBoxMotion.frame(phase, p, rect(composer), rect(bubble), rect(chip))
     }
 }
 

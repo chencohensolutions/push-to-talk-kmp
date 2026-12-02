@@ -177,6 +177,19 @@ object ReplyBoxMotion {
      * room gone, the main box's room back), and drawn from where it was ([from], the bottom edge of its rows on the screen
      * then) to there ([now], that edge as laid out now) by the one progress, so it moves once, straight.
      */
+    /**
+     * Where the box is on Send, riding with the list (2026-12-02, hen 16:35: "it feels like the box move slower than the
+     * feed, can you make the box move together with the feed"): where it was ([sent], on the screen when Send was
+     * pressed) is carried with the list's own move ([from] and [now] as in [listShift]), and from there it goes to its
+     * reply's [chip] (as drawn, moving with the list already), so only its own turn into the chip is on top of the list's
+     * move. A plain line from the screen's old place to the moving chip trailed the list by up to a quarter of its move.
+     */
+    fun sendFrame(p: Float, sent: BoxRect?, chip: BoxRect?, from: Float, now: Float): BoxRect? {
+        val t = p.coerceIn(0f, 1f)
+        val riding = sent?.moved(0f, -(from - now) * t) ?: return chip
+        return if (chip == null) riding else BoxRect.lerp(riding, chip, t)
+    }
+
     fun listShift(phase: ReplyBox.Phase, p: Float, from: Float, now: Float): Float =
         if (phase == ReplyBox.Phase.Sending) (from - now) * (1f - p.coerceIn(0f, 1f)) else 0f
 
