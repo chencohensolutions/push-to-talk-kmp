@@ -858,15 +858,13 @@ The previews start uploading as soon as they are picked (hen: "start sending the
 the message that names them reaches the others only on Send, which waits for whatever is still uploading. A picture
 taken out, or the whole draft dropped, is deleted from the server too.
 
-**Pictures first, then the text** (2026-11-28, hen: "first send the pictures, then write the text", one button; mock
-`mockups/share-media/send-pictures-first.png`, B). Send with the box empty sends the pictures quietly
-(`MediaContent.quiet`: a silent push, no notification) and leaves the box open under them as their bottom half
-(`MediaCaptionBox`); on their phones the pictures come in at once between outlined half bubbles, like a live draft, and
-with Live typing on the caption forms under them with my caret and the time now, as a live bubble (below). Send then sends the caption (an edit with
-`notify`), their bubbles turn solid as a message, and only that notifies them. Left empty (the chat closed, or two
-minutes without a letter), they are notified of the pictures alone. The bin at the start of the box takes them back: deleted for everyone
-(previews from the server too), and nobody is notified. Send with text written first still sends both at
-once, as before.
+**One Send sends them** (2026-12-03, hen: "i need to tap send again and then its working. this is a bug"). Send
+sends the pictures and the caption, if any, as one message that notifies, and the box flies into the chat; nothing is
+left open under them. The caption can still be written before Send, or changed after it (double tap, a quiet edit).
+Before this, Send with the box empty sent the pictures quietly first and left the caption box open under them for a
+second Send (2026-11-28, "first send the pictures, then write the text"); the app no longer opens that box, but a box
+another phone still has open, or one left from before, is shown and ended as below (`Messaging.sendPicturesFirst`,
+`commitCaption`, `MediaCaptionBox`).
 
 The box never stays open on their phones (2026-11-30, hen's S25: Sharon's pictures said "writing…" hours after she
 sent them; her app had gone to the back, or was killed, with the box open, so nothing ever ended it):
