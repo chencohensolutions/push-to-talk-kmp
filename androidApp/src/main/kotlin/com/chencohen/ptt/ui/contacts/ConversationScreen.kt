@@ -441,7 +441,7 @@ private fun ConversationScreenIn(
     // The picture of a message that the long press selected (message id, item id), for "Open thread".
     var pressedItem by remember(user) { mutableStateOf<Pair<String, String>?>(null) }
     var chatBox by remember(user) { mutableStateOf<com.chencohen.ptt.messaging.ReplyRef?>(null) }
-    var sendingBox by remember(user) { mutableStateOf<Triple<String, String, Int>?>(null) }
+    var sendingBox by remember(user) { mutableStateOf<SentUi?>(null) }
     // Opened by a tap on its line (not a swipe): the keyboard waits for a tap on the writing bubble.
     var sheetQuiet by remember(user) { mutableStateOf(false) }
     Box(
@@ -857,7 +857,7 @@ private fun ConversationScreenIn(
         }
         val screen = androidx.compose.ui.platform.LocalConfiguration.current
         val rowsInput = remember(
-            screen.screenWidthDp, screen.screenHeightDp, allMessages, group?.members, hiddenReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
+            screen.screenWidthDp, screen.screenHeightDp, sendingBox, allMessages, group?.members, hiddenReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
             here.onScreen?.clip, talk.playing?.clip, talk.playing?.live, chatLive.liveElsewhere, draftLines, liveEdits, talk.suggestCall == user,
         ) {
             com.chencohen.ptt.messaging.ChatRowsInput(
@@ -866,6 +866,7 @@ private fun ConversationScreenIn(
                 talkerClip = here.onScreen?.clip, playingClip = talk.playing?.clip, playingLive = talk.playing?.live == true,
                 liveElsewhere = chatLive.liveElsewhere, drafts = draftLines, liveEdits = liveEdits, suggestCall = talk.suggestCall == user, now = System.currentTimeMillis(),
                 viewport = com.chencohen.ptt.messaging.ReplyFold.Viewport(screen.screenWidthDp, screen.screenHeightDp),
+                sentBoxes = sendingBox?.let { listOf(com.chencohen.ptt.messaging.SentBox(it.key, it.root, it.item, it.text, it.at)) }.orEmpty(),
             )
         }
         val resources = androidx.compose.ui.platform.LocalContext.current.resources
@@ -1343,7 +1344,7 @@ private fun ConversationScreenIn(
               else -> rows.index[chatBoxPlace.row] ?: 0
           }
           val sendBox: (String, String, String, String) -> Unit = { key, id, item, text ->
-              sendingBox = Triple(key, text, rows.replies.of(id, item).size)
+              sendingBox = SentUi(key, id, item, text, System.currentTimeMillis(), rows.replies.of(id, item).size)
               actions.send(text)
               pageText.remove(key)
           }
@@ -1357,9 +1358,15 @@ private fun ConversationScreenIn(
           }
           // The reply landed: the box was it.
           val sentAt = sendingBox
-          val landedCount = sentAt?.let { (k, _, _) -> chatBox?.let { rows.replies.of(it.id, it.item).size } }
+          val landedCount = sentAt?.let { rows.replies.of(it.root, it.item).size }
           LaunchedEffect(landedCount) {
-              if (sentAt != null && landedCount != null && landedCount > sentAt.third) closeChatBox()
+              if (sentAt != null && landedCount != null && landedCount > sentAt.count) { if (sentAt.key.startsWith("chat/")) closeChatBox() else sendingBox = null }
+          }
+          // A reply that never lands (it failed): the box comes back with its words.
+          LaunchedEffect(sentAt?.key, sentAt?.at) {
+              val sent = sentAt ?: return@LaunchedEffect
+              delay(8_000)
+              if (sendingBox == sent) { pageText[sent.key] = sent.text; sendingBox = null }
           }
           // After a reply goes the writing bubble answers nothing: it answers this box again.
           LaunchedEffect(chatBox, actions.replying) {
@@ -1703,7 +1710,8 @@ private fun ConversationScreenIn(
                 // picture, or at the chat's end (2026-12-02, hen). The rows under it follow it, one item later.
                 val splitAt = chatBoxAt.coerceIn(0, shown.size)
                 items(splitAt, key = { shown[it].key }, contentType = { shown[it].type }) { at -> rowBody(at) }
-                if (chatBox != null) item(key = "reply-box", contentType = "reply-box") {
+                // While it is sent the box is its reply's chip in the tray (the same key), so it is not here too.
+                if (chatBox != null && sendingBox?.key?.startsWith("chat/") != true) item(key = "reply-box", contentType = "reply-box") {
                     val box = chatBox
                     val root = box?.let { b -> allMessages.firstOrNull { it.id == b.id } }
                     if (box != null && root != null) Column(Modifier.animateItem(ease, move, ease).fillMaxWidth().padding(vertical = 4.dp)) {
@@ -1736,7 +1744,7 @@ private fun ConversationScreenIn(
                                 box.item, pageText[key].orEmpty(),
                                 change = { pageText[key] = it; actions.draft(it, it.length, it.length) },
                                 send = { text -> sendBox(key, box.id, box.item, text) },
-                                sending = sendingBox?.takeIf { it.first == key }?.second,
+                                sending = sendingBox?.takeIf { it.key == key }?.text,
                                 scope = "chat",
                             )
                         }
@@ -1873,8 +1881,8 @@ private fun ConversationScreenIn(
                             PageReplyBox(
                                 item, pageText[item].orEmpty(),
                                 change = { pageText[item] = it; actions.draft(it, it.length, it.length) },
-                                send = { text -> sendingBox = Triple("page/$item", text, replies.of(page.root.id, item).size); actions.send(text); pageText.remove(item) },
-                                sending = sendingBox?.takeIf { it.first == "page/$item" }?.second,
+                                send = { text -> sendingBox = SentUi("page/$item", page.root.id, item, text, System.currentTimeMillis(), replies.of(page.root.id, item).size); actions.send(text); pageText.remove(item) },
+                                sending = sendingBox?.takeIf { it.key == "page/$item" }?.text,
                             )
                         },
                     )
@@ -3812,3 +3820,6 @@ internal fun <T> rememberOffMain(vararg keys: Any?, compute: () -> T): T {
     }
     return value
 }
+
+/** A reply just sent from a writing box (key as ChatRows' SentBox): until it lands, the box shows as its chip. */
+internal data class SentUi(val key: String, val root: String, val item: String, val text: String, val at: Long, val count: Int)

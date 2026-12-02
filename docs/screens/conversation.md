@@ -1035,8 +1035,10 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   where the message is folded above, the whole message over it (`ThreadPiece` with no replies, then the box); a message
   with no thread has its empty tray framed round the box. Jumps count the box as a list item. A long press on one picture
   of several selects the message and "Open thread" opens that picture's thread.
-  **Not yet:** the box's shape doesn't morph into the reply's bubble (the two don't share a key: the box is replaced when
-  the reply lands); iOS's screens.
+  **Send in the chat:** the box is taken out of the list and its words show as my chip in the thread's tray (`SentBox` →
+  `ChatRow.LiveDraft.mine`), which the reply's chip then takes over under the same key (`ChatRows.chipKey`; a later part the
+  box started keeps its row, `part@<box key>`), so its outline and fill turn into the bubble in one move. **Not yet:** the
+  message page's box doesn't morph (it shows its words dashed until the reply lands); iOS's screens.
 - **New replies out of view.** A calm pill over the bottom: "↑ Dana replied" / "↑ תשובה מדנה", or "↑ 3 new replies";
   a tap glides to the oldest one's message and opens its sheet. Replies go from the pill once their message is in view.
 - **Elsewhere.** A reply whose message isn't in the chat (not loaded yet, or from before an install) shows in the flow as

@@ -529,7 +529,7 @@ private fun DividerSlot(divider: (@Composable () -> Unit)?) {
 private fun ThreadChip(e: ChipEntry, showTime: Boolean, unread: Boolean) {
     val m = e.message
     val d = e.draft
-    val outgoing = m?.outgoing == true
+    val outgoing = m?.outgoing == true || d?.mine == true
     val settled = remember { Animatable(if (d != null) 0f else 1f) }
     LaunchedEffect(d != null) { settled.animateTo(if (d != null) 0f else 1f, tween(MORPH_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
     val s = settled.value
@@ -562,7 +562,7 @@ private fun ThreadChip(e: ChipEntry, showTime: Boolean, unread: Boolean) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // Their caret where it is, or at the end when not said; only while it is a draft.
-                val caret = d?.let { it.caret?.takeIf { c -> c.second >= 0 } ?: (it.text.length to it.text.length) }
+                val caret = d?.takeIf { !it.mine }?.let { it.caret?.takeIf { c -> c.second >= 0 } ?: (it.text.length to it.text.length) }
                 var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
                 Text(
                     m?.let { replySnippet(it, "") } ?: d?.text.orEmpty(), maxLines = 3, overflow = TextOverflow.Ellipsis, style = style,

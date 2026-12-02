@@ -51,7 +51,7 @@ sealed interface ChatRow {
      * will be (2026-11-30, hen picked option A: no "Writing…"): their text, the caret, and under it [time], the clock's
      * time now as a message's time is written, which moves on as the minute turns while it shows ([ChatRows.nextMinute]).
      */
-    data class LiveDraft(override val key: String, val who: String?, val text: String, val caret: Pair<Int, Int>?, val time: String) : ChatRow {
+    data class LiveDraft(override val key: String, val who: String?, val text: String, val caret: Pair<Int, Int>?, val time: String, val mine: Boolean = false) : ChatRow {
         override val type: String get() = "live"
     }
 
@@ -260,6 +260,14 @@ data class ChatDraftLine(val who: String?, val text: String, val caret: Pair<Int
  */
 data class ThreadDraft(val draft: ChatRow.LiveDraft, val root: String, val item: String, val row: String?)
 
+/**
+ * A reply just sent from a writing box (2026-12-02, hen: the box turns into the reply in place): the box's [key], the
+ * thread it answers ([root], [item]), its [text] and when it was sent. Until the reply lands in its thread it shows as the
+ * box's draft chip (mine); then the reply's chip takes the box's key ([ChatRows.chipKey]) and a later part the box
+ * started takes its part row's, so nothing is removed and added.
+ */
+data class SentBox(val key: String, val root: String, val item: String, val text: String, val at: Long)
+
 /** What a chat's rows are worked out from. */
 class ChatRowsInput(
     /** The whole chat, oldest first. */
@@ -291,6 +299,8 @@ class ChatRowsInput(
     val now: Long,
     /** The chat's screen in dp, for ReplyFold (a picture shown once on a screen); 0: nothing folds. */
     val viewport: ReplyFold.Viewport = ReplyFold.Viewport(0, 0),
+    /** Replies just sent from a writing box ([SentBox]), until they have landed in their thread. */
+    val sentBoxes: List<SentBox> = emptyList(),
 ) {
     /** The same, showing the newest [window] messages. */
     fun showing(window: Int): ChatRowsInput = if (window == this.window) this else with(window, now)
@@ -300,7 +310,7 @@ class ChatRowsInput(
 
     private fun with(window: Int, now: Long) = ChatRowsInput(
         messages, window, members, hiddenReaders, predicted, keepVoice, keepVideo, ownClip, ownStartedAt, talkerClip, playingClip, playingLive,
-        liveElsewhere, drafts, liveEdits, suggestCall, now, viewport,
+        liveElsewhere, drafts, liveEdits, suggestCall, now, viewport, sentBoxes,
     )
 }
 
@@ -368,6 +378,9 @@ class ChatRows private constructor(
         private const val RUN_GAP_MS = 10 * 60_000L
         private const val SHORT_MS = 500L
         private const val MINUTE_MS = 60_000L
+
+        /** A reply from a box may be stamped a little before the phone's clock says it was sent (the server's is ahead or behind). */
+        private const val BOX_SKEW_MS = 10_000L
 
         /**
          * When the clock's minute turns next after [at] (every time zone is whole minutes off UTC): a live draft's
@@ -477,9 +490,22 @@ class ChatRows private constructor(
             val rows = ArrayList<ChatRow>(flow.size + 8)
             if (input.suggestCall) rows += ChatRow.SuggestCall
             val clock = words.time(input.now)
+            // Replies sent from a writing box: until they land, the box's chip in its thread; landed, the reply keeps its key.
+            val boxLines = ArrayList<Pair<ChatDraftLine, ChatRow.LiveDraft>>()
+            for (box in input.sentBoxes) {
+                val root = byId[box.root]?.takeIf { it.replyTo == null && !it.deleted } ?: continue
+                val item = box.item.takeIf { i -> i.isNotEmpty() && root.media?.items?.any { it.id == i } == true }.orEmpty()
+                val landed = replies.of(root.id, item).firstOrNull { it.outgoing && it.body == box.text && it.at >= box.at - BOX_SKEW_MS && (landedChip[it.id] ?: box.key) == box.key }
+                if (landed != null) {
+                    landedChip = landedChip + (landed.id to box.key)
+                    if (timeline.pieces.any { it.replies.first().id == landed.id }) landedPart = landedPart + (landed.id to partOf(box.key))
+                    continue
+                }
+                boxLines += ChatDraftLine(null, box.text, null, ReplyRef(root.id, item)) to ChatRow.LiveDraft(box.key, null, box.text, null, clock, mine = true)
+            }
             val draftRows = (if (members == null) shownDrafts.take(1) else shownDrafts).map { line ->
                 line to ChatRow.LiveDraft(draftKey(line.who), line.who, line.text, line.caret, clock)
-            }
+            } + boxLines
             // A draft written in a thread (a reply being written) shows in the thread, where its reply will land: at the
             // end of its latest run (its latest later part, else under the message) when nothing came after it, else
             // at the chat's end as the start of a later part of its own; at the chat's end too when its row isn't shown.
@@ -770,11 +796,11 @@ class ChatRows private constructor(
      * thread", their face and ↑; a tap goes to [ThreadDraft.row]). One at the chat's end isn't hinted at.
      */
     fun threadHints(inView: Set<String>, open: ReplyRef?): List<ThreadDraft> = threadDrafts.filter { d ->
-        d.row != null && d.row !in inView && !(open != null && open.id == d.root && open.item == d.item)
+        !d.draft.mine && d.row != null && d.row !in inView && !(open != null && open.id == d.root && open.item == d.item)
     }
 
     /** The live drafts written in the thread on message [id]'s [item] ("" the whole message): its page shows them at its end. */
-    fun draftsIn(id: String, item: String): List<ChatRow.LiveDraft> = threadDrafts.filter { it.root == id && it.item == item }.map { it.draft }
+    fun draftsIn(id: String, item: String): List<ChatRow.LiveDraft> = threadDrafts.filter { it.root == id && it.item == item && !it.draft.mine }.map { it.draft }
 
     /**
      * The key of reply [id]'s chip in its tray: the key of the draft it was in its thread (so the draft's chip becomes
