@@ -61,7 +61,7 @@ internal fun MessagePageView(
     entry: @Composable (MessagePage.Entry) -> Unit,
     box: @Composable (item: String) -> Unit,
 ) {
-    androidx.activity.compose.BackHandler(onBack = { if (boxItem != null) closeBox() else close() })
+    SafeBackHandler(true) { if (boxItem != null) closeBox() else close() }
     val scroll = rememberScrollState()
     val offsets = remember { mutableStateMapOf<Int, Int>() }
     val glow = remember { Animatable(0f) }
@@ -135,3 +135,12 @@ internal val LocalReplyBox = androidx.compose.runtime.compositionLocalOf<(@Compo
 
 /** Which ask for each thread's box has been focused already: a box scrolled out of the list and back is not focused again by itself. */
 private val focused = HashMap<String, Int>()
+
+/**
+ * [androidx.activity.compose.BackHandler] where something answers Back: a window that hosts the chat without an activity (the
+ * notification's quick reply) has no back dispatcher and BackHandler throws there (the crash of 2026-12-02).
+ */
+@Composable
+internal fun SafeBackHandler(enabled: Boolean, onBack: () -> Unit) {
+    if (androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current != null) androidx.activity.compose.BackHandler(enabled, onBack)
+}

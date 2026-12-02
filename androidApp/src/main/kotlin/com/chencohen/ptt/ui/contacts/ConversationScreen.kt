@@ -1470,7 +1470,7 @@ private fun ConversationScreenIn(
               pageText[key] = ""
               closeBox(true)
           }
-          androidx.activity.compose.BackHandler(chatBox != null) { closeChatBox() }
+          SafeBackHandler(chatBox != null) { closeChatBox() }
           // Move 1: the main box travels into its slot while the tray's border grows; move 2 (below): it takes the focus, the keyboard opens.
           LaunchedEffect(chatBox, pageBox) {
               if ((chatBox == null && pageBox == null) || boxArrived) return@LaunchedEffect

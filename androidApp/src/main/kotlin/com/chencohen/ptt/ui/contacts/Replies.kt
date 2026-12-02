@@ -655,7 +655,7 @@ internal fun ThreadPage(
     /** One reply as the chat shows it, given the list's item modifier (its fade and glide, as the chat's). */
     reply: @Composable (TextMessage, Modifier) -> Unit,
 ) {
-    androidx.activity.compose.BackHandler(onBack = close)
+    SafeBackHandler(true, close)
     // What it answers at the top and the replies at the bottom while they fit; once they don't, one page that scrolls,
     // what it answers going up and away with the oldest replies (2026-11-29, hen: "it suppose to be on top only if
     // there is space, otherwise it should scroll up"). It opens at its end, the newest over the writing bubble, and
