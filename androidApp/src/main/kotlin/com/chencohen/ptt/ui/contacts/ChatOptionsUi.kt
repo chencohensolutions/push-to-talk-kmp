@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -106,8 +107,10 @@ internal fun OptionsButton(size: Dp, ui: ChatOptionsUi, reading: LayoutDirection
     val state = chips.map { chipLine(it, ui.name) }.joinToString(", ")
     val fill = when (first?.kind) {
         OptionChipKind.URGENT -> LibraryColors.Error
-        OptionChipKind.QUIET -> LibraryColors.Accent.copy(alpha = 0.16f)
-        OptionChipKind.SILENCE -> LibraryColors.Warning.copy(alpha = 0.18f)
+        // Solid, not see-through (2026-12-02, hen: "the shadow behind the transparent button is weird"): a see-through fill
+        // shows the button's own shadow inside it, so the tint is laid over the raised colour.
+        OptionChipKind.QUIET -> LibraryColors.Accent.copy(alpha = 0.16f).compositeOver(LibraryColors.Raised)
+        OptionChipKind.SILENCE -> LibraryColors.Warning.copy(alpha = 0.18f).compositeOver(LibraryColors.Raised)
         null -> LibraryColors.Raised
     }
     val shape = RoundedCornerShape(50)
