@@ -1030,7 +1030,7 @@ internal fun ExpandThreadButton(item: String, open: () -> Unit, modifier: Modifi
             .clickable(role = Role.Button, onClick = open),
         contentAlignment = Alignment.Center,
     ) {
-        Text("⤢", color = androidx.compose.ui.graphics.Color.White, style = LibraryType.Small)
+        Icon(LibraryIcons.Expand, said, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(16.dp))
     }
 }
 

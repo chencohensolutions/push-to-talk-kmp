@@ -100,41 +100,18 @@ internal fun MessagePageView(
 }
 
 /**
- * The writing box of a reply to one thread of the message page, at the end of that thread's replies on my side,
- * focused with the keyboard up. Send hands the words over ([send]); an empty box goes with Back or a tap outside, words
- * left stay as the draft ([text] is the page's, kept by thread).
+ * The writing box of a reply to one thread of the message page or the chat, the very box of the main writing bubble
+ * ([ComposeBubble]: its dashed outline, fill, padding, placeholder and Send button), on my side, focused with the keyboard
+ * up. Send hands the words over ([send]); the box goes with Back or a tap outside, words left stay as the draft ([text]
+ * is the page's, kept by thread). While it is sent ([sending]) its words are the reply's chip in the tray instead.
  */
 @Composable
 internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, send: (String) -> Unit, modifier: Modifier = Modifier, sending: String? = null, scope: String = "page") {
+    if (sending != null) return
     val focus = remember { FocusRequester() }
     LaunchedEffect(item) { focus.requestFocus() }
-    Row(
-        modifier.fillMaxWidth().padding(horizontal = 12.dp).clickable(interactionSource = null, indication = null) {},
-        horizontalArrangement = Arrangement.End,
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        Row(
-            Modifier.background(LibraryColors.Mine, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 8.dp)
-                .then(if (sending != null) Modifier.border(1.5.dp, LibraryColors.OnMine.copy(alpha = 0.5f), RoundedCornerShape(16.dp)) else Modifier),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // Sent: the box itself is the reply, dashed while it goes, in the same place and shape (no clearing flash).
-            if (sending != null) Text(sending, style = LibraryType.Message, color = LibraryColors.OnMine, modifier = Modifier.testTag("$scope-box-sending-$item")) else BasicTextField(
-                text, change, Modifier.focusRequester(focus).testTag("$scope-box-$item").heightIn(min = 22.dp).weight(1f, fill = false),
-                textStyle = LibraryType.Message.copy(color = LibraryColors.OnMine),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(LibraryColors.OnMine),
-                decorationBox = { inner ->
-                    Box {
-                        if (text.isEmpty()) Text(stringResource(R.string.page_reply_here), style = LibraryType.Message, color = LibraryColors.OnMine.copy(alpha = 0.6f))
-                        inner()
-                    }
-                },
-            )
-            if (sending == null && text.isNotBlank()) Text(
-                "↑", color = LibraryColors.OnMine, style = LibraryType.Message,
-                modifier = Modifier.testTag("$scope-box-send-$item").clickable { send(text.trim()) }.padding(horizontal = 6.dp),
-            )
-        }
-    }
+    ComposeBubble(
+        text = text, editing = true, focus = focus, startEditing = {}, change = change, send = { if (text.isNotBlank()) send(text.trim()) },
+        modifier = modifier.padding(horizontal = 12.dp).testTag("$scope-box-$item"),
+    )
 }

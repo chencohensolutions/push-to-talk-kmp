@@ -1879,7 +1879,13 @@ private fun ConversationScreenIn(
                                     MemberHue(if (root.outgoing) null else root.author) {
                                         Bubble(root, actions, bubbleCalls, showAuthor = group != null && !root.outgoing, group = group != null, reach = reaches[root.id])
                                     }
-                                } else if (e.text.isNotBlank()) Text(e.text, style = LibraryType.Message, color = LibraryColors.OnBackground, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                                } else if (e.text.isNotBlank()) Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = if (root.outgoing) androidx.compose.ui.AbsoluteAlignment.CenterLeft else androidx.compose.ui.AbsoluteAlignment.CenterRight) {
+                                    // The message's caption in its own bubble, as the chat's bottom half shows it, not loose text.
+                                    Text(
+                                        e.text, style = LibraryType.Message, color = if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs,
+                                        modifier = Modifier.width(bubbleMaxWidth()).background(if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
+                                    )
+                                }
                             }
                         },
                         box = { item ->
@@ -2045,7 +2051,7 @@ private fun ConversationScreenIn(
                 // What the writing bubble answers (2026-11-28, hen): over it, ✕ to write a plain message again.
                 val replyTarget = actions.replying?.let { r -> allMessages.firstOrNull { it.id == r.id }?.let { it to r } }
                 androidx.compose.animation.AnimatedVisibility(
-                    canWrite && replyTarget != null && threadSheet == null,
+                    false && canWrite && replyTarget != null && threadSheet == null,
                     enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(180)),
                     exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(150)),
                 ) {
@@ -2081,7 +2087,8 @@ private fun ConversationScreenIn(
                     )
                 }
                 DraftLine(oneLine = split != null, under = stripUnder) {
-                if (canWrite) {
+                // While a reply is written in the chat's own box, the main writing box is not there (2026-12-02, hen).
+                if (canWrite && chatBox == null) {
                     // Its place comes straight from the keyboard's animated insets (the column's imePadding): no size or
                     // position animation of its own, so it rises and sinks with the keyboard, frame by frame.
                     // Over the buttons' strip (drawn at zIndex 1 in the page's colour), so the strip doesn't cover the lower

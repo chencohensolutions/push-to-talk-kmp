@@ -1040,6 +1040,10 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   box started keeps its row, `part@<box key>`), so its outline and fill turn into the bubble in one move. On the message page the same: the sent box is
   a chip at the end of its thread's last run (or a run of its own: `MessagePage.Run.pending`) which the reply's chip takes
   over under the box's key. **Not yet:** iOS's screens.
+- **No banner, one look** (2026-12-02, hen: "the banner is useless"): the bar over the writing bubble that said what it answers
+  (thumbnail, ×) is gone; a reply is written in a box in the chat or on the message page, which is the main writing bubble
+  itself (`ComposeBubble`: dashed outline, fill, placeholder, the Send button once it has words), and while it is in the chat
+  the main writing box is hidden. On the message page the caption is in its own bubble, and ⤢ has a 16 dp icon.
 - **New replies out of view.** A calm pill over the bottom: "↑ Dana replied" / "↑ תשובה מדנה", or "↑ 3 new replies";
   a tap glides to the oldest one's message and opens its sheet. Replies go from the pill once their message is in view.
 - **Elsewhere.** A reply whose message isn't in the chat (not loaded yet, or from before an install) shows in the flow as
