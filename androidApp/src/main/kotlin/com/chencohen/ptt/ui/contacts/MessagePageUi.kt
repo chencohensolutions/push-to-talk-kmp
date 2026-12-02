@@ -86,7 +86,12 @@ internal fun MessagePageView(
         Column(
             Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = maxHeight).padding(bottom = 12.dp + bottomRoom).testTag("message-page"),
         ) {
-            page.entries.forEachIndexed { i, e ->
+            val slots = page.slots(boxItem)
+            var shown = 0
+            slots.forEach { slot ->
+                if (slot is MessagePage.Slot.Box) { box(slot.item); return@forEach }
+                val e = (slot as MessagePage.Slot.Shown).entry
+                val i = shown++
                 // The words on top and the first picture are one bubble (the halves of the chat's message): no room between them.
                 if (i > 0 && !(page.entries[i - 1] is MessagePage.Caption && e is MessagePage.Picture)) androidx.compose.foundation.layout.Spacer(Modifier.height(6.dp))
                 val inTarget = e.item == target && (target.isNotEmpty() || e is MessagePage.Caption || e is MessagePage.Run)
@@ -94,9 +99,7 @@ internal fun MessagePageView(
                     Modifier.fillMaxWidth().onGloballyPositioned { offsets[i] = it.positionInParent().y.toInt() }
                         .then(if (inTarget) Modifier.drawBehind { drawRect(tint.copy(alpha = 0.18f * glow.value)) } else lit),
                 ) { entry(e) }
-                if (boxItem != null && boxAt == i + 1) box(boxItem)
             }
-            if (boxItem != null && boxAt >= page.entries.size) box(boxItem)
         }
     }
 }
@@ -108,13 +111,14 @@ internal fun MessagePageView(
  * is the page's, kept by thread). While it is sent ([sending]) its words are the reply's chip in the tray instead.
  */
 @Composable
-internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, send: (String) -> Unit, modifier: Modifier = Modifier, sending: String? = null, scope: String = "page", inTray: Boolean = false) {
+internal fun PageReplyBox(item: String, text: String, change: (String) -> Unit, send: (String) -> Unit, modifier: Modifier = Modifier, sending: String? = null, scope: String = "page", inTray: Boolean = false, focusAgain: Int = 0) {
     if (sending != null) return
     val focus = remember { FocusRequester() }
-    LaunchedEffect(item) { focus.requestFocus() }
+    // A tap where it is open only focuses it again ([focusAgain] counts them).
+    LaunchedEffect(item, focusAgain) { focus.requestFocus() }
     ComposeBubble(
         text = text, editing = true, focus = focus, startEditing = {}, change = change, send = { if (text.isNotBlank()) send(text.trim()) },
-        modifier = modifier.padding(horizontal = if (inTray) 0.dp else 12.dp, vertical = if (inTray) 4.dp else 0.dp).testTag("$scope-box-$item"),
+        modifier = modifier.padding(horizontal = if (inTray) 0.dp else 12.dp, vertical = if (inTray) 4.dp else 6.dp).testTag("$scope-box-$item"),
     )
 }
 

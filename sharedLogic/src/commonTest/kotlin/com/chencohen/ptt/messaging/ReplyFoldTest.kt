@@ -100,20 +100,32 @@ class ReplyFoldTest {
     }
 
     @Test
-    fun wholeMessageFoldsAndItsLatestPartShowsTheMessage() {
+    fun wholeMessageCollapsesItsPicturesAndTheLatestPartStaysItsOwnRun() {
         val messages = listOf(photos("m", 1000, "a", "b", "c"), reply("r1", 1100, "m"), text("x", 1200), reply("r2", 1300, "m", body = "lovely"))
         val rows = build(messages)
         val fold = assertNotNull(rows.foldOf("m", ""))
         assertTrue(fold.whole)
         assertEquals(listOf("a", "b", "c"), fold.items)
         assertEquals("our trip", fold.caption)
-        val folded = assertIs<ChatRow.MediaFolded>(rows.row("m"))
-        assertEquals(fold, folded.fold)
-        // The message's other rows are gone: it is one line.
-        assertTrue(rows.rows.none { it is ChatRow.MediaItem || it is ChatRow.MediaTop })
+        assertEquals(fold, assertIs<ChatRow.MediaFolded>(rows.row(ChatRow.itemKey("m", "*"))).fold)
         val part = assertIs<ChatRow.Piece>(rows.row(fold.jump))
-        assertTrue(part.showMessage)
-        assertEquals("piece+message", part.type)
+        assertFalse(part.showMessage)
+        assertEquals(listOf("r2"), part.replies.map { it.id })
+    }
+
+    @Test
+    fun openedFoldShowsThePictureAgainAndCanBeCollapsedAgain() {
+        val messages = chat(between = 1)
+        val opened = ChatRowsInput(
+            messages, 200, null, emptySet(), emptyMap(), false, false, null, null, null, null, false, false, emptyList(), emptyMap(), false, 10_000_000, view,
+            opened = setOf(ReplyFold.Fold.key("m", "b")),
+        )
+        val rows = ChatRows.build(opened, words, null)
+        val item = rows.rows.filterIsInstance<ChatRow.MediaItem>().single { it.item.id == "b" }
+        assertTrue(assertNotNull(item.fold).open)
+        // Opened, its tray is the whole one again (nothing is cut for a link down).
+        assertEquals(listOf("r1", "r2"), rows.rows.filterIsInstance<ChatRow.MediaTray>().single { it.item == "b" }.replies.map { it.id })
+        assertFalse(assertNotNull(build(messages).foldOf("m", "b")).open)
     }
 
     @Test
@@ -194,15 +206,23 @@ class ReplyFoldTest {
         assertEquals(1, part.before)
         // The picture's slot is the dashed line and the earlier replies stay in its tray under it.
         val tray = rows.rows.filterIsInstance<ChatRow.MediaTray>().single { it.item == "b" }
-        assertEquals(listOf("r1", "r2"), tray.replies.map { it.id })
+        assertEquals(listOf("r1"), tray.replies.map { it.id })
+        // ... ending with the link down to the latest part ("↓ 1 more reply · time").
+        assertEquals(1, tray.after)
+        assertEquals(part.key, tray.later)
+        assertEquals(rows.timeline.pieces.last().at, tray.nextAt)
         assertNotNull(rows.rows.filterIsInstance<ChatRow.MediaItem>().single { it.item.id == "b" }.fold)
     }
 
     @Test
-    fun aFoldedWholeMessageKeepsItsRepliesUnderItsLine() {
+    fun aCollapsedWholeMessageKeepsItsWordsAndTrayAndOneSlimLineForItsPictures() {
         val messages = listOf(photos("m", 1000, "a", "b"), reply("r1", 1100, "m"), text("x", 1200), reply("r2", 1300, "m"))
-        val folded = assertIs<ChatRow.MediaFolded>(build(messages).row("m"))
-        assertTrue(folded.thread!!.replies.any { it.id == "r1" })
+        val rows = build(messages)
+        val folded = assertIs<ChatRow.MediaFolded>(rows.row(ChatRow.itemKey("m", "*")))
+        assertTrue(folded.fold.whole)
+        assertIs<ChatRow.MediaBottom>(rows.row("m"))
+        assertIs<ChatRow.MediaTop>(rows.row(ChatRow.topKey("m")))
+        assertTrue(rows.rows.none { it is ChatRow.MediaItem })
     }
 
     @Test
@@ -225,4 +245,21 @@ class ReplyFoldTest {
         i.messages, i.window, i.members, i.hiddenReaders, i.predicted, i.keepVoice, i.keepVideo, i.ownClip, i.ownStartedAt, i.talkerClip, i.playingClip,
         i.playingLive, i.liveElsewhere, i.drafts, i.liveEdits, i.suggestCall, i.now, i.viewport, i.sentBoxes, box,
     )
+
+    @Test
+    fun theMessagePageHasOneBoxHoweverOftenItIsAskedFor() {
+        val messages = (chat(between = 1) + reply("w1", 2500, "m", body = "all")).sortedBy { it.at }
+        val page = assertNotNull(MessagePage.of(messages, Replies(messages), "m"))
+        for (item in listOf("a", "b", "c", "")) {
+            repeat(3) {
+                val slots = page.slots(item)
+                assertEquals(1, slots.count { it is MessagePage.Slot.Box }, "item $item")
+                assertEquals(page.entries.size + 1, slots.size)
+            }
+        }
+        // At the end of its thread's replies; the whole message's at the very end (the case that was drawn twice).
+        assertEquals(page.boxIndex("b"), page.slots("b").indexOfFirst { it is MessagePage.Slot.Box })
+        assertTrue(page.slots("").last() is MessagePage.Slot.Box)
+        assertEquals(page.entries.size, page.slots(null).size)
+    }
 }

@@ -41,6 +41,27 @@ class MessagePage private constructor(val root: TextMessage, val entries: List<E
         return last + 1
     }
 
+    /** One place on the page, top to bottom: an entry, or the one writing box. */
+    sealed interface Slot {
+        data class Shown(val entry: Entry) : Slot
+        data class Box(val item: String) : Slot
+    }
+
+    /**
+     * The page top to bottom with the writing box of thread [boxItem] ([null]: none): exactly one box, at the end of that
+     * thread's replies, however many times it was asked for (a tap where it is open only focuses it).
+     */
+    fun slots(boxItem: String?): List<Slot> {
+        val at = boxItem?.let { boxIndex(it) } ?: -1
+        val out = ArrayList<Slot>(entries.size + 1)
+        entries.forEachIndexed { i, e ->
+            if (at == i) out += Slot.Box(boxItem!!)
+            out += Slot.Shown(e)
+        }
+        if (boxItem != null && at >= entries.size) out += Slot.Box(boxItem)
+        return out
+    }
+
     companion object {
         /** Page of message [rootId] from the chat's [messages]; null when it isn't there, is deleted, or is itself a reply. */
         fun of(messages: List<TextMessage>, replies: Replies, rootId: String, pending: SentBox? = null): MessagePage? {

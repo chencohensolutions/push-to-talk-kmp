@@ -441,7 +441,7 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(rr), style = androidx.compose.ui.graphics.drawscope.Stroke(width = w),
                     )
                 })
-                .combinedClickable(role = Role.Button, onClickLabel = label, onClick = open, onDoubleClick = replyHere)
+                .combinedClickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = label, onClick = open, onDoubleClick = replyHere)
                 .padding(start = side, end = side, top = if (header != null) 0.dp else if (opens) 8.dp else 5.dp, bottom = if (footer != null || !closes) 0.dp else 8.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
@@ -718,7 +718,7 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     val head: @Composable (Modifier) -> Unit = { modifier ->
         val hinted = picture != null && !wide
         Row(
-            modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = sent, onClick = up)
+            modifier.fillMaxWidth().clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = sent, onClick = up)
                 .padding(start = if (hinted) 0.dp else FOOT_SIDE, end = FOOT_SIDE, top = if (hinted) 0.dp else 4.dp, bottom = if (hinted) 0.dp else 1.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (hinted) 10.dp else 8.dp),
@@ -972,61 +972,63 @@ internal suspend fun androidx.compose.foundation.lazy.LazyListState.goTo(down: B
 internal val JUMP_EDGE = 72.dp
 
 /**
- * A picture (or a whole message) shown once on its screen (2026-12-02, hen approved P, `mockups/reply-once/`): where its
- * latest later part lands close below, the message's copy is this dashed line in its place: 24 dp thumbnail(s), what it
- * is and its replies' words, and "continues just below ↓". A tap jumps to the part, a long press opens the message page.
+ * A picture (or a whole message's pictures) shown once on its screen (2026-12-02, hen approved, mock `collapse-picture.png`):
+ * where its latest later part lands close below, its place in the message is this slim line in the bubble's colour, as an
+ * earlier part's head is: a 32 dp rounded thumbnail (small ones for a whole message), what it is ("Your picture · today
+ * 12:21", "Picture 2", "our trip · 3 pictures") and ⌄ at the end, which opens the picture in place. Its tray, with the
+ * replies before the latest part, stays under it.
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun FoldedLine(
+internal fun CollapsedPicture(
     fold: com.chencohen.ptt.messaging.ReplyFold.Fold,
     root: TextMessage,
     preview: suspend (String, String) -> ByteArray?,
-    jump: () -> Unit,
-    open: () -> Unit,
+    expand: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // The thread's colour (the tray's frame) for the dashes and the second line; the words light, as the tray's head.
-    val line = if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs
-    val ink = LibraryColors.OnBackground
+    val colour = if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs
+    val ink = if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs
+    val dayWord = dayLabel(dayOf(root.at))
+    val sent = remember(root.at, dayWord) { dayWord + " " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(root.at)) }
     val title = when {
         fold.whole -> pluralStringResource(R.plurals.fold_whole, fold.pictures, fold.caption.ifEmpty { stringResource(R.string.chat_reply_picture) }, fold.pictures)
-        fold.single -> stringResource(if (root.outgoing) R.string.fold_single_mine else R.string.fold_single_theirs, fold.time, fold.words)
-        else -> stringResource(R.string.fold_picture_n, fold.number, fold.words)
+        fold.single -> stringResource(if (root.outgoing) R.string.fold_single_mine else R.string.fold_single_theirs, sent)
+        else -> stringResource(R.string.fold_picture_n, fold.number)
     }
-    val said = stringResource(R.string.fold_jump)
+    val said = stringResource(R.string.fold_open)
     val thumbs = if (fold.whole) fold.items.take(3) else listOf(fold.item)
-    val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(12f, 9f))
+    val side = if (fold.whole) 24.dp else 32.dp
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)
-            .testTag("fold-${fold.root}-${fold.item}")
-            .drawBehind {
-                val w = 1.5.dp.toPx()
-                drawRoundRect(
-                    line, topLeft = Offset(w / 2, w / 2), size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = w, pathEffect = dash),
-                )
-            }
+        modifier.fillMaxWidth().background(colour).testTag("fold-${fold.root}-${fold.item}")
             .semantics { contentDescription = said }
-            .combinedClickable(role = Role.Button, onClickLabel = said, onClick = jump, onLongClick = open)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = said, onClick = expand)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             thumbs.forEach { id ->
                 val thumb = replyThumb(root, id, preview, THUMB_SIDE)
-                Box(Modifier.size(24.dp).clip(RoundedCornerShape(5.dp)).background(ink.copy(alpha = 0.10f))) {
+                Box(Modifier.size(side).clip(RoundedCornerShape(6.dp)).background(ink.copy(alpha = 0.10f))) {
                     if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                 }
             }
         }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = LibraryType.Message, color = ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            Text(stringResource(R.string.fold_continues), style = LibraryType.Tiny, color = line, maxLines = 1)
-        }
+        Text(title, style = LibraryType.Message, color = ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text("⌄", style = LibraryType.RowTitle, color = ink)
     }
+}
+
+/** ⌃ in the corner of a picture the reader opened in place: collapses it again. */
+@Composable
+internal fun CollapseButton(collapse: () -> Unit, modifier: Modifier = Modifier) {
+    val said = stringResource(R.string.fold_close)
+    Box(
+        modifier.size(26.dp).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f), CircleShape)
+            .testTag("fold-collapse").semantics { contentDescription = said }
+            .clickable(role = Role.Button, onClick = collapse),
+        contentAlignment = Alignment.Center,
+    ) { Text("⌃", color = androidx.compose.ui.graphics.Color.White, style = LibraryType.RowTitle) }
 }
 
 /** The ⤢ on a picture of the message page that has replies (a 26 dp circle in its top end corner): opens that picture's thread page. */

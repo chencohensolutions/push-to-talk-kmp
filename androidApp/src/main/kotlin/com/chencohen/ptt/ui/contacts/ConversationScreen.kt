@@ -435,11 +435,20 @@ private fun ConversationScreenIn(
     // the thread whose writing box is open on it; [pageText]: what was written there, by thread (kept as the draft).
     var pageSheet by remember(user) { mutableStateOf<com.chencohen.ptt.messaging.ReplyRef?>(null) }
     var pageBox by remember(user) { mutableStateOf<String?>(null) }
+    var pageBoxTaps by remember(user) { androidx.compose.runtime.mutableIntStateOf(0) }
     val pageText = remember(user) { androidx.compose.runtime.mutableStateMapOf<String, String>() }
     // The writing box in the chat's own list, where a reply written now will land (ChatRows.boxPlace); [sendingBox]: a reply
     // just sent from a box (its key, words, and how many replies the thread had), which stays as it until the reply lands.
     // The picture of a message that the long press selected (message id, item id), for "Open thread".
     var pressedItem by remember(user) { mutableStateOf<Pair<String, String>?>(null) }
+    // Folds the reader opened in place, kept per phone (ReplyFold.Fold.key).
+    val foldPrefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("reply_folds", android.content.Context.MODE_PRIVATE)
+    var openedFolds by remember { mutableStateOf<Set<String>>(foldPrefs.getStringSet("opened", emptySet()).orEmpty().toSet()) }
+    val setFold: (com.chencohen.ptt.messaging.ReplyFold.Fold, Boolean) -> Unit = { f, open ->
+        val key = com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item)
+        openedFolds = if (open) openedFolds + key else openedFolds - key
+        foldPrefs.edit().putStringSet("opened", openedFolds).apply()
+    }
     var chatBox by remember(user) { mutableStateOf<com.chencohen.ptt.messaging.ReplyRef?>(null) }
     var sendingBox by remember(user) { mutableStateOf<SentUi?>(null) }
     // Opened by a tap on its line (not a swipe): the keyboard waits for a tap on the writing bubble.
@@ -857,7 +866,7 @@ private fun ConversationScreenIn(
         }
         val screen = androidx.compose.ui.platform.LocalConfiguration.current
         val rowsInput = remember(
-            screen.screenWidthDp, screen.screenHeightDp, sendingBox, chatBox, allMessages, group?.members, hiddenReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
+            screen.screenWidthDp, screen.screenHeightDp, sendingBox, chatBox, openedFolds, allMessages, group?.members, hiddenReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
             here.onScreen?.clip, talk.playing?.clip, talk.playing?.live, chatLive.liveElsewhere, draftLines, liveEdits, talk.suggestCall == user,
         ) {
             com.chencohen.ptt.messaging.ChatRowsInput(
@@ -866,6 +875,7 @@ private fun ConversationScreenIn(
                 talkerClip = here.onScreen?.clip, playingClip = talk.playing?.clip, playingLive = talk.playing?.live == true,
                 liveElsewhere = chatLive.liveElsewhere, drafts = draftLines, liveEdits = liveEdits, suggestCall = talk.suggestCall == user, now = System.currentTimeMillis(),
                 viewport = com.chencohen.ptt.messaging.ReplyFold.Viewport(screen.screenWidthDp, screen.screenHeightDp),
+                opened = openedFolds,
                 box = chatBox?.let { com.chencohen.ptt.messaging.SentBox("chat/${it.id}/${it.item}", it.id, it.item, "", 0) },
                 sentBoxes = sendingBox?.let { listOf(com.chencohen.ptt.messaging.SentBox(it.key, it.root, it.item, it.text, it.at)) }.orEmpty(),
             )
@@ -1270,10 +1280,13 @@ private fun ConversationScreenIn(
                     val colour = if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs
                     // Every reply, the later ones too, also in the message itself (2026-11-29, hen: "i still want to be able to see
                     // all reactions in the original bubble"); the later ones show again where they came, as pieces.
-                    val thread = repliesNow.value.of(root.id, item)
+                    // Its pictures collapsed (ReplyFold): only the replies before the latest part, ending with the link down to it.
+                    val latest = if (rowsNow.value.foldOf(root.id, item)?.open == false) timeNow.value.piecesOf(root.id, item).lastOrNull() else null
+                    val gone = latest?.replies?.mapTo(HashSet()) { it.id }.orEmpty()
+                    val thread = repliesNow.value.of(root.id, item).filter { it.id !in gone }
                     // The dividers are made once per thread, not each time the row is composed (2026-11-29, hen: "it's
                     // happening when revealing threads").
-                    val parts = timeNow.value.piecesOf(root.id, item)
+                    val parts = timeNow.value.piecesOf(root.id, item).filter { it !== latest }
                     val dividers = remember(thread, parts) {
                         buildMap<String, @Composable () -> Unit> {
                             thread.firstOrNull()?.let { first -> put(first.id) { LaterDivider(first.at, null) } }
@@ -1291,6 +1304,7 @@ private fun ConversationScreenIn(
                         // to group messages in a row?", "show time only on deviders, non on messages in the main thread").
                         dividers = dividers,
                         times = false,
+                        footer = latest?.let { l -> { ThreadLink(laterLabel(l.replies.size, l.at), { jump(rowsNow.value.partKey(l), true) }) } },
                         glow = { if (litKey == root.id) glow.value else 0f },
                         live = live,
                         chipKey = chipKey,
@@ -1321,6 +1335,7 @@ private fun ConversationScreenIn(
                             times = false,
                             glow = { if (litKey == root.id) glow.value else 0f },
                             opens = row.opens, closes = row.closes,
+                            footer = row.later?.let { later -> { ThreadLink(laterLabel(row.after, row.nextAt), { jump(later, true) }) } },
                             live = row.live,
                             chipKey = chipKey,
                             looksUnread = looksUnread,
@@ -1575,25 +1590,24 @@ private fun ConversationScreenIn(
                                                                     setText = { itemId, text -> actions.mediaText(message.id, itemId, text) },
                                                                     removeItem = { itemId -> bubbleCalls.removeItem(message.id, itemId) },
                                                                     trayBefore = row.trayBefore && !(threadSheet?.id == message.id && threadSheet?.item == before),
-                                                                    fold = row.fold?.let { f ->
+                                                                    fold = row.fold?.takeIf { !it.open }?.let { f ->
                                                                         {
-                                                                            Box(Modifier.align(look.side).padding(horizontal = 12.dp).width(bubbleMaxWidth()).background(LibraryColors.Background)) {
-                                                                                FoldedLine(f, message, actions.mediaPreview, jump = { jump(f.jump, true) }, open = { sheetQuiet = true; pageSheet = com.chencohen.ptt.messaging.ReplyRef(message.id, f.item) })
+                                                                            Box(Modifier.align(look.side).padding(horizontal = 12.dp).width(bubbleMaxWidth())) {
+                                                                                CollapsedPicture(f, message, actions.mediaPreview, expand = { setFold(f, true) })
                                                                             }
                                                                         }
                                                                     },
                                                                 ) { picture ->
-                                                                    SwipeToReply(several && replyItem != null && selected.isEmpty(), { replyItem?.invoke(row.item.id) }, Modifier.onGloballyPositioned { places[1] = it }) { picture() }
+                                                                    SwipeToReply(several && replyItem != null && selected.isEmpty(), { replyItem?.invoke(row.item.id) }, Modifier.onGloballyPositioned { places[1] = it }) {
+                                                                        // Opened in place: ⌃ in its corner collapses it again.
+                                                                        Box { picture(); row.fold?.takeIf { it.open }?.let { f -> CollapseButton({ setFold(f, false) }, Modifier.align(Alignment.TopEnd).padding(8.dp)) } }
+                                                                    }
                                                                 }
                                                             }
                                                             is ChatRow.MediaFolded -> {
-                                                                // The whole message folded to one dashed line (ReplyFold): its latest later part shows it all.
-                                                                Box(Modifier.align(look.side).padding(horizontal = 12.dp).width(bubbleMaxWidth()).clip(RoundedCornerShape(16.dp)).background(LibraryColors.Background)) {
-                                                                    FoldedLine(row.fold, message, actions.mediaPreview, jump = { jump(row.fold.jump, true) }, open = { sheetQuiet = true; pageSheet = com.chencohen.ptt.messaging.ReplyRef(message.id, "") })
-                                                                }
-                                                                // Its earlier replies stay under the line, a segment thread with the message collapsed.
-                                                                if (row.thread != null || row.live.isNotEmpty()) Box(Modifier.align(look.side).padding(horizontal = 12.dp).width(bubbleMaxWidth())) {
-                                                                    threadLine(message, if (message.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs, row.live)
+                                                                // The message's pictures collapsed to one slim line (ReplyFold); its words and tray stay.
+                                                                Box(Modifier.align(look.side).padding(horizontal = 12.dp).width(bubbleMaxWidth())) {
+                                                                    CollapsedPicture(row.fold, message, actions.mediaPreview, expand = { setFold(row.fold, true) })
                                                                 }
                                                             }
                                                             is ChatRow.MediaTray -> {
@@ -1833,7 +1847,7 @@ private fun ConversationScreenIn(
                                     if (e.hasReplies) ExpandThreadButton(e.item, { threadSheet = com.chencohen.ptt.messaging.ReplyRef(root.id, e.item) }, Modifier.align(Alignment.TopEnd).padding(8.dp))
                                 }
                                 is com.chencohen.ptt.messaging.MessagePage.Run -> Column(
-                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp).clickable(interactionSource = null, indication = null, enabled = canWrite) { pageBox = e.item },
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp).clickable(interactionSource = null, indication = null, enabled = canWrite) { pageBox = e.item; pageBoxTaps++ },
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     LaterDivider(e.at, null)
@@ -1859,7 +1873,7 @@ private fun ConversationScreenIn(
                         },
                         box = { item ->
                             if (sendingBox?.key != "page/$item") PageReplyBox(
-                                item, pageText[item].orEmpty(),
+                                item, pageText[item].orEmpty(), focusAgain = pageBoxTaps,
                                 change = { pageText[item] = it; actions.draft(it, it.length, it.length) },
                                 send = { text -> sendingBox = SentUi("page/$item", page.root.id, item, text, System.currentTimeMillis(), replies.of(page.root.id, item).size); actions.send(text); pageText.remove(item) },
                                 sending = sendingBox?.takeIf { it.key == "page/$item" }?.text,
@@ -2057,7 +2071,7 @@ private fun ConversationScreenIn(
                 }
                 DraftLine(oneLine = split != null, under = stripUnder) {
                 // While a reply is written in the chat's own box, the main writing box is not there (2026-12-02, hen).
-                if (canWrite && chatBox == null) {
+                if (canWrite && chatBox == null && !(pageSheet != null && pageBox != null)) {
                     // Its place comes straight from the keyboard's animated insets (the column's imePadding): no size or
                     // position animation of its own, so it rises and sinks with the keyboard, frame by frame.
                     // Over the buttons' strip (drawn at zIndex 1 in the page's colour), so the strip doesn't cover the lower

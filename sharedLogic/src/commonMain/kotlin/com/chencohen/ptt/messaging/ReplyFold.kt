@@ -33,8 +33,15 @@ object ReplyFold {
         val items: List<String>,
         val caption: String,
         val jump: String,
+        /** The reader opened it in place (kept per phone, [key]): the picture shows as it was, with a way to collapse it again. */
+        val open: Boolean = false,
     ) {
         val whole: Boolean get() = item.isEmpty()
+
+        companion object {
+            /** The key of a thread's fold in the set of those opened ([ChatRowsInput.opened]). */
+            fun key(root: String, item: String): String = "$root|$item"
+        }
     }
 
     // The estimate's numbers, dp, as the chat draws things now (no more than a guess: a screen of difference is not close).
@@ -117,6 +124,7 @@ object ReplyFold {
         dayOf: (Long) -> Long,
         partKey: (Replies.Piece) -> String,
         time: (TextMessage) -> String,
+        opened: Set<String> = emptySet(),
     ): Map<Pair<String, String>, Fold> {
         if (!view.known) return emptyMap()
         val width = view.widthDp.toFloat()
@@ -168,7 +176,7 @@ object ReplyFold {
                 val number = if (item.isEmpty()) 0 else media.items.indexOfFirst { it.id == item } + 1
                 out[rootId to item] = Fold(
                     root = rootId, item = item, number = number, single = media.items.size == 1, time = time(root), words = words,
-                    pictures = media.items.size, items = media.items.map { it.id }, caption = caption(root), jump = partKey(latest),
+                    pictures = media.items.size, items = media.items.map { it.id }, caption = caption(root), jump = partKey(latest), open = Fold.key(rootId, item) in opened,
                 )
             }
         }

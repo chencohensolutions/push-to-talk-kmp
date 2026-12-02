@@ -996,17 +996,22 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   lands. On the page the draft turns into the reply's bubble the same way. A draft from an older
   app, or answering a message not in the chat (or kept under one not among the rows shown), is at the chat's end as
   before.
-- **Never the same picture twice on one screen** (`ReplyFold`; 2026-12-02, hen approved "P", mocks `mockups/reply-once/`).
+- **Never the same picture twice on one screen** (`ReplyFold`; 2026-12-02, hen approved "P", mock `collapse-picture.png`).
   A thread's latest later part shows its picture big. Far below its message (the usual case) nothing changes. When it
   lands less than one screen below ("one screen": the estimated height of everything between the message and the part,
   worked out in sharedLogic from the picture's aspect at the chat's width, text lines and row kinds, against the
-  viewport's dp that `ChatRowsInput.viewport` carries; 0: nothing folds), the message's copy folds: in that picture's own
-  slot a dashed one-line row (1.5 dp dashes, 24 dp thumbnail, "Picture 2 · its replies' words", a single picture "Your
-  picture · 02:31 · words", second line "continues just below ↓"; `FoldedLine`, tag `fold-<id>-<item>`), and its tray stays under it. A tap jumps to the part (instant, 600 ms glow), a long press opens the message page. Only that
-  picture's slot changes; each picture folds on its own. A reply to the whole message, close case: the whole message
-  is one dashed line (`ChatRow.MediaFolded`: its pictures as small thumbnails, "our trip · 3 pictures") and its latest
-  later part shows the full message above its replies (`Piece.showMessage`). Decided when the rows are worked out
-  (`ChatRows.folds`), never while scrolling.
+  viewport's dp that `ChatRowsInput.viewport` carries; 0: nothing folds), only the message's copy of that picture
+  collapses: in its slot a slim line in the bubble's colour, as an earlier part's head is (`CollapsedPicture`, tag
+  `fold-<id>-<item>`): a 32 dp rounded thumbnail, "Your picture · today 12:21" ("Picture 2" among several) and ⌄ at the
+  end. The picture's tray stays under it with the replies BEFORE the latest part, ending with "↓ N more replies · time",
+  which jumps to the part (instant, 600 ms glow); the part shows only its own run, with "↑ N earlier replies", as ever.
+  ⌄ (a tap on the line) opens the picture in place in one move and ⌃ in its corner (`CollapseButton`, tag `fold-collapse`)
+  collapses it again, kept per phone (`ChatRowsInput.opened`; an opened picture's tray is the whole one again). Other pictures and
+  the words are as they were; each picture collapses on its own. A reply to the WHOLE message, close case: the message's
+  pictures collapse to one slim line with small thumbnails ("our trip · 3 pictures", `ChatRow.MediaFolded`), its words and its tray
+  (replies before the latest part, the link down) stay. Decided when the rows are worked out (`ChatRows.folds`), never
+  while scrolling. A tap on a thread's tray, part or reply shows no press indication: a double tap replies in place, a single
+  tap opens the message page (whose opening move is the feedback).
 - **The message page** (`MessagePage`, `MessagePageView`; 2026-12-02, hen approved) replaces the thread's page as what
   a tap on a thread (its head, tray or part, or a long press on a dashed line) opens: over the chat under its header,
   rising in one move; back returns to the same place in the chat. Header: "our trip · 3 pictures · 7 replies". The
@@ -1015,7 +1020,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   each run), then the whole message's replies; it opens scrolled to the tapped thread, which glows 600 ms. The bottom
   writing box answers the whole message. A tap on a thread's tray shows a writing box at the end of that thread's
   replies on my side, focused, keyboard up, the page scrolled so it sits above the keyboard (`PageReplyBox`, tag
-  `page-box-<item>`); back or a tap outside closes an empty box, words stay as the draft. A ⤢ button (26 dp circle,
+  `page-box-<item>`; `MessagePage.slots`: exactly one box on the page, a tap where it is open only focuses it, and while it is open the bottom box is hidden, back after it closes); back or a tap outside closes an empty box, words stay as the draft. A ⤢ button (26 dp circle,
   top end corner, tag `page-expand-<item>`) on each picture that has replies opens that picture's thread page (the
   old `ThreadPage`: the picture, the replies with times, read faces, the box answering the picture); back goes to the
   message page, then the chat.

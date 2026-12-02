@@ -1311,9 +1311,9 @@
     </plurals>
     <string name="download_done">ההורדה הסתיימה · הקשה לפתיחת הצ׳אט</string>
     <string name="download_cancel">ביטול</string>
-    <string name="fold_picture_n">תמונה %1$d · %2$s</string>
-    <string name="fold_single_mine">התמונה שלך · %1$s · %2$s</string>
-    <string name="fold_single_theirs">תמונה · %1$s · %2$s</string>
+    <string name="fold_picture_n">תמונה %1$d</string>
+    <string name="fold_single_mine">התמונה שלך · %1$s</string>
+    <string name="fold_single_theirs">תמונה · %1$s</string>
     <plurals name="fold_whole">
         <item quantity="one">%1$s · תמונה אחת</item>
         <item quantity="two">%1$s · שתי תמונות</item>
@@ -1338,4 +1338,6 @@
     <string name="page_reply_here">כתיבת תגובה כאן</string>
     <string name="chat_open_page">פתיחה</string>
     <string name="chat_open_thread">פתיחת התגובות</string>
+    <string name="fold_open">פתיחת התמונה</string>
+    <string name="fold_close">כיווץ התמונה</string>
 </resources>
