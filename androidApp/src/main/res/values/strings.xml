@@ -1301,8 +1301,8 @@
     <string name="download_done">Downloaded · tap to open the chat</string>
     <string name="download_cancel">Cancel</string>
     <string name="fold_picture_n">Picture %1$d</string>
-    <string name="fold_single_mine">Your picture · %1$s</string>
-    <string name="fold_single_theirs">Picture · %1$s</string>
+    <string name="fold_single_mine">Your picture</string>
+    <string name="fold_single_theirs">Picture</string>
     <plurals name="fold_whole">
         <item quantity="one">%1$s · %2$d picture</item>
         <item quantity="other">%1$s · %2$d pictures</item>

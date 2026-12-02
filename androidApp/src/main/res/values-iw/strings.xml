@@ -1312,8 +1312,8 @@
     <string name="download_done">ההורדה הסתיימה · הקשה לפתיחת הצ׳אט</string>
     <string name="download_cancel">ביטול</string>
     <string name="fold_picture_n">תמונה %1$d</string>
-    <string name="fold_single_mine">התמונה שלך · %1$s</string>
-    <string name="fold_single_theirs">תמונה · %1$s</string>
+    <string name="fold_single_mine">התמונה שלך</string>
+    <string name="fold_single_theirs">תמונה</string>
     <plurals name="fold_whole">
         <item quantity="one">%1$s · תמונה אחת</item>
         <item quantity="two">%1$s · שתי תמונות</item>
