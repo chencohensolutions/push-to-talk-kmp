@@ -688,6 +688,8 @@ class TalkSessionService : Service() {
             .setContentIntent(open)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_CALL)
+            // The user started this session: its own notification makes no sound (2026-12-02, hen).
+            .setSilent(true)
             .build()
         try {
             startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
@@ -814,7 +816,10 @@ object HardwareButtons {
 
 /** Talk's notifications: someone talked (Play, Reply), the talk session's, and Stay connected's. */
 object TalkNotifications {
+    /** Missed pushes with the phone's notification sound (the first channel). */
     const val TALK_CHANNEL = "talk"
+    /** Missed pushes with Talk's sound, used when Settings' Notification sound is Talk's (2026-12-02, hen). */
+    const val TALK_TONE_CHANNEL = "talk_tone"
     const val SESSION_CHANNEL = "talk_session"
     const val STAY_CHANNEL = "stay_connected"
     const val READY_CHANNEL = "talk_ready"
@@ -827,6 +832,14 @@ object TalkNotifications {
         manager.createNotificationChannel(
             NotificationChannel(TALK_CHANNEL, context.getString(R.string.talk_channel), NotificationManager.IMPORTANCE_HIGH)
                 .apply { description = context.getString(R.string.talk_channel_description) },
+        )
+        // What the user set on the phone-sound channel carries over (2026-12-02, hen).
+        val talk = manager.getNotificationChannel(TALK_CHANNEL)
+        manager.createNotificationChannel(
+            NotificationChannel(TALK_TONE_CHANNEL, context.getString(R.string.talk_channel), talk?.importance ?: NotificationManager.IMPORTANCE_HIGH).apply {
+                description = context.getString(R.string.talk_channel_description)
+                useTalkTone(context, talk)
+            },
         )
         manager.createNotificationChannel(NotificationChannel(SESSION_CHANNEL, context.getString(R.string.talk_session_channel), NotificationManager.IMPORTANCE_DEFAULT))
         manager.createNotificationChannel(NotificationChannel(STAY_CHANNEL, context.getString(R.string.stay_channel), NotificationManager.IMPORTANCE_LOW))
@@ -890,7 +903,8 @@ object TalkNotifications {
         val style = NotificationCompat.MessagingStyle(androidx.core.app.Person.Builder().setName(context.getString(R.string.notify_you)).build())
             .addMessage(text ?: context.getString(body), System.currentTimeMillis(), sender)
         if (com.chencohen.ptt.messaging.Group.idOf(chat) != null) style.setConversationTitle(title).setGroupConversation(true)
-        val notification: Notification = NotificationCompat.Builder(context, TALK_CHANNEL)
+        val channel = if (messagingState(context).value.talkSettings.softMessage) TALK_TONE_CHANNEL else TALK_CHANNEL
+        val notification: Notification = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text ?: context.getString(body))

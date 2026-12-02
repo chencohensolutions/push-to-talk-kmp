@@ -49,7 +49,9 @@ object AppUpdates {
     private const val WORK = "app_update"
     private const val ACTION_INSTALLED = "com.chencohen.ptt.UPDATE_INSTALLED"
     const val ACTION_UPDATE = "com.chencohen.ptt.UPDATE"
-    private const val CHANNEL = "app_updates"
+    /** Always Talk's sound (2026-12-02, hen); a new id since a channel's sound can't change. PlayUpdates posts on it too. */
+    internal const val CHANNEL = "app_updates_tone"
+    private const val OLD_CHANNEL = "app_updates"
     private const val NOTIFICATION_ID = 51
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Latest(0))
@@ -220,8 +222,13 @@ object AppUpdates {
     }
 
     fun createChannel(context: Context) {
-        val channel = NotificationChannel(CHANNEL, context.getString(R.string.update_channel), NotificationManager.IMPORTANCE_DEFAULT)
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        // What the user set on the old channel carries over, then it goes (2026-12-02, hen).
+        val old = manager.getNotificationChannel(OLD_CHANNEL)
+        val channel = NotificationChannel(CHANNEL, context.getString(R.string.update_channel), old?.importance ?: NotificationManager.IMPORTANCE_DEFAULT)
+            .apply { useTalkTone(context, old) }
+        manager.createNotificationChannel(channel)
+        if (old != null) manager.deleteNotificationChannel(OLD_CHANNEL)
     }
 
     private fun notify(app: TalkApp, release: AppRelease) {

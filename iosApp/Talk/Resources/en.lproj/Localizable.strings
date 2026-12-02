@@ -395,7 +395,7 @@
 "notify_channel" = "Messages";
 "notify_channel_phone" = "Messages (phone's sound)";
 "settings_notifications_title" = "Notifications";
-"settings_message_sound" = "Message sound";
+"settings_message_sound" = "Notification sound";
 "settings_message_sound_soft" = "Talk soft chime";
 "settings_message_sound_soft_body" = "Two calm notes.";
 "settings_message_sound_phone" = "Phone's sound";

@@ -27,7 +27,6 @@ object PlayUpdates {
     private const val TAG = "PlayUpdates"
     private const val PREFS = "app_updates"
     private const val KEY_OFFERED = "play_offered_code"
-    private const val CHANNEL = "app_updates"
     private const val NOTIFICATION_ID = 51
     private const val REQUEST = 4711
 
@@ -85,7 +84,7 @@ object PlayUpdates {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val title = if (version != null) app.getString(R.string.update_available, version) else app.getString(R.string.update_available_play)
-        val notification = NotificationCompat.Builder(app, CHANNEL)
+        val notification = NotificationCompat.Builder(app, AppUpdates.CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(app.getString(R.string.update_notification_body))

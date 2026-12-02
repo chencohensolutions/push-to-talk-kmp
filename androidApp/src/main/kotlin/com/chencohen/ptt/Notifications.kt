@@ -246,25 +246,10 @@ class Notifications(private val context: Context) : MessageNotifier {
             val channel = NotificationChannel(CHANNEL, context.getString(R.string.notify_channel_phone), NotificationManager.IMPORTANCE_HIGH)
                 .apply { description = context.getString(R.string.notify_channel_description) }
             manager.createNotificationChannel(channel)
-            val sound = android.net.Uri.parse("android.resource://${context.packageName}/${R.raw.message_tone}")
             val old = OLD_SOFT_CHANNELS.firstNotNullOfOrNull { manager.getNotificationChannel(it) }
             val soft = NotificationChannel(SOFT_CHANNEL, context.getString(R.string.notify_channel), old?.importance ?: NotificationManager.IMPORTANCE_HIGH).apply {
                 description = context.getString(R.string.notify_channel_description)
-                // The notification volume (USAGE_NOTIFICATION), so Do Not Disturb, silent and vibrate apply as for any app.
-                setSound(
-                    sound,
-                    android.media.AudioAttributes.Builder()
-                        .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
-                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build(),
-                )
-                // What the user set on the old channel carries over.
-                if (old != null) {
-                    enableVibration(old.shouldVibrate())
-                    old.vibrationPattern?.let { vibrationPattern = it }
-                    setShowBadge(old.canShowBadge())
-                    lockscreenVisibility = old.lockscreenVisibility
-                }
+                useTalkTone(context, old)
             }
             manager.createNotificationChannel(soft)
             manager.createNotificationChannel(
@@ -277,6 +262,28 @@ class Notifications(private val context: Context) : MessageNotifier {
             manager.createNotificationChannel(urgentChannel(context, URGENT_CHANNEL, bypass = manager.isNotificationPolicyAccessGranted))
             OLD_SOFT_CHANNELS.forEach { id -> if (manager.getNotificationChannel(id) != null) manager.deleteNotificationChannel(id) }
         }
+    }
+}
+
+/**
+ * Gives a new channel Talk's own sound (res/raw/message_tone.wav) and carries over what the user set on [old], the
+ * channel it takes over from. Every incoming notification of Talk's sounds like this (2026-12-02, hen), and a channel's
+ * sound can't change once made, so each needs a channel id of its own.
+ */
+internal fun NotificationChannel.useTalkTone(context: Context, old: NotificationChannel?) {
+    // The notification volume (USAGE_NOTIFICATION), so Do Not Disturb, silent and vibrate apply as for any app.
+    setSound(
+        android.net.Uri.parse("android.resource://${context.packageName}/${R.raw.message_tone}"),
+        android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build(),
+    )
+    if (old != null) {
+        enableVibration(old.shouldVibrate())
+        old.vibrationPattern?.let { vibrationPattern = it }
+        setShowBadge(old.canShowBadge())
+        lockscreenVisibility = old.lockscreenVisibility
     }
 }
 
