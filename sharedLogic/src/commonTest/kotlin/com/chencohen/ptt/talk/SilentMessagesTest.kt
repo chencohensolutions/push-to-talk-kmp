@@ -26,8 +26,8 @@ class SilentMessagesTest {
 
         tones = ChatTones.set(tones, "a", Tone.QUIET, now)
         assertEquals(Tone.QUIET, ChatTones.mode(tones, "a", now))
-        assertEquals(ToneLength.HOUR, tones.getValue("a").length, "quiet starts at one hour")
-        assertEquals(now + ChatTones.HOUR_MS, ChatTones.endsAt(tones, "a", now))
+        assertEquals(ToneLength.UNTIL_OFF, tones.getValue("a").length, "quiet starts until turned off")
+        assertNull(ChatTones.endsAt(tones, "a", now))
 
         // Urgent turns quiet off, and starts at the next message.
         tones = ChatTones.set(tones, "a", Tone.URGENT, now)
@@ -46,7 +46,7 @@ class SilentMessagesTest {
     }
 
     @Test
-    fun theDurationLineHasThreeChoicesAndAnHourEndsByItself() {
+    fun theDurationLineHasFourChoicesAndAnHourEndsByItself() {
         var tones = ChatTones.set(emptyMap(), "a", Tone.QUIET, now)
         tones = ChatTones.setLength(tones, "a", ToneLength.UNTIL_OFF, now)
         assertEquals(Tone.QUIET, ChatTones.mode(tones, "a", now + 10 * ChatTones.HOUR_MS), "until turned off does not end")
@@ -54,6 +54,15 @@ class SilentMessagesTest {
         assertEquals(Tone.QUIET, ChatTones.mode(tones, "a", now + ChatTones.HOUR_MS - 1))
         assertEquals(Tone.NORMAL, ChatTones.mode(tones, "a", now + ChatTones.HOUR_MS), "the hour is over")
         assertEquals(emptyMap(), ChatTones.sent(tones, "a", now + ChatTones.HOUR_MS), "an ended one is dropped")
+        // Eight hours: timed too, ends by itself and shows its end.
+        tones = ChatTones.set(emptyMap(), "a", Tone.QUIET, now)
+        tones = ChatTones.setLength(tones, "a", ToneLength.EIGHT_HOURS, now)
+        assertEquals(ToneLength.EIGHT_HOURS, tones.getValue("a").length)
+        assertEquals(now + 8 * ChatTones.HOUR_MS, ChatTones.endsAt(tones, "a", now))
+        assertEquals(Tone.QUIET, ChatTones.mode(tones, "a", now + 8 * ChatTones.HOUR_MS - 1))
+        assertEquals(tones, ChatTones.sent(tones, "a", now), "a send doesn't use it up")
+        assertEquals(Tone.NORMAL, ChatTones.mode(tones, "a", now + 8 * ChatTones.HOUR_MS), "the eight hours are over")
+        assertEquals(emptyMap(), ChatTones.sent(tones, "a", now + 8 * ChatTones.HOUR_MS), "an ended one is dropped")
         // With nothing on, a length changes nothing.
         assertEquals(emptyMap(), ChatTones.setLength(emptyMap(), "z", ToneLength.NEXT, now))
     }
@@ -62,8 +71,10 @@ class SilentMessagesTest {
     fun justTheNextMessageIsUsedUpByASendButAnHourStays() {
         val next = ChatTones.set(emptyMap(), "a", Tone.URGENT, now)
         assertEquals(emptyMap(), ChatTones.sent(next, "a", now))
-        val hour = ChatTones.set(emptyMap(), "a", Tone.QUIET, now)
+        val hour = ChatTones.setLength(ChatTones.set(emptyMap(), "a", Tone.QUIET, now), "a", ToneLength.HOUR, now)
         assertEquals(hour, ChatTones.sent(hour, "a", now))
+        val untilOff = ChatTones.set(emptyMap(), "a", Tone.QUIET, now)
+        assertEquals(untilOff, ChatTones.sent(untilOff, "a", now))
     }
 
     @Test

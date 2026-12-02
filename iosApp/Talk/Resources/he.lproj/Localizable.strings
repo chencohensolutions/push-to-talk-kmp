@@ -1228,6 +1228,7 @@
 "chat_silence_messages_hint" = "התראות בלי צליל";
 "chat_silence_5min" = "5 דקות";
 "chat_silence_hour" = "שעה";
+"chat_length_8h" = "8 שעות";
 "chat_silence_urgent_heard" = "דחוף מ%1$@ עדיין יישמע";
 "chat_silence_tell" = "%1$@ רואה שהשתקתי";
 "chat_option_more_about" = "עוד על %1$@";

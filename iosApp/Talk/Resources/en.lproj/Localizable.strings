@@ -1229,6 +1229,7 @@
 "chat_silence_messages_hint" = "Notifications without sound";
 "chat_silence_5min" = "5 min";
 "chat_silence_hour" = "1 hour";
+"chat_length_8h" = "8 hours";
 "chat_silence_urgent_heard" = "Urgent from %1$@ will still be heard";
 "chat_silence_tell" = "%1$@ will see I silenced";
 "chat_option_more_about" = "More about %1$@";

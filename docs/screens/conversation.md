@@ -1087,9 +1087,11 @@ between them:
   when chosen, Normal neutral) and beside it, apart, a red-outlined **Urgent** button with the bell (דחוף;
   `chat-options-tone-urgent`, filled red while on). It is one choice (`ChatTones.set`: Quiet and Urgent can't both be on);
   tapping the chosen one again goes back to Normal.
-- Under it, while Quiet or Urgent is chosen, its durations (`chat-options-len-next/-hour/-off`), opening and closing in one
-  move: **Quiet**: Next message, **1 hour** (its start), Until I turn it off (עד שאכבה), and the line "Quiet until 00:47" /
-  "Quiet · next message" / "Quiet · until you turn it off". **Urgent**: only **Next message** (its start) and 1 hour, never
+- Under it, while Quiet or Urgent is chosen, its durations (`chat-options-len-off/-next/-hour/-8h`), opening and closing in
+  one move: **Quiet**: **Until I turn it off** (עד שאכבה; first, and its start, 2026-12-02, hen), Next message, 1 hour,
+  8 hours (8 שעות), and the line "Quiet until 00:47" / "Quiet · next message" / "Quiet · until you turn it off". 8 hours
+  is timed like the hour: it ends by itself and shows its end time. The pills wrap onto a second line where the drawer
+  is too narrow (`FlowRow`), never cut. **Urgent**: only **Next message** (its start) and 1 hour, never
   until turned off (`ChatTones.lengths`; `setLength` refuses it), and the line **Will ring at Dana even in Do Not Disturb**
   (יצלצל אצל Dana גם ב״נא לא להפריע״).
 - **Whether Dana allows urgent**: Dana's phone tells mine, inside the encrypted About (`urgentOk`, docs/design.md), whether
@@ -1103,8 +1105,8 @@ between them:
   voice mute, `Talk.dismiss`, which tells them as any mute does; `chat-options-silence-voice`) and **Messages** (the chat
   bubble; their notifications come without sound: the quiet notification path, notifications.md;
   `chat-options-silence-messages`).
-- One duration for both, while either is on: **5 min** (its start), 1 hour, Until I turn it off
-  (`chat-options-silence-len-5min/-hour/-off`). Turning on the second tile starts the time again for both; a new duration
+- One duration for both, while either is on: **Until I turn it off** (first, and its start, 2026-12-02, hen), 5 min,
+  1 hour, 8 hours (`chat-options-silence-len-off/-5min/-hour/-8h`; a length an older app kept keeps its meaning). Turning on the second tile starts the time again for both; a new duration
   starts it again for the tiles that are on; one turned off leaves the other's time; both off ends it (`ChatSilences.change`,
   `Messaging.setSilence`). Until I turn it off is a year here; the talker's phone keeps what it is told to an hour
   (`MuteLength.heard`).
@@ -1122,15 +1124,17 @@ A divider, then the plain switches:
 Rows are at least 48 dp tall; each control says its words to TalkBack and has them as its description, so
 `tools/emu.sh tap text:...` finds it in the sheet.
 
-Quiet and Urgent apply to **everything sent from the chat while on** (2026-12-01, hen: faces went loud while Quiet was on): texts, faces, pictures, videos and files, voice messages and pushes, each with the same 🌙/🔔 by its time and the same silent or urgent notification at the receiver (a voice message carries it in its clip, `quiet` or `urgent`). "Next message" is used up by the first of them. The choice is local to this phone, per chat, and ends by itself (an hour passes, or the next message goes out). Nothing of
+Quiet and Urgent apply to **everything sent from the chat while on** (2026-12-01, hen: faces went loud while Quiet was on): texts, faces, pictures, videos and files, voice messages and pushes, each with the same 🌙/🔔 by its time and the same silent or urgent notification at the receiver (a voice message carries it in its clip, `quiet` or `urgent`). "Next message" is used up by the first of them. The choice is local to this phone, per chat, and ends by itself (its hour or 8 hours pass, or the next message goes out). Nothing of
 it is kept on the server; the receiver is told only inside the encrypted message (`tone`, see docs/design.md).
 
-**The button, a state pill** (2026-12-02, hen picked option B): round with the sliders at Normal, **never a dot** (Live typing
-and Show I've read show only inside the drawer). While something is on it opens sideways into a pill, in one smooth width
-move, and stays so while it is on (`ChatOptions.chips`): the teal **moon** with the end ("00:47"), **next** (הבאה) or **∞**
-for Quiet; the red **bell** with **next** or **1h** (שעה) for Urgent; the amber **crossed speaker** with the end time (no countdown, 2026-12-02, hen: "don't show count down on menu")
-or **∞** for their silence. Two at once: my tone in full, the silence as a small icon inside the pill. The
-pill folds the moment the last thing ends. There is **no line in the
+**The button shows the state by its icon** (2026-12-02, hen picked option B, a state pill; then "remove the time from the
+menu button, only icon, show in menu the time it will went off"): round with the sliders at Normal, **never a dot** (Live
+typing and Show I've read show only inside the drawer). While something is on, the sliders give way to its icon on a tinted
+round button (`ChatOptions.chips`), with **no time on it**: the teal **moon** for Quiet, the red **bell** for Urgent, the
+amber **crossed speaker** for their silence. Two at once: my tone's icon and the silence as a small second icon, the button
+widening into a short pill in one smooth move. It goes back to the sliders the moment the last thing ends. **Until when is
+said in the drawer**: "Quiet until 00:47" under Quiet's durations, "Urgent until 00:47" above Urgent's ring line (1 hour),
+and "Silenced until 00:52" / "Silenced until you turn it off" (amber) under their silence's durations. There is **no line in the
 header** for any of it any more (the old `chat-tone-line` is gone, in a group's header too). **Send**'s arrow gets a teal
 outline and a small moon badge while quiet, and turns red with a bell badge while urgent; Push carries the same badge on its
 corner. The bubble shows **🌙** or **🔔** before its time, on both sides (`ChatTones.stamp`).

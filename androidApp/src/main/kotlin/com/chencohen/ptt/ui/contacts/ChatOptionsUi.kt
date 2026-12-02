@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -83,9 +84,10 @@ internal class ChatOptionsUi(
 internal val LocalChatOptions = androidx.compose.runtime.staticCompositionLocalOf<ChatOptionsUi?> { null }
 
 /**
- * The options button (2026-12-02, hen: the state pill, option B): round with the sliders at Normal, never a dot; while
- * something is on it opens sideways into a pill with what is on and when it ends (OptionChip): the moon (teal) for
- * Quiet, the bell (red) for Urgent, the crossed speaker (amber) for their silence. A second one rides as a small icon.
+ * The options button: round with the sliders at Normal, never a dot; while something is on it shows what is on by its
+ * icon only (2026-12-02, hen: "remove the time from the menu button, only icon"; the drawer says until when): the
+ * moon (teal) for Quiet, the bell (red) for Urgent, the crossed speaker (amber) for their silence. A second one rides
+ * beside it as a small icon.
  */
 @Composable
 internal fun OptionsButton(size: Dp, ui: ChatOptionsUi, reading: LayoutDirection) {
@@ -133,11 +135,14 @@ internal fun OptionsButton(size: Dp, ui: ChatOptionsUi, reading: LayoutDirection
             }
         } else {
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides reading) {
-                Row(Modifier.heightIn(min = size).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val ink = chipInk(first.kind, filled = true)
-                    Icon(chipIcon(first.kind), null, tint = ink, modifier = Modifier.size(size * 0.4f))
-                    Text(chipShort(first), color = ink, style = LibraryType.Caption, maxLines = 1, modifier = Modifier.testTag("chat-options-pill"))
-                    chips.getOrNull(1)?.let { second ->
+                val second = chips.getOrNull(1)
+                // Round like the sliders button with one icon; a pill only as wide as two icons when a second is on.
+                Row(
+                    Modifier.heightIn(min = size).widthIn(min = size).padding(horizontal = if (second != null) 10.dp else 0.dp).testTag("chat-options-pill"),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                ) {
+                    Icon(chipIcon(first.kind), null, tint = chipInk(first.kind, filled = true), modifier = Modifier.size(size * 0.45f))
+                    if (second != null) {
                         Box(
                             Modifier.size(22.dp).background(if (second.kind == OptionChipKind.URGENT) LibraryColors.Error else LibraryColors.Raised, CircleShape),
                             contentAlignment = Alignment.Center,
@@ -164,17 +169,6 @@ private fun chipInk(kind: OptionChipKind, filled: Boolean): Color = when (kind) 
     OptionChipKind.QUIET -> LibraryColors.Accent
     OptionChipKind.URGENT -> if (filled) Color.White else LibraryColors.Error
     OptionChipKind.SILENCE -> LibraryColors.Warning
-}
-
-/** What the pill says of [chip]: the end time ("00:47"), "next", "1h" or "∞". No countdown (2026-12-02, hen: "don't show count down on menu"). */
-@Composable
-private fun chipShort(chip: OptionChip): String = when (chip.kind) {
-    OptionChipKind.QUIET, OptionChipKind.URGENT -> when (chip.length) {
-        ToneLength.NEXT -> stringResource(R.string.chat_pill_next)
-        ToneLength.UNTIL_OFF -> "∞"
-        else -> if (chip.kind == OptionChipKind.URGENT) stringResource(R.string.chat_pill_hour) else clock(chip.endsAt)
-    }
-    OptionChipKind.SILENCE -> chip.endsAt?.let { clock(it) } ?: "∞"
 }
 
 private fun clock(at: Long?): String = at?.let { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(it)) }.orEmpty()
@@ -278,17 +272,20 @@ private fun MyHalf(ui: ChatOptionsUi) {
             Line(com.chencohen.ptt.genderedString(R.string.chat_urgent_not_allowed, ui.user, ui.name), LibraryColors.Muted)
         }
         if (view.tone == Tone.QUIET || view.tone == Tone.URGENT) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Lengths {
                 for (length in ChatTones.lengths(view.tone)) {
                     val (title, tag) = when (length) {
                         ToneLength.NEXT -> R.string.chat_tone_next to "chat-options-len-next"
                         ToneLength.HOUR -> R.string.chat_tone_hour to "chat-options-len-hour"
+                        ToneLength.EIGHT_HOURS -> R.string.chat_length_8h to "chat-options-len-8h"
                         else -> R.string.chat_tone_until_off to "chat-options-len-off"
                     }
                     Pill(stringResource(title), length == view.length, if (view.urgent) LibraryColors.Error else LibraryColors.Accent, tag) { ui.setLength(length) }
                 }
             }
             if (view.urgent) {
+                // Until when, here rather than on the button (2026-12-02, hen).
+                if (view.length != ToneLength.NEXT && view.endsAt != null) Line(stringResource(R.string.chat_urgent_until, clock(view.endsAt)), LibraryColors.Error)
                 Line(stringResource(R.string.chat_urgent_rings, ui.name), LibraryColors.Error)
             } else {
                 val line = when (view.length) {
@@ -320,11 +317,12 @@ private fun TheirHalf(ui: ChatOptionsUi) {
     }
     Column(Modifier.fillMaxWidth().animateContentSize(tween(220))) {
         if (view.voiceSilenced || view.messagesSilenced) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Lengths {
                 for (length in ChatSilences.lengths) {
                     val (title, tag) = when (length) {
                         SilenceLength.FIVE_MIN -> R.string.chat_silence_5min to "chat-options-silence-len-5min"
                         SilenceLength.HOUR -> R.string.chat_silence_hour to "chat-options-silence-len-hour"
+                        SilenceLength.EIGHT_HOURS -> R.string.chat_length_8h to "chat-options-silence-len-8h"
                         else -> R.string.chat_tone_until_off to "chat-options-silence-len-off"
                     }
                     Pill(stringResource(title), length == view.silenceLength, LibraryColors.Warning, tag) {
@@ -332,6 +330,9 @@ private fun TheirHalf(ui: ChatOptionsUi) {
                     }
                 }
             }
+            // Until when, here rather than on the button (2026-12-02, hen).
+            val ends = view.chips.firstOrNull { it.kind == OptionChipKind.SILENCE }?.endsAt
+            Line(if (ends != null) stringResource(R.string.chat_silenced_until, clock(ends)) else stringResource(R.string.chat_silenced_on), LibraryColors.Warning)
             Line(stringResource(R.string.chat_silence_urgent_heard, ui.name), LibraryColors.Muted)
             OptionRow(stringResource(R.string.chat_silence_tell, ui.name), view.tellMuted, "chat-options-tell") { ui.set(ChatOption.TELL_MUTED, it) }
         }
@@ -412,6 +413,19 @@ private fun Tile(title: String, hint: String, icon: ImageVector, on: Boolean, ta
         }
         Text(hint, color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 2)
     }
+}
+
+/**
+ * A row of duration pills: up to four (Until I turn it off is long, in Hebrew too), so they wrap onto a second line
+ * where the drawer is too narrow rather than being cut.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun Lengths(pills: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) { pills() }
 }
 
 /** A duration pill: [color] fills the chosen one. */
