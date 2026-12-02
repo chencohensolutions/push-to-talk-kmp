@@ -218,7 +218,7 @@ data class TalkSettings(
      * until the next write.
      */
     val silencedMessages: Map<String, Long> = emptyMap(),
-    /** Each chat's chosen duration of its silence ([SilenceLength]; 5 minutes when not here). */
+    /** Each chat's chosen duration of its silence ([SilenceLength]; until turned off when not here). */
     val silenceLengths: Map<String, Int> = emptyMap(),
     /**
      * What each contact's phone said about my urgent pushes (AboutContent.urgentOk): true, they come through its Do Not

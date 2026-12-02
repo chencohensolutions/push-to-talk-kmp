@@ -22,7 +22,7 @@ data class ChatOptionsView(
     val tone: Int,
     /** [ToneLength] of the tone that is on. */
     val length: Int,
-    /** When an hour ends, ms; null for the next message and until turned off. */
+    /** When a timed one (1 or 8 hours) ends, ms; null for the next message and until turned off. */
     val endsAt: Long?,
     val showRead: Boolean,
     /** The contact lets my urgent through their Do Not Disturb (or hasn't said; a group: yes): else Urgent is greyed. */
@@ -68,7 +68,8 @@ object ChatOptions {
 
     /**
      * The button's pill: my tone (if any) first, then the silence (if any). The silence's time is the later of its
-     * tiles', and reads as until turned off when more than a day is left (a mute from elsewhere keeps its own time).
+     * tiles', and reads as until turned off when more than a day is left; else its length is guessed from the time left
+     * (8 hours, 1 hour or 5 minutes, each showing its end time; a mute from elsewhere keeps its own time).
      */
     fun chips(mode: Int, length: Int, endsAt: Long?, silence: ChatSilence, now: Long): List<OptionChip> {
         val out = mutableListOf<OptionChip>()
@@ -81,6 +82,7 @@ object ChatOptions {
             val left = until - now
             out += when {
                 left > ChatSilences.FOREVER_AFTER_MS -> OptionChip(OptionChipKind.SILENCE, SilenceLength.UNTIL_OFF, null)
+                left > ChatSilences.ms(SilenceLength.HOUR) -> OptionChip(OptionChipKind.SILENCE, SilenceLength.EIGHT_HOURS, until)
                 left > ChatSilences.ms(SilenceLength.FIVE_MIN) -> OptionChip(OptionChipKind.SILENCE, SilenceLength.HOUR, until)
                 else -> OptionChip(OptionChipKind.SILENCE, SilenceLength.FIVE_MIN, until)
             }

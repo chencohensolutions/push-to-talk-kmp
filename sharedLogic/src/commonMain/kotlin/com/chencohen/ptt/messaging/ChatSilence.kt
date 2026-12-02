@@ -4,12 +4,14 @@ import com.chencohen.ptt.talk.CanHearRules
 
 /** How long a chat's silence lasts (the options card's "When <name> sends to me", 2026-12-02, hen: Fable's menu). */
 object SilenceLength {
-    /** Five minutes (where it starts), as Dismiss · 5 min. */
+    /** Five minutes, as Dismiss · 5 min. */
     const val FIVE_MIN = 0
     /** One hour. */
     const val HOUR = 1
-    /** Until the user turns it off: a mute of a year ([ChatSilences.UNTIL_OFF_MS]). */
+    /** Until the user turns it off (where it starts, 2026-12-02, hen): a mute of a year ([ChatSilences.UNTIL_OFF_MS]). */
     const val UNTIL_OFF = 2
+    /** Eight hours (2026-12-02, hen). A new value: the others keep theirs. */
+    const val EIGHT_HOURS = 3
 }
 
 /**
@@ -22,7 +24,7 @@ data class ChatSilence(val voiceUntil: Long, val messagesUntil: Long, val length
 /**
  * A chat's silence (2026-12-02, hen: Fable's menu). Two tiles, either or both on: Voice (their pushes are saved to
  * listen later: the chat's voice mute, [com.chencohen.ptt.talk.Talk.dismiss]) and Messages (their notifications come
- * without sound), with one duration for both: 5 minutes, 1 hour, until turned off. Turning a tile on, or changing the
+ * without sound), with one duration for both: until turned off (its start, first), 5 minutes, 1 hour, 8 hours. Turning a tile on, or changing the
  * duration, starts the time again for every tile that is on; a tile turned off leaves the other's time as it was. An
  * urgent push or text from them is still heard. The screens draw; every rule is here.
  */
@@ -34,16 +36,20 @@ object ChatSilences {
     const val FOREVER_AFTER_MS = 24 * 60 * 60_000L
 
     /** The durations, in the card's order. */
-    val lengths = listOf(SilenceLength.FIVE_MIN, SilenceLength.HOUR, SilenceLength.UNTIL_OFF)
+    val lengths = listOf(SilenceLength.UNTIL_OFF, SilenceLength.FIVE_MIN, SilenceLength.HOUR, SilenceLength.EIGHT_HOURS)
+
+    /** The duration a chat's silence starts with until one is chosen. */
+    const val DEFAULT_LENGTH = SilenceLength.UNTIL_OFF
 
     fun ms(length: Int): Long = when (length) {
         SilenceLength.HOUR -> ChatTones.HOUR_MS
+        SilenceLength.EIGHT_HOURS -> 8 * ChatTones.HOUR_MS
         SilenceLength.UNTIL_OFF -> UNTIL_OFF_MS
         else -> CanHearRules.DISMISS_MS
     }
 
-    /** [chat]'s chosen duration (5 minutes until one is chosen). */
-    fun lengthOf(talk: TalkSettings, chat: String): Int = talk.silenceLengths[chat]?.takeIf { it in lengths } ?: SilenceLength.FIVE_MIN
+    /** [chat]'s chosen duration (until turned off, until one is chosen). */
+    fun lengthOf(talk: TalkSettings, chat: String): Int = talk.silenceLengths[chat]?.takeIf { it in lengths } ?: DEFAULT_LENGTH
 
     /** [chat]'s messages come without sound now. */
     fun messagesSilenced(talk: TalkSettings, chat: String, now: Long): Boolean = (talk.silencedMessages[chat] ?: 0L) > now

@@ -278,11 +278,12 @@ private fun MyHalf(ui: ChatOptionsUi) {
             Line(com.chencohen.ptt.genderedString(R.string.chat_urgent_not_allowed, ui.user, ui.name), LibraryColors.Muted)
         }
         if (view.tone == Tone.QUIET || view.tone == Tone.URGENT) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Lengths {
                 for (length in ChatTones.lengths(view.tone)) {
                     val (title, tag) = when (length) {
                         ToneLength.NEXT -> R.string.chat_tone_next to "chat-options-len-next"
                         ToneLength.HOUR -> R.string.chat_tone_hour to "chat-options-len-hour"
+                        ToneLength.EIGHT_HOURS -> R.string.chat_length_8h to "chat-options-len-8h"
                         else -> R.string.chat_tone_until_off to "chat-options-len-off"
                     }
                     Pill(stringResource(title), length == view.length, if (view.urgent) LibraryColors.Error else LibraryColors.Accent, tag) { ui.setLength(length) }
@@ -320,11 +321,12 @@ private fun TheirHalf(ui: ChatOptionsUi) {
     }
     Column(Modifier.fillMaxWidth().animateContentSize(tween(220))) {
         if (view.voiceSilenced || view.messagesSilenced) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Lengths {
                 for (length in ChatSilences.lengths) {
                     val (title, tag) = when (length) {
                         SilenceLength.FIVE_MIN -> R.string.chat_silence_5min to "chat-options-silence-len-5min"
                         SilenceLength.HOUR -> R.string.chat_silence_hour to "chat-options-silence-len-hour"
+                        SilenceLength.EIGHT_HOURS -> R.string.chat_length_8h to "chat-options-silence-len-8h"
                         else -> R.string.chat_tone_until_off to "chat-options-silence-len-off"
                     }
                     Pill(stringResource(title), length == view.silenceLength, LibraryColors.Warning, tag) {
@@ -412,6 +414,19 @@ private fun Tile(title: String, hint: String, icon: ImageVector, on: Boolean, ta
         }
         Text(hint, color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 2)
     }
+}
+
+/**
+ * A row of duration pills: up to four (Until I turn it off is long, in Hebrew too), so they wrap onto a second line
+ * where the drawer is too narrow rather than being cut.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun Lengths(pills: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) { pills() }
 }
 
 /** A duration pill: [color] fills the chosen one. */

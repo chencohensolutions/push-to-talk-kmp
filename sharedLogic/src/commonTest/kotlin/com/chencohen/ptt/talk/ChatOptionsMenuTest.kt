@@ -28,9 +28,12 @@ class ChatOptionsMenuTest {
     @Test
     fun urgentLastsTheNextMessageOrAnHourButNeverUntilTurnedOff() {
         assertEquals(listOf(ToneLength.NEXT, ToneLength.HOUR), ChatTones.lengths(Tone.URGENT))
-        assertEquals(listOf(ToneLength.NEXT, ToneLength.HOUR, ToneLength.UNTIL_OFF), ChatTones.lengths(Tone.QUIET))
+        assertEquals(listOf(ToneLength.UNTIL_OFF, ToneLength.NEXT, ToneLength.HOUR, ToneLength.EIGHT_HOURS), ChatTones.lengths(Tone.QUIET))
+        assertEquals(ToneLength.UNTIL_OFF, ChatTones.defaultLength(Tone.QUIET))
+        assertEquals(ToneLength.NEXT, ChatTones.defaultLength(Tone.URGENT))
         val urgent = ChatTones.set(emptyMap(), "a", Tone.URGENT, now)
         assertEquals(urgent, ChatTones.setLength(urgent, "a", ToneLength.UNTIL_OFF, now), "refused")
+        assertEquals(urgent, ChatTones.setLength(urgent, "a", ToneLength.EIGHT_HOURS, now), "eight hours refused too")
         val hour = ChatTones.setLength(urgent, "a", ToneLength.HOUR, now)
         assertEquals(ToneLength.HOUR, hour.getValue("a").length)
         // Through the card's own door too.
@@ -66,6 +69,44 @@ class ChatOptionsMenuTest {
         // Until turned off: a year.
         s = ChatSilences.change(s, voice = true, messages = false, SilenceLength.UNTIL_OFF, off)
         assertEquals(off + ChatSilences.UNTIL_OFF_MS, s.voiceUntil)
+
+        // Eight hours.
+        s = ChatSilences.change(s, voice = true, messages = true, SilenceLength.EIGHT_HOURS, off)
+        assertEquals(ChatSilence(off + 8 * ChatTones.HOUR_MS, off + 8 * ChatTones.HOUR_MS, SilenceLength.EIGHT_HOURS), s)
+    }
+
+    @Test
+    fun theSilenceStartsUntilTurnedOffAndOffersEightHours() {
+        assertEquals(
+            listOf(SilenceLength.UNTIL_OFF, SilenceLength.FIVE_MIN, SilenceLength.HOUR, SilenceLength.EIGHT_HOURS),
+            ChatSilences.lengths,
+        )
+        assertEquals(SilenceLength.UNTIL_OFF, ChatSilences.lengthOf(TalkSettings(), "dana"), "nothing chosen yet")
+        // A length kept by an older app keeps its meaning.
+        assertEquals(SilenceLength.FIVE_MIN, ChatSilences.lengthOf(TalkSettings(silenceLengths = mapOf("dana" to 0)), "dana"))
+        assertEquals(SilenceLength.HOUR, ChatSilences.lengthOf(TalkSettings(silenceLengths = mapOf("dana" to 1)), "dana"))
+        assertEquals(SilenceLength.UNTIL_OFF, ChatSilences.lengthOf(TalkSettings(silenceLengths = mapOf("dana" to 2)), "dana"))
+        // Turning a tile on with nothing chosen: until turned off.
+        val on = ChatSilences.change(ChatSilences.of(TalkSettings(), "dana", 0, now), voice = false, messages = true, ChatSilences.lengthOf(TalkSettings(), "dana"), now)
+        assertEquals(now + ChatSilences.UNTIL_OFF_MS, on.messagesUntil)
+    }
+
+    @Test
+    fun eightHoursShowTheirEndTimeOnThePill() {
+        val eight = 8 * ChatTones.HOUR_MS
+        // Quiet for eight hours: the moon with its end.
+        val quiet = TalkSettings(tones = ChatTones.setLength(ChatTones.set(emptyMap(), "dana", Tone.QUIET, now), "dana", ToneLength.EIGHT_HOURS, now))
+        val view = ChatOptions.view(quiet, "dana", now, 0)
+        assertEquals(now + eight, view.endsAt)
+        assertEquals(listOf(OptionChip(OptionChipKind.QUIET, ToneLength.EIGHT_HOURS, now + eight)), view.chips)
+        assertEquals(emptyList(), ChatOptions.view(quiet, "dana", now + eight, 0).chips, "over after eight hours")
+        // Their silence for eight hours: its end time, not ∞, also later on.
+        val silenced = TalkSettings(silencedMessages = mapOf("dana" to now + eight))
+        assertEquals(listOf(OptionChip(OptionChipKind.SILENCE, SilenceLength.EIGHT_HOURS, now + eight)), ChatOptions.view(silenced, "dana", now, 0).chips)
+        assertEquals(
+            listOf(OptionChip(OptionChipKind.SILENCE, SilenceLength.EIGHT_HOURS, now + eight)),
+            ChatOptions.view(silenced, "dana", now + 3 * ChatTones.HOUR_MS, 0).chips,
+        )
     }
 
     @Test
@@ -99,7 +140,7 @@ class ChatOptionsMenuTest {
         assertEquals(emptyList(), ChatOptions.view(none.copy(hideRead = setOf("dana"), liveTypingFor = mapOf("dana" to true)), "dana", now, 0).chips)
 
         val quiet = none.copy(tones = ChatTones.set(emptyMap(), "dana", Tone.QUIET, now))
-        assertEquals(listOf(OptionChip(OptionChipKind.QUIET, ToneLength.HOUR, now + ChatTones.HOUR_MS)), ChatOptions.view(quiet, "dana", now, 0).chips)
+        assertEquals(listOf(OptionChip(OptionChipKind.QUIET, ToneLength.UNTIL_OFF, null)), ChatOptions.view(quiet, "dana", now, 0).chips, "∞ by default")
 
         // Quiet and their voice silenced for five minutes: two chips, mine first.
         val both = ChatOptions.view(quiet, "dana", now, now + five).chips

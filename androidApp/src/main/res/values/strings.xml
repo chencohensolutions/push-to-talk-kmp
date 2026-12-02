@@ -1278,6 +1278,7 @@
     <string name="chat_silence_messages_hint">Notifications without sound</string>
     <string name="chat_silence_5min">5 min</string>
     <string name="chat_silence_hour">1 hour</string>
+    <string name="chat_length_8h">8 hours</string>
     <string name="chat_silence_urgent_heard">Urgent from %1$s will still be heard</string>
     <string name="chat_silence_tell">%1$s will see I silenced</string>
     <string name="chat_option_more_about">More about %1$s</string>
