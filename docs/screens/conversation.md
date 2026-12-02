@@ -1126,7 +1126,10 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   own, 350 ms (`KeyboardRoom`, the column's `keyboardRoom` in place of `imePadding`, and the button row folding by the same),
   never lower than the keyboard itself: as it drops the chat comes down after it, slower, the chat's own background in the room
   it leaves for a moment; as it rises the chat is never under it. Elsewhere (the main box, the floating chat) it is frame by
-  frame as before.
+  frame as before. A keyboard inset that jumps with no move of its own (opened a second time, the S25's keyboard
+  stopped 114 px short and gave its last strip in one frame, hen's recording of 17:50) is followed by a short eased move,
+  220 ms, everywhere. The button row folds by the keyboard's full height as last seen, so it doesn't vanish for the frames
+  the chat still follows the keyboard eased after its own move is over (a reply box going back, 17:50).
   The floating bottom's height (it changes every frame while the box or the keyboard moves) is read where things are measured
   (`roomBelow`, `LiveRoom`: the list's bottom padding, the pills over it, the pages), not while the screen is composed, so a
   move lays the chat out again without composing the whole screen each frame.

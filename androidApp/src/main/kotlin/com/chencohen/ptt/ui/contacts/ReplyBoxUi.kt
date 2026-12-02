@@ -483,6 +483,9 @@ internal class LiveRoom(private val side: androidx.compose.ui.unit.Dp, private v
 /** How long the chat takes to follow the keyboard in a writing box's moves (2026-12-02, hen: "a bit slower and eased"). */
 internal const val KEYBOARD_ROOM_MS = 350
 
+/** How long the chat takes to follow a keyboard inset that jumps with no move of its own. */
+internal const val KEYBOARD_JUMP_MS = 220
+
 /**
  * The keyboard's room under the chat ([px], in the IME inset's pixels, navigation bar included). Normally the keyboard's
  * own inset, frame by frame (2026-11-24, hen). In a writing box's moves ([gentle]: the keyboard's move started while a box
@@ -497,12 +500,26 @@ internal class KeyboardRoom(private val ime: androidx.compose.foundation.layout.
     /** No room at all: a Send lays out its end at once, the keyboard gone (the list is drawn from where it was, [ReplyBoxUi.listShift]). */
     var off: () -> Boolean = { false }
 
-    fun raw(): Int = ime.getBottom(density)
+    fun raw(): Int = ime.getBottom(density).also { if (it > full) full = it }
+
+    /** The keyboard's height when last open (its full height), kept after it is down. */
+    var full = 0
+        private set
+
+    /**
+     * The keyboard's inset jumped with no move of its own (hen's recording of 17:50: opened a second time, it stopped
+     * 114 px short, then its last strip came in one frame, the chat with it): the chat goes there in a short eased move.
+     */
+    var jump by mutableStateOf(false)
+
+    /** What [px] gave last, where a jump starts from. */
+    var last = -1
+        private set
 
     fun px(): Int {
         if (off()) return 0
         val r = raw()
-        return if (gentle) maxOf(r, eased.value.roundToInt()) else r
+        return (if (jump) eased.value.roundToInt() else if (gentle) maxOf(r, eased.value.roundToInt()) else r).also { last = it }
     }
 }
 
@@ -517,9 +534,23 @@ internal fun rememberKeyboardRoom(gentleNow: () -> Boolean, offNow: () -> Boolea
     val gentle = androidx.compose.runtime.rememberUpdatedState(gentleNow)
     val off = androidx.compose.runtime.rememberUpdatedState(offNow)
     room.off = { off.value() }
+    val jumpPx = with(density) { 40.dp.toPx() }
     LaunchedEffect(room, target) {
         if (!gentle.value() || off.value()) {
             room.gentle = false
+            val from = room.last
+            // Already there as its target changes, and far from where the chat was: a jump, not a move. Eased.
+            if (!off.value() && from >= 0 && kotlin.math.abs(target - from) > jumpPx && room.raw() == target) {
+                room.eased.snapTo(from.toFloat())
+                room.jump = true
+                try {
+                    room.eased.animateTo(target.toFloat(), androidx.compose.animation.core.tween(KEYBOARD_JUMP_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                } finally {
+                    room.jump = false
+                }
+                return@LaunchedEffect
+            }
+            room.jump = false
             room.eased.snapTo(target.toFloat())
             return@LaunchedEffect
         }

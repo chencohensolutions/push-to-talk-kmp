@@ -2185,6 +2185,10 @@ private fun ConversationScreenIn(
                 androidx.compose.foundation.layout.WindowInsets.imeAnimationSource.getBottom(density),
                 androidx.compose.foundation.layout.WindowInsets.imeAnimationTarget.getBottom(density),
                 imeNow,
+                // The keyboard's own height as last seen: once its move is over (source and target both nothing) while the
+                // chat still follows it eased, the row is folded by how far the chat has, not wholly (hen's recording of
+                // 17:50: the row was gone for the eased tail's frames and came back in one frame, as a reply box went back).
+                if (embedded) 0 else keyboardRoom.full,
             )
             // Split, the buttons are on the writing bubble's line and stay with it over the keyboard.
             val rowShown = if (split == null && imeFull > 0) 1f - (imeNow.toFloat() / imeFull).coerceIn(0f, 1f) else 1f
