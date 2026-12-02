@@ -342,6 +342,36 @@ class ChatRowsTest {
     }
 
     @Test
+    fun aJumpToAMessageNotShownYetShowsTheHistoryBackToIt() = runTest {
+        // A message from days ago, 500 messages since, and replies to it today: a later part at the chat's end whose
+        // head goes up to a message older than the newest 200 (2026-12-02, hen: the tap did nothing).
+        val chat = listOf(mine("root", 1)) + (1..500).map { theirs("m$it", 10L + it) } +
+            listOf(theirs("r1", 1_000).copy(replyTo = ReplyRef("root")), mine("r2", 1_001).copy(replyTo = ReplyRef("root")))
+        val controller = ChatRowsController(words, input(chat), backgroundScope, StandardTestDispatcher(testScheduler)) { 1_000_000 + testScheduler.currentTime }
+        val first = controller.currentState
+        val part = first.rows.filterIsInstance<ChatRow.Piece>().single()
+        assertEquals("root", part.up)
+        assertNull(first.index[part.up])
+        // The whole chat counts back to it: its own key, its top half's, one of its pictures', a part's.
+        assertEquals(chat.size, first.windowFor("root"))
+        assertEquals(chat.size, first.windowFor(ChatRow.topKey("root")))
+        assertEquals(chat.size, first.windowFor(ChatRow.itemKey("root", "p1")))
+        assertEquals(2, first.windowFor(part.key))
+        assertNull(first.windowFor("nowhere"))
+        assertTrue(controller.showThrough(part.up))
+        runCurrent()
+        val shown = controller.currentState
+        assertNotNull(shown.index[part.up])
+        // What was shown keeps its rows and keys; older ones only joined above.
+        assertEquals(first.keys().dropLast(1), shown.keys().take(first.rows.size - 1))
+        // Shown already: nothing changes; a key of no message: nothing to show.
+        assertTrue(controller.showThrough(part.up))
+        assertFalse(controller.showThrough("nowhere"))
+        runCurrent()
+        assertSame(shown, controller.currentState)
+    }
+
+    @Test
     fun showingOlderAddsRowsAboveAndKeepsEveryKey() = runTest {
         val chat = (1..500).map { theirs("m$it", it.toLong()) }
         val controller = ChatRowsController(words, input(chat), backgroundScope, StandardTestDispatcher(testScheduler)) { 1_000_000 + testScheduler.currentTime }

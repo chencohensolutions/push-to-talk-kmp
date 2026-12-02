@@ -134,9 +134,59 @@ class ReplyFoldTest {
         val rows = ChatRows.build(opened, words, null)
         val item = rows.rows.filterIsInstance<ChatRow.MediaItem>().single { it.item.id == "b" }
         assertTrue(assertNotNull(item.fold).open)
-        // Opened, its tray is the whole one again (nothing is cut for a link down).
-        assertEquals(listOf("r1", "r2"), rows.rows.filterIsInstance<ChatRow.MediaTray>().single { it.item == "b" }.replies.map { it.id })
+        // Opened, the picture and the whole thread in time, a divider going down to the later part (2026-12-02, hen: "when
+        // expanding it should show the image with all thread").
+        val tray = rows.rows.filterIsInstance<ChatRow.MediaTray>().single { it.item == "b" }
+        assertEquals(listOf("r1", "r2"), tray.replies.map { it.id })
+        assertEquals(listOf("r2"), tray.parts.map { it.first })
+        assertNull(tray.later)
+        // Folded, only its first part and the link down.
+        val folded = build(messages).rows.filterIsInstance<ChatRow.MediaTray>().single { it.item == "b" }
+        assertEquals(listOf("r1"), folded.replies.map { it.id })
+        assertEquals(1, folded.after)
+        assertNotNull(folded.later)
         assertFalse(assertNotNull(build(messages).foldOf("m", "b")).open)
+    }
+
+    @Test
+    fun foldedTrayIsTheFirstPartOnlyAndOpenedTheWholeThread() {
+        // hen, 22:21: "it should show the first segment thread of the message with the image compacted, when expanding it
+        // should show the image with all thread"; 22:26: "the first segment is the replies that replied right after the
+        // message without messages outside the thread".
+        val messages = listOf(
+            text("t", 1000, "the plan"), reply("a1", 1100, "t"), reply("a2", 1110, "t"),
+            text("x", 1200), reply("b1", 1300, "t"),
+            text("y", 1400), reply("c1", 1500, "t"), reply("c2", 1510, "t"),
+        )
+        val rows = build(messages)
+        assertNotNull(rows.foldOf("t", ""))
+        val folded = assertNotNull(rows.trayOf("t", ""))
+        assertEquals(listOf("a1", "a2"), folded.replies.map { it.id })
+        assertTrue(folded.parts.isEmpty())
+        // "↓ 3 more replies · when the next part came", going to it.
+        assertEquals(3, folded.after)
+        assertEquals(1300, folded.nextAt)
+        val parts = rows.rows.filterIsInstance<ChatRow.Piece>().sortedBy { it.replies.first().at }
+        assertEquals(parts.first().key, folded.later)
+        // Opened: every reply in time, a divider for each later part; the parts below are the very same rows.
+        val opened = ChatRows.build(
+            ChatRowsInput(
+                messages, 200, null, emptySet(), emptyMap(), false, false, null, null, null, null, false, false, emptyList(), emptyMap(), false, 10_000_000, view,
+                opened = setOf(ReplyFold.Fold.key("t", "")),
+            ),
+            words, null,
+        )
+        val whole = assertNotNull(opened.trayOf("t", ""))
+        assertEquals(listOf("a1", "a2", "b1", "c1", "c2"), whole.replies.map { it.id })
+        assertEquals(listOf("b1", "c1"), whole.parts.map { it.first })
+        assertNull(whole.later)
+        assertEquals(parts, opened.rows.filterIsInstance<ChatRow.Piece>().sortedBy { it.replies.first().at })
+        assertEquals(whole, (opened.row("t") as ChatRow.Message).threads[""])
+        // No first part (the first reply came after other messages): folded, only the link.
+        val late = build(listOf(text("t", 1000, "the plan"), text("x", 1100), reply("b1", 1200, "t"), text("y", 1300), reply("c1", 1400, "t")))
+        val none = assertNotNull(late.trayOf("t", ""))
+        assertTrue(none.replies.isEmpty())
+        assertEquals(2, none.after)
     }
 
     @Test
@@ -279,14 +329,16 @@ class ReplyFoldTest {
         val part = assertIs<ChatRow.Piece>(rows.row(fold.jump))
         assertTrue(part.fullText)
         assertEquals(listOf("r2"), part.replies.map { it.id })
-        // Opened in place: the message is whole again and the part's head is the slim line it was.
+        // Opened in place: the message is whole again; nothing else changes.
         val opened = ChatRowsInput(
             messages, 200, null, emptySet(), emptyMap(), false, false, null, null, null, null, false, false, emptyList(), emptyMap(), false, 10_000_000, view,
             opened = setOf(ReplyFold.Fold.key("m", "")),
         )
         val open = ChatRows.build(opened, words, null)
         assertTrue(assertNotNull(open.rows.filterIsInstance<ChatRow.Message>().single { it.bubble.message.id == "m" }.fold).open)
-        assertFalse(assertIs<ChatRow.Piece>(open.row(fold.jump)).fullText)
+        // Opened in place, the latest part far below stays as it was: its words whole.
+        assertTrue(assertIs<ChatRow.Piece>(open.row(fold.jump)).fullText)
+        assertEquals(listOf("r1", "r2"), assertNotNull(open.trayOf("m", "")).replies.map { it.id })
     }
 
     @Test

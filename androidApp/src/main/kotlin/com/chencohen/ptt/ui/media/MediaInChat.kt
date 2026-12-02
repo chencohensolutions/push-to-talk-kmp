@@ -356,6 +356,8 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaItemPart(
     trayBefore: Boolean,
     /** Its place shows this instead (ReplyFold: the picture is shown once, in its thread's latest part). */
     fold: (@Composable () -> Unit)? = null,
+    /** The fold is opened in place: [fold]'s line stays on top and the picture shows under it. */
+    foldOpen: Boolean = false,
     frame: @Composable (picture: @Composable () -> Unit) -> Unit = { it() },
 ) {
     val media = message.media ?: return
@@ -387,7 +389,7 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaItemPart(
     if (change != null) Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle(l)) {
         PictureNote(change, color = l.muted, top = if (item.text.isNotBlank() && !writing) 0.dp else 6.dp)
     } else if (index > 0 && !writing && item.text.isBlank() && !trayBefore) Spacer(Modifier.height(2.dp))
-    if (fold != null) { fold(); return }
+    if (fold != null) { fold(); if (!foldOpen) return }
     frame {
         when (item.kind) {
             MediaKind.IMAGE, MediaKind.VIDEO -> Picture(
