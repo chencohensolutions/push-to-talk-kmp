@@ -120,6 +120,8 @@ internal fun ComposeBubble(
     hint: String? = null,
     /** A tap opens the chat (the Talk tab): the field takes no focus here. */
     opens: Boolean = false,
+    /** How much of its shadow it has, 0 to 1: none inside a thread (2026-12-02, hen: "when textbox inside thread remove the shadow"). */
+    lift: Float = 1f,
 ) {
     // The field's own value, composition included, kept as the keyboard gives it (2026-11-24, hen: suggestions and
     // autocorrect didn't take when it was rebuilt from the text each time): set from outside only when the text
@@ -152,7 +154,7 @@ internal fun ComposeBubble(
     Box(modifier.fillMaxWidth(), contentAlignment = MySide) {
         Row(
             bubbleModifier.then(if (LocalDraftFills.current) Modifier.fillMaxWidth() else Modifier.width(width))
-                .shadow(6.dp + 2.dp * open, LibraryShapes.Card)
+                .shadow((6.dp + 2.dp * open) * lift, LibraryShapes.Card)
                 // Solid (2026-11-26, hen): a message passing behind it doesn't show through.
                 .background(LibraryColors.Background, LibraryShapes.Card)
                 .drawBehind {

@@ -1241,3 +1241,12 @@
 "download_file_from" = "File from %1$@";
 "download_done" = "Downloaded · tap to open the chat";
 "download_cancel" = "Cancel";
+"fold_picture_n" = "Picture %1$ld · %2$@";
+"fold_single_mine" = "Your picture · %1$@ · %2$@";
+"fold_single_theirs" = "Picture · %1$@ · %2$@";
+"fold_continues" = "continues just below ↓";
+"fold_jump" = "Go to the replies just below";
+"page_open_thread" = "Open this picture’s replies";
+"page_reply_here" = "Write a reply here";
+"chat_open_page" = "Open";
+"chat_open_thread" = "Open thread";

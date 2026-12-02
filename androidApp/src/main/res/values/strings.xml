@@ -1300,4 +1300,27 @@
     </plurals>
     <string name="download_done">Downloaded · tap to open the chat</string>
     <string name="download_cancel">Cancel</string>
+    <string name="fold_picture_n">Picture %1$d</string>
+    <string name="fold_single_mine">Your picture · %1$s</string>
+    <string name="fold_single_theirs">Picture · %1$s</string>
+    <plurals name="fold_whole">
+        <item quantity="one">%1$s · %2$d picture</item>
+        <item quantity="other">%1$s · %2$d pictures</item>
+    </plurals>
+    <string name="fold_continues">continues just below ↓</string>
+    <string name="fold_jump">Go to the replies just below</string>
+    <plurals name="page_pictures">
+        <item quantity="one">%d picture</item>
+        <item quantity="other">%d pictures</item>
+    </plurals>
+    <plurals name="page_replies">
+        <item quantity="one">%d reply</item>
+        <item quantity="other">%d replies</item>
+    </plurals>
+    <string name="page_open_thread">Open this picture’s replies</string>
+    <string name="page_reply_here">Write a reply here</string>
+    <string name="chat_open_page">Open</string>
+    <string name="chat_open_thread">Open thread</string>
+    <string name="fold_open">Open the picture</string>
+    <string name="fold_close">Collapse the picture</string>
 </resources>

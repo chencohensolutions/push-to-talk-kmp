@@ -640,7 +640,18 @@ fill does):
 - A face in a whole green ring after the last message of mine they read (not when they hide their presence); a faint
   face in a dashed circle under the last one their phone has. In the same gap only the ringed face shows.
 - The gap between two messages is the chat's usual 6 dp. Only a gap with faces is taller (26 dp more), the faces in its
-  middle. The gap is part of its message's own list item, not a row of its own, so nothing is added to or taken from the
+  middle, and the gap under my last message (a reply too, and the last of mine on a thread's page) always is, faces or
+  not (2026-12-02, hen: "could you always keep space there for the last avatars?"): their face coming in as they read
+  what I just sent only fades in there, and nothing moves at the end of a Send. The chat's end is 5 dp closer to the
+  writing box than before (11 dp, the message page's 7 dp; hen: "make the last avatar line a bit closer to the main
+  textbox"). While a reply is written in its thread's box the line of faces under my last message folds away (hen: "in
+  writing a reply, don't show the avatars line"): its room and its faces go in the box's opening move, stay away while it is
+  open, and come back with the move that ends it, going back or Send's one move, never a step of their own
+  (`ReplyBoxMotion.facesShown`). Which message is my last is taken from the same rows as the gaps (`ChatRows.lastMine`):
+  taken from the messages, a reply just sent made the gap under the one before it lose its room for the frames until the
+  rows caught up, and the chat jumped by a faces' room at the start of Send (hen's recording of 17:42, "the first frame
+  seems jumping"). Closing the box after Send leaves the rows' input as it is (the box is out of it from Send on), so
+  the move's last frame doesn't work the rows out again (17:44, "janky on the last frame"). The gap is part of its message's own list item, not a row of its own, so nothing is added to or taken from the
   list as faces come and go.
 - When someone reads or receives further, their face glides from its gap to the new one (250 ms), over the bubbles
   between, while the gap it leaves closes and the one it comes to opens, all in one move; the bubbles follow in the same
@@ -996,6 +1007,142 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   lands. On the page the draft turns into the reply's bubble the same way. A draft from an older
   app, or answering a message not in the chat (or kept under one not among the rows shown), is at the chat's end as
   before.
+- **A tap on a part's head** (the slim line, or the words whole, over a later part) goes to what it answers with its
+  glow: the picture's own row, or the message's head (a picture message's top half; a text message, its compact line
+  when folded), a tall one shown from its start (2026-12-02, hen: "when tapping on replied message header it should scroll
+  to that header").
+- **Never the same picture twice on one screen** (`ReplyFold`; 2026-12-02, hen approved "P", mock `collapse-picture.png`).
+  A thread's latest later part shows its picture big. Far below its message (the usual case) nothing changes. When it
+  lands less than one screen below ("one screen": the estimated height of everything between the message and the part,
+  worked out in sharedLogic from the picture's aspect at the chat's width, text lines and row kinds, against the
+  viewport's dp that `ChatRowsInput.viewport` carries; 0: nothing folds), only the message's copy of that picture
+  collapses: in its slot a slim line in the bubble's colour, as an earlier part's head is (`CollapsedPicture`, tag
+  `fold-<id>-<item>`): a 32 dp rounded thumbnail, "Your picture · today 12:21" ("Picture 2" among several) and ⌄ at the
+  end. The picture's tray stays under it with the replies BEFORE the latest part, ending with "↓ N more replies · time",
+  which jumps to the part (instant, 600 ms glow); the part shows only its own run, with "↑ N earlier replies", as ever.
+  ⌄ (a tap on the line; a drawn chevron in the icons' weight, 20 dp in a 28 dp circle, which turns 180° into ⌃ on the opened picture) opens the picture in place in one 300 ms ease move
+  during which the tapped control keeps its exact place on screen (the list is scrolled by the height gained or lost, every frame) and ⌃ in its corner (`CollapseButton`, tag `fold-collapse`)
+  collapses it again, kept per phone (`ChatRowsInput.opened`; an opened picture's tray is the whole one again). Other pictures and
+  the words are as they were; each picture collapses on its own. A reply to the WHOLE message, close case: the message's
+  pictures collapse to one slim line with small thumbnails ("our trip · 3 pictures"; the first picture's row shows it, the others stay as empty rows, `ChatRow.MediaItem.hidden`, so opening is one eased move of all their heights, placement glides off meanwhile), its words and its tray
+  (replies before the latest part, the link down) stay. Decided when the rows are worked out (`ChatRows.folds`), never
+  while scrolling. A reply to a TEXT message, close case (2026-12-02, hen: "when replying on a message, can you make the
+  original message compact and the last segment thread of that message with the full message and not ellipsis?"), by the
+  same rule and distance: the message folds to one compact line in its bubble (its words on one line cut short, their time
+  and ⌄, `CollapsedText`, tag `fold-<id>-`), its tray of the replies before the latest part stays under it with the link
+  down. The latest part's head always has the message's words whole, wrapped over as many lines as they need, no
+  ellipsis, close or far, as a picture's latest part always shows its picture (`ChatRow.Piece.fullText`; hen's screenshot
+  of 17:18, the message from Thursday cut to "Yes hen, all good. testbot typing…"). ⌄ opens the message in place (⌃ by its time folds it again, `FoldToggle`), kept per phone, the
+  bubble growing and shrinking from its bottom, which stays where it is (scrolling the list by its size change ran inside
+  the list's measuring and crashed the app, hen 18:07); opened, the part's head is its usual slim line. A voice message, a call
+  or a face keeps its own head (`ReplyFold.foldsAsText`). A tap on a thread's tray, part or reply shows no press indication: a double tap replies in place, a single
+  tap opens the message page (whose opening move is the feedback).
+- **The message page** (`MessagePage`, `MessagePageView`; 2026-12-02, hen approved) replaces the thread's page as what
+  a tap on a thread (its head, tray or part, or a long press on a dashed line) opens: over the chat under its header,
+  rising in one move; back returns to the same place in the chat. Header: "our trip · 3 pictures · 7 replies". The
+  whole message unfolded: its words on top as the top half of its bubble, joined to the first picture with no room
+  between (a message of only text: its bubble), each picture full width with its replies under it (a time divider over
+  each run), then the whole message's replies; it opens at its END, the newest replies at the bottom over the writing box, whichever thread was tapped, and nothing glows (2026-12-02, hen 15:07; the picture's own thread page opens at its end too). The bottom
+  writing box answers the whole message. A tap on a thread's tray shows a writing box at the end of that thread's
+  replies on my side, focused, keyboard up, the page scrolled so it sits above the keyboard (`PageReplyBox`, tag
+  `page-box-<item>`; `MessagePage.slots`: exactly one box on the page, a tap where it is open only focuses it, and while it is open the bottom box is hidden, back after it closes); back or a tap outside closes an empty box, words stay as the draft. A ⤢ button (26 dp circle,
+  top end corner, tag `page-expand-<item>`) on each picture that has replies opens that picture's thread page (the
+  old `ThreadPage`: the picture, the replies with times, read faces, the box answering the picture); back goes to the
+  message page, then the chat.
+- **Replying in place** (`ChatRows.boxPlace` → `ReplyBoxPlace`, `DoubleTapRule`): the logic of where a reply written
+  now lands is shared: under the message or picture when it joins the thread's latest run (`Replies.joinsLatest`), else
+  at the chat's end as the start of a later part. Swipe-to-reply and a double tap (edit on my own words and sound on a
+  video stay; everywhere else a reply, and a double tap on a thread's tray, part or reply) no longer open the sheet: a
+  writing box stands IN THE CHAT'S LIST where the reply will land (`ChatRows.boxPlace`; the list item "reply-box",
+  tags `chat-box-<item>`, `chat-box-send-<item>`): under the message or picture when it joins the latest run, else
+  at the chat's end; focused, keyboard up, the list gliding to it. A message with no thread shows only the box
+  there; back or a tap outside closes it (words stay as the draft). A single tap on a thread still opens the message
+  page. On Send, the box itself becomes the reply (its words stay in place, dashed while it goes, until the reply lands in
+  its tray; no clearing flash); both boxes (chat and page) send the live draft as they are written (`actions.draft`,
+  the reply's `reply_to`). The selection bar has "Open" (a message with replies: its page) and "Open thread" (one
+  picture with replies: its thread page). The fold line's dashes are in the thread's colour with light words.
+  The box is a chip of its own inside its thread's tray, in the thread's frame, with room above it (`ChatRowsInput.box` →
+  `ChatRow.LiveDraft.box`, the same place a live draft in a thread takes): after the last reply of the tray under the message
+  or picture when the reply joins the latest run, in an empty tray when there is no thread yet, and at the chat's end inside
+  the later part it will be (its slim head and the picture or message over it as the part will have them). The chat draws it
+  (`LocalReplyBox`); its key stays through Send (`ChatRows.rowOfDraft`).
+  Where the original is folded, its replies stay in the tray under the dashed line (a segment thread with the picture
+  collapsed), and the latest part shows only its own run, as always. A long press on one picture of several selects the message and "Open thread" opens that picture's thread.
+  **Opening, closing and Send** (2026-12-02, hen's own words; ease in-out, 300 ms). The box is one state machine in sharedLogic
+  (`ReplyBox`: closed → opening → open → cancelling, or sending; one box for the chat and the message page, an ask for another
+  thread while one is open sends that one back first), and each move is ONE eased progress that every part reads
+  (`ReplyBoxMotion`), so the parts move in the same frame; the screen only draws (`ReplyBoxUi`). A double tap on a thread is two
+  moves. One: the box's seat in the tray grows from nothing, so the tray's border grows down (`BoxSeat`; a tray of only the box,
+  or the later part the box starts at the chat's end, grows as a whole, the part rising from the bottom edge), while the MAIN
+  writing box itself travels from the composer to that seat (one box drawn over the chat, `ReplyBoxFlight`) and the composer
+  gives up its room at the bottom by the same progress (`composerSeat`), so the chat above stays where it is. The keyboard
+  comes first (hen, 15:26): once its seat is laid out the box, unseen in it, takes the focus and the keyboard rises, and the
+  travel starts as the keyboard does (at most 250 ms later), the list keeping the seat above it; the travelling box is the box
+  being written in on its way (its outline and Send come as it travels), so it arrives as the box in its seat looks. Cancelling (Back, a tap outside, the keyboard going down when empty) is
+  the reverse: the keyboard drops and the box loses its focus where it stands (the bubble's own focus transition), then it
+  travels back while its seat shrinks and the composer takes its room again. Send is ONE move (hen, 15:44: "one move between the state
+  with the keyboard open and the final state with the message in thread and the keyboard off and the main textbox"; the
+  15:34 recording had the list coming down after the keyboard, then a jump when the composer stopped answering the thread, then
+  the list going up again as the main box came up from below). The end is laid out at once: the reply's chip in the thread
+  (hidden while the box turns into it), no keyboard room (`KeyboardRoom.off`), the main box at rest at its place with its
+  buttons, answering nothing. One progress takes the screen from where it was to there, and it is the keyboard's own animation (hen, 16:31: "can you get
+  the keyboard animation and adjust to it?"): the box stands exactly as it is, its Send button too, until the keyboard starts
+  to go (the system takes about 100 ms; at most 150 ms), then the progress is how far the keyboard has gone, read where each
+  part is laid out and drawn (`ReplyBoxUi.drive`), so every part moves in the keyboard's own frames, with its length and its
+  curve (the S25's, measured in hen's recording of 16:30: about 160 ms, a slow start, most of the way in the middle 40 ms, a
+  soft landing). With no keyboard to follow (down already, another window's) the move eases on its own, 300 ms. On that one
+  progress: the list is drawn from where its rows stood to where they stand now (`ReplyBoxMotion.listShift`,
+  `ReplyBoxUi.listShift`: the chat's rows by their bottom edge, the message page's by its content's top; worked out as they are
+  laid out, from what was just measured (`boxShift`), so the 2–3 layouts the end takes to settle are each drawn in place; hen's
+  recording of 16:19 had the chat dropping by a keyboard's height and coming back halfway when it was worked out only as the
+  progress changed), the box rides with the list and turns into the chip on top of that move (`ReplyBoxMotion.sendFrame`:
+  where it was is carried with the list, and from there it goes to the chip, which moves with the list already; a plain line
+  from its old place on the screen to the moving chip trailed the list by up to a quarter of the move, hen 16:35: "it feels
+  like the box move slower than the feed"), its Send button
+  fades, and the keyboard uncovers the main box, which never moves. The chip's words are laid out apart from the box's own row (the time's room taken out of the box's width broke words that fill the box in two at the first frame, hen's recording of 16:54), as the chip lays them out
+  from the start, the chip's width for them and its time's room beside them, and the time fades in in the same move, so
+  nothing reflows when the chip takes over (`ReplyBoxUi.chipTime`); the words get exactly the width the chip itself gives
+  them (`ReplyBoxUi.chipWordsWidth`, a pixel of slack): worked out from the chip's width less its time, they came out a
+  pixel short, and "ma ma ma" broke in two, ran into the time and was cut to "ma ma …" (hen's recording of 16:38). The move
+  is over in the frame the keyboard lands (its last pixels count as landed), and from then only the reply itself is drawn. The box turns into the chip as the chip looks in that very
+  frame (`ReplyBoxUi.chipLook`): my words on their way (a faint fill, a thin line) or, once the server took the reply, solid,
+  the chip's own eased change as it lands. The words go to the server at once (hen, 16:33: "update the status from server while
+  the animation"): a reply that lands during the move is part of the move; one that lands after it changes the chip itself, as
+  before (in the 16:30 recording it landed about 60 ms after the move and the chip went solid as a step of its own). Words written the other way from the screen (English in
+  Hebrew) start on the field's far side, where the field had them, and travel to the chip's place in the same move (they
+  jumped across the box at the tap in hen's recording of 16:30). The box is closed after a Send. Once sent, the box is never drawn beside its words again (the rows get no box while it is
+  sending): it used to come back under its own chip for a few frames when the reply landed, which pushed the travelling box
+  down by a chip's height (hen's recording of 15:03). The same reply shows in two places (the message's own tray and its later
+  part): the box turns only into the chip that stands where it stood (`LocalBoxHome`). The box in a thread has no shadow
+  (hen: "when textbox inside thread remove the shadow"); the travelling box loses it on the way in and has it again on the way
+  home (`ComposeBubble.lift`). The box, the words it sent and the reply are one chip under one
+  key (`ReplyBox.key`, new at every opening; `SentBox`, then `ChatRows.chipKey`), so the reply lands exactly where the box was.
+  The travelling box is placed from the layout as it is in that very frame (the composer's bubble, the box's bubble in its seat,
+  the chip: never a rectangle kept from an earlier frame), by its left and top in the screen's own pixels, so it follows the
+  list as the keyboard moves it and nothing flips in Hebrew. The message page does the same with its bottom box. A tap on the
+  thread (tray, part, reply) while its box is open only focuses the box (`ReplyBox.asks`). The list glides to the box once when
+  it opens and then scrolls freely.
+  **The chat follows the keyboard gently in the box's moves** (hen, 15:26: the keyboard's own speed is the system's, the
+  screen's isn't): while a box is out (opening, open, cancelling; Send has its one move above) a keyboard move is followed through an eased move of the chat's
+  own, 350 ms (`KeyboardRoom`, the column's `keyboardRoom` in place of `imePadding`, and the button row folding by the same),
+  never lower than the keyboard itself: as it drops the chat comes down after it, slower, the chat's own background in the room
+  it leaves for a moment; as it rises the chat is never under it. Elsewhere (the main box, the floating chat) it is frame by
+  frame as before. A keyboard inset that jumps with no move of its own (opened a second time, the S25's keyboard
+  stopped 114 px short and gave its last strip in one frame, hen's recording of 17:50) is followed by a short eased move,
+  220 ms, everywhere. The button row folds by the keyboard's full height as last seen, so it doesn't vanish for the frames
+  the chat still follows the keyboard eased after its own move is over (a reply box going back, 17:50).
+  The floating bottom's height (it changes every frame while the box or the keyboard moves) is read where things are measured
+  (`roomBelow`, `LiveRoom`: the list's bottom padding, the pills over it, the pages), not while the screen is composed, so a
+  move lays the chat out again without composing the whole screen each frame.
+  **A box's reply says what it answers** (`Messaging.sendReply`, `ConversationActions.sendReply`): the thread goes with the send
+  itself. Before, Send relied on what the composer answered when the send ran on the work thread, and the box, which closes on
+  Send, had cleared that first: the reply went out as a plain message (shown in the thread for a moment only as the sent words).
+The page's sent chips are `MessagePage.Run.pending`. The page rises
+  over the chat opaque, in one move, with no crossfade. The read face of my replies in one thread's tray doesn't walk from chip to chip when a new reply lands: it grows in at its new place in the same move (`MarkHomes.together`). **Not yet:** iOS's screens.
+- **No banner, one look** (2026-12-02, hen: "the banner is useless"): the bar over the writing bubble that said what it answers
+  (thumbnail, ×) is gone; a reply is written in a box in the chat or on the message page, which is the main writing bubble
+  itself (`ComposeBubble`: dashed outline, fill, placeholder, the Send button once it has words), and while it is in the chat
+  the main writing box is hidden. On the message page the caption is in its own bubble, and ⤢ has a 16 dp icon.
 - **New replies out of view.** A calm pill over the bottom: "↑ Dana replied" / "↑ תשובה מדנה", or "↑ 3 new replies";
   a tap glides to the oldest one's message and opens its sheet. Replies go from the pill once their message is in view.
 - **Elsewhere.** A reply whose message isn't in the chat (not loaded yet, or from before an install) shows in the flow as

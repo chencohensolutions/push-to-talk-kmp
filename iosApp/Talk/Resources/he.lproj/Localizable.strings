@@ -1240,4 +1240,13 @@
 "download_file_from" = "קובץ מ־%1$@";
 "download_done" = "ההורדה הסתיימה · הקשה לפתיחת הצ׳אט";
 "download_cancel" = "ביטול";
+"fold_picture_n" = "תמונה %1$ld · %2$@";
+"fold_single_mine" = "התמונה שלך · %1$@ · %2$@";
+"fold_single_theirs" = "תמונה · %1$@ · %2$@";
+"fold_continues" = "ממשיך ממש למטה ↓";
+"fold_jump" = "מעבר לתגובות ממש למטה";
+"page_open_thread" = "פתיחת התגובות של התמונה";
+"page_reply_here" = "כתיבת תגובה כאן";
+"chat_open_page" = "פתיחה";
+"chat_open_thread" = "פתיחת התגובות";
 "app_name" = "Talk";

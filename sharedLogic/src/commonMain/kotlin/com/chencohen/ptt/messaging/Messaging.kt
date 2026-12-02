@@ -2919,6 +2919,27 @@ internal class Messaging(
         return deliver(message)
     }
 
+    /**
+     * Sends [body] in [chat] as a reply to message [id] (its item [item], "" the whole message): what a writing box in
+     * a thread sends. What it answers goes with the call, so it doesn't depend on what the composer answers by the time
+     * the send runs (2026-12-02: a box that closed on Send cleared it first, and its reply went as a plain message). A
+     * reply to a reply answers that one's message, as [replyTo]; a message not in the chat any more: a plain message.
+     */
+    suspend fun sendReply(chat: String, body: String, id: String, item: String): TextMessage {
+        val ref = replyRef(chat, id, item)
+        if (ref != null) store.message(ref.id)?.takeIf { ref.item in it.repliesFolded }?.let { store.putMessage(it.copy(repliesFolded = it.repliesFolded - ref.item)) }
+        val message = TextMessage(newId(), chat, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = ref, tone = takeTone(chat))
+        store.putMessage(message)
+        publish()
+        return deliver(message)
+    }
+
+    /** What a reply to message [id]'s [item] in [chat] answers: its own message when it is a reply, the picture only when the message has it; null when it isn't there. */
+    private fun replyRef(chat: String, id: String?, item: String): ReplyRef? {
+        val target = id?.let { store.message(it) }?.takeIf { it.user == chat && !it.deleted }
+        return target?.let { it.replyTo ?: ReplyRef(it.id, item.takeIf { i -> it.media?.items?.any { a -> a.id == i } == true }.orEmpty()) }
+    }
+
     // --- Quiet and urgent (2026-12-01, hen: the options button; ChatTones) ------------------------------------------
 
     /** [chat]'s Send quietly or Send urgent now ([Tone]). */
@@ -2965,8 +2986,7 @@ internal class Messaging(
      * more. A reply to a reply answers that one's message and item, so a sub-thread stays one level deep.
      */
     fun replyTo(chat: String, id: String?, item: String) {
-        val target = id?.let { store.message(it) }?.takeIf { it.user == chat && !it.deleted }
-        val ref = target?.let { it.replyTo ?: ReplyRef(it.id, item.takeIf { i -> it.media?.items?.any { a -> a.id == i } == true }.orEmpty()) }
+        val ref = replyRef(chat, id, item)
         _state.update { it.copy(replying = if (ref == null) it.replying - chat else it.replying + (chat to ref)) }
         // A live draft going out now moves with it, into the thread or out of it.
         draftWanted[chat]?.let { draftWanted[chat] = it.copy(replyTo = ref) }

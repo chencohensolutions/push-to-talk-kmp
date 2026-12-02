@@ -310,6 +310,13 @@ internal class MarkHomes {
     val anchors = HashMap<String, LayoutCoordinates>()
     val last = HashMap<Pair<String, Boolean>, Home>()
 
+    /**
+     * Whether two of my messages' gaps are in one thread's tray (replies to the same message or picture): a face moving from
+     * one to the other doesn't walk over the chips between, it appears at its new place in the same move the new chip's slot
+     * grows in (2026-12-02, hen: the read face after Send).
+     */
+    var together: (String, String) -> Boolean = { _, _ -> false }
+
     /** The gaps that are on screen (composed), by message. */
     val present = mutableStateMapOf<String, Boolean>()
 
@@ -327,14 +334,20 @@ internal class MarkHomes {
 
 /**
  * The gap under a message of mine ([host]): no room at all without faces, [MARK_ROOM] with; the room opens and closes
- * in the same move as the faces glide, so one gap gives its room as the other takes it. The faces stand side by side
+ * in the same move as the faces glide, so one gap gives its room as the other takes it. Under my last message ([keep])
+ * the room is always there, faces or not (2026-12-02, hen: "could you always keep space there for the last avatars?"):
+ * their face coming in as they read what I just sent only fades in, nothing moves. The faces stand side by side
  * from my side inward, never over one another; with more than [most], the rest as "+N". A tap lists who and when.
  */
 @Composable
-internal fun MarkGap(host: String, marks: List<ReadMarks.Mark>, homes: MarkHomes, most: Int, name: (String) -> String, modifier: Modifier = Modifier) {
+internal fun MarkGap(host: String, marks: List<ReadMarks.Mark>, homes: MarkHomes, most: Int, name: (String) -> String, modifier: Modifier = Modifier, keep: Boolean = false,
+    /** How much of it shows, 0 to 1, read as it is laid out and drawn: the last line of faces folds away while a reply is written (ReplyBoxMotion.facesShown). */
+    shownBy: () -> Float = { 1f },
+) {
     val shown = marks.count { !it.under }
-    val room = remember { Animatable(if (shown > 0) 1f else 0f) }
-    LaunchedEffect(shown > 0) { room.animateTo(if (shown > 0) 1f else 0f, lineMove()) }
+    val roomy = keep || shown > 0
+    val room = remember { Animatable(if (roomy) 1f else 0f) }
+    LaunchedEffect(roomy) { room.animateTo(if (roomy) 1f else 0f, lineMove()) }
     DisposableEffect(host) {
         homes.present[host] = true
         onDispose {
@@ -353,7 +366,9 @@ internal fun MarkGap(host: String, marks: List<ReadMarks.Mark>, homes: MarkHomes
             .onPlaced { homes.anchors[host] = it }
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints.copy(minHeight = 0))
-                layout(placeable.width, (MARK_ROOM.toPx() * room.value).roundToInt()) { placeable.place(0, 0) }
+                val s = if (keep) shownBy().coerceIn(0f, 1f) else 1f
+                if (keep || room.value in 0.01f..0.99f) sendLog { "gap $host keep=$keep room=${room.value} shown=$s h=${(MARK_ROOM.toPx() * room.value * s).roundToInt()}" }
+                layout(placeable.width, (MARK_ROOM.toPx() * room.value * s).roundToInt()) { placeable.placeWithLayer(0, 0) { alpha = s } }
             },
     ) {
         Box(Modifier.fillMaxWidth().padding(top = MARK_TOP), contentAlignment = Alignment.TopEnd) {
@@ -446,11 +461,14 @@ private fun MarkFace(mark: ReadMarks.Mark, host: String, slot: Int, homes: MarkH
     val id = mark.who to mark.read
     val home = remember { MarkHomes.Home(host) }
     // Where it was until now, if that was another gap (left within the last moment, or still there).
-    val from = remember {
+    val prior = remember {
         homes.last[id]?.takeIf { it.host != host && (it.leftAt == 0L || android.os.SystemClock.uptimeMillis() - it.leftAt < 1_000) }
     }
+    // Within one tray it doesn't glide: it grows in at its new place.
+    val near = remember { prior != null && homes.together(prior.host, host) }
+    val from = if (near) null else prior
     val glide = remember { Animatable(if (from != null) 0f else 1f) }
-    val grown = remember { Animatable(if (from == null && comesIn) 0f else 1f) }
+    val grown = remember { Animatable(if ((from == null && comesIn) || near) 0f else 1f) }
     val start = remember { arrayOfNulls<Offset>(1) }
     val place by animateFloatAsState(slot.toFloat(), lineMove(), label = "place")
     LaunchedEffect(Unit) {
