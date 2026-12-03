@@ -357,7 +357,8 @@ internal object FloatingRow {
         // Mine counts from the press, though the run isn't live yet: nothing that comes later moves the buttons.
         // My hands-free push counts too, though the shared view may not have it yet: the card doesn't fold at the lock.
         val live = floating.card != null || held || (FloatingBar.talking && FloatingBar.locked)
-        val on = side != CardSide.NONE && pillWindow != null && !moving && topTouch?.dragging != true && live && pills.isNotEmpty() &&
+        // The merged card has her face and its own timer: the old card's levels are off.
+        val on = side != CardSide.NONE && !FloatingBar.mergedTop() && pillWindow != null && !moving && topTouch?.dragging != true && live && pills.isNotEmpty() &&
             (withVideo || pills.all { it.video == 0f })
         if (on != cardOn || withVideo != cardVideo) Log.i(TAG, "card: ${if (on) "on" else "off"}${if (withVideo) " with video" else ""} (dock ${dock.edge}, moving $moving, videos ${videoPlace.height}, pills ${pills.size}, held $held)")
         val before = FloatingBar.cardLevels
@@ -1056,7 +1057,12 @@ internal object FloatingRow {
         // Reading order: theirs, then mine. On the video card (option A) only the video: my voice push there is said by
         // the one button (the grey crossed microphone).
         val cardKey = videoCardKey()
-        val cells = listOf(theirs, mine).filter { it.on && (cardKey == null || it.key == cardKey) }
+        // On the merged card the bar's chat's voice has no pills: her face is there, my rim says I send. Its videos,
+        // the other chats' pills and the call-ended pill stay.
+        val merged = pillWindow != null && FloatingBar.mergedTop() && FloatingBar.chat != null
+        val cells = listOf(theirs, mine).filter {
+            it.on && (cardKey == null || it.key == cardKey) && !(merged && !it.video && !(it === mine && endedShown() != 0L))
+        }
         // A video is a pill round its picture (2026-12-01, hen), but not on the bar's card, which has its own look.
         val padded = cardKey == null
         theirs.videoPill = padded
@@ -1087,7 +1093,7 @@ internal object FloatingRow {
         }
         if (mine.on && mine.video) size(mine.box, (h * myShape).toInt(), h.toInt())
         // Joined: one item, theirs, as wide as the joined pill; mine rests where it does (glides into it).
-        val joinedSize = if (joinedNow) theirs.both?.size(screen.toInt()) else null
+        val joinedSize = if (joinedNow && theirs in cells) theirs.both?.size(screen.toInt()) else null
         fun boxItem(cell: LiveCell) = VideoPill.size(h * shape(cell), h, pad, clockRow).let { (w, ph) -> LiveItem(cell.key, w, if (padded) ph else h, true) }
         // A voice pill held beside a standing hands-free video comes and goes without moving it (LiveItem.guest).
         fun guest(cell: LiveCell): Boolean {
@@ -1100,7 +1106,7 @@ internal object FloatingRow {
             g.cell.slides = false
             g.cell.pillSize(screen.toInt()).let { (w, ph) -> LiveItem(g.cell.key, w.toFloat(), ph.toFloat(), false, mark = g.cell.pill.marked) }
         }
-        val videoJoin = padded && videoJoined && joinKind != com.chencohen.ptt.talk.live.Joined.Kind.NONE && theirs.on && mine.on
+        val videoJoin = padded && videoJoined && joinKind != com.chencohen.ptt.talk.live.Joined.Kind.NONE && theirs.on && mine.on && theirs in cells && mine in cells
         val left = -window[0].toFloat()
         var targets: Map<String, LiveRect>
         if (videoJoin) {
@@ -1128,7 +1134,7 @@ internal object FloatingRow {
             } + others
             // The screen's own left edge and width, as the window sees them.
             val placed = LiveLayout.place(items, screen, gap, topRtl, left = left, guestMiddle = pad + h / 2)
-            targets = if (joinedSize != null && mine.on) placed + listOfNotNull(placed[LiveLayout.THEIRS]?.let { LiveLayout.MINE to it }) else placed
+            targets = if (joinedSize != null && mine.on && theirs in cells) placed + listOfNotNull(placed[LiveLayout.THEIRS]?.let { LiveLayout.MINE to it }) else placed
         }
         var placedTargets = cardFor(context, targets)
         // The ended video's one grey goes round my pill, in the same move.

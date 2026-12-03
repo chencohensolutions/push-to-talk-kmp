@@ -20,6 +20,12 @@ data class MRect(val x: Float, val y: Float, val w: Float, val h: Float, val alp
     val bottom: Float get() = y + h
 
     companion object {
+        /** [f] of the way from [a] to [b], every number in a straight line. */
+        fun between(a: MRect, b: MRect, f: Float): MRect {
+            fun at(from: Float, to: Float) = if (f >= 1f) to else from + (to - from) * f
+            return MRect(at(a.x, b.x), at(a.y, b.y), at(a.w, b.w), at(a.h, b.h), at(a.alpha, b.alpha), at(a.radius, b.radius))
+        }
+
         /** A circle of diameter [d] centred on ([cx], [cy]). */
         fun circle(cx: Float, cy: Float, d: Float, alpha: Float = 1f): MRect = MRect(cx - d / 2, cy - d / 2, d, d, alpha, d / 2)
     }
@@ -58,7 +64,22 @@ data class MergedLayout(
     val chat: MRect,
     /** The row's centre y. */
     val rowY: Float,
-)
+) {
+    companion object {
+        /**
+         * The layout [f] of the way from [a] to [b]: one move of every part on one progress value, each in a straight
+         * line (hen's motion rules). The timer's kind is where it is going.
+         */
+        fun between(a: MergedLayout, b: MergedLayout, f: Float): MergedLayout {
+            fun at(from: MRect, to: MRect) = MRect.between(from, to, f)
+            return MergedLayout(
+                at(a.card, b.card), at(a.silence, b.silence), at(a.face, b.face), at(a.hang, b.hang), at(a.handle, b.handle),
+                at(a.timer, b.timer), b.timerKind, at(a.videoHers, b.videoHers), at(a.videoMine, b.videoMine), at(a.lock, b.lock),
+                at(a.sideTarget, b.sideTarget), at(a.chat, b.chat), if (f >= 1f) b.rowY else a.rowY + (b.rowY - a.rowY) * f,
+            )
+        }
+    }
+}
 
 object MergedCard {
     const val WIDTH = 160f

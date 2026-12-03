@@ -4,6 +4,7 @@ import com.chencohen.ptt.talk.live.SideState.HANDS_FREE
 import com.chencohen.ptt.talk.live.SideState.HOLD
 import com.chencohen.ptt.talk.live.SideState.QUIET
 import com.chencohen.ptt.talk.live.SideState.VIDEO
+import com.chencohen.ptt.util.Elapsed
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -181,6 +182,28 @@ class MergedCardTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun aMoveTakesEveryPartInAStraightLine() {
+        val a = lay(QUIET, QUIET)
+        val b = lay(HANDS_FREE, QUIET)
+        assertEquals(a, MergedLayout.between(a, b, 0f).copy(timerKind = a.timerKind))
+        assertEquals(b, MergedLayout.between(a, b, 1f))
+        val half = MergedLayout.between(a, b, 0.5f)
+        assertEquals(41f, half.rowY)
+        assertEquals(41f, half.face.centreY)
+        assertEquals(0f, half.face.centreX)
+        assertEquals(0.5f, half.timer.alpha)
+        assertEquals(77f, half.card.h)
+    }
+
+    @Test
+    fun theTimersClockPastAnHour() {
+        assertEquals("0:04", Elapsed.long(4))
+        assertEquals("59:59", Elapsed.long(3_599))
+        assertEquals("1:00:00", Elapsed.long(3_600))
+        assertEquals("2:05:09", Elapsed.long(7_509))
     }
 
     @Test

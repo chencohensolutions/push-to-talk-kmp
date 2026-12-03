@@ -315,6 +315,8 @@ internal object FloatingWindows {
         if (mine != null && mine.handsFree && !talking && !locked && pendingBack == null) {
             takeOverNow(app, bar.chat, titles[bar.chat] ?: title, mine.video, mine.urgent)
         }
+        // A change of the merged card's own content alone redraws the open bar too.
+        pill?.let { FloatingMerged.update(it.context) }
     }
 
     /** [chat]'s row items in [view] as the row's "outside" (the floating chat's chat), [theirName] theirs. */
@@ -707,6 +709,7 @@ internal object FloatingWindows {
      */
     internal fun fitBar(context: Context, length: Int = barLength) {
         barLength = length
+        if (FloatingBar.mergedTop()) return FloatingMerged.fitRest(context)
         if (moving || length <= 0 || fitLocked) return
         val start = barStart(context, length, FloatingBar.pushNow(context))
         fitWindow(context, start, start + length)
@@ -716,6 +719,43 @@ internal object FloatingWindows {
     internal fun barSpan(context: Context, length: Int, push: Float): Pair<Float, Float> {
         val start = barStart(context, length, push)
         return start to start + length
+    }
+
+    /**
+     * The merged card's window: [width] with the shadow's (or the side label's) room, about the screen's middle, which
+     * is where the card is in it, so a resize never moves what is under the finger. [height]: the card's tallest in a
+     * move; null: as the row is.
+     */
+    internal fun fitMerged(width: Int, height: Int?) {
+        val holder = pillWindow ?: return
+        val params = pillParams ?: return
+        if (moving) return
+        val context = holder.context
+        val room = dp(context, if (hintsOn) BAR_LABEL_ROOM_DP else BAR_SHADOW_ROOM_DP)
+        val want = (width + 1) / 2 * 2 + 2 * room
+        val tall = if (height == null) WindowManager.LayoutParams.WRAP_CONTENT else holder.paddingTop + height + holder.paddingBottom
+        val screen = context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
+        windowAt = (screen.width() - want) / 2
+        if (params.x == 0 && params.width == want && params.height == tall) return
+        params.x = 0
+        params.width = want
+        params.height = tall
+        barLong = want
+        touchArea = null
+        runCatching { context.getSystemService(WindowManager::class.java).updateViewLayout(holder, params) }
+    }
+
+    /** The merged card rests 8 dp under the status bar, the bar 12; its window's height is the row's own. */
+    internal fun mergedPadding(merged: Boolean) {
+        val holder = pillWindow ?: return
+        val params = pillParams ?: return
+        if (dock.edge != DockEdge.TOP) return
+        val top = sideTop + dp(holder.context, if (merged) 8 else 12)
+        if (holder.paddingTop != top) holder.setPadding(holder.paddingLeft, top, holder.paddingRight, holder.paddingBottom)
+        if (!merged && params.height != WindowManager.LayoutParams.WRAP_CONTENT) {
+            params.height = WindowManager.LayoutParams.WRAP_CONTENT
+            runCatching { holder.context.getSystemService(WindowManager::class.java).updateViewLayout(holder, params) }
+        }
     }
 
     /** One window for a whole move of the bar, from [from] to [to] ([barSpan]s). */
@@ -735,6 +775,8 @@ internal object FloatingWindows {
         // Push's place is the idle bar's (Chat, Silence and Push) centre put at the screen's middle, or at `along` on a
         // side, so the bar at rest is centred at the top and bottom (2026-12-02, hen: "why i can't center the bar at
         // top?": Push itself had been put at the middle, the bar's left part hanging left of it).
+        // The merged card is centred on the screen's middle itself.
+        if (FloatingBar.mergedTop()) return (screen.width() - length) / 2f
         val anchor = (if (upright) screen.height() * dock.along else screen.width() / 2f) + dp(context, IDLE_PUSH_DP)
         val from = if (upright) maxOf(sideTop.toFloat(), room) else room
         val to = if (upright) (screen.height() - sideBottom).toFloat() else screen.width() - room
@@ -773,7 +815,8 @@ internal object FloatingWindows {
     internal fun placeRow(context: Context, length: Int) {
         val holder = pillWindow ?: return
         val row = pill ?: return
-        if (moving) return
+        // The merged card is centred in its window ([FloatingMerged.shape]).
+        if (moving || FloatingBar.mergedTop()) return
         val lp = row.layoutParams as? LinearLayout.LayoutParams ?: return
         val upright = dock.edge.upright
         val at = kotlin.math.round(barStart(context, length, FloatingBar.pushNow(context))).toInt() - windowAt
@@ -1250,7 +1293,8 @@ internal object FloatingWindows {
      * Only the top dock: elsewhere the videos keep their own place.
      */
     internal fun videoCard(): com.chencohen.ptt.talk.live.TopCard? =
-        floating.card?.takeIf { it.video != null && dock.edge == DockEdge.TOP && videoPlace.height == Height.TOP && pillWindow != null && !moving }
+        // Never on the merged card: videos keep their own place there for now.
+        floating.card?.takeIf { it.video != null && dock.edge == DockEdge.TOP && videoPlace.height == Height.TOP && pillWindow != null && !moving && !FloatingBar.mergedTop() }
 
     /** The key of the cell the card's video is in (theirs or mine), while the card holds one. */
     internal fun videoCardKey(): String? = videoCard()?.video?.let { if (it.mine) LiveLayout.MINE else LiveLayout.THEIRS }

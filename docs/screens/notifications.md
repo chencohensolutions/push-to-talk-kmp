@@ -260,40 +260,28 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     the chat opens where Android asks, my hands-free going on (on the lock view the slide up does nothing then, as
     Push's: Android can't ask over the lock screen; its camera off covers Dismiss in Chat's place). View ids
     `float_camera_on`, `float_camera_off`.
-  - **Docked at the top, one card** (2026-11-30, hen picked "B: card with two levels"): the bar and the voice pills
-    are one card: the live pills on its top level (drawn by the row's own window, over the card), a thin divider, the
-    bar's buttons below. Idle, only the buttons. The card grows and shrinks in the bar's one 300 ms move, as wide as
-    the pills need, the row's window placed on its top level (`cardFor`, `cardTop`). What the card holds is the shared
-    `FloatingView.card` (`TopCard`; `FloatingViewTest`): the voice pills, or one video.
-    **With a video, still one card** (2026-11-30, hen picked option A of `mockups/top-dock/video-card.png`): the card
-    widens to the video, which fills its top level, rounded inside it; the talker's face pill sits on the video's
-    bottom corner at the start side (left whatever the language); the call clock under the video (the chat's call
-    time, else from the hands-free starts: joined, the first of them; one, its own; a held push has none); then the
-    thin line and the buttons row, the chat button and the one button (Push; the grey crossed microphone while I'm
-    sending, my voice push there having no pill of its own on the card; Push; Silence and Hang up beside either). The video
-    grows out of her face and shrinks back into it in the row's one move; a plain held push with video is the same
-    card, Push below. Two videos (hers and mine), or a video beside another live
-    chat: no card, the videos in their own place as before. The videos' own place moved away from the top: the card stays the buttons only and the row is where it was. The top dock (and, with the
-    pills at the bottom, the bottom dock, below): other docks as before; dragging the bar away splits them. Dropped at the top mid-call, the bar's window is a new one
-    and Android stacks it over the row's: the row's window is put back over it (`restackTop`), or the pills stayed
-    under the card until the row was next made (2026-11-30, hen: "I tried to move the floating bar up when I was in a
-    call and it didn't merge").
-  - **While I hold Push at the top, nothing moves** (2026-12-01, hen; shared numbers: `BarCard`, `BarCardTest`): holding
-    Push opens no level above the buttons. Push and the side target (Chat's place: the hands-free microphone, or the
-    urgent bell) stay exactly where they are idle, and the card grows downward only, as a 2x2: a lower level (78 dp:
-    the lock's 58 dp room, 8 dp under the buttons, and 12 dp under it for the grip) holds my face (only my face; grey
-    dashes until it is heard) centred under the side target, and the lock under Push, 72 to 75 dp from its centre (the
-    lock distance of `PushGesture.LOCK_DP`; the face never touches the lock). Hebrew and English have the same
-    geometry: nothing is mirrored (x counted from the bar's centre). The card's width is the wider of the bar and what
-    the face needs. Locking hands-free is one 300 ms move: the pills (my face and the clock) go to the level above, the
-    buttons below it. Letting go: the lower level folds away, the buttons don't move. If their pill is already on the
-    card (they are live) when I press, the buttons stay where they were (the level above stays), my face joins theirs
-    there and the lock hangs under the buttons; pills coming or going during the hold don't move the buttons (the card
-    keeps the height it had at the press (`heldHere`; before, the Full screen chip turned the card off and the buttons jumped up). The side target and its label are put again on every
-    frame of the bar's shaping (before, they stayed where the press found them and my face landed on the microphone).
-    The lock is drawn over the card (`translationZ`). In the lower level, my pill comes and goes tucked: from no height
-    at the buttons' edge, not from the screen's top edge (`FloatingRow.moveTop`). The card closes at once when the bar is
-    lifted or the pills are dragged (`closeCardNow`).
+  - **Docked at the top, the merged card** (hen 2026-12-02/03, over six rounds of mocks; shared layout `MergedCard`,
+    `MergedCardTest`; drawn by `FloatingMerged`): one card centred on the screen's middle line, 8 dp under the status
+    bar, with one row of Silence (40 dp, 50 dp left of the middle), **her face, which is Push** (48 dp in the middle,
+    54 while held) and Hang up (40 dp, 50 dp right). The same in Hebrew and English, and the row never moves sideways.
+    Quiet, it is a 160 by 64 dp capsule. Hang up is always in its place: faint and deaf to touch unless she is
+    hands-free (or two or more chats are live to me: it is their menu). No Chat button, Stop button, divider or faces of
+    several chats (the chosen chat's face is on the card), and no voice pill of the bar's chat; other chats' pills stay.
+    **Her face's one circle** (`FaceCircle`): grey dashes while we aren't both in the room; none while we are; her bubble
+    colour while she talks (glowing with her voice while she holds Push, steady hands-free); grey dashes and the face in
+    grey while she can't hear me; red while my push is urgent. Silenced, her face is dimmed and Silence lit teal.
+    **Touches**: hold her face to talk, with Push's slides (the hands-free target takes Silence's place while held, the
+    video lock hangs under her face, the urgent bell when she can't hear). A tap opens the chat; while I send
+    hands-free a tap stops it.
+    **My rim**: while my audio really goes out the card's edge is my bubble colour (2.5 dp, a soft glow).
+    **The timer**: one white clock in a dark pill above her face, while she, I or both are hands-free (hers, mine or the
+    call's one time); a held push has none. With only voice it has its own line, and the row steps down 26 dp.
+    **Motion**: every change is one 300 ms move of all parts, each in a straight line; the window is sized once for the
+    move and centred on the screen's middle.
+    **For now**, videos and the floating chat work as before: videos rest in their own place beside the card (the card is
+    laid out as for voice), the floating chat is its own drawer. A ringing call and the lock view keep the bar.
+    Logcat (`TalkBubble`): `merged her=… me=… circle=… timer=… sending=… chat=closed`. View ids: `float_push` (her
+    face), `float_mute`, `merged_hang`, `merged_handle`, `merged_timer`.
   - **Docked at the bottom, one card only with the pills there** (2026-12-01, hen; `FloatDock.card`): the bar is one card
     that grows upward when the live pill is docked at the bottom too (the videos' place at the bottom); otherwise it
     is unchanged (the pills' own place, the lock above Push). The buttons are always the lowest level, so Push never
