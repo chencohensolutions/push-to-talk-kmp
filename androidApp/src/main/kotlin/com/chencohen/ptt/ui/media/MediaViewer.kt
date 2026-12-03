@@ -166,6 +166,28 @@ internal fun MediaViewer(
             // original video"). Mine, on this phone, opens as it is.
             LaunchedEffect(item.id) { if (item.kind != MediaKind.VIDEO || videosAtOnce || message.outgoing || item.clip == null) open(message.id, item.id) }
             val current = page == pager.currentPage
+            // While it flies, only the visible part of the picture's place in the chat shows, so a part scrolled out
+            // under the header does not fly over it (2026-12-03, hen: a picture partly scrolled out opened from its
+            // visible part only).
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                val at = if (current) p else 1f
+                val seen = pictureBounds["${message.id}/${item.id}"]?.visible
+                val window = box
+                if (seen == null || window == null || at >= 1f) {
+                    clip = false
+                    return@graphicsLayer
+                }
+                fun lerp(a: Float, b: Float) = a + (b - a) * at
+                val l = lerp(seen.left - window.left, 0f)
+                val t = lerp(seen.top - window.top, 0f)
+                val r = lerp(seen.right - window.left, size.width)
+                val b = lerp(seen.bottom - window.top, size.height)
+                shape = object : androidx.compose.ui.graphics.Shape {
+                    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) =
+                        androidx.compose.ui.graphics.Outline.Rectangle(androidx.compose.ui.geometry.Rect(l, t, r, b))
+                }
+                clip = true
+            }) {
             Box(Modifier.fillMaxSize().graphicsLayer {
                 val at = if (current) p else 1f
                 val from = pictureBounds["${message.id}/${item.id}"]
@@ -200,7 +222,7 @@ internal fun MediaViewer(
                     clip = true
                 }
                 val unfolded = if (crop == null) 1f else unfoldOf(item.id).value
-                val chat = if (from != null && window != null && at < 1f) from else null
+                val chat = if (from != null && window != null && at < 1f) from.whole else null
                 if (crop == null) {
                     if (chat == null) {
                         alpha = if (from == null && current) p else 1f
@@ -254,6 +276,7 @@ internal fun MediaViewer(
                         unfoldOf(item.id).animateTo(1f, androidx.compose.animation.core.tween(300, easing = ease))
                     }
                 })
+            }
             }
         }
         val item = items.getOrNull(pager.currentPage)
