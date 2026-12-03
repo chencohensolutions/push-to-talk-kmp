@@ -60,7 +60,7 @@ window alike.
 no jump, and nothing scrolls when it turns (it is in place already); if the message differs from the last draft its
 text crossfades. Their draft counts as a new message for scrolling: appearing or growing at the bottom, the list glides
 to it; erased, it shrinks away and the list glides back.
-While my reply box is open or opening their draft (and a message of theirs) moves nothing: the list stays where the box has it, and a new message of theirs shows as unseen (2026-12-02, hen: "when someone is live typing i can't reply to any message until i leave the chat and return"). The box's own scrolls survive another scroll preempting them.
+While my reply box is open or opening their draft (and a message of theirs) moves nothing: the list stays where the box has it, and a new message of theirs shows as unseen (2026-12-02, hen: "when someone is live typing i can't reply to any message until i leave the chat and return"). The box's own scrolls survive another scroll preempting them; the glide to a box whose row is out of view is asked again until the row shows, then jumped to, and a box whose row still doesn't show is given up, never left open unseen (2026-12-03, hen: "i still cant reply on old testbot message while he livetype or was live typing").
 
 **Scrolling to new messages** (2026-11-24, hen): at the bottom, a new message (or one sent) glides the list to the new
 end, eased over 300 ms, after the new item is laid out, landing exactly at the bottom (`glideToEnd`). Scrolled up, the
