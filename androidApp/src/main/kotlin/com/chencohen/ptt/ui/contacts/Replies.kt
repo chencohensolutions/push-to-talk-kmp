@@ -398,7 +398,6 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     // A tray of only the writing box (no thread yet): the tray itself grows from nothing with the box, and shrinks with it.
     val boxUi = LocalReplyBox.current
     val onlyBox = if (boxUi != null && !LocalBoxHeld.current && replies.isEmpty() && header == null && footer == null && live.size == 1 && live[0].box) live[0].key else null
-    @Suppress("NAME_SHADOWING") val modifier = if (boxUi != null && onlyBox != null) modifier.boxGrow(boxUi, onlyBox) else modifier
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
     // The tray is the bubble's own lower part, outlined like my bubble before it's received (2026-11-29, hen: "the
     // border width ... should be even, just like a real bubble that hasn't received yet"): one 1.5 dp line in the
@@ -421,9 +420,11 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
         end -> RoundedCornerShape(bottomStart = WINDOW_RADIUS, bottomEnd = WINDOW_RADIUS)
         else -> androidx.compose.ui.graphics.RectangleShape
     }
+    // The tray of only the box grows inside its bleed, so its clip has the tray's whole width (a clip on the outer box cut the bleed off: the tray stood inset in the bubble, the box cut at its start; hen 2026-12-03).
+    val grow = if (boxUi != null && onlyBox != null) Modifier.boxGrow(boxUi, onlyBox) else Modifier
     Box(modifier) {
         Column(
-            (if (window) Modifier.fillMaxWidth().padding(start = TRAY_FRAME, end = TRAY_FRAME, bottom = if (end) TRAY_FRAME else 0.dp) else Modifier.padding(top = if (flush) 0.dp else 6.dp).bleed(FOOT_SIDE, footBottom))
+            (if (window) Modifier.fillMaxWidth().padding(start = TRAY_FRAME, end = TRAY_FRAME, bottom = if (end) TRAY_FRAME else 0.dp).then(grow) else Modifier.bleed(FOOT_SIDE, footBottom).then(grow).padding(top = if (flush) 0.dp else 6.dp))
                 // A square tray isn't cut at all: nothing in it reaches past its own box (2026-11-29, hen: "the scroll
                 // is still janky").
                 .then(if (tray === androidx.compose.ui.graphics.RectangleShape) Modifier else Modifier.clip(tray))
