@@ -11,6 +11,11 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.graphicsLayer
@@ -942,6 +947,26 @@ private fun ConversationScreenIn(
             foldHold = above?.let { (it.key as String) to it.offset }
             setFold(f, !f.open)
         }
+        // A text fold closes in its bubble first, the real thread shrinking away under its line, and is folded once the
+        // bubble has its folded size (FoldFrame); it opens at once.
+        var closingFold by remember(user) { mutableStateOf<String?>(null) }
+        val foldScope = androidx.compose.runtime.rememberCoroutineScope()
+        val toggleTextFold: (com.chencohen.ptt.messaging.ReplyFold.Fold, String) -> Unit = { f, rowKey ->
+            val key = com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item)
+            if (!f.open) toggleFold(f, rowKey)
+            else if (closingFold != key) {
+                val inView = list.layoutInfo.visibleItemsInfo
+                val line = inView.firstOrNull { it.key == rowKey }
+                val above = line?.let { l -> inView.firstOrNull { it.index == l.index + 1 } }
+                foldHold = above?.let { (it.key as String) to it.offset }
+                closingFold = key
+                foldScope.launch {
+                    delay(MORPH_MS.toLong())
+                    setFold(f, false)
+                    closingFold = null
+                }
+            }
+        }
         LaunchedEffect(foldHold) {
             val hold = foldHold ?: return@LaunchedEffect
             val until = System.nanoTime() + 900_000_000L
@@ -957,6 +982,10 @@ private fun ConversationScreenIn(
         chipRows[0] = rows
         val chipKey: (String) -> String = remember(user) { { id -> chipRows[0]?.chipKey(id) ?: id } }
         val looksUnread: (TextMessage) -> Boolean = remember(user) { { m -> chipRows[0]?.looksUnread(m) ?: (!m.outgoing && !m.read) } }
+        // How far each reply of mine got, for its chip (drawn as my bubbles: an outline until every phone has it). A state,
+        // so a chip that reads it through a derived state redraws when its own reach changes and no other does.
+        val reachesNow = androidx.compose.runtime.rememberUpdatedState(rows.reaches)
+        val reachOf: (String) -> ReadMarks.Reach? = remember(user) { { id -> reachesNow.value[id] } }
         // The chat as its rows show it (a moment after it changed): what the list and all that goes with it reads.
         @Suppress("NAME_SHADOWING")
         val messages = rows.messages
@@ -996,7 +1025,8 @@ private fun ConversationScreenIn(
         val draftsWere = remember(user) { booleanArrayOf(false) }
         if (draftsShownNow != draftsWere[0]) {
             draftsWere[0] = draftsShownNow
-            if (androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { list.firstVisibleItemIndex } <= 1) list.requestScrollToItem(0)
+            // Not while my reply box is open or opening: their draft never moves the list then (2026-12-02, hen: "when someone is live typing i can't reply to any message until i leave the chat and return").
+            if (androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { list.firstVisibleItemIndex <= 1 && boxUi.box.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Closed }) list.requestScrollToItem(0)
         }
         LaunchedEffect(newest?.id) {
             if (newest == null) return@LaunchedEffect
@@ -1005,7 +1035,11 @@ private fun ConversationScreenIn(
             // Only a text I send takes me to the end from up the list. A push of mine (held, hands-free and its renewals,
             // a voice message) leaves the list where I am, and shows as unseen at the arrow (2026-11-30, hen: "when I
             // scrolled up and push the record button it scrolls to the end, I don't think it should").
-            val atEnd = list.firstVisibleItemIndex <= 1
+            // While my reply box is open or opening nothing of theirs moves the list: their message counts as unseen, as
+            // when scrolled up, and my own sent reply is carried by the box's Send move (2026-12-02, hen: "when someone is live typing i can't reply to any message until i leave the chat and return").
+            val boxOut = boxUi.box.phase != com.chencohen.ptt.messaging.ReplyBox.Phase.Closed
+            if (boxOut && newest.outgoing) return@LaunchedEffect
+            val atEnd = list.firstVisibleItemIndex <= 1 && !boxOut
             if (atEnd || (newest.outgoing && newest.clip == null)) {
                 list.glideToEnd()
                 unseen = false
@@ -1224,7 +1258,8 @@ private fun ConversationScreenIn(
         // A draft that grows (a new line) stays in view, if the list was at the bottom (2026-11-23, hen).
         // Their draft counts as a new message for scrolling: appearing or growing at the bottom, the list glides to it.
         val draftText = shownDrafts.joinToString("\n") { it.text }
-        LaunchedEffect(draftText) { if (draftText.isNotEmpty() && list.firstVisibleItemIndex <= 1) list.glideToEnd() }
+        // Never while my reply box is open or opening: the glide would preempt the box's own scrolls (2026-12-02, hen: "when someone is live typing i can't reply to any message until i leave the chat and return").
+        LaunchedEffect(draftText) { if (draftText.isNotEmpty() && list.firstVisibleItemIndex <= 1 && boxUi.box.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Closed) list.glideToEnd() }
         // Scroll positions are read in effects and in the small composables that show them, never in this one's
         // composition: a read here rebuilt the whole chat as the scroll crossed it (2026-11-28, hen: "the scroll in chat
         // still janky"; Perfetto on the S25: the slow frames were this screen recomposing, run in the interpreter).
@@ -1417,6 +1452,7 @@ private fun ConversationScreenIn(
                         live = live,
                         chipKey = chipKey,
                         looksUnread = looksUnread,
+                        reach = reachOf,
                     )
                     }
                 }
@@ -1447,6 +1483,7 @@ private fun ConversationScreenIn(
                             live = row.live,
                             chipKey = chipKey,
                             looksUnread = looksUnread,
+                            reach = reachOf,
                         )
                     }
                 }
@@ -1513,7 +1550,7 @@ private fun ConversationScreenIn(
                           frames(45) { rowIndex() != null }
                           val to = rowIndex()
                           sendLog { "open row=$to visible=${rowInfo() != null} first=${list.firstVisibleItemIndex}" }
-                          if (to != null && rowInfo() == null) launch { list.animateScrollToItem(to) }
+                          if (to != null && rowInfo() == null) launch { keepingOn { list.animateScrollToItem(to) } }
                       }
                       // (Up to two seconds: a glide from far up the chat takes its time. Laid out is not enough: the box, which
                       // has the focus, is laid out beyond the list's edge before its row is on the screen.)
@@ -1541,7 +1578,7 @@ private fun ConversationScreenIn(
                           val all = glide ?: now.also { glide = it; glideAt = p; sendLog { "open glide=$it at p=$p" } }
                           val plan = if (p >= 1f || glideAt >= 1f) 0f else all * (1f - p) / (1f - glideAt)
                           // (The first one even with nothing to go: it takes the list from a glide still on its way.)
-                          if (first || now != plan) list.scroll { scrollBy(now - plan) }
+                          if (first || now != plan) keepingOn { list.scroll { scrollBy(now - plan) } }
                       }
                       boxUi.glideLeft = { offsetNow() ?: 0f }
                       val glider = if (held) launch { while (true) { androidx.compose.runtime.withFrameNanos { }; glideTo(boxUi.p) } } else null
@@ -1553,9 +1590,10 @@ private fun ConversationScreenIn(
                       boxUi.keepRise()
                       if (rose && full > was) {
                           boxUi.drive = { com.chencohen.ptt.messaging.ReplyBoxMotion.openProgress(keyboardRoom.raw(), was, full) }
-                          kotlinx.coroutines.withTimeoutOrNull(1_000) { androidx.compose.runtime.snapshotFlow { boxUi.p }.first { it >= 1f } }
-                          boxUi.p = boxUi.p
-                          boxUi.drive = null
+                          try {
+                              kotlinx.coroutines.withTimeoutOrNull(1_000) { androidx.compose.runtime.snapshotFlow { boxUi.p }.first { it >= 1f } }
+                              boxUi.p = boxUi.p
+                          } finally { boxUi.drive = null }
                       }
                       if (boxUi.p < 1f) run(1f)
                       glider?.cancel()
@@ -1810,6 +1848,7 @@ private fun ConversationScreenIn(
                                         dividers = row.dividers,
                                         chipKey = chipKey,
                                         looksUnread = looksUnread,
+                                        reach = reachOf,
                                         fullText = row.fullText,
                                     )
                                 }
@@ -1833,6 +1872,7 @@ private fun ConversationScreenIn(
                                         dividers = row.dividers,
                                         chipKey = chipKey,
                                         looksUnread = looksUnread,
+                                        reach = reachOf,
                                     )
                                 }
                                 row.mineLast?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark, keep = it == lastMine, shownBy = facesLine, box = boxUi) }
@@ -2052,7 +2092,9 @@ private fun ConversationScreenIn(
                                     foot = if (row.threads[""] != null || row.live.isNotEmpty()) ({ ink -> threadLine(message, ink, row.live) }) else null,
                                     // Its words folded to one compact line, its latest part close below showing them whole (ReplyFold).
                                     // Folded to one compact line, or opened under that same line (ReplyFold); its time and ⌄ stay where they are.
-                                    collapsed = row.fold?.let { f -> { CollapsedText(f, message, toggle = { toggleFold(f, row.key) }, animate = foldAnchor == com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item), open = f.open) } },
+                                    collapsed = row.fold?.let { f -> { CollapsedText(f, message, toggle = { toggleTextFold(f, row.key) }, animate = foldAnchor == com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item) || closingFold == com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item), open = f.open, turned = f.open && closingFold != com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item)) } },
+                                    foldOpen = row.fold?.open == true,
+                                    foldClosing = row.fold?.let { closingFold == com.chencohen.ptt.messaging.ReplyFold.Fold.key(it.root, it.item) } == true,
                                 )
                                 }
                             }
@@ -2189,9 +2231,9 @@ private fun ConversationScreenIn(
                                     e.replies.forEach { m ->
                                         // A reply that was a box keeps the box's key and chip, so the one turns into the other in place.
                                         val k = chipKey(m.id)
-                                        androidx.compose.runtime.key(k) { if (k != m.id) PageChip(k, m, null) else replyRow(m, m.outgoing) }
+                                        androidx.compose.runtime.key(k) { if (k != m.id) PageChip(k, m, null, reachOf) else replyRow(m, m.outgoing) }
                                     }
-                                    e.pending.forEach { p -> androidx.compose.runtime.key(p.key) { PageChip(p.key, null, p.text) } }
+                                    e.pending.forEach { p -> androidx.compose.runtime.key(p.key) { PageChip(p.key, null, p.text, reachOf) } }
                                 }
                                 is com.chencohen.ptt.messaging.MessagePage.Caption -> if (root.media == null) Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
                                     MemberHue(if (root.outgoing) null else root.author) {
@@ -3063,6 +3105,9 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
     collapsed: (@Composable () -> Unit)? = null,
     /** Opened in place from its compact line: ⌃ by its time folds it again. */
     collapse: (@Composable () -> Unit)? = null,
+    /** Its fold ([collapsed]) is open; [foldClosing]: it is shrinking back to its line, the fold told once it has ([FoldFrame]). */
+    foldOpen: Boolean = false,
+    foldClosing: Boolean = false,
 ) {
     // Shared media (2026-11-28, hen): as wide as the screen, outside a bubble.
     if (message.media != null && !message.deleted) {
@@ -3102,6 +3147,10 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
         ReadMarks.Reach.FAILED -> stringResource(R.string.chat_status_failed)
         null -> null
     }
+    // A folded message's bubble opening and closing in place (ReplyFold): its frame and what it showed, drawn at each frame's size.
+    val fold = if (collapsed != null && !isFace) remember { FoldFrame() } else null
+    fold?.scope = if (collapsed != null && !isFace) androidx.compose.runtime.rememberCoroutineScope() else null
+    fold?.let { it.open = foldOpen; if (foldClosing && it.hold == null) it.hold = it.folded }
     Box(
         (if (fit) Modifier else Modifier.fillMaxWidth()).background(highlight, RoundedCornerShape(10.dp))
             .then(if (selecting && select != null) Modifier.clickable(role = Role.Checkbox, onClick = select) else Modifier),
@@ -3134,9 +3183,14 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                         )
                     } else Modifier,
                 )
-                .animateContentSize(androidx.compose.animation.core.tween(MORPH_MS))
+                // Its fill, line and rounded corners are drawn at the size it has at each moment of a resize, and what is
+                // in it shows inside them (2026-12-03, hen: opening a folded thread "should be not clipped, the rounded
+                // corners with the borders should move"): drawn inside the easing size, they were at the final size and
+                // cut by the growing box, straight-edged, and a closing one snapped small at once with a gap under it.
                 .then(if (liveEdit != null) Modifier.border(1.dp, LibraryColors.Accent.copy(alpha = 0.6f), LibraryShapes.Card) else Modifier)
                 .then(if (isFace) Modifier else if (look != null) Modifier.myBubble(look) else Modifier.background(LibraryColors.Theirs, LibraryShapes.Card))
+                .then(if (isFace) Modifier else Modifier.clip(LibraryShapes.Card))
+                .then(if (fold != null) Modifier.foldFrame(fold, if (mine) LibraryColors.Mine else LibraryColors.Theirs).foldSize(fold) else Modifier.animateContentSize(androidx.compose.animation.core.tween(MORPH_MS)))
                 .then(if (reachLabel != null) Modifier.semantics { stateDescription = reachLabel } else Modifier)
                 .then(if (message.status == MessageStatus.FAILED) Modifier.clickable(role = Role.Button) { retry(message.id) } else Modifier)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -3174,7 +3228,8 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 val author = if (mine) "" else message.author ?: message.user
                 com.chencohen.ptt.ui.face.FaceSticker(author, message.face - 1, message.body)
             } else if (collapsed != null) {
-                collapsed()
+                // Where its line ends (under the bubble's top padding): what is above stays as the bubble moves ([FoldFrame]).
+                Box(if (fold != null) Modifier.onPlaced { fold.line = it.positionInParent().y + it.size.height } else Modifier) { collapsed() }
             } else {
                 if (liveEdit != null) Text(stringResource(R.string.chat_editing), color = LibraryColors.Accent, style = LibraryType.Small, modifier = Modifier.padding(bottom = 2.dp))
                 Text(
@@ -4210,3 +4265,81 @@ internal fun <T> rememberOffMain(vararg keys: Any?, compute: () -> T): T {
 
 /** A reply just sent from a writing box (key as ChatRows' SentBox): until it lands, the box shows as its chip. */
 internal data class SentUi(val key: String, val root: String, val item: String, val text: String, val at: Long, val count: Int)
+
+/**
+ * A scroll of the reply box's own, which anyone else's scroll may preempt (a list's scrolls share one mutex, and each new
+ * one cancels the one in progress): the preempted scroll is over, the caller goes on; only a real cancel of the caller
+ * ends it (2026-12-02, hen: "when someone is live typing i can't reply to any message until i leave the chat and return").
+ */
+internal suspend fun keepingOn(scroll: suspend () -> Unit) {
+    try { scroll() } catch (e: kotlinx.coroutines.CancellationException) { if (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == false) throw e }
+}
+
+/**
+ * A folded message's bubble while it opens or closes in place (ReplyFold; 2026-12-03, hen: "the animation should be not
+ * clipped, the rounded corners with the borders should move"; "make the content of the thread move up while collapsing
+ * and down while expanding", "dont use the ghost copy technique"). Its size eases ([MORPH_MS]) while what is in it is the
+ * open bubble, laid out whole: opening, at once; closing, the fold is told only once the bubble has shrunk to its folded
+ * size (`toggleFold`), so what it shows is the real thread to the end. Under its line, the thread rides on the bubble's
+ * bottom edge: it slides down out from under the line as it opens and up under it as it closes, cut by the bubble, whose
+ * line (the tray's, down its sides and round its bottom) is drawn on its edge where it is at each frame.
+ */
+internal class FoldFrame {
+    /** What is in the bubble, as laid out. */
+    var content = androidx.compose.ui.unit.IntSize.Zero
+    /** Its size folded, as last seen at rest: where a closing one shrinks to, and its line's height. */
+    var folded: androidx.compose.ui.unit.IntSize? = null
+    /** Closing: the size it shrinks to while what is in it is still the open thread, until the folded line replaces it. */
+    var hold by mutableStateOf<androidx.compose.ui.unit.IntSize?>(null)
+    var open = false
+    /** The bottom of its line, under the bubble's top padding: what is above stays put, the thread under it slides. */
+    var line = -1f
+    var size: androidx.compose.animation.core.Animatable<androidx.compose.ui.unit.IntSize, androidx.compose.animation.core.AnimationVector2D>? = null
+    var target: androidx.compose.ui.unit.IntSize? = null
+    var scope: kotlinx.coroutines.CoroutineScope? = null
+}
+
+/** The bubble's size: what is in it (or, closing, its folded size), eased; what is in it placed at its start, at the top. */
+private fun Modifier.foldSize(fold: FoldFrame): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val content = androidx.compose.ui.unit.IntSize(placeable.width, placeable.height)
+    fold.content = content
+    // The folded line has replaced the open thread: the close is done.
+    if (fold.hold != null && content.height <= fold.hold!!.height) fold.hold = null
+    val goal = fold.hold ?: content
+    val anim = fold.size ?: androidx.compose.animation.core.Animatable(goal, androidx.compose.ui.unit.IntSize.VectorConverter).also { fold.size = it; fold.target = goal }
+    if (fold.target != goal) {
+        fold.target = goal
+        fold.scope?.launch { anim.animateTo(goal, androidx.compose.animation.core.tween(MORPH_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    }
+    val shown = anim.value
+    // At rest and folded: its size, for the next close.
+    if (!fold.open && fold.hold == null && shown == content && !anim.isRunning) fold.folded = content
+    layout(shown.width, shown.height) { placeable.placeRelative(0, 0) }
+}
+
+private fun Modifier.foldFrame(fold: FoldFrame, colour: Color): Modifier = drawWithContent {
+    val inner = fold.content
+    val moving = kotlin.math.abs(inner.width - size.width) >= 1f || kotlin.math.abs(inner.height - size.height) >= 1f
+    if (!moving) { drawContent(); return@drawWithContent }
+    val folded = fold.folded
+    if (folded != null && fold.line >= 0f && inner.height > size.height && inner.height > folded.height) {
+        // The line stays where it is, at its own height (cut where the folded bubble ends, it shrank at the start and grew
+        // back at the end, hen 20:54). The thread under it is pulled up under it by as much as the bubble has still to
+        // grow, so at the folded size none of it shows and at the open size it is in its place; a strip of the bubble's
+        // colour under it eases from the folded line's bottom padding to nothing.
+        val line = (fold.line + 8.dp.toPx()).coerceIn(0f, size.height)
+        val progress = ((size.height - folded.height) / (inner.height - folded.height).toFloat()).coerceIn(0f, 1f)
+        val pull = (inner.height - line) * (1f - progress)
+        clipRect(0f, 0f, size.width, line) { this@drawWithContent.drawContent() }
+        clipRect(0f, line, size.width, size.height) { translate(top = -pull) { this@drawWithContent.drawContent() } }
+    } else drawContent()
+    // The tray's line, on the bubble's edge where it is now.
+    val w = 1.5.dp.toPx()
+    val r = 16.dp.toPx()
+    drawRoundRect(
+        colour, topLeft = androidx.compose.ui.geometry.Offset(w / 2f, w / 2f),
+        size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius((r - w / 2f).coerceAtLeast(0f)), style = androidx.compose.ui.graphics.drawscope.Stroke(w),
+    )
+}
