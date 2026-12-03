@@ -64,6 +64,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.positionInWindow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.collectLatest
@@ -92,7 +93,13 @@ private val drawn = object : LruCache<String, Bitmap>(maxOf(96L * 1024 * 1024, R
 }
 
 /** Where each picture of the chat lies on screen now, by "<message>/<item>" (the viewer's transition). */
-internal val pictureBounds = java.util.concurrent.ConcurrentHashMap<String, androidx.compose.ui.geometry.Rect>()
+internal val pictureBounds = java.util.concurrent.ConcurrentHashMap<String, PictureBounds>()
+
+/**
+ * A picture's place in the window: [whole] is all of it, even the part scrolled out of the chat, and [visible] only the
+ * part showing (2026-12-03, hen: a picture partly scrolled out opened from its visible part only, squashed).
+ */
+internal class PictureBounds(val whole: androidx.compose.ui.geometry.Rect, val visible: androidx.compose.ui.geometry.Rect)
 
 /**
  * Which drawing of a picture the viewer grows out of and shrinks back into, by "message/item": the one last tapped (the
@@ -101,10 +108,15 @@ internal val pictureBounds = java.util.concurrent.ConcurrentHashMap<String, andr
  */
 internal val pictureOwner = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
+private fun pictureBoundsOf(coords: androidx.compose.ui.layout.LayoutCoordinates) = PictureBounds(
+    androidx.compose.ui.geometry.Rect(coords.positionInWindow(), androidx.compose.ui.geometry.Size(coords.size.width.toFloat(), coords.size.height.toFloat())),
+    coords.boundsInWindow(),
+)
+
 /** Keeps [pictureBounds] of [key] while this drawing is the one claimed (or none is); [claim] makes it the one. */
 private class PictureSpot(private val key: String) {
-    private var bounds: androidx.compose.ui.geometry.Rect? = null
-    fun placed(at: androidx.compose.ui.geometry.Rect) {
+    private var bounds: PictureBounds? = null
+    fun placed(at: PictureBounds) {
         bounds = at
         val owner = pictureOwner[key]
         if (owner == null || owner === this) pictureBounds[key] = at
@@ -703,7 +715,7 @@ internal fun Picture(message: TextMessage, item: AttachmentContent, preview: sus
     Box(
         Modifier.fillMaxWidth().aspectRatio(ratio).underPicture(bitmap)
             // Where it lies on screen: the viewer grows out of here and shrinks back into it.
-            .onGloballyPositioned { if (it.isAttached) spot.placed(it.boundsInWindow()) }.combinedClickable(onLongClick = select, onClick = { spot.claim(); onClick() }).semantics { contentDescription = label },
+            .onGloballyPositioned { if (it.isAttached) spot.placed(pictureBoundsOf(it)) }.combinedClickable(onLongClick = select, onClick = { spot.claim(); onClick() }).semantics { contentDescription = label },
     ) {
         bitmap?.let { b ->
             // A crop someone asked for that the sender's phone hasn't drawn yet (2026-11-29, hen: anyone in the chat
@@ -955,7 +967,7 @@ internal fun ThreadPicture(message: com.chencohen.ptt.messaging.TextMessage, ite
     val spot = remember(message.id, item.id) { PictureSpot("${message.id}/${item.id}") }
     Box(
         modifier.fillMaxWidth().aspectRatio(ratio).underPicture(bitmap)
-            .onGloballyPositioned { if (it.isAttached) spot.placed(it.boundsInWindow()) }
+            .onGloballyPositioned { if (it.isAttached) spot.placed(pictureBoundsOf(it)) }
             .clickable { spot.claim(); open() },
     ) {
         bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), alignment = align, contentScale = ContentScale.Crop) }
