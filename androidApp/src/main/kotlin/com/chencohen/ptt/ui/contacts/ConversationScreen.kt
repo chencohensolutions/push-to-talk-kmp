@@ -3165,9 +3165,15 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 .then(if (liveEdit != null) Modifier.border(1.dp, LibraryColors.Accent.copy(alpha = 0.6f), LibraryShapes.Card) else Modifier)
                 .then(if (isFace) Modifier else if (look != null) Modifier.myBubble(look) else Modifier.background(LibraryColors.Theirs, LibraryShapes.Card))
                 .then(if (isFace) Modifier else Modifier.clip(LibraryShapes.Card))
-                .then(if (fold != null) Modifier.foldFrame(fold, if (mine) LibraryColors.Mine else LibraryColors.Theirs) else Modifier)
+                .then(if (fold != null) Modifier.onPlaced { fold.box = it }.foldFrame(fold, if (mine) LibraryColors.Mine else LibraryColors.Theirs) else Modifier)
                 .animateContentSize(androidx.compose.animation.core.tween(MORPH_MS))
-                .then(if (fold != null) Modifier.onSizeChanged { fold.content = it } else Modifier)
+                // What is in it, measured as it is laid out (onSizeChanged told it a frame late: the first frame of a
+                // close took the folded line for the bubble at rest and kept that instead of the open bubble).
+                .then(if (fold != null) Modifier.layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    fold.content = androidx.compose.ui.unit.IntSize(placeable.width, placeable.height)
+                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                }.onPlaced { fold.inner = it } else Modifier)
                 .then(if (reachLabel != null) Modifier.semantics { stateDescription = reachLabel } else Modifier)
                 .then(if (message.status == MessageStatus.FAILED) Modifier.clickable(role = Role.Button) { retry(message.id) } else Modifier)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -4266,6 +4272,9 @@ internal class FoldFrame {
     /** The bubble's place in its row: a bubble keeps its own side as it shrinks, and the open one drawn under it with it. */
     var x = 0f
     var layer: androidx.compose.ui.graphics.layer.GraphicsLayer? = null
+    /** The bubble and what is in it, where they were placed: where the content lies in the bubble as it eases. */
+    var box: androidx.compose.ui.layout.LayoutCoordinates? = null
+    var inner: androidx.compose.ui.layout.LayoutCoordinates? = null
     var kept: androidx.compose.ui.geometry.Size? = null
     var keptX = 0f
 }
@@ -4287,7 +4296,10 @@ private fun Modifier.foldFrame(fold: FoldFrame, colour: Color): Modifier = drawW
     val kept = fold.kept
     if (layer != null && kept != null && inner.height < size.height && kept.height >= size.height) {
         // Closing: the open bubble under the folded line (where the line is, only the line), cut by the bubble.
-        val innerX = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) 0f else size.width - inner.width
+        val box = fold.box
+        val placed = fold.inner
+        val innerX = if (box != null && placed != null && box.isAttached && placed.isAttached) box.localPositionOf(placed, androidx.compose.ui.geometry.Offset.Zero).x
+            else if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) 0f else size.width - inner.width
         clipRect(innerX, 0f, innerX + inner.width, inner.height.toFloat(), androidx.compose.ui.graphics.ClipOp.Difference) {
             translate(left = fold.keptX - fold.x) { drawLayer(layer) }
         }
