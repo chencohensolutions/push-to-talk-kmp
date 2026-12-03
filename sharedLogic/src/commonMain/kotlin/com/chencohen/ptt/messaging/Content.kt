@@ -413,6 +413,12 @@ internal data class HoldingContent(
     @ProtoNumber(4) val previewWidth: Int = 0,
     /** Its Journal server has the original (the last phase; nothing sets it yet). */
     @ProtoNumber(5) val journal: Boolean = false,
+    /** The width of every preview it keeps, widest first (filled when [parts]); [previewWidth] is the first, for older apps. */
+    @ProtoNumber(6) val previewWidths: List<Int> = emptyList(),
+    /** The video's 1080p clip is kept here (filled when [parts]). */
+    @ProtoNumber(7) val clip: Boolean = false,
+    /** [previewWidths] and [clip] are filled; an older app leaves it false, and then only [previewWidth] is known. */
+    @ProtoNumber(8) val parts: Boolean = false,
 )
 
 /** `HoldingContent.original`. */

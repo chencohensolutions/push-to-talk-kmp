@@ -199,7 +199,11 @@ object CallNotifications {
     const val RING_CHANNEL = "calls_ringing_v2"
     private const val OLD_RING_CHANNEL = "calls_ringing"
     const val ONGOING_CHANNEL = "calls_ongoing"
+    /** Missed calls with the phone's notification sound (the first channel). */
     const val MISSED_CHANNEL = "calls_missed"
+    /** Missed calls with Talk's sound, used when Settings' Notification sound is Talk's (2026-12-02, hen). */
+    const val MISSED_TONE_CHANNEL = "calls_missed_chime"
+    private const val OLD_MISSED_TONE_CHANNEL = "calls_missed_tone"
     private const val RING_ID = 51
     const val ACTION_ANSWER = "com.chencohen.ptt.CALL_ANSWER"
     const val ACTION_DECLINE = "com.chencohen.ptt.CALL_DECLINE"
@@ -220,6 +224,13 @@ object CallNotifications {
         manager.createNotificationChannel(
             NotificationChannel(MISSED_CHANNEL, context.getString(R.string.call_channel_missed), NotificationManager.IMPORTANCE_DEFAULT),
         )
+        // What the user set on the earlier channel, or else the phone-sound one, carries over (2026-12-02, hen).
+        val missed = manager.getNotificationChannel(OLD_MISSED_TONE_CHANNEL) ?: manager.getNotificationChannel(MISSED_CHANNEL)
+        manager.createNotificationChannel(
+            NotificationChannel(MISSED_TONE_CHANNEL, context.getString(R.string.call_channel_missed), missed?.importance ?: NotificationManager.IMPORTANCE_DEFAULT)
+                .apply { useTalkTone(context, missed) },
+        )
+        manager.deleteNotificationChannel(OLD_MISSED_TONE_CHANNEL)
     }
 
     private fun allowed(context: Context) =
@@ -275,7 +286,8 @@ object CallNotifications {
 
     fun missed(context: Context, chat: String, name: String, video: Boolean) {
         if (!allowed(context)) return
-        val notification = NotificationCompat.Builder(context, MISSED_CHANNEL)
+        val channel = if (messagingState(context).value.talkSettings.softMessage) MISSED_TONE_CHANNEL else MISSED_CHANNEL
+        val notification = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(if (video) R.string.call_missed_video else R.string.call_missed_voice))
             .setContentText(name)

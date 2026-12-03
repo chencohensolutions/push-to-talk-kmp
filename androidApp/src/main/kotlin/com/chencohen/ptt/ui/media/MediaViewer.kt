@@ -94,6 +94,8 @@ internal fun MediaViewer(
     cancel: (messageId: String, itemId: String) -> Unit,
     /** Where the item is kept, here and on the others' phones (Info). */
     keeping: suspend (messageId: String, itemId: String) -> com.chencohen.ptt.media.MediaKeeping?,
+    /** What the server has of the item, part by part (Info, "On the server"). */
+    serverParts: suspend (messageId: String, itemId: String) -> List<com.chencohen.ptt.media.ServerPart>,
     back: () -> Unit,
     /** My own picture's composition changed after it was sent (2026-11-28, hen); null: not mine. */
     crop: ((itemId: String) -> Unit)? = null,
@@ -343,7 +345,7 @@ internal fun MediaViewer(
         ) {
             if (small != null && part != null) ZoomMinimap(small, part, sharp = zoomHere?.atOriginalQuality == true)
         }
-        if (info && item != null) MediaInfoSheet(message, item, originals["${message.id}/${item.id}"], keeping, close = { info = false })
+        if (info && item != null) MediaInfoSheet(message, item, originals["${message.id}/${item.id}"], keeping, serverParts, close = { info = false })
     }
 }
 

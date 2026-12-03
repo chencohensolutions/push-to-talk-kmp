@@ -12,7 +12,7 @@ import android.util.Log
 
 /**
  * A message's sound when the quick-reply window shows it instead of a notification (2026-11-23, hen): the chosen
- * message sound (Talk's soft chime or the phone's), on the notification stream, as the notification would; vibration
+ * notification sound (Talk's soft chime or the phone's), on the notification stream, as the notification would; vibration
  * only in vibrate mode; nothing in Do Not Disturb or silent mode.
  */
 object MessageAlert {

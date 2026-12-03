@@ -18,6 +18,31 @@ class PushGestureTest {
     private fun bar(edge: DockEdge = DockEdge.BOTTOM, cantHear: Boolean = false) =
         PushGesture(PushOffer.bar(edge)).also { it.down(1_000, cantHear, true) }
 
+    // The merged card's face: nearer targets.
+
+    private fun merged() = PushGesture(PushOffer.MERGED_TOP).also { it.down(1_000, false, true) }
+
+    @Test
+    fun theMergedCardsSideTargetLightsAtItsOwnDistance() {
+        val g = merged()
+        assertEquals(emptyList(), g.move(-49f, 0f, 1_500))
+        assertEquals(listOf(Step.Target), g.move(-50f, 0f, 1_600))
+        assertEquals(listOf(Step.Lock(LockKind.VOICE)), g.up(2_000))
+        // The bar's own is still farther.
+        assertEquals(emptyList(), bar(DockEdge.TOP).move(-50f, 0f, 1_500))
+        assertEquals(PushGesture.SIDE_DP, PushOffer.bar(DockEdge.TOP).sideDp)
+    }
+
+    @Test
+    fun theMergedCardsLockLightsAtItsOwnDistance() {
+        val g = merged()
+        assertEquals(listOf(Step.Warm(true)), g.move(0f, 51f, 1_500))
+        assertEquals(listOf(Step.LockTarget), g.move(0f, 52f, 1_600))
+        assertEquals(1f, g.toLock)
+        assertTrue(Step.Lock(LockKind.VIDEO) in g.up(2_000))
+        assertEquals(PushGesture.LOCK_DP, PushOffer.bar(DockEdge.TOP).lockDp)
+    }
+
     // The tap rule and a hold.
 
     @Test
