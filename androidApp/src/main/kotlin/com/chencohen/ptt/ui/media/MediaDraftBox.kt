@@ -64,8 +64,6 @@ class MediaDraft(
     val messages: List<TextMessage>,
     /** Sends them with [caption], less the items taken out ([removed], by item id), with words above pictures ([texts], by item id). */
     val send: (caption: String, removed: Set<String>, texts: Map<String, String>) -> Unit,
-    /** Sends them quietly before their caption (Send with the box empty), less [removed], with [texts]. */
-    val sendFirst: (removed: Set<String>, texts: Map<String, String>) -> Unit,
     /** Drops them all. */
     val drop: () -> Unit,
     /** Opens crop and focus on picture [itemId] of [messageId] (2026-11-28, hen); null: not offered. */
@@ -94,8 +92,8 @@ internal fun MediaDraftBox(
     val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     var bounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    // Sent with its caption, the whole box flies into the chat. Sent first (no caption yet) nothing flies: the pictures
-    // stay where they are, the message taking their place above the caption box that stays.
+    // Send sends them whole, caption or none, and the whole box flies into the chat (2026-12-03, hen: Send with the box
+    // empty used to send the pictures first and leave the caption box open, "i need to tap send again ... this is a bug").
     fun sendNow(flies: Boolean, action: () -> Unit) {
         val at = bounds
         if (!flies || at == null) return action()
@@ -233,7 +231,7 @@ internal fun MediaDraftBox(
                 )
             }
             Box(
-                Modifier.size(40.dp).clip(CircleShape).background(coral).clickable { sendNow(caption.isNotBlank()) { if (caption.isBlank()) draft.sendFirst(removed, texts) else draft.send(caption, removed, texts) } },
+                Modifier.size(40.dp).clip(CircleShape).background(coral).clickable { sendNow(true) { draft.send(caption, removed, texts) } },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(LibraryIcons.ArrowUp, stringResource(R.string.media_draft_send), tint = Color.White, modifier = Modifier.size(20.dp))

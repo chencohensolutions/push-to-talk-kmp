@@ -249,6 +249,9 @@ class MessagingController internal constructor(
     /** Where a shared item is kept, here and on the others' phones (the viewer's Info). */
     suspend fun mediaKeeping(messageId: String, itemId: String): com.chencohen.ptt.media.MediaKeeping? = withContext(work) { messaging.mediaKeeping(messageId, itemId) }
 
+    /** What the server has of a shared item, part by part (the viewer's Info, "On the server"). */
+    suspend fun serverParts(messageId: String, itemId: String): List<com.chencohen.ptt.media.ServerPart> = withContext(work) { messaging.media.serverParts(messageId, itemId) }
+
     /** Asks the chat's phones what they hold of an item (the viewer's Info). */
     fun askHoldings(messageId: String, itemId: String) = messaging.askHoldings(messageId, itemId)
 

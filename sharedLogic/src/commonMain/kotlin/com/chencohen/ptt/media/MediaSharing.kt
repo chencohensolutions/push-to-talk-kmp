@@ -28,6 +28,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +38,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.random.Random
 
@@ -276,7 +280,10 @@ data class ChatStorage(
     val lost: Int,
 )
 
-data class KeptPart(val poster: Boolean, val width: Int, val height: Int, val bytes: Long, val mime: String, val here: Boolean, val shown: Boolean)
+data class KeptPart(val poster: Boolean, val width: Int, val height: Int, val bytes: Long, val mime: String, val here: Boolean, val shown: Boolean,
+    /** The video's 1080p clip (not a preview, not the poster). */
+    val clip: Boolean = false,
+)
 
 /**
  * [user]'s phones: [original] the one who shared it (the file is on their phone); else the preview made for their
@@ -293,7 +300,23 @@ data class PeerHolds(
     val keptWidth: Int = 0,
     val journal: Boolean = false,
     val toldAt: Long = 0,
+    /** Every preview width that phone keeps, widest first; the clip: null when its app didn't say. */
+    val keptWidths: List<Int> = emptyList(),
+    val keptClip: Boolean? = null,
 )
+
+/**
+ * One file of an item the server holds or held (the viewer's Info, "On the server"): [kind] one of [ServerPart]'s
+ * constants, its size in pixels, [bytes] (the server's when [there], else the part's own), and [there]: true the server
+ * has it, false it answered that it has none, null it couldn't be asked.
+ */
+data class ServerPart(val kind: Int, val width: Int, val height: Int, val bytes: Long, val there: Boolean?) {
+    companion object {
+        const val ORIGINAL = 1
+        const val CLIP = 2
+        const val PREVIEW = 3
+    }
+}
 
 internal class MediaSharing(
     private val store: MessagingStore,
@@ -1334,17 +1357,47 @@ internal class MediaSharing(
         val unreadable = shared != null && store.mediaSource(messageId, "$itemId$SOURCE_GONE") != null
         val source = shared?.takeIf { !unreadable }
         val fetched = store.mediaSource(messageId, "$itemId$ORIGINAL_BLOB")?.let { files.originalPath(it) }
+        // The server keeps the uploaded original too, so "nowhere" would be wrong while it does (the cache keeping is unchanged).
+        val onServer = onServerUntil(store.mediaSource(messageId, "$itemId$ORIGINAL_UPLOADED")?.toLongOrNull() ?: 0, message.media?.keepDays ?: 0)
+        val allParts = parts + listOfNotNull(item.clip).map { KeptPart(false, it.width, it.height, it.size, it.mime, files.has(it.blob), false, clip = true) }
         return MediaKeeping(
-            parts = parts, originalPath = source ?: fetched, originalIsSource = source != null,
+            parts = allParts, originalPath = source ?: fetched, originalIsSource = source != null,
             originalBytes = item.size, originalWidth = item.width, originalHeight = item.height, originalMime = item.mime,
             originalUploadedAt = store.mediaSource(messageId, "$itemId$ORIGINAL_UPLOADED")?.toLongOrNull()?.takeIf { it > 0 } ?: 0,
             peers = emptyList(),
-            originalOnServerUntil = onServerUntil(store.mediaSource(messageId, "$itemId$ORIGINAL_UPLOADED")?.toLongOrNull() ?: 0, message.media?.keepDays ?: 0),
+            originalOnServerUntil = onServer,
             onlyCopy = fetched != null && store.mediaSource(messageId, "$itemId$ORIGINAL_BLOB")?.let { files.keptOriginal(it) } == true,
-            originalElsewhere = originalElsewhere(message, item),
+            originalElsewhere = originalElsewhere(message, item) || onServer > now(),
             sourceUnreadable = unreadable,
             requests = if (message.outgoing) originalRequests(message.user).filter { it.messageId == messageId && it.itemId == itemId } else emptyList(),
         )
+    }
+
+    /**
+     * What the server has of item [itemId] of message [messageId] (the viewer's Info, "On the server"): each preview, the
+     * video's clip and the original when it was uploaded from here or a copy of it is known here (never the poster: it is
+     * never sent), asked at most [SERVER_ASKS] at a time. A blob that can't be asked has [ServerPart.there] null.
+     */
+    suspend fun serverParts(messageId: String, itemId: String): List<ServerPart> {
+        val message = store.message(messageId) ?: return emptyList()
+        val item = message.media?.items?.firstOrNull { it.id == itemId } ?: return emptyList()
+        val original = store.mediaSource(messageId, "$itemId$ORIGINAL_BLOB")
+        val asked = listOfNotNull(original?.let { ServerPart(ServerPart.ORIGINAL, item.width, item.height, item.size, null) to it }) +
+            listOfNotNull(item.clip?.let { ServerPart(ServerPart.CLIP, it.width, it.height, it.size, null) to it.blob }) +
+            item.previews.map { ServerPart(ServerPart.PREVIEW, it.width, it.height, it.size, null) to it.blob }
+        val gate = kotlinx.coroutines.sync.Semaphore(SERVER_ASKS)
+        return kotlinx.coroutines.coroutineScope {
+            asked.map { (part, blob) ->
+                async {
+                    val size = gate.withPermit { runCatching { blobs.size(blob) }.getOrNull() }
+                    when {
+                        size == null -> part
+                        size < 0 -> part.copy(there = false)
+                        else -> part.copy(there = true, bytes = size)
+                    }
+                }
+            }.awaitAll()
+        }
     }
 
     /** Message [id] as kept (the viewer's). */
@@ -1801,20 +1854,31 @@ internal class MediaSharing(
     // another holder is known it goes back to the cache.
 
     /** What [user]'s phone [device] said it holds of an item ([original] one of [HeldOriginal]), at [at]. */
-    data class Holder(val user: String, val device: Int, val original: Int, val previewWidth: Int, val journal: Boolean, val at: Long)
+    data class Holder(
+        val user: String, val device: Int, val original: Int, val previewWidth: Int, val journal: Boolean, val at: Long,
+        /** Every preview width that phone keeps, widest first; empty: not told or none. */
+        val widths: List<Int> = emptyList(),
+        /** The video's clip is kept there; null: that phone's app didn't say. */
+        val clip: Boolean? = null,
+    )
 
     fun holdersOf(messageId: String, itemId: String): List<Holder> =
         store.mediaSource(messageId, "$itemId$HOLDERS")?.lineSequence()?.mapNotNull { line ->
             val f = line.split('|')
-            if (f.size != 6) return@mapNotNull null
-            Holder(f[0], f[1].toIntOrNull() ?: return@mapNotNull null, f[2].toIntOrNull() ?: 0, f[3].toIntOrNull() ?: 0, f[4] == "1", f[5].toLongOrNull() ?: 0)
+            // Six fields (kept by an older app), or eight: the widths comma-joined, then the clip as 1, 0 or - (not told).
+            if (f.size != 6 && f.size != 8) return@mapNotNull null
+            Holder(
+                f[0], f[1].toIntOrNull() ?: return@mapNotNull null, f[2].toIntOrNull() ?: 0, f[3].toIntOrNull() ?: 0, f[4] == "1", f[5].toLongOrNull() ?: 0,
+                widths = if (f.size == 8) f[6].split(',').mapNotNull { it.toIntOrNull() } else emptyList(),
+                clip = if (f.size == 8) when (f[7]) { "1" -> true; "0" -> false; else -> null } else null,
+            )
         }?.toList().orEmpty()
 
     private fun putHolder(messageId: String, itemId: String, holder: Holder) {
         if ('|' in holder.user || '\n' in holder.user || holder.user.isEmpty()) return
         val list = holdersOf(messageId, itemId).filterNot { it.user == holder.user && it.device == holder.device } + holder
         store.putMediaSource(messageId, "$itemId$HOLDERS", list.takeLast(MAX_HOLDERS).joinToString("\n") {
-            "${it.user}|${it.device}|${it.original}|${it.previewWidth}|${if (it.journal) 1 else 0}|${it.at}"
+            "${it.user}|${it.device}|${it.original}|${it.previewWidth}|${if (it.journal) 1 else 0}|${it.at}|${it.widths.joinToString(",")}|${when (it.clip) { true -> "1"; false -> "0"; null -> "-" }}"
         })
     }
 
@@ -1829,8 +1893,11 @@ internal class MediaSharing(
             blob != null && files.originalPath(blob) != null -> HeldOriginal.COPY
             else -> HeldOriginal.NONE
         }
-        val width = item.previews.filter { files.has(it.blob) }.maxOfOrNull { it.width } ?: 0
-        return HoldingContent(message.id, item.id, original, width)
+        val widths = item.previews.filter { files.has(it.blob) }.map { it.width }.distinct().sortedDescending()
+        return HoldingContent(
+            message.id, item.id, original, widths.firstOrNull() ?: 0,
+            previewWidths = widths, clip = item.clip?.let { files.has(it.blob) } == true, parts = true,
+        )
     }
 
     /** Whether the original of [item] is somewhere other than a copy on this phone, as far as this phone knows. */
@@ -1921,7 +1988,9 @@ internal class MediaSharing(
             val message = store.message(h.messageId)?.takeIf { it.user == chat } ?: continue
             val item = message.media?.items?.firstOrNull { it.id == h.attachmentId } ?: continue
             val original = h.original.takeIf { it in HeldOriginal.NONE..HeldOriginal.KEPT } ?: HeldOriginal.NONE
-            putHolder(message.id, item.id, Holder(author, device, original, h.previewWidth.coerceIn(0, 100_000), h.journal, now()))
+            // An older app leaves parts false: only its widest preview is known, and not whether it keeps the clip.
+            val widths = if (h.parts) h.previewWidths.take(MAX_WIDTHS).map { it.coerceIn(0, 100_000) }.filter { it > 0 } else emptyList()
+            putHolder(message.id, item.id, Holder(author, device, original, h.previewWidth.coerceIn(0, 100_000), h.journal, now(), widths, if (h.parts) h.clip else null))
             reconsider(message, item)
         }
         if (!holdings.ask) return
@@ -2230,6 +2299,9 @@ internal class MediaSharing(
 
         /** At most this many holders kept per item (a group's phones). */
         private const val MAX_HOLDERS = 64
+        private const val MAX_WIDTHS = 16
+        /** How many blob questions a "what the server has" check asks at once. */
+        private const val SERVER_ASKS = 6
 
         /** Holdings that change together go in one message this long after the first change. */
         const val REPORT_WAIT = 3_000L

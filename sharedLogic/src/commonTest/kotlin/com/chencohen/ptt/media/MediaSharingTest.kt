@@ -982,6 +982,112 @@ class MediaOriginalTest {
     }
 
     @Test
+    fun aPhoneTellsEveryPreviewAndTheClipItKeepsAndAnOldLineStillReads() = runTest {
+        val (_, hen, dana) = paired()
+        hen.messaging.shareAbout()
+        dana.messaging.shareAbout()
+        advanceUntilIdle()
+        val sent = hen.work.async { hen.messaging.shareMedia("dana", listOf("video1"), "") }
+        advanceUntilIdle()
+        val message = sent.await().single()
+        val item = message.media!!.items.single()
+        assertEquals(listOf(1080, 1440), item.previews.map { it.width }.sorted(), "two previews and a clip")
+        assertNotNull(item.clip)
+
+        // Dana keeps the preview for her screen and the clip; she tells what she holds when asked.
+        dana.work.async { dana.messaging.media.preview(message.id, item.id) }.also { advanceUntilIdle() }.await()
+        dana.work.async { dana.messaging.media.clip(message.id, item.id) }.also { advanceUntilIdle() }.await()
+        hen.messaging.askHoldings(message.id, item.id)
+        advanceUntilIdle()
+        val hers = hen.messaging.media.holdersOf(message.id, item.id).single { it.user == "dana" }
+        assertEquals(listOf(1080), hers.widths)
+        assertEquals(1080, hers.previewWidth)
+        assertEquals(true, hers.clip)
+        val info = assertNotNull(hen.messaging.mediaKeeping(message.id, item.id))
+        val peer = info.peers.single { it.user == "dana" }
+        assertEquals(listOf(1080), peer.keptWidths)
+        assertEquals(true, peer.keptClip)
+        // Hen's phone keeps both previews it made and the clip.
+        assertEquals(listOf(1080, 1440), info.parts.filter { !it.poster && !it.clip && it.here }.map { it.width }.sorted())
+        assertTrue(info.parts.single { it.clip }.here)
+
+        // A line kept by an older app (six fields) reads, with no widths and the clip not told; the peer falls back to its widest.
+        hen.store.putMediaSource(message.id, "${item.id}#holders", "dana|1|2|1440|0|123")
+        val old = hen.messaging.media.holdersOf(message.id, item.id).single()
+        assertEquals(1440, old.previewWidth)
+        assertEquals(emptyList(), old.widths)
+        assertNull(old.clip)
+        val oldPeer = assertNotNull(hen.messaging.mediaKeeping(message.id, item.id)).peers.single { it.user == "dana" }
+        assertEquals(listOf(1440), oldPeer.keptWidths)
+        assertNull(oldPeer.keptClip)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun theServersPartsAreAskedOneByOne() = runTest {
+        val (server, hen, dana) = paired()
+        hen.messaging.shareAbout()
+        dana.messaging.shareAbout()
+        advanceUntilIdle()
+        val sent = hen.work.async { hen.messaging.shareMedia("dana", listOf("video1"), "") }
+        advanceUntilIdle()
+        val message = sent.await().single()
+        val item = message.media!!.items.single()
+        val clip = assertNotNull(item.clip)
+
+        // Present: the previews and the clip, with the server's own sizes; no original was asked for yet.
+        val first = hen.messaging.media.serverParts(message.id, item.id)
+        assertEquals(1 + item.previews.size, first.size)
+        assertTrue(first.none { it.kind == ServerPart.ORIGINAL })
+        assertTrue(first.all { it.there == true })
+        assertEquals(server.files.getValue(clip.blob).size.toLong(), first.single { it.kind == ServerPart.CLIP }.bytes)
+        assertEquals(clip.height, first.single { it.kind == ServerPart.CLIP }.height)
+
+        // Evicted: the server lets one go, and says gone with the part's own size.
+        val preview = item.previews.first()
+        server.files.remove(preview.blob)
+        val after = hen.messaging.media.serverParts(message.id, item.id)
+        val gone = after.single { it.kind == ServerPart.PREVIEW && it.width == preview.width }
+        assertEquals(false, gone.there)
+        assertEquals(preview.size, gone.bytes)
+        assertTrue(after.filter { it !== gone }.all { it.there == true })
+
+        // The original, once it went up for dana.
+        dana.messaging.media.openOriginal(message.id, item.id)
+        advanceUntilIdle()
+        val uploaded = hen.messaging.media.serverParts(message.id, item.id).single { it.kind == ServerPart.ORIGINAL }
+        assertEquals(true, uploaded.there)
+        assertEquals(item.width, uploaded.width)
+        assertTrue(uploaded.bytes > 0)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun theOriginalOnTheServerCountsAsKeptSomewhere() = runTest {
+        val (_, hen, dana) = paired()
+        val (message, item) = shared(hen)
+        dana.messaging.media.openOriginal(message, item)
+        advanceUntilIdle()
+        // Hen's file is gone and no phone's report is known: only the server's copy is left.
+        (hen.messaging.media.preparer as FakePreparer).files.remove("content://media/a")
+        hen.messaging.media.checkSources()
+        advanceUntilIdle()
+        hen.store.removeMediaSource(message, "$item#holders")
+        val info = assertNotNull(hen.messaging.mediaKeeping(message, item))
+        assertNull(info.originalPath)
+        assertTrue(info.originalOnServerUntil > hen.clock)
+        assertTrue(info.originalElsewhere, "the server keeps the uploaded original")
+        // A message whose original never went up has no such word.
+        val other = hen.work.async { hen.messaging.shareMedia("dana", listOf("b"), "") }.also { advanceUntilIdle() }.await().single()
+        hen.store.removeMediaSource(other.id, "${other.media!!.items.single().id}#holders")
+        assertEquals(0L, assertNotNull(hen.messaging.mediaKeeping(other.id, other.media!!.items.single().id)).originalOnServerUntil)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
     fun aChatsStorageClearsWhatCanComeAgain() = runTest {
         val (_, hen, dana) = paired()
         val (message, item) = shared(hen)
