@@ -2423,7 +2423,8 @@ private fun ConversationScreenIn(
                         size = androidx.compose.ui.geometry.Size(size.width, 1f), alpha = rowShown,
                     )
                 }
-                DraftLine(oneLine = split != null, under = stripUnder) {
+                val inCard = split?.card == true
+                DraftLine(oneLine = split != null && !inCard, under = stripUnder, fills = inCard) {
                 // While a reply is written in the chat's own box, the main writing box is not there (2026-12-02, hen).
                 // The main box goes into the thread as the box opens (the flight is the move) and, after a Send, comes in from below the
                 // screen's bottom edge.
@@ -2434,7 +2435,7 @@ private fun ConversationScreenIn(
                     // position animation of its own, so it rises and sinks with the keyboard, frame by frame.
                     // Over the buttons' strip (drawn at zIndex 1 in the page's colour), so the strip doesn't cover the lower
                     // part of its shadow (2026-11-29, hen: "the shadow around the text box is clipped").
-                    Box(Modifier.zIndex(1.5f).fillMaxWidth().padding(start = 12.dp, end = if (split != null) 0.dp else 12.dp, top = 6.dp, bottom = 6.dp)) {
+                    Box(Modifier.zIndex(1.5f).fillMaxWidth().padding(start = 12.dp, end = if (split != null && !inCard) 0.dp else 12.dp, top = 6.dp, bottom = 6.dp)) {
                         androidx.compose.animation.AnimatedContent(
                             recordingVoice,
                             // Not clipped to its own size (AnimatedContent's default), which cut the writing bubble's shadow
@@ -2461,6 +2462,8 @@ private fun ConversationScreenIn(
                     group == null && contact == null -> Box(strip) { Note(stringResource(R.string.contact_gone)) }
                     group == null && contact!!.blocked -> Box(strip) { Note(stringResource(R.string.chat_blocked, contact.user)) }
                     group == null && !contact!!.paired -> Box(strip) { Note(stringResource(R.string.contact_waiting)) }
+                    // In the merged card her face is Push: no row of buttons under the writing line.
+                    inCard -> Unit
                     else -> Box(
                         // Clipped only while folding away for the keyboard: otherwise the slide-up target above the Talk
                         // button shows whole, over the draft. The strip folds and fades with the row.
@@ -4081,6 +4084,11 @@ internal val LocalMemberHues = androidx.compose.runtime.compositionLocalOf<Map<S
 internal class SplitBottom(
     /** × beside Push: the floating chat is sent away. */
     val close: () -> Unit,
+    /**
+     * The chat inside the floating bar's merged card (2026-12-03): the writing line alone, its Send at its end; no Push,
+     * Silence or Hang up, which are the card's own.
+     */
+    val card: Boolean = false,
 ) {
     /** What the bottom window draws; null until the card has composed it. */
     val content = androidx.compose.runtime.mutableStateOf<(@Composable () -> Unit)?>(null)
@@ -4106,7 +4114,11 @@ internal class SplitKeyboard(private val now: () -> androidx.compose.ui.platform
  * both centred on the line. [content] gives the bubble first (none when it can't be written in), then the buttons.
  */
 @Composable
-private fun DraftLine(oneLine: Boolean, under: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun DraftLine(oneLine: Boolean, under: Modifier = Modifier, fills: Boolean = false, content: @Composable () -> Unit) {
+    // [fills] (the merged card): the bubble the whole line, outlined as beside the floating chat's buttons.
+    if (fills) return androidx.compose.runtime.CompositionLocalProvider(LocalDraftFills provides true, LocalDraftBorder provides LibraryColors.Muted) {
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().then(under)) { content() }
+    }
     if (!oneLine) return androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().then(under)) { content() }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalDraftFills provides true,

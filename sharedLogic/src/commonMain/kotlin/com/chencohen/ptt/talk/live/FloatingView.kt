@@ -1,5 +1,6 @@
 package com.chencohen.ptt.talk.live
 
+import com.chencohen.ptt.talk.CallStarts
 import com.chencohen.ptt.talk.HandsFreeClock
 import com.chencohen.ptt.talk.HungUp
 
@@ -52,40 +53,18 @@ data class BarView(
  * floating chat's chat whose live row the window draws ([rowChat]; that chat has its own buttons, so no bar for it).
  */
 /**
- * The floating bar as one card, when it is docked at the top (2026-11-30, hen's "B", and option A of
- * mockups/top-dock/video-card.png for video): its top level is either the row's voice pills ([pills]) or ONE video
- * ([video], theirs or mine), the card widened to it, with [face]'s pill on the video's bottom corner at the start side
- * ("" mine) and the call clock under the video from [clockSince] (0: none, a held push); then the thin line and the
- * bar's buttons ([buttons]: the chat button and the one button, BarButtons). Where the bar is docked is the window's
- * own matter: this is what the card holds if it is at the top.
+ * The row's voice pills on the old bar's card, a level above or below its buttons ([BarCard]): where the bar is still the
+ * bar though the card could form (the lock view or a ringing call at the top, the bottom dock). Where the bar is docked
+ * is the window's own matter. The top dock itself is the merged card ([MergedTop]).
  */
 data class TopCard(
-    val video: RowItem?,
-    val face: String?,
-    val clockSince: Long,
     val pills: List<RowItem>,
     val buttons: BarButtons.Shown,
 ) {
     companion object {
-        /**
-         * The card for [bar] over [row] (FloatingView.row) in [live] at [now]; null: no card (nothing live on the bar,
-         * or more than the one video option A holds: two videos, or another chat beside a video, which keep their own
-         * place as before).
-         */
-        fun of(bar: BarView, row: List<RowItem>, live: LiveView): TopCard? {
-            if (row.isEmpty()) return null
-            val videos = row.filter { it.video }
-            if (videos.isEmpty()) return TopCard(null, null, 0L, row, bar.buttons)
-            val v = videos.singleOrNull() ?: return null
-            // Only the video's chat, and nothing else of theirs: my voice push there is said by the one button.
-            if (row.any { it.chat != v.chat } || row.any { !it.video && !it.mine }) return null
-            // The call clock, as today's pills: the chat's call time, else from the hands-free starts (joined: the
-            // first of them; one: its own); a held push has none.
-            val handsFree = row.filter { it.handsFree }
-            val clock = live.chat(v.chat).callSince
-                ?: if (handsFree.isEmpty()) 0L else HandsFreeClock.joined(handsFree.map { it.handsFreeSince to it.since })
-            return TopCard(v, if (v.mine) "" else v.user, clock, emptyList(), bar.buttons)
-        }
+        /** The card for [bar] over [row] (FloatingView.row); null: no card (nothing live on it, or a video). */
+        fun of(bar: BarView, row: List<RowItem>): TopCard? =
+            if (row.isEmpty() || row.any { it.video }) null else TopCard(row, bar.buttons)
     }
 }
 
@@ -153,12 +132,46 @@ data class MergedTop(
     }
 }
 
+/**
+ * Her side held over the gap between two of her hands-free pushes (2026-12-03: the card closed and opened again at a
+ * renewal, and Hang up moved from under a tap). Her last hands-free or video side stays while the chat's call goes on
+ * (ChatLive.callSince, kept through a renewal's gap), at most [CallStarts.GRACE_MS]: my own hands-free keeps that call
+ * on after she stops. What shows of her for that moment as quiet, or as a push only held (her next one, before it says
+ * it is hands-free), is not taken. A side that only just went quiet stays as long as its pill would. One per card, on
+ * one thread.
+ */
+class HerHold {
+    private var chat: String? = null
+    private var side = SideState.QUIET
+    private var goneAt = 0L
+
+    /** [now] as the card shows it at [at]; [inCall]: the chat has a call time; [justTalked]: her push ended a moment ago. */
+    fun of(chat: String?, now: SideState, inCall: Boolean, justTalked: Boolean, at: Long): SideState {
+        if (chat != this.chat) {
+            this.chat = chat
+            side = SideState.QUIET
+            goneAt = 0L
+        }
+        val wasOn = side == SideState.HANDS_FREE || side == SideState.VIDEO
+        // Hands-free again, as before: the gap is over. Without video yet, a video side waits for it.
+        val back = now == SideState.VIDEO || (now == SideState.HANDS_FREE && !(side == SideState.VIDEO && goneAt != 0L))
+        if (!back && wasOn && inCall) {
+            if (goneAt == 0L) goneAt = at
+            if (at - goneAt <= CallStarts.GRACE_MS) return side
+        }
+        if (now == SideState.QUIET && justTalked && side != SideState.QUIET) return side
+        side = now
+        goneAt = 0L
+        return now
+    }
+}
+
 data class FloatingView(
     val bar: BarView?,
     val row: List<RowItem>,
     val barStays: Boolean,
     val rowChat: String?,
-    /** What the bar holds as one card if it is docked at the top ([TopCard]); null: no card. */
+    /** The voice pills on the old bar's card ([TopCard]); null: no card. */
     val card: TopCard?,
     /** The row's call-ended pill ([CallEnded]); null: none. */
     val ended: EndedItem?,
@@ -299,7 +312,7 @@ class FloatingStore {
             (rowChat?.let { FloatingView.itemsOf(live, it) } ?: emptyList())
         // The card's top level: the bar's own items (the floating chat's row isn't on it).
         val barItems = (if (covered) emptyList() else order).flatMap { FloatingView.itemsOf(live, it) }
-        val card = bar?.let { b -> TopCard.of(b, barItems, live) }
+        val card = bar?.let { b -> TopCard.of(b, barItems) }
         val merged = bar?.let { b -> MergedTop.of(b, barItems, live) }
         // The call-ended pill: of the newest call someone ended while I was live in it, its chat off screen.
         val ended = if (covered) null else live.hungUps.keys

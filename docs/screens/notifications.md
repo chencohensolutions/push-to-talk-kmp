@@ -264,35 +264,39 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     `MergedCardTest`; drawn by `FloatingMerged`): one card centred on the screen's middle line, 8 dp under the status
     bar, with one row of Silence (40 dp, 50 dp left of the middle), **her face, which is Push** (48 dp in the middle,
     54 while held) and Hang up (40 dp, 50 dp right). The same in Hebrew and English, and the row never moves sideways.
-    Quiet, it is a 160 by 64 dp capsule. Hang up is always in its place: faint and deaf to touch unless she is
-    hands-free (or two or more chats are live to me: it is their menu). No Chat button, Stop button, divider or faces of
-    several chats (the chosen chat's face is on the card), and no voice pill of the bar's chat; other chats' pills stay.
-    **Her face's one circle** (`FaceCircle`): grey dashes while we aren't both in the room; none while we are; her bubble
-    colour while she talks (glowing with her voice while she holds Push, steady hands-free); grey dashes and the face in
-    grey while she can't hear me; red while my push is urgent. Silenced, her face is dimmed and Silence lit teal.
-    **Touches**: hold her face to talk, with Push's slides (the hands-free target takes Silence's place while held, the
-    video lock hangs under her face, the urgent bell when she can't hear). A tap opens the chat; while I send
-    hands-free a tap stops it.
-    **My rim**: while my audio really goes out the card's edge is my bubble colour (2.5 dp, a soft glow).
-    **The timer**: one white clock in a dark pill above her face, while she, I or both are hands-free (hers, mine or the
-    call's one time); a held push has none. With only voice it has its own line, and the row steps down 26 dp.
-    **Motion**: every change is one 300 ms move of all parts, each in a straight line; the window is sized once for the
-    move and centred on the screen's middle.
-    **Videos are the top of the card**: each 138 by 184 dp, 8 dp under the card's top, one centred, two side by side 8 dp
-    apart, hers on the left and mine on the right in both languages, the card widened to 300; the row 6 dp under them,
-    the timer pill over their bottom edge (between the two). A video grows out of her face's place (its 48 dp circle) to
-    its rectangle (corners 16 dp) and shrinks back, in the card's one move; her face stays Push below. It opens once
-    there is a picture to show (hers: the first picture; mine: the camera's), the side being as hands-free voice until
-    then. Her face until her first picture and her last picture frozen are as everywhere; mine is the camera mirrored.
-    No video pill, name, face on its corner or clock under it. **A tap on a video opens Full screen**
-    (docs/screens/calls.md); the videos are not dragged apart from the card. They are drawn in the row's window, put
-    where the card is and above it, taking touches only on the videos (`FloatingRow.placeCardVideos`, `cardWindow`);
-    other chats' voice pills rest 8 dp under the card. The slides' targets light where they are drawn: 50 dp to the
-    side, 52 dp down (`PushOffer.MERGED_TOP`).
-    **For now**, the floating chat is its own drawer (the row keeps its own place while it is open), and a group's videos
-    stay in the group's row. A ringing call and the lock view keep the bar.
-    Logcat (`TalkBubble`): `merged her=… me=… circle=… timer=… sending=… chat=closed`. View ids: `float_push` (her
-    face), `float_mute`, `merged_hang`, `merged_handle`, `merged_timer`.
+    Quiet, it is a 160 by 64 dp capsule. No Chat button, Stop button, divider or faces of several chats (the chosen
+    chat's face is on the card), and no voice pill of the bar's chat; other chats' pills rest 8 dp under the card.
+    - **Her face's one circle** (`FaceCircle`): grey dashes while we aren't both in the room; none while we are; her
+      bubble colour while she talks (glowing with her voice while she holds Push, steady hands-free); grey dashes and the
+      face in grey while she can't hear me; red while my push is urgent. Silenced, her face is dimmed and Silence lit
+      teal.
+    - **Silence and Hang up never move sideways.** Hang up is always in its place: faint and deaf to touch unless she is
+      hands-free (or two or more chats are live to me: it is their menu).
+    - **Her hands-free side doesn't close between her pushes** (`HerHold`, `MergedTopTest`): her hands-free or video
+      side stays while the chat's call goes on, at most the call's own grace (5 s), so a renewal never moves Hang up
+      under a tap; a held push that just ended stays as long as its pill would.
+    - **Touches**: hold her face to talk, with Push's slides: the hands-free target takes Silence's place while held
+      (the urgent bell when she can't hear), the video lock hangs under her face; they light where they are drawn, 50 dp
+      to the side and 52 dp down (`PushOffer.MERGED_TOP`). A tap opens or closes the chat in the card; while I send
+      hands-free a tap stops it.
+    - **My rim**: while my audio really goes out the card's edge is my bubble colour (2.5 dp, a soft glow).
+    - **The timer**: one white clock in a dark pill above her face, while she, I or both are hands-free (hers, mine or
+      the call's one time); a held push has none. With only voice it has its own line, and the row steps down 26 dp.
+    - **Videos are the top of the card**: each 138 by 184 dp, 8 dp under the card's top, one centred, two side by side
+      8 dp apart, hers on the left and mine on the right, the card widened to 300; the row 6 dp under them, the timer
+      over their bottom edge (between the two). A video grows out of her face's 48 dp circle to its rectangle (corners
+      16 dp) and shrinks back. It opens once there is a picture to show, the side being as hands-free voice until then.
+      Her face until her first picture and her last picture frozen are as everywhere; mine is the camera mirrored. No
+      video pill, name, face on its corner or clock under it. A tap on a video opens Full screen (docs/screens/calls.md).
+      They are drawn in the row's window, put where the card is and above it, taking touches only on the videos
+      (`FloatingRow.placeCardVideos`, `cardWindow`).
+    - **The chat is inside the card** ("The chat inside the merged card", below).
+    - **Motion**: every change is one 300 ms move of all parts, each in a straight line; the windows are sized once for
+      the move and centred on the screen's middle.
+    - A group's videos stay in the group's row. A ringing call and the lock view keep the bar.
+    - Logcat (`TalkBubble`): `merged her=… me=… circle=… timer=… sending=… chat=open|closed videos=…`. View ids:
+      `float_push` (her face), `float_mute`, `merged_hang`, `merged_handle`, `merged_timer`; in the chat `quick-messages`,
+      `quick-bubble-<id>`, `quick-handle`, `chat-input`, `chat-send`.
   - **Docked at the bottom, one card only with the pills there** (2026-12-01, hen; `FloatDock.card`): the bar is one card
     that grows upward when the live pill is docked at the bottom too (the videos' place at the bottom); otherwise it
     is unchanged (the pills' own place, the lock above Push). The buttons are always the lowest level, so Push never
@@ -573,7 +577,34 @@ lifecycle on the window's root view), so it never showed; fixed.
 - **Arriving**: 90% solid (was 50%) until it has landed, 450 ms (was a second), then full in 150 ms; it can't be
   touched for those 450 ms, as before. The floating bar arrives the same way.
 
+## The chat inside the merged card (2026-12-03)
+
+At the top dock the floating chat is the lower part of the merged card, not a drawer of its own:
+
+- **Opening**: a tap on her face, a tap or a pull down on the card's handle, or a text coming in for the chat on the card
+  (as the drawer comes in by itself). In one 300 ms move the card widens to the screen's width less 8 dp each side and
+  grows down from the row; the videos and the row don't move. The messages stay where they are on the screen as the
+  card's edge passes over them.
+- **Inside**, under the row: the messages as the drawer lists them (below), a hairline, the writing line across the card
+  with Send at its end while something is written, and a handle. No header, and no Push, Silence or Hang up of its own:
+  they are the card's. In the card's dark whatever the phone's theme is. As tall as its content up to 55% of the screen
+  (what is left of it with videos), clear of the keyboard.
+- **Closing**: a tap on her face again, a pull up on the handle past 40 dp, Back, a tap on the app below, the keys lost,
+  the screen off, 20 s left alone. Never while something is written or Push is held. A tap on her face closes it without
+  the 5 minutes' hold; the rest are as the drawer's. It also goes when the card does (lifted to be moved, a call ringing,
+  the bar leaving) or changes to another chat.
+- **Into the chat**: a tap on the messages' empty part or on a bubble: the card grows into the app's chat.
+- The bar stays in view and keeps the chat with its videos (the store isn't told of a floating chat), and doesn't fold
+  under this keyboard.
+- A text for another chat than the card's, or with no card on the screen, comes in as the drawer.
+- Code: `QuickReplyWindow` (`openInCard`, `closeInCard`, `fitCard`, `clipCard`: the drawer's window, without shape or
+  header, put on the card's chat area) and `FloatingMerged` (`chatWindow`, `clipChat`: the card is drawn by the bar's
+  window and the chat is clipped to what the card covers).
+
 ## The floating chat as a drawer from the top (2026-12-01, hen: "make drawer move from top with the messages from last 15 minutes with textbox below it with talk button, without bottom floating bar")
+
+Where the bar is not the merged card (docked at the bottom or a side, no bar on the screen, or a text for another chat
+than the card's). The messages' rules below are the card's too.
 
 hen picked **A** of `mockups/floating-drawer/drawer.png` (project files, also in the shots folder) and added "make it
 close on blur". It replaces the floating chat in two parts of 2026-11-29 (a card at the top and a bar at the bottom) and

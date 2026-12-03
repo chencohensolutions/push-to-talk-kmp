@@ -388,8 +388,6 @@ internal object FloatingBar {
     /** A finger holds Mute with its camera target shown: the card makes its hold level, as under Push. */
     private var muteHolding = false
 
-    /** The card holds a video now (option A): its clock under it, the face pill on its corner. */
-    internal var cardVideo = false
     internal var divider: View? = null
     /** What the bar shows now (ChatLive.bar), decided in [updateHang]. */
     internal var barMain = com.chencohen.ptt.talk.live.BarButtons.Main.PUSH
@@ -522,22 +520,58 @@ internal object FloatingBar {
                 return barTouch.takes
             }
 
-            private fun moved(e: MotionEvent) =
-                follow(e, barTouch.move((e.rawX - downX) / density, (e.rawY - downY) / density, canLift() && !moving, canSwipe()))
+            /** The finger went down on the merged card's handle, and what it did there has been done. */
+            private var handleDown = false
+            private var handled = false
 
-            private fun ended(e: MotionEvent) =
-                follow(e, barTouch.up((e.rawX - downX) / density, (e.rawY - downY) / density, e.actionMasked == MotionEvent.ACTION_CANCEL))
+            private fun openFromHandle() {
+                handled = true
+                handleDown = false
+                main.removeCallbacks(longPress)
+                barTouch.up(0f, 0f, true)
+                chat?.let { toggleCardChat(context, it) }
+            }
+
+            private fun moved(e: MotionEvent): Boolean {
+                if (handled) return true
+                if (handleDown) {
+                    val dx = e.rawX - downX
+                    val dy = e.rawY - downY
+                    // Not decided yet: the bar waits. Down is the chat's; any other way the bar's, as ever.
+                    if (kotlin.math.hypot(dx, dy) <= slop) return true
+                    if (dy > kotlin.math.abs(dx)) {
+                        openFromHandle()
+                        return true
+                    }
+                    handleDown = false
+                }
+                return follow(e, barTouch.move((e.rawX - downX) / density, (e.rawY - downY) / density, canLift() && !moving, canSwipe()))
+            }
+
+            private fun ended(e: MotionEvent): Boolean {
+                if (handled) return true
+                if (handleDown && !moving && e.actionMasked == MotionEvent.ACTION_UP && e.eventTime - e.downTime < android.view.ViewConfiguration.getLongPressTimeout()) {
+                    openFromHandle()
+                    return true
+                }
+                handleDown = false
+                return follow(e, barTouch.up((e.rawX - downX) / density, (e.rawY - downY) / density, e.actionMasked == MotionEvent.ACTION_CANCEL))
+            }
 
             override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
                 when (e.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         lockHost?.touched?.invoke()
+                        QuickReplyWindow.ownTouch()
                         downX = e.rawX
                         downY = e.rawY
                         dragSample(awayAt(e), e.eventTime, first = true)
                         main.removeCallbacks(longPress)
                         val spot = spotAt(e)
                         barTouch.down(e.eventTime, dock.edge, folded, spot, grip = false, canLift = canLift())
+                        // The merged card's handle: a tap or a pull down on it opens the chat.
+                        handleDown = mergedTop() && !folded && spot == com.chencohen.ptt.talk.live.BarSpot.GRIP && QuickReplyWindow.cardChat == null
+                        handled = false
                         Log.i(TAG, "touch down on the bar: ${if (folded) "folded" else spot.name}")
                         if (barTouch.longPressAt >= 0) main.postDelayed(longPress, barTouch.longPressAt - e.eventTime)
                         // Folded: the whole tab is one target, a tap or a swipe in.
@@ -796,7 +830,6 @@ internal object FloatingBar {
         cardWidth = 0f
         cardWidthGoal = 0f
         cardOn = false
-        cardVideo = false
         pillDown = 0f
         downGoal = 0f
         cardLevels = com.chencohen.ptt.talk.live.CardLevels.NONE
@@ -1016,7 +1049,7 @@ internal object FloatingBar {
                     if (tapped) {
                         Log.i(TAG, "face tapped: the chat opens")
                         // After the cancel has reached the service, which waits for this thread too.
-                        chat?.let { c -> main.postDelayed({ if (pill != null) intoChat(context, c) }, TAP_CHAT_MS) }
+                        chat?.let { c -> main.postDelayed({ if (pill != null) toggleCardChat(context, c) }, TAP_CHAT_MS) }
                     }
                 }
                 is com.chencohen.ptt.talk.live.PushGesture.Step.Swipe -> {
@@ -1713,7 +1746,6 @@ internal object FloatingBar {
         cardWidth = 0f
         cardWidthGoal = 0f
         cardOn = false
-        cardVideo = false
         cardLevels = com.chencohen.ptt.talk.live.CardLevels.NONE
         cardPlan = null
         fitLocked = false
@@ -2343,7 +2375,7 @@ internal object FloatingBar {
             row.getLocationOnScreen(at)
             QuickReplyWindow.growFrom(
                 context, chat, at[0], at[1] + row.translationY.toInt().coerceAtMost(0), at[0] + row.width, at[1] + row.height,
-                radius = minOf(row.width, row.height) / 2f, color = BAR,
+                radius = if (mergedTop()) FloatingMerged.corner(context) else minOf(row.width, row.height) / 2f, color = BAR,
             )
         }
         if (!grows) openChat(context, chat)
@@ -2354,6 +2386,16 @@ internal object FloatingBar {
             card.animate().scaleX(1.1f).scaleY(1.1f).alpha(0f).setDuration(200).start()
         }
         row?.let { fadeOff(it, delay = if (grows) 80L else 0L, ms = if (grows) 120L else 200L) } ?: remove()
+    }
+
+    /** A tap on her face on the merged card: the chat opens in the card, or closes. */
+    internal fun toggleCardChat(context: Context, chat: String) {
+        if (QuickReplyWindow.cardOpen(chat)) {
+            QuickReplyWindow.closeInCard(context)
+            return
+        }
+        // It can't open there (no overlay window): the chat in the app, as before.
+        if (!QuickReplyWindow.openInCard(context, chat, tapped = true) && QuickReplyWindow.cardChat != chat) intoChat(context, chat)
     }
 
     /**
