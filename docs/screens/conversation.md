@@ -964,7 +964,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   theirs flush on the right, as the chat's bubbles; the message's colour the tray outlined like my bubble before it's received, one even 1.5 dp line on the bubble's edge; no faces (hen: "without avatars"). A picture's tray sits in a middle strip of the message
   joined under that picture, at its bubbles' width; a whole message's is in its bubble's foot (a picture message's:
   its bottom half's). No faces inside a tray (hen: "remove the avatar from inside the thread"): the faces of my last reply in a place sit
-  under that place (the message, or the piece), in the chat's own gaps. Unread: bold. Nothing opens in place: a tap opens the thread page. Replies are never in the chat's own flow (`Replies`).
+  under that place (the message, or the piece), in the chat's own gaps. Unread: bold. A reply of mine shows how far it got as my bubbles do (2026-12-03, hen: "i should see the messages in thread as color border as if it hasn't arrived to everyone"): its chip is a dashed outline until the server has it, a whole outline until every participant's phone has it (in a group, every other member), then filled; the words the page's on the outline (`ChatRows.reaches` through `ReplyCard`'s `reach`, `myBubble`). Nothing opens in place: a tap opens the thread page. Replies are never in the chat's own flow (`Replies`).
 - **The thread's page** (`ThreadPage`; 2026-11-29, hen: "the sheet need to be the whole screen with the relevant image
   or bubble at the top", then "in sheet the messages should align to bottom, with scroll" and "like in fixed to top
   layout but hybrid"; `mockups/replies/thread-page.png`). A tap on the replies (or a swipe to reply) opens it over the
@@ -1129,7 +1129,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   them (`ReplyBoxUi.chipWordsWidth`, a pixel of slack): worked out from the chip's width less its time, they came out a
   pixel short, and "ma ma ma" broke in two, ran into the time and was cut to "ma ma …" (hen's recording of 16:38). The move
   is over in the frame the keyboard lands (its last pixels count as landed), and from then only the reply itself is drawn. The box turns into the chip as the chip looks in that very
-  frame (`ReplyBoxUi.chipLook`): my words on their way (a faint fill, a thin line) or, once the server took the reply, solid,
+  frame (`ReplyBoxUi.chipLook`): my words on their way (a faint fill, a thin line) or, once the server took the reply, my reply's look (`ReplyBoxUi.chipFill`: an outline until every phone has it, else solid),
   the chip's own eased change as it lands. The words go to the server at once (hen, 16:33: "update the status from server while
   the animation"): a reply that lands during the move is part of the move; one that lands after it changes the chip itself, as
   before (in the 16:30 recording it landed about 60 ms after the move and the chip went solid as a step of its own). Words written the other way from the screen (English in

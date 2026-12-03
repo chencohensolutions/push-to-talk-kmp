@@ -113,6 +113,9 @@ internal class ReplyBoxUi {
      */
     var chipLook by mutableStateOf<() -> Float>({ 0f })
 
+    /** How filled its reply's chip is once landed (BubbleLook.fill): 0 an outline (not on every phone yet), 1 filled. */
+    var chipFill by mutableStateOf<() -> Float>({ 1f })
+
     /** The last ask the box took the focus for ([ReplyBox.asks]): a box scrolled out of the list and back is not focused again by itself. */
     var focusedAsk = -1
 
@@ -254,6 +257,7 @@ internal class ReplyBoxUi {
         chipTime = null
         chipWordsWidth = 0
         chipLook = { 0f }
+        chipFill = { 1f }
         p = 0f
         box = next
         return next.sent
@@ -479,9 +483,11 @@ internal fun ReplyBoxFlight(ui: ReplyBoxUi, words: String, modifier: Modifier = 
             val wordsFrom = LibraryColors.OnBackground
             val theirLine = LibraryColors.TheirLine
             val onMine = LibraryColors.OnMine
-            fun fillTo(s: Float) = mine.copy(alpha = mine.alpha * (0.5f + 0.5f * s))
-            fun lineTo(s: Float) = theirLine.copy(alpha = 0.5f * (1f - s))
-            fun wordsTo(s: Float) = onMine.copy(alpha = 0.75f + 0.25f * s)
+            val mineLine = LibraryColors.MineLine
+            // Landed, the chip is my bubble's look ([chipFill]): an outline until every phone has the reply, then filled.
+            fun fillTo(s: Float) = ui.chipFill().coerceIn(0f, 1f).let { f -> mine.copy(alpha = mine.alpha * (0.5f * (1f - s) + s * f)) }
+            fun lineTo(s: Float) = ui.chipFill().coerceIn(0f, 1f).let { f -> lerp(theirLine.copy(alpha = 0.5f * (1f - s)), mineLine, s * (1f - f)) }
+            fun wordsTo(s: Float) = ui.chipFill().coerceIn(0f, 1f).let { f -> lerp(onMine.copy(alpha = 0.75f), lerp(wordsFrom, onMine, f), s) }
             Box(
                 Modifier.fillMaxSize().drawBehind {
                     val t = ReplyBoxMotion.morph(ui.phase, ui.p)
