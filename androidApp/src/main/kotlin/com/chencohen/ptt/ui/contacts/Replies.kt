@@ -1112,7 +1112,9 @@ internal fun CollapsedPicture(
  * words on one line, their time and ⌄, which opens it in place; its tray of earlier replies stays under it.
  */
 @Composable
-internal fun CollapsedText(fold: com.chencohen.ptt.messaging.ReplyFold.Fold, root: TextMessage, toggle: () -> Unit, animate: Boolean = false, open: Boolean = false) {
+internal fun CollapsedText(fold: com.chencohen.ptt.messaging.ReplyFold.Fold, root: TextMessage, toggle: () -> Unit, animate: Boolean = false, open: Boolean = false,
+    /** Which way its chevron points: as [open], but already ⌄ while the opened bubble shrinks back to its line. */
+    turned: Boolean = open) {
     val ink = if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs
     val time = remember(root.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(root.at)) }
     val said = stringResource(if (open) R.string.fold_close else R.string.fold_open)
@@ -1132,7 +1134,7 @@ internal fun CollapsedText(fold: com.chencohen.ptt.messaging.ReplyFold.Fold, roo
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(time, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f), maxLines = 1)
-            FoldChevron(open = open, tint = ink, fill = ink.copy(alpha = 0.12f), animate = animate)
+            FoldChevron(open = turned, tint = ink, fill = ink.copy(alpha = 0.12f), animate = animate)
         }
     }
 }

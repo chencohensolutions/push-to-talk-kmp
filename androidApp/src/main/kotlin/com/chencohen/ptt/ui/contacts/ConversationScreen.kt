@@ -12,9 +12,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.graphicsLayer
@@ -945,6 +944,26 @@ private fun ConversationScreenIn(
             val above = line?.let { l -> inView.firstOrNull { it.index == l.index + 1 } }
             foldHold = above?.let { (it.key as String) to it.offset }
             setFold(f, !f.open)
+        }
+        // A text fold closes in its bubble first, the real thread shrinking away under its line, and is folded once the
+        // bubble has its folded size (FoldFrame); it opens at once.
+        var closingFold by remember(user) { mutableStateOf<String?>(null) }
+        val foldScope = androidx.compose.runtime.rememberCoroutineScope()
+        val toggleTextFold: (com.chencohen.ptt.messaging.ReplyFold.Fold, String) -> Unit = { f, rowKey ->
+            val key = com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item)
+            if (!f.open) toggleFold(f, rowKey)
+            else if (closingFold != key) {
+                val inView = list.layoutInfo.visibleItemsInfo
+                val line = inView.firstOrNull { it.key == rowKey }
+                val above = line?.let { l -> inView.firstOrNull { it.index == l.index + 1 } }
+                foldHold = above?.let { (it.key as String) to it.offset }
+                closingFold = key
+                foldScope.launch {
+                    delay(MORPH_MS.toLong())
+                    setFold(f, false)
+                    closingFold = null
+                }
+            }
         }
         LaunchedEffect(foldHold) {
             val hold = foldHold ?: return@LaunchedEffect
@@ -2071,7 +2090,9 @@ private fun ConversationScreenIn(
                                     foot = if (row.threads[""] != null || row.live.isNotEmpty()) ({ ink -> threadLine(message, ink, row.live) }) else null,
                                     // Its words folded to one compact line, its latest part close below showing them whole (ReplyFold).
                                     // Folded to one compact line, or opened under that same line (ReplyFold); its time and ⌄ stay where they are.
-                                    collapsed = row.fold?.let { f -> { CollapsedText(f, message, toggle = { toggleFold(f, row.key) }, animate = foldAnchor == com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item), open = f.open) } },
+                                    collapsed = row.fold?.let { f -> { CollapsedText(f, message, toggle = { toggleTextFold(f, row.key) }, animate = foldAnchor == com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item) || closingFold == com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item), open = f.open, turned = f.open && closingFold != com.chencohen.ptt.messaging.ReplyFold.Fold.key(f.root, f.item)) } },
+                                    foldOpen = row.fold?.open == true,
+                                    foldClosing = row.fold?.let { closingFold == com.chencohen.ptt.messaging.ReplyFold.Fold.key(it.root, it.item) } == true,
                                 )
                                 }
                             }
@@ -3082,6 +3103,9 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
     collapsed: (@Composable () -> Unit)? = null,
     /** Opened in place from its compact line: ⌃ by its time folds it again. */
     collapse: (@Composable () -> Unit)? = null,
+    /** Its fold ([collapsed]) is open; [foldClosing]: it is shrinking back to its line, the fold told once it has ([FoldFrame]). */
+    foldOpen: Boolean = false,
+    foldClosing: Boolean = false,
 ) {
     // Shared media (2026-11-28, hen): as wide as the screen, outside a bubble.
     if (message.media != null && !message.deleted) {
@@ -3123,8 +3147,8 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
     }
     // A folded message's bubble opening and closing in place (ReplyFold): its frame and what it showed, drawn at each frame's size.
     val fold = if (collapsed != null && !isFace) remember { FoldFrame() } else null
-    fold?.layer = if (collapsed != null && !isFace) androidx.compose.ui.graphics.rememberGraphicsLayer() else null
     fold?.scope = if (collapsed != null && !isFace) androidx.compose.runtime.rememberCoroutineScope() else null
+    fold?.let { it.open = foldOpen; if (foldClosing && it.hold == null) it.hold = it.folded }
     Box(
         (if (fit) Modifier else Modifier.fillMaxWidth()).background(highlight, RoundedCornerShape(10.dp))
             .then(if (selecting && select != null) Modifier.clickable(role = Role.Checkbox, onClick = select) else Modifier),
@@ -3132,7 +3156,6 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
     ) {
         Column(
             bubbleModifier
-                .then(if (fold != null) Modifier.onPlaced { fold.x = it.positionInParent().x } else Modifier)
                 .widthIn(max = bubbleMaxWidth())
                 .onSizeChanged { bubbleWidth = it.width }
                 .onGloballyPositioned { textPlace[0] = it }
@@ -3165,15 +3188,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 .then(if (liveEdit != null) Modifier.border(1.dp, LibraryColors.Accent.copy(alpha = 0.6f), LibraryShapes.Card) else Modifier)
                 .then(if (isFace) Modifier else if (look != null) Modifier.myBubble(look) else Modifier.background(LibraryColors.Theirs, LibraryShapes.Card))
                 .then(if (isFace) Modifier else Modifier.clip(LibraryShapes.Card))
-                .then(if (fold != null) Modifier.onPlaced { fold.box = it }.foldFrame(fold, if (mine) LibraryColors.Mine else LibraryColors.Theirs) else Modifier)
-                .animateContentSize(androidx.compose.animation.core.tween(MORPH_MS))
-                // What is in it, measured as it is laid out (onSizeChanged told it a frame late: the first frame of a
-                // close took the folded line for the bubble at rest and kept that instead of the open bubble).
-                .then(if (fold != null) Modifier.layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints)
-                    fold.content = androidx.compose.ui.unit.IntSize(placeable.width, placeable.height)
-                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-                }.onPlaced { fold.inner = it } else Modifier)
+                .then(if (fold != null) Modifier.foldFrame(fold, if (mine) LibraryColors.Mine else LibraryColors.Theirs).foldSize(fold) else Modifier.animateContentSize(androidx.compose.animation.core.tween(MORPH_MS)))
                 .then(if (reachLabel != null) Modifier.semantics { stateDescription = reachLabel } else Modifier)
                 .then(if (message.status == MessageStatus.FAILED) Modifier.clickable(role = Role.Button) { retry(message.id) } else Modifier)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -4259,69 +4274,56 @@ internal suspend fun keepingOn(scroll: suspend () -> Unit) {
 
 /**
  * A folded message's bubble while it opens or closes in place (ReplyFold; 2026-12-03, hen: "the animation should be not
- * clipped, the rounded corners with the borders should move"). Its size eases ([MORPH_MS]) and what is in it is laid out
- * at once at the size it goes to, so: opening, what is in it (the thread's tray, whose line runs down the bubble's sides
- * and round its bottom) is bigger than the bubble and cut by it, and the line is drawn again on the bubble's edge, where
- * it is at that frame; closing, the open bubble as it was last drawn stays under the folded line and is cut as the bubble
- * shrinks, the same line on its edge, so closing is opening played backwards (before, the tray went at once and a blank
- * bubble of the open size shrank).
+ * clipped, the rounded corners with the borders should move"; "make the content of the thread move up while collapsing
+ * and down while expanding", "dont use the ghost copy technique"). Its size eases ([MORPH_MS]) while what is in it is the
+ * open bubble, laid out whole: opening, at once; closing, the fold is told only once the bubble has shrunk to its folded
+ * size (`toggleFold`), so what it shows is the real thread to the end. Under its line, the thread rides on the bubble's
+ * bottom edge: it slides down out from under the line as it opens and up under it as it closes, cut by the bubble, whose
+ * line (the tray's, down its sides and round its bottom) is drawn on its edge where it is at each frame.
  */
 internal class FoldFrame {
-    /** What is in the bubble, as laid out (the size the bubble goes to). */
+    /** What is in the bubble, as laid out. */
     var content = androidx.compose.ui.unit.IntSize.Zero
-    /** The bubble's place in its row: a bubble keeps its own side as it shrinks, and the open one drawn under it with it. */
-    var x = 0f
-    var layer: androidx.compose.ui.graphics.layer.GraphicsLayer? = null
-    /** The bubble and what is in it, where they were placed: where the content lies in the bubble as it eases. */
-    var box: androidx.compose.ui.layout.LayoutCoordinates? = null
-    var inner: androidx.compose.ui.layout.LayoutCoordinates? = null
-    var keptX = 0f
-    /**
-     * The open bubble's picture, taken at rest. A pixel copy: a recorded layer only points at what is in the bubble, which
-     * is the folded line by the time it closes (hen 20:36: a second header slid in over a blank bubble).
-     */
-    var picture: androidx.compose.ui.graphics.ImageBitmap? = null
-    var pictured: androidx.compose.ui.geometry.Size? = null
-    var picturing = false
+    /** Its size folded, as last seen at rest: where a closing one shrinks to, and its line's height. */
+    var folded: androidx.compose.ui.unit.IntSize? = null
+    /** Closing: the size it shrinks to while what is in it is still the open thread, until the folded line replaces it. */
+    var hold by mutableStateOf<androidx.compose.ui.unit.IntSize?>(null)
+    var open = false
+    var size: androidx.compose.animation.core.Animatable<androidx.compose.ui.unit.IntSize, androidx.compose.animation.core.AnimationVector2D>? = null
+    var target: androidx.compose.ui.unit.IntSize? = null
     var scope: kotlinx.coroutines.CoroutineScope? = null
+}
+
+/** The bubble's size: what is in it (or, closing, its folded size), eased; what is in it placed at its start, at the top. */
+private fun Modifier.foldSize(fold: FoldFrame): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val content = androidx.compose.ui.unit.IntSize(placeable.width, placeable.height)
+    fold.content = content
+    // The folded line has replaced the open thread: the close is done.
+    if (fold.hold != null && content.height <= fold.hold!!.height) fold.hold = null
+    val goal = fold.hold ?: content
+    val anim = fold.size ?: androidx.compose.animation.core.Animatable(goal, androidx.compose.ui.unit.IntSize.VectorConverter).also { fold.size = it; fold.target = goal }
+    if (fold.target != goal) {
+        fold.target = goal
+        fold.scope?.launch { anim.animateTo(goal, androidx.compose.animation.core.tween(MORPH_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    }
+    val shown = anim.value
+    // At rest and folded: its size, for the next close.
+    if (!fold.open && fold.hold == null && shown == content && !anim.isRunning) fold.folded = content
+    layout(shown.width, shown.height) { placeable.placeRelative(0, 0) }
 }
 
 private fun Modifier.foldFrame(fold: FoldFrame, colour: Color): Modifier = drawWithContent {
     val inner = fold.content
-    val layer = fold.layer
-    val still = kotlin.math.abs(inner.width - size.width) < 1f && kotlin.math.abs(inner.height - size.height) < 1f
-    if (still || inner == androidx.compose.ui.unit.IntSize.Zero) {
-        // At rest: what it shows is kept, to be drawn under the folded line while it closes.
-        if (layer != null && size.width > 0f && size.height > 0f) {
-            layer.record { this@drawWithContent.drawContent() }
-            drawLayer(layer)
-            // Its picture, taken again when its size changes (an open bubble at rest; a new reply in it).
-            val at = size
-            if (fold.pictured != at && !fold.picturing) fold.scope?.let { scope ->
-                fold.picturing = true
-                val x = fold.x
-                scope.launch {
-                    val image = runCatching { layer.toImageBitmap() }.getOrNull()
-                    if (image != null) { fold.picture = image; fold.pictured = at; fold.keptX = x }
-                    fold.picturing = false
-                }
-            }
-        } else drawContent()
-        return@drawWithContent
-    }
-    val kept = fold.pictured
-    val picture = fold.picture
-    if (picture != null && kept != null && inner.height < size.height && kept.height >= size.height) {
-        // Closing: the open bubble under the folded line (where the line is, only the line), cut by the bubble.
-        val box = fold.box
-        val placed = fold.inner
-        val innerX = if (box != null && placed != null && box.isAttached && placed.isAttached) box.localPositionOf(placed, androidx.compose.ui.geometry.Offset.Zero).x
-            else if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) 0f else size.width - inner.width
-        clipRect(innerX, 0f, innerX + inner.width, inner.height.toFloat(), androidx.compose.ui.graphics.ClipOp.Difference) {
-            drawImage(picture, topLeft = androidx.compose.ui.geometry.Offset(fold.keptX - fold.x, 0f))
-        }
-    }
-    drawContent()
+    val moving = kotlin.math.abs(inner.width - size.width) >= 1f || kotlin.math.abs(inner.height - size.height) >= 1f
+    if (!moving) { drawContent(); return@drawWithContent }
+    val folded = fold.folded
+    if (folded != null && inner.height > size.height) {
+        // The line stays where it is; the thread under it rides on the bubble's bottom edge.
+        val line = (folded.height - 8.dp.toPx()).coerceIn(0f, size.height)
+        clipRect(0f, 0f, size.width, line) { this@drawWithContent.drawContent() }
+        clipRect(0f, line, size.width, size.height) { translate(top = size.height - inner.height) { this@drawWithContent.drawContent() } }
+    } else drawContent()
     // The tray's line, on the bubble's edge where it is now.
     val w = 1.5.dp.toPx()
     val r = 16.dp.toPx()
