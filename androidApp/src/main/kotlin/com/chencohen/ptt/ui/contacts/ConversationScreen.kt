@@ -957,6 +957,10 @@ private fun ConversationScreenIn(
         chipRows[0] = rows
         val chipKey: (String) -> String = remember(user) { { id -> chipRows[0]?.chipKey(id) ?: id } }
         val looksUnread: (TextMessage) -> Boolean = remember(user) { { m -> chipRows[0]?.looksUnread(m) ?: (!m.outgoing && !m.read) } }
+        // How far each reply of mine got, for its chip (drawn as my bubbles: an outline until every phone has it). A state,
+        // so a chip that reads it through a derived state redraws when its own reach changes and no other does.
+        val reachesNow = androidx.compose.runtime.rememberUpdatedState(rows.reaches)
+        val reachOf: (String) -> ReadMarks.Reach? = remember(user) { { id -> reachesNow.value[id] } }
         // The chat as its rows show it (a moment after it changed): what the list and all that goes with it reads.
         @Suppress("NAME_SHADOWING")
         val messages = rows.messages
@@ -1423,6 +1427,7 @@ private fun ConversationScreenIn(
                         live = live,
                         chipKey = chipKey,
                         looksUnread = looksUnread,
+                        reach = reachOf,
                     )
                     }
                 }
@@ -1453,6 +1458,7 @@ private fun ConversationScreenIn(
                             live = row.live,
                             chipKey = chipKey,
                             looksUnread = looksUnread,
+                            reach = reachOf,
                         )
                     }
                 }
@@ -1817,6 +1823,7 @@ private fun ConversationScreenIn(
                                         dividers = row.dividers,
                                         chipKey = chipKey,
                                         looksUnread = looksUnread,
+                                        reach = reachOf,
                                         fullText = row.fullText,
                                     )
                                 }
@@ -1840,6 +1847,7 @@ private fun ConversationScreenIn(
                                         dividers = row.dividers,
                                         chipKey = chipKey,
                                         looksUnread = looksUnread,
+                                        reach = reachOf,
                                     )
                                 }
                                 row.mineLast?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark, keep = it == lastMine, shownBy = facesLine, box = boxUi) }
@@ -2196,9 +2204,9 @@ private fun ConversationScreenIn(
                                     e.replies.forEach { m ->
                                         // A reply that was a box keeps the box's key and chip, so the one turns into the other in place.
                                         val k = chipKey(m.id)
-                                        androidx.compose.runtime.key(k) { if (k != m.id) PageChip(k, m, null) else replyRow(m, m.outgoing) }
+                                        androidx.compose.runtime.key(k) { if (k != m.id) PageChip(k, m, null, reachOf) else replyRow(m, m.outgoing) }
                                     }
-                                    e.pending.forEach { p -> androidx.compose.runtime.key(p.key) { PageChip(p.key, null, p.text) } }
+                                    e.pending.forEach { p -> androidx.compose.runtime.key(p.key) { PageChip(p.key, null, p.text, reachOf) } }
                                 }
                                 is com.chencohen.ptt.messaging.MessagePage.Caption -> if (root.media == null) Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
                                     MemberHue(if (root.outgoing) null else root.author) {
