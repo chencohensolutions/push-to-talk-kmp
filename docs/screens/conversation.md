@@ -1032,7 +1032,7 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   top where it was and the picture shows under it in one 300 ms ease move (a text message's bubble grows and shrinks
   with its fill, line and rounded corners at each frame's size, what is in it showing inside them; 2026-12-03, hen: "the
   rounded corners with the borders should move": the tray's line is drawn again on the bubble's edge while it moves,
-  and closing keeps the open bubble as it was drawn under the folded line, cut as the bubble shrinks, so closing is
+  and closing keeps a picture of the open bubble (a pixel copy taken at rest) under the folded line, cut as the bubble shrinks, so closing is
   opening played backwards; `FoldFrame`), then its tray with the WHOLE thread in time,
   a divider with when it came over each later run, going down to its part. ⌃ (a tap on the same line) folds it again;
   kept per phone (`ChatRowsInput.opened`). The line never moves (hen 22:24: "the chevron should be to the left with the

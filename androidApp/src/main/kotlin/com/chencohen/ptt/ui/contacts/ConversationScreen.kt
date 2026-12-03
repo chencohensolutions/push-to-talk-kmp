@@ -12,7 +12,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
@@ -3125,6 +3124,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
     // A folded message's bubble opening and closing in place (ReplyFold): its frame and what it showed, drawn at each frame's size.
     val fold = if (collapsed != null && !isFace) remember { FoldFrame() } else null
     fold?.layer = if (collapsed != null && !isFace) androidx.compose.ui.graphics.rememberGraphicsLayer() else null
+    fold?.scope = if (collapsed != null && !isFace) androidx.compose.runtime.rememberCoroutineScope() else null
     Box(
         (if (fit) Modifier else Modifier.fillMaxWidth()).background(highlight, RoundedCornerShape(10.dp))
             .then(if (selecting && select != null) Modifier.clickable(role = Role.Checkbox, onClick = select) else Modifier),
@@ -4275,8 +4275,15 @@ internal class FoldFrame {
     /** The bubble and what is in it, where they were placed: where the content lies in the bubble as it eases. */
     var box: androidx.compose.ui.layout.LayoutCoordinates? = null
     var inner: androidx.compose.ui.layout.LayoutCoordinates? = null
-    var kept: androidx.compose.ui.geometry.Size? = null
     var keptX = 0f
+    /**
+     * The open bubble's picture, taken at rest. A pixel copy: a recorded layer only points at what is in the bubble, which
+     * is the folded line by the time it closes (hen 20:36: a second header slid in over a blank bubble).
+     */
+    var picture: androidx.compose.ui.graphics.ImageBitmap? = null
+    var pictured: androidx.compose.ui.geometry.Size? = null
+    var picturing = false
+    var scope: kotlinx.coroutines.CoroutineScope? = null
 }
 
 private fun Modifier.foldFrame(fold: FoldFrame, colour: Color): Modifier = drawWithContent {
@@ -4288,20 +4295,30 @@ private fun Modifier.foldFrame(fold: FoldFrame, colour: Color): Modifier = drawW
         if (layer != null && size.width > 0f && size.height > 0f) {
             layer.record { this@drawWithContent.drawContent() }
             drawLayer(layer)
-            fold.kept = size
-            fold.keptX = fold.x
+            // Its picture, taken again when its size changes (an open bubble at rest; a new reply in it).
+            val at = size
+            if (fold.pictured != at && !fold.picturing) fold.scope?.let { scope ->
+                fold.picturing = true
+                val x = fold.x
+                scope.launch {
+                    val image = runCatching { layer.toImageBitmap() }.getOrNull()
+                    if (image != null) { fold.picture = image; fold.pictured = at; fold.keptX = x }
+                    fold.picturing = false
+                }
+            }
         } else drawContent()
         return@drawWithContent
     }
-    val kept = fold.kept
-    if (layer != null && kept != null && inner.height < size.height && kept.height >= size.height) {
+    val kept = fold.pictured
+    val picture = fold.picture
+    if (picture != null && kept != null && inner.height < size.height && kept.height >= size.height) {
         // Closing: the open bubble under the folded line (where the line is, only the line), cut by the bubble.
         val box = fold.box
         val placed = fold.inner
         val innerX = if (box != null && placed != null && box.isAttached && placed.isAttached) box.localPositionOf(placed, androidx.compose.ui.geometry.Offset.Zero).x
             else if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) 0f else size.width - inner.width
         clipRect(innerX, 0f, innerX + inner.width, inner.height.toFloat(), androidx.compose.ui.graphics.ClipOp.Difference) {
-            translate(left = fold.keptX - fold.x) { drawLayer(layer) }
+            drawImage(picture, topLeft = androidx.compose.ui.geometry.Offset(fold.keptX - fold.x, 0f))
         }
     }
     drawContent()
