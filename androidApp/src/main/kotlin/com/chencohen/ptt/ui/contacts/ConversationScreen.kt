@@ -1550,12 +1550,34 @@ private fun ConversationScreenIn(
                           frames(45) { rowIndex() != null }
                           val to = rowIndex()
                           sendLog { "open row=$to visible=${rowInfo() != null} first=${list.firstVisibleItemIndex}" }
-                          if (to != null && rowInfo() == null) launch { keepingOn { list.animateScrollToItem(to) } }
                       }
                       // (Up to two seconds: a glide from far up the chat takes its time. Laid out is not enough: the box, which
                       // has the focus, is laid out beyond the list's edge before its row is on the screen.)
-                      frames(240) { boxUi.bubble?.isAttached == true && (boxUi.box.place != place || rowInfo() != null) }
-                      if (boxUi.bubble?.isAttached != true) { boxUi.cancel(); return@LaunchedEffect }
+                      // The glide is asked again whenever none is running: anyone else's scroll (an anchoring
+                      // requestScrollToItem too) ends it for good, and the box, kept composed by its focus, would open with its
+                      // row off the screen. A glide that never gets there is a jump, and a row still not on the screen after
+                      // that gives the box up: it never opens unseen (2026-12-03, hen: "i still cant reply on old testbot
+                      // message while he livetype or was live typing").
+                      fun rowOut() = boxUi.box.place == place && rowInfo() == null
+                      fun there() = boxUi.bubble?.isAttached == true && !rowOut()
+                      var toRow: kotlinx.coroutines.Job? = null
+                      var waited = 0
+                      while (!there() && waited++ < 240) {
+                          val i = rowIndex()
+                          if (rowOut() && i != null && toRow?.isActive != true && !list.isScrollInProgress) {
+                              sendLog { "open glide to row=$i frame=$waited first=${list.firstVisibleItemIndex}" }
+                              toRow = launch { keepingOn { list.animateScrollToItem(i) } }
+                          }
+                          androidx.compose.runtime.withFrameNanos { }
+                      }
+                      val jump = rowIndex()
+                      if (rowOut() && jump != null) {
+                          sendLog { "open jump to row=$jump" }
+                          toRow?.cancel()
+                          keepingOn { list.scrollToItem(jump) }
+                          frames(10) { there() }
+                      }
+                      if (!there()) { sendLog { "open given up row=${rowIndex()} attached=${boxUi.bubble?.isAttached}" }; boxUi.cancel(); return@LaunchedEffect }
                       // The chat's opening is ONE move, the keyboard's (2026-12-02, hen 18:33 "minimum movement"; the 19:05
                       // recording): nothing moves until the keyboard does (the travelling box stands on the main box, which is
                       // hidden under it), then the progress is how far the keyboard has come and every part reads it in the
