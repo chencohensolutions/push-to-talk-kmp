@@ -89,6 +89,70 @@ data class TopCard(
     }
 }
 
+/**
+ * What the merged floating bar holds at the top dock (hen 2026-12-02/03; [MergedCard] places it): the bar's chat, each
+ * side's state ([her], [me]), the one timer's start ([timerSince], 0: no timer), the videos, the buttons, her face's
+ * [circle], whether my audio goes out ([sending]: the rim) and whether I silenced the chat ([dimmed]: her face).
+ */
+data class MergedTop(
+    val chat: String,
+    val her: SideState,
+    val me: SideState,
+    val timerSince: Long,
+    val videoHers: RowItem?,
+    val videoMine: RowItem?,
+    val buttons: BarButtons.Shown,
+    val circle: FaceCircle,
+    val sending: Boolean,
+    val dimmed: Boolean,
+) {
+    companion object {
+        /**
+         * The card for [bar] over [row] (FloatingView.row; only the bar's chat's items count) in [live]. A quiet bar,
+         * as one that stays for a reply, is a card too.
+         */
+        fun of(bar: BarView, row: List<RowItem>, live: LiveView): MergedTop? {
+            val chat = live.chat(bar.chat)
+            val items = row.filter { it.chat == bar.chat }
+            val theirs = items.filter { !it.mine }.maxByOrNull { it.since }
+            val her = when {
+                theirs == null -> SideState.QUIET
+                !theirs.handsFree -> SideState.HOLD
+                theirs.video -> SideState.VIDEO
+                else -> SideState.HANDS_FREE
+            }
+            // Mine from the bar, not the row: the row leaves out a push still connecting.
+            val mine = bar.mine
+            val myItem = items.firstOrNull { it.mine }
+            val me = when {
+                mine == null -> SideState.QUIET
+                !mine.handsFree -> SideState.HOLD
+                myItem?.video == true -> SideState.VIDEO
+                else -> SideState.HANDS_FREE
+            }
+            val timerSince = when (MergedCard.timer(her, me)) {
+                MergedTimer.NONE -> 0L
+                MergedTimer.HERS -> HandsFreeClock.single(theirs!!.handsFreeSince, theirs.since)
+                MergedTimer.MINE -> HandsFreeClock.single(mine!!.handsFreeSince, mine.since)
+                MergedTimer.JOINT -> chat.callSince
+                    ?: HandsFreeClock.joined(listOf(theirs!!.handsFreeSince to theirs.since, mine!!.handsFreeSince to mine.since))
+            }
+            return MergedTop(
+                chat = bar.chat,
+                her = her,
+                me = me,
+                timerSince = timerSince,
+                videoHers = theirs?.takeIf { her == SideState.VIDEO },
+                videoMine = myItem?.takeIf { me == SideState.VIDEO },
+                buttons = bar.buttons,
+                circle = chat.faceCircle,
+                sending = chat.sendingShown,
+                dimmed = chat.muted,
+            )
+        }
+    }
+}
+
 data class FloatingView(
     val bar: BarView?,
     val row: List<RowItem>,
@@ -98,6 +162,8 @@ data class FloatingView(
     val card: TopCard?,
     /** The row's call-ended pill ([CallEnded]); null: none. */
     val ended: EndedItem?,
+    /** What the merged floating bar holds if it is docked at the top ([MergedTop]); null: no bar. Not drawn yet. */
+    val merged: MergedTop? = null,
 ) {
     /** Anything shows. */
     val showing: Boolean get() = bar != null || row.isNotEmpty() || ended != null
@@ -232,13 +298,15 @@ class FloatingStore {
         val row = (if (covered) emptyList() else order).flatMap { FloatingView.itemsOf(live, it) } +
             (rowChat?.let { FloatingView.itemsOf(live, it) } ?: emptyList())
         // The card's top level: the bar's own items (the floating chat's row isn't on it).
-        val card = bar?.let { b -> TopCard.of(b, (if (covered) emptyList() else order).flatMap { FloatingView.itemsOf(live, it) }, live) }
+        val barItems = (if (covered) emptyList() else order).flatMap { FloatingView.itemsOf(live, it) }
+        val card = bar?.let { b -> TopCard.of(b, barItems, live) }
+        val merged = bar?.let { b -> MergedTop.of(b, barItems, live) }
         // The call-ended pill: of the newest call someone ended while I was live in it, its chat off screen.
         val ended = if (covered) null else live.hungUps.keys
             .filter { !front.onScreen(it) && it !in away }
             .mapNotNull { c -> CallEnded.showing(live.chat(c), now, endedTapped)?.let { EndedItem(c, it.by, it.at) } }
             .maxByOrNull { it.at }
-        view = FloatingView(bar, row, barStays = bar != null && chosen == null, rowChat = rowChat, card = card, ended = ended)
+        view = FloatingView(bar, row, barStays = bar != null && chosen == null, rowChat = rowChat, card = card, ended = ended, merged = merged)
         return view
     }
 }

@@ -115,6 +115,9 @@ import com.chencohen.ptt.talk.live.LiveLayout
 import com.chencohen.ptt.talk.live.LiveMotion
 import com.chencohen.ptt.talk.live.LivePerson
 import com.chencohen.ptt.talk.live.LiveRect
+import com.chencohen.ptt.talk.live.MRect
+import com.chencohen.ptt.talk.live.MergedCard
+import com.chencohen.ptt.talk.live.MergedLayout
 import com.chencohen.ptt.talk.live.LiveSlot
 import com.chencohen.ptt.ui.live.PillRings
 import kotlinx.coroutines.flow.first
@@ -186,9 +189,190 @@ internal object FloatingRow {
     internal var myTag: TextView? = null
     internal var myFace: ImageView? = null
 
+    // ---- The merged card's videos (FloatingMerged places them) ----------------------------------------------------
+
+    /**
+     * This window is the merged card's now: the bar docked at the top shows one chat's two sides here, whose cells are
+     * the card's videos. A group, the floating chat's row and the bar under the floating chat keep the row's own.
+     */
+    internal fun cardRow(): Boolean = pillWindow != null && FloatingBar.mergedTop() && FloatingBar.chat != null && !groupRow() &&
+        outside == null && !com.chencohen.ptt.FloatingWindows.sheetOpen
+
+    internal fun videosInCard(): Boolean = cardRow() && topWindow?.isLaidOut == true
+
+    /** The window is put on the card now (its cells, timer and place are FloatingMerged's). */
+    internal var onCard = false
+
+    /** [cell] is the card's: not the row's to place. The call-ended pill stays the row's. */
+    private fun cardOwns(cell: LiveCell?): Boolean =
+        onCard && (cell === theirCell || (cell === myCell && endedShown() == 0L))
+
+    /** The card's timer over the videos: in this window, above them (the bar's window is under it). */
+    private var overTimer: TextView? = null
+
+    private fun enterCard(context: Context) {
+        onCard = true
+        topGlide.stop()
+        followCard(context)
+    }
+
+    /** Off the card: the cells and the window back as the row's own. */
+    private fun releaseCard(context: Context) {
+        onCard = false
+        theirCell?.leaveCard()
+        myCell?.leaveCard()
+        overTimer?.visibility = View.GONE
+        topCrop = null
+        touchable = null
+        anchorTop(context, animate = false)
+        Log.i(TAG, "videos: back in the row")
+    }
+
+    /**
+     * The window where the card is: the card's middle and top are this window's, so its places are the card's own
+     * numbers ([placeCardVideos]). It goes with the card as it slides, folds away or is dragged.
+     */
+    internal fun followCard(context: Context) {
+        if (!onCard) return
+        val params = topParams ?: return
+        val row = FloatingBar.pill ?: return
+        val holder = com.chencohen.ptt.FloatingWindows.pillWindow ?: return
+        val screen = context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds.width()
+        val centre: Float
+        val top: Float
+        val lifted = com.chencohen.ptt.FloatingWindows.pillParams
+        if (com.chencohen.ptt.FloatingWindows.moving && lifted != null) {
+            centre = lifted.x + row.left + row.width / 2f
+            top = (lifted.y + row.top).toFloat()
+        } else {
+            // The card is centred on the screen and rests at its window's padding: asked of the layout, not of the
+            // window's place, which is behind for a frame after a resize.
+            centre = screen / 2f + row.translationX
+            top = holder.paddingTop + row.translationY
+        }
+        val x = kotlin.math.round(centre - screen / 2f - topOrigin[0]).toInt()
+        val y = kotlin.math.round(top - topOrigin[1] - restTop).toInt()
+        if (params.x == x && params.y == y) return
+        params.x = x
+        params.y = y
+        topGlide.jump(x.toFloat(), y.toFloat())
+        layoutTop()
+    }
+
+    /** Their picture's shape now, its turn, and whether the turn is a quarter. */
+    private fun theirPicture(context: Context): Triple<Float, Int, Boolean> {
+        val shown = com.chencohen.ptt.talk.AndroidTalkVideoOut.shown.value ?: lastShown
+        lastShown = shown
+        val rotation = shown?.rotation ?: 0
+        val upright = com.chencohen.ptt.talk.VideoShape.upright(shown?.width ?: 0, shown?.height ?: 0, rotation, com.chencohen.ptt.talk.VideoShape.UPRIGHT)
+        val talker = theirTalker(context)
+        val said = talker?.let { com.chencohen.ptt.talk.LiveTalkVideo.shapes.value["${it.user}.${it.device}"] }?.let { it / 1000f }
+        return Triple(roomLive?.aspect ?: said ?: pretendShape ?: upright, rotation, com.chencohen.ptt.talk.VideoShape.turned(rotation))
+    }
+
+    /** Their clip's picture, [w] by [h] in their box, turned as it was taken. */
+    private fun sizeTheirPicture(box: FrameLayout, w: Int, h: Int, rotation: Int, turned: Boolean) {
+        val v = box.findViewWithTag<View>("video") ?: return
+        val (vw, vh) = if (turned) h to w else w to h
+        val lp = v.layoutParams
+        if (lp.width != vw || lp.height != vh) {
+            lp.width = vw
+            lp.height = vh
+            v.layoutParams = lp
+        }
+        v.rotation = rotation.toFloat()
+    }
+
+    /**
+     * The card's videos at [l]'s places, on the card's own frame ([FloatingMerged.shape]), and, with [timer], the
+     * card's timer over them.
+     */
+    internal fun placeCardVideos(context: Context, l: MergedLayout, timer: CharSequence?) {
+        if (!onCard) return
+        followCard(context)
+        val density = context.resources.displayMetrics.density
+        val middle = context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds.width() / 2f
+        val boxW = (MergedCard.VIDEO_W * density).toInt()
+        val boxH = (MergedCard.VIDEO_H * density).toInt()
+        val fade = (FloatingBar.pill?.alpha ?: 1f) * com.chencohen.ptt.FloatingWindows.barShown
+        fun put(cell: LiveCell?, r: MRect) {
+            if (cell == null || !cardOwns(cell)) return
+            cell.placeInCard(middle + r.x * density, restTop + r.y * density, r.w * density, r.h * density, r.radius * density, r.alpha * fade, boxW, boxH)
+        }
+        put(theirCell, l.videoHers)
+        put(myCell, l.videoMine)
+        // Their clip's picture fills the box, cut at its sides or ends; the room's own renderer does the same.
+        if (l.videoHers.alpha > 0f) theirBox?.let { box ->
+            val (shape, rotation, turned) = theirPicture(context)
+            val w = maxOf(boxW.toFloat(), boxH * shape)
+            sizeTheirPicture(box, kotlin.math.ceil(w).toInt(), kotlin.math.ceil(w / shape).toInt(), rotation, turned)
+        }
+        val stage = topCard ?: return
+        if (timer == null) {
+            overTimer?.visibility = View.GONE
+            return
+        }
+        val clock = overTimer?.takeIf { it.parent === stage } ?: FloatingMerged.timerView(context).also {
+            it.elevation = 8 * density
+            stage.addView(it, FrameLayout.LayoutParams((MergedCard.TIMER_W * density).toInt(), (MergedCard.TIMER_H * density).toInt(), Gravity.LEFT or Gravity.TOP))
+            overTimer = it
+        }
+        clock.translationX = middle + l.timer.x * density
+        clock.translationY = restTop + l.timer.y * density
+        clock.alpha = l.timer.alpha * fade
+        cardTimerText(timer)
+        clock.visibility = if (l.timer.alpha > 0f) View.VISIBLE else View.INVISIBLE
+    }
+
+    /** The timer over the videos counts. */
+    internal fun cardTimerText(text: CharSequence) {
+        overTimer?.let { if (it.text.toString() != text.toString()) it.text = text }
+    }
+
+    /**
+     * The window on the card: as large as the videos (and their timer) are at both ends of the card's move, and taking
+     * touches only on the videos shown where the move goes (a tap there is Full screen), and on other chats' pills.
+     */
+    internal fun cardWindow(context: Context) {
+        val window = topWindow?.takeIf { it.isAttachedToWindow } ?: return
+        if (!onCard) return
+        val (from, to) = FloatingMerged.ends() ?: return
+        val density = context.resources.displayMetrics.density
+        val middle = context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds.width() / 2f
+        fun rect(r: MRect) = android.graphics.Rect(
+            kotlin.math.floor(middle + r.x * density).toInt(), kotlin.math.floor(restTop + r.y * density).toInt(),
+            kotlin.math.ceil(middle + r.right * density).toInt(), kotlin.math.ceil(restTop + r.bottom * density).toInt(),
+        )
+        val want = android.graphics.Region()
+        val touch = android.graphics.Region()
+        val video = listOf(from, to).any { it.videoHers.alpha > 0f || it.videoMine.alpha > 0f }
+        for (l in listOf(from, to)) {
+            listOf(l.videoHers, l.videoMine).filter { it.alpha > 0f }.forEach { want.union(rect(it)) }
+            if (video && l.timer.alpha > 0f) want.union(rect(l.timer))
+        }
+        listOf(to.videoHers, to.videoMine).filter { it.alpha > 0f }.forEach { touch.union(rect(it)) }
+        val shadow = dp(context, 24)
+        for (r in topMotion.rects.values + topMotion.goals.values) {
+            val pill = android.graphics.Rect(r.x.toInt(), (restTop + r.y).toInt(), (r.x + r.w).toInt() + 1, (restTop + r.bottom).toInt() + 1)
+            touch.union(pill)
+            want.union(android.graphics.Rect(pill).apply { inset(-shadow, -shadow) })
+        }
+        val crop = android.graphics.Rect(want.bounds)
+        if (crop.isEmpty) crop.set(0, 0, 1, 1)
+        if (topCrop != crop) {
+            topCrop = crop
+            layoutTop()
+        }
+        val inWindow = android.graphics.Region(touch).also { it.translate(-crop.left, -crop.top) }
+        if (inWindow == touchable) return
+        touchable = inWindow
+        window.rootSurfaceControl?.setTouchableRegion(inWindow)
+    }
+
     /** The call clock under the card's video (option A); placed under the video's cell ([showTop]). */
     internal var cardClock: TextView? = null
     internal var topHiding = false
+    private var pillsUnder = 0
     // Several talking at once in a group (2026-11-25, hen): in a group chat's row, a cell for each member live, by their
     // "user.device" (their pictures through the room, else their face; the clip path's one decoder can't show
     // several), placed with mine by LiveGroupLayout; LiveCast keeps the four who spoke last in view, the chip offers
@@ -357,7 +541,8 @@ internal object FloatingRow {
         // Mine counts from the press, though the run isn't live yet: nothing that comes later moves the buttons.
         // My hands-free push counts too, though the shared view may not have it yet: the card doesn't fold at the lock.
         val live = floating.card != null || held || (FloatingBar.talking && FloatingBar.locked)
-        val on = side != CardSide.NONE && pillWindow != null && !moving && topTouch?.dragging != true && live && pills.isNotEmpty() &&
+        // The merged card has her face and its own timer: the old card's levels are off.
+        val on = side != CardSide.NONE && !FloatingBar.mergedTop() && pillWindow != null && !moving && topTouch?.dragging != true && live && pills.isNotEmpty() &&
             (withVideo || pills.all { it.video == 0f })
         if (on != cardOn || withVideo != cardVideo) Log.i(TAG, "card: ${if (on) "on" else "off"}${if (withVideo) " with video" else ""} (dock ${dock.edge}, moving $moving, videos ${videoPlace.height}, pills ${pills.size}, held $held)")
         val before = FloatingBar.cardLevels
@@ -448,7 +633,8 @@ internal object FloatingRow {
     internal fun anchorTop(context: Context, animate: Boolean = true) {
         topWindow?.takeIf { it.isLaidOut } ?: return
         val params = topParams ?: return
-        if (topHiding || topTouch?.dragging == true) return
+        // On the merged card the window is where the card is ([followCard]).
+        if (topHiding || topTouch?.dragging == true || onCard) return
         val (toX, toY) = anchorGoal(context, topMotion.goals.filter { !topMotion.leaving(it.key) }.values) ?: return
         if (!animate) {
             topGlide.jump(toX.toFloat(), toY.toFloat())
@@ -538,7 +724,14 @@ internal object FloatingRow {
         val at = windowAt()
         val left = (at[0] + params.x).toFloat()
         val top = (at[1] + params.y + restTop).toFloat()
-        return topMotion.rects.filterKeys { !topMotion.leaving(it) }.mapValues { (_, r) -> ScreenRect(left + r.x, top + r.y, left + r.x + r.w, top + r.y + r.h) }
+        val row = topMotion.rects.filterKeys { !topMotion.leaving(it) }.mapValues { (_, r) -> ScreenRect(left + r.x, top + r.y, left + r.x + r.w, top + r.y + r.h) }
+        val card = FloatingMerged.ends()?.second?.takeIf { onCard } ?: return row
+        // The merged card's videos too: the chat takes them over from where they are.
+        val density = topWindow?.resources?.displayMetrics?.density ?: return row
+        val middle = (topFull?.width() ?: return row) / 2f
+        return row + listOf(LiveLayout.THEIRS to card.videoHers, LiveLayout.MINE to card.videoMine).filter { it.second.alpha > 0f }.associate { (key, r) ->
+            key to ScreenRect(left + middle + r.x * density, top + r.y * density, left + middle + r.right * density, top + r.bottom * density)
+        }
     }
 
     /** The conversation the row is about, whose face and name theirs is, and since when each side is live. */
@@ -955,7 +1148,7 @@ internal object FloatingRow {
         theirCell?.free = theirFree
         myCell?.free = if (mine) myFreeVideo else myFree
         joinTop(
-            if (group) com.chencohen.ptt.talk.live.Joined.Kind.NONE
+            if (group || cardRow()) com.chencohen.ptt.talk.live.Joined.Kind.NONE
             else com.chencohen.ptt.talk.live.Joined.kind(
                 com.chencohen.ptt.talk.live.Joined.Side(theirOn, theirsVideo, theirFree),
                 com.chencohen.ptt.talk.live.Joined.Side(mine || myVoice, mine, if (mine) myFreeVideo else myFree),
@@ -1036,6 +1229,7 @@ internal object FloatingRow {
         if (topWindow?.isLaidOut != true) return
         val theirs = theirCell ?: return
         val mine = myCell ?: return
+        if (videosInCard()) enterCard(context) else if (onCard) releaseCard(context)
         val screen = context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds.width().toFloat()
         val window = windowAt()
         val gap = dp(context, 6).toFloat()
@@ -1043,20 +1237,18 @@ internal object FloatingRow {
         theirs.slides = false
         mine.slides = false
         // Their picture's shape: said with their key, else the first picture's; mine is the camera's, upright.
-        val shown = com.chencohen.ptt.talk.AndroidTalkVideoOut.shown.value ?: lastShown
-        lastShown = shown
-        val rotation = shown?.rotation ?: 0
-        val upright = com.chencohen.ptt.talk.VideoShape.upright(shown?.width ?: 0, shown?.height ?: 0, rotation, com.chencohen.ptt.talk.VideoShape.UPRIGHT)
-        val turned = com.chencohen.ptt.talk.VideoShape.turned(rotation)
-        val talker = theirTalker(context)
-        val said = talker?.let { com.chencohen.ptt.talk.LiveTalkVideo.shapes.value["${it.user}.${it.device}"] }?.let { it / 1000f }
-        val theirShape = roomLive?.aspect ?: said ?: pretendShape ?: upright
+        val (theirShape, rotation, turned) = theirPicture(context)
         val myShape = com.chencohen.ptt.talk.AndroidTalkVideoCapture.HEIGHT.toFloat() / com.chencohen.ptt.talk.AndroidTalkVideoCapture.WIDTH
         fun shape(cell: LiveCell) = if (cell === theirs) theirShape else myShape
         // Reading order: theirs, then mine. On the video card (option A) only the video: my voice push there is said by
         // the one button (the grey crossed microphone).
         val cardKey = videoCardKey()
-        val cells = listOf(theirs, mine).filter { it.on && (cardKey == null || it.key == cardKey) }
+        // On the merged card the bar's chat has no pills here: her face is there, my rim says I send, and its videos
+        // are the card's. Other chats' pills and the call-ended pill stay.
+        val merged = pillWindow != null && FloatingBar.mergedTop() && FloatingBar.chat != null
+        val cells = listOf(theirs, mine).filter {
+            it.on && (cardKey == null || it.key == cardKey) && !(merged && (!it.video || cardRow()) && !(it === mine && endedShown() != 0L))
+        }
         // A video is a pill round its picture (2026-12-01, hen), but not on the bar's card, which has its own look.
         val padded = cardKey == null
         theirs.videoPill = padded
@@ -1071,23 +1263,14 @@ internal object FloatingRow {
             screen - dp(context, 40), gap, pad,
         )
         // Each box's inside at its full size, centred in its cell: the growing frame uncovers it.
-        if (theirs.on && theirs.video) {
+        if (theirs.on && theirs.video && !cardOwns(theirs)) {
             val w = (h * theirShape).toInt()
             size(theirs.box, w, h.toInt())
-            theirs.box.findViewWithTag<View>("video")?.let { v ->
-                val (vw, vh) = if (turned) h.toInt() to w else w to h.toInt()
-                val lp = v.layoutParams
-                if (lp.width != vw || lp.height != vh) {
-                    lp.width = vw
-                    lp.height = vh
-                    v.layoutParams = lp
-                }
-                v.rotation = rotation.toFloat()
-            }
+            sizeTheirPicture(theirs.box, w, h.toInt(), rotation, turned)
         }
-        if (mine.on && mine.video) size(mine.box, (h * myShape).toInt(), h.toInt())
+        if (mine.on && mine.video && !cardOwns(mine)) size(mine.box, (h * myShape).toInt(), h.toInt())
         // Joined: one item, theirs, as wide as the joined pill; mine rests where it does (glides into it).
-        val joinedSize = if (joinedNow) theirs.both?.size(screen.toInt()) else null
+        val joinedSize = if (joinedNow && theirs in cells) theirs.both?.size(screen.toInt()) else null
         fun boxItem(cell: LiveCell) = VideoPill.size(h * shape(cell), h, pad, clockRow).let { (w, ph) -> LiveItem(cell.key, w, if (padded) ph else h, true) }
         // A voice pill held beside a standing hands-free video comes and goes without moving it (LiveItem.guest).
         fun guest(cell: LiveCell): Boolean {
@@ -1100,7 +1283,7 @@ internal object FloatingRow {
             g.cell.slides = false
             g.cell.pillSize(screen.toInt()).let { (w, ph) -> LiveItem(g.cell.key, w.toFloat(), ph.toFloat(), false, mark = g.cell.pill.marked) }
         }
-        val videoJoin = padded && videoJoined && joinKind != com.chencohen.ptt.talk.live.Joined.Kind.NONE && theirs.on && mine.on
+        val videoJoin = padded && videoJoined && joinKind != com.chencohen.ptt.talk.live.Joined.Kind.NONE && theirs.on && mine.on && theirs in cells && mine in cells
         val left = -window[0].toFloat()
         var targets: Map<String, LiveRect>
         if (videoJoin) {
@@ -1128,9 +1311,18 @@ internal object FloatingRow {
             } + others
             // The screen's own left edge and width, as the window sees them.
             val placed = LiveLayout.place(items, screen, gap, topRtl, left = left, guestMiddle = pad + h / 2)
-            targets = if (joinedSize != null && mine.on) placed + listOfNotNull(placed[LiveLayout.THEIRS]?.let { LiveLayout.MINE to it }) else placed
+            targets = if (joinedSize != null && mine.on && theirs in cells) placed + listOfNotNull(placed[LiveLayout.THEIRS]?.let { LiveLayout.MINE to it }) else placed
         }
         var placedTargets = cardFor(context, targets)
+        // Under the merged card: other chats' pills rest 8 dp below it, at its height as its move ends.
+        if (onCard) {
+            val under = FloatingMerged.restHeight(context) + dp(context, 8)
+            placedTargets = placedTargets.mapValues { (_, r) -> r.copy(y = r.y + under) }
+            if (placedTargets.isNotEmpty() && under != pillsUnder) {
+                pillsUnder = under
+                Log.i(TAG, "row: ${placedTargets.size} other pills ${under} px under the card's top")
+            }
+        }
         // The ended video's one grey goes round my pill, in the same move.
         val mineAt = placedTargets[LiveLayout.MINE]
         if (taken != null && endedShown() != 0L && mineAt != null && EndedVideo.SHELL in topMotion.rects) placedTargets = placedTargets + (EndedVideo.SHELL to mineAt)
@@ -1147,7 +1339,7 @@ internal object FloatingRow {
     internal fun moveTop(context: Context, targets: Map<String, LiveRect>, window: IntArray): Boolean {
         val goal = anchorGoal(context, targets.values)
         val params = topParams
-        if (goal != null && params != null && topMotion.rects.isEmpty() && !topHiding && topTouch?.dragging != true) {
+        if (goal != null && params != null && topMotion.rects.isEmpty() && !topHiding && topTouch?.dragging != true && !onCard) {
             topGlide.jump(goal.first.toFloat(), goal.second.toFloat())
             if (params.x != goal.first || params.y != goal.second) {
                 params.x = goal.first
@@ -1157,7 +1349,7 @@ internal object FloatingRow {
         }
         // From above the screen's top edge, the shadow too.
         val moved = topMotion.target(
-            targets, topDrop(context, goal?.second ?: params?.y ?: 0), dp(context, 16).toFloat(),
+            targets, topDrop(context, goal?.second?.takeUnless { onCard } ?: params?.y ?: 0), dp(context, 16).toFloat(),
             // On the card's lower level the items come out of the buttons' edge and go back into it: tucked, from no height.
             inPlace = inPlace(),
             // The call-ended pill always leaves up off the screen's top edge, wherever the row rests (hen's "B").
@@ -1265,10 +1457,10 @@ internal object FloatingRow {
             // My video leaves its slot as it shrinks; my voice face comes up from half way down their video.
             myCell?.vJoin = if (t.mineVideo) rects[LiveLayout.MINE]?.video ?: 0f else 1f - gone
         }
-        theirCell?.place(rects[LiveLayout.THEIRS], restTop)
-        myCell?.place(rects[LiveLayout.MINE], restTop)
+        if (!cardOwns(theirCell)) theirCell?.place(rects[LiveLayout.THEIRS], restTop)
+        if (!cardOwns(myCell)) myCell?.place(rects[LiveLayout.MINE], restTop)
         groupCells.forEach { (k, g) -> g.cell.place(rects[k], restTop) }
-        showUnion(rects)
+        if (!onCard) showUnion(rects) else unionShell?.show(null, restTop, 0f, emptyList())
         moreChip?.let { chip ->
             val r = rects[LiveGroupLayout.MORE]
             if (r == null) {
@@ -1379,6 +1571,7 @@ internal object FloatingRow {
      */
     internal fun touchTop() {
         val window = topWindow?.takeIf { it.isAttachedToWindow } ?: return
+        if (onCard) return cardWindow(window.context)
         val region = android.graphics.Region()
         // Up to the screen's own top edge, which what comes in and goes out passes through; nothing shows above it.
         val edge = -topAbove()
@@ -1897,6 +2090,26 @@ internal object FloatingRow {
                 return true
             }
             val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+            // On the merged card the videos are the card's: nothing is dragged; a tap on one is Full screen.
+            if (onCard) {
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        x0 = e.rawX
+                        y0 = e.rawY
+                        moved = false
+                    }
+                    MotionEvent.ACTION_MOVE -> if (kotlin.math.hypot(e.rawX - x0, e.rawY - y0) > slop) moved = true
+                    MotionEvent.ACTION_UP -> if (!moved) {
+                        val ended = endedShown()
+                        when {
+                            cardOwns(theirCell) && v === theirCell?.view || cardOwns(myCell) && v === myCell?.view -> FloatingBar.openFull(context)
+                            ended != 0L -> tapEnded(context, ended)
+                            else -> rowChat()?.let { intoChat(context, it) }
+                        }
+                    }
+                }
+                return true
+            }
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     x0 = e.rawX
@@ -2104,6 +2317,9 @@ internal object FloatingRow {
     internal fun removeTop() {
         val window = topWindow ?: return
         topWindow = null
+        onCard = false
+        overTimer = null
+        pillsUnder = 0
         main.removeCallbacks(topTick)
         main.removeCallbacks(topPulse)
         topMotion.clear()

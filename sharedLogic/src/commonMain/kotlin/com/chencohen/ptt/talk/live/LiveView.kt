@@ -203,6 +203,13 @@ data class ChatLive(
     val unheardBy: Set<String> = emptySet(),
     /** My held push's clip once [unheardBy] has someone: one short rejecting buzz under the finger, once per burst. */
     val cantHearBuzz: String? = null,
+    /** Her face's one circle in the merged floating bar, where her face is Push ([FaceCircle]). */
+    val faceCircle: FaceCircle = FaceCircle.DASHES,
+    /**
+     * My push here is live (not connecting) and its audio really goes out: the merged card's rim lights in my colour
+     * (hen 2026-12-02/03: that I send shows outside her face).
+     */
+    val sendingShown: Boolean = false,
 ) {
 
     val muted: Boolean get() = mutedUntil != null
@@ -285,6 +292,14 @@ data class ChatLive(
             val heardMe = heldPush?.let { if (sending) HeardFace.of(listeners, told, present) else HeardFace.WAITING }
             val unheardBy = if (heldPush == null) emptySet() else cantHear.filter { it in present || (told[it] ?: 0) in CanHearRules.SAVED }.toSet()
             val theirHandsFree = talkers.any { it.handsFree }
+            // Her face's circle follows who the chat shows as theirs ([ChatLive.them]).
+            val them = talkers.lastOrNull { it.user != me.user } ?: talkers.lastOrNull()
+            val faceCircle = FaceCircle.of(
+                cantHear = cantHear,
+                them = them,
+                bothInRoom = inputs.room == chat && present.any { it != me.user },
+                connecting = mine?.connecting == true,
+            )
             return ChatLive(
                 chat = chat,
                 talkers = talkers,
@@ -312,6 +327,8 @@ data class ChatLive(
                 heardBuzz = heldClip?.takeIf { HeardFace.buzz(it, heardMe.takeIf { listeners.all { u -> HeardStatus.heard(told[u] ?: 0) } }, buzzedFor = null) },
                 unheardBy = unheardBy,
                 cantHearBuzz = heldClip?.takeIf { unheardBy.isNotEmpty() },
+                faceCircle = faceCircle,
+                sendingShown = mine?.live == true && sending,
             )
         }
     }
@@ -329,6 +346,34 @@ enum class FaceRing {
 
     companion object {
         fun of(cantHear: Boolean): FaceRing = if (cantHear) CANT_HEAR else OWN_COLOUR
+    }
+}
+
+/**
+ * Her face's one circle in the merged floating bar, where her face is Push (hen 2026-12-02/03; never two circles):
+ * grey dashes while we aren't both in the room, none while we are and she is quiet, her colour while she talks (held:
+ * glowing with her voice; hands-free: steady), and the can't-hear circle ([FaceRing.CANT_HEAR]) before all of those.
+ */
+enum class FaceCircle {
+    DASHES,
+    NONE,
+    TALKING_HELD,
+    TALKING_HANDS_FREE,
+    CANT_HEAR;
+
+    companion object {
+        /**
+         * [them]: who the chat shows as talking (null: nobody), asked about in [cantHear] (with nobody talking, anyone
+         * there counts). [bothInRoom]: this chat's room is the one I'm in and someone else is there. [connecting]: my
+         * push isn't live yet, so the room isn't either.
+         */
+        fun of(cantHear: List<String>, them: LiveTalker?, bothInRoom: Boolean, connecting: Boolean): FaceCircle = when {
+            them?.let { it.user in cantHear } ?: cantHear.isNotEmpty() -> CANT_HEAR
+            them?.handsFree == true -> TALKING_HANDS_FREE
+            them != null -> TALKING_HELD
+            bothInRoom && !connecting -> NONE
+            else -> DASHES
+        }
     }
 }
 
@@ -379,6 +424,12 @@ object BarButtons {
     /** What a finger going down on Push does: a push as ever, or only the silence off (nothing is sent by it). */
     enum class Press { SEND, UNSILENCE }
 
+    /**
+     * What a tap on her face does in the merged floating bar (hen 2026-12-02/03): open or close the chat, stop my
+     * hands-free sending, or turn the silence off.
+     */
+    enum class Tap { CHAT, STOP, UNSILENCE }
+
     /** Push or Stop sending in Push's place ([main]), and Silence ([silence]). */
     data class Shown(val main: Main, val silence: Silence) {
         val pushShown: Boolean get() = main == Main.PUSH
@@ -387,12 +438,24 @@ object BarButtons {
         /** Push as silenced: grey, a crossed microphone. */
         val pushSilenced: Boolean get() = main == Main.PUSH && silence == Silence.ON
         val press: Press get() = if (pushSilenced) Press.UNSILENCE else Press.SEND
+
+        val tap: Tap get() = when {
+            main == Main.STOP_MINE -> Tap.STOP
+            silence == Silence.ON -> Tap.UNSILENCE
+            else -> Tap.CHAT
+        }
     }
 
     /** Stop sending's grey (no red), on every surface, as ARGB. */
     const val STOP_GREY: Int = 0xFF3A3940.toInt()
 
     val NONE: Shown = Shown(Main.PUSH, Silence.OFF)
+
+    /**
+     * The merged floating bar's Hang up is always in its place, so nothing shifts: lit only while she is hands-free,
+     * faint and deaf to touch otherwise.
+     */
+    fun hangLit(herHandsFree: Boolean): Boolean = herHandsFree
 
     fun decide(meHandsFree: Boolean, muted: Boolean): Shown =
         Shown(if (meHandsFree) Main.STOP_MINE else Main.PUSH, if (muted) Silence.ON else Silence.OFF)

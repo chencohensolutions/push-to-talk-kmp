@@ -127,13 +127,22 @@ internal object FloatingBar {
     // ---- The one Hang up, right of Push (HangUps, HangUpButton; 2026-12-01, hen) -----------------------------------
 
     internal var hangButton: FrameLayout? = null
-    private var hangBadge: TextView? = null
+    internal var hangBadge: TextView? = null
     /** How far Hang up is there, and how far its number is: both part of the bar's one move ([morphPill]). */
     internal var pillHang = 0f
     internal var pillBadge = 0f
     /** A chat is on it ([HangUps]), and there are several: where [pillHang] and [pillBadge] go. */
-    private var hangThere = false
-    private var hangSeveral = false
+    internal var hangThere = false
+    internal var hangSeveral = false
+
+    /** The bar is the merged card (FloatingMerged): docked at the top, not on the lock view, no call ringing on it. */
+    internal fun mergedTop(): Boolean = dock.edge == DockEdge.TOP && lockHost == null && ringing == null
+
+    /** The grab line (the merged card's handle). */
+    internal var grabLine: View? = null
+
+    /** How long after a tap on the merged card's face the chat opens: the cancel of the tap's push goes first. */
+    private const val TAP_CHAT_MS = 150L
 
     /** The shared list of who is on it, held over a hands-free renewal's gap. */
     private val hangList = com.chencohen.ptt.talk.live.HangUps()
@@ -313,7 +322,7 @@ internal object FloatingBar {
             return
         }
         val now = view(context).chat(c).pushRing
-        ring.visibility = if (locked || ringing != null) View.INVISIBLE else View.VISIBLE
+        ring.visibility = if (locked || ringing != null || mergedTop()) View.INVISIBLE else View.VISIBLE
         val grey = now == com.chencohen.ptt.talk.live.PushRing.CANT_HEAR && !talking && !urgent && ringing == null
         if (grey != pushGrey) {
             pushGrey = grey
@@ -404,6 +413,8 @@ internal object FloatingBar {
     /** Slid onto the microphone: this press goes on hands-free, voice, when let go (and until Stop). */
     internal var sideVoice = false
     internal var downX = 0f
+    /** When the finger went down on Push, by the touch's own clock (a tap on the merged card's face). */
+    private var downEventAt = 0L
     internal var chat: String? = null
     internal var title: String = ""
     internal var from: String? = null
@@ -455,7 +466,12 @@ internal object FloatingBar {
         // or sends it away, folded a tap or a swipe in brings it out); Push's are the shared PushGesture's ([touch]).
         val barTouch = com.chencohen.ptt.talk.live.BarTouch(slop / density)
         rowTouch = barTouch
-        pushGesture = com.chencohen.ptt.talk.live.PushGesture(com.chencohen.ptt.talk.live.PushOffer.bar(edge))
+        // The merged card's targets are nearer: they light where they are drawn.
+        pushGesture = com.chencohen.ptt.talk.live.PushGesture(
+            if (edge == DockEdge.TOP && lockHost == null) com.chencohen.ptt.talk.live.PushOffer.MERGED_TOP else com.chencohen.ptt.talk.live.PushOffer.bar(edge),
+        )
+        // New views (the bar moved to another edge, or shown again): nothing of the merged card's old ones.
+        FloatingMerged.forget()
         val row = object : FrameLayout(context) {
             private var downX = 0f
             private var downY = 0f
@@ -477,7 +493,8 @@ internal object FloatingBar {
             private fun spotAt(e: MotionEvent): com.chencohen.ptt.talk.live.BarSpot {
                 // Stop sending while its slide offers the camera is as Push: its own touches (MuteGesture), so a slide on
                 // it neither moves the bar nor swipes it. Hang up and Silence are buttons of their own.
-                val slides = stopShown && muteOffer(context) != null
+                // Not on the merged card: her face is Push there while I send too (a tap stops).
+                val slides = !mergedTop() && stopShown && muteOffer(context) != null
                 val others = listOfNotNull(chatButton, closeButton, muteButton, stopPill.takeIf { !slides }, hangButton) + faceViews.values.toList()
                 return com.chencohen.ptt.talk.live.BarGrip.spot(
                     e.x / density, e.y / density, dock.edge, width / density, height / density,
@@ -670,6 +687,7 @@ internal object FloatingBar {
         // The grab line, on the side facing the screen's inside (what still shows when the bar is folded): the bar can
         // be swiped toward its edge.
         val grab = View(context).apply { background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(0x66FFFFFF) } }
+        grabLine = grab
         val corner = Gravity.LEFT or Gravity.TOP
         // The handle's size and place are the shared BarGrip's (its touch area is drawn around the same line).
         val ref = 100f
@@ -743,6 +761,8 @@ internal object FloatingBar {
         pushSilenced = false
         unsilencing = false
         FloatingHangMenu.close()
+        FloatingMerged.forget()
+        grabLine = null
         hangButton = null
         hangBadge = null
         pillHang = 0f
@@ -985,7 +1005,19 @@ internal object FloatingBar {
                         v.isPressed = false
                         showLockHint(false)
                     }
-                    endTalk(context, send = true)
+                    // The merged card's face: a tap opens the chat. By the touch's own times: starting the push can hold
+                    // this thread past the tap's time before the lift is read.
+                    val tapped = mergedTop() && e.actionMasked == MotionEvent.ACTION_UP &&
+                        e.eventTime - downEventAt < com.chencohen.ptt.talk.live.PushGesture.TAP_MS
+                    // A tap's push is cancelled outright: the store's own tap rule goes by when it hears of the lift,
+                    // and opening the chat holds that back, so the tap went out as a push (seen on a slow emulator,
+                    // 2026-12-03).
+                    endTalk(context, send = !tapped)
+                    if (tapped) {
+                        Log.i(TAG, "face tapped: the chat opens")
+                        // After the cancel has reached the service, which waits for this thread too.
+                        chat?.let { c -> main.postDelayed({ if (pill != null) intoChat(context, c) }, TAP_CHAT_MS) }
+                    }
                 }
                 is com.chencohen.ptt.talk.live.PushGesture.Step.Swipe -> {
                     dragSample(awayAt(e), e.eventTime, first = false)
@@ -1000,6 +1032,7 @@ internal object FloatingBar {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 barDrag = false
+                downEventAt = e.eventTime
                 // Folded: Push isn't there to press; the bar comes out first.
                 if (folded) {
                     unfold()
@@ -1026,6 +1059,7 @@ internal object FloatingBar {
                     goingLive = false
                     pressedAt = System.currentTimeMillis()
                     follow(gesture.down(System.currentTimeMillis(), someoneCantHear(context), cameraAllowed(context)))
+                    FloatingMerged.update(context)
                 }
                 v.isPressed = true
             }
@@ -1072,6 +1106,7 @@ internal object FloatingBar {
         (button?.background as? GradientDrawable)?.setColor(if (urgent) URGENT else PINK)
         if (urgent) button?.setImageResource(R.drawable.ic_bubble_bell)
         refreshTop(context)
+        FloatingMerged.update(context)
     }
 
     /** The lock on the screen's inside of the push button while it is held (above it at the bottom). */
@@ -1087,7 +1122,7 @@ internal object FloatingBar {
             fitBar(holder.context)
             // Docked at the bottom with the card: the lock is on the card's hold level, in the bar's own view, and the
             // lock's room beside the bar stays out of the window (BarCard.stack).
-            val inRow = com.chencohen.ptt.talk.live.FloatDock.card(dock, FloatingWindows.videoPlace) == com.chencohen.ptt.talk.live.CardSide.BOTTOM
+            val inRow = mergedTop() || com.chencohen.ptt.talk.live.FloatDock.card(dock, FloatingWindows.videoPlace) == com.chencohen.ptt.talk.live.CardSide.BOTTOM
             homeLock(inRow)
             hintsRoom?.visibility = if (inRow) View.GONE else View.VISIBLE
             lock.animate().cancel()
@@ -1374,6 +1409,7 @@ internal object FloatingBar {
      * landed on the microphone). The label above the target at the top, under it at the bottom, above it upright.
      */
     internal fun placeSide() {
+        if (mergedTop()) return FloatingMerged.placeSide()
         val chat = chatButton ?: return
         val c = chat.context
         // From Chat's place to the one right left of Push: past Chat (or the faces) as far as Silence is there.
@@ -1401,6 +1437,7 @@ internal object FloatingBar {
      * card's lower level at the top dock by [shapePill]), or, at the bottom card, on the hold level in the bar's own view.
      */
     internal fun placeLock() {
+        if (mergedTop()) return FloatingMerged.placeLock()
         val lock = lockHint ?: return
         val push = pushBox ?: return
         val holder = pillWindow ?: return
@@ -1448,6 +1485,10 @@ internal object FloatingBar {
             if (ease != null) interpolator = ease
             addUpdateListener {
                 hintsShown = it.animatedValue as Float
+                if (mergedTop()) {
+                    pill?.let { row -> FloatingMerged.shape(row.context) }
+                    return@addUpdateListener
+                }
                 chatButton?.alpha = pillChat * barShown * (1f - hintsShown)
                 muteButton?.alpha = pillMute * barShown * (1f - hintsShown)
             }
@@ -1499,6 +1540,8 @@ internal object FloatingBar {
     internal fun shapePill() {
         val row = pill ?: return
         val context = row.context
+        if (mergedTop()) return FloatingMerged.shape(context)
+        FloatingMerged.leave(context)
         val upright = dock.edge.upright
         val pad = dp(context, 8)
         val gap = dp(context, 12)
@@ -1937,6 +1980,25 @@ internal object FloatingBar {
         val toAt = capsuleGoal
         pillMorph?.cancel()
         pillMorph = null
+        // The merged card has its own move; the bar's numbers are only kept as they would be, for when it is the bar
+        // again.
+        val row = pill
+        if (row != null && mergedTop()) {
+            pillStop = toStop
+            pillChat = toChat
+            pillDecline = toDecline
+            pillMute = toMute
+            pillMuted = toMuted
+            pillHang = toHang
+            pillBadge = toBadge
+            pillFaces = toFaces
+            capsuleAt = toAt
+            fitLocked = false
+            facesSettled()
+            updateStop()
+            FloatingMerged.update(row.context)
+            return
+        }
         if (pill == null || (pillStop == toStop && pillChat == toChat && pillDecline == toDecline && pillMute == toMute && pillMuted == toMuted &&
                 pillHang == toHang && pillBadge == toBadge &&
                 pillFaces == toFaces && capsuleAt == toAt && pillCard == cardGoal && pillDown == downGoal && cardWidth == cardWidthGoal)) {
@@ -2178,10 +2240,12 @@ internal object FloatingBar {
                 else -> 0f
             }.coerceIn(0f, 1f)
             val density = context.resources.displayMetrics.density
+            val merged = mergedTop()
+            // The merged card draws its own rim, and its Push (her face) has one size.
             if (ringing != null) barFace?.setStroke((density * 1.5f).toInt().coerceAtLeast(rimPx(context)), HERE)
-            else barFace?.setStroke(rimPx(context), RIM)
+            else if (!merged) barFace?.setStroke(rimPx(context), RIM)
             // Whole while it rings (Answer) or is locked; else as its ring has it, and grown with my voice.
-            val scale = (if (ringing != null || locked) 1f else pushScale) * (1f + 0.15f * (if (talking) level else 0f))
+            val scale = if (merged) 1f else (if (ringing != null || locked) 1f else pushScale) * (1f + 0.15f * (if (talking) level else 0f))
             button?.scaleX = scale
             button?.scaleY = scale
             updateStop()
@@ -2190,6 +2254,7 @@ internal object FloatingBar {
             followRun(context)
             updateHang(context)
             updatePushRing(context)
+            FloatingMerged.update(context)
             main.postDelayed(this, 60)
         }
     }
@@ -2199,6 +2264,7 @@ internal object FloatingBar {
         if (pillWindow == null) return@post
         if (talking) endTalk(context, send = true)
         ringing = call
+        FloatingMerged.leave(context)
         (button?.background as? GradientDrawable)?.setColor(HERE)
         button?.setImageResource(if (call.video) R.drawable.ic_bubble_video else R.drawable.ic_bubble_call)
         button?.contentDescription = context.getString(R.string.call_answer)
@@ -2288,6 +2354,20 @@ internal object FloatingBar {
             card.animate().scaleX(1.1f).scaleY(1.1f).alpha(0f).setDuration(200).start()
         }
         row?.let { fadeOff(it, delay = if (grows) 80L else 0L, ms = if (grows) 120L else 200L) } ?: remove()
+    }
+
+    /**
+     * A tap on a video of the merged card: the live talk full screen in the app, nothing dialled (docs/screens/calls.md).
+     * Live now, the same press goes on there; this window only stops holding it (as the Full screen button did).
+     */
+    internal fun openFull(context: Context) {
+        val chat = chat ?: return
+        if (lockHost != null) return
+        Log.i(TAG, "full screen from the card's video: $chat")
+        if (talking) letGoOfPress(context)
+        com.chencohen.ptt.openFullScreen(context, chat, fromFloating = true)
+        openChat(context, chat)
+        dismissNow()
     }
 
     internal fun openChat(context: Context, chat: String) = runCatching {

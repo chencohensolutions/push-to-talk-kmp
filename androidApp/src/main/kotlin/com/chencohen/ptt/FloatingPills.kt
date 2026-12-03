@@ -260,8 +260,79 @@ internal object FloatingPills {
             return pillW to pill.view.measuredHeight - pill.timerRoomNotCounted
         }
 
+        /** Placed by the merged card now ([placeInCard]); [place] puts its own look back. */
+        private var inCard = false
+
+        /**
+         * The cell as the merged card's video (FloatingMerged), its left, top, [w] and [h] in the window: the frame
+         * grows from her face's circle to the video's rectangle and back, uncovering the box ([boxW] by [boxH], its
+         * own size all the way) from its centre. No pill, no timer, no face on its corner, no shell round it.
+         */
+        fun placeInCard(left: Float, top: Float, w: Float, h: Float, corner: Float, alpha: Float, boxW: Int, boxH: Int) {
+            if (alpha <= 0f || w < 1f) {
+                if (view.visibility != View.GONE) view.visibility = View.GONE
+                return
+            }
+            if (!inCard) {
+                inCard = true
+                view.elevation = 0f
+                view.foreground = null
+                pill.view.visibility = View.GONE
+                both?.view?.visibility = View.GONE
+                videoTimer.visibility = View.GONE
+                cornerPill.visibility = View.GONE
+                tag?.alpha = 0f
+                box.clipToOutline = false
+                box.scaleX = 1f
+                box.scaleY = 1f
+                box.translationX = 0f
+                fill.setColor(Color.BLACK)
+                fill.alpha = 255
+                shellAlpha = 1f
+            }
+            val pw = kotlin.math.round(w).toInt()
+            val ph = kotlin.math.round(h).toInt()
+            val lp = view.layoutParams
+            if (lp.width != pw || lp.height != ph) {
+                lp.width = pw
+                lp.height = ph
+                view.layoutParams = lp
+            }
+            view.translationX = left
+            view.translationY = top
+            if (corner != radius) {
+                radius = corner
+                fill.cornerRadius = corner
+                view.invalidateOutline()
+            }
+            val bl = box.layoutParams
+            if (bl.width != boxW || bl.height != boxH) {
+                bl.width = boxW
+                bl.height = boxH
+                box.layoutParams = bl
+            }
+            box.alpha = 1f
+            box.translationY = (h - boxH) / 2f
+            if (box.visibility != View.VISIBLE) box.visibility = View.VISIBLE
+            view.alpha = alpha
+            if (view.visibility != View.VISIBLE) view.visibility = View.VISIBLE
+        }
+
+        /** Back to the row's own: what [placeInCard] changed and [place] doesn't set on every call. */
+        fun leaveCard() {
+            if (!inCard) return
+            inCard = false
+            view.elevation = 6 * density
+            view.foreground = edge
+            radius = -1f
+            edgeAlpha = -1f
+            tag?.alpha = 1f
+            view.visibility = View.GONE
+        }
+
         /** The cell at [rect] (null: not in the row), [rest] below the window's top. */
         fun place(rect: LiveRect?, rest: Int) {
+            leaveCard()
             if (rect == null) {
                 if (view.visibility != View.GONE) view.visibility = View.GONE
                 return
