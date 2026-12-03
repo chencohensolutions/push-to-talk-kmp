@@ -466,7 +466,10 @@ internal object FloatingBar {
         // or sends it away, folded a tap or a swipe in brings it out); Push's are the shared PushGesture's ([touch]).
         val barTouch = com.chencohen.ptt.talk.live.BarTouch(slop / density)
         rowTouch = barTouch
-        pushGesture = com.chencohen.ptt.talk.live.PushGesture(com.chencohen.ptt.talk.live.PushOffer.bar(edge))
+        // The merged card's targets are nearer: they light where they are drawn.
+        pushGesture = com.chencohen.ptt.talk.live.PushGesture(
+            if (edge == DockEdge.TOP && lockHost == null) com.chencohen.ptt.talk.live.PushOffer.MERGED_TOP else com.chencohen.ptt.talk.live.PushOffer.bar(edge),
+        )
         // New views (the bar moved to another edge, or shown again): nothing of the merged card's old ones.
         FloatingMerged.forget()
         val row = object : FrameLayout(context) {
@@ -2351,6 +2354,20 @@ internal object FloatingBar {
             card.animate().scaleX(1.1f).scaleY(1.1f).alpha(0f).setDuration(200).start()
         }
         row?.let { fadeOff(it, delay = if (grows) 80L else 0L, ms = if (grows) 120L else 200L) } ?: remove()
+    }
+
+    /**
+     * A tap on a video of the merged card: the live talk full screen in the app, nothing dialled (docs/screens/calls.md).
+     * Live now, the same press goes on there; this window only stops holding it (as the Full screen button did).
+     */
+    internal fun openFull(context: Context) {
+        val chat = chat ?: return
+        if (lockHost != null) return
+        Log.i(TAG, "full screen from the card's video: $chat")
+        if (talking) letGoOfPress(context)
+        com.chencohen.ptt.openFullScreen(context, chat, fromFloating = true)
+        openChat(context, chat)
+        dismissNow()
     }
 
     internal fun openChat(context: Context, chat: String) = runCatching {

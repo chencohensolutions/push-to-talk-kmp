@@ -121,7 +121,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     22 dp corners, the same size) with its time under it: no name tag, no dot. A held push beside a hands-free video is its
     own pill and goes without moving it; both hands-free (video and voice, or two videos), one pill round both, the
     cells abutting, the one clock at its centre and a name under each of two pictures (`UnionShell`, `VideoPill`);
-    one 300 ms move in and out. On the bar's top card (option A) the video keeps its own look.
+    one 300 ms move in and out. Not on the merged card at the top dock, whose videos are bare (below).
   - **Video**: a box at the top centre slides in from the very top edge of the screen and comes to rest just below
     the status bar (2026-11-24, hen: "enter from the edge of the screen and start just below the notification bar";
     250 ms; a swipe up sends it back out the same way): 23.6% of the screen high and as wide as
@@ -278,8 +278,19 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     call's one time); a held push has none. With only voice it has its own line, and the row steps down 26 dp.
     **Motion**: every change is one 300 ms move of all parts, each in a straight line; the window is sized once for the
     move and centred on the screen's middle.
-    **For now**, videos and the floating chat work as before: videos rest in their own place beside the card (the card is
-    laid out as for voice), the floating chat is its own drawer. A ringing call and the lock view keep the bar.
+    **Videos are the top of the card**: each 138 by 184 dp, 8 dp under the card's top, one centred, two side by side 8 dp
+    apart, hers on the left and mine on the right in both languages, the card widened to 300; the row 6 dp under them,
+    the timer pill over their bottom edge (between the two). A video grows out of her face's place (its 48 dp circle) to
+    its rectangle (corners 16 dp) and shrinks back, in the card's one move; her face stays Push below. It opens once
+    there is a picture to show (hers: the first picture; mine: the camera's), the side being as hands-free voice until
+    then. Her face until her first picture and her last picture frozen are as everywhere; mine is the camera mirrored.
+    No video pill, name, face on its corner or clock under it. **A tap on a video opens Full screen**
+    (docs/screens/calls.md); the videos are not dragged apart from the card. They are drawn in the row's window, put
+    where the card is and above it, taking touches only on the videos (`FloatingRow.placeCardVideos`, `cardWindow`);
+    other chats' voice pills rest 8 dp under the card. The slides' targets light where they are drawn: 50 dp to the
+    side, 52 dp down (`PushOffer.MERGED_TOP`).
+    **For now**, the floating chat is its own drawer (the row keeps its own place while it is open), and a group's videos
+    stay in the group's row. A ringing call and the lock view keep the bar.
     Logcat (`TalkBubble`): `merged her=… me=… circle=… timer=… sending=… chat=closed`. View ids: `float_push` (her
     face), `float_mute`, `merged_hang`, `merged_handle`, `merged_timer`.
   - **Docked at the bottom, one card only with the pills there** (2026-12-01, hen; `FloatDock.card`): the bar is one card

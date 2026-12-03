@@ -635,7 +635,14 @@ internal object FloatingWindows {
             // took no touches; a tap there went on to the app under it, which Android blocks under an overlay, with
             // its "isn't adapted to the latest Android version" toast (2026-11-29, hen: "i can't interact with the
             // bottom bar"). [touchBar] tells Android only when the area changed.
-            holder.viewTreeObserver.addOnPreDrawListener { if (pill === row) touchBar(); true }
+            holder.viewTreeObserver.addOnPreDrawListener {
+                if (pill === row) {
+                    touchBar()
+                    // The merged card's videos go with it however it moves.
+                    FloatingMerged.follow(context)
+                }
+                true
+            }
             // The keyboard coming up, or an app going full screen, folds the bar (when nothing is going on in it).
             holder.setOnApplyWindowInsetsListener { _, insets ->
                 // At the bottom, the gesture area as the bar's own window gets it: the app's window metrics read when
@@ -1076,6 +1083,7 @@ internal object FloatingWindows {
         params.x = moveFrom[0] + dx.toInt()
         params.y = moveFrom[1] + dy.toInt()
         runCatching { holder.context.getSystemService(WindowManager::class.java).updateViewLayout(holder, params) }
+        FloatingRow.followCard(holder.context)
         val (x, y) = (pill ?: return).let { row ->
             (params.x + row.left + row.width / 2f) to (params.y + row.top + row.height / 2f)
         }
@@ -1495,7 +1503,8 @@ internal object FloatingWindows {
         val ease = android.view.animation.AccelerateInterpolator()
         // All the way past the screen's edge, in one move that nothing stops half way (slideOff).
         slideOff(row, 200, fade = true)
-        if (outside == null) topCard?.let { card ->
+        // The merged card's videos go with the card itself.
+        if (outside == null && !FloatingRow.onCard) topCard?.let { card ->
             val up = restTop + (topMotion.rects.values.maxOfOrNull { it.bottom } ?: 0f) + dp(context, 12) + (topParams?.y ?: 0)
             card.animate().translationY(-up).alpha(0f).setDuration(200).setInterpolator(ease).start()
         }
@@ -1505,8 +1514,8 @@ internal object FloatingWindows {
     /** Both pieces slide away (the pill down, the top box up), then go. */
     internal fun dismissNow() {
         val row = pill ?: return remove()
-        // The floating chat's row stays while that chat is live.
-        if (outside == null) hideTop()
+        // The floating chat's row stays while that chat is live; the merged card's videos slide off with the card.
+        if (outside == null && !FloatingRow.onCard) hideTop()
         // Off the screen's very edge, past the system bar.
         slideOff(row, SLIDE_MS, fade = false)
     }

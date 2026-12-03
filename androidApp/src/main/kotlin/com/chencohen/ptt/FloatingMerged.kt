@@ -72,6 +72,8 @@ internal object FloatingMerged {
     private var look = Look(0f, 0f, 0f, 0f)
     private var goalLook = look
     private var move: android.animation.ValueAnimator? = null
+    private var moveFrom: MergedLayout? = null
+    private var restH = 0f
 
     private var glow: View? = null
     private var faceBox: FrameLayout? = null
@@ -92,6 +94,8 @@ internal object FloatingMerged {
     fun forget() {
         move?.cancel()
         move = null
+        moveFrom = null
+        restH = 0f
         shown = false
         layout = null
         goal = null
@@ -131,11 +135,16 @@ internal object FloatingMerged {
                 if (FloatingBar.sendingVideo || FloatingBar.goingLive) SideState.VIDEO else SideState.HANDS_FREE
             else -> SideState.QUIET
         }
-        // Videos keep their own place for now: the card is laid out as for voice.
-        fun voice(s: SideState) = if (s == SideState.VIDEO) SideState.HANDS_FREE else s
+        // A video is in the card once its cell shows one (her first picture, my camera's): until then that side is as
+        // hands-free voice. A group's videos stay in the row.
+        val inCard = FloatingRow.videosInCard()
+        val herVideo = inCard && FloatingRow.theirCell?.let { it.on && it.video } == true
+        val myVideo = inCard && FloatingRow.myCell?.let { it.on && it.video } == true && FloatingRow.endedShown() == 0L
+        val herDrawn = if (herVideo) SideState.VIDEO else if (her == SideState.VIDEO) SideState.HANDS_FREE else her
+        val meDrawn = if (me == SideState.HOLD) me else if (myVideo) SideState.VIDEO else if (me == SideState.VIDEO) SideState.HANDS_FREE else me
         val density = context.resources.displayMetrics.density
         val screen = context.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds
-        val target = MergedCard.layout(MergedInput(voice(her), voice(me), false, 0f, screen.width() / density, screen.height() / density))
+        var target = MergedCard.layout(MergedInput(herDrawn, meDrawn, false, 0f, screen.width() / density, screen.height() / density))
         val herHandsFree = her == SideState.HANDS_FREE || her == SideState.VIDEO
         // With two or more calls Hang up is their menu, whoever's face is on the card.
         val lit = com.chencohen.ptt.talk.live.BarButtons.hangLit(herHandsFree) || (FloatingBar.hangThere && FloatingBar.hangSeveral)
@@ -153,9 +162,13 @@ internal object FloatingMerged {
             c.show(faceCircle, color, FloatingBar.urgent && FloatingBar.talking, level)
         }
         greyFace(faceCircle == FaceCircle.CANT_HEAR)
+        // A held push has no timer, though it shows a video.
+        if (!herHandsFree && !(FloatingBar.talking && FloatingBar.locked)) target = target.copy(timer = target.timer.copy(alpha = 0f))
         showTimer(target, m?.timerSince ?: 0L, me)
         paintWords(context)
-        val line = "merged her=$her me=$me circle=$faceCircle timer=${target.timerKind} sending=$sending chat=closed"
+        val videos = listOfNotNull("hers".takeIf { herVideo }, "mine".takeIf { myVideo }).joinToString("+").ifEmpty { "none" }
+        val line = "merged her=$her me=$me circle=$faceCircle timer=${target.timerKind} sending=$sending chat=closed videos=$videos" +
+            if (!inCard && chat != null && Group.idOf(chat) != null) " (a group: videos stay in the row)" else ""
         if (line != logged) {
             logged = line
             Log.i(TAG, line)
@@ -170,13 +183,17 @@ internal object FloatingMerged {
         if (from == null || !row.isLaidOut) {
             layout = target
             look = to
+            restH = target.card.h
             shape(context)
             fitRest(context)
+            FloatingRow.cardWindow(context)
             return
         }
         val fromLook = look
-        // One window for the whole move, holding where the card is and where it is going.
+        // One window for the whole move, holding where the card is and where it is going; the videos' the same.
         fit(context, from, target)
+        moveFrom = from
+        FloatingRow.cardWindow(context)
         move = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 300
             interpolator = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
@@ -195,13 +212,57 @@ internal object FloatingMerged {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
                     if (cancelled) return
                     move = null
+                    moveFrom = null
                     fitRest(context)
-                    // The videos rest beside the card as it is now.
-                    FloatingRow.anchorTop(context)
+                    val taller = restH != target.card.h
+                    restH = target.card.h
+                    shape(context)
+                    FloatingRow.cardWindow(context)
+                    // Other chats' pills, or a group's videos, rest by the card as it is now.
+                    if (taller) {
+                        FloatingRow.placeTop(context)
+                        FloatingRow.anchorTop(context)
+                    }
                 }
             })
             start()
         }
+    }
+
+    /** The card's places at the two ends of its move (both the same at rest); null: no card. */
+    fun ends(): Pair<MergedLayout, MergedLayout>? {
+        val to = goal?.takeIf { shown } ?: return null
+        return (moveFrom ?: to) to to
+    }
+
+    /** The card's height at rest (during a move: before it), in pixels. */
+    fun restHeight(context: Context): Int = px(context, restH)
+
+    /** The card moved without being shaped (a slide, a drag, a fade): its videos go with it. */
+    fun follow(context: Context) {
+        if (!shown || !FloatingRow.onCard) return
+        layout?.let { FloatingRow.placeCardVideos(context, it, overVideoText()) }
+    }
+
+    /** The timer's text while it is drawn over the videos (either end of the move has one); null: the bar draws it. */
+    private fun overVideoText(): CharSequence? {
+        val (from, to) = ends() ?: return null
+        val video = FloatingRow.onCard && listOf(from, to).any { it.videoHers.alpha > 0f || it.videoMine.alpha > 0f }
+        return if (video) timer?.text ?: "" else null
+    }
+
+    /** The card's one timer: a white clock in a dark pill. */
+    fun timerView(context: Context): TextView = TextView(context).apply {
+        id = R.id.merged_timer
+        setTextColor(Color.WHITE)
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14.5f)
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 600, false)
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        maxLines = 1
+        textDirection = View.TEXT_DIRECTION_LTR
+        background = GradientDrawable().apply { cornerRadius = dp(context, 11).toFloat(); setColor(0xB8000000.toInt()) }
+        visibility = View.INVISIBLE
     }
 
     /** The window as the card rests, or, during a move, as large as the move needs. */
@@ -264,18 +325,7 @@ internal object FloatingMerged {
             b.scaleY = 1f
         }
         FloatingBar.pushRing?.visibility = View.INVISIBLE
-        val time = TextView(context).apply {
-            id = R.id.merged_timer
-            setTextColor(Color.WHITE)
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14.5f)
-            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 600, false)
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            maxLines = 1
-            textDirection = View.TEXT_DIRECTION_LTR
-            background = GradientDrawable().apply { cornerRadius = dp(context, 11).toFloat(); setColor(0xB8000000.toInt()) }
-            visibility = View.INVISIBLE
-        }
+        val time = timerView(context)
         row.addView(time, FrameLayout.LayoutParams(dp(context, MergedCard.TIMER_W.toInt()), dp(context, MergedCard.TIMER_H.toInt()), Gravity.LEFT or Gravity.TOP))
         timer = time
         FloatingBar.grabLine?.let { g ->
@@ -314,6 +364,7 @@ internal object FloatingMerged {
         shown = false
         move?.cancel()
         move = null
+        moveFrom = null
         layout = null
         goal = null
         logged = null
@@ -424,7 +475,10 @@ internal object FloatingMerged {
             it.alpha = if (FloatingBar.hangSeveral) look.hang else 0f
         }
         place(FloatingBar.grabLine, l.handle, l.handle.alpha)
-        place(timer, l.timer, l.timer.alpha, l.timer.alpha > 0f)
+        // Over the videos the timer is drawn in their window, which is above this one.
+        val over = overVideoText()
+        place(timer, l.timer, l.timer.alpha, l.timer.alpha > 0f && over == null)
+        FloatingRow.placeCardVideos(context, l, over)
         if (FloatingBar.hintsOn) {
             FloatingBar.placeSide()
             FloatingBar.placeLock()
@@ -449,7 +503,9 @@ internal object FloatingMerged {
         if (label.visibility != View.VISIBLE) return
         label.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         label.translationX = cx - label.measuredWidth / 2f
-        label.translationY = cy - side / 2f - label.measuredHeight - dp(c, 9)
+        // With a video above the row the label would be under its window: it goes below the target then.
+        val video = goal?.let { it.videoHers.alpha > 0f || it.videoMine.alpha > 0f } == true
+        label.translationY = if (video) cy + side / 2f + dp(c, 4) else cy - side / 2f - label.measuredHeight - dp(c, 9)
     }
 
     /** The lock under her face, in the card. */
@@ -482,6 +538,7 @@ internal object FloatingMerged {
             ?: return
         val text = Elapsed.long(Elapsed.seconds(from, System.currentTimeMillis()))
         if (time.text.toString() != text) time.text = text
+        FloatingRow.cardTimerText(text)
     }
 
     /** What TalkBack and the emulator read on the buttons the card shows. */
