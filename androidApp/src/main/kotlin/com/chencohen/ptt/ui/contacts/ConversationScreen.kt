@@ -13,6 +13,8 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.layout
@@ -3226,7 +3228,8 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 val author = if (mine) "" else message.author ?: message.user
                 com.chencohen.ptt.ui.face.FaceSticker(author, message.face - 1, message.body)
             } else if (collapsed != null) {
-                collapsed()
+                // Where its line ends (under the bubble's top padding): what is above stays as the bubble moves ([FoldFrame]).
+                Box(if (fold != null) Modifier.onPlaced { fold.line = it.positionInParent().y + it.size.height } else Modifier) { collapsed() }
             } else {
                 if (liveEdit != null) Text(stringResource(R.string.chat_editing), color = LibraryColors.Accent, style = LibraryType.Small, modifier = Modifier.padding(bottom = 2.dp))
                 Text(
@@ -4289,6 +4292,8 @@ internal class FoldFrame {
     /** Closing: the size it shrinks to while what is in it is still the open thread, until the folded line replaces it. */
     var hold by mutableStateOf<androidx.compose.ui.unit.IntSize?>(null)
     var open = false
+    /** The bottom of its line, under the bubble's top padding: what is above stays put, the thread under it slides. */
+    var line = -1f
     var size: androidx.compose.animation.core.Animatable<androidx.compose.ui.unit.IntSize, androidx.compose.animation.core.AnimationVector2D>? = null
     var target: androidx.compose.ui.unit.IntSize? = null
     var scope: kotlinx.coroutines.CoroutineScope? = null
@@ -4318,11 +4323,16 @@ private fun Modifier.foldFrame(fold: FoldFrame, colour: Color): Modifier = drawW
     val moving = kotlin.math.abs(inner.width - size.width) >= 1f || kotlin.math.abs(inner.height - size.height) >= 1f
     if (!moving) { drawContent(); return@drawWithContent }
     val folded = fold.folded
-    if (folded != null && inner.height > size.height) {
-        // The line stays where it is; the thread under it rides on the bubble's bottom edge.
-        val line = (folded.height - 8.dp.toPx()).coerceIn(0f, size.height)
+    if (folded != null && fold.line >= 0f && inner.height > size.height && inner.height > folded.height) {
+        // The line stays where it is, at its own height (cut where the folded bubble ends, it shrank at the start and grew
+        // back at the end, hen 20:54). The thread under it is pulled up under it by as much as the bubble has still to
+        // grow, so at the folded size none of it shows and at the open size it is in its place; a strip of the bubble's
+        // colour under it eases from the folded line's bottom padding to nothing.
+        val line = (fold.line + 8.dp.toPx()).coerceIn(0f, size.height)
+        val progress = ((size.height - folded.height) / (inner.height - folded.height).toFloat()).coerceIn(0f, 1f)
+        val pull = (inner.height - line) * (1f - progress)
         clipRect(0f, 0f, size.width, line) { this@drawWithContent.drawContent() }
-        clipRect(0f, line, size.width, size.height) { translate(top = size.height - inner.height) { this@drawWithContent.drawContent() } }
+        clipRect(0f, line, size.width, size.height) { translate(top = -pull) { this@drawWithContent.drawContent() } }
     } else drawContent()
     // The tray's line, on the bubble's edge where it is now.
     val w = 1.5.dp.toPx()
