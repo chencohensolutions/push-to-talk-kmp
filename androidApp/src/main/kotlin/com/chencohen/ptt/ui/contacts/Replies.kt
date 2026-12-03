@@ -398,7 +398,6 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
     // A tray of only the writing box (no thread yet): the tray itself grows from nothing with the box, and shrinks with it.
     val boxUi = LocalReplyBox.current
     val onlyBox = if (boxUi != null && !LocalBoxHeld.current && replies.isEmpty() && header == null && footer == null && live.size == 1 && live[0].box) live[0].key else null
-    @Suppress("NAME_SHADOWING") val modifier = if (boxUi != null && onlyBox != null) modifier.boxGrow(boxUi, onlyBox) else modifier
     val label = pluralStringResource(R.plurals.chat_replies, replies.size, replies.size)
     // The tray is the bubble's own lower part, outlined like my bubble before it's received (2026-11-29, hen: "the
     // border width ... should be even, just like a real bubble that hasn't received yet"): one 1.5 dp line in the
@@ -421,9 +420,11 @@ internal fun ReplyCard(replies: List<TextMessage>, rootMine: Boolean, onPicture:
         end -> RoundedCornerShape(bottomStart = WINDOW_RADIUS, bottomEnd = WINDOW_RADIUS)
         else -> androidx.compose.ui.graphics.RectangleShape
     }
+    // The tray of only the box grows inside its bleed, so its clip has the tray's whole width (a clip on the outer box cut the bleed off: the tray stood inset in the bubble, the box cut at its start; hen 2026-12-03).
+    val grow = if (boxUi != null && onlyBox != null) Modifier.boxGrow(boxUi, onlyBox) else Modifier
     Box(modifier) {
         Column(
-            (if (window) Modifier.fillMaxWidth().padding(start = TRAY_FRAME, end = TRAY_FRAME, bottom = if (end) TRAY_FRAME else 0.dp) else Modifier.padding(top = if (flush) 0.dp else 6.dp).bleed(FOOT_SIDE, footBottom))
+            (if (window) Modifier.fillMaxWidth().padding(start = TRAY_FRAME, end = TRAY_FRAME, bottom = if (end) TRAY_FRAME else 0.dp).then(grow) else Modifier.bleed(FOOT_SIDE, footBottom).then(grow).padding(top = if (flush) 0.dp else 6.dp))
                 // A square tray isn't cut at all: nothing in it reaches past its own box (2026-11-29, hen: "the scroll
                 // is still janky").
                 .then(if (tray === androidx.compose.ui.graphics.RectangleShape) Modifier else Modifier.clip(tray))
@@ -1027,10 +1028,12 @@ internal fun CollapsedPicture(
     fold: com.chencohen.ptt.messaging.ReplyFold.Fold,
     root: TextMessage,
     preview: suspend (String, String) -> ByteArray?,
-    expand: () -> Unit,
+    toggle: () -> Unit,
     modifier: Modifier = Modifier,
-    /** This line is the one the reader just tapped open's answer (a collapse): its chevron turns in. */
+    /** This line is the one the reader just tapped: its chevron turns. */
     animate: Boolean = false,
+    /** Opened in place: the picture shows under this same line, which stays where it is, ⌃ for ⌄ (2026-12-02, hen). */
+    open: Boolean = false,
 ) {
     val colour = if (root.outgoing) LibraryColors.Mine else LibraryColors.Theirs
     val ink = if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs
@@ -1038,16 +1041,16 @@ internal fun CollapsedPicture(
     val sent = remember(root.at, dayWord) { dayWord + " " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(root.at)) }
     val title = when {
         fold.whole -> pluralStringResource(R.plurals.fold_whole, fold.pictures, fold.caption.ifEmpty { stringResource(R.string.chat_reply_picture) }, fold.pictures)
-        fold.single -> stringResource(if (root.outgoing) R.string.fold_single_mine else R.string.fold_single_theirs, sent)
+        fold.single -> stringResource(if (root.outgoing) R.string.fold_single_mine else R.string.fold_single_theirs)
         else -> stringResource(R.string.fold_picture_n, fold.number)
     }
-    val said = stringResource(R.string.fold_open)
+    val said = stringResource(if (open) R.string.fold_close else R.string.fold_open)
     val thumbs = if (fold.whole) fold.items.take(3) else listOf(fold.item)
     val side = if (fold.whole) 24.dp else 32.dp
     Row(
         modifier.fillMaxWidth().background(colour).testTag("fold-${fold.root}-${fold.item}")
             .semantics { contentDescription = said }
-            .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = said, onClick = expand)
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = said, onClick = toggle)
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1061,7 +1064,10 @@ internal fun CollapsedPicture(
             }
         }
         Text(title, style = LibraryType.Message, color = ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        FoldChevron(open = false, tint = ink, fill = ink.copy(alpha = 0.12f), animate = animate)
+        // The time and the chevron together at the line's end (the left in Hebrew), so the chevron never moves as it opens
+        // (2026-12-02, hen: "the chevron should be to the left with the time so it wouldn't move when open").
+        Text(sent, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f), maxLines = 1)
+        FoldChevron(open = open, tint = ink, fill = ink.copy(alpha = 0.12f), animate = animate)
     }
 }
 
@@ -1072,30 +1078,29 @@ internal fun CollapsedPicture(
  * words on one line, their time and ⌄, which opens it in place; its tray of earlier replies stays under it.
  */
 @Composable
-internal fun CollapsedText(fold: com.chencohen.ptt.messaging.ReplyFold.Fold, root: TextMessage, expand: () -> Unit, animate: Boolean = false) {
+internal fun CollapsedText(fold: com.chencohen.ptt.messaging.ReplyFold.Fold, root: TextMessage, toggle: () -> Unit, animate: Boolean = false, open: Boolean = false) {
     val ink = if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs
     val time = remember(root.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(root.at)) }
-    val said = stringResource(R.string.fold_open)
+    val said = stringResource(if (open) R.string.fold_close else R.string.fold_open)
+    // One line folded; opened, the same line's words go on below it, wrapped, while the time and the chevron stay at its
+    // top end (the left in Hebrew), where they were (2026-12-02, hen: "the chevron should be to the left with the time so
+    // it wouldn't move when open"). Always a ⌄: folded, the tray under it has only the thread's first part.
     Row(
         Modifier.testTag("fold-${fold.root}-").semantics { contentDescription = said }
-            .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = said, onClick = expand),
-        verticalAlignment = Alignment.CenterVertically,
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = said, onClick = toggle),
+        verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(root.body.replace('\n', ' ').trim(), style = LibraryType.Message, color = ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        Text(time, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f), maxLines = 1)
-        FoldChevron(open = false, tint = ink, fill = ink.copy(alpha = 0.12f), animate = animate)
+        Text(
+            if (open) root.body.trim() else root.body.replace('\n', ' ').trim(), style = LibraryType.Message, color = ink,
+            maxLines = if (open) Int.MAX_VALUE else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false).padding(top = 2.dp),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(time, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f), maxLines = 1)
+            FoldChevron(open = open, tint = ink, fill = ink.copy(alpha = 0.12f), animate = animate)
+        }
     }
-}
-
-/** ⌃ by the time of a text message opened in place from its compact line: folds it again. */
-@Composable
-internal fun FoldToggle(open: Boolean, ink: androidx.compose.ui.graphics.Color, toggle: () -> Unit, animate: Boolean = false) {
-    val said = stringResource(if (open) R.string.fold_close else R.string.fold_open)
-    Box(
-        Modifier.testTag("fold-collapse").semantics { contentDescription = said }
-            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = toggle),
-    ) { FoldChevron(open = open, tint = ink, fill = ink.copy(alpha = 0.12f), animate = animate) }
 }
 
 /**
@@ -1107,7 +1112,7 @@ internal fun FoldToggle(open: Boolean, ink: androidx.compose.ui.graphics.Color, 
 internal fun FoldChevron(open: Boolean, tint: androidx.compose.ui.graphics.Color, fill: androidx.compose.ui.graphics.Color, animate: Boolean, modifier: Modifier = Modifier) {
     val target = if (open) 180f else 0f
     val turn = remember { Animatable(if (animate) 180f - target else target) }
-    LaunchedEffect(Unit) { if (turn.value != target) turn.animateTo(target, tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    LaunchedEffect(target) { if (turn.value != target) turn.animateTo(target, tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
     Box(modifier.size(28.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(Modifier.size(20.dp).graphicsLayer { rotationZ = turn.value }) {
             val w = size.width
@@ -1124,16 +1129,6 @@ internal fun FoldChevron(open: Boolean, tint: androidx.compose.ui.graphics.Color
             )
         }
     }
-}
-
-/** ⌃ in the corner of a picture the reader opened in place: collapses it again. */
-@Composable
-internal fun CollapseButton(collapse: () -> Unit, modifier: Modifier = Modifier, animate: Boolean = false) {
-    val said = stringResource(R.string.fold_close)
-    Box(
-        modifier.testTag("fold-collapse").semantics { contentDescription = said }
-            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = collapse),
-    ) { FoldChevron(open = true, tint = androidx.compose.ui.graphics.Color.White, fill = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f), animate = animate) }
 }
 
 /** The ⤢ on a picture of the message page that has replies (a 26 dp circle in its top end corner): opens that picture's thread page. */

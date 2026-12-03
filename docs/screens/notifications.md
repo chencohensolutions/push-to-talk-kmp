@@ -14,12 +14,34 @@ woken by the server's push and reads the texts from its queue; nothing of a text
 - The app asks for the notifications permission at first start (after the local network one); the answer goes to
   the server with the push token, which sends high-priority pushes only to phones that show notifications.
 
+## Sound
+
+Every incoming notification of Talk's plays Talk's own sound, `res/raw/message_tone.wav`, not the phone's default
+(2026-12-02, hen). A channel's sound can't change once made, so each kind has a channel of its own for it:
+
+| Notification | Channel with Talk's sound | Follows Settings › Notifications › Notification sound |
+| --- | --- | --- |
+| Messages | `messages_chime` | yes: Phone's sound posts on `messages` |
+| Urgent messages | `messages_urgent_chime` (`messages_urgent_dnd_chime`) | no, always Talk's |
+| Missed push, Pushed to you | `talk_chime` | yes: Phone's sound posts on `talk` |
+| Missed call | `calls_missed_chime` | yes: Phone's sound posts on `calls_missed` |
+| App updates | `app_updates_chime` | no, always Talk's |
+
+The channel names the sound by name (`android.resource://<package>/raw/message_tone`), never by resource number:
+numbers change between builds and a channel's sound can't, so the earlier channels (numbered) came to point at other
+resources. Each channel above takes over importance, vibration, badge and lock-screen visibility from its earlier
+one, which is then deleted: `messages_tone` (or `messages_calm`, `messages_soft`), `messages_urgent`,
+`messages_urgent_dnd`, `talk_tone`, `calls_missed_tone`, `app_updates_tone` and `app_updates`. Where there was no
+earlier one, missed pushes and missed calls take them from `talk` and `calls_missed`, which stay for Phone's sound.
+The talk session's ongoing call notification is silent: the user started it. Quiet messages, ringing
+and the Talk playing channels are as before.
+
 ## App updates
 
 When the server pushes `app_update` and its release is newer than the app (release builds only): with Install updates
 automatically (the default) the update installs by itself when nothing is going on, and this notification shows only
 when Android wants the user to confirm (a tap opens Android's screen) or Install unknown apps is off. Otherwise, once
-per version, "Talk 1.3.0 is available", "Tap to update.", on the App updates channel; a
+per version, "Talk 1.3.0 is available", "Tap to update.", on the App updates channel (Talk's sound); a
 tap opens the app and starts the update ([design.md](../design.md), "App updates").
 
 ## Talk (background)
@@ -38,14 +60,14 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
   didn't know. A tap opens that conversation's Talk screen. When it ends it goes at once (2026-11-25, hen: "show
   notification only if i missed the stream"): a push that was heard, played or live in the room, leaves nothing in
   the shade.
-- **Missed push** (the Talk channel, high importance, its sound): only for a push the user didn't hear: Notify only,
+- **Missed push** (the Talk channel, high importance, the chosen Notification sound): only for a push the user didn't hear: Notify only,
   muted for an hour, the phone couldn't play it, or it reached the phone too late to play (over 30 s old, the app
   not on screen). "Missed push from Sharon" ("Missed video push from Sharon", "… in Family" in a group), "Tap to open
   the chat"; a tap opens the chat, with **Play**, **Reply**, a typed reply and Mark as read. One per chat (the newest
   replaces it), and it goes when the chat is read, here or on another phone of the user.
   When this phone wrote the push out (nothing comes from the talker) (2026-11-30, hen), its words are the text instead of "Tap to open the
   chat"; words that come after the notification change it without a sound (design.md, "Pushes as text").
-- **Pushed to you** (the Talk channel, its sound; 2026-11-30, hen): a push that reached the phone but couldn't sound,
+- **Pushed to you** (the Talk channel, the chosen Notification sound; 2026-11-30, hen): a push that reached the phone but couldn't sound,
   because Android muted it (Talk with no right to play from the background, after a restart, an update or the app
   closed; with the screen on such a push first plays late, by itself, in the call session, and this notice comes only
   if that is muted too): "testbot pushed to you" ("… in Family"; Hebrew "testbot דיבר", "דיבור מאת testbot" with no
@@ -99,7 +121,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     22 dp corners, the same size) with its time under it: no name tag, no dot. A held push beside a hands-free video is its
     own pill and goes without moving it; both hands-free (video and voice, or two videos), one pill round both, the
     cells abutting, the one clock at its centre and a name under each of two pictures (`UnionShell`, `VideoPill`);
-    one 300 ms move in and out. On the bar's top card (option A) the video keeps its own look.
+    one 300 ms move in and out. Not on the merged card at the top dock, whose videos are bare (below).
   - **Video**: a box at the top centre slides in from the very top edge of the screen and comes to rest just below
     the status bar (2026-11-24, hen: "enter from the edge of the screen and start just below the notification bar";
     250 ms; a swipe up sends it back out the same way): 23.6% of the screen high and as wide as
@@ -215,8 +237,9 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     chat's screen draws the same.
   - **Push stays where it is** (2026-12-01, hen: Silence on the left of Push, Hang up on the right, Push in the middle):
     the bar is Chat (or the faces) · Silence · Push · Hang up, upright the same top to bottom. At the top and bottom
-    Push is at the screen's middle, and the bar grows around it: Hang up coming or going never moves Push, so the bar
-    itself is not centred. Only a bar that wouldn't fit the screen there moves over. On a side edge Push stays at the
+    the bar at rest (Chat, Silence, Push) is centred on the screen, and Push keeps that place as the bar grows around
+    it: Hang up coming or going never moves Push (2026-12-02, hen: "why i can't center the bar at top?", "its a bug":
+    Push itself had been put at the screen's middle, the rest of the bar hanging left of it). Only a bar that wouldn't fit the screen there moves over. On a side edge Push stays at the
     height the bar was put (`BarAnchor`, tested; the window holds one size for a move and the row is placed in it).
     Push's side target (hands-free, Urgent) and Mute's camera off take Silence's place, right beside Push, while they
     show; Silence steps aside for them.
@@ -237,40 +260,43 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
     the chat opens where Android asks, my hands-free going on (on the lock view the slide up does nothing then, as
     Push's: Android can't ask over the lock screen; its camera off covers Dismiss in Chat's place). View ids
     `float_camera_on`, `float_camera_off`.
-  - **Docked at the top, one card** (2026-11-30, hen picked "B: card with two levels"): the bar and the voice pills
-    are one card: the live pills on its top level (drawn by the row's own window, over the card), a thin divider, the
-    bar's buttons below. Idle, only the buttons. The card grows and shrinks in the bar's one 300 ms move, as wide as
-    the pills need, the row's window placed on its top level (`cardFor`, `cardTop`). What the card holds is the shared
-    `FloatingView.card` (`TopCard`; `FloatingViewTest`): the voice pills, or one video.
-    **With a video, still one card** (2026-11-30, hen picked option A of `mockups/top-dock/video-card.png`): the card
-    widens to the video, which fills its top level, rounded inside it; the talker's face pill sits on the video's
-    bottom corner at the start side (left whatever the language); the call clock under the video (the chat's call
-    time, else from the hands-free starts: joined, the first of them; one, its own; a held push has none); then the
-    thin line and the buttons row, the chat button and the one button (Push; the grey crossed microphone while I'm
-    sending, my voice push there having no pill of its own on the card; Push; Silence and Hang up beside either). The video
-    grows out of her face and shrinks back into it in the row's one move; a plain held push with video is the same
-    card, Push below. Two videos (hers and mine), or a video beside another live
-    chat: no card, the videos in their own place as before. The videos' own place moved away from the top: the card stays the buttons only and the row is where it was. The top dock (and, with the
-    pills at the bottom, the bottom dock, below): other docks as before; dragging the bar away splits them. Dropped at the top mid-call, the bar's window is a new one
-    and Android stacks it over the row's: the row's window is put back over it (`restackTop`), or the pills stayed
-    under the card until the row was next made (2026-11-30, hen: "I tried to move the floating bar up when I was in a
-    call and it didn't merge").
-  - **While I hold Push at the top, nothing moves** (2026-12-01, hen; shared numbers: `BarCard`, `BarCardTest`): holding
-    Push opens no level above the buttons. Push and the side target (Chat's place: the hands-free microphone, or the
-    urgent bell) stay exactly where they are idle, and the card grows downward only, as a 2x2: a lower level (78 dp:
-    the lock's 58 dp room, 8 dp under the buttons, and 12 dp under it for the grip) holds my face (only my face; grey
-    dashes until it is heard) centred under the side target, and the lock under Push, 72 to 75 dp from its centre (the
-    lock distance of `PushGesture.LOCK_DP`; the face never touches the lock). Hebrew and English have the same
-    geometry: nothing is mirrored (x counted from the bar's centre). The card's width is the wider of the bar and what
-    the face needs. Locking hands-free is one 300 ms move: the pills (my face and the clock) go to the level above, the
-    buttons below it. Letting go: the lower level folds away, the buttons don't move. If their pill is already on the
-    card (they are live) when I press, the buttons stay where they were (the level above stays), my face joins theirs
-    there and the lock hangs under the buttons; pills coming or going during the hold don't move the buttons (the card
-    keeps the height it had at the press (`heldHere`; before, the Full screen chip turned the card off and the buttons jumped up). The side target and its label are put again on every
-    frame of the bar's shaping (before, they stayed where the press found them and my face landed on the microphone).
-    The lock is drawn over the card (`translationZ`). In the lower level, my pill comes and goes tucked: from no height
-    at the buttons' edge, not from the screen's top edge (`FloatingRow.moveTop`). The card closes at once when the bar is
-    lifted or the pills are dragged (`closeCardNow`).
+  - **Docked at the top, the merged card** (hen 2026-12-02/03, over six rounds of mocks; shared layout `MergedCard`,
+    `MergedCardTest`; drawn by `FloatingMerged`): one card centred on the screen's middle line, 8 dp under the status
+    bar, with one row of Silence (40 dp, 50 dp left of the middle), **her face, which is Push** (48 dp in the middle,
+    54 while held) and Hang up (40 dp, 50 dp right). The same in Hebrew and English, and the row never moves sideways.
+    Quiet, it is a 160 by 64 dp capsule. No Chat button, Stop button, divider or faces of several chats (the chosen
+    chat's face is on the card), and no voice pill of the bar's chat; other chats' pills rest 8 dp under the card.
+    - **Her face's one circle** (`FaceCircle`): grey dashes while we aren't both in the room; none while we are; her
+      bubble colour while she talks (glowing with her voice while she holds Push, steady hands-free); grey dashes and the
+      face in grey while she can't hear me; red while my push is urgent. Silenced, her face is dimmed and Silence lit
+      teal.
+    - **Silence and Hang up never move sideways.** Hang up is always in its place: faint and deaf to touch unless she is
+      hands-free (or two or more chats are live to me: it is their menu).
+    - **Her hands-free side doesn't close between her pushes** (`HerHold`, `MergedTopTest`): her hands-free or video
+      side stays while the chat's call goes on, at most the call's own grace (5 s), so a renewal never moves Hang up
+      under a tap; a held push that just ended stays as long as its pill would.
+    - **Touches**: hold her face to talk, with Push's slides: the hands-free target takes Silence's place while held
+      (the urgent bell when she can't hear), the video lock hangs under her face; they light where they are drawn, 50 dp
+      to the side and 52 dp down (`PushOffer.MERGED_TOP`). A tap opens or closes the chat in the card; while I send
+      hands-free a tap stops it.
+    - **My rim**: while my audio really goes out the card's edge is my bubble colour (2.5 dp, a soft glow).
+    - **The timer**: one white clock in a dark pill above her face, while she, I or both are hands-free (hers, mine or
+      the call's one time); a held push has none. With only voice it has its own line, and the row steps down 26 dp.
+    - **Videos are the top of the card**: each 138 by 184 dp, 8 dp under the card's top, one centred, two side by side
+      8 dp apart, hers on the left and mine on the right, the card widened to 300; the row 6 dp under them, the timer
+      over their bottom edge (between the two). A video grows out of her face's 48 dp circle to its rectangle (corners
+      16 dp) and shrinks back. It opens once there is a picture to show, the side being as hands-free voice until then.
+      Her face until her first picture and her last picture frozen are as everywhere; mine is the camera mirrored. No
+      video pill, name, face on its corner or clock under it. A tap on a video opens Full screen (docs/screens/calls.md).
+      They are drawn in the row's window, put where the card is and above it, taking touches only on the videos
+      (`FloatingRow.placeCardVideos`, `cardWindow`).
+    - **The chat is inside the card** ("The chat inside the merged card", below).
+    - **Motion**: every change is one 300 ms move of all parts, each in a straight line; the windows are sized once for
+      the move and centred on the screen's middle.
+    - A group's videos stay in the group's row. A ringing call and the lock view keep the bar.
+    - Logcat (`TalkBubble`): `merged her=… me=… circle=… timer=… sending=… chat=open|closed videos=…`. View ids:
+      `float_push` (her face), `float_mute`, `merged_hang`, `merged_handle`, `merged_timer`; in the chat `quick-messages`,
+      `quick-bubble-<id>`, `quick-handle`, `chat-input`, `chat-send`.
   - **Docked at the bottom, one card only with the pills there** (2026-12-01, hen; `FloatDock.card`): the bar is one card
     that grows upward when the live pill is docked at the bottom too (the videos' place at the bottom); otherwise it
     is unchanged (the pills' own place, the lock above Push). The buttons are always the lowest level, so Push never
@@ -495,7 +521,7 @@ section and the next say about its bottom window, header, message list and card 
 default; needs "Display over other apps"). A message (or a voice message) that comes in while the phone is in use, its
 screen on, shows its conversation in a window at the bottom of the screen, full width, 40% of its height, over other
 apps, sliding up from the bottom edge (250 ms) and down off it when it closes; a swipe down follows the finger. While it
-shows a message there is no notification, only the message sound (`MessageAlert`); if it closes unanswered (×, swipe,
+shows a message there is no notification, only the chosen notification sound (`MessageAlert`); if it closes unanswered (×, swipe,
 Back, by itself, or switching away) the notification is posted then, silently, so the message stays unread. Not for
 the conversation open in the app while it is in front; skipped (off, not allowed, screen off) the notification shows as
 always. What is held and when a chat counts as answered are shared (`QuickReplyHold`, `QuickReplyAnswer`). Every
@@ -551,7 +577,34 @@ lifecycle on the window's root view), so it never showed; fixed.
 - **Arriving**: 90% solid (was 50%) until it has landed, 450 ms (was a second), then full in 150 ms; it can't be
   touched for those 450 ms, as before. The floating bar arrives the same way.
 
+## The chat inside the merged card (2026-12-03)
+
+At the top dock the floating chat is the lower part of the merged card, not a drawer of its own:
+
+- **Opening**: a tap on her face, a tap or a pull down on the card's handle, or a text coming in for the chat on the card
+  (as the drawer comes in by itself). In one 300 ms move the card widens to the screen's width less 8 dp each side and
+  grows down from the row; the videos and the row don't move. The messages stay where they are on the screen as the
+  card's edge passes over them.
+- **Inside**, under the row: the messages as the drawer lists them (below), a hairline, the writing line across the card
+  with Send at its end while something is written, and a handle. No header, and no Push, Silence or Hang up of its own:
+  they are the card's. In the card's dark whatever the phone's theme is. As tall as its content up to 55% of the screen
+  (what is left of it with videos), clear of the keyboard.
+- **Closing**: a tap on her face again, a pull up on the handle past 40 dp, Back, a tap on the app below, the keys lost,
+  the screen off, 20 s left alone. Never while something is written or Push is held. A tap on her face closes it without
+  the 5 minutes' hold; the rest are as the drawer's. It also goes when the card does (lifted to be moved, a call ringing,
+  the bar leaving) or changes to another chat.
+- **Into the chat**: a tap on the messages' empty part or on a bubble: the card grows into the app's chat.
+- The bar stays in view and keeps the chat with its videos (the store isn't told of a floating chat), and doesn't fold
+  under this keyboard.
+- A text for another chat than the card's, or with no card on the screen, comes in as the drawer.
+- Code: `QuickReplyWindow` (`openInCard`, `closeInCard`, `fitCard`, `clipCard`: the drawer's window, without shape or
+  header, put on the card's chat area) and `FloatingMerged` (`chatWindow`, `clipChat`: the card is drawn by the bar's
+  window and the chat is clipped to what the card covers).
+
 ## The floating chat as a drawer from the top (2026-12-01, hen: "make drawer move from top with the messages from last 15 minutes with textbox below it with talk button, without bottom floating bar")
+
+Where the bar is not the merged card (docked at the bottom or a side, no bar on the screen, or a text for another chat
+than the card's). The messages' rules below are the card's too.
 
 hen picked **A** of `mockups/floating-drawer/drawer.png` (project files, also in the shots folder) and added "make it
 close on blur". It replaces the floating chat in two parts of 2026-11-29 (a card at the top and a bar at the bottom) and

@@ -46,8 +46,17 @@ data class PushAxes(val lockX: Float, val lockY: Float, val sideX: Float, val si
     }
 }
 
-/** What a Push offers: where its targets are ([axes]), the side target ([sides]), the slide up to video ([video]). */
-data class PushOffer(val axes: PushAxes, val sides: Boolean, val video: Boolean) {
+/**
+ * What a Push offers: where its targets are ([axes]), the side target ([sides]), the slide up to video ([video]), and
+ * how far the finger goes to each ([sideDp], [lockDp]; they light where they are drawn).
+ */
+data class PushOffer(
+    val axes: PushAxes,
+    val sides: Boolean,
+    val video: Boolean,
+    val sideDp: Float = PushGesture.SIDE_DP,
+    val lockDp: Float = PushGesture.LOCK_DP,
+) {
     companion object {
         /** The chat, the Talk tab and the floating chat: everything. */
         val CHAT = PushOffer(PushAxes.SCREEN, true, true)
@@ -56,6 +65,12 @@ data class PushOffer(val axes: PushAxes, val sides: Boolean, val video: Boolean)
         val VOICE_ONLY = PushOffer(PushAxes.SCREEN, true, false)
 
         fun bar(edge: DockEdge): PushOffer = PushOffer(PushAxes.bar(edge), true, true)
+
+        /**
+         * Her face on the merged card at the top: the side target in Silence's place and the lock under the face are
+         * nearer than the bar's, and light where they are ([MergedCard]).
+         */
+        val MERGED_TOP: PushOffer = bar(DockEdge.TOP).copy(sideDp = MergedCard.BUTTON_X, lockDp = MergedCard.LOCK_BELOW)
     }
 }
 
@@ -163,10 +178,10 @@ class PushGesture(private val offer: PushOffer) {
     val bell: Boolean get() = cantHear || urgent
 
     /** How near the lock the finger is, 0 to 1 (the target fills with it). */
-    val toLock: Float get() = if (onLock) 1f else (lift / LOCK_DP).coerceIn(0f, 1f)
+    val toLock: Float get() = if (onLock) 1f else (lift / offer.lockDp).coerceIn(0f, 1f)
 
     /** How near the side target the finger is, 0 to 1; 1 once reached. */
-    val toSide: Float get() = if (onTarget) 1f else (side / SIDE_DP).coerceIn(0f, 1f)
+    val toSide: Float get() = if (onTarget) 1f else (side / offer.sideDp).coerceIn(0f, 1f)
 
     /** The targets show (Push held, not locked). */
     val showsTargets: Boolean get() = phase == Phase.HELD
@@ -228,7 +243,7 @@ class PushGesture(private val offer: PushOffer) {
         lift = up.coerceAtLeast(0f)
         side = sideways.coerceAtLeast(0f)
         // Where the finger is now (nothing sticks: sliding off a target puts it out, 2026-12-01).
-        val overSide = offer.sides && side >= SIDE_DP
+        val overSide = offer.sides && side >= offer.sideDp
         // Heading for the side target (more sideways than up), or on it: never the lock's video (2026-11-26, hen:
         // "when swiping to urgent stay the transmission on until pushing stop"; a thumb's arc reached the lock).
         val towardsSide = overSide || side > lift
@@ -239,7 +254,7 @@ class PushGesture(private val offer: PushOffer) {
                 warm = warming
                 steps += Step.Warm(warming)
             }
-            if (lift >= LOCK_DP && !towardsSide) {
+            if (lift >= offer.lockDp && !towardsSide) {
                 if (canVideo) overLock = true
                 else if (!asked) {
                     asked = true

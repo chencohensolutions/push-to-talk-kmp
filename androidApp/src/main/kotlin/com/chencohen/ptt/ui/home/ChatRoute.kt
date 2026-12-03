@@ -177,10 +177,6 @@ internal fun ChatRoute(
                     host.mediaDrafts.remove(chat)
                     messaging.sendDraft(drafts, caption, removed, texts)
                 },
-                sendFirst = { removed, texts ->
-                    host.mediaDrafts.remove(chat)
-                    messaging.sendPicturesFirst(drafts, removed, texts) { id -> if (id != null) host.mediaCaptions[chat] = id }
-                },
                 drop = {
                     host.mediaDrafts.remove(chat)
                     messaging.dropDraft(drafts)

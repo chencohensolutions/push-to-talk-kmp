@@ -647,6 +647,9 @@ the states and what comes next (a check's answer, the background work's step, th
   switch, which no app can turn on), and Samsung's Auto Blocker off where it is on. When Android still wants the user, its screen isn't popped from the background: the
   notification "Talk 1.3.0 is available. Tap to update." opens it. Install unknown apps off: the notification too,
   once per version. Off: a notification once per version, and the update starts on its tap.
+- **Sound** (2026-12-02, hen): the update notification is on `app_updates_chime` with Talk's sound, as every incoming
+  notification is: `messages_chime`, `talk_chime` (missed pushes) and `calls_missed_chime` too, those three kinds
+  following Settings' Notification sound ([screens/notifications.md](screens/notifications.md), "Sound").
 - **Offer:** a home card on Talk and Chats with **Update**; Settings says where it stands (up to date and when it
   looked, downloading with a percentage, installing, failed with why).
 - **Update** (the card, the notification's tap, or Settings): with Install unknown apps off for Talk, Android's page

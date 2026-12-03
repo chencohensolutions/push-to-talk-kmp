@@ -244,7 +244,7 @@ the floating chat's row (`FloatingRow.placeGroup`) show them all:
 
 A push to someone who can't hear it now (Do Not Disturb: any interruption filter but "all", an unreadable one not
 counted, `NoticeRules.doNotDisturb`, the one definition the message sound, the ringer, the woken screen and Talk volume
-read too; the phone on silent or vibrate, the media volume at 0 with Talk
+read too; the phone on silent (vibrate still plays, 2026-12-02, hen), the media volume at 0 with Talk
 volume off, or in a phone call) isn't played: it is saved, a quiet "Missed push from X" notification shows, and the
 talker is told why, end to end (TalkHeardContent; HeardStatus).
 
@@ -383,8 +383,8 @@ semibold: its own hands-free time, or the push's while held). No name tag and no
   ("You" for mine, ellipsized before the clock). The clock is the call time, from the first hands-free start (below). Both
   videos: their order is the language's, as always (`VideoPill.joined`, in `LiveLayout.kt`).
 - **Joining and leaving is one move** (300 ms, the row's curve): the frames glide until they abut, their own shells and
-  shadows fade as the one pill's comes in; one leaving goes up while the survivor re-centres. The bar's video card
-  (the floating window, docked at the top) keeps its own look.
+  shadows fade as the one pill's comes in; one leaving goes up while the survivor re-centres. The merged card's videos
+  (the floating window, docked at the top) have their own look (notifications.md) and are not joined.
 
 ## The hands-free timer (2026-11-29, hen picked "A")
 

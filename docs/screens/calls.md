@@ -131,7 +131,8 @@ Each call is a Telecom call (Core-Telecom): an incoming one rings like a phone c
 (Android's incoming-call style) with **Decline** and **Answer**; Answer opens the app on the call screen, over the
 lock screen, and answers. A running call has an ongoing call notification with **Hang up**. A call that wasn't
 answered leaves a "Missed voice call" / "Missed video call" notification that opens its chat. Channels: Incoming
-calls (high), Ongoing call (low), Missed calls.
+calls (high), Ongoing call (low), Missed calls (Talk's sound on `calls_missed_chime`, or the phone's on `calls_missed`:
+[notifications.md](notifications.md), "Sound").
 
 **One Telecom registration, one audio owner** (refactor step 6). The app registers with Telecom once (`Telecom.kt`,
 video calling included) and both calls and the talk session (talk.md, the woken burst's Telecom session) add their

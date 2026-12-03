@@ -68,6 +68,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.remember
@@ -158,7 +159,8 @@ object QuickReplyWindow {
     private fun tellFront() {
         val app = frontApp ?: return
         // Not while it grows into the app's chat or shrinks out of it: the chat draws its own row then.
-        val now = chat.value.takeIf { view != null && !morphing.value }
+        // Not in the merged card either: the bar keeps the chat, with its videos.
+        val now = chat.value.takeIf { view != null && !morphing.value && !inMerged.value }
         if (now == frontSaid) return
         frontSaid = now
         showing(app, com.chencohen.ptt.talk.live.Surface.FLOATING_CHAT, now)
@@ -224,6 +226,122 @@ object QuickReplyWindow {
     internal var debugHold: Float? = null
     private const val MORPH_MS = 380L
 
+    // ---- The chat inside the floating bar's merged card (2026-12-03; docs/screens/notifications.md) ----------------
+    // At the top dock the drawer's window is the card's lower part: no shape or header of its own, put on the card's chat
+    // area and sized by [FloatingMerged], which draws the card round it and moves both.
+
+    /** The drawer is the merged card's lower part. */
+    private val inMerged = mutableStateOf(false)
+    /** Its content has been measured with its messages and writing line: the card may open. */
+    private var cardReady = false
+    /** The window as it shrinks back into the card, gone once the card's move is over. */
+    private var closingView: FrameLayout? = null
+    /** The content's height now, in pixels, and the most the card gives it. */
+    private var cardWantPx = 0
+    internal val cardMost = androidx.compose.runtime.mutableIntStateOf(0)
+
+    /** The chat held in the card (opening, open or closing), else null. */
+    internal val cardChat: String? get() = chat.value.takeIf { inMerged.value }
+
+    /** The card is open on [which] now (not while it is measured first, or closing). */
+    internal fun cardOpen(which: String?): Boolean = which != null && cardChat == which && cardReady && view != null && closingView == null
+
+    /** The content's height, pixels. */
+    internal fun cardHeightWanted(): Int = cardWantPx
+
+    /** A finger on the card or its videos: not a touch "outside" the chat. */
+    internal fun ownTouch() {
+        ownDownAt = android.os.SystemClock.uptimeMillis()
+        touchedAt.longValue = System.currentTimeMillis()
+    }
+
+    /** [which]'s chat belongs in the card now: docked at the top with the bar on it. */
+    private fun takesCard(which: String): Boolean = FloatingBar.mergedTop() && FloatingBar.pill != null && FloatingBar.chat == which
+
+    /**
+     * Opens [which] inside the card ([tapped]: by a tap on her face or the handle, else a message came). False when it
+     * can't.
+     */
+    internal fun openInCard(context: Context, which: String, tapped: Boolean): Boolean {
+        val app = context.applicationContext
+        closingView?.let { gone(app, it) }
+        if (phase != Phase.Floating || view != null || !android.provider.Settings.canDrawOverlays(app)) return false
+        if (tapped) {
+            synchronized(quiet) { quiet.opened(which) }
+            synchronized(logic) {
+                if (logic.shown != null && logic.shown != which) logic.closed()
+                logic.arrived(which, true, null, false)
+            }
+        }
+        FloatingWindows.unfold()
+        chat.value = which
+        typed.value = ""
+        frontApp = app
+        inMerged.value = true
+        cardReady = false
+        cardWantPx = 0
+        seeThrough.floatValue = 1f
+        split.value = com.chencohen.ptt.ui.contacts.SplitBottom(close = { dismiss(app) }, card = true)
+        val screen = addCard(app, whole = false)
+        val frame = addDrawer(app)
+        if (frame == null || screen == null) {
+            removeAll(app)
+            inMerged.value = false
+            chat.value = null
+            synchronized(logic) { logic.closed() }
+            return false
+        }
+        watchScreenOff(app)
+        main.postDelayed({ if (view === frame) cardMeasured(app) }, ARRIVE_WAIT_MS)
+        Log.i(TAG, "in the card for $which")
+        return true
+    }
+
+    /** The content is there to be seen: the card opens to it. */
+    private fun cardMeasured(context: Context) {
+        if (!inMerged.value || cardReady || view == null) return
+        cardReady = true
+        FloatingMerged.update(context.applicationContext)
+    }
+
+    /** A tap on her face while the chat is open: it closes (not "sent away": the next message may open it again). */
+    internal fun closeInCard(context: Context) {
+        if (inMerged.value) close(context)
+    }
+
+    /** The card goes, or changes under the chat (another chat, lifted, a call): the chat's windows go at once. */
+    internal fun dropCard(context: Context) {
+        if (!inMerged.value) return
+        val app = context.applicationContext
+        closingView?.let { return gone(app, it) }
+        val v = view ?: return
+        if (talking.value) endTalk(app, send = false)
+        leaving(app)
+        view = null
+        gone(app, v)
+    }
+
+    /** The card's chat window on the screen: its top, [width] by [height], centred. */
+    internal fun fitCard(context: Context, y: Int, width: Int, height: Int) {
+        if (!inMerged.value) return
+        val v = view ?: closingView ?: return
+        val p = layout ?: return
+        v.alpha = if (cardReady) 1f else 0f
+        if (!cardReady || (p.y == y && p.width == width && p.height == height)) return
+        p.y = y
+        p.width = width
+        p.height = height
+        runCatching { context.getSystemService(WindowManager::class.java).updateViewLayout(v, p) }
+    }
+
+    /** One frame of the card's move: the content [down] in its window, seen only where the card is now ([seen]). */
+    internal fun clipCard(down: Float, seen: android.graphics.Rect) {
+        if (!inMerged.value) return
+        val v = view ?: closingView ?: return
+        v.getChildAt(0)?.translationY = down
+        v.clipBounds = seen
+    }
+
     /** Where unanswered messages go back to (a silent notification) and answered ones are dropped. */
     @Volatile var notifications: Notifications? = null
 
@@ -271,6 +389,12 @@ object QuickReplyWindow {
 
     private fun show(context: Context, which: String) {
         if (phase != Phase.Floating) return
+        // Held in the card: another chat's message takes the drawer's own window, as ever.
+        if (inMerged.value && chat.value != which) dropCard(context)
+        if (takesCard(which)) {
+            if (view == null) openInCard(context, which, tapped = false)
+            return
+        }
         // Switching away from one left unanswered: its notification, silent.
         answer.switching(chat.value, which)?.let { notifications?.unanswered(it) }
         if (chat.value != which) setWindowChat(context, null)
@@ -380,7 +504,14 @@ object QuickReplyWindow {
             setViewTreeLifecycleOwner(o)
             setViewTreeSavedStateRegistryOwner(o)
             setViewTreeViewModelStoreOwner(o)
-            setContent { TalkTheme { Drawer(context) } }
+            // In the merged card, on the card's dark whatever the phone's theme is.
+            setContent {
+                if (inMerged.value) {
+                    com.chencohen.ptt.ui.style.LibraryTheme(dark = true) {
+                        Box(Modifier.semantics { testTagsAsResourceId = true }) { Drawer(context) }
+                    }
+                } else TalkTheme { Drawer(context) }
+            }
         }
         val frame = object : FrameLayout(context) {
             // Back closes it (the window takes keys once it was touched).
@@ -395,6 +526,7 @@ object QuickReplyWindow {
             // The first touch makes it the window in use. As the finger lifts, not under it: the window changes then,
             // and a touch in progress isn't disturbed.
             override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+                // In the card only what the card shows of it takes touches.
                 if (event.actionMasked == android.view.MotionEvent.ACTION_OUTSIDE) {
                     outside(context)
                     return true
@@ -442,11 +574,17 @@ object QuickReplyWindow {
             windowAnimations = R.style.NoWindowAnimation
             title = "Talk quick reply"
         }
+        if (inMerged.value) {
+            // The card's lower part: its width and place are the card's ([fitCard]); unseen until it opens.
+            params.width = metrics.bounds.width() - (2 * com.chencohen.ptt.talk.live.MergedCard.SIDE_MARGIN * d).toInt()
+            params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            frame.alpha = 0f
+        }
         layout = params
         return try {
             wm.addView(frame, params)
             view = frame
-            TalkBubble.sheetOpen(true)
+            if (!inMerged.value) TalkBubble.sheetOpen(true)
             o.start()
             frame
         } catch (e: Exception) {
@@ -475,7 +613,11 @@ object QuickReplyWindow {
         }
         val compose = ComposeView(context).apply {
             dress(this)
-            setContent { TalkTheme { Window(context, inCard = true) } }
+            // The writing line it draws for the merged card takes the card's dark with it.
+            setContent {
+                if (inMerged.value) com.chencohen.ptt.ui.style.LibraryTheme(dark = true) { Window(context, inCard = true) }
+                else TalkTheme { Window(context, inCard = true) }
+            }
         }
         val frame = FrameLayout(context)
         dress(frame)
@@ -502,7 +644,7 @@ object QuickReplyWindow {
         return try {
             wm.addView(frame, params)
             card = frame
-            TalkBubble.sheetOpen(true)
+            if (!inMerged.value) TalkBubble.sheetOpen(true)
             o.start()
             drawerMessages.value = emptyList()
             frame
@@ -564,7 +706,7 @@ object QuickReplyWindow {
             if (view !== v || phase != Phase.Floating || morphing.value) return@postDelayed
             if (ownDownAt != 0L && kotlin.math.abs(ownDownAt - at) < OUTSIDE_TOGETHER_MS) return@postDelayed
             if (v.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true) return@postDelayed
-            if (!QuickReply.closesOnBlur(typed.value, talking.value)) return@postDelayed
+            if (!QuickReply.closesOnBlur(typed.value, talking.value || (inMerged.value && FloatingBar.heldHere()))) return@postDelayed
             Log.i(TAG, "a touch outside: sent away")
             dismiss(context)
         }, OUTSIDE_WAIT_MS)
@@ -586,7 +728,7 @@ object QuickReplyWindow {
         main.postDelayed({
             if (view !== v || v.hasWindowFocus() || phase != Phase.Floating || morphing.value) return@postDelayed
             if (android.os.SystemClock.uptimeMillis() - ownDownAt < OWN_TOUCH_MS) return@postDelayed
-            if (!QuickReply.closesOnBlur(typed.value, talking.value)) return@postDelayed
+            if (!QuickReply.closesOnBlur(typed.value, talking.value || (inMerged.value && FloatingBar.heldHere()))) return@postDelayed
             Log.i(TAG, "lost the keys: sent away")
             dismiss(context)
         }, BLUR_WAIT_MS)
@@ -642,17 +784,15 @@ object QuickReplyWindow {
         if (phase != Phase.Floating) return@post
         if (talking.value) endTalk(app, send = false)
         val v = view ?: return@post
-        val leaving = chat.value
-        setWindowChat(app, null)
-        leaving?.let {
-            if (typed.value.isNotBlank()) {
-                sendTyping(app, it, false)
-                sendDraft(app, it, "")
-            }
-        }
-        answer.closing(leaving)?.let { notifications?.unanswered(it) }
-        Log.i(TAG, "closed $leaving (answered ${answer.answered})")
+        leaving(app)
         view = null
+        if (inMerged.value) {
+            // The card shrinks back over it in its own move; then the windows go.
+            closingView = v
+            FloatingMerged.update(app)
+            main.postDelayed({ if (closingView === v) gone(app, v) }, MOVE_MS + 80)
+            return@post
+        }
         TalkBubble.sheetOpen(false)
         // Someone still live in it: the floating window takes over (FloatingStore: the chat isn't the floating chat's
         // any more), its row at the top staying as it is.
@@ -662,10 +802,27 @@ object QuickReplyWindow {
             .withEndAction { gone(app, v) }.start()
     }
 
+    /** What closing the chat says and keeps, before its window goes. */
+    private fun leaving(app: Context) {
+        val which = chat.value
+        setWindowChat(app, null)
+        which?.let {
+            if (typed.value.isNotBlank()) {
+                sendTyping(app, it, false)
+                sendDraft(app, it, "")
+            }
+        }
+        answer.closing(which)?.let { notifications?.unanswered(it) }
+        Log.i(TAG, "closed $which (answered ${answer.answered})")
+    }
+
     /** [v], the window, leaves the screen for good; the next conversation waiting shows. */
     private fun gone(app: Context, v: android.view.View) {
         runCatching { app.getSystemService(WindowManager::class.java).removeView(v) }
         if (view === v) view = null
+        closingView = null
+        inMerged.value = false
+        cardReady = false
         card?.let { c -> runCatching { app.getSystemService(WindowManager::class.java).removeView(c) } }
         card = null
         cardLayout = null
@@ -703,6 +860,11 @@ object QuickReplyWindow {
         if (phase != Phase.Floating) return
         val wm = context.getSystemService(WindowManager::class.java)
         val enough = PULL_DP * context.resources.displayMetrics.density
+        // In the card the window stays where the card is: a pull far enough closes it.
+        if (inMerged.value) {
+            if (done && -dy > enough) dismiss(context)
+            return
+        }
         if (!done) {
             pulled = dy.coerceAtMost(0f)
             p.y = drawerTop + pulled.toInt()
@@ -734,6 +896,14 @@ object QuickReplyWindow {
         // While it grows into the chat it keeps what it grows out of; back from the chat (not floating yet) it is
         // sized at once, so the chat shrinks to its place.
         if (phase == Phase.Growing || phase == Phase.Handing || wanted <= 0 || split.value == null) return
+        if (inMerged.value) {
+            if (cardWantPx != wanted) {
+                cardWantPx = wanted
+                // After this layout pass: the card works out its move from it.
+                main.post { if (cardReady) FloatingMerged.update(context.applicationContext) }
+            }
+            return
+        }
         val wm = context.getSystemService(WindowManager::class.java)
         cardTop.intValue = drawerTop
         if (!drawerSized || phase != Phase.Floating) {
@@ -780,6 +950,8 @@ object QuickReplyWindow {
     private const val DRAWER_GUESS_DP = 220f
     private const val BUBBLE_LINES = 8
     private const val MOVE_MS = 300L
+    /** The messages' first layout, before the card opens to it. */
+    private const val CARD_SETTLE_MS = 60L
     private var statusBar = 0
     private var layout: WindowManager.LayoutParams? = null
 
@@ -1085,6 +1257,13 @@ object QuickReplyWindow {
     private fun openChat(context: Context, chat: String) {
         answer.answer()
         notifications?.answered(chat)
+        // In the card: the chat's windows go, and the card itself grows into the app's chat.
+        if (inMerged.value) {
+            val app = context.applicationContext
+            dropCard(app)
+            FloatingBar.intoChat(app, chat)
+            return
+        }
         expand(context, chat)
     }
 
@@ -1130,7 +1309,12 @@ object QuickReplyWindow {
             androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density),
         )
         val gapPx = with(density) { CARD_GAP_DP.dp.roundToPx() }
-        val most = with(density) { FloatingBubbles.mostHeight(screenHeight, drawerTop, imeMost, gapPx).toDp() }
+        val merged = inMerged.value
+        // In the card: what the card gives it (its share of the screen, less the row and videos), clear of the keyboard.
+        val most = with(density) {
+            if (merged) minOf(cardMost.intValue, screenHeight - (layout?.y ?: 0) - imeMost - gapPx).coerceAtLeast(0).toDp()
+            else FloatingBubbles.mostHeight(screenHeight, drawerTop, imeMost, gapPx).toDp()
+        }
         // The writing line is drawn by the conversation screen: kept while the chat grows over it (it isn't there then).
         val live = parts.content.value
         var held by remember { mutableStateOf(live) }
@@ -1142,6 +1326,11 @@ object QuickReplyWindow {
         val messages = drawerMessages.value
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
         LaunchedEffect(messages.lastOrNull()?.id) { if (messages.isNotEmpty()) list.animateScrollToItem(messages.size - 1) }
+        // The card opens once there is a writing line and the messages are in: one move, to its real height.
+        if (merged && composer != null && messages.isNotEmpty()) LaunchedEffect(Unit) {
+            delay(CARD_SETTLE_MS)
+            cardMeasured(context)
+        }
         val top = if (drawerTop > 0) 8.dp else with(density) { statusBar.toDp() } + 6.dp
         val round = if (drawerTop > 0) 18.dp else 0.dp
         val shape = RoundedCornerShape(topStart = round, topEnd = round, bottomStart = 26.dp, bottomEnd = 26.dp)
@@ -1171,9 +1360,12 @@ object QuickReplyWindow {
                 Box(
                     Modifier.fillMaxSize()
                         .graphicsLayer { alpha = seeThrough.floatValue }
-                        .background(LibraryColors.Background, shape)
-                        .border(0.5.dp, LibraryColors.OnBackground.copy(alpha = 0.10f), shape)
-                        .clip(shape)
+                        // In the card the bar draws the card, this part of it too.
+                        .then(
+                            if (merged) Modifier else Modifier.background(LibraryColors.Background, shape)
+                                .border(0.5.dp, LibraryColors.OnBackground.copy(alpha = 0.10f), shape)
+                                .clip(shape),
+                        )
                         .pointerInput(Unit) {
                             awaitPointerEventScope {
                                 while (true) {
@@ -1189,8 +1381,9 @@ object QuickReplyWindow {
                             .heightIn(max = most)
                             .onSizeChanged { fitDrawer(context, it.height) },
                     ) {
-                        Spacer(Modifier.height(top))
-                        Row(
+                        Spacer(Modifier.height(if (merged) 8.dp else top))
+                        // In the card there is no header: her face is above.
+                        if (!merged) Row(
                             Modifier.fillMaxWidth().then(pull).padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -1212,9 +1405,13 @@ object QuickReplyWindow {
                                 }
                             }
                         }
+                        val openLabel = stringResource(R.string.quick_reply_open)
                         androidx.compose.foundation.lazy.LazyColumn(
                             state = list,
-                            modifier = Modifier.weight(1f, fill = false).testTag("quick-messages"),
+                            // In the card a tap on the empty part opens the chat, as the header does.
+                            modifier = Modifier.weight(1f, fill = false)
+                                .then(if (merged) Modifier.heightIn(min = 36.dp).clickable(onClickLabel = openLabel) { openChat(context, current) } else Modifier)
+                                .testTag("quick-messages"),
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 2.dp),
                             verticalArrangement = Arrangement.spacedBy(7.dp),
                         ) {
@@ -1229,8 +1426,11 @@ object QuickReplyWindow {
                                 .onSizeChanged { if (it.height > 0 && composer != null) composerHeight = it.height }
                                 .then(if (composer == null && composerHeight > 0) Modifier.height(with(density) { composerHeight.toDp() }) else Modifier),
                         ) { composer?.invoke() }
-                        Box(Modifier.fillMaxWidth().height(22.dp).then(pull).testTag("quick-handle"), contentAlignment = Alignment.Center) {
-                            Box(Modifier.size(width = 38.dp, height = 4.dp).background(LibraryColors.Muted.copy(alpha = 0.4f), CircleShape))
+                        Box(Modifier.fillMaxWidth().height(if (merged) 16.dp else 22.dp).then(pull).testTag("quick-handle"), contentAlignment = Alignment.Center) {
+                            Box(
+                                if (merged) Modifier.size(width = 28.dp, height = 3.dp).background(Color.White.copy(alpha = 0.5f), CircleShape)
+                                else Modifier.size(width = 38.dp, height = 4.dp).background(LibraryColors.Muted.copy(alpha = 0.4f), CircleShape),
+                            )
                         }
                     }
                 }

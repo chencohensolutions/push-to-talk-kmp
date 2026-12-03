@@ -9,7 +9,7 @@ enum class Hear {
     UNKNOWN,
     /** Talk plays out loud. */
     OK,
-    /** The ringer is silent or on vibrate, or the media volume is at 0 (with Talk volume off): saved for later. */
+    /** The ringer is silent (vibrate still plays, 2026-12-02), or the media volume is at 0 (with Talk volume off): saved for later. */
     SILENT,
     /** Do Not Disturb is on. */
     DND,

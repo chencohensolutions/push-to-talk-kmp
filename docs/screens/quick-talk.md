@@ -20,7 +20,7 @@ contact chat settings". The Chats and Calls tabs are gone, and so is the tab pil
   contacts and groups, the latest first (`ChatList.rows`' order; faces 40 dp; the label only when there are pinned
   ones). A row: its face and ring, its name, its line (the Chats row's: Blocked, "Safety number changed" in orange,
   "Waiting for them to confirm", "You: …", a group's "author: …", Paired; a missed call of theirs in red; someone
-  talking in teal), its unread count. A touch puts it on the stage (`talk-row-<chat>`). The stage and the list are one
+  talking in teal), its unread count. One touch opens its chat (`talk-row-<chat>`; 2026-12-02, hen: "its weird that you need to tap twice on person to go to chat screen"; option A of mockups/talk-one-tap): the chat rises out of the row, and that chat is on the stage when you come back (Push talks to it), unless my push runs (then the stage stays). Back lands the chat on the stage. The stage and the list are one
   piece moved from chat to chat (`movableContentOf`) as the chosen one changes, so the stage's card fades in as the old
   one goes (300 ms) and the rows glide to their places (`animateItem`), together, and the list keeps its scroll.
 - **Pinned** is Quick talk: the **Show on the Talk screen** switch on a contact's or group's page ("Pinned at the top
@@ -45,7 +45,7 @@ the chosen row.
 - **Made simple** (2026-11-26, hen: "its too complicated", "only chats marked as quick chat should appear there, its
   not many", "the video and voice do not integrate nicely", "the chat ux and animation should resemble the chat
   screen"; option A of `docs/screens/mocks/talk-live-list-review.png`, in place of the live list tried the same day).
-  Three rules: touch a name to choose it, hold Push to talk, touch the writing bubble to write.
+  Three rules: touch a name to open its chat (it is on the stage when you come back), hold Push to talk, touch the writing bubble to write.
 - **The header:** "Talk" beside my profile circle, and **+** at the other end: every contact and group with a switch;
   on, it's a row here (the same Quick talk switch as on its page).
 - **The rows:** only the Quick talk chats, in the order they were marked, never re-sorted. Each: the face (56 dp) with

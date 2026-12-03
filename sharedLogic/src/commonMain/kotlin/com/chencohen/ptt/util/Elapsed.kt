@@ -32,6 +32,15 @@ object Elapsed {
         return "${s / 60}:${if (rest < 10) "0" else ""}$rest"
     }
 
+    /** "m:ss" for [seconds], "h:mm:ss" from an hour: the merged floating bar's one timer. */
+    fun long(seconds: Long): String {
+        val s = seconds.coerceAtLeast(0)
+        if (s < 3600) return clock(s)
+        val minutes = s % 3600 / 60
+        val rest = s % 60
+        return "${s / 3600}:${if (minutes < 10) "0" else ""}$minutes:${if (rest < 10) "0" else ""}$rest"
+    }
+
     /**
      * How long a clock ticking from [since] waits at [now] before its seconds change: to the next whole second of it,
      * so every screen turns at the same moment (a tick a fixed second apart read a second late now and then).
