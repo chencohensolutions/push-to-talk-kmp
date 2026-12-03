@@ -3149,9 +3149,14 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                         )
                     } else Modifier,
                 )
-                .animateContentSize(androidx.compose.animation.core.tween(MORPH_MS))
+                // Its fill, line and rounded corners are drawn at the size it has at each moment of a resize, and what is
+                // in it shows inside them (2026-12-03, hen: opening a folded thread "should be not clipped, the rounded
+                // corners with the borders should move"): drawn inside the easing size, they were at the final size and
+                // cut by the growing box, straight-edged, and a closing one snapped small at once with a gap under it.
                 .then(if (liveEdit != null) Modifier.border(1.dp, LibraryColors.Accent.copy(alpha = 0.6f), LibraryShapes.Card) else Modifier)
                 .then(if (isFace) Modifier else if (look != null) Modifier.myBubble(look) else Modifier.background(LibraryColors.Theirs, LibraryShapes.Card))
+                .then(if (isFace) Modifier else Modifier.clip(LibraryShapes.Card))
+                .animateContentSize(androidx.compose.animation.core.tween(MORPH_MS))
                 .then(if (reachLabel != null) Modifier.semantics { stateDescription = reachLabel } else Modifier)
                 .then(if (message.status == MessageStatus.FAILED) Modifier.clickable(role = Role.Button) { retry(message.id) } else Modifier)
                 .padding(horizontal = 14.dp, vertical = 8.dp),

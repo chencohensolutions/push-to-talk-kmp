@@ -1029,7 +1029,9 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   expanding it should show the image with all thread"; 22:26: "the first segment is the replies that replied right after
   the message without messages outside the thread"; `ChatRows.tray`, `ChatRows.trayOf`). **Opened** (a tap on the line or
   its ⌄; a drawn chevron in the icons' weight, 20 dp in a 28 dp circle, which turns 180° into ⌃): the same line stays on
-  top where it was and the picture shows under it in one 300 ms ease move, then its tray with the WHOLE thread in time,
+  top where it was and the picture shows under it in one 300 ms ease move (a text message's bubble grows and shrinks
+  with its fill, line and rounded corners at each frame's size, what is in it showing inside them; 2026-12-03, hen: "the
+  rounded corners with the borders should move"), then its tray with the WHOLE thread in time,
   a divider with when it came over each later run, going down to its part. ⌃ (a tap on the same line) folds it again;
   kept per phone (`ChatRowsInput.opened`). The line never moves (hen 22:24: "the chevron should be to the left with the
   time so it wouldn't move when open"): the row above it holds its place every frame of the move (`toggleFold`, before
