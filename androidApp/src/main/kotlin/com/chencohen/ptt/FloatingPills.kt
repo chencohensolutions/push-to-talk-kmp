@@ -81,7 +81,7 @@ internal object FloatingPills {
 
         /**
          * One to one, a video is a pill round its picture (2026-12-01, hen: "the timer and the video inside a pill"): the
-         * picture inset [VIDEO_PILL_PAD_DP] with rounded corners, the call time under it. Not on the bar's card or in a group.
+         * picture inset [VIDEO_PILL_PAD_DP] with rounded corners, the call time under it. Not in a group.
          */
         var videoPill = false
         /** Hands-free (a video pill joins another hands-free side). */
@@ -101,11 +101,6 @@ internal object FloatingPills {
         var faceY = -1f
         private var shellAlpha = 1f
 
-        /**
-         * On the top-docked card's video (option A): the talker's face pill on the video's bottom corner at the start
-         * side, left whatever the language (the row is laid out left to right). It shows as far as the frame is a box.
-         */
-        val corner = FaceRing(context)
 
         /** A video pill's call time under its picture. */
         val videoTimer = TextView(context).apply {
@@ -127,16 +122,6 @@ internal object FloatingPills {
             val t = com.chencohen.ptt.util.Elapsed.since(since.takeIf { it > 0 } ?: System.currentTimeMillis(), System.currentTimeMillis())
             if (videoTimer.text.toString() != t) videoTimer.text = t
         }
-        private val cornerPill = FrameLayout(context).apply {
-            visibility = View.GONE
-            alpha = 0f
-            elevation = 4 * context.resources.displayMetrics.density
-            background = GradientDrawable().apply { cornerRadius = PILL_CORNER_DP * context.resources.displayMetrics.density; setColor(RAISED_DARK) }
-        }
-
-        /** The card's face pill is on (and its pill's grey, the theme's raised colour). */
-        var cornerOn = false
-        fun cornerRaised(color: Int) = (cornerPill.background as? GradientDrawable)?.setColor(color)
         /** The pill's own width now (with its handset only when it has one), and with the handset's room, last measured. */
         private var pillW = 0
         private var pillFull = 0
@@ -239,13 +224,6 @@ internal object FloatingPills {
             // At the frame's top (its top edge stays put in every move): a pill growing down for its timer keeps its face.
             view.addView(pill.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
             both?.let { view.addView(it.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)) }
-            val pad = (PILL_PAD_DP * density).toInt()
-            cornerPill.setPadding(pad, pad, pad, pad)
-            cornerPill.addView(corner.view, FrameLayout.LayoutParams((FACE_BOX_DP * density).toInt(), (FACE_BOX_DP * density).toInt()))
-            view.addView(cornerPill, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.LEFT).apply {
-                val m = (6 * density).toInt()
-                setMargins(m, m, m, m)
-            })
         }
 
         /** The pill's own size, whatever the cell's is now ([most]: the screen's width). */
@@ -280,7 +258,6 @@ internal object FloatingPills {
                 pill.view.visibility = View.GONE
                 both?.view?.visibility = View.GONE
                 videoTimer.visibility = View.GONE
-                cornerPill.visibility = View.GONE
                 tag?.alpha = 0f
                 box.clipToOutline = false
                 box.scaleX = 1f
@@ -437,12 +414,7 @@ internal object FloatingPills {
             tag?.translationY = (-centreY).coerceAtLeast(0f)
             val boxShows = if (p > 0f) View.VISIBLE else View.GONE
             if (box.visibility != boxShows) box.visibility = boxShows
-            // The face pill on the card's video: as far as the frame is a box (the video grows out of the face and back).
-            val c = if (cornerOn) p else 0f
-            cornerPill.alpha = c
-            val cornerShows = if (c > 0f) View.VISIBLE else View.GONE
-            if (cornerPill.visibility != cornerShows) cornerPill.visibility = cornerShows
-            tag?.alpha = if (cornerOn) 0f else 1f
+            tag?.alpha = 1f
             pill.view.alpha = (1f - p) * (1f - merge)
             val pillShows = if (p < 1f) View.VISIBLE else View.GONE
             if (pill.view.visibility != pillShows) pill.view.visibility = pillShows

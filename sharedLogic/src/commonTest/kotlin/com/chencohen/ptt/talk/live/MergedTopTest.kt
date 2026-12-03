@@ -1,5 +1,6 @@
 package com.chencohen.ptt.talk.live
 
+import com.chencohen.ptt.talk.CallStarts
 import com.chencohen.ptt.talk.OwnTalk
 import com.chencohen.ptt.talk.TalkPhase
 import com.chencohen.ptt.talk.TalkUiState
@@ -56,6 +57,37 @@ class MergedTopTest {
         assertEquals(SideState.QUIET to SideState.HOLD, m.her to m.me)
         assertEquals(0L, m.timerSince)
         assertEquals(false, m.sending)
+    }
+
+    @Test
+    fun herHandsFreeSideStaysThroughARenewalsGap() {
+        val hold = HerHold()
+        fun at(t: Long, now: SideState, inCall: Boolean = true, justTalked: Boolean = false, chat: String = "testbot") =
+            hold.of(chat, now, inCall, justTalked, t)
+        assertEquals(SideState.VIDEO, at(0, SideState.VIDEO))
+        // The gap: quiet, then her next push before it says hands-free, then hands-free before its video.
+        assertEquals(SideState.VIDEO, at(1_000, SideState.QUIET))
+        assertEquals(SideState.VIDEO, at(3_500, SideState.HOLD))
+        assertEquals(SideState.VIDEO, at(4_000, SideState.HANDS_FREE))
+        assertEquals(SideState.VIDEO, at(4_500, SideState.VIDEO))
+        // Voice again, as she switches: at once.
+        assertEquals(SideState.HANDS_FREE, at(5_000, SideState.HANDS_FREE))
+        // She stopped while my own hands-free keeps the call on: held the grace, no longer.
+        assertEquals(SideState.HANDS_FREE, at(10_000, SideState.QUIET))
+        assertEquals(SideState.HANDS_FREE, at(10_000 + CallStarts.GRACE_MS, SideState.QUIET))
+        assertEquals(SideState.QUIET, at(10_001 + CallStarts.GRACE_MS, SideState.QUIET))
+    }
+
+    @Test
+    fun theHoldEndsWithTheCallAndStaysWithItsChat() {
+        val hold = HerHold()
+        assertEquals(SideState.HANDS_FREE, hold.of("testbot", SideState.HANDS_FREE, true, false, 0))
+        assertEquals(SideState.QUIET, hold.of("testbot", SideState.QUIET, false, false, 100), "hung up: no call time")
+        assertEquals(SideState.HOLD, hold.of("testbot", SideState.HOLD, false, false, 200))
+        assertEquals(SideState.HOLD, hold.of("testbot", SideState.QUIET, false, true, 300), "her held push just ended")
+        assertEquals(SideState.QUIET, hold.of("testbot", SideState.QUIET, false, false, 1_400))
+        hold.of("testbot", SideState.HANDS_FREE, true, false, 2_000)
+        assertEquals(SideState.QUIET, hold.of("dana", SideState.QUIET, true, false, 2_100), "another chat on the card")
     }
 
     @Test

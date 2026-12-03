@@ -64,6 +64,8 @@ internal object FloatingMerged {
     private const val GLOW_DP = 6f
     private const val BUTTON_DP = 40
     private const val LOCK_DP = 34
+    /** Of the chat's area, what isn't the messages: the writing line, the handle and the overlap with the row. */
+    private const val CHAT_FIXED_DP = 62f
 
     /** The bar's views are the merged card's now. */
     private var shown = false
@@ -83,7 +85,14 @@ internal object FloatingMerged {
     private var pushFill: android.graphics.drawable.Drawable? = null
     private var grabParams: android.view.ViewGroup.LayoutParams? = null
     private var faceOf: String? = null
-    private var heldHer = SideState.QUIET
+    /** Her side held over the gap between her pushes (the shared HerHold). */
+    private var herHold = com.chencohen.ptt.talk.live.HerHold()
+    /**
+     * Her video has shown and her side is still video (held or not): the row keeps her cell on it, with its last
+     * picture, though a renewal's new push has none yet.
+     */
+    var holdsHerVideo = false
+        private set
     private var mine = 0
     private var logged: String? = null
 
@@ -109,7 +118,8 @@ internal object FloatingMerged {
         pushFill = null
         grabParams = null
         faceOf = null
-        heldHer = SideState.QUIET
+        herHold = com.chencohen.ptt.talk.live.HerHold()
+        holdsHerVideo = false
         logged = null
         grey = false
     }
@@ -125,10 +135,19 @@ internal object FloatingMerged {
         val chat = FloatingBar.chat
         val live = chat?.let { view(context).chat(it) }
         val m = floating.merged?.takeIf { it.chat == chat }
-        var her = m?.her ?: SideState.QUIET
-        // Their push held a moment after it ends, as the pills are (voice turning into the next, a renewal's gap): the
-        // card doesn't fold and open again.
-        if (her == SideState.QUIET && FloatingWindows.burstLive && live?.muted != true) her = heldHer else heldHer = her
+        // Her side doesn't close and open again between her pushes (HerHold): Hang up never moves under a tap.
+        val muted = live?.muted == true
+        val her = herHold.of(
+            chat, m?.her ?: SideState.QUIET, inCall = live?.callSince != null && !muted && live.hungUpHere != true,
+            justTalked = FloatingWindows.burstLive && !muted, at = System.currentTimeMillis(),
+        )
+        val shows = FloatingRow.videosInCard() && FloatingRow.theirCell?.let { it.on && it.video } == true
+        val holdVideo = her == SideState.VIDEO && (holdsHerVideo || shows)
+        if (holdVideo != holdsHerVideo) {
+            holdsHerVideo = holdVideo
+            // Her cell stays on (or goes, the hold over).
+            FloatingRow.refreshTop(context.applicationContext)
+        }
         val me = when {
             heldHere() -> SideState.HOLD
             FloatingBar.talking && FloatingBar.locked ->
@@ -138,13 +157,20 @@ internal object FloatingMerged {
         // A video is in the card once its cell shows one (her first picture, my camera's): until then that side is as
         // hands-free voice. A group's videos stay in the row.
         val inCard = FloatingRow.videosInCard()
-        val herVideo = inCard && FloatingRow.theirCell?.let { it.on && it.video } == true
+        val herVideo = inCard && (holdsHerVideo || FloatingRow.theirCell?.let { it.on && it.video } == true)
         val myVideo = inCard && FloatingRow.myCell?.let { it.on && it.video } == true && FloatingRow.endedShown() == 0L
         val herDrawn = if (herVideo) SideState.VIDEO else if (her == SideState.VIDEO) SideState.HANDS_FREE else her
         val meDrawn = if (me == SideState.HOLD) me else if (myVideo) SideState.VIDEO else if (me == SideState.VIDEO) SideState.HANDS_FREE else me
         val density = context.resources.displayMetrics.density
         val screen = context.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds
-        var target = MergedCard.layout(MergedInput(herDrawn, meDrawn, false, 0f, screen.width() / density, screen.height() / density))
+        // The chat in the card: another chat on the bar, and it goes.
+        if (QuickReplyWindow.cardChat != null && QuickReplyWindow.cardChat != chat) QuickReplyWindow.dropCard(context)
+        val chatOpen = QuickReplyWindow.cardOpen(chat)
+        // The chat's area is its content: the messages' share is what the writing line and handle leave of it.
+        val want = if (chatOpen) (QuickReplyWindow.cardHeightWanted() / density - CHAT_FIXED_DP).coerceAtLeast(0f) else 0f
+        val input = MergedInput(herDrawn, meDrawn, chatOpen, want, screen.width() / density, screen.height() / density)
+        var target = MergedCard.layout(input)
+        QuickReplyWindow.cardMost.intValue = (MergedCard.layout(input.copy(chatOpen = true, chatWant = 10_000f)).chat.h * density).roundToInt()
         val herHandsFree = her == SideState.HANDS_FREE || her == SideState.VIDEO
         // With two or more calls Hang up is their menu, whoever's face is on the card.
         val lit = com.chencohen.ptt.talk.live.BarButtons.hangLit(herHandsFree) || (FloatingBar.hangThere && FloatingBar.hangSeveral)
@@ -164,10 +190,10 @@ internal object FloatingMerged {
         greyFace(faceCircle == FaceCircle.CANT_HEAR)
         // A held push has no timer, though it shows a video.
         if (!herHandsFree && !(FloatingBar.talking && FloatingBar.locked)) target = target.copy(timer = target.timer.copy(alpha = 0f))
-        showTimer(target, m?.timerSince ?: 0L, me)
+        showTimer(target, m?.timerSince?.takeIf { it > 0 } ?: live?.callSince?.takeIf { herHandsFree } ?: 0L, me)
         paintWords(context)
         val videos = listOfNotNull("hers".takeIf { herVideo }, "mine".takeIf { myVideo }).joinToString("+").ifEmpty { "none" }
-        val line = "merged her=$her me=$me circle=$faceCircle timer=${target.timerKind} sending=$sending chat=closed videos=$videos" +
+        val line = "merged her=$her me=$me circle=$faceCircle timer=${target.timerKind} sending=$sending chat=${if (chatOpen) "open" else "closed"} videos=$videos" +
             if (!inCard && chat != null && Group.idOf(chat) != null) " (a group: videos stay in the row)" else ""
         if (line != logged) {
             logged = line
@@ -187,6 +213,7 @@ internal object FloatingMerged {
             shape(context)
             fitRest(context)
             FloatingRow.cardWindow(context)
+            chatWindow(context, target, target)
             return
         }
         val fromLook = look
@@ -194,6 +221,7 @@ internal object FloatingMerged {
         fit(context, from, target)
         moveFrom = from
         FloatingRow.cardWindow(context)
+        chatWindow(context, from, target)
         move = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 300
             interpolator = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
@@ -218,6 +246,7 @@ internal object FloatingMerged {
                     restH = target.card.h
                     shape(context)
                     FloatingRow.cardWindow(context)
+                    chatWindow(context, target, target)
                     // Other chats' pills, or a group's videos, rest by the card as it is now.
                     if (taller) {
                         FloatingRow.placeTop(context)
@@ -228,6 +257,46 @@ internal object FloatingMerged {
             start()
         }
     }
+
+    /** The chat rect the chat's window is put at: where it is open, at either end of the move. */
+    private var chatTop = 0f
+
+    /**
+     * The chat's window for a move from [from] to [to]: where the chat is open (both ends: from the higher top to the
+     * lower bottom), so its content stays put on the screen while the card's edge passes over it.
+     */
+    private fun chatWindow(context: Context, from: MergedLayout, to: MergedLayout) {
+        if (QuickReplyWindow.cardChat == null) return
+        val open = listOf(from.chat, to.chat).filter { it.h > 0f }
+        if (open.isEmpty()) return
+        val holder = FloatingWindows.pillWindow ?: return
+        val density = context.resources.displayMetrics.density
+        chatTop = open.minOf { it.y }
+        val bottom = open.maxOf { it.bottom }
+        val cardTop = holder.paddingTop + (FloatingBar.pill?.translationY ?: 0f)
+        QuickReplyWindow.fitCard(
+            context, (cardTop + chatTop * density).roundToInt(), (open.last().w * density).roundToInt(), ((bottom - chatTop) * density).roundToInt(),
+        )
+        layout?.let { clipChat(context, it) }
+    }
+
+    /** This frame's cut of the chat: only what the card covers now, its content moving only as the row does. */
+    private fun clipChat(context: Context, l: MergedLayout) {
+        if (QuickReplyWindow.cardChat == null) return
+        val (from, to) = ends() ?: return
+        val density = context.resources.displayMetrics.density
+        val width = (maxOf(from.chat.w, to.chat.w) * density).roundToInt()
+        val down = if (from.chat.h > 0f && to.chat.h > 0f) (l.chat.y - chatTop) * density else 0f
+        val side = ((width - l.card.w * density) / 2).coerceAtLeast(0f)
+        val seenBottom = ((l.card.h - chatTop) * density).coerceAtLeast(0f)
+        val seenTop = ((l.rowY + MergedCard.FACE / 2 - chatTop) * density).coerceAtLeast(0f)
+        QuickReplyWindow.clipCard(
+            down, android.graphics.Rect(side.toInt(), seenTop.toInt(), (width - side).roundToInt(), seenBottom.roundToInt().coerceAtLeast(seenTop.toInt())),
+        )
+    }
+
+    /** The card's corners now, pixels. */
+    fun corner(context: Context): Float = (layout?.card?.radius ?: MergedCard.RADIUS) * context.resources.displayMetrics.density
 
     /** The card's places at the two ends of its move (both the same at rest); null: no card. */
     fun ends(): Pair<MergedLayout, MergedLayout>? {
@@ -362,6 +431,7 @@ internal object FloatingMerged {
     fun leave(context: Context) {
         if (!shown) return
         shown = false
+        QuickReplyWindow.dropCard(context)
         move?.cancel()
         move = null
         moveFrom = null
@@ -479,6 +549,7 @@ internal object FloatingMerged {
         val over = overVideoText()
         place(timer, l.timer, l.timer.alpha, l.timer.alpha > 0f && over == null)
         FloatingRow.placeCardVideos(context, l, over)
+        clipChat(context, l)
         if (FloatingBar.hintsOn) {
             FloatingBar.placeSide()
             FloatingBar.placeLock()

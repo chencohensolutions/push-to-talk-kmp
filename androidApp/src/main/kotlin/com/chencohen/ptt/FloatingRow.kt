@@ -29,7 +29,6 @@ import com.chencohen.ptt.talk.live.CardSide
 import com.chencohen.ptt.FloatingWindows.lockHost
 import com.chencohen.ptt.FloatingWindows.onHost
 import com.chencohen.ptt.FloatingWindows.cardCentreX
-import com.chencohen.ptt.FloatingBar.cardVideo
 import com.chencohen.ptt.FloatingBar.cardWidthGoal
 import com.chencohen.ptt.FloatingBar.chat
 import com.chencohen.ptt.FloatingBar.endTalk
@@ -51,7 +50,6 @@ import com.chencohen.ptt.FloatingBar.title
 import com.chencohen.ptt.FloatingBar.touch
 import com.chencohen.ptt.FloatingBar.urgent
 import com.chencohen.ptt.FloatingLook.BURST_HOLD_MS
-import com.chencohen.ptt.FloatingLook.CARD_CLOCK_DP
 import com.chencohen.ptt.FloatingLook.DASH_INK
 import com.chencohen.ptt.FloatingLook.DASH_INK_LIGHT
 import com.chencohen.ptt.FloatingLook.IN_PLACE_MS
@@ -93,8 +91,6 @@ import com.chencohen.ptt.FloatingWindows.pillWindow
 import com.chencohen.ptt.FloatingWindows.pretending
 import com.chencohen.ptt.FloatingWindows.readPlaces
 import com.chencohen.ptt.FloatingWindows.savePlaces
-import com.chencohen.ptt.FloatingWindows.videoCard
-import com.chencohen.ptt.FloatingWindows.videoCardKey
 import com.chencohen.ptt.FloatingWindows.videoPlace
 import com.chencohen.ptt.messaging.Group
 import com.chencohen.ptt.talk.live.DockEdge
@@ -369,8 +365,6 @@ internal object FloatingRow {
         window.rootSurfaceControl?.setTouchableRegion(inWindow)
     }
 
-    /** The call clock under the card's video (option A); placed under the video's cell ([showTop]). */
-    internal var cardClock: TextView? = null
     internal var topHiding = false
     private var pillsUnder = 0
     // Several talking at once in a group (2026-11-25, hen): in a group chat's row, a cell for each member live, by their
@@ -536,23 +530,15 @@ internal object FloatingRow {
         val side = FloatDock.card(dock, videoPlace)
         val pills = targets.filterKeys { !topMotion.leaving(it) }.values
         val held = heldHere()
-        // One video on it (option A): the card widens to the video, the clock's line under it; else voice pills only.
-        val withVideo = videoCard() != null && pills.isNotEmpty() && pills.count { it.video > 0f } == 1
         // Mine counts from the press, though the run isn't live yet: nothing that comes later moves the buttons.
         // My hands-free push counts too, though the shared view may not have it yet: the card doesn't fold at the lock.
         val live = floating.card != null || held || (FloatingBar.talking && FloatingBar.locked)
         // The merged card has her face and its own timer: the old card's levels are off.
         val on = side != CardSide.NONE && !FloatingBar.mergedTop() && pillWindow != null && !moving && topTouch?.dragging != true && live && pills.isNotEmpty() &&
-            (withVideo || pills.all { it.video == 0f })
-        if (on != cardOn || withVideo != cardVideo) Log.i(TAG, "card: ${if (on) "on" else "off"}${if (withVideo) " with video" else ""} (dock ${dock.edge}, moving $moving, videos ${videoPlace.height}, pills ${pills.size}, held $held)")
+            pills.all { it.video == 0f }
+        if (on != cardOn) Log.i(TAG, "card: ${if (on) "on" else "off"} (dock ${dock.edge}, moving $moving, videos ${videoPlace.height}, pills ${pills.size}, held $held)")
         val before = FloatingBar.cardLevels
         cardOn = on
-        val wasVideo = cardVideo
-        cardVideo = on && withVideo
-        if (cardVideo != wasVideo) {
-            paintCard(context)
-        }
-        val clockRoom = if (cardVideo && (videoCard()?.clockSince ?: 0L) > 0L) dp(context, CARD_CLOCK_DP).toFloat() else 0f
         val sizes = FloatingBar.barSizes(context)
         val levels = if (on) BarCard.levels(side, true, held, FloatingBar.cardAtDown) else CardLevels.NONE
         var out = targets
@@ -560,7 +546,7 @@ internal object FloatingRow {
         if (on && side == CardSide.TOP) {
             val w = pills.maxOf { it.x + it.w } - pills.minOf { it.x }
             val h = pills.maxOf { it.bottom } - pills.minOf { it.y }
-            plan = BarCard.plan(levels, w, h, clockRoom, sizes, held, FloatingBar.downAtDown)
+            plan = BarCard.plan(levels, w, h, 0f, sizes, held, FloatingBar.downAtDown)
             FloatingBar.cardAnchorX = plan.pillsLeft
             FloatingBar.cardAnchorY = plan.pillsTop
         } else if (on && side == CardSide.BOTTOM) {
@@ -569,7 +555,7 @@ internal object FloatingRow {
             val others = pills.filter { mine == null || it !== mine }
             val ow = if (others.isEmpty()) 0f else others.maxOf { it.x + it.w } - others.minOf { it.x }
             val oh = if (others.isEmpty()) 0f else others.maxOf { it.bottom } - others.minOf { it.y }
-            plan = BarCard.stack(ow, oh, clockRoom, mine?.w ?: 0f, mine?.h ?: 0f, sizes, mine != null)
+            plan = BarCard.stack(ow, oh, 0f, mine?.w ?: 0f, mine?.h ?: 0f, sizes, mine != null)
             if (mine == null) {
                 FloatingBar.cardAnchorX = plan.pillsLeft
                 FloatingBar.cardAnchorY = plan.pillsTop
@@ -1071,9 +1057,11 @@ internal object FloatingRow {
         // On the lock view their video is the full screen behind the window: no box or pill of it in the row.
         val members = if (lockHost == null) everyone else everyone.filterNot { it.video }
         // On the lock view their pill stays until their picture is there to fill the screen: never black with nothing.
-        val theirOn = !group && ended == null && (burstLive || (out != null && out.theirs != LiveKind.None)) && !topPutAway &&
+        // Her video held over the gap between her pushes, on the merged card: her cell stays, with its last picture.
+        val theirHeld = FloatingMerged.holdsHerVideo && cardRow()
+        val theirOn = !group && ended == null && (burstLive || theirHeld || (out != null && out.theirs != LiveKind.None)) && !topPutAway &&
             !(lockHost != null && theirVideoWanted() && theirPictureShows(context))
-        val theirsVideo = theirOn && lockHost == null && theirVideoWanted() && (theirPictureReady(context) || !theirWasPill)
+        val theirsVideo = theirOn && lockHost == null && (theirHeld || (theirVideoWanted() && (theirPictureReady(context) || !theirWasPill)))
         // Mine stays a box from the lock to Stop, through the moment between a hands-free floor and its renewal.
         // Nothing waits for a floor (2026-11-27, hen: "remove this logic"; before: "only when the UI
         // says it's transmitting, then transmit"): no pill or box of mine until its turn comes.
@@ -1169,7 +1157,6 @@ internal object FloatingRow {
         // Each ring in its person's bubble colour, the pills in the theme's own (the chat's look; 2026-11-29, hen).
         paintPills(context)
         paintRings(context)
-        paintCard(context)
         myCell?.edgeColor(if (urgentNow) URGENT else myPill?.ringColor ?: PillRings.MINE_DEFAULT)
         placeTop(context)
         pickPreview()
@@ -1240,21 +1227,18 @@ internal object FloatingRow {
         val (theirShape, rotation, turned) = theirPicture(context)
         val myShape = com.chencohen.ptt.talk.AndroidTalkVideoCapture.HEIGHT.toFloat() / com.chencohen.ptt.talk.AndroidTalkVideoCapture.WIDTH
         fun shape(cell: LiveCell) = if (cell === theirs) theirShape else myShape
-        // Reading order: theirs, then mine. On the video card (option A) only the video: my voice push there is said by
-        // the one button (the grey crossed microphone).
-        val cardKey = videoCardKey()
+        // Reading order: theirs, then mine.
         // On the merged card the bar's chat has no pills here: her face is there, my rim says I send, and its videos
         // are the card's. Other chats' pills and the call-ended pill stay.
         val merged = pillWindow != null && FloatingBar.mergedTop() && FloatingBar.chat != null
         val cells = listOf(theirs, mine).filter {
-            it.on && (cardKey == null || it.key == cardKey) && !(merged && (!it.video || cardRow()) && !(it === mine && endedShown() != 0L))
+            it.on && !(merged && (!it.video || cardRow()) && !(it === mine && endedShown() != 0L))
         }
-        // A video is a pill round its picture (2026-12-01, hen), but not on the bar's card, which has its own look.
-        val padded = cardKey == null
-        theirs.videoPill = padded
-        mine.videoPill = padded
-        val pad = if (padded) dp(context, VIDEO_PILL_PAD_DP).toFloat() else 0f
-        val clockRow = if (padded) dp(context, VIDEO_CLOCK_ROW_DP).toFloat() else 0f
+        // A video is a pill round its picture (2026-12-01, hen).
+        theirs.videoPill = true
+        mine.videoPill = true
+        val pad = dp(context, VIDEO_PILL_PAD_DP).toFloat()
+        val clockRow = dp(context, VIDEO_CLOCK_ROW_DP).toFloat()
         val pills = cells.filter { !it.video }.associateWith { it.pillSize(screen.toInt()) }
         // 23.6% of the screen high, all shrunk together only if side by side they'd be wider than the screen
         // (2026-11-25, hen: testbot's box was cut at the edge).
@@ -1271,11 +1255,11 @@ internal object FloatingRow {
         if (mine.on && mine.video && !cardOwns(mine)) size(mine.box, (h * myShape).toInt(), h.toInt())
         // Joined: one item, theirs, as wide as the joined pill; mine rests where it does (glides into it).
         val joinedSize = if (joinedNow && theirs in cells) theirs.both?.size(screen.toInt()) else null
-        fun boxItem(cell: LiveCell) = VideoPill.size(h * shape(cell), h, pad, clockRow).let { (w, ph) -> LiveItem(cell.key, w, if (padded) ph else h, true) }
+        fun boxItem(cell: LiveCell) = VideoPill.size(h * shape(cell), h, pad, clockRow).let { (w, ph) -> LiveItem(cell.key, w, ph, true) }
         // A voice pill held beside a standing hands-free video comes and goes without moving it (LiveItem.guest).
         fun guest(cell: LiveCell): Boolean {
             val other = if (cell === theirs) mine else theirs
-            return padded && !cell.video && !cell.free && other.on && other.video && other.free
+            return !cell.video && !cell.free && other.on && other.video && other.free
         }
         val others = groupCells.values.filter { it.cell.on }.map { g ->
             // The other chats talking to me now (not a group's row): a voice pill each, after this chat's, in the same row
@@ -1283,7 +1267,7 @@ internal object FloatingRow {
             g.cell.slides = false
             g.cell.pillSize(screen.toInt()).let { (w, ph) -> LiveItem(g.cell.key, w.toFloat(), ph.toFloat(), false, mark = g.cell.pill.marked) }
         }
-        val videoJoin = padded && videoJoined && joinKind != com.chencohen.ptt.talk.live.Joined.Kind.NONE && theirs.on && mine.on && theirs in cells && mine in cells
+        val videoJoin = videoJoined && joinKind != com.chencohen.ptt.talk.live.Joined.Kind.NONE && theirs.on && mine.on && theirs in cells && mine in cells
         val left = -window[0].toFloat()
         var targets: Map<String, LiveRect>
         if (videoJoin) {
@@ -1471,47 +1455,6 @@ internal object FloatingRow {
                 if (chip.visibility != View.VISIBLE) chip.visibility = View.VISIBLE
             }
         }
-        // The card's clock under its video, centred on it, as far as the video is there.
-        cardClock?.let { clock ->
-            val r = videoCardKey()?.let { rects[it] }?.takeIf { cardVideo && (videoCard()?.clockSince ?: 0L) > 0L }
-            if (r == null) {
-                if (clock.visibility != View.GONE) clock.visibility = View.GONE
-            } else {
-                if (clock.visibility != View.VISIBLE) clock.visibility = View.VISIBLE
-                clock.translationX = r.centreX - clock.width / 2f
-                clock.translationY = restTop + r.bottom + dp(clock.context, 4)
-                clock.alpha = r.video.coerceIn(0f, 1f)
-            }
-        }
-    }
-
-    /**
-     * What the card holds beside the row's own (option A; FloatingView.card): the talker's face pill on the video's
-     * corner, in their ring's colour, and the clock's time. Read on each change and each tick.
-     */
-    internal fun paintCard(context: Context) {
-        val card = videoCard()?.takeIf { cardVideo }
-        val key = card?.video?.let { if (it.mine) LiveLayout.MINE else LiveLayout.THEIRS }
-        val light = lightPage(context)
-        for (cell in listOfNotNull(theirCell, myCell)) {
-            val on = cell.key == key && card?.face != null
-            cell.cornerOn = on
-            if (!on) continue
-            val voice = if (cell === myCell) myPill else theirPill
-            cell.corner.show(context, card!!.face!!, if (card.face!!.isEmpty()) context.getString(R.string.talk_panel_you) else rowTitle())
-            cell.corner.ring.color = voice?.ringColor ?: if (cell === myCell) PillRings.MINE_DEFAULT else PillRings.THEIRS_DEFAULT
-            cell.corner.ring.cantHear = voice?.face?.ring?.cantHear == true
-            cell.cornerRaised(if (light) RAISED_LIGHT else RAISED_DARK)
-        }
-        cardClock?.let { clock ->
-            val since = card?.clockSince ?: 0L
-            if (since > 0L) {
-                // On the bar's own dark card (BAR) in either theme: white, as the bar's own words.
-                clock.setTextColor(Color.WHITE)
-                val t = com.chencohen.ptt.util.Elapsed.since(since, System.currentTimeMillis())
-                if (clock.text.toString() != t) clock.text = t
-            }
-        }
     }
 
     internal var topFrames = false
@@ -1697,7 +1640,6 @@ internal object FloatingRow {
             if (topHiding) return
             // Someone's "can hear" changed while they show: their ring follows; the card's clock ticks.
             paintRings(window.context)
-            paintCard(window.context)
             // Who only, at the box's top centre, no time (2026-11-25, hen).
             // No name tag and no red dot on a one-to-one video (2026-12-01, hen); a group's boxes keep theirs.
             val tagShown = if (groupRow()) View.VISIBLE else View.GONE
@@ -2026,16 +1968,6 @@ internal object FloatingRow {
         theirBox = theirs
         myBox = mine
         moreChip = more
-        // The card's call clock (option A): under the video, the pills' timer type, the page's text.
-        cardClock = TextView(context).apply {
-            visibility = View.GONE
-            setTextColor(Color.WHITE)
-            textSize = 11.5f
-            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 600, false)
-            fontFeatureSettings = "tnum"
-            includeFontPadding = false
-            maxLines = 1
-        }.also { stage.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.LEFT)) }
         topHiding = false
         // Wherever the system put the window (the S25 drew it at the screen's very top, under the status bar;
         // 2026-11-25), the items rest just below the status bar and are centred on the screen: at the window's first

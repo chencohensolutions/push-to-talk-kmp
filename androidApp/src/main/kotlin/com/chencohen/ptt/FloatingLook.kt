@@ -142,8 +142,6 @@ internal object FloatingLook {
     internal const val CARD_DIVIDER = 0x33FFFFFF
     internal const val CARD_PAD_DP = 6
 
-    /** The call clock's line under the card's video (option A). */
-    internal const val CARD_CLOCK_DP = 22
     /** The one button while I send hands-free: the bar's calm grey (2026-11-30, hen: "the red button is alarming"). */
     /** Another chat's pill in the row (two or more talking to me): its key's prefix, and how faint beside the chosen chat's. */
     internal const val OTHER_CHAT = "chat:"

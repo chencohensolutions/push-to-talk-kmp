@@ -80,7 +80,6 @@ import com.chencohen.ptt.FloatingLook.statusBarHeight
 import com.chencohen.ptt.FloatingLook.view
 import com.chencohen.ptt.FloatingRow.anchorTop
 import com.chencohen.ptt.FloatingRow.bothLive
-import com.chencohen.ptt.FloatingRow.cardClock
 import com.chencohen.ptt.FloatingRow.frontLeftAt
 import com.chencohen.ptt.FloatingRow.hideSoon
 import com.chencohen.ptt.FloatingRow.hideTop
@@ -484,6 +483,8 @@ internal object FloatingWindows {
         burstLive = false
         burstVideo = false
         burstEndedAt = System.currentTimeMillis()
+        // The merged card first says whether her video is held over this gap.
+        FloatingMerged.update(app)
         refreshTop(app)
         showMode(app)
     }
@@ -661,7 +662,8 @@ internal object FloatingWindows {
                     val fold = (ime && !keyboardUp) || (full && !fullScreen)
                     keyboardUp = ime
                     fullScreen = full
-                    if (fold && pill === row && !folded && FloatDock.folds(ime, full, busy(), liveVideo(), ringing != null)) fold()
+                    // Not under its own chat's keyboard.
+                    if (fold && pill === row && !folded && QuickReplyWindow.cardChat == null && FloatDock.folds(ime, full, busy(), liveVideo(), ringing != null)) fold()
                 }
                 insets
             }
@@ -1054,6 +1056,7 @@ internal object FloatingWindows {
         val params = pillParams ?: return
         if (!canLift() || moving) return
         FloatingHangMenu.close()
+        QuickReplyWindow.dropCard(holder.context)
         moving = true
         // The card closes at once: the bar alone is what is moved.
         FloatingBar.closeCardNow()
@@ -1295,18 +1298,6 @@ internal object FloatingWindows {
     }
 
     /** The bar's resting frame on the screen with the room its lock takes beside it (null: no bar). */
-    /**
-     * The card holds a video now (2026-11-30, hen's option A of mockups/top-dock/video-card.png; the shared
-     * FloatingView.card decides what it holds): docked at the top with the videos resting there, the bar showing.
-     * Only the top dock: elsewhere the videos keep their own place.
-     */
-    internal fun videoCard(): com.chencohen.ptt.talk.live.TopCard? =
-        // Never on the merged card: videos keep their own place there for now.
-        floating.card?.takeIf { it.video != null && dock.edge == DockEdge.TOP && videoPlace.height == Height.TOP && pillWindow != null && !moving && !FloatingBar.mergedTop() }
-
-    /** The key of the cell the card's video is in (theirs or mine), while the card holds one. */
-    internal fun videoCardKey(): String? = videoCard()?.video?.let { if (it.mine) LiveLayout.MINE else LiveLayout.THEIRS }
-
     /**
      * The card's top on the screen, where it will rest: the bar's own top at the top dock, and at the bottom (the card
      * grows upward from the buttons) the row's bottom less the bar and the card's goal; null when there is no card there or
@@ -1559,6 +1550,7 @@ internal object FloatingWindows {
         // The floating chat's row outlives the bottom pill.
         if (outside == null) removeTop()
         if (window == null || context == null) return
+        QuickReplyWindow.dropCard(context)
         pillWindow = null
         pill = null
         pillParams = null
@@ -1576,7 +1568,6 @@ internal object FloatingWindows {
         // The bar's own views and what it drew go with it.
         forget(context)
         theirShownChat = null
-        cardClock = null
         barDrag = false
         burstLive = false
         burstVideo = false
