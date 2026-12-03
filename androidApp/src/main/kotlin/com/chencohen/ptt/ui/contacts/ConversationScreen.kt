@@ -11,6 +11,11 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.graphicsLayer
@@ -3117,6 +3122,9 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
         ReadMarks.Reach.FAILED -> stringResource(R.string.chat_status_failed)
         null -> null
     }
+    // A folded message's bubble opening and closing in place (ReplyFold): its frame and what it showed, drawn at each frame's size.
+    val fold = if (collapsed != null && !isFace) remember { FoldFrame() } else null
+    fold?.layer = if (collapsed != null && !isFace) androidx.compose.ui.graphics.rememberGraphicsLayer() else null
     Box(
         (if (fit) Modifier else Modifier.fillMaxWidth()).background(highlight, RoundedCornerShape(10.dp))
             .then(if (selecting && select != null) Modifier.clickable(role = Role.Checkbox, onClick = select) else Modifier),
@@ -3124,6 +3132,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
     ) {
         Column(
             bubbleModifier
+                .then(if (fold != null) Modifier.onPlaced { fold.x = it.positionInParent().x } else Modifier)
                 .widthIn(max = bubbleMaxWidth())
                 .onSizeChanged { bubbleWidth = it.width }
                 .onGloballyPositioned { textPlace[0] = it }
@@ -3156,7 +3165,9 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 .then(if (liveEdit != null) Modifier.border(1.dp, LibraryColors.Accent.copy(alpha = 0.6f), LibraryShapes.Card) else Modifier)
                 .then(if (isFace) Modifier else if (look != null) Modifier.myBubble(look) else Modifier.background(LibraryColors.Theirs, LibraryShapes.Card))
                 .then(if (isFace) Modifier else Modifier.clip(LibraryShapes.Card))
+                .then(if (fold != null) Modifier.foldFrame(fold, if (mine) LibraryColors.Mine else LibraryColors.Theirs) else Modifier)
                 .animateContentSize(androidx.compose.animation.core.tween(MORPH_MS))
+                .then(if (fold != null) Modifier.onSizeChanged { fold.content = it } else Modifier)
                 .then(if (reachLabel != null) Modifier.semantics { stateDescription = reachLabel } else Modifier)
                 .then(if (message.status == MessageStatus.FAILED) Modifier.clickable(role = Role.Button) { retry(message.id) } else Modifier)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -4238,4 +4249,56 @@ internal data class SentUi(val key: String, val root: String, val item: String, 
  */
 internal suspend fun keepingOn(scroll: suspend () -> Unit) {
     try { scroll() } catch (e: kotlinx.coroutines.CancellationException) { if (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == false) throw e }
+}
+
+/**
+ * A folded message's bubble while it opens or closes in place (ReplyFold; 2026-12-03, hen: "the animation should be not
+ * clipped, the rounded corners with the borders should move"). Its size eases ([MORPH_MS]) and what is in it is laid out
+ * at once at the size it goes to, so: opening, what is in it (the thread's tray, whose line runs down the bubble's sides
+ * and round its bottom) is bigger than the bubble and cut by it, and the line is drawn again on the bubble's edge, where
+ * it is at that frame; closing, the open bubble as it was last drawn stays under the folded line and is cut as the bubble
+ * shrinks, the same line on its edge, so closing is opening played backwards (before, the tray went at once and a blank
+ * bubble of the open size shrank).
+ */
+internal class FoldFrame {
+    /** What is in the bubble, as laid out (the size the bubble goes to). */
+    var content = androidx.compose.ui.unit.IntSize.Zero
+    /** The bubble's place in its row: a bubble keeps its own side as it shrinks, and the open one drawn under it with it. */
+    var x = 0f
+    var layer: androidx.compose.ui.graphics.layer.GraphicsLayer? = null
+    var kept: androidx.compose.ui.geometry.Size? = null
+    var keptX = 0f
+}
+
+private fun Modifier.foldFrame(fold: FoldFrame, colour: Color): Modifier = drawWithContent {
+    val inner = fold.content
+    val layer = fold.layer
+    val still = kotlin.math.abs(inner.width - size.width) < 1f && kotlin.math.abs(inner.height - size.height) < 1f
+    if (still || inner == androidx.compose.ui.unit.IntSize.Zero) {
+        // At rest: what it shows is kept, to be drawn under the folded line while it closes.
+        if (layer != null && size.width > 0f && size.height > 0f) {
+            layer.record { this@drawWithContent.drawContent() }
+            drawLayer(layer)
+            fold.kept = size
+            fold.keptX = fold.x
+        } else drawContent()
+        return@drawWithContent
+    }
+    val kept = fold.kept
+    if (layer != null && kept != null && inner.height < size.height && kept.height >= size.height) {
+        // Closing: the open bubble under the folded line (where the line is, only the line), cut by the bubble.
+        val innerX = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) 0f else size.width - inner.width
+        clipRect(innerX, 0f, innerX + inner.width, inner.height.toFloat(), androidx.compose.ui.graphics.ClipOp.Difference) {
+            translate(left = fold.keptX - fold.x) { drawLayer(layer) }
+        }
+    }
+    drawContent()
+    // The tray's line, on the bubble's edge where it is now.
+    val w = 1.5.dp.toPx()
+    val r = 16.dp.toPx()
+    drawRoundRect(
+        colour, topLeft = androidx.compose.ui.geometry.Offset(w / 2f, w / 2f),
+        size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius((r - w / 2f).coerceAtLeast(0f)), style = androidx.compose.ui.graphics.drawscope.Stroke(w),
+    )
 }
