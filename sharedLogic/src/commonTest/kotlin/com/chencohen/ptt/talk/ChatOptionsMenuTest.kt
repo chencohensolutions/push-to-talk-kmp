@@ -136,6 +136,30 @@ class ChatOptionsMenuTest {
     }
 
     @Test
+    fun floatingChatIsSettingsOrItsOppositePerChat() {
+        // 2026-12-04, hen: "the first option is the global setting, the second option is the inverse option".
+        val on = TalkSettings(quickReply = true)
+        val first = ChatOptions.view(on, "dana", now, 0)
+        assertTrue(first.floatingChat, "follows Settings by default")
+        assertFalse(first.floatingOwn)
+        val offHere = ChatOptions.set(on, "dana", ChatOption.FLOATING_OWN, true, now)
+        assertFalse(offHere.quickReplyIn("dana"), "the second choice is the opposite: off")
+        assertTrue(offHere.quickReplyIn("sam"), "only that chat")
+        assertTrue(ChatOptions.view(offHere, "dana", now, 0).floatingOwn)
+        assertEquals(emptyMap(), ChatOptions.set(offHere, "dana", ChatOption.FLOATING_OWN, false, now).quickReplyFor, "back to Settings")
+
+        val off = TalkSettings(quickReply = false)
+        val onHere = ChatOptions.set(off, "dana", ChatOption.FLOATING_OWN, true, now)
+        assertTrue(onHere.quickReplyIn("dana"), "Settings off: the second choice is on")
+        assertFalse(onHere.quickReplyIn("sam"))
+
+        // Settings flipped later: the chat keeps its own choice; now the same as Settings, it reads as "As in Settings".
+        val flipped = offHere.copy(quickReply = false)
+        assertFalse(flipped.quickReplyIn("dana"))
+        assertFalse(ChatOptions.view(flipped, "dana", now, 0).floatingOwn)
+    }
+
+    @Test
     fun turningTellThemBackToSettingsRemovesTheChatsOwnChoice() {
         val talk = TalkSettings(tellMuted = true)
         val off = ChatOptions.set(talk, "dana", ChatOption.TELL_MUTED, false, now)

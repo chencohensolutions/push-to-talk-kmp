@@ -363,6 +363,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_HIDE_PUSH)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_HIDE_PUSH, json.encodeToString(value.sorted()))
 
+    /** Each chat's own Floating chat choice (TalkSettings.quickReplyFor; this phone only). */
+    var quickReplyFor: Map<String, Boolean>
+        get() = store.getString(KEY_QUICK_REPLY_FOR)?.let { runCatching { json.decodeFromString<Map<String, Boolean>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_QUICK_REPLY_FOR, json.encodeToString(value))
+
     /** The chats whose messages come without sound, until when (TalkSettings.silencedMessages; this phone only). */
     var silencedMessages: Map<String, Long>
         get() = store.getString(KEY_SILENCED_MESSAGES)?.let { runCatching { json.decodeFromString<Map<String, Long>>(it) }.getOrNull() }.orEmpty()
@@ -487,6 +492,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_CHAT_TONES = "chat_tones"
         private const val KEY_HIDE_READ = "hide_read_chats"
         private const val KEY_HIDE_PUSH = "hide_push_chats"
+        private const val KEY_QUICK_REPLY_FOR = "quick_reply_for"
         private const val KEY_SILENCED_MESSAGES = "silenced_messages"
         private const val KEY_SILENCE_LENGTHS = "silence_lengths"
         private const val KEY_URGENT_FROM = "urgent_from"

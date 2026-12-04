@@ -1305,6 +1305,13 @@
     <string name="chat_option_live_typing">הקלדה חיה</string>
     <string name="chat_option_show_read">להראות שקראתי</string>
     <string name="chat_option_show_push">להראות כפתור דיבור</string>
+    <string name="chat_option_floating">צ׳אט צף</string>
+    <string name="chat_option_floating_on_hint">הודעות נפתחות בחלון צף מעל אפליקציות אחרות.</string>
+    <string name="chat_option_floating_off_hint">הודעות מגיעות רק כהתראות.</string>
+    <string name="chat_option_floating_settings_on">כמו בהגדרות · פועל</string>
+    <string name="chat_option_floating_settings_off">כמו בהגדרות · כבוי</string>
+    <string name="chat_option_floating_on_here">פועל בשיחה הזו</string>
+    <string name="chat_option_floating_off_here">כבוי בשיחה הזו</string>
     <string name="chat_tone_next">ההודעה הבאה</string>
     <string name="chat_tone_hour">שעה</string>
     <string name="chat_tone_until_off">עד שאכבה</string>

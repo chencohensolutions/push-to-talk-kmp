@@ -196,6 +196,12 @@ data class TalkSettings(
     val videoStats: Boolean = false,
     /** Settings › Talk › Quick reply window (on by default; 2026-11-23, hen): a message shows its chat over other apps. */
     val quickReply: Boolean = true,
+    /**
+     * A chat's own Floating chat choice, against [quickReply] (2026-12-04, hen: the chat's options, "the first option is
+     * the global setting, the second option is the inverse"); a chat not here follows Settings. Read through
+     * [quickReplyIn]. Off for a chat: its messages come as notifications only.
+     */
+    val quickReplyFor: Map<String, Boolean> = emptyMap(),
     /** Settings › Talk › Don't turn the screen on when battery is low (on by default; 2026-11-23, hen): under 20%, not charging. */
     val lowBatteryNoWake: Boolean = true,
     /**
@@ -439,6 +445,9 @@ data class TalkSettings(
      * typing only if it came after that was turned on (turning it on never switches on the chats there were).
      */
     fun liveTypingTo(chat: String): Boolean = liveTypingFor[chat] ?: (liveTyping && chat !in liveTypingKnown)
+
+    /** Whether a message in [chat] may open the floating chat: its own choice, else Settings › Talk › Quick reply window. */
+    fun quickReplyIn(chat: String): Boolean = quickReplyFor[chat] ?: quickReply
 
     /** Whether a press to [chat] sends the camera too. */
     fun pushVideoFor(chat: String?): Boolean = chat?.let { videoFor[it] } ?: pushVideo
@@ -1899,6 +1908,7 @@ internal class Messaging(
         video60 = settings.video60,
         videoStats = settings.videoStats,
         quickReply = settings.quickReply,
+        quickReplyFor = settings.quickReplyFor,
         lowBatteryNoWake = settings.lowBatteryNoWake,
         videoFor = settings.videoFor,
         directionFor = settings.directionFor,
@@ -1990,6 +2000,7 @@ internal class Messaging(
         if (talk.tones != before.tones) settings.chatTones = talk.tones
         if (talk.hideRead != before.hideRead) settings.hideReadChats = talk.hideRead
         if (talk.hidePush != before.hidePush) settings.hidePushChats = talk.hidePush
+        if (talk.quickReplyFor != before.quickReplyFor) settings.quickReplyFor = talk.quickReplyFor
         if (talk.silencedMessages != before.silencedMessages) settings.silencedMessages = talk.silencedMessages
         if (talk.silenceLengths != before.silenceLengths) settings.silenceLengths = talk.silenceLengths
         // The default turned on: the chats there are now keep theirs (off unless set), only new ones follow it.

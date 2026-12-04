@@ -365,7 +365,7 @@ object QuickReplyWindow {
             Log.i(TAG, "quick reply for $chat: None (dismissed, until the chat is quiet for 5 minutes)")
             return QuickReply.Step.None
         }
-        val setting = messagingState(app).value.talkSettings.quickReply
+        val setting = messagingState(app).value.talkSettings.quickReplyIn(chat)
         val overlay = android.provider.Settings.canDrawOverlays(app)
         val screenOn = app.getSystemService(android.os.PowerManager::class.java).isInteractive
         val inFront = chatInFront(app)
@@ -1157,7 +1157,7 @@ object QuickReplyWindow {
         val app = context.applicationContext
         frontApp = app
         if (view != null || phase != Phase.Floating || !android.provider.Settings.canDrawOverlays(app)) return false
-        if (!messagingState(app).value.talkSettings.quickReply) return false
+        if (!messagingState(app).value.talkSettings.quickReplyIn(which)) return false
         synchronized(logic) {
             if (logic.shown != null) return false
             logic.arrived(which, true, null, false)

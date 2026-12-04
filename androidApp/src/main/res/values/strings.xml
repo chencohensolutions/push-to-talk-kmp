@@ -1295,6 +1295,13 @@
     <string name="chat_option_live_typing">Live typing</string>
     <string name="chat_option_show_read">Show I’ve read</string>
     <string name="chat_option_show_push">Show talk button</string>
+    <string name="chat_option_floating">Floating chat</string>
+    <string name="chat_option_floating_on_hint">Messages open a floating window over other apps.</string>
+    <string name="chat_option_floating_off_hint">Messages come as notifications only.</string>
+    <string name="chat_option_floating_settings_on">As in Settings · On</string>
+    <string name="chat_option_floating_settings_off">As in Settings · Off</string>
+    <string name="chat_option_floating_on_here">On in this chat</string>
+    <string name="chat_option_floating_off_here">Off in this chat</string>
     <string name="chat_tone_next">Next message</string>
     <string name="chat_tone_hour">1 hour</string>
     <string name="chat_tone_until_off">Until I turn it off</string>

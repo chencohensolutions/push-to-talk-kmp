@@ -100,7 +100,8 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   shows under it. While it is on without that permission, the app asks once on opening ("Show Talk over other
   apps?", Allow or Not now) and then only shows that row.
 - **In the background › Quick reply window** (on by default; 2026-11-23, hen): a message shows its chat at the bottom
-  of the screen over other apps, to reply or hold and talk ([notifications.md](notifications.md), "Quick reply window").
+  of the screen over other apps, to reply or hold and talk ([notifications.md](notifications.md), "Quick reply window"). A chat's options can turn it
+  the other way for that chat only (conversation.md, Floating chat).
 - **In the background › Talk volume** (on by default; 2026-11-25, hen: "turn up the volume when incoming voice", the
   switch that was Unmute for incoming talk): while someone else's push is heard (played, or live in the room), the media
   volume is set to the level of the slider under it ("80% of the media volume" by default, 10% to 100%;

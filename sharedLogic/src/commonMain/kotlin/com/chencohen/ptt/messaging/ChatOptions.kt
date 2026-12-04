@@ -1,7 +1,7 @@
 package com.chencohen.ptt.messaging
 
 /** The switches of a chat's options card ("This chat only"; 2026-12-01, hen). */
-enum class ChatOption { LIVE_TYPING, QUIET, URGENT, SHOW_READ, TELL_MUTED, SHOW_PUSH }
+enum class ChatOption { LIVE_TYPING, QUIET, URGENT, SHOW_READ, TELL_MUTED, SHOW_PUSH, FLOATING_OWN }
 
 /** What one part of the options button shows while it is on (2026-12-02, hen: the state pill, option B). */
 enum class OptionChipKind { QUIET, URGENT, SILENCE }
@@ -27,6 +27,12 @@ data class ChatOptionsView(
     val showRead: Boolean,
     /** Show talk button (on by default; off: no Push in this chat, TalkSettings.hidePush). */
     val showPush: Boolean,
+    /** Whether this chat's messages open the floating chat ([TalkSettings.quickReplyIn]). */
+    val floatingChat: Boolean,
+    /** Settings › Talk › Quick reply window, what the first choice, "As in Settings", says. */
+    val floatingInSettings: Boolean,
+    /** The second choice is picked: the chat's own, the opposite of Settings (2026-12-04, hen). */
+    val floatingOwn: Boolean,
     /** The contact lets my urgent through their Do Not Disturb (or hasn't said; a group: yes): else Urgent is greyed. */
     val urgentAllowed: Boolean,
     /** Their voice is muted here now (their pushes saved to listen later). */
@@ -47,7 +53,7 @@ data class ChatOptionsView(
 /**
  * The options card's rules (2026-12-01, hen: "a smart options button"; 2026-12-02, Fable's menu): how my messages go
  * to them (Normal, Quiet or Urgent, one choice, [ChatTones]), how theirs come to me (the silence, [ChatSilences]),
- * Live typing per chat (falling back to Settings), Show I've read, Show talk button. The button is round at Normal, without a dot, and
+ * Live typing per chat (falling back to Settings), Show I've read, Show talk button, Floating chat (Settings or its opposite). The button is round at Normal, without a dot, and
  * a pill with what is on and when it ends otherwise ([chips]).
  */
 object ChatOptions {
@@ -61,6 +67,9 @@ object ChatOptions {
         return ChatOptionsView(
             liveTyping = talk.liveTypingTo(chat), tone = mode, length = length,
             endsAt = endsAt, showRead = chat !in talk.hideRead, showPush = chat !in talk.hidePush,
+            floatingChat = talk.quickReplyIn(chat), floatingInSettings = talk.quickReply,
+            // A choice kept from before Settings flipped, now the same as Settings, reads as "As in Settings".
+            floatingOwn = talk.quickReplyIn(chat) != talk.quickReply,
             urgentAllowed = ChatSilences.urgentAllowed(talk, chat),
             voiceSilenced = silence.voiceUntil > 0, messagesSilenced = silence.messagesUntil > 0,
             silenceLength = silence.length, tellMuted = talk.tellsMuted(chat),
@@ -102,6 +111,8 @@ object ChatOptions {
         ChatOption.URGENT -> talk.copy(tones = ChatTones.set(talk.tones, chat, if (on) Tone.URGENT else Tone.NORMAL, now))
         ChatOption.SHOW_READ -> talk.copy(hideRead = if (on) talk.hideRead - chat else talk.hideRead + chat)
         ChatOption.SHOW_PUSH -> talk.copy(hidePush = if (on) talk.hidePush - chat else talk.hidePush + chat)
+        // On: the second choice, the opposite of Settings now; off: back to "As in Settings".
+        ChatOption.FLOATING_OWN -> talk.copy(quickReplyFor = if (on) talk.quickReplyFor + (chat to !talk.quickReply) else talk.quickReplyFor - chat)
         ChatOption.TELL_MUTED -> talk.copy(tellMutedFor = if (on == talk.tellMuted) talk.tellMutedFor - chat else talk.tellMutedFor + (chat to on))
     }
 
