@@ -808,8 +808,13 @@ internal data class GroupStateContent(
 internal data class GroupMemberContent(
     @ProtoNumber(1) val user: String = "",
     @ProtoNumber(2) val identityKey: ByteArray = ByteArray(0),
+    /**
+     * When the owner invited them (the owner's clock; 0: before 2026-12-04, not known): the group's history a member's
+     * phone sends them starts there.
+     */
+    @ProtoNumber(3) val since: Long = 0,
 ) {
-    override fun equals(other: Any?): Boolean = other is GroupMemberContent && user == other.user && identityKey.contentEquals(other.identityKey)
+    override fun equals(other: Any?): Boolean = other is GroupMemberContent && user == other.user && identityKey.contentEquals(other.identityKey) && since == other.since
 
     override fun hashCode(): Int = user.hashCode()
 }
@@ -924,6 +929,8 @@ internal object ContentCodec {
 internal data class HistoryRequestContent(
     /** Only messages before this time (0: all). */
     @ProtoNumber(1) val before: Long = 0,
+    /** A group's history instead of our one-to-one chat's (2026-12-04, hen): from when the asker joined it. */
+    @ProtoNumber(2) val group: String = "",
 )
 
 /** Part of a chat's history, oldest first; [last] on the final part (an empty last part: nothing to send). */
@@ -931,6 +938,8 @@ internal data class HistoryRequestContent(
 internal data class HistoryContent(
     @ProtoNumber(1) val items: List<HistoryItem> = emptyList(),
     @ProtoNumber(2) val last: Boolean = false,
+    /** The group whose history this is ([HistoryRequestContent.group]); empty: our one-to-one chat's. */
+    @ProtoNumber(3) val group: String = "",
 )
 
 /** One message of a history, as its sender's phone keeps it. */
@@ -946,6 +955,8 @@ internal data class HistoryItem(
     @ProtoNumber(7) val editedAt: Long = 0,
     @ProtoNumber(8) val deleted: Boolean = false,
     @ProtoNumber(9) val replyTo: ReplyToContent? = null,
+    /** In a group's history: who wrote it. */
+    @ProtoNumber(10) val author: String = "",
 )
 
 /** The bytes of history items in one part: well under the server's 256 KiB envelope, after padding and encryption. */
@@ -955,7 +966,7 @@ internal const val HISTORY_PART_BYTES = 160 * 1024
  * [messages] (a chat's, oldest first, as this phone keeps them) as history parts that each fit an envelope; one empty
  * part when there are none, so the asking phone knows it is done.
  */
-internal fun historyParts(messages: List<TextMessage>): List<List<HistoryItem>> {
+internal fun historyParts(messages: List<TextMessage>, group: Boolean = false): List<List<HistoryItem>> {
     val parts = mutableListOf<List<HistoryItem>>()
     var part = mutableListOf<HistoryItem>()
     var bytes = 0
@@ -963,7 +974,7 @@ internal fun historyParts(messages: List<TextMessage>): List<List<HistoryItem>> 
         val item = HistoryItem(
             id = m.id, fromSender = m.outgoing, body = if (m.deleted) "" else m.body, at = m.at, face = m.face,
             media = if (m.deleted) null else m.media, editedAt = m.editedAt ?: 0, deleted = m.deleted,
-            replyTo = m.replyTo?.toContent(),
+            replyTo = m.replyTo?.toContent(), author = if (group) m.author.orEmpty() else "",
         )
         val size = kotlinx.serialization.protobuf.ProtoBuf.encodeToByteArray(HistoryItem.serializer(), item).size + 8
         if (size > HISTORY_PART_BYTES) continue

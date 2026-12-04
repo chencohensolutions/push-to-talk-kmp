@@ -98,6 +98,16 @@ class MessagingController internal constructor(
         scope.launch { withContext(work) { messaging.acceptKeyChange(user) } }
     }
 
+    /** This phone's approval link, for contacts that haven't accepted its new key ([done] gets null before keys exist). */
+    fun approveLink(done: (String?) -> Unit) {
+        scope.launch { done(withContext(work) { runCatching { messaging.approveLink() }.getOrNull() }) }
+    }
+
+    /** Opens a contact's approval link; [done] says whether it approved their new key. */
+    fun approveByLink(link: ApproveLink, done: (ApproveResult) -> Unit) {
+        scope.launch { done(withContext(work) { runCatching { messaging.approveByLink(link) }.getOrDefault(ApproveResult.UNKNOWN) }) }
+    }
+
     fun setVerified(user: String, verified: Boolean) {
         scope.launch { withContext(work) { messaging.setVerified(user, verified) } }
     }

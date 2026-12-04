@@ -333,9 +333,9 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_QUICK_REPLY) != "false"
         set(value) = store.putString(KEY_QUICK_REPLY, value.toString())
 
-    /** Settings › Privacy › Live typing: off unless turned on. */
+    /** Settings › Privacy › Live typing: on unless turned off (2026-12-04, hen: "set live typing as default"). */
     var liveTyping: Boolean
-        get() = store.getString(KEY_LIVE_TYPING) == "true"
+        get() = store.getString(KEY_LIVE_TYPING) != "false"
         set(value) = store.putString(KEY_LIVE_TYPING, value.toString())
 
     /** How the app refers to this user (Gender; Settings › Profile). */

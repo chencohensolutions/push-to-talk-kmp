@@ -18,7 +18,7 @@ sealed interface KeysState {
     /**
      * The account has an identity key this phone doesn't hold: another phone of the user made it. That phone links
      * this one (Link a phone, its QR code scanned when enrolling); else the user can start over with a new key
-     * ([MessagingController.replaceIdentityKey]) once the other phones are revoked.
+     * ([MessagingController.replaceIdentityKey]), which signs out (revokes) the user's other phones.
      */
     data object OtherIdentity : KeysState
 

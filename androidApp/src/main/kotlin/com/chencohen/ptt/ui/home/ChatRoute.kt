@@ -108,7 +108,7 @@ internal fun ChatRoute(
     val group = slice.group
     val contact = slice.contact
     // The composer's + (2026-11-28, hen): what is picked is shared here.
-    val writable = if (isGroup) group != null && !group.gone && group.isReader(me) else contact?.let { it.paired && !it.blocked } == true
+    val writable = if (isGroup) group != null && !group.gone && group.isReader(me) else contact?.let { it.paired && !it.blocked && !it.awaitsApproval } == true
     val attachPicker = com.chencohen.ptt.ui.media.rememberMediaPicker { uris -> host.now.shareIn(chat, uris.map { it.toString() }) }
     val camera = com.chencohen.ptt.ui.media.rememberCamera { uris -> host.now.sendShared(chat, uris.map { it.toString() }) }
     // "typing…" ends by itself when its time is up.
@@ -209,6 +209,15 @@ internal fun ChatRoute(
             back = { host.now.leaveChat() },
             openContact = { Group.idOf(chat)?.let { host.now.push("group/$it") } ?: host.now.push("contact/$chat") },
             openSafetyNumber = { host.now.push("safety/$chat") },
+            acceptKeyChange = { messaging.acceptKeyChange(chat) },
+            shareApproveLink = {
+                messaging.approveLink { link ->
+                    if (link == null) return@approveLink
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(android.content.Intent.EXTRA_TEXT, resources.getString(com.chencohen.ptt.R.string.approve_message, link))
+                    context.startActivity(android.content.Intent.createChooser(send, resources.getString(com.chencohen.ptt.R.string.chat_approval_action)))
+                }
+            },
             sendFace = { code, fallback -> com.chencohen.ptt.sendFace(context, chat, code, fallback) },
             react = { id, code -> com.chencohen.ptt.react(context, id, code) },
             replyTo = { id, item -> com.chencohen.ptt.replyTo(context, chat, id, item) },

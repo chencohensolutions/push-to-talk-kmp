@@ -24,7 +24,7 @@ Chats and Calls tabs and their segmented pill at the bottom are gone, and Push s
   - When the server has another identity key for this account (`KeysState.OtherIdentity`), two cards:
     **"Link this phone to your other one"** with **Scan the code** (`linkWithScanned`; a code of another account says
     "That isn't a Link a phone code of this account."), then **"Another phone of yours holds your keys"** (warning
-    mark) with **Start over** (`replaceIdentityKey`). Until then this phone uploads no keys.
+    mark) with **Start over** (`replaceIdentityKey`; the server signs out this account's other phones). Until then this phone uploads no keys.
   - When the keys couldn't be uploaded (`KeysState.Failed`), a muted line says why.
   - A group invitation: **"<owner> invited you to <group>"**, opening the group's page.
   - **"<user> wants to pair"**, one per pair request: **Review** opens [Add contact](add-contact.md) on that request.

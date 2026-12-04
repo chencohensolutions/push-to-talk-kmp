@@ -202,7 +202,7 @@ data class TalkSettings(
      * Settings › Privacy › Live typing (2026-11-23, hen; off by default): what is written in a chat goes to the
      * contact as it is written, deletions too, before Send.
      */
-    val liveTyping: Boolean = false,
+    val liveTyping: Boolean = true,
     /** Live typing to each contact or group, its own switch (2026-11-23, hen; off unless turned on there). */
     val liveTypingFor: Map<String, Boolean> = emptyMap(),
     /**
@@ -507,6 +507,15 @@ interface MessageNotifier {
 
     /** A group message came in; [unread] are the group chat's unread ones. */
     fun incomingGroup(group: Group, unread: List<TextMessage>) {}
+
+    /**
+     * [contact]'s safety number changed (a new install of theirs): shown until accepted, so nobody misses it
+     * (2026-12-04, hen: "the approval step in chat with a notification so no one misses it").
+     */
+    fun keyChanged(contact: Contact) {}
+
+    /** The change was accepted (here or on another phone of this user): its notification goes. */
+    fun keyAccepted(user: String) {}
 }
 
 /**
@@ -1495,11 +1504,12 @@ internal class Messaging(
             }
         }
         // Once a run: history not answered yet is asked for again.
-        if (!historyAskedThisRun && store.meta.historyWanted.isNotEmpty()) {
+        if (!historyAskedThisRun && (store.meta.historyWanted.isNotEmpty() || store.meta.groupHistoryWanted.isNotEmpty())) {
             historyAskedThisRun = true
             scope.launch {
                 socket.state.first { it is SocketState.Live }
                 askForHistory()
+                groups.askForHistory()
             }
         }
         // Once a run: this user's email to contacts (some paired since it was last said).
@@ -1515,6 +1525,7 @@ internal class Messaging(
     private var profileShared = false
     private var aboutShared = false
     private var historyAskedThisRun = false
+    private val historyAskedAt = mutableMapOf<String, Long>()
 
     // --- History from contacts (2026-11-28, hen: "if someone installs the app new, it requests the full history from
     // the peer"; "for now make it resilient by requesting history from the peer") -------------------------------------
@@ -1524,9 +1535,10 @@ internal class Messaging(
      * install is) for their chat's history. Asked again each run until they answer: their phone can open it only once
      * its user accepted this install's new key.
      */
-    internal suspend fun askForHistory() {
+    internal suspend fun askForHistory(only: String? = null) {
         val wanted = store.meta.historyWanted
         for (user in wanted) {
+            if (only != null && user != only) continue
             val contact = store.contact(user)?.takeIf { it.paired && !it.blocked }
             if (contact == null) {
                 store.meta = store.meta.let { it.copy(historyWanted = it.historyWanted - user) }
@@ -2114,14 +2126,26 @@ internal class Messaging(
         val identity = engine.createIdentity()
         store.meta = store.meta.copy(uploadedFor = null)
         api.replaceIdentityKey(identity)
-        // Every session was opened with the old identity: they start again (the contacts' trusted keys stay).
+        // Every session was opened with the old identity: they start again (the contacts' trusted keys stay). Each
+        // contact must accept the new key before either side writes; their answer to the history request says so.
+        store.meta = store.meta.let { m ->
+            m.copy(keyReplacedAt = now(), historyWanted = m.historyWanted + store.contacts().filter { it.paired && !it.blocked }.map { it.user })
+        }
         for (contact in store.contacts()) {
             engine.forget(contact.user)
             engine.trustIdentity(contact.user, Base64.decode(contact.identityKey))
+            if (contact.paired) store.putContact(contact.copy(waitingApproval = true))
         }
+        publish()
         val result = keys.ensure("${self.user}/${self.deviceNumber}")
         _state.update { it.copy(keys = result) }
         socket.start()
+        // Asked before this had keys, the history requests couldn't go: asked now, under the new key.
+        if (store.meta.historyWanted.isNotEmpty() || store.meta.groupHistoryWanted.isNotEmpty()) scope.launch {
+            socket.state.first { it is SocketState.Live }
+            askForHistory()
+            groups.askForHistory()
+        }
     }
 
     // --- Push and presence --------------------------------------------------------------------------------------
@@ -2589,16 +2613,13 @@ internal class Messaging(
         engine.trustIdentity(code.user, code.identityKey)
         val key = Base64.encode(code.identityKey)
         val old = store.contact(code.user)
+        val stillPaired = old?.paired == true && old.identityKey == key
+        // Their code scanned in person; a link (an invite) may have been forwarded.
+        val checked = verified || (old?.verified == true && old.identityKey == key)
         store.putContact(
-            Contact(
-                user = code.user,
-                identityKey = key,
-                paired = old?.paired == true && old.identityKey == key,
-                since = old?.since,
-                // Their code scanned in person; a link (an invite) may have been forwarded.
-                verified = verified || (old?.verified == true && old.identityKey == key),
-                addedAt = old?.addedAt ?: now(),
-            )
+            // A contact already known keeps their names and email (a new install pairing again by their invite).
+            old?.copy(identityKey = key, paired = stillPaired, verified = checked, changedKey = null, waitingApproval = false)
+                ?: Contact(user = code.user, identityKey = key, paired = stillPaired, verified = checked, addedAt = now())
         )
         publish()
         try {
@@ -2704,6 +2725,7 @@ internal class Messaging(
                 Contact(
                     user = server.user, displayName = server.displayName, identityKey = Base64.encode(key), paired = true, since = server.since,
                     blocked = server.blocked, devices = server.devices.size, verified = false, addedAt = now(),
+                    waitingApproval = store.meta.keyReplacedAt > 0,
                 )
             )
         }
@@ -2725,14 +2747,35 @@ internal class Messaging(
     }
 
     /** Trusts the new identity key the server announced for [user]; the safety number must be compared again. */
-    fun acceptKeyChange(user: String) {
+    fun acceptKeyChange(user: String) = acceptKey(user, keepSessions = false)
+
+    /** [acceptKeyChange]; [keepSessions] when a message under the new key just opened a session worth keeping. */
+    private fun acceptKey(user: String, keepSessions: Boolean) {
         val contact = store.contact(user) ?: return
         val key = contact.changedKey ?: return
-        engine.forget(user)
+        if (!keepSessions) engine.forget(user)
         engine.trustIdentity(user, Base64.decode(key))
         store.putContact(contact.copy(identityKey = key, changedKey = null, verified = false))
         publish()
+        notifier?.keyAccepted(user)
         syncContact(user)
+        scope.launch { runCatching { groups.memberKeyChanged(user, key, acceptedNow = true) } }
+        // A new key is a new install (Start over): it asked for our history, but that request couldn't open here
+        // until now. Sent without waiting for it to ask again (2026-12-04, hen: "it should happen automatically");
+        // their phone keeps only what it doesn't have.
+        // Sent even with no messages (an empty last part): it tells their phone this one accepted its key, so its
+        // writing box opens.
+        val accepted = store.contact(user) ?: return
+        scope.launch {
+            socket.state.first { it is SocketState.Live }
+            try {
+                sendHistory(accepted, HistoryRequestContent())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                println("TalkHistory: our history to $user not sent: $e")
+            }
+        }
     }
 
     fun safetyNumber(user: String): SafetyNumber? {
@@ -2897,6 +2940,38 @@ internal class Messaging(
         store.contact(user)?.let { store.putContact(it.copy(nickname = name.trim().take(60).ifBlank { null })) }
         publish()
         syncContact(user)
+    }
+
+    /** This phone's approval link (ApproveLink): sent to contacts that haven't accepted its new key yet. */
+    fun approveLink(): String? {
+        val self = device() ?: return null
+        val key = engine.identityKey() ?: return null
+        return com.chencohen.ptt.AppLinks.web(ApproveLink(self.user, key).format())
+    }
+
+    /**
+     * Opens an approval link [link] from a contact (ApproveLink): their new key is accepted when it is the one the
+     * server announced, and the safety number counts as compared (the key came from them through another app). The
+     * server is asked again first when nothing is announced yet.
+     */
+    suspend fun approveByLink(link: ApproveLink): ApproveResult {
+        val self = device() ?: return ApproveResult.UNKNOWN
+        if (link.user == self.user) return ApproveResult.UNKNOWN
+        val key = Base64.encode(link.identityKey)
+        if (store.contact(link.user)?.let { it.changedKey != key && it.identityKey != key } == true) refreshContacts()
+        val contact = store.contact(link.user)?.takeIf { it.paired } ?: return ApproveResult.UNKNOWN
+        return when (key) {
+            contact.changedKey -> {
+                acceptKeyChange(link.user)
+                setVerified(link.user, true)
+                ApproveResult.APPROVED
+            }
+            contact.identityKey -> {
+                setVerified(link.user, true)
+                ApproveResult.ALREADY
+            }
+            else -> ApproveResult.MISMATCH
+        }
     }
 
     fun setVerified(user: String, verified: Boolean) {
@@ -3731,7 +3806,9 @@ internal class Messaging(
                 val contact = store.contact(envelope.senderUser)
                 val key = Base64.encode(envelope.ciphertext)
                 if (contact != null && key != contact.identityKey) {
-                    store.putContact(contact.copy(changedKey = key, verified = false))
+                    val changed = contact.copy(changedKey = key, verified = false)
+                    store.putContact(changed)
+                    notifier?.keyChanged(changed)
                 }
             }
             EnvelopeType.PAIRED -> {
@@ -3754,14 +3831,17 @@ internal class Messaging(
         val decrypted = try {
             engine.decrypt(from, envelope.type, envelope.ciphertext)
         } catch (_: CryptoException) {
-            // Can't be opened now or ever (corrupt, replayed, an untrusted key): dropped, so it isn't sent again.
-            return
+            // Can't be opened now or ever (corrupt, replayed, an untrusted key): dropped, so it isn't sent again. Unless
+            // it is a contact who started over, redeeming an invite of ours ([underInvite]).
+            underInvite(from, envelope) ?: return
         }
         val content = ContentCodec.decode(decrypted.plaintext) ?: return
         ContentCodec.note(envelope.senderUser, content)
         content.groupChange?.let { return groups.receiveChange(envelope.senderUser, it) }
         content.senderKey?.let { return groups.receiveSenderKey(from, decrypted.senderIdentityKey, it) }
         content.senderKeyRequest?.let { return groups.receiveSenderKeyRequest(from, decrypted.senderIdentityKey, it) }
+        content.historyRequest?.takeIf { it.group.isNotEmpty() }?.let { return groups.receiveHistoryRequest(from, decrypted.senderIdentityKey, it) }
+        content.history?.takeIf { it.group.isNotEmpty() }?.let { return groups.receiveHistory(from, decrypted.senderIdentityKey, it) }
         if (envelope.senderUser == self.user) {
             content.contact?.let { return takeContactSync(it) }
             // A copy of what another phone of this user sent.
@@ -3786,6 +3866,11 @@ internal class Messaging(
         }
         content.pairRequest?.let { return pairRequest(envelope.senderUser, it, decrypted.senderIdentityKey) }
         val contact = store.contact(envelope.senderUser)?.takeIf { it.paired && !it.blocked } ?: return
+        // Something of theirs opened under this phone's new key: they accepted it, so writing to them opens.
+        if (contact.waitingApproval) {
+            store.putContact(contact.copy(waitingApproval = false))
+            println("TalkKeys: ${contact.user} accepted this phone's new key")
+        }
         content.text?.let { text ->
             val id = text.id.ifEmpty { envelope.id }
             if (store.message(id) != null) return
@@ -3815,6 +3900,12 @@ internal class Messaging(
             }
         }
         content.history?.let { takeHistory(contact, it, envelope.senderDevice) }
+        // Something of theirs opened while their history is still wanted: their phone trusts this install's key now,
+        // so the request it dropped before is sent again (once a minute at most).
+        if (content.history == null && contact.user in store.meta.historyWanted && now() - (historyAskedAt[contact.user] ?: 0L) > 60_000L) {
+            historyAskedAt[contact.user] = now()
+            scope.launch { runCatching { askForHistory(contact.user) } }
+        }
         content.talkKey?.let { live.takeKey(contact.user, "${contact.user}.${envelope.senderDevice}", it) }
         content.talkHeard?.let { talk.takeHeard(contact.user, it) }
         content.talkDismissed?.let { talk.takeDismissed(contact.user, contact.user, it) }
@@ -3887,6 +3978,26 @@ internal class Messaging(
      * A pair request: kept for the user to confirm when it carries the secret of one of this phone's codes, names its
      * sender, and holds the identity key its session was opened with. Anything else is dropped.
      */
+    /**
+     * A first message under a contact's new key (not accepted here) while this user has an invite out: opened with that
+     * key trusted for a moment, and kept only when it is a pair request carrying the invite's secret, which approves
+     * the key ([pairRequest]). Anything else is dropped and the old key trusted again.
+     */
+    private fun underInvite(from: DeviceAddress, envelope: Envelope): com.chencohen.ptt.crypto.Decrypted? {
+        if (envelope.type != EnvelopeType.PREKEY_MESSAGE) return null
+        val contact = store.contact(from.user)?.takeIf { it.paired && it.changedKey != null } ?: return null
+        val invites = store.invites().filter { now() <= it.keptUntil() }
+        if (invites.isEmpty()) return null
+        engine.forget(from.user)
+        engine.trustIdentity(from.user, Base64.decode(contact.changedKey!!))
+        val opened = runCatching { engine.decrypt(from, envelope.type, envelope.ciphertext) }.getOrNull()
+        val request = opened?.let { ContentCodec.decode(it.plaintext) }?.pairRequest
+        if (request != null && invites.any { it.secret == PairCode.base64Url.encode(request.secret) }) return opened
+        engine.forget(from.user)
+        engine.trustIdentity(from.user, Base64.decode(contact.identityKey))
+        return null
+    }
+
     private fun pairRequest(sender: String, request: PairRequestContent, sessionKey: ByteArray) {
         val secret = PairCode.base64Url.encode(request.secret)
         val invite = store.invites().firstOrNull { it.secret == secret && now() <= it.keptUntil() }
@@ -3895,6 +4006,19 @@ internal class Messaging(
             return
         }
         store.removeInvite(invite)
+        // A contact who started over, redeeming an invite this user sent them (2026-12-04, hen: "a new user will need
+        // to get invite links in WhatsApp ... that way to skip the approval"): the link's secret says it is them, so
+        // their new key is approved here, as an approval link would.
+        val known = store.contact(sender)?.takeIf { it.paired }
+        if (known != null) {
+            val key = Base64.encode(sessionKey)
+            if (known.identityKey != key) {
+                store.putContact(known.copy(changedKey = key))
+                acceptKey(sender, keepSessions = true)
+            }
+            println("TalkKeys: $sender redeemed our invite: their key is approved")
+            return
+        }
         engine.trustIdentity(sender, sessionKey)
         store.putRequest(PairRequest(sender, Base64.encode(sessionKey), now(), viaLink = invite.viaLink))
         // Inviting them was the decision: an invite's request is confirmed without asking again.

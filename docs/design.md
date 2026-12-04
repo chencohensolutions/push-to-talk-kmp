@@ -77,7 +77,7 @@ The server side is `docs/messaging.md` in push-to-talk-server-go; the plan's
   from a checked bundle, both ways, replay refused, matching safety numbers, forged and untrusted keys refused.
 - **One identity key per user**, made by the user's first phone. A phone that finds another key on the server
   (`me.identityKey`) uploads nothing (`KeysState.OtherIdentity`): linking it from the phone that has the key comes
-  later; until then it can start over with a new key (`replaceIdentityKey`) once the other phones are revoked.
+  later; until then it can start over with a new key (`replaceIdentityKey`), which signs out (revokes) the other phones (2026-12-04: a reinstalled phone was stuck until an admin revoked the old install).
 - **Upload** (`KeyUploader`): on a device's first connection the identity key, registration id, a signed prekey, the
   last-resort Kyber prekey and 100 one-time prekeys of each kind; a new signed prekey every 7 days (old ones kept 30
   days); 100 more of a kind whenever `prekeyCount` is under `refillBelow`, checked at each start and before each /ws
@@ -674,6 +674,10 @@ the states and what comes next (a check's answer, the background work's step, th
   opens Talk on Play's own update screen (immediate: one tap, Play installs and restarts Talk). Opening Talk offers
   that screen too, once per version and only when nothing is going on, and resumes an update Play was installing.
   Play has a build a few minutes after it is uploaded to a testing track.
+  The Release workflow uploads each release's bundle to the internal track as a completed release (2026-12-04, hen:
+  testers' phones update by themselves, nobody approves), through the Play Developer API with a service account whose
+  JSON key is the `PLAY_SERVICE_ACCOUNT_JSON` secret; without it, it uploads nothing. Testers join once from the
+  internal track's opt-in link and install Talk from Play; Play's auto-update does the rest.
 
 ## Android Auto (1.3.0)
 
@@ -865,9 +869,42 @@ are gone from the phone is the next phase (shed).
 accepted this install's new key, then sends the chat back end to end in parts under the 256 KiB envelope
 (`Content.history`, field 33, `historyParts`), oldest first, an empty last part when there is none; clips and calls
 stay out. It arrives quietly, read, no notification. Pictures keep their shape, when and where, so the chat lays them
-out at once; only the last 30 days' previews are fetched as the history comes, older ones as they scroll in. One-to-one
-chats only for now; groups and this user's other phones are next, and a backup on the Journal server later (hen).
-(`MessagingTest.aNewInstallGetsTheHistoryFromItsContact`.)
+out at once; only the last 30 days' previews are fetched as the history comes, older ones as they scroll in. Groups too
+(below); this user's other phones are next, and a backup on the Journal server later (hen).
+(`MessagingTest.aNewInstallGetsTheHistoryFromItsContact`.) No restart is needed (2026-12-04, hen: "I don't want to
+need to close the app and open it"): Start over asks again under its new key; accepting a contact's new key sends
+them our history at once (their phone keeps only what it lacks); and anything of theirs that opens while their
+history is still wanted asks again, at most once a minute, for a contact on an older version.
+(`startingOverGetsTheHistoryOnceTheContactAccepts`, `aMessageFromTheContactAsksForTheHistoryAgain`.)
+
+**Both sides approve before anyone writes** (2026-12-04, hen: "don't allow to send messages if both didn't
+approved"). After Start over every contact is `Contact.waitingApproval` on the new phone (`Meta.keyReplacedAt`; also
+contacts that arrive from the server afterwards), and the contact's phone has `changedKey` until it accepts:
+`Contact.awaitsApproval` closes the writing box and Talk on both. Accepting always sends the history (an empty last
+part when there is none), and anything of theirs that opens under the new key clears `waitingApproval`. The waiting
+phone's card sends an **approval link** through any app (`ApproveLink`, `ptt://approve?v=1&u=<user>&k=<new identity
+key>`, web form `…/approve#…`; hen: "so they will not need to be near each other to scan the code"). It holds only the
+public key; opening it approves only when its key is the one the server announced, and then the safety number counts
+as compared, since it came from them through another app; any other key approves nothing ("doesn't match").
+(`anAcceptWithNoHistoryStillOpensTheNewPhonesWriting`, `anApprovalLinkApprovesOnlyTheAnnouncedKey`.)
+The other way works too (hen: "a new user will need to get invite links in WhatsApp ... that way to skip the
+approval"): a contact sends the phone that started over an Invite a friend link, and opening it there approves both
+sides. Their phone can't open the new key's first message before accepting it, so while it has an invite out it opens
+it with the announced new key for a moment and keeps it only if it is a pair request with that invite's secret
+(`Messaging.underInvite`); the contact keeps its names. (`aContactsInviteApprovesBothWaysAfterStartingOver`.)
+
+**Groups' history** (2026-12-04, hen: "does the history recovery work on groups? make it happen"). The owner's signed
+state names when each member was invited (`GroupMemberContent.since`, field 3, the owner's clock; 0 before this). A
+member who starts over has the group only from the server's list (no members, no name) until the owner names their new
+key: the owner's phone does that when its user accepts the key change, and on each refresh for a key accepted earlier
+(`Groups.memberKeyChanged`). A phone that first gets a group's signed state with no messages there, as a reader
+invited more than ten minutes before, keeps it in `Meta.groupHistoryWanted` and asks every other reader
+(`HistoryRequestContent.group`, field 2), again on each start, after Start over, and when a member's message opens.
+Each reader's phone answers, once a minute at most, with what it holds of the chat from the asker's `since` (unknown:
+from the asker's first message there; the owner: all of it), in `HistoryContent` parts with `group` (field 3) and each
+item's `author` (field 10); the asker keeps what it doesn't have. Only a reader on the key the owner named is answered
+or taken from. (`GroupsTest.aReinstalledMemberGetsTheGroupAndItsHistoryBack`,
+`aNewMemberGetsNoHistoryFromBeforeTheyJoined`.)
 
 ## Who holds what (2026-11-28, hen)
 

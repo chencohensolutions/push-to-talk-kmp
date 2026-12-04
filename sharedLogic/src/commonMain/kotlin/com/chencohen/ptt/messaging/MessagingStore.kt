@@ -25,6 +25,12 @@ data class Contact(
     val verified: Boolean = false,
     /** A new identity key the server announced or listed for them, not accepted yet (base64). */
     val changedKey: String? = null,
+    /**
+     * This phone started over with a new identity key and they haven't accepted it yet: nothing of theirs has opened
+     * under it. Writing waits until both sides accepted (2026-12-04, hen: "don't allow to send messages if both didn't
+     * approved").
+     */
+    val waitingApproval: Boolean = false,
     /** How many of their devices the server lists as active. */
     val devices: Int = 0,
     /** When this phone first saw them, milliseconds since 1970. */
@@ -40,6 +46,9 @@ data class Contact(
     /** How they want to be referred to (Gender), from their own phone (ProfileContent). */
     val theirGender: Int = 0,
 ) {
+    /** Writing to them waits: their new key isn't accepted here, or they haven't accepted this phone's new key. */
+    val awaitsApproval: Boolean get() = changedKey != null || waitingApproval
+
     /** The email shown and put in Android Contacts: this user's, else theirs. */
     val shownEmail: String? get() = email?.takeIf { it.isNotBlank() } ?: theirEmail?.takeIf { it.isNotBlank() }
 
@@ -215,7 +224,12 @@ data class Clip(
 
 /** A member of a group as the owner's devices named them: the user and the identity key the owner trusts (base64). */
 @Serializable
-data class GroupMember(val user: String, val identityKey: String)
+data class GroupMember(
+    val user: String,
+    val identityKey: String,
+    /** When the owner invited them (GroupMemberContent.since; 0: not known). */
+    val since: Long = 0,
+)
 
 /**
  * A group this phone's user is in or invited to (docs/design.md, "Groups"). [name], [picture], [members] and [invited]
@@ -325,6 +339,10 @@ internal data class Meta(
     val signedAt: Long = 0,
     /** Contacts this new install asked for their chat's history, not answered yet (asked again on each start). */
     val historyWanted: Set<String> = emptySet(),
+    /** Groups this new install asked their history of (by id), not answered yet (asked again on each start). */
+    val groupHistoryWanted: Set<String> = emptySet(),
+    /** When this phone last started over with a new identity key (0: never): contacts are waiting for approval. */
+    val keyReplacedAt: Long = 0,
 )
 
 /** The shared code's part of the [SecureStore], as JSON values. */
