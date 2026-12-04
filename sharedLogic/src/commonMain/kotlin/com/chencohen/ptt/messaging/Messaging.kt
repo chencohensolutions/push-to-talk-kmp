@@ -213,6 +213,11 @@ data class TalkSettings(
     /** The chats whose "Show I've read" is off: no read receipt goes to them (2026-12-01, hen). */
     val hideRead: Set<String> = emptySet(),
     /**
+     * The chats whose "Show talk button" is off (2026-12-04, hen: "hide the push button from chat so i don't send my
+     * mistake audio"): no Push under the chat, its bar gone; Talk mode and the floating bar keep theirs. On by default.
+     */
+    val hidePush: Set<String> = emptySet(),
+    /**
      * The chats whose messages come without sound now, until when (2026-12-02, hen: the options card's Messages tile,
      * [ChatSilences]); an urgent one still sounds. Read through [ChatSilences.messagesSilenced]: an ended one stays
      * until the next write.
@@ -1911,6 +1916,7 @@ internal class Messaging(
         liveTypingFor = settings.liveTypingFor,
         tones = settings.chatTones,
         hideRead = settings.hideReadChats,
+        hidePush = settings.hidePushChats,
         silencedMessages = settings.silencedMessages,
         silenceLengths = settings.silenceLengths,
         urgentFrom = settings.urgentFrom,
@@ -1983,6 +1989,7 @@ internal class Messaging(
         if (talk.liveTypingFor != before.liveTypingFor) settings.liveTypingFor = talk.liveTypingFor
         if (talk.tones != before.tones) settings.chatTones = talk.tones
         if (talk.hideRead != before.hideRead) settings.hideReadChats = talk.hideRead
+        if (talk.hidePush != before.hidePush) settings.hidePushChats = talk.hidePush
         if (talk.silencedMessages != before.silencedMessages) settings.silencedMessages = talk.silencedMessages
         if (talk.silenceLengths != before.silenceLengths) settings.silenceLengths = talk.silenceLengths
         // The default turned on: the chats there are now keep theirs (off unless set), only new ones follow it.

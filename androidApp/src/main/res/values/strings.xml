@@ -1294,6 +1294,7 @@
     <string name="chat_tone_urgent">Urgent</string>
     <string name="chat_option_live_typing">Live typing</string>
     <string name="chat_option_show_read">Show I’ve read</string>
+    <string name="chat_option_show_push">Show talk button</string>
     <string name="chat_tone_next">Next message</string>
     <string name="chat_tone_hour">1 hour</string>
     <string name="chat_tone_until_off">Until I turn it off</string>

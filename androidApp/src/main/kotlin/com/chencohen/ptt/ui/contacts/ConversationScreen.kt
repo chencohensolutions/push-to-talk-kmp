@@ -49,6 +49,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.mandatorySystemGestures
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -2542,7 +2548,17 @@ private fun ConversationScreenIn(
                     group == null && contact!!.waitingApproval -> Box(strip) { Note(stringResource(R.string.chat_waiting_approval, contact.name)) }
                     // In the merged card her face is Push: no row of buttons under the writing line.
                     inCard -> Unit
-                    else -> Box(
+                    else -> {
+                    // The hang-ups, read here: a live chat keeps the row (its Hang up is in it).
+                    val hangUpsNow = remember(actions.hangUps) { actions.hangUps ?: kotlinx.coroutines.flow.emptyFlow() }
+                        .collectAsStateWithLifecycle(emptyList()).value
+                    // Show talk button off for this chat (2026-12-04, hen: "hide the push button from chat so i don't
+                    // send my mistake audio"): no Push and no row under the writing line, the chat takes its room. The
+                    // row comes back while something here needs it: my push going out, a voice message recording, a
+                    // Hang up. Only the full chat (with the options button); the floating chat and the Talk tab keep Push.
+                    val pushShown = LocalChatOptions.current?.view?.showPush != false || split != null ||
+                        talkingHere || handsFree || recordingVoice || hangUpsNow.isNotEmpty()
+                    Box(
                         // Clipped only while folding away for the keyboard: otherwise the slide-up target above the Talk
                         // button shows whole, over the draft. The strip folds and fades with the row.
                         Modifier.then(if (rowShown < 1f) Modifier.clipToBounds() else Modifier).layout { measurable, constraints ->
@@ -2551,6 +2567,15 @@ private fun ConversationScreenIn(
                             layout(row.width, height) { row.placeWithLayer(0, 0) { alpha = rowShown } }
                         },
                     ) {
+                    androidx.compose.foundation.layout.Column {
+                    // Without Push, only the room the gesture area needs under the writing line (ChatButtons' own inset).
+                    androidx.compose.animation.AnimatedVisibility(!pushShown, enter = androidx.compose.animation.expandVertically(), exit = androidx.compose.animation.shrinkVertically()) {
+                        androidx.compose.foundation.layout.Spacer(
+                            Modifier.fillMaxWidth().padding(bottom = com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp)
+                                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))),
+                        )
+                    }
+                    androidx.compose.animation.AnimatedVisibility(pushShown, enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()) {
                         // Someone here can't hear a push now (as the grey chip under my pill says it): Push's side
                         // target is then the Urgent bell instead of the hands-free microphone.
                         val someoneCantHear = here.cantHear.isNotEmpty()
@@ -2564,8 +2589,7 @@ private fun ConversationScreenIn(
                             cantHear = someoneCantHear,
                             ring = here.pushRing,
                             // The Hang up beside Push, for every chat live to me, this one or another (HangUps).
-                            hangUps = remember(actions.hangUps) { actions.hangUps ?: kotlinx.coroutines.flow.emptyFlow() }
-                                .collectAsStateWithLifecycle(emptyList()).value,
+                            hangUps = hangUpsNow,
                             hangUp = actions.hangUp ?: {},
                             ownTouch = actions.ownTouch,
                             // Where the chat has the options button, their silence lives in its drawer (2026-12-02,
@@ -2622,6 +2646,9 @@ private fun ConversationScreenIn(
                                 }
                             },
                         )
+                    }
+                    }
+                    }
                     }
                 }
                 }
@@ -4045,13 +4072,23 @@ private fun PinnedDraft(
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
+    // The chat's options button at the line's start, in every chat whether Push shows or not (2026-12-04, hen: "the menu
+    // should be always on the same row"); + right beside the writing bubble, which stays at my side (the end): "the
+    // textbox should be most right ... near it from left the plus button". Laid out in the language's direction, so in
+    // Hebrew it is the other way round (hen: "in right to left it should be reversed").
+    LocalChatOptions.current?.let { ui ->
+        Box(Modifier.graphicsLayer { alpha = draft.sideShown() }) {
+            OptionsButton(48.dp, ui, androidx.compose.ui.platform.LocalLayoutDirection.current)
+        }
+    }
+    val besideBubble: @Composable () -> Unit = {
     val attach = actions.attach
     if (attach != null) {
         // + (2026-12-01, hen): in my face's old place, beside the writing bubble. Gallery, Camera, File, and my faces
         // (the tray above), which my face's button opened before.
         var menu by remember { mutableStateOf(false) }
         val plus = stringResource(R.string.chat_attach)
-        Box(Modifier.padding(start = 8.dp).graphicsLayer { alpha = draft.sideShown() }) {
+        Box(Modifier.padding(end = 8.dp).graphicsLayer { alpha = draft.sideShown() }) {
             Box(
                 Modifier.size(40.dp).shadow(6.dp, androidx.compose.foundation.shape.CircleShape)
                     .background(LibraryColors.Raised, androidx.compose.foundation.shape.CircleShape)
@@ -4091,8 +4128,9 @@ private fun PinnedDraft(
         val label = stringResource(R.string.face_send)
         androidx.compose.foundation.Image(
             myFace, label, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-            modifier = Modifier.padding(start = 8.dp).size(40.dp).graphicsLayer { alpha = draft.sideShown() }.clickable(role = Role.Button, onClickLabel = label) { faces = !faces },
+            modifier = Modifier.padding(end = 8.dp).size(40.dp).graphicsLayer { alpha = draft.sideShown() }.clickable(role = Role.Button, onClickLabel = label) { faces = !faces },
         )
+    }
     }
     Box(Modifier.weight(1f)) {
     ComposeBubble(
@@ -4113,6 +4151,7 @@ private fun PinnedDraft(
             // From my side: the end, the left in Hebrew.
             transformOrigin = sideOrigin(mine = true, rtl = rtl, y = 0.5f)
         },
+        beside = besideBubble,
         bubbleModifier = Modifier.onGloballyPositioned { draft.bounds = it.boundsInWindow() }.then(androidx.compose.ui.Modifier.onPlacedAt { c -> draft.onPlaced?.invoke(c) }),
         caret = { value, range -> actions.draft(value, range.start, range.end) },
         change = { value ->
