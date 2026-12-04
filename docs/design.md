@@ -887,6 +887,11 @@ key>`, web form `…/approve#…`; hen: "so they will not need to be near each o
 public key; opening it approves only when its key is the one the server announced, and then the safety number counts
 as compared, since it came from them through another app; any other key approves nothing ("doesn't match").
 (`anAcceptWithNoHistoryStillOpensTheNewPhonesWriting`, `anApprovalLinkApprovesOnlyTheAnnouncedKey`.)
+The other way works too (hen: "a new user will need to get invite links in WhatsApp ... that way to skip the
+approval"): a contact sends the phone that started over an Invite a friend link, and opening it there approves both
+sides. Their phone can't open the new key's first message before accepting it, so while it has an invite out it opens
+it with the announced new key for a moment and keeps it only if it is a pair request with that invite's secret
+(`Messaging.underInvite`); the contact keeps its names. (`aContactsInviteApprovesBothWaysAfterStartingOver`.)
 
 **Groups' history** (2026-12-04, hen: "does the history recovery work on groups? make it happen"). The owner's signed
 state names when each member was invited (`GroupMemberContent.since`, field 3, the owner's clock; 0 before this). A

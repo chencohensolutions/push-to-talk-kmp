@@ -2613,16 +2613,13 @@ internal class Messaging(
         engine.trustIdentity(code.user, code.identityKey)
         val key = Base64.encode(code.identityKey)
         val old = store.contact(code.user)
+        val stillPaired = old?.paired == true && old.identityKey == key
+        // Their code scanned in person; a link (an invite) may have been forwarded.
+        val checked = verified || (old?.verified == true && old.identityKey == key)
         store.putContact(
-            Contact(
-                user = code.user,
-                identityKey = key,
-                paired = old?.paired == true && old.identityKey == key,
-                since = old?.since,
-                // Their code scanned in person; a link (an invite) may have been forwarded.
-                verified = verified || (old?.verified == true && old.identityKey == key),
-                addedAt = old?.addedAt ?: now(),
-            )
+            // A contact already known keeps their names and email (a new install pairing again by their invite).
+            old?.copy(identityKey = key, paired = stillPaired, verified = checked, changedKey = null, waitingApproval = false)
+                ?: Contact(user = code.user, identityKey = key, paired = stillPaired, verified = checked, addedAt = now())
         )
         publish()
         try {
@@ -2750,10 +2747,13 @@ internal class Messaging(
     }
 
     /** Trusts the new identity key the server announced for [user]; the safety number must be compared again. */
-    fun acceptKeyChange(user: String) {
+    fun acceptKeyChange(user: String) = acceptKey(user, keepSessions = false)
+
+    /** [acceptKeyChange]; [keepSessions] when a message under the new key just opened a session worth keeping. */
+    private fun acceptKey(user: String, keepSessions: Boolean) {
         val contact = store.contact(user) ?: return
         val key = contact.changedKey ?: return
-        engine.forget(user)
+        if (!keepSessions) engine.forget(user)
         engine.trustIdentity(user, Base64.decode(key))
         store.putContact(contact.copy(identityKey = key, changedKey = null, verified = false))
         publish()
@@ -3831,8 +3831,9 @@ internal class Messaging(
         val decrypted = try {
             engine.decrypt(from, envelope.type, envelope.ciphertext)
         } catch (_: CryptoException) {
-            // Can't be opened now or ever (corrupt, replayed, an untrusted key): dropped, so it isn't sent again.
-            return
+            // Can't be opened now or ever (corrupt, replayed, an untrusted key): dropped, so it isn't sent again. Unless
+            // it is a contact who started over, redeeming an invite of ours ([underInvite]).
+            underInvite(from, envelope) ?: return
         }
         val content = ContentCodec.decode(decrypted.plaintext) ?: return
         ContentCodec.note(envelope.senderUser, content)
@@ -3977,6 +3978,26 @@ internal class Messaging(
      * A pair request: kept for the user to confirm when it carries the secret of one of this phone's codes, names its
      * sender, and holds the identity key its session was opened with. Anything else is dropped.
      */
+    /**
+     * A first message under a contact's new key (not accepted here) while this user has an invite out: opened with that
+     * key trusted for a moment, and kept only when it is a pair request carrying the invite's secret, which approves
+     * the key ([pairRequest]). Anything else is dropped and the old key trusted again.
+     */
+    private fun underInvite(from: DeviceAddress, envelope: Envelope): com.chencohen.ptt.crypto.Decrypted? {
+        if (envelope.type != EnvelopeType.PREKEY_MESSAGE) return null
+        val contact = store.contact(from.user)?.takeIf { it.paired && it.changedKey != null } ?: return null
+        val invites = store.invites().filter { now() <= it.keptUntil() }
+        if (invites.isEmpty()) return null
+        engine.forget(from.user)
+        engine.trustIdentity(from.user, Base64.decode(contact.changedKey!!))
+        val opened = runCatching { engine.decrypt(from, envelope.type, envelope.ciphertext) }.getOrNull()
+        val request = opened?.let { ContentCodec.decode(it.plaintext) }?.pairRequest
+        if (request != null && invites.any { it.secret == PairCode.base64Url.encode(request.secret) }) return opened
+        engine.forget(from.user)
+        engine.trustIdentity(from.user, Base64.decode(contact.identityKey))
+        return null
+    }
+
     private fun pairRequest(sender: String, request: PairRequestContent, sessionKey: ByteArray) {
         val secret = PairCode.base64Url.encode(request.secret)
         val invite = store.invites().firstOrNull { it.secret == secret && now() <= it.keptUntil() }
@@ -3985,6 +4006,19 @@ internal class Messaging(
             return
         }
         store.removeInvite(invite)
+        // A contact who started over, redeeming an invite this user sent them (2026-12-04, hen: "a new user will need
+        // to get invite links in WhatsApp ... that way to skip the approval"): the link's secret says it is them, so
+        // their new key is approved here, as an approval link would.
+        val known = store.contact(sender)?.takeIf { it.paired }
+        if (known != null) {
+            val key = Base64.encode(sessionKey)
+            if (known.identityKey != key) {
+                store.putContact(known.copy(changedKey = key))
+                acceptKey(sender, keepSessions = true)
+            }
+            println("TalkKeys: $sender redeemed our invite: their key is approved")
+            return
+        }
         engine.trustIdentity(sender, sessionKey)
         store.putRequest(PairRequest(sender, Base64.encode(sessionKey), now(), viaLink = invite.viaLink))
         // Inviting them was the decision: an invite's request is confirmed without asking again.

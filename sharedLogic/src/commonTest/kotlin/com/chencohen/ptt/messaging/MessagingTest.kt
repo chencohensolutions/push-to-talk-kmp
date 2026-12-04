@@ -1224,6 +1224,36 @@ class MessagingTest {
     }
 
     @Test
+    fun aContactsInviteApprovesBothWaysAfterStartingOver() = runTest {
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        hen.messaging.rename("dana", "Dana C")
+        hen.stop()
+        val again = Phone(server, "hen", 2, this, 7)
+        again.controller.start()
+        advanceUntilIdle()
+        again.messaging.replaceIdentityKey()
+        advanceUntilIdle()
+        again.messaging.rename("dana", "Dana C")
+
+        // Dana sends hen an invite through WhatsApp; hen's new phone opens it.
+        val link = dana.messaging.newInvite(null).link
+        again.messaging.acceptInvite(link)
+        advanceUntilIdle()
+        assertNull(dana.store.contact("hen")!!.changedKey, "her invite's secret approved hen's new key on her phone")
+        val mine = again.store.contact("dana")!!
+        assertFalse(mine.awaitsApproval)
+        assertEquals("Dana C", mine.nickname, "the contact keeps its name")
+        again.messaging.sendText("dana", "back")
+        advanceUntilIdle()
+        assertTrue(dana.store.messagesWith("hen").any { it.body == "back" })
+        again.stop()
+        dana.stop()
+    }
+
+    @Test
     fun approvalLinksRoundTrip() {
         val key = ByteArray(33) { if (it == 0) 5 else it.toByte() }
         val link = ApproveLink("hen", key)
