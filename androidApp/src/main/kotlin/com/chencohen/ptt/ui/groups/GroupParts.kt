@@ -66,7 +66,7 @@ internal fun groupName(group: Group): String = com.chencohen.ptt.messaging.ChatN
 
 /** A group in Chats: its picture, its name, and the last message with who wrote it. */
 @Composable
-internal fun GroupRow(group: Group, last: TextMessage?, unread: Int, onClick: () -> Unit) {
+internal fun GroupRow(group: Group, last: TextMessage?, author: String?, unread: Int, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -75,7 +75,7 @@ internal fun GroupRow(group: Group, last: TextMessage?, unread: Int, onClick: ()
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(groupName(group), color = LibraryColors.OnBackground, style = LibraryType.RowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val line = com.chencohen.ptt.ui.contacts.rowLineText(com.chencohen.ptt.messaging.ChatList.line(group, last))
+            val line = com.chencohen.ptt.ui.contacts.rowLineText(com.chencohen.ptt.messaging.ChatList.line(group, last, author))
             Text(line, color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (unread > 0) {

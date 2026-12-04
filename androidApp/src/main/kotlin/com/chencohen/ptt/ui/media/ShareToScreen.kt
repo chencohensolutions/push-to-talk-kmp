@@ -44,7 +44,7 @@ internal fun ShareToScreen(
             val last = conversations[chat]?.lastOrNull()
             when (what) {
                 is Contact -> ContactRow(what, last) { pick(chat) }
-                is Group -> GroupRow(what, last, unread = 0) { pick(chat) }
+                is Group -> GroupRow(what, last, last?.author?.let { a -> contacts.firstOrNull { it.user == a }?.name ?: a }, unread = 0) { pick(chat) }
             }
         }
     }
