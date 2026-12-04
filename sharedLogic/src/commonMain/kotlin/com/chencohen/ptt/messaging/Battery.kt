@@ -10,7 +10,8 @@ import kotlinx.serialization.protobuf.ProtoNumber
 // own switch, off by default (its settings page, "Share my battery"). The level goes end to end, inside a message, so
 // the server never sees it. The level goes only in answer to an ask (BatteryAskContent: when a contact opens the chat,
 // then every minute while it is open; 2026-12-02, hen: "send my battery state only when user requests"), plus a
-// message when charging starts or stops ("keep the plug and unplug"), and -1 when sharing is turned off.
+// message when charging starts or stops ("keep the plug and unplug"), one when sharing is turned on (so the contact's
+// phone knows it may ask: only sharers are asked, 2026-12-03), and -1 when sharing is turned off.
 
 /** The sender's battery: [percent] 0..100, or -1 when they stopped sharing it; [charging]. */
 @Serializable
@@ -38,12 +39,6 @@ object BatteryRules {
 
     /** While a chat is open and the app in front, its contact's battery is asked for this often (2026-12-01, hen). */
     const val ASK_EVERY_MS = 60_000L
-
-    /**
-     * A contact who never told this phone their battery is asked this many times without an answer, then no more
-     * until the chat is opened again (most contacts don't share it).
-     */
-    const val ASKS_UNANSWERED = 3
 
     /** One contact's asks are answered no more often than this. */
     const val ANSWER_EVERY_MS = 20_000L

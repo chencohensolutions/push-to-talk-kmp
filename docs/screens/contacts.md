@@ -103,15 +103,18 @@ Their level is under their name on the contact's page, and its switches are a ca
   (2026-12-02, hen: "send my battery state only when user requests"); it goes only in answer to an ask (below), and in
   a message (`PushKind.NONE`: queued for a phone that is away, never a wake-up push) when the phone is plugged in or
   unplugged ("keep the plug and unplug"), once the contact has been told a reading; in the background the connection
-  opens for that, as a push would. Off, it is told I stopped (-1), and my battery goes from their phone. One-to-one
+  opens for that, as a push would. Turned on, the reading goes once at once, in the same kind of message (or as soon
+  as this phone knows its battery): that is how their phone learns it may ask. Off, it is told I stopped (-1), and my battery goes from their phone. One-to-one
   chats only for now.
 - **Asked while the chat is open** (2026-12-01, hen: "request battery status when i enter the chat, and request update
   every one minute only when im in the chat"): opening a one-to-one chat asks the contact's phone for its battery
   (`BatteryAskContent`), and again every minute while the chat stays open and the app is in front; leaving the chat or
   the app stops it. Both the ask and the answer are live only (ephemeral, `PushKind.NONE`): never queued, never a
-  wake-up, so a phone that is asleep or away answers nothing and the last reading stays with its age. Their phone
-  answers only where it shares its battery with me (otherwise nothing goes back), at most once in 20 s. A contact who
-  never told me theirs is asked 3 times, then not until the chat is opened again.
+  wake-up, so a phone that is asleep or away answers nothing and the last reading stays with its age. Only a contact
+  who shares their battery with me is asked (2026-12-03, hen: "i want to request only from users that approved to
+  share their battery", an ask costs their phone power): one whose reading I keep, which comes when they turn sharing
+  on and goes with their -1 when they turn it off; then the asks stop. Their phone still answers only where it shares
+  its battery with me (otherwise nothing goes back), at most once in 20 s.
 - **Show her battery in the chat header** (his, theirs by their gender; 2026-12-01, hen), off by default, for each
   chat: on, their shared battery is always in that chat's header line.
 - **Save her battery when it's low** (his, theirs by their gender), on by default: while their shared battery is 10%
