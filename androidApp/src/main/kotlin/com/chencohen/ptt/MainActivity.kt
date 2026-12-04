@@ -649,6 +649,22 @@ class MainActivity : ComponentActivity() {
             is com.chencohen.ptt.LinkRoute.EnrollWithInvite -> viewModel.enrollment.openInvite(route.invite)
             is com.chencohen.ptt.LinkRoute.LinkPhone -> viewModel.enrollment.openLinkCode(route.code)
             is com.chencohen.ptt.LinkRoute.Enroll -> viewModel.enrollment.openLink(route.link)
+            // A contact's approval link (2026-12-04, hen: "opening the link will make the approval"): approved here when
+            // its key is the one the server announced, then their chat opens.
+            is com.chencohen.ptt.LinkRoute.Approve -> {
+                val user = route.link.user
+                viewModel.messaging.approveByLink(route.link) { result ->
+                    val words = when (result) {
+                        com.chencohen.ptt.messaging.ApproveResult.APPROVED -> getString(R.string.approve_done, user)
+                        com.chencohen.ptt.messaging.ApproveResult.ALREADY -> getString(R.string.approve_already, user)
+                        com.chencohen.ptt.messaging.ApproveResult.MISMATCH -> getString(R.string.approve_mismatch, user)
+                        com.chencohen.ptt.messaging.ApproveResult.UNKNOWN -> getString(R.string.approve_unknown)
+                    }
+                    com.chencohen.ptt.ui.style.AppMessages.post(words)
+                    if (result != com.chencohen.ptt.messaging.ApproveResult.UNKNOWN) openedChat = user
+                }
+                return
+            }
             com.chencohen.ptt.LinkRoute.Ignore -> return
         }
         linkOpened = true

@@ -441,8 +441,19 @@
     <string name="chat_status_failed">לא נשלח · נגיעה לניסיון חוזר</string>
     <string name="chat_blocked">%1$s חסום אצלך. אפשר לבטל את החסימה בדף שלו כדי לכתוב שוב.</string>
     <string name="chat_key_changed">מספר הביטחון של %1$s השתנה</string>
-    <string name="chat_key_changed_body">ייתכן שיש להם טלפון חדש, או שמישהו מתחזה להם. ההודעות שלך ימתינו עד לאישור המספר החדש בדף שלהם.</string>
-    <string name="chat_key_changed_action">בדיקה</string>
+    <string name="chat_key_changed_body">ייתכן שיש להם טלפון חדש (הם התחילו מחדש), או שמישהו מתחזה להם. שום הודעה לא עוברת עד שתאשרו. כדי להיות בטוחים, השוו את מספרי הביטחון בדף שלהם.</string>
+    <string name="notify_key_changed">ייתכן שיש להם טלפון חדש. פתחו את הצ׳אט כדי לאשר את מספר הביטחון החדש.</string>
+    <string name="chat_key_changed_action">אישור</string>
+    <string name="chat_accept_to_write">כדי לכתוב, אשרו למעלה את מספר הביטחון החדש של %1$s</string>
+    <string name="chat_waiting_approval">מחכה לאישור של %1$s לטלפון החדש שלך</string>
+    <string name="chat_approval_title">הטלפון החדש שלך מחכה לאישור של %1$s</string>
+    <string name="chat_approval_body">עד האישור שום הודעה לא עוברת. שלחו קישור אישור בוואטסאפ או בכל אפליקציה: פתיחת הקישור מאשרת, בלי צורך להיפגש.</string>
+    <string name="chat_approval_action">שליחת קישור אישור</string>
+    <string name="approve_message">התחלתי מחדש ב-Talk בטלפון חדש. פתחו את הקישור כדי לאשר את המפתח החדש שלי: %1$s</string>
+    <string name="approve_done">מספר הביטחון החדש של %1$s אושר</string>
+    <string name="approve_already">מספר הביטחון של %1$s כבר מאושר</string>
+    <string name="approve_mismatch">הקישור לא תואם למפתח החדש של %1$s, ולכן לא אושר כלום. בקשו לשלוח אותו שוב.</string>
+    <string name="approve_unknown">קישור האישור הזה לא מאחד מאנשי הקשר שלך</string>
     <string name="contact_gone">איש הקשר הזה כבר לא ברשימה שלך.</string>
 
     <!-- Safety number -->

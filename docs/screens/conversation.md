@@ -11,9 +11,17 @@ Signal's conversation in the library's look. How texts, receipts, typing and pre
   At the right, **Video call** and **Voice call** ([calls.md](calls.md)), then the **Talk button** (a walkie-talkie) opens [Talk mode](talk.md); it shows only where one can talk
   (paired and not blocked, or a member of the group). While someone talks there (or this phone does), a teal line
   under the header says so ("Dana is talking", "Live"); a tap opens Talk mode.
-- **Safety number changed** (a warning card on top), when `Contact.changedKey` is set: "They may have a new phone, or
-  someone may be pretending to be them. Your texts wait until you accept the new number on their page." **Review**
-  opens their page.
+- **Safety number changed** (a warning card on top), when `Contact.changedKey` is set: "They may have a new phone (they
+  started over), or someone may be pretending to be them. Nothing goes either way until you accept. To be sure, compare
+  safety numbers on their page." **Accept** takes the new key here, in the chat (2026-12-04, hen: "the approval step in
+  chat with a notification so no one misses it"; it was **Review**, which opened their page). A notification comes with
+  it ("<user>'s safety number changed", `MessageNotifier.keyChanged`) and opens the chat; accepting takes it down.
+  Until it is accepted the writing box and Talk give way to "Accept <name>'s new safety number above to write".
+- **Waiting for approval** (a warning card on top, on the phone that started over), while `Contact.waitingApproval`:
+  "<name> hasn't approved your new phone yet. Nothing goes either way until they do." **Send approval link** shares
+  the link (`ApproveLink`) through the system's share sheet, with "I started over in Talk on a new phone. Open this
+  link to approve my new key"; the writing box gives way to "Waiting for <name> to approve your new phone". Opening the
+  link on their phone approves (when it matches the announced key), says so in the message bar and opens the chat.
 - **Texts**, newest at the bottom: theirs in Raised bubbles on the left, ours in Ink on the right; under each the time,
   and for ours how far it got: "Waiting to send" (the outbox), "Sent", "Delivered", "Read", or "Not sent · tap to try
   again" (orange; a tap retries). At the bottom, a new message scrolls into view; scrolled up, the list stays put.

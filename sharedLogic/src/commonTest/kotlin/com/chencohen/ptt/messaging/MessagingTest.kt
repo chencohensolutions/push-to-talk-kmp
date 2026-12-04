@@ -1131,12 +1131,16 @@ class MessagingTest {
         advanceUntilIdle()
         assertEquals(setOf("dana"), again.store.meta.historyWanted)
         assertTrue(again.store.messagesWith("dana").isEmpty(), "dana's phone can't open the request before she accepts")
+        assertTrue(again.store.contact("dana")!!.awaitsApproval, "hen's new phone can't write before she accepts")
+        assertTrue(dana.store.contact("hen")!!.awaitsApproval, "nor can dana before she accepts")
 
         // Dana accepts the new key: the history comes with no restart on either phone.
         dana.messaging.acceptKeyChange("hen")
         advanceUntilIdle()
         assertEquals(listOf(first.id), again.store.messagesWith("dana").map { it.id })
         assertTrue(again.store.meta.historyWanted.isEmpty())
+        assertFalse(again.store.contact("dana")!!.awaitsApproval)
+        assertFalse(dana.store.contact("hen")!!.awaitsApproval)
         again.stop()
         dana.stop()
     }
@@ -1165,6 +1169,68 @@ class MessagingTest {
         assertTrue(again.store.meta.historyWanted.isEmpty())
         again.stop()
         dana.stop()
+    }
+
+    @Test
+    fun anAcceptWithNoHistoryStillOpensTheNewPhonesWriting() = runTest {
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        hen.stop()
+        val again = Phone(server, "hen", 2, this, 7)
+        again.controller.start()
+        advanceUntilIdle()
+        again.messaging.replaceIdentityKey()
+        advanceUntilIdle()
+        assertTrue(again.store.contact("dana")!!.waitingApproval)
+        dana.messaging.acceptKeyChange("hen")
+        advanceUntilIdle()
+        assertFalse(again.store.contact("dana")!!.waitingApproval, "the empty history says she accepted")
+        again.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun anApprovalLinkApprovesOnlyTheAnnouncedKey() = runTest {
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        hen.stop()
+        val again = Phone(server, "hen", 2, this, 7)
+        again.controller.start()
+        advanceUntilIdle()
+        again.messaging.replaceIdentityKey()
+        advanceUntilIdle()
+
+        // A link with some other key for hen approves nothing.
+        val forged = ApproveLink("hen", dana.engine.identityKey()!!)
+        assertEquals(ApproveResult.MISMATCH, dana.messaging.approveByLink(forged))
+        assertNotNull(dana.store.contact("hen")!!.changedKey)
+
+        // Hen's own link, sent through another app (its web form), approves and counts as compared.
+        val link = ApproveLink.parse(again.messaging.approveLink()!!)!!
+        assertEquals(ApproveResult.APPROVED, dana.messaging.approveByLink(link))
+        advanceUntilIdle()
+        val contact = dana.store.contact("hen")!!
+        assertNull(contact.changedKey)
+        assertTrue(contact.verified)
+        assertFalse(again.store.contact("dana")!!.waitingApproval)
+        assertEquals(ApproveResult.ALREADY, dana.messaging.approveByLink(link))
+        assertEquals(ApproveResult.UNKNOWN, hen.let { again.messaging.approveByLink(link) })
+        again.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun approvalLinksRoundTrip() {
+        val key = ByteArray(33) { if (it == 0) 5 else it.toByte() }
+        val link = ApproveLink("hen", key)
+        assertEquals(link, ApproveLink.parse(link.format()))
+        assertEquals(link, ApproveLink.parse(com.chencohen.ptt.AppLinks.web(link.format())))
+        assertNull(ApproveLink.parse("ptt://approve?v=1&u=hen&k=AAAA"))
+        assertTrue(com.chencohen.ptt.AppLinks.route(link.format(), enrolled = true, thisServer = null) is com.chencohen.ptt.LinkRoute.Approve)
     }
 
     @Test

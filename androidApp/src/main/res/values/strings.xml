@@ -440,8 +440,19 @@
     <string name="chat_status_failed">Not sent · tap to try again</string>
     <string name="chat_blocked">You blocked %1$s. Unblock them on their page to write again.</string>
     <string name="chat_key_changed">%1$s’s safety number changed</string>
-    <string name="chat_key_changed_body">They may have a new phone, or someone may be pretending to be them. Your texts wait until you accept the new number on their page.</string>
-    <string name="chat_key_changed_action">Review</string>
+    <string name="chat_key_changed_body">They may have a new phone (they started over), or someone may be pretending to be them. Nothing goes either way until you accept. To be sure, compare safety numbers on their page.</string>
+    <string name="notify_key_changed">They may have a new phone. Open the chat to accept their new safety number.</string>
+    <string name="chat_key_changed_action">Accept</string>
+    <string name="chat_accept_to_write">Accept %1$s’s new safety number above to write</string>
+    <string name="chat_waiting_approval">Waiting for %1$s to approve your new phone</string>
+    <string name="chat_approval_title">%1$s hasn’t approved your new phone yet</string>
+    <string name="chat_approval_body">Nothing goes either way until they do. Send them the approval link in WhatsApp or any app: opening it approves, no need to meet.</string>
+    <string name="chat_approval_action">Send approval link</string>
+    <string name="approve_message">I started over in Talk on a new phone. Open this link to approve my new key: %1$s</string>
+    <string name="approve_done">%1$s’s new safety number is approved</string>
+    <string name="approve_already">%1$s’s safety number is already approved</string>
+    <string name="approve_mismatch">This link doesn’t match %1$s’s new key, so nothing was approved. Ask them to send it again.</string>
+    <string name="approve_unknown">This approval link isn’t from one of your contacts</string>
     <string name="contact_gone">This contact isn’t in your list anymore.</string>
 
     <!-- Safety number (docs/screens/contacts.md) -->

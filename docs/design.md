@@ -877,6 +877,17 @@ them our history at once (their phone keeps only what it lacks); and anything of
 history is still wanted asks again, at most once a minute, for a contact on an older version.
 (`startingOverGetsTheHistoryOnceTheContactAccepts`, `aMessageFromTheContactAsksForTheHistoryAgain`.)
 
+**Both sides approve before anyone writes** (2026-12-04, hen: "don't allow to send messages if both didn't
+approved"). After Start over every contact is `Contact.waitingApproval` on the new phone (`Meta.keyReplacedAt`; also
+contacts that arrive from the server afterwards), and the contact's phone has `changedKey` until it accepts:
+`Contact.awaitsApproval` closes the writing box and Talk on both. Accepting always sends the history (an empty last
+part when there is none), and anything of theirs that opens under the new key clears `waitingApproval`. The waiting
+phone's card sends an **approval link** through any app (`ApproveLink`, `ptt://approve?v=1&u=<user>&k=<new identity
+key>`, web form `…/approve#…`; hen: "so they will not need to be near each other to scan the code"). It holds only the
+public key; opening it approves only when its key is the one the server announced, and then the safety number counts
+as compared, since it came from them through another app; any other key approves nothing ("doesn't match").
+(`anAcceptWithNoHistoryStillOpensTheNewPhonesWriting`, `anApprovalLinkApprovesOnlyTheAnnouncedKey`.)
+
 **Groups' history** (2026-12-04, hen: "does the history recovery work on groups? make it happen"). The owner's signed
 state names when each member was invited (`GroupMemberContent.since`, field 3, the owner's clock; 0 before this). A
 member who starts over has the group only from the server's list (no members, no name) until the owner names their new

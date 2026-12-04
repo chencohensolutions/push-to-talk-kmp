@@ -507,6 +507,15 @@ interface MessageNotifier {
 
     /** A group message came in; [unread] are the group chat's unread ones. */
     fun incomingGroup(group: Group, unread: List<TextMessage>) {}
+
+    /**
+     * [contact]'s safety number changed (a new install of theirs): shown until accepted, so nobody misses it
+     * (2026-12-04, hen: "the approval step in chat with a notification so no one misses it").
+     */
+    fun keyChanged(contact: Contact) {}
+
+    /** The change was accepted (here or on another phone of this user): its notification goes. */
+    fun keyAccepted(user: String) {}
 }
 
 /**
@@ -2117,11 +2126,17 @@ internal class Messaging(
         val identity = engine.createIdentity()
         store.meta = store.meta.copy(uploadedFor = null)
         api.replaceIdentityKey(identity)
-        // Every session was opened with the old identity: they start again (the contacts' trusted keys stay).
+        // Every session was opened with the old identity: they start again (the contacts' trusted keys stay). Each
+        // contact must accept the new key before either side writes; their answer to the history request says so.
+        store.meta = store.meta.let { m ->
+            m.copy(keyReplacedAt = now(), historyWanted = m.historyWanted + store.contacts().filter { it.paired && !it.blocked }.map { it.user })
+        }
         for (contact in store.contacts()) {
             engine.forget(contact.user)
             engine.trustIdentity(contact.user, Base64.decode(contact.identityKey))
+            if (contact.paired) store.putContact(contact.copy(waitingApproval = true))
         }
+        publish()
         val result = keys.ensure("${self.user}/${self.deviceNumber}")
         _state.update { it.copy(keys = result) }
         socket.start()
@@ -2713,6 +2728,7 @@ internal class Messaging(
                 Contact(
                     user = server.user, displayName = server.displayName, identityKey = Base64.encode(key), paired = true, since = server.since,
                     blocked = server.blocked, devices = server.devices.size, verified = false, addedAt = now(),
+                    waitingApproval = store.meta.keyReplacedAt > 0,
                 )
             )
         }
@@ -2741,13 +2757,15 @@ internal class Messaging(
         engine.trustIdentity(user, Base64.decode(key))
         store.putContact(contact.copy(identityKey = key, changedKey = null, verified = false))
         publish()
+        notifier?.keyAccepted(user)
         syncContact(user)
         scope.launch { runCatching { groups.memberKeyChanged(user, key, acceptedNow = true) } }
         // A new key is a new install (Start over): it asked for our history, but that request couldn't open here
         // until now. Sent without waiting for it to ask again (2026-12-04, hen: "it should happen automatically");
         // their phone keeps only what it doesn't have.
+        // Sent even with no messages (an empty last part): it tells their phone this one accepted its key, so its
+        // writing box opens.
         val accepted = store.contact(user) ?: return
-        if (store.messagesWith(user).isEmpty()) return
         scope.launch {
             socket.state.first { it is SocketState.Live }
             try {
@@ -2922,6 +2940,38 @@ internal class Messaging(
         store.contact(user)?.let { store.putContact(it.copy(nickname = name.trim().take(60).ifBlank { null })) }
         publish()
         syncContact(user)
+    }
+
+    /** This phone's approval link (ApproveLink): sent to contacts that haven't accepted its new key yet. */
+    fun approveLink(): String? {
+        val self = device() ?: return null
+        val key = engine.identityKey() ?: return null
+        return com.chencohen.ptt.AppLinks.web(ApproveLink(self.user, key).format())
+    }
+
+    /**
+     * Opens an approval link [link] from a contact (ApproveLink): their new key is accepted when it is the one the
+     * server announced, and the safety number counts as compared (the key came from them through another app). The
+     * server is asked again first when nothing is announced yet.
+     */
+    suspend fun approveByLink(link: ApproveLink): ApproveResult {
+        val self = device() ?: return ApproveResult.UNKNOWN
+        if (link.user == self.user) return ApproveResult.UNKNOWN
+        val key = Base64.encode(link.identityKey)
+        if (store.contact(link.user)?.let { it.changedKey != key && it.identityKey != key } == true) refreshContacts()
+        val contact = store.contact(link.user)?.takeIf { it.paired } ?: return ApproveResult.UNKNOWN
+        return when (key) {
+            contact.changedKey -> {
+                acceptKeyChange(link.user)
+                setVerified(link.user, true)
+                ApproveResult.APPROVED
+            }
+            contact.identityKey -> {
+                setVerified(link.user, true)
+                ApproveResult.ALREADY
+            }
+            else -> ApproveResult.MISMATCH
+        }
     }
 
     fun setVerified(user: String, verified: Boolean) {
@@ -3756,7 +3806,9 @@ internal class Messaging(
                 val contact = store.contact(envelope.senderUser)
                 val key = Base64.encode(envelope.ciphertext)
                 if (contact != null && key != contact.identityKey) {
-                    store.putContact(contact.copy(changedKey = key, verified = false))
+                    val changed = contact.copy(changedKey = key, verified = false)
+                    store.putContact(changed)
+                    notifier?.keyChanged(changed)
                 }
             }
             EnvelopeType.PAIRED -> {
@@ -3813,6 +3865,11 @@ internal class Messaging(
         }
         content.pairRequest?.let { return pairRequest(envelope.senderUser, it, decrypted.senderIdentityKey) }
         val contact = store.contact(envelope.senderUser)?.takeIf { it.paired && !it.blocked } ?: return
+        // Something of theirs opened under this phone's new key: they accepted it, so writing to them opens.
+        if (contact.waitingApproval) {
+            store.putContact(contact.copy(waitingApproval = false))
+            println("TalkKeys: ${contact.user} accepted this phone's new key")
+        }
         content.text?.let { text ->
             val id = text.id.ifEmpty { envelope.id }
             if (store.message(id) != null) return
