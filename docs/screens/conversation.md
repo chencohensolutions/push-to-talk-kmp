@@ -1295,13 +1295,19 @@ Nothing about how the chat looks or behaves; only what work a change costs.
 
 ## Options button, Send quietly and Send urgent (2026-12-01, hen: "use recommendations"; 2026-12-02: Fable's menu)
 
-Placement (2026-12-01, hen, changed while it was built): **+** (attach, `chat-attach`) is in the writing line, beside the
-writing bubble, in the place my own face's button had (the start side of the line: the right in Hebrew); its menu is
-**Gallery, Camera, File** and **Send a face** (what my face's button did: the faces tray above). Where there is no + (the
-floating chat) my face's button stays as it was. The **options button** (48 dp, test tag `chat-options`) takes +'s old
-place at the far left of the bottom row (the row is laid out left to right whatever the language); Hang up stays right of
-Push in calls, and there is no Silence beside Push in these chats (it moved into the drawer). The options button steps aside
-while Push is held or hands-free. It is the chat's own, not on the Talk tab or in the floating chat (those keep Silence).
+Placement (2026-12-04, hen, from the approved mock `hide-talk-button/hide-talk-button-mock.png` in the project's files:
+"the textbox should be most right, its should hint a bubble, near it from left the plus button. same row on left the
+menu"; "the menu should be always on the same row"; "in right to left it should be reversed"): the writing line holds
+everything but Push. The **options button** (48 dp, test tag `chat-options`) is at the line's start, **+** (attach,
+`chat-attach`) right beside the writing bubble, and the bubble at my side, the end. In Hebrew the line is the other way
+round (the bubble at the left, + right of it, the options button at the right). The resting bubble has a small dashed
+tail at its bottom corner on my side, so it reads as one of my bubbles (`ComposeBubble`'s `tail`); it fades as the bubble
+opens for writing. The options button stays there whether Push shows or not, and with the keyboard up. The row under the
+line has only **Push**, in the middle of the screen; Hang up stays right of Push in calls, and there is no Silence beside
+Push in these chats (it is in the drawer). + 's menu is **Gallery, Camera, File** and **Send a face** (what my face's
+button did: the faces tray above). Where there is no + (the floating chat) my face's button stands in its place. The
+options button is the chat's own, not on the Talk tab or in the floating chat (those keep Silence). (2026-12-01 to
+12-04 the options button was at the far left of Push's row and + at the start of the writing line.)
 
 **The drawer** (2026-12-02, hen: "a bottom drawer, not a card"): a tap opens a sheet that slides up from the screen's bottom
 edge, full width, with a drag handle (`chat-options-card` on its content); a swipe down or a tap on the dimmed chat above
@@ -1347,6 +1353,11 @@ A divider, then the plain switches:
 
 - **Live typing**: this chat's own switch, falling back to Settings › Privacy (`liveTypingFor`, `chat-options-live-typing`).
 - **Show I've read** (on; `chat-options-show-read`): off, my read receipts to this chat aren't sent (it is still read here).
+- **Show talk button** (on; `chat-options-show-push`, `TalkSettings.hidePush`, this phone only; 2026-12-04, hen: "hide the push
+  button from chat so i don't send my mistake audio"): off, this chat has no Push and no row under the writing line; the
+  chat takes that room, and the writing line (options button, +, the box) stays where it was. The row comes back while
+  something here needs it: my push going out (hands-free, started from Talk mode), a voice message recording, a Hang up.
+  Talk mode, the floating bar and the floating chat keep their Push.
 - **More about Dana ›** (עוד על …; `chat-options-more`): the contact's or group's page, with mute, colour, direction and search.
 
 Rows are at least 48 dp tall; each control says its words to TalkBack and has them as its description, so

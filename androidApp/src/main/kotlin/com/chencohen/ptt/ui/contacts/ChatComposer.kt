@@ -124,6 +124,13 @@ internal fun ComposeBubble(
     lift: Float = 1f,
     /** How far it is the bubble being written in, 0 (resting) to 1, given from outside: the travelling box's, by its move's progress. Null: its own 250 ms turn. */
     openBy: Float? = null,
+    /** Drawn right beside the bubble on its start side (+, the chat's writing line), moving with it as it grows. */
+    beside: (@Composable () -> Unit)? = null,
+    /**
+     * Resting, a small dashed tail at its bottom corner on my side, so it reads as one of my bubbles (2026-12-04, hen:
+     * "the textbox should be most right, its should hint a bubble"); it fades as the bubble opens for writing.
+     */
+    tail: Boolean = false,
 ) {
     // The field's own value, composition included, kept as the keyboard gives it (2026-11-24, hen: suggestions and
     // autocorrect didn't take when it was rebuilt from the text each time): set from outside only when the text
@@ -154,9 +161,14 @@ internal fun ComposeBubble(
     // faint and dashed").
     val dashedOnly = LocalDraftBorder.current != null
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val page = LibraryColors.Background
     Box(modifier.fillMaxWidth(), contentAlignment = MySide) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+        beside?.invoke()
         Row(
             bubbleModifier.then(if (LocalDraftFills.current) Modifier.fillMaxWidth() else Modifier.width(width))
+                // The tail, under the bubble (before its shadow, which clips what is drawn after it to the bubble).
+                .then(if (tail) Modifier.drawBehind { if (open < 1f) drawDraftTail(dash.copy(alpha = dash.alpha * (1f - open)), page.copy(alpha = 1f - open), rtl) } else Modifier)
                 .shadow((6.dp + 2.dp * open) * lift, LibraryShapes.Card)
                 // Solid (2026-11-26, hen): a message passing behind it doesn't show through.
                 .background(LibraryColors.Background, LibraryShapes.Card)
@@ -242,7 +254,27 @@ internal fun ComposeBubble(
                 ToneBadge(tone, Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp), size = 16.dp)
             }
         }
+        }
     }
+}
+
+/**
+ * The resting writing bubble's tail: a small dashed hook out of its bottom corner on my side (the right, the left in
+ * Hebrew), filled with the page so it reads as part of the bubble.
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDraftTail(line: Color, fill: Color, rtl: Boolean) {
+    val w = size.width
+    val h = size.height
+    val u = 1.dp.toPx()
+    // Out from the end edge by d (negative: inside the bubble), mirrored in Hebrew.
+    fun x(d: Float) = if (rtl) -d else w + d
+    val path = androidx.compose.ui.graphics.Path().apply {
+        moveTo(x(-2 * u), h - 16 * u)
+        quadraticTo(x(-1 * u), h - 3 * u, x(7 * u), h)
+        quadraticTo(x(-4 * u), h + 1 * u, x(-16 * u), h - 1 * u)
+    }
+    drawPath(path, fill)
+    drawPath(path, line, style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
 }
 
 /** The writing bubble's outline instead of the chat's colour for mine (the floating chat's grey, 2026-11-29, hen). */
@@ -456,16 +488,9 @@ internal fun ChatButtons(
             }
             // The row's two halves either side of Push are as wide as each other, so Push is in the middle of the screen.
             val leftSide: @Composable () -> Unit = {
-            if (close != null && LocalChatOptions.current == null && !oneLine) Spacer(Modifier.size(small))
-            // The chat's options (2026-12-01, hen): far left of the bottom row, where + was (+ now sits in the writing line,
-            // in my face's place: PinnedDraft). Out of the way while Push is held or hands-free.
-            LocalChatOptions.current?.let { ui ->
-                if (!oneLine) {
-                    Box(Modifier.graphicsLayer { alpha = 1f - aside }) {
-                        if (aside < 0.99f) OptionsButton(small, ui, reading) else Spacer(Modifier.size(small))
-                    }
-                }
-            }
+            if (close != null && !oneLine) Spacer(Modifier.size(small))
+            // The chat's options button is not here: it is in the writing line, at its start, in every chat (2026-12-04,
+            // hen: "the menu should be always on the same row"; PinnedDraft), so it stays put when Push is hidden.
             if (!oneLine) Row(Modifier.fillMaxWidth().padding(end = if (silence != null) BESIDE_PUSH else 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 val sideLine = pushTo?.takeIf { !handsFree && lifting < 0f }?.let { stringResource(R.string.talk_push_to, android.text.BidiFormatter.getInstance().unicodeWrap(it)) }
                 if (sideLine != null) {

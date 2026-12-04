@@ -1240,6 +1240,7 @@
 "chat_tone_urgent" = "Urgent";
 "chat_option_live_typing" = "Live typing";
 "chat_option_show_read" = "Show I’ve read";
+"chat_option_show_push" = "Show talk button";
 "chat_tone_next" = "Next message";
 "chat_tone_hour" = "1 hour";
 "chat_tone_until_off" = "Until I turn it off";
