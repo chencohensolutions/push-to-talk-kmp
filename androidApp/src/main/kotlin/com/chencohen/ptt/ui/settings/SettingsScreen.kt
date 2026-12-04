@@ -66,6 +66,9 @@ internal fun SettingsScreen(
     /** Install updates automatically (on by default). */
     automaticUpdates: Boolean = true,
     setAutomaticUpdates: (Boolean) -> Unit = {},
+    /** The Play build's App updates: the server's newer release (null: up to date), installed through Play. */
+    playUpdate: com.chencohen.ptt.update.AppRelease? = null,
+    checkPlayUpdate: () -> Unit = {},
     /** Talk's contacts in Android Contacts, with Message and calls (off by default). */
     contacts: List<com.chencohen.ptt.messaging.Contact> = emptyList(),
     /** This user's email, shared with their contacts (null: none). */
@@ -224,9 +227,11 @@ internal fun SettingsScreen(
         SettingsCard {
             InfoRow(stringResource(R.string.settings_storage_title), stringResource(R.string.settings_storage_body), onClick = openStorage)
         }
-        // The Play build has no App updates: Play updates it.
+        // The Play build's App updates go through Play (PlayUpdates): no switch, Update opens Play.
         if (androidx.compose.ui.res.booleanResource(R.bool.self_update)) {
             UpdatesSection(updates, checkUpdates, update, automaticUpdates, setAutomaticUpdates)
+        } else {
+            PlayUpdatesSection(playUpdate, checkPlayUpdate, update)
         }
         ServerSection(state)
         AppVersionLine()
@@ -280,6 +285,28 @@ private fun DeleteAccountRow() {
                 androidx.compose.material3.TextButton(onClick = { asking = false }) { Text(stringResource(R.string.contact_rename_cancel)) }
             },
         )
+    }
+}
+
+/**
+ * The Play build's App updates (2026-12-04, hen): "Talk 1.5.0 is available", tap to update (Play's update screen, or
+ * Talk's page in the Play Store while Play doesn't show the build yet), or "Talk is up to date"; and Check now.
+ */
+@Composable
+private fun PlayUpdatesSection(
+    release: com.chencohen.ptt.update.AppRelease?,
+    check: () -> Unit,
+    update: (com.chencohen.ptt.update.AppRelease) -> Unit,
+) {
+    SectionTitle(stringResource(R.string.update_title))
+    SettingsCard {
+        if (release != null) {
+            InfoRow(stringResource(R.string.update_available, release.version), stringResource(R.string.update_play_tap), onClick = { update(release) })
+        } else {
+            InfoRow(stringResource(R.string.update_latest), stringResource(R.string.update_play_body))
+        }
+        RowDivider()
+        InfoRow(stringResource(R.string.update_check_now), null, onClick = check)
     }
 }
 

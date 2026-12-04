@@ -44,6 +44,10 @@ when Android wants the user to confirm (a tap opens Android's screen) or Install
 per version, "Talk 1.3.0 is available", "Tap to update.", on the App updates channel (Talk's sound); a
 tap opens the app and starts the update ([design.md](../design.md), "App updates").
 
+The Play build (from Google Play) says the same, "Talk 1.5.0 is available", "Tap to update.", on every `app_update`
+push whose release is newer than the app, whether or not Play shows the build yet; the tap opens Play's update screen
+(one tap installs) or, while Play doesn't show it yet, Talk's page in the Play Store with its Update.
+
 ## Talk (background)
 
 Three channels, so each can be tuned or hidden on its own in Android's settings:

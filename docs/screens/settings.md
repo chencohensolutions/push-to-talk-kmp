@@ -211,6 +211,10 @@ install updates" when Android's Install unknown apps is off; "Update failed: <wh
 notification, and you tap to update."), and **Check now** (asks the server, which watches the releases). A debug build says "This is a test build" and has no Check now. How updates work: [design.md](../design.md),
 "App updates".
 
+The Play build (from Google Play) has no switch: "Talk 1.5.0 is available", "Tap to update through Google Play"
+(Play's update screen, or Talk's page in the Play Store while Play doesn't show the build yet), or "Talk is up to
+date", "Google Play installs Talk's updates."; and **Check now**. The home screen's update card does the same.
+
 
 - **Contacts › Show in Android Contacts** (2026-11-22, hen; off by default; asks for Contacts): a "Talk" account in
   the phone's Contacts holds one entry per paired contact, by the name shown in Talk, with **Talk to**, **Message**,

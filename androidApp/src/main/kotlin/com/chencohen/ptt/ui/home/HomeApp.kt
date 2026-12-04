@@ -202,7 +202,13 @@ fun HomeApp(
     val messagingState by messaging.state.collectAsStateWithLifecycle()
     val updates by com.chencohen.ptt.AppUpdates.state.collectAsStateWithLifecycle()
     val automaticUpdates by com.chencohen.ptt.AppUpdates.automatic.collectAsStateWithLifecycle()
-    val app = LocalContext.current.applicationContext as com.chencohen.ptt.TalkApp
+    // The Play build's update: the server's newer release, installed through Play (PlayUpdates).
+    val playUpdate by com.chencohen.ptt.PlayUpdates.state.collectAsStateWithLifecycle()
+    val activityContext = LocalContext.current
+    val app = activityContext.applicationContext as com.chencohen.ptt.TalkApp
+    fun updateTo(release: com.chencohen.ptt.update.AppRelease) {
+        if (com.chencohen.ptt.PlayUpdates.applies(app)) com.chencohen.ptt.PlayUpdates.update(activityContext) else com.chencohen.ptt.AppUpdates.update(app, release)
+    }
     var saved by rememberSaveable { mutableStateOf("") }
     val stack = pages(saved)
     fun push(page: String) {
@@ -487,7 +493,7 @@ fun HomeApp(
             val pageUser = page?.substringAfter('/', "")?.takeIf { it.isNotEmpty() }
             when {
                 page == null -> HomeScreen(
-                    state = HomeState(state.health, state.device?.user, messagingState, (updates as? com.chencohen.ptt.update.UpdateState.Available)?.release),
+                    state = HomeState(state.health, state.device?.user, messagingState, (updates as? com.chencohen.ptt.update.UpdateState.Available)?.release ?: playUpdate),
                     actions = HomeActions(
                         openSettings = { push("settings") },
                         registerAgain = onRegisterAgain,
@@ -540,7 +546,7 @@ fun HomeApp(
                             }
                             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch { runCatching { com.chencohen.ptt.markReadFromNotification(context, chat) } }
                         },
-                        update = { release -> com.chencohen.ptt.AppUpdates.update(app, release) },
+                        update = ::updateTo,
                     ),
                 )
                 name == "settings" -> com.chencohen.ptt.ui.contacts.Isolated {
@@ -560,9 +566,11 @@ fun HomeApp(
                         openStorage = { push("storagesettings") },
                         updates = updates,
                         checkUpdates = { com.chencohen.ptt.AppUpdates.check(app) },
-                        update = { release -> com.chencohen.ptt.AppUpdates.update(app, release) },
+                        update = ::updateTo,
                         automaticUpdates = automaticUpdates,
                         setAutomaticUpdates = { on -> com.chencohen.ptt.AppUpdates.setAutomatic(app, on) },
+                        playUpdate = playUpdate,
+                        checkPlayUpdate = { com.chencohen.ptt.PlayUpdates.refresh(app) },
                         contacts = messagingState.contacts,
                         myEmail = messaging.myEmail,
                         setMyEmail = { email -> messaging.setMyEmail(email) },

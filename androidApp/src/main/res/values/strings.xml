@@ -720,6 +720,8 @@
     <string name="update_notification_body">Tap to update.</string>
     <string name="update_automatic">Install updates automatically</string>
     <string name="update_automatic_body">When nothing is going on: no call or talk, the app closed. Off: a notification, and you tap to update.</string>
+    <string name="update_play_tap">Tap to update through Google Play</string>
+    <string name="update_play_body">Google Play installs Talk’s updates.</string>
     <string name="ready_channel">Talk is ready</string>
     <string name="ready_title">Talk is ready</string>
     <string name="ready_body">Talk from others plays out loud. Not connected: no battery used.</string>

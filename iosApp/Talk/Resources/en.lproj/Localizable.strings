@@ -685,6 +685,8 @@
 "update_notification_body" = "Tap to update.";
 "update_automatic" = "Install updates automatically";
 "update_automatic_body" = "When nothing is going on: no call or talk, the app closed. Off: a notification, and you tap to update.";
+"update_play_tap" = "Tap to update through Google Play";
+"update_play_body" = "Google Play installs Talk’s updates.";
 "ready_channel" = "Talk is ready";
 "ready_title" = "Talk is ready";
 "ready_body" = "Talk from others plays out loud. Not connected: no battery used.";

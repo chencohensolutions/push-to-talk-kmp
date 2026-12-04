@@ -684,6 +684,8 @@
 "update_notification_body" = "הקשה לעדכון. אנדרואיד יבקש אישור.";
 "update_automatic" = "להתקין עדכונים אוטומטית";
 "update_automatic_body" = "כשאין פעילות: אין שיחה או דיבור, והאפליקציה סגורה. כבוי: מגיעה התראה, ומקישים כדי לעדכן.";
+"update_play_tap" = "מקישים כדי לעדכן דרך Google Play";
+"update_play_body" = "Google Play מתקין את העדכונים של Talk.";
 "ready_channel" = "Talk מוכנה";
 "ready_title" = "Talk מוכנה";
 "ready_body" = "דיבור של אחרים יושמע בקול. אין חיבור: לא צורך סוללה.";

@@ -723,6 +723,8 @@
     <string name="update_notification_body">הקשה לעדכון. אנדרואיד יבקש אישור.</string>
     <string name="update_automatic">להתקין עדכונים אוטומטית</string>
     <string name="update_automatic_body">כשאין פעילות: אין שיחה או דיבור, והאפליקציה סגורה. כבוי: מגיעה התראה, ומקישים כדי לעדכן.</string>
+    <string name="update_play_tap">מקישים כדי לעדכן דרך Google Play</string>
+    <string name="update_play_body">Google Play מתקין את העדכונים של Talk.</string>
     <string name="ready_channel">Talk מוכנה</string>
     <string name="ready_title">Talk מוכנה</string>
     <string name="ready_body">דיבור של אחרים יושמע בקול. אין חיבור: לא צורך סוללה.</string>
