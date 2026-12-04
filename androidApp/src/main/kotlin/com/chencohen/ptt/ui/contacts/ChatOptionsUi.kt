@@ -216,6 +216,10 @@ private fun OptionsDrawer(ui: ChatOptionsUi, reading: LayoutDirection, close: ()
                 OptionRow(stringResource(R.string.chat_option_show_read), view.showRead, "chat-options-show-read") { ui.set(ChatOption.SHOW_READ, it) }
                 // Off: no Push under this chat (2026-12-04, hen), on by default.
                 OptionRow(stringResource(R.string.chat_option_show_push), view.showPush, "chat-options-show-push") { ui.set(ChatOption.SHOW_PUSH, it) }
+                // Apart from the switches and from More, with a divider on each side (2026-12-04, hen: "add separator").
+                Divider()
+                FloatingChatRow(view) { ui.set(ChatOption.FLOATING_OWN, it) }
+                Divider()
                 val more = stringResource(R.string.chat_option_more_about, ui.name)
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("chat-options-more")
@@ -465,6 +469,29 @@ private fun OptionRow(title: String, on: Boolean, tag: String, change: (Boolean)
                 selected = on
             },
         )
+    }
+}
+
+/**
+ * Floating chat (2026-12-04, hen: "the first option is the global setting, the second option is the inverse"): a plain
+ * row like the switches, what it does now under its title, and two choices in one pill as Normal / Quiet: "As in
+ * Settings" with what Settings says, and the opposite for this chat only. Off: messages come as notifications only.
+ */
+@Composable
+private fun FloatingChatRow(view: ChatOptionsView, pickOwn: (Boolean) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+        Text(stringResource(R.string.chat_option_floating), color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
+        Text(
+            stringResource(if (view.floatingChat) R.string.chat_option_floating_on_hint else R.string.chat_option_floating_off_hint),
+            color = LibraryColors.Muted, style = LibraryType.Caption, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+        )
+        val settings = stringResource(if (view.floatingInSettings) R.string.chat_option_floating_settings_on else R.string.chat_option_floating_settings_off)
+        val own = stringResource(if (view.floatingInSettings) R.string.chat_option_floating_off_here else R.string.chat_option_floating_on_here)
+        val fill = LibraryColors.Muted.copy(alpha = 0.3f)
+        Row(Modifier.fillMaxWidth().background(LibraryColors.Background, RoundedCornerShape(50)).padding(3.dp)) {
+            Segment(settings, null, !view.floatingOwn, fill, LibraryColors.OnBackground, "chat-options-floating-settings", Modifier.weight(1f)) { pickOwn(false) }
+            Segment(own, null, view.floatingOwn, fill, LibraryColors.OnBackground, "chat-options-floating-own", Modifier.weight(1f)) { pickOwn(true) }
+        }
     }
 }
 
