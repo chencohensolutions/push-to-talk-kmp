@@ -165,6 +165,57 @@ class GroupsTest {
     }
 
     @Test
+    fun aJoinersFirstWordsOpenBeforeTheOwnerHearsTheyJoined() = runTest {
+        // 2026-12-04 (hen): Sharon accepted and pushed at once; hen's phone still had her as invited, dropped her sender
+        // key, and nothing she sent to the group ever opened there (nor did her delivered receipts come).
+        val server = FakeServer()
+        val (hen, dana, noa) = trip(server)
+        val group = hen.messaging.groups.create("Trip", null)
+        hen.messaging.groups.invite(group.id, listOf("dana", "noa"))
+        advanceUntilIdle()
+        noa.messaging.groups.accept(group.id)
+        advanceUntilIdle()
+        server.holdGroupChanged += setOf("hen", "noa")
+        dana.messaging.groups.accept(group.id)
+        dana.messaging.sendText(Group.chatOf(group.id), "I'm in")
+        advanceUntilIdle()
+        assertFalse(hen.group(group.id).isReader("dana"), "hen's phone hasn't heard she joined")
+        assertEquals("I'm in", hen.chat(group.id).single().body)
+        assertEquals("I'm in", noa.chat(group.id).single().body)
+
+        server.releaseGroupChanged()
+        advanceUntilIdle()
+        hen.messaging.sendText(Group.chatOf(group.id), "welcome")
+        advanceUntilIdle()
+        assertEquals(setOf("dana", "noa"), hen.chat(group.id).single { it.body == "welcome" }.deliveredTo.keys, "both phones say they have it")
+        listOf(hen, dana, noa).forEach { it.stop() }
+    }
+
+    @Test
+    fun aLostSenderKeyIsAskedForAgain() = runTest {
+        val server = FakeServer()
+        val (hen, dana, noa) = trip(server)
+        val id = makeTrip(hen, dana, noa)
+        dana.messaging.sendText(Group.chatOf(id), "one")
+        advanceUntilIdle()
+        assertEquals("one", hen.chat(id).single().body)
+
+        // Hen's phone lost Dana's key (dropped as she joined, on an older app): her next message asks for it.
+        hen.engine.loseSenderKeysOf("dana")
+        dana.messaging.sendText(Group.chatOf(id), "two")
+        advanceUntilIdle()
+        assertEquals(listOf("one", "two"), hen.chat(id).map { it.body }, "asked for her key, took it, opened what was held")
+        dana.messaging.sendText(Group.chatOf(id), "three")
+        advanceUntilIdle()
+        assertTrue(hen.chat(id).any { it.body == "three" })
+        hen.messaging.sendText(Group.chatOf(id), "got them")
+        advanceUntilIdle()
+        assertEquals(setOf("dana", "noa"), hen.chat(id).single { it.body == "got them" }.deliveredTo.keys)
+        assertTrue(server.queues.values.all { it.isEmpty() }, "every envelope was acknowledged")
+        listOf(hen, dana, noa).forEach { it.stop() }
+    }
+
+    @Test
     fun aRemovedMemberCantReadLaterMessages() = runTest {
         val server = FakeServer()
         val (hen, dana, noa) = trip(server)

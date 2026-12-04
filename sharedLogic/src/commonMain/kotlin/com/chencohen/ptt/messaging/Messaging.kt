@@ -3761,6 +3761,7 @@ internal class Messaging(
         ContentCodec.note(envelope.senderUser, content)
         content.groupChange?.let { return groups.receiveChange(envelope.senderUser, it) }
         content.senderKey?.let { return groups.receiveSenderKey(from, decrypted.senderIdentityKey, it) }
+        content.senderKeyRequest?.let { return groups.receiveSenderKeyRequest(from, decrypted.senderIdentityKey, it) }
         if (envelope.senderUser == self.user) {
             content.contact?.let { return takeContactSync(it) }
             // A copy of what another phone of this user sent.

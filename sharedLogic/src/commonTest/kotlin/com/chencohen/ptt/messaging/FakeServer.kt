@@ -354,7 +354,20 @@ internal class FakeServer {
         }
     }
 
+    /** Users whose GROUP_CHANGED envelopes are held back (a slow phone) until [releaseGroupChanged]. */
+    val holdGroupChanged = mutableSetOf<String>()
+    private val heldGroupChanged = mutableListOf<Envelope>()
+
+    fun releaseGroupChanged() {
+        holdGroupChanged.clear()
+        heldGroupChanged.toList().also { heldGroupChanged.clear() }.forEach(::enqueue)
+    }
+
     private fun enqueue(envelope: Envelope) {
+        if (envelope.type == EnvelopeType.GROUP_CHANGED && envelope.recipientUser in holdGroupChanged) {
+            heldGroupChanged += envelope
+            return
+        }
         val to = DeviceAddress(envelope.recipientUser, envelope.recipientDevice)
         queues.getOrPut(to) { mutableListOf() } += envelope
         connections[to]?.deliver(envelope)

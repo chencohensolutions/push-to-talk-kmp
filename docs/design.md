@@ -304,7 +304,12 @@ what was shown (the server sends HIGH only to phones that registered notificatio
   verified by you" on the group's page. Their sessions open from the server's prekey bundles only on that key.
 - **Sender keys.** Each device has one libsignal sender key per group (`Group.senderKeyId`, a distribution id). It goes
   as `Content.senderKey` over the pairwise sessions to readers' devices (and this user's other phones) that don't have
-  it (`Group.keyHolders`), never to anyone else; a phone takes one only from a reader, on the key the owner named. It is
+  it (`Group.keyHolders`), never to anyone else; a phone takes one only from a member or one the owner invited, on the
+  key the owner named (2026-12-04: one who just accepted sends their key and first message before the others' phones
+  have taken GROUP_CHANGED; taken only from readers, it was dropped and nothing of theirs ever opened). A group message
+  that doesn't open for want of its author's key is held (in memory) and the key asked for again over the pairwise
+  session (`Content.senderKeyRequest`, at most once a minute per key); their phone sends its current key again, and
+  what comes after it opens (libsignal can't open what came before). It is
   replaced (a new distribution id, nobody holds it) when a reader goes (left, removed, declined) or the group is gone
   for this user, and when a device that held it is gone from the server's list or re-registered (a revoke).
 - **A group Send** is one `SENDER_KEY_MESSAGE` (`Content` with `group` set: a text, or typing with PUSH_NONE) and
