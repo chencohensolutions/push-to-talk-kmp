@@ -45,8 +45,10 @@ per version, "Talk 1.3.0 is available", "Tap to update.", on the App updates cha
 tap opens the app and starts the update ([design.md](../design.md), "App updates").
 
 The Play build (from Google Play) says the same, "Talk 1.5.0 is available", "Tap to update.", on every `app_update`
-push whose release is newer than the app, whether or not Play shows the build yet; the tap opens Play's update screen
-(one tap installs) or, while Play doesn't show it yet, Talk's page in the Play Store with its Update.
+push whose release is newer than the app, whether or not Play shows the build yet; the tap opens Play's update dialog
+(one tap, and Play downloads in the background) or, while Play doesn't show it yet, Talk's page in the Play Store with
+its Update. When Play has downloaded it while Talk is off screen and something is going on (a call, talk), "Talk 1.5.0
+is ready to install", "Tap to restart Talk and finish the update."; with nothing going on it installs by itself.
 
 ## Talk (background)
 

@@ -14,30 +14,37 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.chencohen.ptt.update.AppRelease
 import com.chencohen.ptt.update.PlayAnswer
+import com.chencohen.ptt.update.PlayProgress
 import com.chencohen.ptt.update.PlayStep
 import com.chencohen.ptt.update.PlayUpdate
 import com.google.android.play.core.appupdate.AppUpdateInfo
+import com.google.android.play.core.appupdate.AppUpdateManager
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.appupdate.AppUpdateOptions
+import com.google.android.play.core.install.InstallStateUpdatedListener
 import com.google.android.play.core.install.model.AppUpdateType
+import com.google.android.play.core.install.model.InstallStatus
 import com.google.android.play.core.install.model.UpdateAvailability
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
  * Updates of the Play build (2026-11-30, hen: Play's testing tracks now, the store later). Play's rules forbid it to
- * install its own updates, so it updates through Play's in-app updates, one tap (2026-12-04, hen: "make the one tap
- * to install" instead of waiting hours for Play's own auto-update).
+ * install its own updates, so it updates through Play's in-app updates (2026-12-04, hen: "make the one tap to install"
+ * instead of waiting hours for Play's own auto-update; then "download in background": Play's flexible flow).
  *
  * The server says when a new version is out (its `app_update` push, its `appRelease`); Play's cache on the phone often
  * learns of the build only hours later. So what the server says is shown at once: the notification "Talk x is
- * available. Tap to update.", the home card and Settings › App updates. The tap starts Play's own update screen
- * (immediate: one tap, Play downloads, installs and restarts Talk) when Play has the build, else opens Talk's page in
- * the Play Store, which makes Play look again and whose Update is the one tap ([PlayUpdate.asked]). Opening Talk offers
- * Play's screen by itself once per version when nothing is going on, and resumes an update Play was installing. Every
- * other build leaves this alone (AppUpdates updates the GitHub build, a debug build never updates).
+ * available. Tap to update.", the home card and Settings › App updates. The tap opens Play's "Update?" dialog when
+ * Play has the build (one tap; Play downloads in the background while Talk goes on), else Talk's page in the Play
+ * Store, which makes Play look again and whose Update is the one tap ([PlayUpdate.asked]). Once downloaded, off screen
+ * with nothing going on it installs at once; otherwise the card, Settings (and, off screen, a notification) say "Talk
+ * x is ready to install", and Restart installs it ([PlayUpdate.downloaded]). Opening Talk offers Play's dialog by itself
+ * once per version when nothing is going on. Every other build leaves this alone (AppUpdates updates the GitHub build,
+ * a debug build never updates).
  */
 object PlayUpdates {
     private const val TAG = "PlayUpdates"
@@ -46,15 +53,48 @@ object PlayUpdates {
     private const val NOTIFICATION_ID = 51
     private const val REQUEST = 4711
 
-    private val _state = MutableStateFlow<AppRelease?>(null)
+    private val _state = MutableStateFlow(PlayProgress.NONE)
 
-    /** The server's release when it is newer than this build: the home card and Settings show it. */
-    val state: StateFlow<AppRelease?> = _state.asStateFlow()
-    val currentState: AppRelease? get() = _state.value
+    /** The server's newer release and Play's download: the home card and Settings show it. */
+    val state: StateFlow<PlayProgress> = _state.asStateFlow()
+    val currentState: PlayProgress get() = _state.value
+
+    @Volatile private var manager: AppUpdateManager? = null
 
     /** The Play build: not debuggable, and R.bool.self_update false. */
     fun applies(context: Context) =
         context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0 && !AppUpdates.selfUpdating(context)
+
+    /** Play's update manager, with the download's listener (one for the process). */
+    private fun manager(app: TalkApp): AppUpdateManager = synchronized(this) {
+        manager ?: AppUpdateManagerFactory.create(app).also {
+            it.registerListener(InstallStateUpdatedListener { state ->
+                when (state.installStatus()) {
+                    InstallStatus.PENDING, InstallStatus.DOWNLOADING -> {
+                        val total = state.totalBytesToDownload()
+                        val percent = if (total > 0) (state.bytesDownloaded() * 100 / total).toInt() else 0
+                        _state.update { s -> s.copy(percent = percent, downloaded = false) }
+                    }
+                    InstallStatus.DOWNLOADED -> {
+                        _state.update { s -> s.copy(percent = null, downloaded = true) }
+                        val step = PlayUpdate.downloaded(AppUpdates.onScreen(), talkQuiet(app))
+                        Log.i(TAG, "Play downloaded the update: ${step.name.lowercase()}")
+                        if (step == PlayStep.INSTALL) {
+                            install(app)
+                        } else if (!AppUpdates.onScreen()) {
+                            notify(app, _state.value.release?.version, ready = true)
+                        }
+                    }
+                    InstallStatus.FAILED, InstallStatus.CANCELED -> {
+                        Log.w(TAG, "Play's download ended: ${state.installStatus()} (${state.installErrorCode()})")
+                        _state.update { s -> s.copy(percent = null) }
+                    }
+                    else -> Unit
+                }
+            })
+            manager = it
+        }
+    }
 
     /** Asks the server for its release, and keeps it if it is newer. */
     fun refresh(app: TalkApp, then: (AppRelease?) -> Unit = {}) {
@@ -64,11 +104,12 @@ object PlayUpdates {
                 appRelease(app)
             } catch (e: Exception) {
                 Log.w(TAG, "asking the server for its release", e)
-                then(_state.value)
+                then(_state.value.release)
                 return@launch
             }
-            _state.value = PlayUpdate.newer(release, AppUpdates.currentVersion(app))
-            then(_state.value)
+            val newer = PlayUpdate.newer(release, AppUpdates.currentVersion(app))
+            _state.update { it.copy(release = newer) }
+            then(newer)
         }
     }
 
@@ -76,29 +117,33 @@ object PlayUpdates {
     fun onPush(app: TalkApp) {
         if (!applies(app)) return
         refresh(app) { newer ->
-            if (newer != null) notify(app, newer.version) else Log.i(TAG, "app_update push: nothing newer than this build")
+            when {
+                newer == null -> Log.i(TAG, "app_update push: nothing newer than this build")
+                _state.value.percent != null || _state.value.downloaded -> Log.i(TAG, "app_update push: Play has it in hand")
+                else -> notify(app, newer.version, ready = false)
+            }
         }
     }
 
-    /** Update asked for from a screen (the home card, Settings): Play's screen, or the Store page. */
+    /** Update (or Restart) asked for from a screen (the home card, Settings). */
     fun update(context: Context) {
         val activity = context.activity() ?: return
         onStart(activity, asked = true)
     }
 
     /**
-     * Talk on screen ([asked]: the notification's tap or an Update): Play's screen or the Store page, [PlayUpdate.asked].
-     * By itself: an update Play was installing goes on, a new build is offered once per version when nothing is going
-     * on, [PlayUpdate.opened].
+     * Talk on screen ([asked]: the notification's tap, Update or Restart): [PlayUpdate.asked]. By itself: a downloaded
+     * build shows Restart, a new build is offered once per version when nothing is going on, [PlayUpdate.opened].
      */
     fun onStart(activity: Activity, asked: Boolean) {
         val app = activity.application as TalkApp
         if (!applies(app)) return
         if (asked) NotificationManagerCompat.from(app).cancel(NOTIFICATION_ID) else refresh(app)
-        val manager = AppUpdateManagerFactory.create(app)
+        val manager = manager(app)
         manager.appUpdateInfo.addOnSuccessListener { info ->
             if (activity.isFinishing) return@addOnSuccessListener
             val answer = answerOf(info)
+            _state.update { it.copy(downloaded = answer == PlayAnswer.DOWNLOADED, percent = if (answer == PlayAnswer.DOWNLOADING) it.percent ?: 0 else null) }
             val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val step = if (asked) {
                 PlayUpdate.asked(answer)
@@ -107,12 +152,13 @@ object PlayUpdates {
             }
             Log.i(TAG, "Play answered $answer (version ${info.availableVersionCode()}): ${step.name.lowercase()}")
             when (step) {
-                PlayStep.NOTHING -> Unit
+                PlayStep.NOTHING, PlayStep.SHOW_READY -> Unit
                 PlayStep.STORE_PAGE -> openStore(activity)
+                PlayStep.INSTALL -> install(app)
                 PlayStep.PLAY_SCREEN -> {
                     prefs.edit().putInt(KEY_OFFERED, info.availableVersionCode()).apply()
                     try {
-                        manager.startUpdateFlowForResult(info, activity, AppUpdateOptions.newBuilder(AppUpdateType.IMMEDIATE).build(), REQUEST)
+                        manager.startUpdateFlowForResult(info, activity, AppUpdateOptions.newBuilder(AppUpdateType.FLEXIBLE).build(), REQUEST)
                     } catch (e: Exception) {
                         Log.w(TAG, "starting Play's update", e)
                         if (asked) openStore(activity)
@@ -125,11 +171,17 @@ object PlayUpdates {
         }
     }
 
-    private fun answerOf(info: AppUpdateInfo): PlayAnswer = when (info.updateAvailability()) {
-        UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS -> PlayAnswer.IN_PROGRESS
-        UpdateAvailability.UPDATE_AVAILABLE ->
-            if (info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)) PlayAnswer.AVAILABLE else PlayAnswer.NONE
+    private fun answerOf(info: AppUpdateInfo): PlayAnswer = when {
+        info.installStatus() == InstallStatus.DOWNLOADED -> PlayAnswer.DOWNLOADED
+        info.installStatus() == InstallStatus.DOWNLOADING || info.installStatus() == InstallStatus.PENDING -> PlayAnswer.DOWNLOADING
+        info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE && info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE) -> PlayAnswer.AVAILABLE
         else -> PlayAnswer.NONE
+    }
+
+    /** Installs the downloaded build: Play restarts Talk on it (off screen, it installs with nothing to see). */
+    private fun install(app: TalkApp) {
+        NotificationManagerCompat.from(app).cancel(NOTIFICATION_ID)
+        manager(app).completeUpdate().addOnFailureListener { Log.w(TAG, "installing Play's update", it) }
     }
 
     /** Talk's page in the Play Store app (the browser's when there is none): its Update is the one tap. */
@@ -155,16 +207,23 @@ object PlayUpdates {
         return null
     }
 
-    private fun notify(app: TalkApp, version: String) {
+    /** "Talk x is available. Tap to update.", or once downloaded "Talk x is ready to install. Tap to restart Talk." */
+    private fun notify(app: TalkApp, version: String?, ready: Boolean) {
         if (app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val open = PendingIntent.getActivity(
             app, NOTIFICATION_ID, Intent(app, MainActivity::class.java).setAction(AppUpdates.ACTION_UPDATE),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val title = when {
+            ready && version != null -> app.getString(R.string.update_play_ready, version)
+            ready -> app.getString(R.string.update_play_ready_any)
+            version != null -> app.getString(R.string.update_available, version)
+            else -> app.getString(R.string.update_available_play)
+        }
         val notification = NotificationCompat.Builder(app, AppUpdates.CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(app.getString(R.string.update_available, version))
-            .setContentText(app.getString(R.string.update_notification_body))
+            .setContentTitle(title)
+            .setContentText(app.getString(if (ready) R.string.update_play_restart_tap else R.string.update_notification_body))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

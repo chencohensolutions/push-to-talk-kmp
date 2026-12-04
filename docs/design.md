@@ -671,16 +671,19 @@ the states and what comes next (a check's answer, the background work's step, th
   build with its own app signing key, so a Play install can't update a GitHub install (or the other way); moving a
   phone to Play is uninstall, install from Play and enroll again.
   Its updates go through Play, one tap (`PlayUpdates`, Play's in-app updates; 2026-12-04, hen: "make the one tap to
-  install" instead of waiting hours for Play's auto-update). The server knows of a release before Play's cache on the
-  phone does, so what the server says shows at once: the `app_update` push notifies "Talk 1.5.0 is available. Tap to
-  update." when `appRelease` is newer than the app (`PlayUpdate.newer`), and the home card and Settings › App updates
-  show the same. The tap (`PlayUpdate.asked`) opens Play's own update screen when Play has the build (immediate: one
-  tap, Play downloads, installs and restarts Talk), else Talk's page in the Play Store, which makes Play look again and
-  whose Update is the one tap. Opening Talk by itself (`PlayUpdate.opened`) offers Play's screen once per version and
-  only when nothing is going on, and resumes an update Play was installing. Immediate rather than flexible (Play
-  downloads in the background, then a second tap restarts Talk) because one tap was asked for; neither is required:
-  Play's screen can be closed, and the card stays. Play has a build a few minutes after it is uploaded to a testing
-  track; its in-app answer can lag behind for hours, which is what the Store page covers.
+  install" instead of waiting hours for Play's auto-update, then "download in background": Play's flexible flow, not
+  the immediate full-screen one). The server knows of a release before Play's cache on the phone does, so what the
+  server says shows at once: the `app_update` push notifies "Talk 1.5.0 is available. Tap to update." when
+  `appRelease` is newer than the app (`PlayUpdate.newer`), and the home card and Settings › App updates show the same.
+  The tap (`PlayUpdate.asked`) opens Play's "Update?" dialog when Play has the build (one tap; Play downloads it in the
+  background while Talk goes on, Settings shows how far), else Talk's page in the Play Store, which makes Play look
+  again and whose Update is the one tap. When the download ends (`PlayUpdate.downloaded`): off screen with nothing
+  going on, Talk installs it at once (`completeUpdate`, which installs in the background then); otherwise the home
+  card and Settings say "Talk 1.5.0 is ready to install" with Restart (off screen, a notification says it too), and
+  Restart installs it and Play reopens Talk. Opening Talk by itself (`PlayUpdate.opened`) offers Play's dialog once per
+  version and only when nothing is going on. Nothing is required: the dialog can be declined, and the card stays.
+  Play has a build a few minutes after it is uploaded to a testing track; its in-app answer can lag behind for hours,
+  which is what the Store page covers.
   The Release workflow uploads each release's bundle to the internal track as a completed release (2026-12-04, hen:
   testers' phones update by themselves, nobody approves), through the Play Developer API with a service account whose
   JSON key is the `PLAY_SERVICE_ACCOUNT_JSON` secret; without it, it uploads nothing. Testers join once from the

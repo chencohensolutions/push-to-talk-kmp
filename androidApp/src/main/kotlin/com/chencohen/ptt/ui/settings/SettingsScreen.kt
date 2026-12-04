@@ -67,8 +67,9 @@ internal fun SettingsScreen(
     automaticUpdates: Boolean = true,
     setAutomaticUpdates: (Boolean) -> Unit = {},
     /** The Play build's App updates: the server's newer release (null: up to date), installed through Play. */
-    playUpdate: com.chencohen.ptt.update.AppRelease? = null,
+    playUpdate: com.chencohen.ptt.update.PlayProgress = com.chencohen.ptt.update.PlayProgress.NONE,
     checkPlayUpdate: () -> Unit = {},
+    playUpdateAction: () -> Unit = {},
     /** Talk's contacts in Android Contacts, with Message and calls (off by default). */
     contacts: List<com.chencohen.ptt.messaging.Contact> = emptyList(),
     /** This user's email, shared with their contacts (null: none). */
@@ -231,7 +232,7 @@ internal fun SettingsScreen(
         if (androidx.compose.ui.res.booleanResource(R.bool.self_update)) {
             UpdatesSection(updates, checkUpdates, update, automaticUpdates, setAutomaticUpdates)
         } else {
-            PlayUpdatesSection(playUpdate, checkPlayUpdate, update)
+            PlayUpdatesSection(playUpdate, checkPlayUpdate, playUpdateAction)
         }
         ServerSection(state)
         AppVersionLine()
@@ -289,21 +290,28 @@ private fun DeleteAccountRow() {
 }
 
 /**
- * The Play build's App updates (2026-12-04, hen): "Talk 1.5.0 is available", tap to update (Play's update screen, or
- * Talk's page in the Play Store while Play doesn't show the build yet), or "Talk is up to date"; and Check now.
+ * The Play build's App updates (2026-12-04, hen): "Talk 1.5.0 is available", tap to update (Play's dialog, which
+ * downloads in the background, or Talk's page in the Play Store while Play doesn't show the build yet); "Downloading
+ * the update… 40%"; "Talk 1.5.0 is ready to install", tap to restart; or "Talk is up to date"; and Check now.
  */
 @Composable
 private fun PlayUpdatesSection(
-    release: com.chencohen.ptt.update.AppRelease?,
+    update: com.chencohen.ptt.update.PlayProgress,
     check: () -> Unit,
-    update: (com.chencohen.ptt.update.AppRelease) -> Unit,
+    action: () -> Unit,
 ) {
+    val version = update.release?.version
     SectionTitle(stringResource(R.string.update_title))
     SettingsCard {
-        if (release != null) {
-            InfoRow(stringResource(R.string.update_available, release.version), stringResource(R.string.update_play_tap), onClick = { update(release) })
-        } else {
-            InfoRow(stringResource(R.string.update_latest), stringResource(R.string.update_play_body))
+        when {
+            update.downloaded -> InfoRow(
+                if (version != null) stringResource(R.string.update_play_ready, version) else stringResource(R.string.update_play_ready_any),
+                stringResource(R.string.update_play_restart_tap),
+                onClick = action,
+            )
+            update.percent != null -> InfoRow(stringResource(R.string.update_play_downloading, update.percent), null)
+            version != null -> InfoRow(stringResource(R.string.update_available, version), stringResource(R.string.update_play_tap), onClick = action)
+            else -> InfoRow(stringResource(R.string.update_latest), stringResource(R.string.update_play_body))
         }
         RowDivider()
         InfoRow(stringResource(R.string.update_check_now), null, onClick = check)

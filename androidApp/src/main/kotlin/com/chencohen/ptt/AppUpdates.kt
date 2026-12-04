@@ -132,7 +132,7 @@ object AppUpdates {
         return true
     }
 
-    private fun onScreen(): Boolean {
+    internal fun onScreen(): Boolean {
         val info = android.app.ActivityManager.RunningAppProcessInfo()
         android.app.ActivityManager.getMyMemoryState(info)
         return info.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
