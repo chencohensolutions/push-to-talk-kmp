@@ -331,7 +331,7 @@
     <string name="chats_request_body">הקוד שלך נסרק. כדאי לוודא שזה באמת הם לפני החיבור.</string>
     <string name="chats_request_action">בדיקה</string>
     <string name="chats_other_identity_title">טלפון אחר שלך מחזיק את המפתחות שלך</string>
-    <string name="chats_other_identity_body">מפתח הזהות של החשבון הזה נמצא בטלפון אחר. כדי להשתמש בטלפון הזה לבד, צריך להתחיל מחדש עם מפתח חדש: אנשי הקשר שלך יראו מספר ביטחון שהשתנה.</string>
+    <string name="chats_other_identity_body">מפתח הזהות של החשבון הזה נמצא בטלפון אחר. כדי להשתמש בטלפון הזה לבד, צריך להתחיל מחדש עם מפתח חדש: הטלפונים האחרים שלך ינותקו, ואנשי הקשר שלך יראו מספר ביטחון שהשתנה.</string>
     <string name="chats_other_identity_action">להתחיל מחדש</string>
     <string name="chats_link_here_title">לקשר את הטלפון הזה לטלפון השני שלך</string>
     <string name="chats_link_here_body">בטלפון השני: לפתוח הגדרות, מכשירים מקושרים, ולסרוק את הקוד שמוצג שם. הטלפון הזה יקבל אז את המפתחות ואת אנשי הקשר שלך.</string>

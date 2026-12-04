@@ -172,7 +172,8 @@ internal class FakeServer {
         }
 
         override suspend fun replaceIdentityKey(identityKey: ByteArray): Boolean {
-            if (active(device.user).keys.any { it != device.device }) throw ApiException(ApiCodes.OTHER_DEVICES_ACTIVE, "others")
+            // The server revokes the user's other devices first, as revokeMyDevice does (2026-12-04).
+            active(device.user).keys.filter { it != device.device }.forEach { revokeMyDevice(it) }
             identityKeys[device.user] = identityKey
             keys.keys.removeAll { it.user == device.user }
             pairs.filter { device.user in it }.flatMap { it - device.user }.forEach { contact ->

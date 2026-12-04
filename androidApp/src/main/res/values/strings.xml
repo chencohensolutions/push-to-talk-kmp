@@ -332,7 +332,7 @@
     <string name="chats_request_body">They scanned your QR code. Check it’s them before you pair.</string>
     <string name="chats_request_action">Review</string>
     <string name="chats_other_identity_title">Another phone of yours holds your keys</string>
-    <string name="chats_other_identity_body">This account’s identity key is on another phone. To use this one alone, start over with a new key: your contacts see a changed safety number.</string>
+    <string name="chats_other_identity_body">This account’s identity key is on another phone. To use this one alone, start over with a new key: your other phones are signed out, and your contacts see a changed safety number.</string>
     <string name="chats_other_identity_action">Start over</string>
     <string name="chats_link_here_title">Link this phone to your other one</string>
     <string name="chats_link_here_body">On your other phone open Settings, Linked devices, and scan the code it shows. This phone then gets your keys and contacts.</string>

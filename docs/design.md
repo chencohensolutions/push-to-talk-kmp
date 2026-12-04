@@ -77,7 +77,7 @@ The server side is `docs/messaging.md` in push-to-talk-server-go; the plan's
   from a checked bundle, both ways, replay refused, matching safety numbers, forged and untrusted keys refused.
 - **One identity key per user**, made by the user's first phone. A phone that finds another key on the server
   (`me.identityKey`) uploads nothing (`KeysState.OtherIdentity`): linking it from the phone that has the key comes
-  later; until then it can start over with a new key (`replaceIdentityKey`) once the other phones are revoked.
+  later; until then it can start over with a new key (`replaceIdentityKey`), which signs out (revokes) the other phones (2026-12-04: a reinstalled phone was stuck until an admin revoked the old install).
 - **Upload** (`KeyUploader`): on a device's first connection the identity key, registration id, a signed prekey, the
   last-resort Kyber prekey and 100 one-time prekeys of each kind; a new signed prekey every 7 days (old ones kept 30
   days); 100 more of a kind whenever `prekeyCount` is under `refillBelow`, checked at each start and before each /ws
