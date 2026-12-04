@@ -373,31 +373,27 @@ data class TalkSettings(
     }
 
     /**
-     * Each member's colour in group [chat] (2026-11-27, hen: "in group chat there should be color for every contact"):
-     * the "their messages" colour chosen on that contact's page; else the group's own; else one of the [hues] picked
-     * for them, steady while the group's members stay, different from the others' where it can be, and not the one my
-     * messages have.
+     * Each member's colour in group [chat] (2026-11-27, hen: "in group chat there should be color for every contact";
+     * 2026-12-04, hen: "doesn't all members are with different colors? and that it synced with all members?"), for
+     * [members], everyone in the group, [me] too. The same on every member's phone, with nothing more to sync: what a
+     * member chose for their own messages there (synced to the group; mine as I chose it); else one of the five hues
+     * besides my green, dealt out in the order of the members' names from a place the group's id picks, skipping the
+     * ones members chose, so every member has a different one while there are enough. Not the contact page's colour,
+     * nor the group's "their messages", which would differ from phone to phone or make everyone alike.
      */
-    fun memberHues(chat: String, members: List<String>, hues: Int = 6): Map<String, Int> {
-        val groupTheirs = ownColorsOf(chat).second
-        // My green by default is the third hue.
-        val mine = colorsOf(chat).first.let { if (it >= 0) it % hues else 2 }
-        val sorted = members.distinct().sorted()
-        // A member's own colour: what they chose for their messages in this group (synced), else what was chosen for
-        // them on their contact's page here.
-        fun own(m: String) = memberOwnColor(chat, m).takeIf { it >= 0 } ?: ownColorsOf(m).second
-        // Those already taken aren't given to another member, while there are others left.
+    fun memberHues(chat: String, members: List<String>, me: String): Map<String, Int> {
+        val hues = CHAT_HUES
+        val sorted = (members + me).distinct().sorted()
+        fun own(m: String) = if (m == me) chosenColorsOf(chat).first else memberOwnColor(chat, m)
         val chosen = sorted.map { own(it) }.filter { it >= 0 }.map { it % hues }.toSet()
-        val free = (0 until hues).filter { it != mine && it !in chosen }.ifEmpty { (0 until hues).filter { it != mine } }
-        val start = (chat.hashCode() and 0x7fffffff) % free.size
+        val others = (0 until hues).filter { it != DEFAULT_MINE_HUE }
+        val free = others.filter { it !in chosen }.ifEmpty { others }
+        // The same number on every phone (String.hashCode's sum, written out so no platform can differ).
+        val start = (chat.fold(0) { h, c -> 31 * h + c.code } and 0x7fffffff) % free.size
         var next = 0
         return sorted.associateWith { m ->
             val own = own(m)
-            when {
-                own >= 0 -> own % hues
-                groupTheirs >= 0 -> groupTheirs % hues
-                else -> free[(start + next++) % free.size]
-            }
+            if (own >= 0) own % hues else free[(start + next++) % free.size]
         }
     }
 
@@ -463,6 +459,12 @@ data class DeviceVersion(val version: String, val at: Long)
 
 /** TalkSettings.colorsFor's key for Settings' chat colours, for every chat. */
 const val GLOBAL_COLORS = "*"
+
+/** The chat hues the colour cards offer (orange, lime, green, blue, violet, pink). */
+const val CHAT_HUES = 6
+
+/** My messages' green, the default look's: a group's members aren't given it automatically. */
+const val DEFAULT_MINE_HUE = 2
 
 /** How long a delete, or a picture taken out of a message, can be undone (2026-11-28, hen: "5 seconds grace"). */
 const val UNDO_MS = 5_000L

@@ -117,7 +117,7 @@ class ChatSlicer(private val chat: String, private val me: String) {
         val look = look?.takeIf { lookOf === settings && lookMembers == others } ?: Look(
             colors = settings.colorsOf(chat),
             bright = settings.brightOf(chat),
-            memberHues = if (group != null) settings.memberHues(chat, others) else emptyMap(),
+            memberHues = if (group != null) settings.memberHues(chat, readers, me) - me else emptyMap(),
             pushVideo = settings.pushVideoFor(chat),
             direction = settings.directionOf(chat),
             keepVoice = chat in settings.keepVoice,

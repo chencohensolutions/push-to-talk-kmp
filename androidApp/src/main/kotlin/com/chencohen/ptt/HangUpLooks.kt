@@ -41,8 +41,7 @@ internal fun hangUpLooks(context: Context, state: MessagingState, list: List<Han
         val group = id?.let { g -> state.groups.firstOrNull { it.id == g } }
         val name = if (id != null) group?.name?.ifBlank { null } ?: context.getString(R.string.group_unnamed)
         else state.contacts.firstOrNull { it.user == h.chat }?.name ?: h.chat
-        val others = group?.members?.map { it.user }?.filter { it != me }.orEmpty()
-        HangUpLook(h.chat, name, PillRings.ringOf(state.talkSettings, h.chat, false, h.with, others, light))
+        HangUpLook(h.chat, name, PillRings.ringOf(state.talkSettings, h.chat, false, h.with, PillRings.membersOf(state, h.chat), me, light))
     }
 }
 
