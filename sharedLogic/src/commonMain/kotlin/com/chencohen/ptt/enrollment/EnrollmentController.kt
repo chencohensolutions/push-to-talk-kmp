@@ -728,7 +728,16 @@ data class EnrollmentLink(
     val fingerprint: String? = null,
     val key: String? = null,
     val addresses: List<String> = emptyList(),
-)
+) {
+    /** The `ptt://enroll?…` link that [parseEnrollmentLink] reads back (at most 6 addresses, as the server's). */
+    fun format(): String = io.ktor.http.URLBuilder("$LINK_SCHEME://enroll").apply {
+        parameters.append("code", code)
+        server?.let { parameters.append("server", it) }
+        fingerprint?.let { parameters.append("fingerprint", it) }
+        key?.let { parameters.append("key", it) }
+        addresses.take(6).forEach { parameters.append("address", it) }
+    }.buildString()
+}
 
 /**
  * `ptt://enroll?code=K7QM-4XPD&server=https%3A%2F%2Fhost%3A56400&fingerprint=…&key=…&address=…&address=…`; null

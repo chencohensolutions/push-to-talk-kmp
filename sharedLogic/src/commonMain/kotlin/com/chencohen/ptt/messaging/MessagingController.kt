@@ -395,6 +395,29 @@ class MessagingController internal constructor(
         }
     }
 
+    /** Whether this user is one of the server's admins, who see Send enrollment link on a contact's page. */
+    fun isAdmin(done: (Boolean) -> Unit) {
+        scope.launch { done(withContext(work) { messaging.isAdmin() }) }
+    }
+
+    /**
+     * An enrollment link for [user] to share (Send enrollment link, admins only): the link and when it expires, or
+     * null with the error's message.
+     */
+    fun makeEnrollmentLink(user: String, done: (ShownLinkCode?, String?) -> Unit) {
+        scope.launch {
+            val result = try {
+                val (link, expires) = withContext(work) { messaging.enrollmentLinkFor(user) }
+                ShownLinkCode(link, expires) to null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null to e.describe()
+            }
+            done(result.first, result.second)
+        }
+    }
+
     /**
      * A new Link a phone code (docs/screens/link-phone.md); null with the error's message when it couldn't be made.
      * [MessagingState.linkedDevice] says when a phone was linked with it.
