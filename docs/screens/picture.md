@@ -13,6 +13,9 @@ home. See docs/design.md, "Pictures".
 - **Use this picture** saves it and sends it to contacts and groups, end to end. Take a selfie and Pick a photo stay
   below to try again.
 - No face in the photo: a red line asks for one with the face clear and facing the camera.
+- Take a selfie asks for the camera permission first when Talk doesn't have it (Android refuses the camera app's
+  intent to an app that declares CAMERA without holding it). Refused, or no camera app: a red line says Talk needs the
+  camera for a selfie, or to pick a photo instead.
 - From Settings, with a picture: **Remove my picture** (red text).
 - The picture shows free-standing, with no disc and no circle crop, wherever a letter circle was. The reader circle
   becomes the face at 26 dp.
