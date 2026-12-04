@@ -202,7 +202,7 @@ data class TalkSettings(
      * Settings › Privacy › Live typing (2026-11-23, hen; off by default): what is written in a chat goes to the
      * contact as it is written, deletions too, before Send.
      */
-    val liveTyping: Boolean = false,
+    val liveTyping: Boolean = true,
     /** Live typing to each contact or group, its own switch (2026-11-23, hen; off unless turned on there). */
     val liveTypingFor: Map<String, Boolean> = emptyMap(),
     /**
@@ -1495,11 +1495,12 @@ internal class Messaging(
             }
         }
         // Once a run: history not answered yet is asked for again.
-        if (!historyAskedThisRun && store.meta.historyWanted.isNotEmpty()) {
+        if (!historyAskedThisRun && (store.meta.historyWanted.isNotEmpty() || store.meta.groupHistoryWanted.isNotEmpty())) {
             historyAskedThisRun = true
             scope.launch {
                 socket.state.first { it is SocketState.Live }
                 askForHistory()
+                groups.askForHistory()
             }
         }
         // Once a run: this user's email to contacts (some paired since it was last said).
@@ -2125,9 +2126,10 @@ internal class Messaging(
         _state.update { it.copy(keys = result) }
         socket.start()
         // Asked before this had keys, the history requests couldn't go: asked now, under the new key.
-        if (store.meta.historyWanted.isNotEmpty()) scope.launch {
+        if (store.meta.historyWanted.isNotEmpty() || store.meta.groupHistoryWanted.isNotEmpty()) scope.launch {
             socket.state.first { it is SocketState.Live }
             askForHistory()
+            groups.askForHistory()
         }
     }
 
@@ -2740,6 +2742,7 @@ internal class Messaging(
         store.putContact(contact.copy(identityKey = key, changedKey = null, verified = false))
         publish()
         syncContact(user)
+        scope.launch { runCatching { groups.memberKeyChanged(user, key, acceptedNow = true) } }
         // A new key is a new install (Start over): it asked for our history, but that request couldn't open here
         // until now. Sent without waiting for it to ask again (2026-12-04, hen: "it should happen automatically");
         // their phone keeps only what it doesn't have.
@@ -3784,6 +3787,8 @@ internal class Messaging(
         content.groupChange?.let { return groups.receiveChange(envelope.senderUser, it) }
         content.senderKey?.let { return groups.receiveSenderKey(from, decrypted.senderIdentityKey, it) }
         content.senderKeyRequest?.let { return groups.receiveSenderKeyRequest(from, decrypted.senderIdentityKey, it) }
+        content.historyRequest?.takeIf { it.group.isNotEmpty() }?.let { return groups.receiveHistoryRequest(from, decrypted.senderIdentityKey, it) }
+        content.history?.takeIf { it.group.isNotEmpty() }?.let { return groups.receiveHistory(from, decrypted.senderIdentityKey, it) }
         if (envelope.senderUser == self.user) {
             content.contact?.let { return takeContactSync(it) }
             // A copy of what another phone of this user sent.

@@ -215,7 +215,12 @@ data class Clip(
 
 /** A member of a group as the owner's devices named them: the user and the identity key the owner trusts (base64). */
 @Serializable
-data class GroupMember(val user: String, val identityKey: String)
+data class GroupMember(
+    val user: String,
+    val identityKey: String,
+    /** When the owner invited them (GroupMemberContent.since; 0: not known). */
+    val since: Long = 0,
+)
 
 /**
  * A group this phone's user is in or invited to (docs/design.md, "Groups"). [name], [picture], [members] and [invited]
@@ -325,6 +330,8 @@ internal data class Meta(
     val signedAt: Long = 0,
     /** Contacts this new install asked for their chat's history, not answered yet (asked again on each start). */
     val historyWanted: Set<String> = emptySet(),
+    /** Groups this new install asked their history of (by id), not answered yet (asked again on each start). */
+    val groupHistoryWanted: Set<String> = emptySet(),
 )
 
 /** The shared code's part of the [SecureStore], as JSON values. */

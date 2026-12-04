@@ -869,13 +869,26 @@ are gone from the phone is the next phase (shed).
 accepted this install's new key, then sends the chat back end to end in parts under the 256 KiB envelope
 (`Content.history`, field 33, `historyParts`), oldest first, an empty last part when there is none; clips and calls
 stay out. It arrives quietly, read, no notification. Pictures keep their shape, when and where, so the chat lays them
-out at once; only the last 30 days' previews are fetched as the history comes, older ones as they scroll in. One-to-one
-chats only for now; groups and this user's other phones are next, and a backup on the Journal server later (hen).
+out at once; only the last 30 days' previews are fetched as the history comes, older ones as they scroll in. Groups too
+(below); this user's other phones are next, and a backup on the Journal server later (hen).
 (`MessagingTest.aNewInstallGetsTheHistoryFromItsContact`.) No restart is needed (2026-12-04, hen: "I don't want to
 need to close the app and open it"): Start over asks again under its new key; accepting a contact's new key sends
 them our history at once (their phone keeps only what it lacks); and anything of theirs that opens while their
 history is still wanted asks again, at most once a minute, for a contact on an older version.
 (`startingOverGetsTheHistoryOnceTheContactAccepts`, `aMessageFromTheContactAsksForTheHistoryAgain`.)
+
+**Groups' history** (2026-12-04, hen: "does the history recovery work on groups? make it happen"). The owner's signed
+state names when each member was invited (`GroupMemberContent.since`, field 3, the owner's clock; 0 before this). A
+member who starts over has the group only from the server's list (no members, no name) until the owner names their new
+key: the owner's phone does that when its user accepts the key change, and on each refresh for a key accepted earlier
+(`Groups.memberKeyChanged`). A phone that first gets a group's signed state with no messages there, as a reader
+invited more than ten minutes before, keeps it in `Meta.groupHistoryWanted` and asks every other reader
+(`HistoryRequestContent.group`, field 2), again on each start, after Start over, and when a member's message opens.
+Each reader's phone answers, once a minute at most, with what it holds of the chat from the asker's `since` (unknown:
+from the asker's first message there; the owner: all of it), in `HistoryContent` parts with `group` (field 3) and each
+item's `author` (field 10); the asker keeps what it doesn't have. Only a reader on the key the owner named is answered
+or taken from. (`GroupsTest.aReinstalledMemberGetsTheGroupAndItsHistoryBack`,
+`aNewMemberGetsNoHistoryFromBeforeTheyJoined`.)
 
 ## Who holds what (2026-11-28, hen)
 

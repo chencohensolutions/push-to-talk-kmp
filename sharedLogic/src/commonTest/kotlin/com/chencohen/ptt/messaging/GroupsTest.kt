@@ -35,19 +35,21 @@ private class GroupPrefs : KeyValueStore {
 }
 
 /** One phone against [server], as in MessagingTest. */
-private class GroupPhone(val server: FakeServer, val user: String, scope: TestScope, seed: Int, number: Int = 1) {
+private class GroupPhone(val server: FakeServer, val user: String, scope: TestScope, seed: Int, number: Int = 1, clock: () -> Long = { 1_000_000L }) {
     val settings = PttSettings(GroupPrefs()).apply {
         serverUrl = "https://203.0.113.7:56400/query"
         identityAlias = "ptt-device-$user-$number"
         serverDiscovery = KeptDiscovery(fingerprint = "ab".repeat(32), id = "ID")
         device = EnrolledDevice(user, number, "Pixel")
+        // Live typing is on by default (2026-12-04): off here, as the tests that use it turn it on.
+        liveTyping = false
     }
     val engine = FakeCryptoEngine(Random(seed))
     val store = MessagingStore(MemoryStore())
     val address = DeviceAddress(user, number)
     private val job = SupervisorJob()
     val work = CoroutineScope(scope.coroutineContext + job)
-    val messaging = Messaging(settings, engine, store, server.api(address), server.connector(address), work, now = { 1_000_000L }, random = Random(seed))
+    val messaging = Messaging(settings, engine, store, server.api(address), server.connector(address), work, now = clock, random = Random(seed))
     val dispatcher = StandardTestDispatcher(scope.testScheduler)
     val controller = MessagingController(messaging, dispatcher, main = dispatcher)
 
@@ -189,6 +191,148 @@ class GroupsTest {
         advanceUntilIdle()
         assertEquals(setOf("dana", "noa"), hen.chat(group.id).single { it.body == "welcome" }.deliveredTo.keys, "both phones say they have it")
         listOf(hen, dana, noa).forEach { it.stop() }
+    }
+
+    @Test
+    fun aReinstalledMemberGetsTheGroupAndItsHistoryBack() = runTest {
+        // 2026-12-04 (hen): Sharon reinstalled and started over; her new phone showed the group empty, with no members,
+        // and none of its history.
+        var clock = 1_000_000L
+        val server = FakeServer()
+        val hen = GroupPhone(server, "hen", this, 1, clock = { clock })
+        val dana = GroupPhone(server, "dana", this, 2, clock = { clock })
+        val noa = GroupPhone(server, "noa", this, 3, clock = { clock })
+        listOf(hen, dana, noa).forEach { it.controller.start() }
+        advanceUntilIdle()
+        pair(hen, dana)
+        pair(hen, noa)
+        val id = makeTrip(hen, dana, noa)
+        clock += 60_000
+        hen.messaging.sendText(Group.chatOf(id), "Hello trip")
+        advanceUntilIdle()
+        clock += 60_000
+        dana.messaging.sendText(Group.chatOf(id), "Hi all")
+        advanceUntilIdle()
+        clock += 60_000
+        noa.messaging.sendText(Group.chatOf(id), "Hey")
+        advanceUntilIdle()
+        val before = hen.chat(id).map { it.id }
+        assertEquals(3, before.size)
+        dana.stop()
+
+        // A day later Dana's new install starts over; Hen accepts her new key.
+        clock += 86_400_000L
+        val again = GroupPhone(server, "dana", this, 9, number = 2, clock = { clock })
+        again.controller.start()
+        advanceUntilIdle()
+        again.messaging.replaceIdentityKey()
+        advanceUntilIdle()
+        assertEquals(0L, again.store.group(id)?.version ?: 0L, "only the server's list of it so far")
+        hen.messaging.acceptKeyChange("dana")
+        advanceUntilIdle()
+
+        // The owner named her new key: her phone has the group, with its members, and its history from Hen's phone.
+        val g = again.group(id)
+        assertEquals(setOf("hen", "dana", "noa"), g.readers.map { it.user }.toSet())
+        assertEquals(Base64.encode(again.engine.identityKey()!!), g.member("dana")!!.identityKey)
+        val history = again.chat(id)
+        assertEquals(before, history.map { it.id }, "the whole history, in order")
+        assertEquals(setOf("hen", "dana", "noa"), history.map { it.author ?: "dana" }.toSet())
+        assertTrue(history.single { it.body == "Hi all" }.outgoing, "her own words as hers")
+        assertEquals(1, history.count { it.outgoing })
+        assertTrue(history.all { it.read })
+        assertTrue(again.store.meta.groupHistoryWanted.isEmpty())
+
+        // And the group works on: Noa's next message opens on her new phone.
+        noa.messaging.sendText(Group.chatOf(id), "Welcome back")
+        advanceUntilIdle()
+        assertTrue(again.chat(id).any { it.body == "Welcome back" })
+        listOf(hen, noa, again).forEach { it.stop() }
+    }
+
+    @Test
+    fun theOwnersNewInstallGetsItsGroupBackFromTheMembers() = runTest {
+        // 2026-12-04 (hen): "if the admin phone is damaged, how can the group recover?"
+        var clock = 1_000_000L
+        val server = FakeServer()
+        val hen = GroupPhone(server, "hen", this, 1, clock = { clock })
+        val dana = GroupPhone(server, "dana", this, 2, clock = { clock })
+        val noa = GroupPhone(server, "noa", this, 3, clock = { clock })
+        listOf(hen, dana, noa).forEach { it.controller.start() }
+        advanceUntilIdle()
+        pair(hen, dana)
+        pair(hen, noa)
+        val id = makeTrip(hen, dana, noa)
+        clock += 60_000
+        hen.messaging.sendText(Group.chatOf(id), "Hello trip")
+        advanceUntilIdle()
+        clock += 60_000
+        dana.messaging.sendText(Group.chatOf(id), "Hi all")
+        advanceUntilIdle()
+        val before = hen.chat(id).map { it.id }
+        hen.stop()
+
+        clock += 86_400_000L
+        val again = GroupPhone(server, "hen", this, 9, number = 2, clock = { clock })
+        again.controller.start()
+        advanceUntilIdle()
+        again.messaging.replaceIdentityKey()
+        advanceUntilIdle()
+        assertEquals(0L, again.store.group(id)?.version ?: 0L)
+        // The members accept Hen's new key: their phones give the group back, and Hen's signs it again.
+        dana.messaging.acceptKeyChange("hen")
+        noa.messaging.acceptKeyChange("hen")
+        advanceUntilIdle()
+
+        val g = again.group(id)
+        assertEquals("Trip", g.name)
+        assertEquals(setOf("hen", "dana", "noa"), g.readers.map { it.user }.toSet())
+        assertEquals(Base64.encode(again.engine.identityKey()!!), g.member("hen")!!.identityKey)
+        // (Each phone keeps the time its own clock or the server gave a message, so the order may differ here.)
+        assertEquals(before.toSet(), again.chat(id).map { it.id }.toSet(), "the history, from the members' phones")
+        assertEquals(setOf("hen", "dana"), again.chat(id).map { it.author ?: "hen" }.toSet())
+        assertTrue(again.chat(id).single { it.body == "Hello trip" }.outgoing, "Hen's own words as Hen's")
+        assertTrue(again.store.meta.groupHistoryWanted.isEmpty())
+        // The members took the state signed with the new key: the group goes on.
+        assertEquals(g.version, dana.store.group(id)!!.version)
+        again.messaging.sendText(Group.chatOf(id), "I'm back")
+        advanceUntilIdle()
+        assertTrue(dana.chat(id).any { it.body == "I'm back" && it.author == "hen" })
+        assertTrue(noa.chat(id).any { it.body == "I'm back" && it.author == "hen" })
+        listOf(dana, noa, again).forEach { it.stop() }
+    }
+
+    @Test
+    fun aNewMemberGetsNoHistoryFromBeforeTheyJoined() = runTest {
+        var clock = 1_000_000L
+        val server = FakeServer()
+        val hen = GroupPhone(server, "hen", this, 1, clock = { clock })
+        val dana = GroupPhone(server, "dana", this, 2, clock = { clock })
+        val noa = GroupPhone(server, "noa", this, 3, clock = { clock })
+        listOf(hen, dana, noa).forEach { it.controller.start() }
+        advanceUntilIdle()
+        pair(hen, dana)
+        pair(hen, noa)
+        val id = makeTrip(hen, dana, noa)
+        clock += 60_000
+        hen.messaging.sendText(Group.chatOf(id), "Before omer")
+        advanceUntilIdle()
+        clock += 60_000
+        val omer = GroupPhone(server, "omer", this, 4, clock = { clock })
+        omer.controller.start()
+        advanceUntilIdle()
+        pair(hen, omer)
+        hen.messaging.groups.invite(id, listOf("omer"))
+        advanceUntilIdle()
+        omer.messaging.groups.accept(id)
+        advanceUntilIdle()
+        assertTrue(omer.chat(id).isEmpty(), "invited just now: nothing to ask for")
+        // Even if a phone asks, the owner's phone sends only what came after it invited them.
+        omer.store.meta = omer.store.meta.copy(groupHistoryWanted = setOf(id))
+        omer.messaging.groups.askForHistory()
+        advanceUntilIdle()
+        assertTrue(omer.chat(id).none { it.body == "Before omer" })
+        listOf(hen, dana, noa, omer).forEach { it.stop() }
     }
 
     @Test

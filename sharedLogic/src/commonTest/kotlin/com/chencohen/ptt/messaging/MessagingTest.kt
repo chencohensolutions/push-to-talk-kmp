@@ -46,6 +46,8 @@ private class Phone(val server: FakeServer, val user: String, val number: Int, s
         identityAlias = "ptt-device-$user-$number"
         serverDiscovery = KeptDiscovery(fingerprint = FINGERPRINT, id = "ID")
         device = EnrolledDevice(user, number, "Pixel")
+        // Live typing is on by default (2026-12-04): off here, as the tests that use it turn it on.
+        liveTyping = false
     }
     val engine = FakeCryptoEngine(Random(seed))
     val store = MessagingStore(MemoryStore())
@@ -804,7 +806,8 @@ class MessagingTest {
         val dana = Phone(server, "dana", 1, this, 2)
         pairedByQr(server, hen, dana)
 
-        // Off (the default): nothing is sent.
+        // Turned off (it is on by default since 2026-12-04): nothing is sent.
+        dana.messaging.setTalkSettings(dana.messaging.talkSettings().copy(liveTyping = false))
         val before = server.ephemeral.size
         dana.messaging.draft("hen", "Hel")
         advanceTimeBy(500)

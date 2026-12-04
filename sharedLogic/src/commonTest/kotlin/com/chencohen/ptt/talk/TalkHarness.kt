@@ -261,6 +261,8 @@ internal class TalkPhone(val server: FakeServer, val user: String, scope: TestSc
         identityAlias = "ptt-device-$user-1"
         serverDiscovery = KeptDiscovery(fingerprint = "ab".repeat(32), id = "ID")
         device = EnrolledDevice(user, 1, "Pixel")
+        // Live typing is on by default (2026-12-04): off here, as the tests that use it turn it on.
+        liveTyping = false
     }
     val address = DeviceAddress(user, 1)
     private val job = SupervisorJob()
