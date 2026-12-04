@@ -1515,6 +1515,7 @@ internal class Messaging(
     private var profileShared = false
     private var aboutShared = false
     private var historyAskedThisRun = false
+    private val historyAskedAt = mutableMapOf<String, Long>()
 
     // --- History from contacts (2026-11-28, hen: "if someone installs the app new, it requests the full history from
     // the peer"; "for now make it resilient by requesting history from the peer") -------------------------------------
@@ -1524,9 +1525,10 @@ internal class Messaging(
      * install is) for their chat's history. Asked again each run until they answer: their phone can open it only once
      * its user accepted this install's new key.
      */
-    internal suspend fun askForHistory() {
+    internal suspend fun askForHistory(only: String? = null) {
         val wanted = store.meta.historyWanted
         for (user in wanted) {
+            if (only != null && user != only) continue
             val contact = store.contact(user)?.takeIf { it.paired && !it.blocked }
             if (contact == null) {
                 store.meta = store.meta.let { it.copy(historyWanted = it.historyWanted - user) }
@@ -2122,6 +2124,11 @@ internal class Messaging(
         val result = keys.ensure("${self.user}/${self.deviceNumber}")
         _state.update { it.copy(keys = result) }
         socket.start()
+        // Asked before this had keys, the history requests couldn't go: asked now, under the new key.
+        if (store.meta.historyWanted.isNotEmpty()) scope.launch {
+            socket.state.first { it is SocketState.Live }
+            askForHistory()
+        }
     }
 
     // --- Push and presence --------------------------------------------------------------------------------------
@@ -2733,6 +2740,21 @@ internal class Messaging(
         store.putContact(contact.copy(identityKey = key, changedKey = null, verified = false))
         publish()
         syncContact(user)
+        // A new key is a new install (Start over): it asked for our history, but that request couldn't open here
+        // until now. Sent without waiting for it to ask again (2026-12-04, hen: "it should happen automatically");
+        // their phone keeps only what it doesn't have.
+        val accepted = store.contact(user) ?: return
+        if (store.messagesWith(user).isEmpty()) return
+        scope.launch {
+            socket.state.first { it is SocketState.Live }
+            try {
+                sendHistory(accepted, HistoryRequestContent())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                println("TalkHistory: our history to $user not sent: $e")
+            }
+        }
     }
 
     fun safetyNumber(user: String): SafetyNumber? {
@@ -3815,6 +3837,12 @@ internal class Messaging(
             }
         }
         content.history?.let { takeHistory(contact, it, envelope.senderDevice) }
+        // Something of theirs opened while their history is still wanted: their phone trusts this install's key now,
+        // so the request it dropped before is sent again (once a minute at most).
+        if (content.history == null && contact.user in store.meta.historyWanted && now() - (historyAskedAt[contact.user] ?: 0L) > 60_000L) {
+            historyAskedAt[contact.user] = now()
+            scope.launch { runCatching { askForHistory(contact.user) } }
+        }
         content.talkKey?.let { live.takeKey(contact.user, "${contact.user}.${envelope.senderDevice}", it) }
         content.talkHeard?.let { talk.takeHeard(contact.user, it) }
         content.talkDismissed?.let { talk.takeDismissed(contact.user, contact.user, it) }

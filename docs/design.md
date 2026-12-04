@@ -871,7 +871,11 @@ accepted this install's new key, then sends the chat back end to end in parts un
 stay out. It arrives quietly, read, no notification. Pictures keep their shape, when and where, so the chat lays them
 out at once; only the last 30 days' previews are fetched as the history comes, older ones as they scroll in. One-to-one
 chats only for now; groups and this user's other phones are next, and a backup on the Journal server later (hen).
-(`MessagingTest.aNewInstallGetsTheHistoryFromItsContact`.)
+(`MessagingTest.aNewInstallGetsTheHistoryFromItsContact`.) No restart is needed (2026-12-04, hen: "I don't want to
+need to close the app and open it"): Start over asks again under its new key; accepting a contact's new key sends
+them our history at once (their phone keeps only what it lacks); and anything of theirs that opens while their
+history is still wanted asks again, at most once a minute, for a contact on an older version.
+(`startingOverGetsTheHistoryOnceTheContactAccepts`, `aMessageFromTheContactAsksForTheHistoryAgain`.)
 
 ## Who holds what (2026-11-28, hen)
 

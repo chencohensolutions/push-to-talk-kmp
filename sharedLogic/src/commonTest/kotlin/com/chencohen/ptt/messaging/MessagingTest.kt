@@ -1,5 +1,6 @@
 package com.chencohen.ptt.messaging
 
+import kotlin.io.encoding.Base64
 import com.chencohen.ptt.crypto.DeviceAddress
 import com.chencohen.ptt.discovery.KeptDiscovery
 import com.chencohen.ptt.relay.PushKind
@@ -1105,6 +1106,60 @@ class MessagingTest {
         assertEquals(theirs.map { it.body }, history.map { it.body })
         assertTrue(history.all { it.read }, "nothing comes back as unread")
         assertTrue(again.store.meta.historyWanted.isEmpty(), "answered: asked no more")
+        again.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun startingOverGetsTheHistoryOnceTheContactAccepts() = runTest {
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        val first = hen.messaging.sendText("dana", "hi dana")
+        advanceUntilIdle()
+        hen.stop()
+
+        // Hen reinstalls (2026-12-04, sharonmu): the old install is still active on the server; Start over signs it out.
+        val again = Phone(server, "hen", 2, this, 7)
+        again.controller.start()
+        advanceUntilIdle()
+        again.messaging.replaceIdentityKey()
+        advanceUntilIdle()
+        assertEquals(setOf("dana"), again.store.meta.historyWanted)
+        assertTrue(again.store.messagesWith("dana").isEmpty(), "dana's phone can't open the request before she accepts")
+
+        // Dana accepts the new key: the history comes with no restart on either phone.
+        dana.messaging.acceptKeyChange("hen")
+        advanceUntilIdle()
+        assertEquals(listOf(first.id), again.store.messagesWith("dana").map { it.id })
+        assertTrue(again.store.meta.historyWanted.isEmpty())
+        again.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun aMessageFromTheContactAsksForTheHistoryAgain() = runTest {
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        val first = hen.messaging.sendText("dana", "hi dana")
+        advanceUntilIdle()
+        hen.stop()
+        val again = Phone(server, "hen", 2, this, 7)
+        again.controller.start()
+        advanceUntilIdle()
+        again.messaging.replaceIdentityKey()
+        advanceUntilIdle()
+        // Dana's phone accepts the key the way an older version does (no history sent with it), then she writes.
+        dana.store.contact("hen")!!.let { dana.store.putContact(it.copy(identityKey = it.changedKey!!, changedKey = null)) }
+        dana.engine.forget("hen")
+        dana.engine.trustIdentity("hen", Base64.decode(dana.store.contact("hen")!!.identityKey))
+        dana.messaging.sendText("hen", "are you there?")
+        advanceUntilIdle()
+        assertTrue(first.id in again.store.messagesWith("dana").map { it.id }, "her message set off the ask, with no restart")
+        assertTrue(again.store.meta.historyWanted.isEmpty())
         again.stop()
         dana.stop()
     }
