@@ -214,8 +214,8 @@ internal fun ChatRoute(
                 messaging.approveLink { link ->
                     if (link == null) return@approveLink
                     val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(android.content.Intent.EXTRA_TEXT, context.getString(com.chencohen.ptt.R.string.approve_message, link))
-                    context.startActivity(android.content.Intent.createChooser(send, context.getString(com.chencohen.ptt.R.string.chat_approval_action)))
+                        .putExtra(android.content.Intent.EXTRA_TEXT, resources.getString(com.chencohen.ptt.R.string.approve_message, link))
+                    context.startActivity(android.content.Intent.createChooser(send, resources.getString(com.chencohen.ptt.R.string.chat_approval_action)))
                 }
             },
             sendFace = { code, fallback -> com.chencohen.ptt.sendFace(context, chat, code, fallback) },
