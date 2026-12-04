@@ -301,6 +301,7 @@ private fun PlayUpdatesSection(
     action: () -> Unit,
 ) {
     val version = update.release?.version
+    val percent = update.percent
     SectionTitle(stringResource(R.string.update_title))
     SettingsCard {
         when {
@@ -309,7 +310,7 @@ private fun PlayUpdatesSection(
                 stringResource(R.string.update_play_restart_tap),
                 onClick = action,
             )
-            update.percent != null -> InfoRow(stringResource(R.string.update_play_downloading, update.percent), null)
+            percent != null -> InfoRow(stringResource(R.string.update_play_downloading, percent), null)
             version != null -> InfoRow(stringResource(R.string.update_available, version), stringResource(R.string.update_play_tap), onClick = action)
             else -> InfoRow(stringResource(R.string.update_latest), stringResource(R.string.update_play_body))
         }
