@@ -14,7 +14,7 @@ object AppLinks {
     const val WEB = "https://$HOST$PATH"
 
     /** The kinds of link that have a web form. */
-    private val KINDS = listOf("enroll", "invite", "link", "pair")
+    private val KINDS = listOf("enroll", "invite", "link", "pair", "approve")
 
     private val WEB_LINK = Regex("""https://${Regex.escape(HOST)}${Regex.escape(PATH)}(${KINDS.joinToString("|")})/?#""")
     private val APP_LINK = Regex("""^ptt://(${KINDS.joinToString("|")})\?""")
@@ -38,6 +38,7 @@ object AppLinks {
         if (com.chencohen.ptt.messaging.PairCode.parse(text) != com.chencohen.ptt.messaging.PairCodeParse.NotACode) {
             return if (enrolled) LinkRoute.Contact(text) else LinkRoute.ContactBeforeEnrolling
         }
+        com.chencohen.ptt.messaging.ApproveLink.parse(text)?.let { approve -> return if (enrolled) LinkRoute.Approve(approve) else LinkRoute.Ignore }
         com.chencohen.ptt.messaging.LinkCode.parse(text)?.let { code -> return if (enrolled) LinkRoute.Ignore else LinkRoute.LinkPhone(code) }
         val enroll = com.chencohen.ptt.enrollment.parseEnrollmentLink(text) ?: return LinkRoute.Ignore
         return if (enrolled) LinkRoute.Ignore else LinkRoute.Enroll(enroll)
@@ -60,6 +61,9 @@ sealed interface LinkRoute {
 
     /** A Link a phone code on a phone not enrolled: enroll and link (the wizard). */
     class LinkPhone(val code: com.chencohen.ptt.messaging.LinkCode) : LinkRoute
+
+    /** A contact's approval link on an enrolled phone: their new key approved if it matches (MessagingController.approveByLink). */
+    class Approve(val link: com.chencohen.ptt.messaging.ApproveLink) : LinkRoute
 
     /** An enrollment link on a phone not enrolled (the wizard). */
     class Enroll(val link: com.chencohen.ptt.enrollment.EnrollmentLink) : LinkRoute

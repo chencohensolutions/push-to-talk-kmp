@@ -127,7 +127,18 @@ struct ConversationScreen: View {
     private func banner(contact: Contact?, group: TalkGroup?) -> some View {
         if let contact, contact.changedKey != nil {
             HomeCard(title: L("chat_key_changed", contact.name), text: L("chat_key_changed_body"), action: L("chat_key_changed_action"), warning: true) {
-                path.append(.contact(contact.user))
+                controller.acceptKeyChange(user: contact.user)
+            }
+        } else if let contact, contact.waitingApproval {
+            HomeCard(title: L("chat_approval_title", contact.name), text: L("chat_approval_body"), action: L("chat_approval_action"), warning: true) {
+                controller.approveLink { link in
+                    guard let link else { return }
+                    let sheet = UIActivityViewController(activityItems: [L("approve_message", link)], applicationActivities: nil)
+                    let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+                    var top = scene?.keyWindow?.rootViewController
+                    while let shown = top?.presentedViewController { top = shown }
+                    top?.present(sheet, animated: true)
+                }
             }
         } else if let contact, contact.blocked {
             PageNote(L("chat_blocked", contact.name)).padding(16)
@@ -141,7 +152,7 @@ struct ConversationScreen: View {
     private func canWrite(contact: Contact?, group: TalkGroup?) -> Bool {
         if let group { return !group.gone && !group.isInvitation(me: model.ptt.myUser) }
         guard let contact else { return false }
-        return !contact.blocked
+        return !contact.blocked && !contact.awaitsApproval
     }
 
     // MARK: Composer

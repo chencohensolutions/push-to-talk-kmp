@@ -123,6 +123,10 @@ class ConversationActions(
     val openContact: () -> Unit = {},
     /** The header's shield (not verified): their safety number. */
     val openSafetyNumber: () -> Unit = {},
+    /** Their safety number changed: accepted here, in the chat (2026-12-04, hen). */
+    val acceptKeyChange: () -> Unit = {},
+    /** Shares this phone's approval link with them through another app (ApproveLink). */
+    val shareApproveLink: () -> Unit = {},
     val send: (String) -> Unit = {},
     /** Sends the words as a reply to a message (its id, its item or "" the whole): a thread's writing box, which says what it answers itself. Null: [replyTo] then [send]. */
     val sendReply: ((String, String, String) -> Unit)? = null,
@@ -522,7 +526,7 @@ private fun ConversationScreenIn(
                 },
             ),
     ) {
-        val canTalk = if (group != null) group.note == null else contact?.paired == true && !contact.blocked
+        val canTalk = if (group != null) group.note == null else contact?.paired == true && !contact.blocked && !contact.awaitsApproval
         androidx.compose.animation.AnimatedContent(
             selected.isNotEmpty(),
             transitionSpec = {
@@ -828,7 +832,15 @@ private fun ConversationScreenIn(
                 title = stringResource(R.string.chat_key_changed, contact.user),
                 body = stringResource(R.string.chat_key_changed_body),
                 action = stringResource(R.string.chat_key_changed_action),
-                onAction = actions.openContact,
+                onAction = actions.acceptKeyChange,
+                warning = true,
+            )
+        } else if (contact?.waitingApproval == true) {
+            HomeCard(
+                title = stringResource(R.string.chat_approval_title, contact.name),
+                body = stringResource(R.string.chat_approval_body),
+                action = stringResource(R.string.chat_approval_action),
+                onAction = actions.shareApproveLink,
                 warning = true,
             )
         }
@@ -1084,7 +1096,7 @@ private fun ConversationScreenIn(
         val marksAcross = marksAcross((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 24).dp)
         val nameOfMark: (String) -> String = { who -> if (group == null) contact?.name ?: who else who }
         // Writing in the chat (2026-11-23, hen): the draft bubble at the end of the list.
-        val canWrite = if (group != null) group.note == null else contact != null && !contact.blocked && contact.paired
+        val canWrite = canWriteHere(group, contact)
         val draft = remember(user) { ChatDraft() }
         // The writing bubble itself (not its padded row): where the box that travels into a thread starts from, and returns to.
         draft.onPlaced = { boxUi.composer = it }
@@ -2526,6 +2538,8 @@ private fun ConversationScreenIn(
                     group == null && contact == null -> Box(strip) { Note(stringResource(R.string.contact_gone)) }
                     group == null && contact!!.blocked -> Box(strip) { Note(stringResource(R.string.chat_blocked, contact.user)) }
                     group == null && !contact!!.paired -> Box(strip) { Note(stringResource(R.string.contact_waiting)) }
+                    group == null && contact!!.changedKey != null -> Box(strip) { Note(stringResource(R.string.chat_accept_to_write, contact.name)) }
+                    group == null && contact!!.waitingApproval -> Box(strip) { Note(stringResource(R.string.chat_waiting_approval, contact.name)) }
                     // In the merged card her face is Push: no row of buttons under the writing line.
                     inCard -> Unit
                     else -> Box(
@@ -3570,7 +3584,9 @@ internal sealed interface ChatSheet {
     data class Delete(val ids: List<String>, val allMine: Boolean) : ChatSheet
 }
 
-private fun canWriteHere(group: GroupChat?, contact: Contact?) = if (group != null) group.note == null else contact != null && !contact.blocked && contact.paired
+// Not while a new key waits for approval on either side (2026-12-04, hen: "don't allow to send messages if both didn't
+// approved").
+private fun canWriteHere(group: GroupChat?, contact: Contact?) = if (group != null) group.note == null else contact != null && !contact.blocked && contact.paired && !contact.awaitsApproval
 
 /**
  * The header while messages are selected (2026-11-24, hen, Signal's way): close and how many on the start side;

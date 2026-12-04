@@ -106,6 +106,19 @@ final class TalkModel: ObservableObject {
         case let route as LinkRouteLinkPhone:
             ptt.enrollment.openLinkCode(code: route.code)
             showWizard = true
+        case let route as LinkRouteApprove:
+            // A contact's approval link: approved when its key is the one the server announced, then their chat opens.
+            let user = route.link.user
+            ptt.messaging.approveByLink(link: route.link) { [weak self] result in
+                guard let self else { return }
+                switch result {
+                case .approved: self.messages.show(L("approve_done", user))
+                case .already: self.messages.show(L("approve_already", user))
+                case .mismatch: self.messages.error(L("approve_mismatch", user))
+                default: self.messages.error(L("approve_unknown"))
+                }
+                if result != .unknown { self.opened = .conversation(user) }
+            }
         case let route as LinkRouteEnroll:
             ptt.enrollment.openLink(link: route.link)
             showWizard = true

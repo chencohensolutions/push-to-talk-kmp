@@ -158,6 +158,34 @@ class Notifications(private val context: Context) : MessageNotifier {
         com.chencohen.ptt.messaging.ClipKind.BURST -> context.getString(R.string.chats_burst)
     }
 
+    /** Their safety number changed: a notification that opens the chat, where it is accepted. */
+    override fun keyChanged(contact: Contact) {
+        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val id = idOf(contact.user)
+        val name = com.chencohen.ptt.messaging.ChatNames.user(messagingState(context).value, contact.user)
+        val open = PendingIntent.getActivity(
+            context, id,
+            Intent(context, MainActivity::class.java).setAction(ACTION_OPEN).putExtra(EXTRA_USER, contact.user)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.chat_key_changed, name))
+            .setContentText(context.getString(R.string.notify_key_changed))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(R.string.notify_key_changed)))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        NotificationManagerCompat.from(context).notify(KEY_TAG, id, notification)
+    }
+
+    override fun keyAccepted(user: String) {
+        NotificationManagerCompat.from(context).cancel(KEY_TAG, idOf(user))
+    }
+
     override fun read(user: String) {
         NotificationManagerCompat.from(context).cancel(TAG, idOf(user))
         // A missed push's notification (TalkNotifications) goes with the chat's texts.
@@ -213,6 +241,7 @@ class Notifications(private val context: Context) : MessageNotifier {
         const val EXTRA_USER = "user"
         const val KEY_REPLY = "reply"
         private const val TAG = "chat"
+        private const val KEY_TAG = "key"
         private const val MAX_LINES = 7
 
         /** Even ids, so a conversation's Mark as read (id + 1) never meets another's; a missed push's too (NoticeRules). */
