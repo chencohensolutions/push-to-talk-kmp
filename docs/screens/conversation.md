@@ -793,10 +793,10 @@ newer choice wins (each side's time of choosing); what I chose stays kept under 
 
 Groups too (2026-11-27, hen: "it also should be working in groups"): a group's colours go to its members through the
 group's Send (sender keys, PUSH_NONE). What a member chose for their own messages there is their colour in that group
-on every member's phone; what they chose for "their messages" becomes the group's colour for the members without one
-of their own, the newest choice (mine or a member's) winning, where no member is known; a member's "Like everyone"
-there is no choice for the others. In a group a member's colour is what they synced in it, else the one dealt to them
-(above). The page's note says so
+on every member's phone, else the one dealt to them (above). A group's colour card has no "Their messages" row
+(2026-12-04, hen: "with synced colors there is no 'theirs' color set"); one chosen there before, or synced by an older
+app, only colours what no member is known for. Its Respect synced colours switch, off, shows every member in the colour
+dealt to them on this phone only, which other phones may not share. The page's note says so
 for a contact: "Shared with them, so each of you shows in the same colour on both phones".
 
 **Respect synced colours** (hen: "add option to respect synced colors, enabled by default"; Hebrew "כבד צבעים
