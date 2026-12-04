@@ -109,7 +109,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         # Gradle's transforms (about 2.7 GB) took over 3 minutes to download and unpack, longer than Gradle takes to
-        # make them again from the cached dependencies (2026-12-04), so they are left out of the cache.
+        # make them again from the cached dependencies (2026-12-04), so they are left out of the cache. The excludes
+        # only change what is saved, so the key prefix is new too: the old entries, transforms included, aren't read.
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_PREFIX: v2
         with:
           gradle-home-cache-excludes: |
             caches/transforms-4

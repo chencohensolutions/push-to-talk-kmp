@@ -1,5 +1,6 @@
-# Builds and tests every pull request into main (so main's branch protection can require it to be green, hen 2026-12-01)
-# and when started by hand (Actions > Build > Run workflow). Pushes to branches don't start it: development builds
+# Builds and tests every pull request into main (so main's branch protection can require it to be green, hen 2026-12-01),
+# main after each merge (the one run that saves Gradle's cache, which pull requests only read), and when started by
+# hand (Actions > Build > Run workflow). Pushes to branches don't start it: development builds
 # happen on the owner's Mac, so a branch is pushed only once it compiles. It builds: the shared logic's tests on the JVM, its compile for iOS, and the
 # Android debug APK. The machine this project is often written on can't download the Android SDK, so this is where
 # the Android build is checked. Actions are pinned by commit, as in journal-client-kmp.
@@ -7,6 +8,8 @@ name: Build
 
 on:
   pull_request:
+    branches: [main]
+  push:
     branches: [main]
   workflow_dispatch:
 
@@ -42,7 +45,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         # Gradle's transforms (about 2.7 GB) took over 3 minutes to download and unpack, longer than Gradle takes to
-        # make them again from the cached dependencies (2026-12-04), so they are left out of the cache.
+        # make them again from the cached dependencies (2026-12-04), so they are left out of the cache. The excludes
+        # only change what is saved, so the key prefix is new too: the old entries, transforms included, aren't read.
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_PREFIX: v2
         with:
           gradle-home-cache-excludes: |
             caches/transforms-4
