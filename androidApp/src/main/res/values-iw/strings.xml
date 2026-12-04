@@ -980,6 +980,7 @@
     <string name="face_skip">לא עכשיו</string>
     <string name="face_remove">להסיר את התמונה שלי</string>
     <string name="face_no_face">לא נמצאו פנים בתמונה. נסו תמונה שבה הפנים ברורות ומול המצלמה.</string>
+    <string name="face_no_camera">‏Talk צריכה את המצלמה בשביל סלפי. אפשרו אותה, או בחרו תמונה במקום.</string>
     <string name="face_offline">צריך אינטרנט פעם אחת</string>
     <string name="face_style_soft">רך</string>
     <string name="face_style_painted">צבוע</string>

@@ -99,6 +99,7 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit) {
     var asking by remember { mutableStateOf<com.chencohen.ptt.face.Expression?>(null) }
     var taking by remember { mutableStateOf<com.chencohen.ptt.face.Expression?>(null) }
     var notQuite by remember { mutableStateOf<com.chencohen.ptt.face.Expression?>(null) }
+    var noCamera by remember { mutableStateOf(false) }
     LaunchedEffect(prepared, chosen) {
         set = null
         val p = prepared ?: return@LaunchedEffect
@@ -161,6 +162,36 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit) {
             use(photo)
         }
     }
+    // The camera app is asked for the selfie, but Talk declares CAMERA (calls, push-to-video), and Android then
+    // refuses ACTION_IMAGE_CAPTURE with a SecurityException until Talk itself holds it (2026-12-04: Take a selfie
+    // closed the app on phones that had never allowed the camera, such as a Galaxy S25 FE). So it is asked first,
+    // and a refused permission or a missing camera app is a line on the screen, not a crash.
+    var shootWith by remember { mutableStateOf<androidx.activity.result.ActivityResultLauncher<Uri>?>(null) }
+    fun launchCamera(launcher: androidx.activity.result.ActivityResultLauncher<Uri>) {
+        try {
+            launcher.launch(selfieUri)
+        } catch (e: Exception) {
+            // ActivityNotFoundException (no camera app) or SecurityException (the camera not allowed).
+            android.util.Log.w("FacePicker", "couldn't open the camera", e)
+            taking = null
+            noCamera = true
+        }
+    }
+    val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val launcher = shootWith
+        shootWith = null
+        if (launcher == null) return@rememberLauncherForActivityResult
+        if (granted) launchCamera(launcher) else { taking = null; noCamera = true }
+    }
+    fun shoot(launcher: androidx.activity.result.ActivityResultLauncher<Uri>) {
+        noCamera = false
+        if (context.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            launchCamera(launcher)
+        } else {
+            shootWith = launcher
+            askCamera.launch(android.Manifest.permission.CAMERA)
+        }
+    }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch { use(decode(context, uri)) }
     }
@@ -176,6 +207,7 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit) {
                 Text(stringResource(R.string.face_body), color = LibraryColors.Muted, style = LibraryType.Body, textAlign = TextAlign.Center)
             }
             if (working) CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp), color = LibraryColors.OnBackground, strokeWidth = 3.dp)
+            if (noCamera) Text(stringResource(R.string.face_no_camera), color = LibraryColors.Error, style = LibraryType.Body, textAlign = TextAlign.Center)
             if (noFace) Text(stringResource(R.string.face_no_face), color = LibraryColors.Error, style = LibraryType.Body, textAlign = TextAlign.Center)
             prepared?.let {
                 Text(stringResource(R.string.face_pick_style), color = LibraryColors.Muted, style = LibraryType.Body, textAlign = TextAlign.Center)
@@ -197,7 +229,7 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit) {
                         TextAction(stringResource(R.string.face_real_selfie, stringResource(expressionName(e))), {
                             asking = null
                             taking = e
-                            takeOne.launch(selfieUri)
+                            shoot(takeOne)
                         }, icon = LibraryIcons.Person)
                         if (e in real) TextAction(stringResource(R.string.face_made_one), { real.remove(e); asking = null; if (notQuite == e) notQuite = null })
                     }
@@ -221,8 +253,8 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit) {
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // The selfie is the main action until a picture is drawn; then Use this picture is.
-                if (pickedNow == null) PrimaryButton(stringResource(R.string.face_take_selfie), { take.launch(selfieUri) }, Modifier.weight(1f), icon = LibraryIcons.Person)
-                else SecondaryButton(stringResource(R.string.face_take_selfie), { take.launch(selfieUri) }, Modifier.weight(1f), icon = LibraryIcons.Person)
+                if (pickedNow == null) PrimaryButton(stringResource(R.string.face_take_selfie), { shoot(take) }, Modifier.weight(1f), icon = LibraryIcons.Person)
+                else SecondaryButton(stringResource(R.string.face_take_selfie), { shoot(take) }, Modifier.weight(1f), icon = LibraryIcons.Person)
                 SecondaryButton(stringResource(R.string.face_pick_photo), { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.weight(1f), icon = LibraryIcons.Photo)
             }
             Text(stringResource(R.string.face_private), color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center)
