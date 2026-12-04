@@ -1,7 +1,8 @@
 # Publishes a release APK from GitHub's servers (2026-11-25, hen: "publish the apk with github servers"): builds the
 # signed release APK of the chosen commit and makes the GitHub release (latest) with talk-<version>.apk, talk.apk
 # (what "Get the app" downloads) and SHA256SUMS, and talk-<version>-play.aab, the Google Play build (no self-update) to
-# upload to Play's internal testing.
+# upload to Play's internal testing. When the PLAY_SERVICE_ACCOUNT_JSON secret is set, that bundle is then uploaded to
+# Play's internal track and rolled out (2026-12-04, hen).
 #
 # It runs by itself when something is merged or pushed into the `release` branch (2026-11-25, hen): the version is
 # the latest release's plus one (1.4.24 -> 1.4.25), or androidApp/build.gradle.kts's when that is higher, and the
@@ -147,3 +148,23 @@ jobs:
           gh release create "v${{ steps.v.outputs.version }}" --target "$GITHUB_SHA" --title "Talk ${{ steps.v.outputs.version }}" \
             --notes-file notes.md --latest out/talk-${{ steps.v.outputs.version }}.apk out/talk.apk out/SHA256SUMS \
             "out/talk-${{ steps.v.outputs.version }}-play.aab"
+
+      # Google Play's internal testing (2026-12-04, hen): every release goes to the internal track and is rolled out at
+      # once, so the testers' phones update by themselves through Play. The service account (talk-upload@talk-3e556)
+      # may release to testing tracks only. Skipped when the PLAY_SERVICE_ACCOUNT_JSON secret isn't there.
+      - name: Check for the Play key
+        id: play
+        env:
+          PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: echo "ready=$([ -n "$PLAY_JSON" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload to Google Play internal testing
+        if: steps.play.outputs.ready == 'yes'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.chencohen.ptt
+          releaseFiles: out/talk-${{ steps.v.outputs.version }}-play.aab
+          releaseName: ${{ steps.v.outputs.version }}
+          track: internal
+          status: completed
