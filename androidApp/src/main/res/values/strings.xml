@@ -409,6 +409,10 @@
     <string name="contact_unblock">Unblock %1$s</string>
     <string name="contact_unpair">Remove %1$s</string>
     <string name="contact_unpair_body">You both stop seeing each other; pair again by QR code.</string>
+    <string name="contact_enroll_link">Send enrollment link</string>
+    <string name="contact_enroll_link_body">A one-time link that sets up Talk as %1$s on a new or reset phone. It works for 10 minutes.</string>
+    <string name="contact_enroll_link_message">Open this link on your phone to set up Talk as %1$s:\n\n%2$s\n\nIt works once, until %3$s.</string>
+    <string name="contact_enroll_link_failed">Couldn’t make an enrollment link: %1$s</string>
     <string name="contact_unpair_confirm">Remove %1$s from your contacts?</string>
     <string name="contact_unpair_action">Remove</string>
     <string name="contact_done_blocked">%1$s is blocked</string>

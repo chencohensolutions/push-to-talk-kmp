@@ -386,6 +386,10 @@
 "contact_unblock" = "Unblock %1$@";
 "contact_unpair" = "Remove %1$@";
 "contact_unpair_body" = "You both stop seeing each other; pair again by QR code.";
+"contact_enroll_link" = "Send enrollment link";
+"contact_enroll_link_body" = "A one-time link that sets up Talk as %1$@ on a new or reset phone. It works for 10 minutes.";
+"contact_enroll_link_message" = "Open this link on your phone to set up Talk as %1$@:\n\n%2$@\n\nIt works once, until %3$@.";
+"contact_enroll_link_failed" = "Couldn’t make an enrollment link: %1$@";
 "contact_unpair_confirm" = "Remove %1$@ from your contacts?";
 "contact_unpair_action" = "Remove";
 "contact_done_blocked" = "%1$@ is blocked";

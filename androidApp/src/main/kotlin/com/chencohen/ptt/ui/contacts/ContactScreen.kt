@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -60,6 +61,8 @@ class ContactActions(
     val setEmail: (String) -> Unit = {},
     /** Let their urgent pushes through Do Not Disturb (2026-11-25, hen; off by default). */
     val setUrgentThroughDnd: (Boolean) -> Unit = {},
+    /** Send enrollment link (the server's admins only): a one-time link that enrolls a phone as them, to share. */
+    val sendEnrollmentLink: () -> Unit = {},
 )
 
 /**
@@ -67,7 +70,7 @@ class ContactActions(
  * safety number to accept, the safety number, block and remove. The conversation itself is ConversationScreen.
  */
 @Composable
-internal fun ContactScreen(user: String, contact: Contact?, actions: ContactActions, notifyOnly: Boolean = false, quickTalk: Boolean = false, liveTyping: Boolean = false, direction: Int = 0, urgentThroughDnd: Boolean = false, inChat: @Composable () -> Unit = {}, versions: Map<Int, com.chencohen.ptt.messaging.DeviceVersion> = emptyMap(), battery: com.chencohen.ptt.messaging.PeerBattery? = null) {
+internal fun ContactScreen(user: String, contact: Contact?, actions: ContactActions, notifyOnly: Boolean = false, quickTalk: Boolean = false, liveTyping: Boolean = false, direction: Int = 0, urgentThroughDnd: Boolean = false, inChat: @Composable () -> Unit = {}, versions: Map<Int, com.chencohen.ptt.messaging.DeviceVersion> = emptyMap(), battery: com.chencohen.ptt.messaging.PeerBattery? = null, admin: Boolean = false) {
     SettingsScaffold(title = user, back = actions.back, imePadding = true) {
         if (contact == null) {
             EmptyState(stringResource(R.string.contact_gone))
@@ -184,6 +187,19 @@ internal fun ContactScreen(user: String, contact: Contact?, actions: ContactActi
         }
         if (contact.paired) inChat()
         if (contact.paired) com.chencohen.ptt.ui.talk.ChatDirectionCard(direction, actions.setDirection)
+        // Send enrollment link (2026-12-04, hen): for the server's admins, to set up a reset or reinstalled phone of theirs.
+        if (admin) {
+            Spacer(Modifier.height(20.dp))
+            androidx.compose.foundation.layout.Box(Modifier.testTag("contact-enroll-link")) {
+                SettingsCard {
+                    InfoRow(
+                        stringResource(R.string.contact_enroll_link),
+                        stringResource(R.string.contact_enroll_link_body, contact.name),
+                        onClick = actions.sendEnrollmentLink,
+                    )
+                }
+            }
+        }
         Spacer(Modifier.height(20.dp))
         SettingsCard {
             if (contact.blocked) {
@@ -201,7 +217,7 @@ internal fun ContactScreen(user: String, contact: Contact?, actions: ContactActi
 @Composable
 private fun ContactPreview() {
     TalkTheme {
-        ContactScreen("dana", Contact("dana", "", paired = true, devices = 2), ContactActions())
+        ContactScreen("dana", Contact("dana", "", paired = true, devices = 2), ContactActions(), admin = true)
     }
 }
 

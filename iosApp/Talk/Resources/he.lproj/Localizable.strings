@@ -385,6 +385,10 @@
 "contact_unblock" = "ביטול החסימה של %1$@";
 "contact_unpair" = "הסרת %1$@";
 "contact_unpair_body" = "שניכם מפסיקים לראות זה את זה; אפשר להתחבר שוב בקוד QR.";
+"contact_enroll_link" = "שליחת קישור הרשמה";
+"contact_enroll_link_body" = "קישור חד־פעמי שמגדיר את Talk בתור %1$@ בטלפון חדש או מאופס. הוא עובד 10 דקות.";
+"contact_enroll_link_message" = "פתחו את הקישור הזה בטלפון כדי להגדיר את Talk בתור %1$@:\n\n%2$@\n\nהוא עובד פעם אחת, עד %3$@.";
+"contact_enroll_link_failed" = "אי אפשר היה ליצור קישור הרשמה: %1$@";
 "contact_unpair_confirm" = "להסיר את %1$@ מאנשי הקשר?";
 "contact_unpair_action" = "הסרה";
 "contact_done_blocked" = "%1$@ נחסם";

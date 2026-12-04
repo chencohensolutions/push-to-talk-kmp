@@ -22,6 +22,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
@@ -304,6 +305,27 @@ class MessagingTest {
         hen.pairing.accept()
         advanceUntilIdle()
         assertTrue(setOf("dana", "hen") in server.pairs)
+    }
+
+    @Test
+    fun anAdminsPhoneSharesAnEnrollmentLinkThatTheWizardReads() = runTest {
+        val server = FakeServer()
+        server.admins += "hen"
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+
+        assertTrue(hen.messaging.isAdmin())
+        assertFalse(dana.messaging.isAdmin())
+        val (link, _) = hen.messaging.enrollmentLinkFor("dana")
+        assertTrue(link.startsWith(com.chencohen.ptt.AppLinks.WEB + "enroll#"), link)
+        val read = assertNotNull(com.chencohen.ptt.enrollment.findEnrollmentLink("Open this link: $link."))
+        assertEquals("dana", server.enrollmentCodes[read.code])
+        assertEquals(hen.settings.serverFingerprint, read.fingerprint)
+        assertEquals(com.chencohen.ptt.AppLinks.WEB + "enroll#" + link.substringAfter('#'), com.chencohen.ptt.AppLinks.web(read.format()))
+
+        val refused = assertFailsWith<ApiException> { dana.messaging.enrollmentLinkFor("hen") }
+        assertEquals(ApiCodes.NOT_ADMIN, refused.code)
     }
 
     @Test

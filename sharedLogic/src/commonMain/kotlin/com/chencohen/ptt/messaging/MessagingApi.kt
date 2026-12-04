@@ -12,6 +12,8 @@ import com.chencohen.ptt.graphql.BlockMutation
 import com.chencohen.ptt.graphql.CreateInviteMutation
 import com.chencohen.ptt.graphql.WaitingInvitesQuery
 import com.chencohen.ptt.graphql.CancelInviteMutation
+import com.chencohen.ptt.graphql.AmIAdminQuery
+import com.chencohen.ptt.graphql.CreateEnrollmentLinkMutation
 import com.chencohen.ptt.graphql.CreateLinkCodeMutation
 import com.chencohen.ptt.graphql.AcceptGroupInviteMutation
 import com.chencohen.ptt.graphql.CreateGroupMutation
@@ -89,6 +91,7 @@ internal object ApiCodes {
     const val NO_PAIRING = "NO_PAIRING"
     const val RATE_LIMITED = "RATE_LIMITED"
     const val NOT_ENROLLED = "NOT_ENROLLED"
+    const val NOT_ADMIN = "NOT_ADMIN"
     const val NO_GROUP = "NO_GROUP"
     const val NOT_OWNER = "NOT_OWNER"
     const val NOT_MEMBER = "NOT_MEMBER"
@@ -128,6 +131,12 @@ internal interface MessagingApi {
 
     /** An enrollment code for another phone of this user (createLinkCode) and when it expires (RFC 3339). */
     suspend fun createLinkCode(): Pair<String, String>
+
+    /** `me.admin`: this user is one of the server's admins, who may make enrollment links for others. */
+    suspend fun amIAdmin(): Boolean
+
+    /** An enrollment code for another user, from an admin's phone (createEnrollmentLink), and when it expires. */
+    suspend fun createEnrollmentLink(user: String): Pair<String, String>
 
     /** True when the pair is made (`PAIRED`), false while the other user hasn't confirmed (`WAITING`). */
     suspend fun confirmPair(user: String): Boolean
@@ -387,6 +396,13 @@ internal class ApolloMessagingApi(private val http: ServerHttp) : MessagingApi {
 
     override suspend fun createLinkCode(): Pair<String, String> {
         val code = run { it.mutation(CreateLinkCodeMutation()).execute() }.createLinkCode
+        return code.code to code.expiresAt
+    }
+
+    override suspend fun amIAdmin(): Boolean = run { it.query(AmIAdminQuery()).execute() }.me.admin
+
+    override suspend fun createEnrollmentLink(user: String): Pair<String, String> {
+        val code = run { it.mutation(CreateEnrollmentLinkMutation(user)).execute() }.createEnrollmentLink
         return code.code to code.expiresAt
     }
 

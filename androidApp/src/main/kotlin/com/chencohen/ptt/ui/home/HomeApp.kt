@@ -892,6 +892,10 @@ fun HomeApp(
                 }
                 name.startsWith("contact/") && pageUser != null -> com.chencohen.ptt.ui.contacts.Isolated {
                     val user = pageUser
+                    // Send enrollment link shows only for the server's admins (me.admin).
+                    var admin by remember { mutableStateOf(false) }
+                    LaunchedEffect(Unit) { messaging.isAdmin { admin = it } }
+                    val shareContext = androidx.compose.ui.platform.LocalContext.current
                     ContactScreen(
                         user = user,
                         contact = messagingState.contacts.firstOrNull { it.user == user },
@@ -933,7 +937,22 @@ fun HomeApp(
                             setQuickTalk = { on -> setQuickTalk(user, on) },
                             setLiveTyping = { on -> setLiveTyping(user, on) },
                             setDirection = { d -> onTalkSettings(messagingState.talkSettings.withDirection(user, d)) },
+                            sendEnrollmentLink = {
+                                messaging.makeEnrollmentLink(user) { link, error ->
+                                    if (link == null) {
+                                        messages.post(resources.getString(R.string.contact_enroll_link_failed, error.orEmpty()))
+                                    } else {
+                                        val name = messagingState.contacts.firstOrNull { it.user == user }?.name ?: user
+                                        val until = android.text.format.DateFormat.getTimeFormat(shareContext).format(java.util.Date(link.expiresAt))
+                                        val text = resources.getString(R.string.contact_enroll_link_message, name, link.code, until)
+                                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                                            .putExtra(android.content.Intent.EXTRA_TEXT, text)
+                                        shareContext.startActivity(android.content.Intent.createChooser(send, resources.getString(R.string.contact_enroll_link)))
+                                    }
+                                }
+                            },
                         ),
+                        admin = admin,
                         notifyOnly = user in messagingState.talkSettings.notifyOnly,
                         urgentThroughDnd = user in messagingState.talkSettings.urgentThroughDnd,
                         inChat = {
