@@ -38,6 +38,7 @@ struct ConversationScreen: View {
                 state: state,
                 loadEarlier: { shown += 120 },
                 retry: { controller.retry(id: $0) },
+                callBack: { video in CallStart.call(chat, video: video, model: model, messages: messages) },
                 delete: { id, everyone in controller.deleteMessages(ids: [id], forEveryone: everyone) }
             )
             // Live talk's pills float over the chat, under the header (docs/screens/conversation.md, "Voice pills").
@@ -73,7 +74,15 @@ struct ConversationScreen: View {
                 .buttonStyle(.plain)
             }
         }
-        .onAppear { controller.openChat(user: chat) }
+        .onAppear {
+            controller.openChat(user: chat)
+            // A contact's Voice call or Video call: hands-free here, now that the chat is on screen.
+            if let talk = model.talkOnOpen, talk.chat == chat {
+                model.talkOnOpen = nil
+                NSLog("Talk: a contact's %@ call: hands-free in the chat", talk.video ? "video" : "voice")
+                controller.talkFromContact(chat: chat, video: talk.video)
+            }
+        }
         // A message that came while it is on screen is read now, as on Android (HomeApp): opened again, so the shared
         // code marks it read and tells them.
         .onChange(of: state.unread[chat]?.int32Value ?? 0) { _, now in
@@ -222,6 +231,7 @@ private struct MessageList: View {
     let state: MessagingState
     let loadEarlier: () -> Void
     let retry: (String) -> Void
+    let callBack: (Bool) -> Void
     let delete: (String, Bool) -> Void
 
     var body: some View {
@@ -246,6 +256,7 @@ private struct MessageList: View {
                                 ? message.author.map { IosViews.shared.nameOf(state: state, user: $0) } : nil,
                             startsRun: previous == nil || previous!.outgoing != message.outgoing || previous!.author != message.author,
                             retry: retry,
+                            callBack: callBack,
                             delete: delete
                         )
                         if message.id == lastRead {
@@ -311,6 +322,7 @@ private struct MessageRow: View {
     let authorName: String?
     let startsRun: Bool
     let retry: (String) -> Void
+    let callBack: (Bool) -> Void
     let delete: (String, Bool) -> Void
 
     var body: some View {
@@ -355,7 +367,14 @@ private struct MessageRow: View {
         .overlay(outline)
         .animation(.easeInOut(duration: 0.35), value: status)
         .contentShape(RoundedRectangle(cornerRadius: 18))
-        .onTapGesture { if failed { retry(message.id) } }
+        .onTapGesture {
+            if failed {
+                retry(message.id)
+            } else if let call = message.call {
+                // A call's bubble calls back the same way (docs/screens/calls.md).
+                callBack(call.video)
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityValue(statusWords)
     }

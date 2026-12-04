@@ -128,6 +128,15 @@ object IosViews {
     /** This phone is in [chat]'s live room (the header's ring), or joining it. */
     fun inRoom(state: MessagingState, chat: String): Boolean = state.live.room == chat && !state.live.joining
 
+    /**
+     * Full screen as the call screen draws it (FullScreen.view), or null when it isn't open: [theirs] are the users
+     * whose pictures arrive in the room now (iOS keeps them in LiveRoom).
+     */
+    fun fullScreen(state: MessagingState, me: String, theirs: List<String>): com.chencohen.ptt.calls.CallUi? {
+        val open = state.fullScreen ?: return null
+        return com.chencohen.ptt.talk.live.FullScreen.view(open, live(state, open.chat, me), me, theirs, 0f)
+    }
+
     /** [settings] with Live typing [on] (Swift has no copy with one changed field). */
     fun withLiveTyping(settings: TalkSettings, on: Boolean): TalkSettings = settings.copy(liveTyping = on)
 

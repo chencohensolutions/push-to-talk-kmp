@@ -15,8 +15,15 @@ import SharedLogic
 ///   call or another app (micBusy), and WebRTC's own echo canceller and noise suppression take the room's playback as
 ///   their reference, as on Android (Apple's voice processing would make it sound like a call).
 /// - A frame whose sender's key isn't here is dropped, never played or sent in the clear.
-final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
+final class LiveRoom: NSObject, ObservableObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
     var events: IosTalkRoomEvents?
+
+    /// The others' push-to-video cameras now, by user ("user" of "user.device"), for Full screen.
+    @Published private(set) var videos: [String: VideoTrack] = [:]
+    /// This phone's own camera while it goes out (hands-free video).
+    @Published private(set) var ownVideo: VideoTrack?
+    /// Counts the times the camera couldn't be opened (no camera, not allowed): Full screen turns it off again.
+    @Published private(set) var cameraFailures = 0
 
     private let serverCheck: () -> IosServerCheck?
     private let lock = NSLock()
@@ -29,6 +36,7 @@ final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
     private var room: Room?
     private var pipe: RtcPipe?
     private var mic: LocalAudioTrack?
+    private var camera: LocalVideoTrack?
     /// A microphone publish is under way (it may hang in the audio system): no second one is begun beside it.
     private var publishing = false
     /// How loud each remote identity plays (set before their track may be here).
@@ -74,6 +82,10 @@ final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
             return made
         }
         provider.setKey(key: ownKey, participantId: identity, index: ownIndex)
+        // This phone's frames go out under its own key's index. With a key per sender the SDK doesn't move its current
+        // index when a key is set (it may be someone else's), so without this they were encrypted at index 0, where no
+        // key is, and dropped: nobody heard the iPhone (2026-12-01, with testbot).
+        provider.setCurrentKeyIndex(ownIndex)
         let room = Room(
             delegate: self,
             connectOptions: ConnectOptions(),
@@ -114,17 +126,23 @@ final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
     }
 
     func leave() {
-        let (room, pipe, mic) = locked { () -> (Room?, RtcPipe?, LocalAudioTrack?) in
-            let taken = (self.room, self.pipe, self.mic)
+        let (room, pipe, mic, camera) = locked { () -> (Room?, RtcPipe?, LocalAudioTrack?, LocalVideoTrack?) in
+            let taken = (self.room, self.pipe, self.mic, self.camera)
             self.room = nil
             self.pipe = nil
             self.mic = nil
+            self.camera = nil
             decrypting.removeAll()
             return taken
+        }
+        DispatchQueue.main.async {
+            self.videos = [:]
+            self.ownVideo = nil
         }
         guard room != nil || pipe != nil else { return }
         Task {
             if let mic { try? await mic.stop() }
+            if let camera { try? await camera.stop() }
             await room?.disconnect()
             pipe?.stop()
         }
@@ -157,11 +175,11 @@ final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
         }
         Task {
             defer { locked { publishing = false } }
-            let track = await LocalAudioTrack.createTrack(name: "talk", options: Self.micOptions, reportStatistics: false)
+            let track = await LocalAudioTrack.createTrack(name: "talk", options: Self.micOptions, reportStatistics: true)
             do {
                 // Muted before it is published: nothing of the microphone leaves the phone until a press unmutes it.
                 try await track.mute()
-                try await room.localParticipant.publish(audioTrack: track, options: AudioPublishOptions(name: "talk", dtx: true, red: true))
+                try await room.localParticipant.publish(audioTrack: track, options: AudioPublishOptions(name: "talk", dtx: true, red: false))
                 // Kept only while this room is still the one, and the press hasn't given up on it (too late).
                 let kept = locked { () -> Bool in
                     guard self.room === room else { return false }
@@ -204,12 +222,97 @@ final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
         }
     }
 
+    // MARK: - The camera (push-to-video, hands-free video)
+
+    /// The camera's track, published muted: a muted camera track isn't read, so the camera is off until a video burst.
+    func publishCamera(done: @escaping (KotlinBoolean) -> Void) {
+        guard let room = locked({ self.room }) else { return done(false) }
+        if locked({ self.camera }) != nil { return done(true) }
+        Task {
+            // The camera's own 4:3 picture, uncropped, as Android sends it.
+            let track = await LocalVideoTrack.createCameraTrack(options: CameraCaptureOptions(position: .front, dimensions: .h720_43, fps: 30))
+            do {
+                try await track.mute()
+                try await room.localParticipant.publish(videoTrack: track)
+                let kept = locked { () -> Bool in
+                    guard self.room === room else { return false }
+                    self.camera = track
+                    return true
+                }
+                if kept {
+                    NSLog("Talk: camera track ready in the room (muted)")
+                    return done(true)
+                }
+                try? await track.stop()
+                done(false)
+            } catch {
+                // No camera (a simulator), or not allowed: the burst goes on as voice.
+                NSLog("Talk: the camera wasn't published: %@", "\(error)")
+                try? await track.stop()
+                DispatchQueue.main.async { self.cameraFailures += 1 }
+                done(false)
+            }
+        }
+    }
+
+    /// Front or back camera.
+    func switchCamera() {
+        guard let track = locked({ self.camera }), let capturer = track.capturer as? CameraCapturer else { return }
+        Task { _ = try? await capturer.switchCameraPosition() }
+    }
+
+    func setCameraLive(on: Bool, done: @escaping (KotlinBoolean) -> Void) {
+        guard let track = locked({ self.camera }) else { return done(false) }
+        Task {
+            do {
+                if on { try await track.unmute() } else { try await track.mute() }
+                DispatchQueue.main.async { self.ownVideo = on ? track : nil }
+                done(true)
+            } catch {
+                NSLog("Talk: the camera's mute didn't change: %@", "\(error)")
+                done(false)
+            }
+        }
+    }
+
+    func unpublishCamera(done: @escaping () -> Void) {
+        let (room, track) = locked { () -> (Room?, LocalVideoTrack?) in
+            let taken = (self.room, self.camera)
+            self.camera = nil
+            return taken
+        }
+        DispatchQueue.main.async { self.ownVideo = nil }
+        guard let track else { return done() }
+        Task {
+            if let room, let publication = room.localParticipant.localVideoTracks.first(where: { $0.track === track }) {
+                try? await room.localParticipant.unpublish(publication: publication)
+            } else {
+                try? await track.stop()
+            }
+            done()
+        }
+    }
+
+    /// The others' cameras that are on now, by user, for Full screen.
+    private func tellVideos(_ room: Room) {
+        var tracks: [String: VideoTrack] = [:]
+        for participant in room.remoteParticipants.values {
+            guard let who = participant.identity?.stringValue else { continue }
+            let user = who.split(separator: ".").dropLast().joined(separator: ".")
+            if let track = participant.videoTracks.first(where: { $0.isSubscribed && !$0.isMuted })?.track as? VideoTrack {
+                tracks[user.isEmpty ? who : user] = track
+            }
+        }
+        DispatchQueue.main.async { self.videos = tracks }
+    }
+
     func setMicLive(on: Bool, done: @escaping (KotlinBoolean) -> Void) {
         guard let track = locked({ self.mic }) else { return done(false) }
         Task {
             do {
                 if on { try await track.unmute() } else { try await track.mute() }
                 done(true)
+                if on { self.probe(track) }
             } catch {
                 NSLog("Talk: the microphone's mute didn't change: %@", "\(error)")
                 done(false)
@@ -217,10 +320,32 @@ final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
         }
     }
 
+    /// While the microphone is live: what it captures and what leaves, once a second, in the log (TalkAudioProbe).
+    private func probe(_ track: LocalAudioTrack) {
+        let counter = MicCounter.shared
+        Task {
+            var lastSent: UInt64 = 0
+            var lastCaptured = counter.buffers
+            while locked({ self.mic === track }), !track.isMuted {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                let sent = track.statistics?.outboundRtpStream.first?.packetsSent ?? 0
+                let captured = counter.buffers
+                NSLog("TalkAudioProbe: out +%llu packets, microphone +%d buffers", sent &- lastSent, captured - lastCaptured)
+                lastSent = sent
+                lastCaptured = captured
+            }
+        }
+    }
+
     /// A phone call (any app's, through CallKit) or an interruption of the audio session not given back yet.
     func micBusy() -> Bool {
-        if calls.calls.contains(where: { !$0.hasEnded }) { return true }
-        return locked { interrupted }
+        if calls.calls.contains(where: { !$0.hasEnded }) {
+            NSLog("Talk: the microphone is busy: a phone call is on")
+            return true
+        }
+        let busy = locked { interrupted }
+        if busy { NSLog("Talk: the microphone is busy: the audio session is interrupted") }
+        return busy
     }
 
     func setVolume(identity: String, volume: Double) {
@@ -256,6 +381,7 @@ final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
     }
 
     func room(_ room: Room, participantDidDisconnect participant: RemoteParticipant) {
+        if current(room) { tellVideos(room) }
         guard current(room), let who = participant.identity?.stringValue else { return }
         _ = locked { decrypting.remove(who) }
         events?.gone(identity: who)
@@ -279,18 +405,21 @@ final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
     }
 
     func room(_ room: Room, participant: RemoteParticipant, didSubscribeTrack publication: RemoteTrackPublication) {
+        if current(room) { tellVideos(room) }
         guard current(room), let who = participant.identity?.stringValue, let track = publication.track as? RemoteAudioTrack else { return }
         // Silenced for this burst (its clip plays) before the track was here: still not played over it.
         if let volume = locked({ volumes[who] }) { track.volume = volume }
     }
 
     func room(_ room: Room, participant: RemoteParticipant, didUnsubscribeTrack publication: RemoteTrackPublication) {
+        if current(room) { tellVideos(room) }
         guard current(room), publication.kind == .audio, let who = participant.identity?.stringValue else { return }
         let was = locked { decrypting.remove(who) != nil }
         if was { events?.audioDecrypts(identity: who, ok: false) }
     }
 
     func room(_ room: Room, participant: RemoteParticipant, didUnpublishTrack publication: RemoteTrackPublication) {
+        if current(room) { tellVideos(room) }
         guard current(room), publication.kind == .audio, let who = participant.identity?.stringValue else { return }
         let was = locked { decrypting.remove(who) != nil }
         if was { events?.audioDecrypts(identity: who, ok: false) }
@@ -299,6 +428,7 @@ final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
 
     // Their microphone muted (released, after its tail): they stopped transmitting.
     func room(_ room: Room, participant: Participant, trackPublication: TrackPublication, didUpdateIsMuted isMuted: Bool) {
+        if current(room) { tellVideos(room) }
         guard current(room), isMuted, participant is RemoteParticipant, trackPublication.kind == .audio,
               let who = participant.identity?.stringValue
         else { return }
@@ -346,6 +476,30 @@ final class LiveRoom: NSObject, IosTalkRoom, RoomDelegate, @unchecked Sendable {
     }
 }
 
+/// Counts the microphone's buffers (TalkAudioProbe).
+final class MicCounter: NSObject, AudioRenderer, @unchecked Sendable {
+    static let shared: MicCounter = {
+        let counter = MicCounter()
+        AudioManager.shared.add(localAudioRenderer: counter)
+        return counter
+    }()
+
+    private let lock = NSLock()
+    private var count = 0
+
+    var buffers: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
+    }
+
+    func render(pcmBuffer: AVAudioPCMBuffer) {
+        lock.lock()
+        count += 1
+        lock.unlock()
+    }
+}
+
 /// A Kotlin callback answered once, from whichever side comes first.
 private final class Once: @unchecked Sendable {
     private let lock = NSLock()
@@ -379,6 +533,10 @@ final class TalkAudioSession: AudioEngineObserver, @unchecked Sendable {
 
     private static var installed = false
 
+    /// A call is on (CallRoom): the session is a call's, not live talk's. Set before the call's room opens its audio.
+    /// Nil: no call. True: a video call, on the loudspeaker; false: a voice call, at the ear.
+    static var call: Bool?
+
     /// Once, before the first room: replaces LiveKit's own session handling (which takes the microphone without
     /// mixing and plays as a call while recording).
     static func install() {
@@ -398,7 +556,15 @@ final class TalkAudioSession: AudioEngineObserver, @unchecked Sendable {
         if !engine.isInManualRenderingMode {
             let session = AVAudioSession.sharedInstance()
             do {
-                if isRecordingEnabled {
+                if let video = Self.call {
+                    // A call is a call: it doesn't mix with music, plays at the ear for voice and on the loudspeaker
+                    // for video, and takes a Bluetooth headset's microphone too.
+                    try session.setCategory(
+                        .playAndRecord,
+                        mode: video ? .videoChat : .voiceChat,
+                        options: video ? [.allowBluetoothHFP, .allowBluetoothA2DP, .defaultToSpeaker] : [.allowBluetoothHFP, .allowBluetoothA2DP]
+                    )
+                } else if isRecordingEnabled {
                     try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP])
                 } else {
                     try session.setCategory(.playback, mode: .spokenAudio, options: [.mixWithOthers])

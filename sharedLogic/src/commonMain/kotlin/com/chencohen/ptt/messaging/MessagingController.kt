@@ -573,6 +573,12 @@ class MessagingController internal constructor(
     /** Full screen closes; [keepRun] (FullScreen.keepsRun): my run there goes on, else my sending there ends. */
     fun closeFullScreen(keepRun: Boolean) = onWork { messaging.closeFullScreen(keepRun) }
 
+    /**
+     * Voice call or Video call on [chat]'s contact page (ContactTalk), both apps: hands-free in the chat's live room, and
+     * Full screen for [video]. The screen opens the chat; nothing rings.
+     */
+    fun talkFromContact(chat: String, video: Boolean) = onWork { messaging.talkFromContact(chat, video) }
+
     /** Full screen's microphone and camera (FullScreen.media). */
     fun fullScreenMedia(microphone: Boolean, camera: Boolean) = onWork { messaging.fullScreenMedia(microphone, camera) }
 

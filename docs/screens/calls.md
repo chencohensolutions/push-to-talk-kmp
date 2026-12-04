@@ -206,3 +206,22 @@ while that chat's screen had said so). Both live (`BothLive.of`) and its 10 s (`
 the chat on screen still counts the 10 s. The room call is the store's (refactor step 6): `TalkUiState.roomCall`, read as the chat's `ChatLive.call`
 (it was Messaging's own `MessagingState.roomCall`). The call inside the chat and its chip ("You're both live · Make it a call") are gone (refactor step 6,
 hen's decision 9: they had no callers left); only Both live becomes a call (the setting) still starts one.
+
+## On iOS (2026-12-01; docs/ios.md, "Calls")
+
+- **Starting a call**: a call's bubble in the chat and the Calls tab's call button call back the same way. (A
+  contact's Voice call and Video call don't ring: they are hands-free in the chat, docs/screens/contacts.md.) The
+  microphone is asked for first, and the camera for a video call; without the camera it goes on as a voice call.
+  Without the microphone the message bar says "Calls need the microphone. Allow it in the app's settings."
+- **The call screen**: the same states as Android's (Ringing with Decline and Answer, Calling…, Connecting…, the
+  length, the ended words for two seconds), dark whatever the theme. Their camera fills the screen (stacked in a
+  group), with a dark fade at the top and bottom so the name and buttons stay readable; my own camera sits top right,
+  mirrored. **Mute** (teal while muted), **Camera** (teal while on), **Flip** while the camera is on, **Hang up** in red,
+  in the same order in Hebrew and English. A phone without a camera (a simulator) turns Camera off again by itself.
+- **CallKit**: a ringing call is also the system's (the lock screen, the Dynamic Island); answering or hanging up
+  there does the same as in the app.
+- **The Calls tab**: home has two tabs, Chats and Calls. Each row: the circle, the name (red for a missed call),
+  "Outgoing" or "Incoming" with the call's line, its date and time, and a call or video button that calls back; a tap
+  on the row opens the chat.
+- Not yet: Save and its card, Follow face, the stats and orientation pills, the kept calls' player.
+
