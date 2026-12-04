@@ -110,6 +110,8 @@ data class HomeState(
     val messaging: MessagingState = MessagingState(),
     /** A newer release of the app to update to, for the home card. */
     val update: com.chencohen.ptt.update.AppRelease? = null,
+    /** The Play build's update: the server's newer release, Play's download, a downloaded build to restart into. */
+    val playUpdate: com.chencohen.ptt.update.PlayProgress = com.chencohen.ptt.update.PlayProgress.NONE,
 )
 
 class HomeActions(
@@ -159,6 +161,8 @@ class HomeActions(
     val warmMicrophone: (Boolean) -> Unit = {},
     /** The home card's Update (docs/design.md, "App updates"). */
     val update: (com.chencohen.ptt.update.AppRelease) -> Unit = {},
+    /** The Play build's card: Update (Play's dialog or the Store page) or Restart (installs the downloaded build). */
+    val playUpdate: () -> Unit = {},
 )
 
 /**
@@ -202,7 +206,13 @@ fun HomeApp(
     val messagingState by messaging.state.collectAsStateWithLifecycle()
     val updates by com.chencohen.ptt.AppUpdates.state.collectAsStateWithLifecycle()
     val automaticUpdates by com.chencohen.ptt.AppUpdates.automatic.collectAsStateWithLifecycle()
-    val app = LocalContext.current.applicationContext as com.chencohen.ptt.TalkApp
+    // The Play build's update: the server's newer release, installed through Play (PlayUpdates).
+    val playUpdate by com.chencohen.ptt.PlayUpdates.state.collectAsStateWithLifecycle()
+    val activityContext = LocalContext.current
+    val app = activityContext.applicationContext as com.chencohen.ptt.TalkApp
+    fun updateTo(release: com.chencohen.ptt.update.AppRelease) {
+        if (com.chencohen.ptt.PlayUpdates.applies(app)) com.chencohen.ptt.PlayUpdates.update(activityContext) else com.chencohen.ptt.AppUpdates.update(app, release)
+    }
     var saved by rememberSaveable { mutableStateOf("") }
     val stack = pages(saved)
     fun push(page: String) {
@@ -487,7 +497,7 @@ fun HomeApp(
             val pageUser = page?.substringAfter('/', "")?.takeIf { it.isNotEmpty() }
             when {
                 page == null -> HomeScreen(
-                    state = HomeState(state.health, state.device?.user, messagingState, (updates as? com.chencohen.ptt.update.UpdateState.Available)?.release),
+                    state = HomeState(state.health, state.device?.user, messagingState, (updates as? com.chencohen.ptt.update.UpdateState.Available)?.release, playUpdate),
                     actions = HomeActions(
                         openSettings = { push("settings") },
                         registerAgain = onRegisterAgain,
@@ -540,7 +550,8 @@ fun HomeApp(
                             }
                             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch { runCatching { com.chencohen.ptt.markReadFromNotification(context, chat) } }
                         },
-                        update = { release -> com.chencohen.ptt.AppUpdates.update(app, release) },
+                        update = ::updateTo,
+                        playUpdate = { com.chencohen.ptt.PlayUpdates.update(activityContext) },
                     ),
                 )
                 name == "settings" -> com.chencohen.ptt.ui.contacts.Isolated {
@@ -560,9 +571,12 @@ fun HomeApp(
                         openStorage = { push("storagesettings") },
                         updates = updates,
                         checkUpdates = { com.chencohen.ptt.AppUpdates.check(app) },
-                        update = { release -> com.chencohen.ptt.AppUpdates.update(app, release) },
+                        update = ::updateTo,
                         automaticUpdates = automaticUpdates,
                         setAutomaticUpdates = { on -> com.chencohen.ptt.AppUpdates.setAutomatic(app, on) },
+                        playUpdate = playUpdate,
+                        checkPlayUpdate = { com.chencohen.ptt.PlayUpdates.refresh(app) },
+                        playUpdateAction = { com.chencohen.ptt.PlayUpdates.update(activityContext) },
                         contacts = messagingState.contacts,
                         myEmail = messaging.myEmail,
                         setMyEmail = { email -> messaging.setMyEmail(email) },
@@ -892,6 +906,10 @@ fun HomeApp(
                 }
                 name.startsWith("contact/") && pageUser != null -> com.chencohen.ptt.ui.contacts.Isolated {
                     val user = pageUser
+                    // Send enrollment link shows only for the server's admins (me.admin).
+                    var admin by remember { mutableStateOf(false) }
+                    LaunchedEffect(Unit) { messaging.isAdmin { admin = it } }
+                    val shareContext = androidx.compose.ui.platform.LocalContext.current
                     ContactScreen(
                         user = user,
                         contact = messagingState.contacts.firstOrNull { it.user == user },
@@ -933,7 +951,22 @@ fun HomeApp(
                             setQuickTalk = { on -> setQuickTalk(user, on) },
                             setLiveTyping = { on -> setLiveTyping(user, on) },
                             setDirection = { d -> onTalkSettings(messagingState.talkSettings.withDirection(user, d)) },
+                            sendEnrollmentLink = {
+                                messaging.makeEnrollmentLink(user) { link, error ->
+                                    if (link == null) {
+                                        messages.post(resources.getString(R.string.contact_enroll_link_failed, error.orEmpty()))
+                                    } else {
+                                        val name = messagingState.contacts.firstOrNull { it.user == user }?.name ?: user
+                                        val until = android.text.format.DateFormat.getTimeFormat(shareContext).format(java.util.Date(link.expiresAt))
+                                        val text = resources.getString(R.string.contact_enroll_link_message, name, link.code, until)
+                                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                                            .putExtra(android.content.Intent.EXTRA_TEXT, text)
+                                        shareContext.startActivity(android.content.Intent.createChooser(send, resources.getString(R.string.contact_enroll_link)))
+                                    }
+                                }
+                            },
                         ),
+                        admin = admin,
                         notifyOnly = user in messagingState.talkSettings.notifyOnly,
                         urgentThroughDnd = user in messagingState.talkSettings.urgentThroughDnd,
                         inChat = {
@@ -1282,6 +1315,7 @@ private fun HomeCards(state: HomeState, actions: HomeActions) {
             )
         }
         state.update?.let { release -> UpdateCard(release, actions.update) }
+        PlayUpdateCard(state.playUpdate, actions.playUpdate)
         // Once, for those who never said how the app should refer to them (2026-11-23, hen; docs/screens/settings.md).
         val homeContext = androidx.compose.ui.platform.LocalContext.current
         var genderAsked by remember { mutableStateOf(com.chencohen.ptt.ui.settings.GenderAsked.asked(homeContext)) }
@@ -1339,6 +1373,29 @@ private fun HomeCards(state: HomeState, actions: HomeActions) {
                 onAction = { actions.reviewRequest(request.user) },
             )
         }
+    }
+}
+
+/**
+ * The Play build's card (docs/design.md, "The Play build"): "Talk 1.5.0 is available", Update; nothing while Play
+ * downloads it in the background (Settings shows how far); then "Talk 1.5.0 is ready to install", Restart.
+ */
+@Composable
+private fun PlayUpdateCard(update: com.chencohen.ptt.update.PlayProgress, onAction: () -> Unit) {
+    val version = update.release?.version
+    when {
+        update.downloaded -> HomeCard(
+            title = if (version != null) stringResource(R.string.update_play_ready, version) else stringResource(R.string.update_play_ready_any),
+            body = stringResource(R.string.update_play_ready_body),
+            action = stringResource(R.string.update_play_restart),
+            onAction = onAction,
+        )
+        update.percent == null && version != null -> HomeCard(
+            title = stringResource(R.string.update_available, version),
+            body = stringResource(R.string.update_play_card_body),
+            action = stringResource(R.string.update_action),
+            onAction = onAction,
+        )
     }
 }
 

@@ -24,6 +24,13 @@
 - **Show on the Talk screen** (a switch, Quick talk; paired, not blocked): "Pinned at the top of the Talk screen, in the
   order you pinned them." ([quick-talk.md](quick-talk.md); iOS has it too). Then
   **When I’m away** (Play aloud or Notify only).
+- **Send enrollment link** (only on the phones of the server's admins, config.json `"admins"`, which `me.admin`
+  says; 2026-12-04, hen), in its own card above Block: "A one-time link that sets up Talk as <name> on a new or reset
+  phone. It works for 10 minutes." A tap asks the server for a one-time code for them (`createEnrollmentLink`), builds
+  the enrollment link with the server's fingerprint, key and addresses (as Link a phone does), and opens the share
+  sheet with "Open this link on your phone to set up Talk as <name>: <link> It works once, until <time>." The link is
+  the web form, so WhatsApp and Gmail make it tappable; the wizard also finds it in the whole message pasted. For
+  re-enrolling someone after a reinstall without going to the server's desktop.
 - **Block <user>** (red: "They can’t reach you and you can’t reach them until you unblock.") or **Unblock <user>**.
 - **Remove <user>** (red): asks first in the message bar, "Remove <user> from your contacts?" with **Remove**; then
   unpairs, says "<user> was removed" and goes home.

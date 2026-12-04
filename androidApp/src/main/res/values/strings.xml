@@ -409,6 +409,10 @@
     <string name="contact_unblock">Unblock %1$s</string>
     <string name="contact_unpair">Remove %1$s</string>
     <string name="contact_unpair_body">You both stop seeing each other; pair again by QR code.</string>
+    <string name="contact_enroll_link">Send enrollment link</string>
+    <string name="contact_enroll_link_body">A one-time link that sets up Talk as %1$s on a new or reset phone. It works for 10 minutes.</string>
+    <string name="contact_enroll_link_message">Open this link on your phone to set up Talk as %1$s:\n\n%2$s\n\nIt works once, until %3$s.</string>
+    <string name="contact_enroll_link_failed">Couldn’t make an enrollment link: %1$s</string>
     <string name="contact_unpair_confirm">Remove %1$s from your contacts?</string>
     <string name="contact_unpair_action">Remove</string>
     <string name="contact_done_blocked">%1$s is blocked</string>
@@ -720,6 +724,15 @@
     <string name="update_notification_body">Tap to update.</string>
     <string name="update_automatic">Install updates automatically</string>
     <string name="update_automatic_body">When nothing is going on: no call or talk, the app closed. Off: a notification, and you tap to update.</string>
+    <string name="update_play_tap">Tap to update through Google Play</string>
+    <string name="update_play_body">Google Play installs Talk’s updates.</string>
+    <string name="update_play_card_body">One tap, and Google Play downloads it while you use Talk.</string>
+    <string name="update_play_downloading">Downloading the update… %1$d%%</string>
+    <string name="update_play_ready">Talk %1$s is ready to install</string>
+    <string name="update_play_ready_any">A new version of Talk is ready to install</string>
+    <string name="update_play_ready_body">Restart Talk to finish. Your chats and contacts stay.</string>
+    <string name="update_play_restart">Restart</string>
+    <string name="update_play_restart_tap">Tap to restart Talk and finish the update.</string>
     <string name="ready_channel">Talk is ready</string>
     <string name="ready_title">Talk is ready</string>
     <string name="ready_body">Talk from others plays out loud. Not connected: no battery used.</string>

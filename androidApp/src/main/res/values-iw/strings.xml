@@ -410,6 +410,10 @@
     <string name="contact_unblock">ביטול החסימה של %1$s</string>
     <string name="contact_unpair">הסרת %1$s</string>
     <string name="contact_unpair_body">שניכם מפסיקים לראות זה את זה; אפשר להתחבר שוב בקוד QR.</string>
+    <string name="contact_enroll_link">שליחת קישור הרשמה</string>
+    <string name="contact_enroll_link_body">קישור חד־פעמי שמגדיר את Talk בתור %1$s בטלפון חדש או מאופס. הוא עובד 10 דקות.</string>
+    <string name="contact_enroll_link_message">פתחו את הקישור הזה בטלפון כדי להגדיר את Talk בתור %1$s:\n\n%2$s\n\nהוא עובד פעם אחת, עד %3$s.</string>
+    <string name="contact_enroll_link_failed">אי אפשר היה ליצור קישור הרשמה: %1$s</string>
     <string name="contact_unpair_confirm">להסיר את %1$s מאנשי הקשר?</string>
     <string name="contact_unpair_action">הסרה</string>
     <string name="contact_done_blocked">%1$s נחסם</string>
@@ -723,6 +727,15 @@
     <string name="update_notification_body">הקשה לעדכון. אנדרואיד יבקש אישור.</string>
     <string name="update_automatic">להתקין עדכונים אוטומטית</string>
     <string name="update_automatic_body">כשאין פעילות: אין שיחה או דיבור, והאפליקציה סגורה. כבוי: מגיעה התראה, ומקישים כדי לעדכן.</string>
+    <string name="update_play_tap">מקישים כדי לעדכן דרך Google Play</string>
+    <string name="update_play_body">Google Play מתקין את העדכונים של Talk.</string>
+    <string name="update_play_card_body">הקשה אחת, ו-Google Play מוריד אותה בזמן שמשתמשים ב-Talk.</string>
+    <string name="update_play_downloading">מוריד את העדכון… %1$d%%</string>
+    <string name="update_play_ready">Talk %1$s מוכן להתקנה</string>
+    <string name="update_play_ready_any">גרסה חדשה של Talk מוכנה להתקנה</string>
+    <string name="update_play_ready_body">מפעילים מחדש את Talk כדי לסיים. הצ׳אטים ואנשי הקשר נשארים.</string>
+    <string name="update_play_restart">הפעלה מחדש</string>
+    <string name="update_play_restart_tap">מקישים כדי להפעיל מחדש את Talk ולסיים את העדכון.</string>
     <string name="ready_channel">Talk מוכנה</string>
     <string name="ready_title">Talk מוכנה</string>
     <string name="ready_body">דיבור של אחרים יושמע בקול. אין חיבור: לא צורך סוללה.</string>

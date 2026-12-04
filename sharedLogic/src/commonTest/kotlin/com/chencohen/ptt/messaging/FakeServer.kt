@@ -74,6 +74,10 @@ internal class FakeServer {
 
     /** Link codes (createLinkCode) and whose they are. */
     val linkCodes = mutableMapOf<String, String>()
+    /** Users whose phones may make enrollment links for others (config.json "admins"). */
+    val admins = mutableSetOf<String>()
+    /** Codes made by an admin's phone (createEnrollmentLink), by code: for whom. */
+    val enrollmentCodes = mutableMapOf<String, String>()
     /** Devices revoked from another phone of their user (revokeMyDevice). */
     val revoked = mutableSetOf<DeviceAddress>()
     val blocks = mutableSetOf<Pair<String, String>>()
@@ -233,6 +237,15 @@ internal class FakeServer {
         override suspend fun createLinkCode(): Pair<String, String> {
             val code = "LINK-${nextId++}"
             linkCodes[code] = device.user
+            return code to "2026-11-21T10:10:00Z"
+        }
+
+        override suspend fun amIAdmin(): Boolean = device.user in admins
+
+        override suspend fun createEnrollmentLink(user: String): Pair<String, String> {
+            if (device.user !in admins) throw ApiException(ApiCodes.NOT_ADMIN, "not an admin")
+            val code = "ENRL-${nextId++}"
+            enrollmentCodes[code] = user
             return code to "2026-11-21T10:10:00Z"
         }
 

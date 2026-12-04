@@ -2296,6 +2296,33 @@ internal class Messaging(
         return api.revokeMyDevice(deviceNumber) != "CURRENT_DEVICE"
     }
 
+    // --- Enrollment links from an admin's phone (docs/screens/contacts.md, "Send enrollment link") ---------------
+
+    /** Whether this user is one of the server's admins (me.admin); kept once the server said, false when it can't. */
+    suspend fun isAdmin(): Boolean {
+        admin?.let { return it }
+        return runCatching { api.amIAdmin() }.getOrNull()?.also { admin = it } ?: false
+    }
+
+    private var admin: Boolean? = null
+
+    /**
+     * An enrollment link for [user], from an admin's phone: a one-time code the server made for them (10 minutes), and
+     * where the server is, as a Link a phone code has it. Its web form, which chat apps make tappable.
+     */
+    suspend fun enrollmentLinkFor(user: String): Pair<String, Long> {
+        val discovery = settings.serverDiscovery ?: throw IllegalStateException("The server hasn't said who it is yet")
+        val (code, expiresAt) = api.createEnrollmentLink(user)
+        val link = com.chencohen.ptt.enrollment.EnrollmentLink(
+            code = code,
+            server = KeptDiscovery.originOf(settings.serverUrl),
+            fingerprint = discovery.fingerprint,
+            key = discovery.key,
+            addresses = discovery.candidates(),
+        )
+        return com.chencohen.ptt.AppLinks.web(link.format()) to (parseTime(expiresAt) ?: (now() + 10 * 60_000))
+    }
+
     // --- Linking a phone ------------------------------------------------------------------------------------------
 
     /**

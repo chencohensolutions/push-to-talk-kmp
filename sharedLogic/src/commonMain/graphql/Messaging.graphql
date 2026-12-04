@@ -50,6 +50,15 @@ mutation CreateLinkCode {
   createLinkCode { code expiresAt }
 }
 
+# Send enrollment link on a contact's page: only for the server's admins (config.json "admins").
+query AmIAdmin {
+  me { admin }
+}
+
+mutation CreateEnrollmentLink($user: String!) {
+  createEnrollmentLink(user: $user) { code expiresAt }
+}
+
 mutation PairingToken {
   pairingToken { token expiresAt }
 }
