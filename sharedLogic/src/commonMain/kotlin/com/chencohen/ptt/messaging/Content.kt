@@ -134,6 +134,12 @@ internal data class Content(
      * with [battery] only where the receiver shares it with them; live only. Older apps skip it.
      */
     @ProtoNumber(41) val batteryAsk: BatteryAskContent? = null,
+    /**
+     * The sender's phone can't open a group message of the receiver's: it asks for their sender key again (2026-12-04,
+     * hen: Sharon's key was dropped on hen's phone as she joined, and nothing she sent to the group ever opened there).
+     * Older apps skip it.
+     */
+    @ProtoNumber(42) val senderKeyRequest: SenderKeyRequestContent? = null,
 )
 
 /** The call in this chat was ended by the sender. */
@@ -829,6 +835,13 @@ internal data class SenderKeyContent(
 
     override fun hashCode(): Int = group.hashCode()
 }
+
+/** Asks for the receiver's sender key in [group], the one with [distributionId] that a message came in. */
+@Serializable
+internal data class SenderKeyRequestContent(
+    @ProtoNumber(1) val group: String = "",
+    @ProtoNumber(2) val distributionId: String = "",
+)
 
 internal object GroupStateCodec {
     fun encode(state: GroupStateContent): ByteArray = ProtoBuf.encodeToByteArray(GroupStateContent.serializer(), state)

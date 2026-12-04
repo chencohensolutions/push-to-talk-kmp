@@ -173,6 +173,11 @@ class FakeCryptoEngine(private val random: Random = Random(1)) : CryptoEngine {
     /** The devices whose sender key for a distribution id this engine took. */
     val takenSenderKeys: Set<Pair<DeviceAddress, String>> get() = senderKeys.keys
 
+    /** Loses the sender keys taken from [user]'s devices (as a key dropped on the way would). */
+    fun loseSenderKeysOf(user: String) {
+        senderKeys.keys.removeAll { it.first.user == user }
+    }
+
     override fun senderKeyDistribution(distributionId: String): ByteArray {
         val secret = ownSenderKeys.getOrPut(distributionId) { random.nextBytes(16) }
         return "SKD|$distributionId|".encodeToByteArray() + secret
