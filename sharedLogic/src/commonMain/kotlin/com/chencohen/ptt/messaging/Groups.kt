@@ -411,29 +411,103 @@ internal class Groups(
      * from a reader the owner's devices named, on the key the owner named for them, or from this user's other phones.
      */
     fun receiveSenderKey(from: DeviceAddress, sessionKey: ByteArray, content: SenderKeyContent) {
-        val self = me() ?: return
         val group = store.group(content.group)?.takeIf { !it.gone } ?: return
-        if (from.user == self.user) {
-            if (!sessionKey.contentEquals(engine.identityKey())) return
-        } else {
-            val member = group.readers.firstOrNull { it.user == from.user } ?: return
-            if (Base64.encode(sessionKey) != member.identityKey) return
-        }
+        if (!named(group, from.user, sessionKey)) return
         try {
             engine.takeSenderKey(from, content.distribution)
         } catch (_: CryptoException) {
+            return
+        }
+        // Group messages held for it open now (those its key came after; libsignal can't open what came before a
+        // distribution sent again on request, so those stay unopened and are let go).
+        val waiting = unopened.filter { it.senderUser == from.user && it.senderDevice == from.device && it.group == group.id }
+        unopened.removeAll(waiting)
+        waiting.forEach { open(it, held = true) }
+    }
+
+    /**
+     * Whether [user]'s session on [sessionKey] is one the owner named in [group]: a member, or one invited, on the key
+     * the owner named for them, or this user's own (2026-12-04: an invited user who just accepted, as the server lists
+     * them, sends their key and first message at once; the owner's phone, and the others', still had them as invited
+     * until their GROUP_CHANGED was taken, dropped the key, and never opened anything of theirs. The server only routes
+     * a group Send from a member, so one invited who sends has accepted).
+     */
+    private fun named(group: Group, user: String, sessionKey: ByteArray): Boolean {
+        val self = me() ?: return false
+        if (user == self.user) return sessionKey.contentEquals(engine.identityKey())
+        val member = group.member(user) ?: return false
+        return Base64.encode(sessionKey) == member.identityKey
+    }
+
+    /** Group messages that didn't open for want of the author device's sender key, held until it comes (memory only). */
+    private val unopened = ArrayDeque<Envelope>()
+
+    /** When this phone last asked a device for its sender key, by "group/user.device/distribution id". */
+    private val asked = mutableMapOf<String, Long>()
+
+    /** When this phone last sent its sender key again on request, by "group/user". */
+    private val answered = mutableMapOf<String, Long>()
+
+    /**
+     * A member's group message that doesn't open here (no sender key of theirs: it was dropped, or lost on the way):
+     * held, and their key asked for over the pairwise session, at most once a [ASK_AGAIN_MS] per key. Their phone sends
+     * it again ([receiveSenderKeyRequest]) and the message opens then.
+     */
+    private fun askForKey(group: Group, envelope: Envelope) {
+        val distributionId = engine.groupMessageDistributionId(envelope.ciphertext) ?: return
+        while (unopened.size >= MAX_UNOPENED) unopened.removeFirst()
+        unopened.addLast(envelope)
+        val key = "${group.id}/${envelope.senderUser}.${envelope.senderDevice}/$distributionId"
+        val at = now()
+        if ((asked[key] ?: Long.MIN_VALUE) > at - ASK_AGAIN_MS) return
+        asked[key] = at
+        val request = Content(senderKeyRequest = SenderKeyRequestContent(group.id, distributionId))
+        scope.launch {
+            try {
+                sender.send(envelope.senderUser, request, pushKind = PushKind.NONE)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Not reachable now: asked again with their next message after a while.
+            }
+        }
+    }
+
+    /**
+     * A reader of [SenderKeyRequestContent.group] can't open this device's messages there: its current sender key goes
+     * to them again (when the request names it; an older key is gone for good), at most once a [ASK_AGAIN_MS] each.
+     */
+    fun receiveSenderKeyRequest(from: DeviceAddress, sessionKey: ByteArray, request: SenderKeyRequestContent) {
+        val group = store.group(request.group)?.takeIf { !it.gone } ?: return
+        if (!named(group, from.user, sessionKey)) return
+        val keyId = group.senderKeyId?.takeIf { it == request.distributionId } ?: return
+        val key = "${group.id}/${from.user}"
+        val at = now()
+        if ((answered[key] ?: Long.MIN_VALUE) > at - ASK_AGAIN_MS) return
+        answered[key] = at
+        scope.launch {
+            try {
+                sender.send(from.user, Content(senderKey = SenderKeyContent(group.id, engine.senderKeyDistribution(keyId))), pushKind = PushKind.SYNC)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
         }
     }
 
     /** A SENDER_KEY_MESSAGE the server copied to this device: opened when it comes from a reader of the group. */
-    fun receiveMessage(envelope: Envelope) {
+    fun receiveMessage(envelope: Envelope) = open(envelope, held = false)
+
+    private fun open(envelope: Envelope, held: Boolean) {
         val self = me() ?: return
         val group = store.group(envelope.group)?.takeIf { !it.gone } ?: return
         val author = envelope.senderUser
-        if (author != self.user && !group.isReader(author)) return
+        // A member, or one the owner invited (the server routes a group Send only from a member: they accepted).
+        if (author != self.user && group.member(author) == null) return
         val plaintext = try {
             engine.groupDecrypt(DeviceAddress(author, envelope.senderDevice), envelope.ciphertext)
         } catch (_: CryptoException) {
+            if (!held) askForKey(group, envelope)
             return
         }
         val content = ContentCodec.decode(plaintext)?.takeIf { it.group == group.id } ?: return
@@ -468,5 +542,13 @@ internal class Groups(
         content.talkDismissed?.let { onTalkDismissed(group, author, it) }
         content.talkHungUp?.let { onTalkHungUp(group, author) }
         content.call?.let { onCall(group, author, it, envelope.serverTimestamp) }
+    }
+
+    private companion object {
+        /** How long before the same sender key is asked for (or sent on request) again. */
+        const val ASK_AGAIN_MS = 60_000L
+
+        /** Group messages held for a sender key at most. */
+        const val MAX_UNOPENED = 200
     }
 }

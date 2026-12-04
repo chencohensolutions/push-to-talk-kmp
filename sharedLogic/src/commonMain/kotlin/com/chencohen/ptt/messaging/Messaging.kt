@@ -706,30 +706,32 @@ internal class Messaging(
 
     private var askingChat: String? = null
     private var askJob: kotlinx.coroutines.Job? = null
-    /** Asks of [askingChat] since its last reading came. */
-    private var asksUnanswered = 0
 
     /**
      * Asks the open chat's contact for their battery (2026-12-01, hen: "request battery status when i enter the chat,
      * and request update every one minute only when im in the chat"): one to one, at once and then every minute while
-     * the chat is open and the app in front. Live only, never a wake-up. One who never told it is left alone after
-     * [BatteryRules.ASKS_UNANSWERED] asks, until the chat is opened again.
+     * the chat is open and the app in front. Live only, never a wake-up. Only a contact who shares their battery with
+     * me is asked (2026-12-03, hen: "request only from users that approved to share their battery", an ask wakes
+     * their phone's radio for nothing otherwise): one whose reading I keep ([MessagingState.battery]), which their
+     * phone sends by itself when they turn sharing on, and takes away (-1) when they turn it off.
      */
-    private fun updateBatteryAsk() {
+    private fun updateBatteryAsk() = updateBatteryAsk(askNow = true)
+
+    /** [askNow] false: the first ask waits a minute (a reading just came by itself). */
+    private fun updateBatteryAsk(askNow: Boolean) {
         val target = openChat?.takeIf { foreground && Group.idOf(it) == null }
-        if (target == askingChat) return
+        if (target == askingChat && askJob?.isActive == true) return
         askingChat = target
         askJob?.cancel()
-        asksUnanswered = 0
-        if (target == null) return
+        askJob = null
+        if (target == null || target !in _state.value.battery) return
         askJob = scope.launch {
-            while (true) {
-                if (asksUnanswered >= BatteryRules.ASKS_UNANSWERED && target !in _state.value.battery) break
+            if (!askNow) kotlinx.coroutines.delay(BatteryRules.ASK_EVERY_MS)
+            // Stops when they stop sharing (their -1 takes their reading away).
+            while (target in _state.value.battery) {
                 // Not sent (not connected yet, or it failed): again in a second.
-                if (sendBatteryAsk(target)) {
-                    asksUnanswered++
-                    kotlinx.coroutines.delay(BatteryRules.ASK_EVERY_MS)
-                } else kotlinx.coroutines.delay(1_000)
+                if (sendBatteryAsk(target)) kotlinx.coroutines.delay(BatteryRules.ASK_EVERY_MS)
+                else kotlinx.coroutines.delay(1_000)
             }
         }
     }
@@ -1664,7 +1666,8 @@ internal class Messaging(
     /**
      * Tells each chat this user shares their battery with, and was already told it, that the phone was plugged in or
      * unplugged (2026-12-02, hen: "keep the plug and unplug"); level steps are not told (they go in answer to an
-     * ask). And those it was turned off for that it stopped. Sent as a message (queued, never a wake-up push), so the
+     * ask). One never told (sharing just turned on) gets the reading now: that is how their phone learns it may ask
+     * (2026-12-03, hen: asks go only to those who share). And those it was turned off for that it stopped. Sent as a message (queued, never a wake-up push), so the
      * latest reaches a phone that was away.
      */
     internal fun shareBattery() {
@@ -1672,7 +1675,7 @@ internal class Messaging(
         val told = settings.batteryTold
         val tell = shared.filter { chat ->
             val last = told[chat]
-            ownPercent >= 0 && last != null && last != OFF && last.startsWith("c") != ownCharging
+            ownPercent >= 0 && (last == null || last == OFF || last.startsWith("c") != ownCharging)
         }.map { it to BatteryContent(ownPercent, ownCharging) } +
             told.keys.filter { it !in shared && told[it] != OFF }.map { it to BatteryContent(-1) }
         if (tell.isEmpty()) return
@@ -1711,11 +1714,12 @@ internal class Messaging(
 
     /** [user] shared their battery ([BatteryContent]), or stopped sharing it. */
     internal fun takeBattery(user: String, battery: BatteryContent) {
-        if (user == askingChat && battery.percent >= 0) asksUnanswered = 0
         val all = settings.peerBatteries
         settings.peerBatteries = if (battery.percent < 0) all - user
         else all + (user to listOf(battery.percent.coerceIn(0, 100).toLong(), if (battery.charging) 1L else 0L, now()))
         _state.update { it.copy(battery = batteriesOf(settings.peerBatteries)) }
+        // They started sharing while their chat is open: asked from now on (or no more, when they stopped).
+        if (user == askingChat) updateBatteryAsk(askNow = false)
     }
 
     private fun batteriesOf(all: Map<String, List<Long>>): Map<String, PeerBattery> =
@@ -3757,6 +3761,7 @@ internal class Messaging(
         ContentCodec.note(envelope.senderUser, content)
         content.groupChange?.let { return groups.receiveChange(envelope.senderUser, it) }
         content.senderKey?.let { return groups.receiveSenderKey(from, decrypted.senderIdentityKey, it) }
+        content.senderKeyRequest?.let { return groups.receiveSenderKeyRequest(from, decrypted.senderIdentityKey, it) }
         if (envelope.senderUser == self.user) {
             content.contact?.let { return takeContactSync(it) }
             // A copy of what another phone of this user sent.
