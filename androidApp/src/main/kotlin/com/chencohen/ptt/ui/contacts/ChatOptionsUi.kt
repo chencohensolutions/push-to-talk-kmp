@@ -216,7 +216,10 @@ private fun OptionsDrawer(ui: ChatOptionsUi, reading: LayoutDirection, close: ()
                 OptionRow(stringResource(R.string.chat_option_show_read), view.showRead, "chat-options-show-read") { ui.set(ChatOption.SHOW_READ, it) }
                 // Off: no Push under this chat (2026-12-04, hen), on by default.
                 OptionRow(stringResource(R.string.chat_option_show_push), view.showPush, "chat-options-show-push") { ui.set(ChatOption.SHOW_PUSH, it) }
+                // Apart from the switches and from More, with a divider on each side (2026-12-04, hen: "add separator").
+                Divider()
                 FloatingChatRow(view) { ui.set(ChatOption.FLOATING_OWN, it) }
+                Divider()
                 val more = stringResource(R.string.chat_option_more_about, ui.name)
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("chat-options-more")

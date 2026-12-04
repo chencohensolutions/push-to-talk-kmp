@@ -1358,7 +1358,8 @@ A divider, then the plain switches:
   something here needs it: my push going out (hands-free, started from Talk mode), a voice message recording, a Hang up.
   Talk mode, the floating bar and the floating chat keep their Push.
 - **Floating chat** (צ׳אט צף; `TalkSettings.quickReplyFor`, this phone only; 2026-12-04, hen: "the first option is the
-  global setting, the second option is the inverse option"; mock `floating-chat-per-chat/` in project files): a plain row,
+  global setting, the second option is the inverse option"; mock `floating-chat-per-chat/` in project files): a plain row
+  between two dividers (hen: "add separator"),
   what it does now under its title ("Messages open a floating window over other apps" or "Messages come as notifications
   only"), and two choices in one pill like Normal / Quiet, the chosen one filled grey: **As in Settings · On/Off** (the
   default, Settings › Talk › Quick reply window) and the opposite for this chat only, **Off in this chat** or **On in
