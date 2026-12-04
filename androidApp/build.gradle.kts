@@ -212,8 +212,11 @@ android {
         applicationId = "com.chencohen.ptt"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionName = findProperty("versionName") as String? ?: "1.4.24"
-        versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 39
+        // The release workflow passes both. A build without them (a debug build on the Mac) takes the newest release
+        // tag in the clone (v1.4.57 -> 1.4.57), or the version below when that is higher or there are no tags, so it
+        // shows the version it is built on and offers only a newer release. The workflow reads the quoted default.
+        versionName = findProperty("versionName") as String? ?: "1.4.24".let { localVersion(latestReleaseTag(), it) }
+        versionCode = (findProperty("versionCode") as String?)?.toInt() ?: versionCodeOf(versionName!!)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Firebase's settings from google-services.json, as the resources its own plugin would make (google_app_id
         // and the rest), so Firebase starts by itself without the plugin. They are public identifiers, not secrets.
@@ -353,4 +356,26 @@ androidComponents {
         if (variant.buildType != "release" && variant.buildType != "fast") return@onVariants
         variant.packaging.jniLibs.excludes.add("lib/x86_64/libface_detector_v2_jni.so")
     }
+}
+
+/** The newest `vX.Y.Z` tag in this clone, without the v; null without git or tags. `git fetch --tags` updates them. */
+fun latestReleaseTag(): String? = runCatching {
+    providers.exec {
+        commandLine("git", "tag", "--list", "v*")
+        workingDir = rootDir
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get()
+}.getOrNull().orEmpty().lines()
+    .map { it.trim().removePrefix("v") }
+    .filter { Regex("""\d+\.\d+\.\d+""").matches(it) }
+    .maxWithOrNull(compareBy { versionCodeOf(it) })
+
+/** The higher of the tag's version and the build file's. */
+fun localVersion(tag: String?, file: String): String =
+    listOfNotNull(tag, file).maxBy { versionCodeOf(it) }
+
+/** As the release workflow: major * 1000000 + minor * 1000 + patch. */
+fun versionCodeOf(version: String): Int {
+    val (major, minor, patch) = version.split(".").map { it.toInt() }
+    return major * 1000000 + minor * 1000 + patch
 }
