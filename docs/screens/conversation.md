@@ -1300,9 +1300,8 @@ Placement (2026-12-04, hen, from the approved mock `hide-talk-button/hide-talk-b
 menu"; "the menu should be always on the same row"; "in right to left it should be reversed"): the writing line holds
 everything but Push. The **options button** (48 dp, test tag `chat-options`) is at the line's start, **+** (attach,
 `chat-attach`) right beside the writing bubble, and the bubble at my side, the end. In Hebrew the line is the other way
-round (the bubble at the left, + right of it, the options button at the right). The resting bubble has a small dashed
-tail at its bottom corner on my side, so it reads as one of my bubbles (`ComposeBubble`'s `tail`); it fades as the bubble
-opens for writing. The options button stays there whether Push shows or not, and with the keyboard up. The row under the
+round (the bubble at the left, + right of it, the options button at the right). The bubble itself is as it was (a
+tail on it was tried and removed the same day, hen: "remove the bubble artifact, the text box should be like before"). The options button stays there whether Push shows or not, and with the keyboard up. The row under the
 line has only **Push**, in the middle of the screen; Hang up stays right of Push in calls, and there is no Silence beside
 Push in these chats (it is in the drawer). + 's menu is **Gallery, Camera, File** and **Send a face** (what my face's
 button did: the faces tray above). Where there is no + (the floating chat) my face's button stands in its place. The

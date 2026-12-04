@@ -4152,7 +4152,6 @@ private fun PinnedDraft(
             transformOrigin = sideOrigin(mine = true, rtl = rtl, y = 0.5f)
         },
         beside = besideBubble,
-        tail = LocalChatOptions.current != null,
         bubbleModifier = Modifier.onGloballyPositioned { draft.bounds = it.boundsInWindow() }.then(androidx.compose.ui.Modifier.onPlacedAt { c -> draft.onPlaced?.invoke(c) }),
         caret = { value, range -> actions.draft(value, range.start, range.end) },
         change = { value ->

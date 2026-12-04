@@ -126,11 +126,6 @@ internal fun ComposeBubble(
     openBy: Float? = null,
     /** Drawn right beside the bubble on its start side (+, the chat's writing line), moving with it as it grows. */
     beside: (@Composable () -> Unit)? = null,
-    /**
-     * Resting, a small dashed tail at its bottom corner on my side, so it reads as one of my bubbles (2026-12-04, hen:
-     * "the textbox should be most right, its should hint a bubble"); it fades as the bubble opens for writing.
-     */
-    tail: Boolean = false,
 ) {
     // The field's own value, composition included, kept as the keyboard gives it (2026-11-24, hen: suggestions and
     // autocorrect didn't take when it was rebuilt from the text each time): set from outside only when the text
@@ -161,14 +156,11 @@ internal fun ComposeBubble(
     // faint and dashed").
     val dashedOnly = LocalDraftBorder.current != null
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    val page = LibraryColors.Background
     Box(modifier.fillMaxWidth(), contentAlignment = MySide) {
         Row(verticalAlignment = Alignment.CenterVertically) {
         beside?.invoke()
         Row(
             bubbleModifier.then(if (LocalDraftFills.current) Modifier.fillMaxWidth() else Modifier.width(width))
-                // The tail, under the bubble (before its shadow, which clips what is drawn after it to the bubble).
-                .then(if (tail) Modifier.drawBehind { if (open < 1f) drawDraftTail(dash.copy(alpha = dash.alpha * (1f - open)), page.copy(alpha = 1f - open), rtl) } else Modifier)
                 .shadow((6.dp + 2.dp * open) * lift, LibraryShapes.Card)
                 // Solid (2026-11-26, hen): a message passing behind it doesn't show through.
                 .background(LibraryColors.Background, LibraryShapes.Card)
@@ -256,25 +248,6 @@ internal fun ComposeBubble(
         }
         }
     }
-}
-
-/**
- * The resting writing bubble's tail: a small dashed hook out of its bottom corner on my side (the right, the left in
- * Hebrew), filled with the page so it reads as part of the bubble.
- */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDraftTail(line: Color, fill: Color, rtl: Boolean) {
-    val w = size.width
-    val h = size.height
-    val u = 1.dp.toPx()
-    // Out from the end edge by d (negative: inside the bubble), mirrored in Hebrew.
-    fun x(d: Float) = if (rtl) -d else w + d
-    val path = androidx.compose.ui.graphics.Path().apply {
-        moveTo(x(-2 * u), h - 16 * u)
-        quadraticTo(x(-1 * u), h - 3 * u, x(7 * u), h)
-        quadraticTo(x(-4 * u), h + 1 * u, x(-16 * u), h - 1 * u)
-    }
-    drawPath(path, fill)
-    drawPath(path, line, style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
 }
 
 /** The writing bubble's outline instead of the chat's colour for mine (the floating chat's grey, 2026-11-29, hen). */
