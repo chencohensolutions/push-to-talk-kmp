@@ -911,6 +911,16 @@ internal class Messaging(
         showing(com.chencohen.ptt.talk.live.Surface.FULL_SCREEN, null)
     }
 
+    /**
+     * Voice call ([video] false) or Video call on [chat]'s contact page (ContactTalk): Full screen opens for video, and
+     * my push there goes hands-free through the live room, as sliding Push up. Nothing rings.
+     */
+    fun talkFromContact(chat: String, video: Boolean) {
+        val start = com.chencohen.ptt.talk.live.ContactTalk.start(chat, talk.state.value.runs[chat], video)
+        if (start.fullScreen) openFullScreen(chat, fromFloating = false)
+        start.events.forEach { talk.send(it) }
+    }
+
     /** Full screen's microphone and camera buttons (FullScreen.media): my run in its chat goes hands-free, or stops. */
     fun fullScreenMedia(microphone: Boolean, camera: Boolean) {
         val chat = _state.value.fullScreen?.chat ?: return

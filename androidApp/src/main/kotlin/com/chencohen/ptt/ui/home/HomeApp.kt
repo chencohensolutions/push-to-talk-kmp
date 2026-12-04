@@ -901,6 +901,14 @@ fun HomeApp(
                             setEmail = { email -> messaging.setContactEmail(user, email) },
                             acceptKeyChange = { messaging.acceptKeyChange(user) },
                             openSafetyNumber = { push("safety/$user") },
+                            // Voice call / Video call (2026-12-01, hen): back to the chat, hands-free there (video in
+                            // Full screen), the microphone and camera asked for first as for Full screen's own.
+                            talk = { video ->
+                                callPermissions(video) { allowed ->
+                                    if (stack.getOrNull(stack.size - 2) == "chat/$user") pop() else push("chat/$user")
+                                    messaging.talkFromContact(user, video && allowed)
+                                }
+                            },
                             setBlocked = { blocked ->
                                 messaging.setBlocked(user, blocked) { result ->
                                     messages.post(
