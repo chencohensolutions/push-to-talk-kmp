@@ -918,6 +918,7 @@
 "face_skip" = "Skip for now";
 "face_remove" = "Remove my picture";
 "face_no_face" = "No face found in that photo. Try one where your face is clear and facing the camera.";
+"face_no_camera" = "Talk needs the camera for a selfie. Allow it, or pick a photo instead.";
 "face_offline" = "Needs the internet once";
 "face_style_soft" = "Soft";
 "face_style_painted" = "Painted";
