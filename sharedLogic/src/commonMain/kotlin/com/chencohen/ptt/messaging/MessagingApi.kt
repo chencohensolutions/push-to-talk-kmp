@@ -12,6 +12,8 @@ import com.chencohen.ptt.graphql.BlockMutation
 import com.chencohen.ptt.graphql.CreateInviteMutation
 import com.chencohen.ptt.graphql.WaitingInvitesQuery
 import com.chencohen.ptt.graphql.CancelInviteMutation
+import com.chencohen.ptt.graphql.AmIAdminQuery
+import com.chencohen.ptt.graphql.CreateEnrollmentLinkMutation
 import com.chencohen.ptt.graphql.CreateLinkCodeMutation
 import com.chencohen.ptt.graphql.AcceptGroupInviteMutation
 import com.chencohen.ptt.graphql.CreateGroupMutation
