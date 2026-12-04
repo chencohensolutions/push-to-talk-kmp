@@ -609,8 +609,10 @@ set explicitly; the tests on phones (a call ringing a sleeping phone, three on 4
 
 The app opens on the **Talk** tab ([quick-talk.md](screens/quick-talk.md); 2026-11-22, hen: the main screen is push
 to talk): a pager of the contacts and groups marked Quick talk, each with the hold-to-talk circle. The marks are
-`TalkSettings.quickTalk` (an ordered list in `PttSettings`, per phone), the last page `quickTalkPage`; `QuickTalk`
-keeps the order (a new mark goes last), skips chats that can't talk now, and picks the start page. Pressing on a page
+`TalkSettings.quickTalk` (an ordered list in `PttSettings`, per phone), the last page `quickTalkPage`. Since
+2026-12-02 every chat is on the Talk screen, and since 2026-12-04 the marks are gone (hen: "remove the 'show in talk
+screen' from contact settings"): `TalkSettings.quickTalk` and `QuickTalk` were removed, and only `quickTalkPage`, the
+chat on the stage last time, is kept. Pressing on a page
 is `Talk.press` in that chat, as in Talk mode.
 
 ## Push-to-video (1.4.4)

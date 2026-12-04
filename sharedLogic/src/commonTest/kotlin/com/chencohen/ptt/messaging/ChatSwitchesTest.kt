@@ -17,13 +17,22 @@ class ChatSwitchesTest {
         }
         assertEquals(setOf("dana"), s.notifyOnly)
         assertEquals(setOf("dana"), s.urgentThroughDnd)
-        assertEquals(setOf("dana"), s.videosAtOnce)
+        assertEquals(setOf("dana"), s.videosLater)
         assertEquals(setOf("dana"), s.keepVoice)
         assertEquals(setOf("dana"), s.keepVideo)
         assertEquals(setOf("dana"), s.bothLiveCall)
         s = ChatSwitches.with(s, ChatSwitch.KEEP_VIDEO, "dana", false)
         assertEquals(emptySet(), s.keepVideo)
         assertEquals(setOf("dana"), s.keepVoice)
+    }
+
+    @Test
+    fun videosComeAtOnceUnlessTurnedOff() {
+        // On by default (2026-12-04, hen); the switch turned off keeps the chat in videosLater.
+        assertTrue(TalkSettings().videosAtOnceIn("dana"))
+        val s = ChatSwitches.with(TalkSettings(), ChatSwitch.VIDEOS_LATER, "dana", true)
+        assertFalse(s.videosAtOnceIn("dana"))
+        assertTrue(s.videosAtOnceIn("omer"))
     }
 
     @Test

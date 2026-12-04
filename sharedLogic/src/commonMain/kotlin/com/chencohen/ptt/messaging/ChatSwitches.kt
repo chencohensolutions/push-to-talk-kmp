@@ -8,8 +8,8 @@ enum class ChatSwitch {
     /** A contact's urgent pushes play through Do Not Disturb (urgentThroughDnd). */
     URGENT_THROUGH_DND,
 
-    /** Its shared videos are fetched as they come (videosAtOnce). */
-    VIDEOS_AT_ONCE,
+    /** Its shared videos wait until the chat opens: Download videos at once turned off (videosLater). */
+    VIDEOS_LATER,
 
     /** Push-to-talk voice stays as messages (keepVoice). */
     KEEP_VOICE,
@@ -34,7 +34,7 @@ object ChatSwitches {
         return when (switch) {
             ChatSwitch.NOTIFY_ONLY -> settings.copy(notifyOnly = now)
             ChatSwitch.URGENT_THROUGH_DND -> settings.copy(urgentThroughDnd = now)
-            ChatSwitch.VIDEOS_AT_ONCE -> settings.copy(videosAtOnce = now)
+            ChatSwitch.VIDEOS_LATER -> settings.copy(videosLater = now)
             ChatSwitch.KEEP_VOICE -> settings.copy(keepVoice = now)
             ChatSwitch.KEEP_VIDEO -> settings.copy(keepVideo = now)
             ChatSwitch.BOTH_LIVE_CALL -> settings.copy(bothLiveCall = now)
@@ -52,7 +52,7 @@ object ChatSwitches {
     private fun setOf(settings: TalkSettings, switch: ChatSwitch): Set<String> = when (switch) {
         ChatSwitch.NOTIFY_ONLY -> settings.notifyOnly
         ChatSwitch.URGENT_THROUGH_DND -> settings.urgentThroughDnd
-        ChatSwitch.VIDEOS_AT_ONCE -> settings.videosAtOnce
+        ChatSwitch.VIDEOS_LATER -> settings.videosLater
         ChatSwitch.KEEP_VOICE -> settings.keepVoice
         ChatSwitch.KEEP_VIDEO -> settings.keepVideo
         ChatSwitch.BOTH_LIVE_CALL -> settings.bothLiveCall

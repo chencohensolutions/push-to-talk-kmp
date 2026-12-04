@@ -20,8 +20,8 @@
   each with what this phone knows of them: Owner, Invited, You, Verified, "Your contact, not verified", or "Added by the
   owner, not verified by you" (never paired with this user); a tap opens their page (or Add contact for one who isn't
   a contact). The owner has **Remove** (red, asked in the message bar) on each and **Add members** (the contacts not in
-  it, ticked, then **Invite**). For a member: **Show on the Talk screen** (a switch, Quick talk: the
-  group is pinned at the top of the [Talk screen](quick-talk.md)) and **When I’m away**. Last, in red: **Leave group** (a member) or **Delete group** (the owner), both asked
+  it, ticked, then **Invite**). For a member: **When I’m away** (the **Show on the Talk screen** switch is gone,
+  2026-12-04: every group is on the [Talk screen](quick-talk.md)). Last, in red: **Leave group** (a member) or **Delete group** (the owner), both asked
   first in the message bar.
 
 ## In the chat (2026-11-24, hen)

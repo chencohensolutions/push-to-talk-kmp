@@ -36,14 +36,9 @@ sealed interface TalkWidgetView {
     }
 }
 
-/** The chats a widget may be set up for: Quick talk ones first in their order, then the rest by name. */
+/** The chats a widget may be set up for, by name (Quick talk ones came first until the marks went, 2026-12-04). */
 object TalkWidgetChoices {
-    fun order(available: List<Pair<String, String>>, quickTalk: List<String>): List<Pair<String, String>> {
-        val byChat = available.toMap()
-        val quick = quickTalk.filter { it in byChat }.map { it to byChat.getValue(it) }
-        val rest = available.filter { it.first !in quickTalk }.sortedBy { it.second.lowercase() }
-        return quick + rest
-    }
+    fun order(available: List<Pair<String, String>>): List<Pair<String, String>> = available.sortedBy { it.second.lowercase() }
 }
 
 /**

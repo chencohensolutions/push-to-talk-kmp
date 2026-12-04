@@ -3,8 +3,8 @@
 A home-screen widget that push-to-talks to one contact or group (`TalkWidgetProvider`, `TalkWidgets`; 2026-11-22,
 hen). Several can be added, one per conversation; 1x1, resizable to 2x1.
 
-- **Adding it** opens "Talk to who?" (`TalkWidgetConfigureActivity`): the Quick talk chats first in their order, then
-  the other contacts and groups by name (`TalkWidgetChoices`). Without a choice it says "Choose who" and a tap opens
+- **Adding it** opens "Talk to who?" (`TalkWidgetConfigureActivity`): the contacts and groups by name
+  (`TalkWidgetChoices`; the Quick talk chats came first until the marks went, 2026-12-04). Without a choice it says "Choose who" and a tap opens
   the list.
 - **Looks:** the pink circle with a microphone, the conversation's name, and a line: "Tap to talk".
 - **Talking:** a widget can't be held, so a **tap** starts talking there at once (the tap lets `TalkReadyService` open

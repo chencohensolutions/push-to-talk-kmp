@@ -702,7 +702,7 @@ suspend fun deleteAccount(context: Context) {
 fun talkQuiet(context: Context): Boolean = com.chencohen.ptt.update.AppUpdate.quiet(hub(context).state.value)
 
 /**
- * The conversations a talk widget can be set up for (chat key and name), Quick talk ones first: paired contacts not
+ * The conversations a talk widget can be set up for (chat key and name), by name: paired contacts not
  * blocked, and groups this user reads (TalkWidgetChoices).
  */
 suspend fun talkWidgetChoices(context: Context): List<Pair<String, String>> {
@@ -712,7 +712,7 @@ suspend fun talkWidgetChoices(context: Context): List<Pair<String, String>> {
         val contacts = messaging.store.contacts().filter { it.paired && !it.blocked }
             .map { it.user to it.name }
         val groups = messaging.store.groups().filter { !it.gone && it.isReader(me) }.map { it.chat to it.name.ifBlank { it.chat } }
-        com.chencohen.ptt.talk.TalkWidgetChoices.order(contacts + groups, messaging.talkSettings().quickTalk)
+        com.chencohen.ptt.talk.TalkWidgetChoices.order(contacts + groups)
     }
 }
 

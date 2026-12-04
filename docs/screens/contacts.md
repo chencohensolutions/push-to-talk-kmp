@@ -21,9 +21,7 @@
   kept one (`Contact.changedKey`): nothing is sent to them until **Accept the new number**, which keeps the new key and
   clears Verified.
 - **Safety number**: Verified, or "Not verified: compare it with them"; opens the safety number.
-- **Show on the Talk screen** (a switch, Quick talk; paired, not blocked): "Pinned at the top of the Talk screen, in the
-  order you pinned them." ([quick-talk.md](quick-talk.md); iOS has it too). Then
-  **When I’m away** (Play aloud or Notify only).
+- **When I’m away** (Play aloud or Notify only).
 - **Send enrollment link** (only on the phones of the server's admins, config.json `"admins"`, which `me.admin`
   says; 2026-12-04, hen), in its own card above Block: "A one-time link that sets up Talk as <name> on a new or reset
   phone. It works for 10 minutes." A tap asks the server for a one-time code for them (`createEnrollmentLink`), builds
@@ -75,9 +73,11 @@ Hebrew: the language this chat's voice bubbles are written out in (design.md, "P
 isn't on this phone is greyed and can't be chosen, with "Download the English model first (156 MB), under Speech models in
 Settings › Talk" under it; one already chosen stays chosen with the same words. This phone's only.
 
-**Videos › Download videos at once** (a contact's page and a group's page, after Chat colours; off by default,
-2026-11-28, hen): off, a shared video's preview is fetched when the chat is opened (and only then does it count as
-received); on, as soon as it comes. Pictures always come at once.
+**Videos › Download videos at once** (a contact's page and a group's page, after Chat colours; 2026-11-28, hen; on by
+default since 2026-12-04, hen: "use download videos immediately enabled by default"): on, a shared video's preview is
+fetched as soon as it comes; off, when the chat is opened (and only then does it count as received). The chats turned
+off are kept (`TalkSettings.videosLater`, under a new key, so the old opt-ins need nothing). Pictures always come at
+once.
 
 **Storage** (a contact's page and a group's page, after Videos; 2026-11-28, hen, `ui/media/ChatStorageCard.kt`): the
 bytes this phone keeps of the chat's shared media, and what they are: previews of what I shared, previews I got,

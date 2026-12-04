@@ -1,8 +1,8 @@
 import SharedLogic
 import SwiftUI
 
-/// Home: the Talk screen's list (docs/screens/quick-talk.md; 2026-12-02, hen: every contact on the Talk screen, the pinned
-/// ones first), with what needs doing above it and the pages pushed over it. The Android app's stage and Push are next.
+/// Home: the Talk screen's list (docs/screens/quick-talk.md; 2026-12-02, hen: every contact on the Talk screen, the latest
+/// first), with what needs doing above it and the pages pushed over it. The Android app's stage and Push are next.
 struct HomeScreen: View {
     @EnvironmentObject var model: TalkModel
     @EnvironmentObject var connection: ConnectionStore
@@ -74,23 +74,17 @@ struct HomeScreen: View {
     private var list: some View {
         let state = chats.state
         let me = model.ptt.myUser
-        let pinned = IosViews.shared.pinnedRows(state: state, me: me, query: query) { ChatRowView.name(of: $0) }
-        let everyone = IosViews.shared.everyoneRows(state: state, me: me, query: query) { ChatRowView.name(of: $0) }
+        let everyone = IosViews.shared.talkRows(state: state, me: me, query: query) { ChatRowView.name(of: $0) }
         return ScrollView {
             LazyVStack(spacing: 0) {
                 cards(state, me: me)
-                if pinned.isEmpty && everyone.isEmpty {
+                if everyone.isEmpty {
                     if query.isEmpty {
                         EmptyState(icon: "bubble.left.and.bubble.right", text: L("chats_empty")).padding(.top, 96)
                     } else {
                         Text(L("talk_search_none")).font(.bodyText).foregroundStyle(Palette.muted).padding(24)
                     }
                 } else {
-                    if !pinned.isEmpty {
-                        ListLabel(text: L("talk_pinned"), pin: true)
-                        rows(pinned)
-                        if !everyone.isEmpty { ListLabel(text: L("talk_everyone"), pin: false) }
-                    }
                     rows(everyone)
                 }
             }
@@ -206,23 +200,5 @@ struct ChatRowView: View {
     private var line: (text: String, warning: Bool) {
         guard let line = ChatList.shared.lineOf(row: row) else { return ("", false) }
         return (Lines.row(line), line.warning)
-    }
-}
-
-/// "Pinned" (with a pin) and "Everyone": small muted words over their part of the list, a hairline after them.
-struct ListLabel: View {
-    let text: String
-    let pin: Bool
-
-    var body: some View {
-        HStack(spacing: 4) {
-            if pin { Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Palette.muted) }
-            Text(text).font(.small.weight(.bold)).foregroundStyle(Palette.muted)
-            Rectangle().fill(Palette.muted.opacity(0.18)).frame(height: 1)
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 10)
-        .padding(.bottom, 2)
-        .accessibilityAddTraits(.isHeader)
     }
 }

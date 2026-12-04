@@ -474,15 +474,15 @@ internal fun LiveTypingCard(on: Boolean, set: (Boolean) -> Unit) {
 }
 
 /**
- * A chat's Download videos at once (2026-11-28, hen): off by default, a shared video's preview comes when the chat is
- * opened; on, as soon as it comes (pictures always come at once).
+ * A chat's Download videos at once (2026-11-28, hen; on by default since 2026-12-04, hen): on, a shared video comes as
+ * soon as it comes; off, its preview comes when the chat is opened (pictures always come at once).
  */
 @Composable
 internal fun VideosAtOnceCard(chat: String, talk: com.chencohen.ptt.messaging.TalkSettings, set: (com.chencohen.ptt.messaging.TalkSettings) -> Unit) {
     com.chencohen.ptt.ui.style.SectionTitle(stringResource(R.string.media_videos_title))
     com.chencohen.ptt.ui.style.SettingsCard {
-        SwitchRow(stringResource(R.string.media_videos_at_once), stringResource(R.string.media_videos_at_once_body), chat in talk.videosAtOnce) { on ->
-            set(com.chencohen.ptt.messaging.ChatSwitches.with(talk, com.chencohen.ptt.messaging.ChatSwitch.VIDEOS_AT_ONCE, chat, on))
+        SwitchRow(stringResource(R.string.media_videos_at_once), stringResource(R.string.media_videos_at_once_body), talk.videosAtOnceIn(chat)) { on ->
+            set(com.chencohen.ptt.messaging.ChatSwitches.with(talk, com.chencohen.ptt.messaging.ChatSwitch.VIDEOS_LATER, chat, !on))
         }
     }
     // Original videos (2026-11-28, hen: "add download original video settings in contact settings screen, respect
@@ -589,14 +589,6 @@ internal fun chatLayout(direction: Int, phone: androidx.compose.ui.unit.LayoutDi
     else -> phone
 }
 
-/** A contact's or group's Quick talk switch: on, it is a page of the Talk tab (docs/screens/quick-talk.md). */
-@Composable
-internal fun QuickTalkCard(on: Boolean, set: (Boolean) -> Unit) {
-    com.chencohen.ptt.ui.style.SectionTitle(stringResource(R.string.quick_talk_title))
-    com.chencohen.ptt.ui.style.SettingsCard {
-        SwitchRow(stringResource(R.string.quick_talk_switch), stringResource(R.string.quick_talk_switch_body), on, set)
-    }
-}
 
 /** One of several choices: a check on the chosen one. */
 @Composable

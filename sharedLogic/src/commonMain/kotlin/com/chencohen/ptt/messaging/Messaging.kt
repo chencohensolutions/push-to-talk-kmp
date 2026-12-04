@@ -134,10 +134,12 @@ data class TalkSettings(
     /** Chats set to Notify only. */
     val notifyOnly: Set<String> = emptySet(),
     /**
-     * Chats whose shared videos are fetched as soon as they come (their page, off by default, 2026-11-28, hen); else a
-     * video's preview comes when the chat is opened. Pictures always come at once.
+     * Chats whose shared videos wait until the chat is opened: Download videos at once turned off on their page. The
+     * switch is on by default (2026-12-04, hen: "use download videos immediately enabled by default"; it was off by
+     * default from 2026-11-28), so every other chat's videos are fetched as soon as they come. Pictures always come at
+     * once.
      */
-    val videosAtOnce: Set<String> = emptySet(),
+    val videosLater: Set<String> = emptySet(),
     /** Contacts whose urgent pushes play through Do Not Disturb (their page; off unless turned on). */
     val urgentThroughDnd: Set<String> = emptySet(),
     /** Kept calls already downloaded from the server (by id): their Download button is gone. */
@@ -150,9 +152,7 @@ data class TalkSettings(
     val autoDownloadWifiOnly: Boolean = true,
     /** Download saved calls only while charging (default off). */
     val autoDownloadChargingOnly: Boolean = false,
-    /** The chats marked Quick talk, in the order marked: the Talk tab's pages (QuickTalk). */
-    val quickTalk: List<String> = emptyList(),
-    /** The Talk tab's page shown last; null: the first. */
+    /** The chat on the Talk screen's stage last time; null: the latest. */
     val quickTalkPage: String? = null,
     /** Settings › Talk › Open Talk when someone talks to me: the screen turns on with that Talk screen (off by default). */
     val openOnTalk: Boolean = false,
@@ -442,6 +442,9 @@ data class TalkSettings(
     fun withVideoFor(chat: String, video: Boolean): TalkSettings = copy(videoFor = videoFor + (chat to video))
 
     /** Whether a video in [chat] asks for its original as it opens: the chat's own choice, else Settings'. */
+    /** [chat]'s shared videos are fetched as soon as they come (Download videos at once, on unless turned off). */
+    fun videosAtOnceIn(chat: String): Boolean = chat !in videosLater
+
     fun originalVideosIn(chat: String?): Boolean = chat?.let { originalVideosFor[it] } ?: originalVideosAtOnce
 
     /** Whether [chat]'s talkers are told when I mute them: the chat's own choice, else Settings'. */
@@ -1867,14 +1870,13 @@ internal class Messaging(
         defaultChat = settings.defaultTalkChat,
         hardwareButtons = settings.hardwareButtons,
         notifyOnly = settings.notifyOnlyChats,
-        videosAtOnce = settings.videosAtOnceChats,
+        videosLater = settings.videosLaterChats,
         urgentThroughDnd = settings.urgentThroughDndChats,
         downloadedCalls = settings.downloadedCalls,
         saveCalls = settings.saveCalls?.let { name -> com.chencohen.ptt.calls.SaveCalls.entries.firstOrNull { it.name == name } } ?: com.chencohen.ptt.calls.SaveCalls.OFF,
         autoDownloadCalls = settings.autoDownloadCalls,
         autoDownloadWifiOnly = settings.autoDownloadWifiOnly,
         autoDownloadChargingOnly = settings.autoDownloadChargingOnly,
-        quickTalk = settings.quickTalkChats,
         quickTalkPage = settings.quickTalkPage,
         openOnTalk = settings.openOnTalk,
         replyBubble = settings.replyBubble,
@@ -1930,14 +1932,13 @@ internal class Messaging(
         settings.defaultTalkChat = talk.defaultChat
         settings.hardwareButtons = talk.hardwareButtons
         settings.notifyOnlyChats = talk.notifyOnly
-        settings.videosAtOnceChats = talk.videosAtOnce
+        settings.videosLaterChats = talk.videosLater
         settings.urgentThroughDndChats = talk.urgentThroughDnd
         settings.downloadedCalls = talk.downloadedCalls
         settings.saveCalls = talk.saveCalls.name
         settings.autoDownloadCalls = talk.autoDownloadCalls
         settings.autoDownloadWifiOnly = talk.autoDownloadWifiOnly
         settings.autoDownloadChargingOnly = talk.autoDownloadChargingOnly
-        settings.quickTalkChats = talk.quickTalk
         settings.quickTalkPage = talk.quickTalkPage
         settings.openOnTalk = talk.openOnTalk
         // Written only when changed, so one never chosen keeps following the default.
@@ -3226,7 +3227,7 @@ internal class Messaging(
      */
     private suspend fun previewsHere(chat: String, id: String) {
         if (store.message(id)?.media == null) return
-        media.fetchPreviews(id, videos = chat in talkSettings().videosAtOnce)
+        media.fetchPreviews(id, videos = talkSettings().videosAtOnceIn(chat))
         media.allPreviews(id)
     }
 
