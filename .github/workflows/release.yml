@@ -108,6 +108,12 @@ jobs:
           key: qnn-include-2.40.0.251030-4c1685087feedc30ce7d1bc56ff77bee11d014804256ffc167501fe64abe9eea
 
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        # Gradle's transforms (about 2.7 GB) took over 3 minutes to download and unpack, longer than Gradle takes to
+        # make them again from the cached dependencies (2026-12-04), so they are left out of the cache.
+        with:
+          gradle-home-cache-excludes: |
+            caches/transforms-4
+            caches/*/transforms
 
       - name: Build the signed release APK and the Play bundle
         env:
