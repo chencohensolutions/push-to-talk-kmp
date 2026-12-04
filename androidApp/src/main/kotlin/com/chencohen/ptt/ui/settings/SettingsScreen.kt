@@ -66,6 +66,10 @@ internal fun SettingsScreen(
     /** Install updates automatically (on by default). */
     automaticUpdates: Boolean = true,
     setAutomaticUpdates: (Boolean) -> Unit = {},
+    /** The Play build's App updates: the server's newer release (null: up to date), installed through Play. */
+    playUpdate: com.chencohen.ptt.update.PlayProgress = com.chencohen.ptt.update.PlayProgress.NONE,
+    checkPlayUpdate: () -> Unit = {},
+    playUpdateAction: () -> Unit = {},
     /** Talk's contacts in Android Contacts, with Message and calls (off by default). */
     contacts: List<com.chencohen.ptt.messaging.Contact> = emptyList(),
     /** This user's email, shared with their contacts (null: none). */
@@ -224,9 +228,11 @@ internal fun SettingsScreen(
         SettingsCard {
             InfoRow(stringResource(R.string.settings_storage_title), stringResource(R.string.settings_storage_body), onClick = openStorage)
         }
-        // The Play build has no App updates: Play updates it.
+        // The Play build's App updates go through Play (PlayUpdates): no switch, Update opens Play.
         if (androidx.compose.ui.res.booleanResource(R.bool.self_update)) {
             UpdatesSection(updates, checkUpdates, update, automaticUpdates, setAutomaticUpdates)
+        } else {
+            PlayUpdatesSection(playUpdate, checkPlayUpdate, playUpdateAction)
         }
         ServerSection(state)
         AppVersionLine()
@@ -280,6 +286,36 @@ private fun DeleteAccountRow() {
                 androidx.compose.material3.TextButton(onClick = { asking = false }) { Text(stringResource(R.string.contact_rename_cancel)) }
             },
         )
+    }
+}
+
+/**
+ * The Play build's App updates (2026-12-04, hen): "Talk 1.5.0 is available", tap to update (Play's dialog, which
+ * downloads in the background, or Talk's page in the Play Store while Play doesn't show the build yet); "Downloading
+ * the update… 40%"; "Talk 1.5.0 is ready to install", tap to restart; or "Talk is up to date"; and Check now.
+ */
+@Composable
+private fun PlayUpdatesSection(
+    update: com.chencohen.ptt.update.PlayProgress,
+    check: () -> Unit,
+    action: () -> Unit,
+) {
+    val version = update.release?.version
+    val percent = update.percent
+    SectionTitle(stringResource(R.string.update_title))
+    SettingsCard {
+        when {
+            update.downloaded -> InfoRow(
+                if (version != null) stringResource(R.string.update_play_ready, version) else stringResource(R.string.update_play_ready_any),
+                stringResource(R.string.update_play_restart_tap),
+                onClick = action,
+            )
+            percent != null -> InfoRow(stringResource(R.string.update_play_downloading, percent), null)
+            version != null -> InfoRow(stringResource(R.string.update_available, version), stringResource(R.string.update_play_tap), onClick = action)
+            else -> InfoRow(stringResource(R.string.update_latest), stringResource(R.string.update_play_body))
+        }
+        RowDivider()
+        InfoRow(stringResource(R.string.update_check_now), null, onClick = check)
     }
 }
 

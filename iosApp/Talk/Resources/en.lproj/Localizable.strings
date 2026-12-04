@@ -689,6 +689,15 @@
 "update_notification_body" = "Tap to update.";
 "update_automatic" = "Install updates automatically";
 "update_automatic_body" = "When nothing is going on: no call or talk, the app closed. Off: a notification, and you tap to update.";
+"update_play_tap" = "Tap to update through Google Play";
+"update_play_body" = "Google Play installs Talk’s updates.";
+"update_play_card_body" = "One tap, and Google Play downloads it while you use Talk.";
+"update_play_downloading" = "Downloading the update… %1$ld%%";
+"update_play_ready" = "Talk %1$@ is ready to install";
+"update_play_ready_any" = "A new version of Talk is ready to install";
+"update_play_ready_body" = "Restart Talk to finish. Your chats and contacts stay.";
+"update_play_restart" = "Restart";
+"update_play_restart_tap" = "Tap to restart Talk and finish the update.";
 "ready_channel" = "Talk is ready";
 "ready_title" = "Talk is ready";
 "ready_body" = "Talk from others plays out loud. Not connected: no battery used.";

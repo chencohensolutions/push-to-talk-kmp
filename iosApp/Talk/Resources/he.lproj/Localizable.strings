@@ -688,6 +688,15 @@
 "update_notification_body" = "הקשה לעדכון. אנדרואיד יבקש אישור.";
 "update_automatic" = "להתקין עדכונים אוטומטית";
 "update_automatic_body" = "כשאין פעילות: אין שיחה או דיבור, והאפליקציה סגורה. כבוי: מגיעה התראה, ומקישים כדי לעדכן.";
+"update_play_tap" = "מקישים כדי לעדכן דרך Google Play";
+"update_play_body" = "Google Play מתקין את העדכונים של Talk.";
+"update_play_card_body" = "הקשה אחת, ו-Google Play מוריד אותה בזמן שמשתמשים ב-Talk.";
+"update_play_downloading" = "מוריד את העדכון… %1$ld%%";
+"update_play_ready" = "Talk %1$@ מוכן להתקנה";
+"update_play_ready_any" = "גרסה חדשה של Talk מוכנה להתקנה";
+"update_play_ready_body" = "מפעילים מחדש את Talk כדי לסיים. הצ׳אטים ואנשי הקשר נשארים.";
+"update_play_restart" = "הפעלה מחדש";
+"update_play_restart_tap" = "מקישים כדי להפעיל מחדש את Talk ולסיים את העדכון.";
 "ready_channel" = "Talk מוכנה";
 "ready_title" = "Talk מוכנה";
 "ready_body" = "דיבור של אחרים יושמע בקול. אין חיבור: לא צורך סוללה.";
