@@ -674,6 +674,10 @@ the states and what comes next (a check's answer, the background work's step, th
   opens Talk on Play's own update screen (immediate: one tap, Play installs and restarts Talk). Opening Talk offers
   that screen too, once per version and only when nothing is going on, and resumes an update Play was installing.
   Play has a build a few minutes after it is uploaded to a testing track.
+  The Release workflow uploads each release's bundle to the internal track as a completed release (2026-12-04, hen:
+  testers' phones update by themselves, nobody approves), through the Play Developer API with a service account whose
+  JSON key is the `PLAY_SERVICE_ACCOUNT_JSON` secret; without it, it uploads nothing. Testers join once from the
+  internal track's opt-in link and install Talk from Play; Play's auto-update does the rest.
 
 ## Android Auto (1.3.0)
 
