@@ -37,7 +37,8 @@ and each time the connection's state changes.
 
 - **Show when I’m online:** "On: your contacts see when you’re online and when you were last seen. Tap to turn off."
   or "Off: nobody sees when you’re online, and you don’t see theirs. …"; a tap switches it (`setPresenceVisible`);
-  "Couldn’t change it: the server didn’t answer." when it can't.
+  "Couldn’t change it: the server didn’t answer." when it can't. Off, this phone sends no read receipts either (no
+  circle of mine on their screens); the circles of contacts who show theirs still come (2026-12-05).
 
 - **Status** (2026-12-05, hen): opens Settings › Status (below).
 

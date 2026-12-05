@@ -3376,8 +3376,7 @@ internal class Messaging(
         unread.forEach { store.putMessage(it.copy(read = true)) }
         publish()
         notifier?.read(user)
-        // Show I've read off for this chat (2026-12-01, hen: the options card): read here, nothing is told.
-        if (user in settings.hideReadChats) return
+        if (!sendsRead(user)) return
         // In a group: one receipt to the members, end to end, no push (their circles; 2026-11-23, hen).
         Group.idOf(user)?.let { id ->
             try {
@@ -3404,6 +3403,14 @@ internal class Messaging(
         }
     }
 
+    /**
+     * Whether this phone tells [chat] what it read: not with Show I've read off for it (2026-12-01, hen: the options
+     * card), nor while this user hides their presence (read here, nothing is told). The reader's phone decides, so the
+     * writer's phone shows every receipt that comes (2026-12-05: it used to hide the circle of anyone whose presence it
+     * couldn't see, and a user who hides their own sees nobody's, so hen saw no one's).
+     */
+    private fun sendsRead(chat: String): Boolean = chat !in settings.hideReadChats && settings.presenceVisible
+
     /** Read receipts that couldn't go yet (not connected), by user; sent once connected. */
     private val pendingReads = mutableMapOf<String, MutableSet<String>>()
 
@@ -3418,6 +3425,7 @@ internal class Messaging(
     }
 
     private suspend fun sendReceipt(user: String, read: Boolean, ids: List<String>) {
+        if (read && !sendsRead(user)) return
         try {
             sender.send(user, Content(receipt = ReceiptContent(read, ids)), pushKind = PushKind.SYNC)
         } catch (e: CancellationException) {
