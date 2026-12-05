@@ -1431,3 +1431,25 @@ The iPhone's conversation has push-to-talk, voice only, in the foreground:
   first, mine after, centred. Not yet on iOS: the glow with the voice, the video target (slide up), the voice
   message button, the live panel's videos.
 
+
+### Media on iOS (2026-12-01; docs/ios.md, "Media")
+
+- **Pictures, videos and files** others share show as on Android: each item as wide as the screen (out through the
+  chat's side padding), in its own shape kept between 0.4 and 3 wide to high, the words written above it in a strip of
+  the raised colour, the caption and time in a bubble under the last. The shape is held in Raised until the preview is
+  there. A small cloud with an arrow down (theirs) or up (mine) fills from the bottom while a preview moves. A video
+  has its length in a chip; a file is a row with its name and size; a tap opens the viewer
+  (viewer.md, "On iOS"). A video with a clip plays in place, muted, once from start to end (no loop), only while it is
+  in the chat's layout, with a speaker button; ended, its first frame and ▶ show again. Not yet: the sender's name and
+  place line, the half bubbles between items.
+- **Sending.** A + at the start of the line to write offers **Photos and videos** (the library's picker; the item's
+  identifier is kept, so the original stays in the library and is read again when someone asks, `ph://<id>`) and
+  **Files**. What is picked shows above the line as small items, each with Aa (words above it) and ✕ (leave it out);
+  the words in the line are the caption and Send sends them together as one message (`MessagingController.draftMedia`
+  and `sendDraft`). Pictures are read and scaled with ImageIO and their previews encoded as JPEG XL, a video's clip
+  with AVAssetWriter (1080p short side, HEVC, 3 Mbit/s, SDR) in `Host/MediaWork.swift` through the shared
+  `IosMediaPreparer`. **JPEG XL needs an encoder ImageIO doesn't have** (`Host/JxlEncoding.swift`): until it is there
+  a picture goes as a plain file. Not yet: pictures first then the caption, moving an item in the draft, crop in the draft.
+- **A long press on my own picture message** adds, per picture, **Words above picture N** and, with several, **Take
+  picture N out** (for everyone); the bottom of the group page and a contact's page have the **Storage** card (what
+  this phone keeps of the chat's shared media, Clear cache, how many originals were asked for).

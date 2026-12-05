@@ -89,13 +89,38 @@ Live talk, voice, in the foreground (push-to-talk in LiveKit rooms, through Live
   (docs/screens/conversation.md, "On iOS"). A push goes into the room only (hen, 2026-11-27), so nothing is recorded
   on the phone: the transport's `capture` gives no packets.
 
+Media, pictures and videos in chats (docs/screens/conversation.md, "Shared pictures, videos and files"):
+
+- **Says it takes media.** `IosPtt` sets `ContentCodec.myCaps` to `CAPS_SAID or CAPS_MEDIA`, so others send previews and
+  originals instead of the text fallback (not `CAPS_HEVC10` yet: iOS asks SDR previews until video is built).
+- **Receiving.** `IosMediaViews` (Kotlin) flattens a message's items (`IosMediaItem`: kind, size, words, shape, place)
+  and wraps the suspend preview call with a callback; `observeProgress` and `observeOriginals` follow the shared
+  flows. Swift: `MediaProgress` (the one observer), `Parts/MediaImage.swift` (a preview from the shared code, decoded by
+  ImageIO, which opens JPEG XL on iOS 17+, off the main thread, kept in an `NSCache`; the shape is held in Raised until it
+  is there) and `Screens/Media/MediaInChat.swift` (each item as wide as the screen between the chat's side padding, the
+  words above it, the transfer cloud, a video's length chip, a file as a row).
+- **The viewer** (`Screens/Media/MediaViewer.swift`, `ViewerDetails.swift`, docs/screens/viewer.md, "On iOS"): a pager
+  with a thumbnail strip, zoom whose numbers are the shared `ZoomMath` (commonMain, with tests), the original asked for
+  and swapped in, the details sheet (MapKit, `CLGeocoder`, EXIF through ImageIO, `IosMediaViews.keeping`), Share (the
+  share sheet) and Save (`PHPhotoLibrary`, add-only: `NSPhotoLibraryAddUsageDescription`).
+- **Sending and the rest.** `IosMediaHost` (Kotlin, implemented by `Host/MediaWork.swift`: PhotoKit facts, ImageIO
+  previews and EXIF, AVAssetReader/Writer clips, the original's file) under `IosMediaPreparer` (shared rules, as
+  Android's), set with `IosPtt.setMediaHost`. The picker and the draft strip are in `ConversationScreen` and
+  `Screens/Media/MediaDraftBox.swift`. The share extension (`iosApp/TalkShare`, app group `group.com.chencohen.ptt`)
+  leaves files in the group's `inbox`; `ShareInbox` and `ShareTargets` (commonMain) and `IosShareInbox` do the rest.
+  The crop editor is the shared `CropMath` (`IosCropEditor`). Playing a video: `Parts/ClipPlayer.swift`.
+  **JPEG XL encoding** (`Host/JxlEncoding.swift`) is a stub that answers nil: the system's ImageIO opens JPEG XL
+  but doesn't write it (checked on the iOS 27 simulator), so it needs a libjxl wrapper (the plan: `awxkee/jxl-coder-swift`,
+  the same author as Android's library); pictures can't be sent from iOS until it is there. Not built: streaming an
+  original video, the video poster for a clip being made on the sender's phone's progress, the Android hero move into the viewer.
+
 ## What is next
 
 - **Live talk**, the rest of it: push-to-video's camera, playing clips and voice messages (`TalkPlayer`, Opus), the
   floating bar's iOS form, the Talk tab, hands-free and the urgent bell, talking from the background (the audio
   background mode and the PushToTalk framework, with notifications below).
 - **Calls** in CallKit (`CallTransport`, `CallHost`), saved calls.
-- **Media**: pictures and videos in chats (`MediaPreparer`, the viewer, the share extension).
+- **Media**: sending, the viewer, originals, videos, crop, the share extension (the rest of the media list above).
 - **Notifications.** The server pushes through FCM only. iOS needs APNs: a notification service extension that
   decrypts a message on the phone, PushKit for calls, and the PushToTalk framework for talk. This needs an APNs
   sender in `ptt-server` and a paid Apple Developer account.
