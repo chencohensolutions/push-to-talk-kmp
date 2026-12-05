@@ -1145,17 +1145,18 @@ class MessagingTest {
         dana.messaging.takeAbout("hen", 1, "1.4.54")
         hen.stop()
 
-        // Hen installs again: a new device number, which tells its version too.
+        // While the server lists that phone, its version stays.
+        dana.messaging.refreshContacts()
+        assertEquals(setOf(1), dana.state.versions["hen"]?.keys)
+
+        // Hen installs again (a new device number) and starts over, which signs the old install out; the new one
+        // tells its version too.
         val again = Phone(server, "hen", 2, this, 7)
         again.controller.start()
         advanceUntilIdle()
+        again.messaging.replaceIdentityKey()
+        advanceUntilIdle()
         dana.messaging.takeAbout("hen", 2, "1.4.57")
-        assertEquals(setOf(1, 2), dana.state.versions["hen"]?.keys)
-        // While the server still lists the old install, both stay.
-        dana.messaging.refreshContacts()
-        assertEquals(setOf(1, 2), dana.state.versions["hen"]?.keys)
-
-        server.api(DeviceAddress("hen", 2)).revokeMyDevice(1)
         dana.messaging.refreshContacts()
         assertEquals(setOf(2), dana.state.versions["hen"]?.keys)
         assertEquals("1.4.57", dana.state.versions["hen"]?.get(2)?.version)
