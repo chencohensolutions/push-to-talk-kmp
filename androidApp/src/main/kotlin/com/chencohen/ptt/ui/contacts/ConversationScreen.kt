@@ -887,30 +887,10 @@ private fun ConversationScreenIn(
         val liveDrafts = drafts + (vanished + heldDrafts.toList()).distinctBy { it.first }.filter { (w, _) -> drafts.none { it.first == w } }
         // How far they read: their face beside the last message of mine they read (one-to-one; not when they hide
         // their presence).
-        // Sent while they had the chat in view (2026-11-24, hen): taken as read at once, so their face is beside the new
-        // message from the start; their receipt then moves nothing.
-        // Held for as long as they keep the chat in view (2026-11-26, hen's recording: their receipt came 4.7 s later, so
-        // after 3 s their face went back up a message and then down again), half a minute at most; never less than 3 s.
-        val predicted = remember(user) { androidx.compose.runtime.mutableStateMapOf<String, Set<String>>() }
-        val viewingNow by androidx.compose.runtime.rememberUpdatedState(viewing)
-        // From the frame the message itself comes in, so nothing shows unread first (it is in what its row is worked
-        // out from).
-        val arrived = allMessages.lastOrNull()
-        val predictedNew = arrived?.takeIf { it.outgoing && viewing.isNotEmpty() && it.id !in predicted && System.currentTimeMillis() - it.at <= 5_000 }
-        if (predictedNew != null) androidx.compose.runtime.SideEffect { predicted[predictedNew.id] = viewing }
-        val predictedNow = if (predictedNew != null) predicted.toMap() + (predictedNew.id to viewing) else predicted.toMap()
-        val messagesNow by androidx.compose.runtime.rememberUpdatedState(allMessages)
-        LaunchedEffect(predicted.isNotEmpty()) {
-            while (predicted.isNotEmpty()) {
-                delay(500)
-                val now = System.currentTimeMillis()
-                val all = messagesNow
-                predicted.keys.toList().forEach { id ->
-                    val age = now - (all.lastOrNull { it.id == id }?.at ?: 0L)
-                    if (age > 3_000 && (viewingNow.isEmpty() || age > 30_000)) predicted.remove(id)
-                }
-            }
-        }
+        // A face moves only on a real receipt (2026-12-06, hen: "yes" to rings waiting for the receipt). It used to go
+        // to a message sent while they had the chat in view at once (2026-11-24), so a ring showed read while the
+        // bubble was still waiting for their phone to say it had it.
+        val predictedNow = emptyMap<String, Set<String>>()
         // Their faces in the gaps under my messages (2026-11-26, hen): a dashed circle under the last one their phone
         // has, a ringed face after the last one they read. Not rows of the list (rows coming and going made the chat
         // jump): each gap is part of its message's own item, with no room at all without faces, and a face that moves
