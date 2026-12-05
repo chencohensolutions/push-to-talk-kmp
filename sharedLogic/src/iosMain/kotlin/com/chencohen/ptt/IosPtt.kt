@@ -170,6 +170,9 @@ class IosPtt(
     }
 
     /** Whether the network in use is unmetered (Wi-Fi): originals of what this phone shares go up at once then. */
+    /** This phone's battery now, for the chats it is shared with (the platform tells it as it changes). */
+    fun setBattery(percent: Int, charging: Boolean) = hub.setBattery(percent, charging)
+
     fun setUnmetered(unmetered: () -> Boolean) {
         hub.unmetered = unmetered
     }
