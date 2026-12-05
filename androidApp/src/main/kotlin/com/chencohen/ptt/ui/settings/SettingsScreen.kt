@@ -13,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -124,17 +125,20 @@ internal fun SettingsScreen(
         }
         SectionTitle(stringResource(R.string.settings_privacy_title))
         SettingsCard {
-            InfoRow(
-                title = stringResource(R.string.settings_presence_title),
-                body = stringResource(
-                    when (presenceVisible) {
-                        true -> R.string.settings_presence_on
-                        false -> R.string.settings_presence_off
-                        null -> R.string.library_loading
-                    },
-                ),
-                onClick = { presenceVisible?.let { setPresenceVisible(!it) } },
-            )
+            // A switch, as the rows under it (2026-12-05, hen); while the server answers it holds and says so.
+            androidx.compose.foundation.layout.Box(Modifier.testTag("settings-presence")) {
+                com.chencohen.ptt.ui.talk.SwitchRow(
+                    stringResource(R.string.settings_presence_title),
+                    stringResource(
+                        when (presenceVisible) {
+                            true -> R.string.settings_presence_on
+                            false -> R.string.settings_presence_off
+                            null -> R.string.library_loading
+                        },
+                    ),
+                    presenceVisible ?: false,
+                ) { on -> if (presenceVisible != null) setPresenceVisible(on) }
+            }
             com.chencohen.ptt.ui.style.RowDivider()
             // Who can hear you (2026-11-25, hen): contacts see a badge when this phone is on Do Not Disturb, silent or in a call.
             com.chencohen.ptt.ui.talk.SwitchRow(
