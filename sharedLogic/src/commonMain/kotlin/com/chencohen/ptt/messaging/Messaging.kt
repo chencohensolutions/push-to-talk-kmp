@@ -1027,6 +1027,9 @@ internal class Messaging(
             if (!message.outgoing) scope.launch {
                 previewsHere(group.chat, message.id)
                 sendGroupDelivered(group, message.id)
+                // Read at once (the chat on screen): told to the group as well, as one to one does (2026-12-06: hen's
+                // read circles stayed above messages the members had on screen).
+                if (read) sendGroupRead(group, message.id)
             }
         },
         onClip = { group, author, clip, at ->
@@ -1034,8 +1037,12 @@ internal class Messaging(
             val fresh = store.message(clip.id) == null
             talk.receiveClip(group.chat, author, clip, at, outgoingCopy = mine)
             if (fresh && !mine) {
-                scope.launch { sendGroupDelivered(group, clip.id) }
-                if (readsAtOnce(group.chat)) store.message(clip.id)?.let { store.putMessage(it.copy(read = true)) }
+                val readNow = readsAtOnce(group.chat)
+                scope.launch {
+                    sendGroupDelivered(group, clip.id)
+                    if (readNow) sendGroupRead(group, clip.id)
+                }
+                if (readNow) store.message(clip.id)?.let { store.putMessage(it.copy(read = true)) }
                 else if (clip.kind == ClipContent.VOICE) notifier?.incomingGroup(group, store.messagesWith(group.chat).filter { !it.outgoing && !it.read })
             }
         },
@@ -3409,6 +3416,17 @@ internal class Messaging(
     private suspend fun sendGroupDelivered(group: Group, id: String) {
         try {
             groups.send(group.id, Content(receipt = ReceiptContent(false, listOf(id))), PushKind.NONE)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
+    /** This phone read a group's message as it came (the chat on screen): told to the group, end to end, no push. */
+    private suspend fun sendGroupRead(group: Group, id: String) {
+        if (!sendsRead(group.chat)) return
+        try {
+            groups.send(group.id, Content(receipt = ReceiptContent(true, listOf(id))), PushKind.NONE)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

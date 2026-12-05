@@ -678,7 +678,8 @@ fill does):
   faces on a 360 dp wide phone).
 - A tap on the faces opens a small card under them: each person, and "read 01:53" or "received 01:54".
 - Sent while they have the chat in view, a message is still taken as read at once (their ringed face goes to it from
-  the start); the bubble itself shows only what really came.
+  the start); the bubble itself shows only what really came. In a group the member's phone tells the group it read it as it came (2026-12-06: it
+  only marked it read for itself, and their ring stayed on an older message).
 - Places are counted from my side inward and positions come from the layout (start and end), so it is the same in
   Hebrew and in English, mirrored.
 
