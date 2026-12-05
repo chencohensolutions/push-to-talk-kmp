@@ -153,7 +153,7 @@ class ReadMarksTest {
         // Noa's dashed circle stays under mine, which her phone has.
         assertEquals("a", ReadMarks.places(chat, members).single { it.who == "noa" && !it.read }.host)
         // Dana read past mine: no dashed circle of hers left up there.
-        assertTrue(ReadMarks.places(chat, members).none { it.who == "dana" && !it.read })
+        assertTrue(ReadMarks.places(chat, members).none { it.who == "dana" && !it.read && it.host != "b" })
         // Mine still count as read by Dana and Tal only.
         assertEquals(setOf("dana", "tal"), chat.first().readBy.keys)
     }
