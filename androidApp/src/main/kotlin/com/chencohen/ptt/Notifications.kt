@@ -33,7 +33,7 @@ class Notifications(private val context: Context) : MessageNotifier {
         val me = Person.Builder().setName(context.getString(R.string.notify_you)).build()
         val style = NotificationCompat.MessagingStyle(me)
         unread.takeLast(MAX_LINES).forEach { style.addMessage(lineOf(it), it.at, sender) }
-        showOrHold(contact.user, style, unread.size, toneOf(unread, contact.user, contact.user))
+        showOrHold(contact.user, style, unread.size, toneOf(unread, contact.user, contact.user), loud = ringsLoud(unread, contact.user, contact.user))
     }
 
     /**
@@ -41,7 +41,7 @@ class Notifications(private val context: Context) : MessageNotifier {
      * (MessageAlert); one is posted, silently, if the window closes without a reply or the chat opened. Otherwise (the
      * window off, not allowed, the chat open in front, the screen off) the notification as always.
      */
-    private fun showOrHold(chat: String, style: NotificationCompat.MessagingStyle, count: Int, tone: Int = Tone.NORMAL) {
+    private fun showOrHold(chat: String, style: NotificationCompat.MessagingStyle, count: Int, tone: Int = Tone.NORMAL, loud: Boolean = false) {
         if (count == 0) return
         // Sent quietly (2026-12-01, hen): no sound, no vibration, no heads-up, no quick-reply window: only the shade.
         if (tone == Tone.QUIET) {
@@ -51,6 +51,13 @@ class Notifications(private val context: Context) : MessageNotifier {
         }
         // Urgent (a contact let through Do Not Disturb): straight to the shade on its own channel, no window.
         if (tone == Tone.URGENT) {
+            // Ringing loudly (2026-12-05, hen; UrgentRinger): the notification silent, with Stop, and the alarm rings.
+            if (loud) {
+                android.util.Log.i(TAG, "message for $chat: urgent notification, ringing loudly")
+                show(chat, style, count, silent = true, tone = tone, ringing = true)
+                UrgentRinger.ring(context, chat, messagingState(context).value.talkSettings.urgentLoudLevel)
+                return
+            }
             android.util.Log.i(TAG, "message for $chat: urgent notification")
             show(chat, style, count, tone = tone)
             return
@@ -78,6 +85,12 @@ class Notifications(private val context: Context) : MessageNotifier {
     private fun toneOf(unread: List<TextMessage>, chat: String, from: String): Int {
         val tone = unread.lastOrNull()?.tone ?: return Tone.NORMAL
         return com.chencohen.ptt.messaging.ChatSilences.noticeTone(messagingState(context).value.talkSettings, chat, from, tone, System.currentTimeMillis())
+    }
+
+    /** The newest unread was sent urgent and its writer may ring loudly here (UrgentRing.ringsLoud). */
+    private fun ringsLoud(unread: List<TextMessage>, chat: String, from: String): Boolean {
+        val tone = unread.lastOrNull()?.tone ?: return false
+        return com.chencohen.ptt.messaging.UrgentRing.ringsLoud(messagingState(context).value.talkSettings, chat, from, tone)
     }
 
     /** The window closed with [chat] unanswered: its notification now, silent. */
@@ -111,11 +124,12 @@ class Notifications(private val context: Context) : MessageNotifier {
             val author = m.author.orEmpty()
             style.addMessage(lineOf(m), m.at, Person.Builder().setName(com.chencohen.ptt.messaging.ChatNames.user(state, author)).setKey(author).build())
         }
-        showOrHold(group.chat, style, unread.size, toneOf(unread, group.chat, unread.lastOrNull()?.author.orEmpty()))
+        val author = unread.lastOrNull()?.author.orEmpty()
+        showOrHold(group.chat, style, unread.size, toneOf(unread, group.chat, author), loud = ringsLoud(unread, group.chat, author))
     }
 
     /** [user]: the conversation's key (a contact, or a group's chat). */
-    private fun show(user: String, style: NotificationCompat.MessagingStyle, count: Int, silent: Boolean = false, tone: Int = Tone.NORMAL) {
+    private fun show(user: String, style: NotificationCompat.MessagingStyle, count: Int, silent: Boolean = false, tone: Int = Tone.NORMAL, ringing: Boolean = false) {
         if (count == 0) return
         if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val id = idOf(user)
@@ -147,6 +161,18 @@ class Notifications(private val context: Context) : MessageNotifier {
             .addAction(read)
             .setNumber(count)
             .setSilent(silent)
+            .apply {
+                if (ringing) {
+                    // Stop first; swiping it away stops the ringing too. Its top line says why it rings.
+                    clearActions()
+                    addAction(stopAction(context, user, id))
+                    addAction(reply)
+                    addAction(read)
+                    setSubText(context.getString(R.string.notify_ringing_label))
+                    setDeleteIntent(stopIntent(context, user, id))
+                    setCategory(NotificationCompat.CATEGORY_ALARM)
+                }
+            }
             .build()
         NotificationManagerCompat.from(context).notify(TAG, id, notification)
     }
@@ -187,6 +213,7 @@ class Notifications(private val context: Context) : MessageNotifier {
     }
 
     override fun read(user: String) {
+        UrgentRinger.stop(user)
         NotificationManagerCompat.from(context).cancel(TAG, idOf(user))
         // A missed push's notification (TalkNotifications) goes with the chat's texts.
         NotificationManagerCompat.from(context).cancel("talk", idOf(user))
@@ -206,6 +233,15 @@ class Notifications(private val context: Context) : MessageNotifier {
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
             .setShowsUserInterface(false)
             .build()
+        /** Stops an urgent text's loud ringing (UrgentRinger); the notification stays. */
+        fun stopIntent(context: Context, user: String, id: Int): PendingIntent = PendingIntent.getBroadcast(
+            context, id + STOP_OFFSET,
+            Intent(context, NotificationActions::class.java).setAction(ACTION_STOP_RING).putExtra(EXTRA_USER, user),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        fun stopAction(context: Context, user: String, id: Int): NotificationCompat.Action =
+            NotificationCompat.Action.Builder(0, context.getString(R.string.notify_stop_ringing), stopIntent(context, user, id))
+                .setShowsUserInterface(false).build()
         fun readAction(context: Context, user: String, id: Int): NotificationCompat.Action = NotificationCompat.Action.Builder(
             0, context.getString(R.string.notify_mark_read),
             PendingIntent.getBroadcast(
@@ -238,6 +274,9 @@ class Notifications(private val context: Context) : MessageNotifier {
         const val ACTION_OPEN = "com.chencohen.ptt.OPEN_CHAT"
         const val ACTION_REPLY = "com.chencohen.ptt.REPLY"
         const val ACTION_READ = "com.chencohen.ptt.MARK_READ"
+        const val ACTION_STOP_RING = "com.chencohen.ptt.STOP_RING"
+        /** Request codes of Stop, apart from Reply (id) and Mark as read (id + 1); ids are even, so an odd offset is safe. */
+        private const val STOP_OFFSET = 100_001
         const val EXTRA_USER = "user"
         const val KEY_REPLY = "reply"
         private const val TAG = "chat"
@@ -325,6 +364,11 @@ internal fun NotificationChannel.useTalkTone(context: Context, old: Notification
 class NotificationActions : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val user = intent.getStringExtra(Notifications.EXTRA_USER) ?: return
+        // Stop on a loudly ringing urgent text, or it swiped away: only the sound stops.
+        if (intent.action == Notifications.ACTION_STOP_RING) {
+            UrgentRinger.stop(user)
+            return
+        }
         val app = context.applicationContext as TalkApp
         val pending = goAsync()
         app.scope.launch {

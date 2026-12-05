@@ -146,6 +146,10 @@ data class TalkSettings(
     val videosLater: Set<String> = emptySet(),
     /** Contacts whose urgent pushes play through Do Not Disturb (their page; off unless turned on). */
     val urgentThroughDnd: Set<String> = emptySet(),
+    /** Contacts whose urgent texts ring loudly (their page, under urgentThroughDnd; 2026-12-05, hen; [UrgentRing]). */
+    val urgentLoud: Set<String> = emptySet(),
+    /** How loud they ring: a share of the alarm volume's most ([UrgentRing.level]). */
+    val urgentLoudLevel: Double = UrgentRing.DEFAULT_LEVEL,
     /** Kept calls already downloaded from the server (by id): their Download button is gone. */
     val downloadedCalls: Set<String> = emptySet(),
     /** Settings › Calls › Save calls (phase 6). */
@@ -2037,6 +2041,8 @@ internal class Messaging(
         notifyOnly = settings.notifyOnlyChats,
         videosLater = settings.videosLaterChats,
         urgentThroughDnd = settings.urgentThroughDndChats,
+        urgentLoud = settings.urgentLoudChats,
+        urgentLoudLevel = settings.urgentLoudLevel,
         downloadedCalls = settings.downloadedCalls,
         saveCalls = settings.saveCalls?.let { name -> com.chencohen.ptt.calls.SaveCalls.entries.firstOrNull { it.name == name } } ?: com.chencohen.ptt.calls.SaveCalls.OFF,
         autoDownloadCalls = settings.autoDownloadCalls,
@@ -2104,6 +2110,8 @@ internal class Messaging(
         settings.notifyOnlyChats = talk.notifyOnly
         settings.videosLaterChats = talk.videosLater
         settings.urgentThroughDndChats = talk.urgentThroughDnd
+        settings.urgentLoudChats = talk.urgentLoud
+        settings.urgentLoudLevel = talk.urgentLoudLevel
         settings.downloadedCalls = talk.downloadedCalls
         settings.saveCalls = talk.saveCalls.name
         settings.autoDownloadCalls = talk.autoDownloadCalls
