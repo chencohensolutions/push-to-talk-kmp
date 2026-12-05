@@ -996,7 +996,7 @@
 "urgent_dnd_ask_open" = "Open settings";
 "urgent_dnd_ask_later" = "Not now";
 "urgent_loud_title" = "Ring loudly for urgent messages";
-"urgent_loud_body" = "An urgent message from them rings like an alarm until you stop it, even on silent, Do Not Disturb or with your watch on.";
+"urgent_loud_body" = "An urgent message from them rings once, loud like an alarm, even on silent, Do Not Disturb or with your watch on.";
 "urgent_loud_level" = "Loudness %1$ld%%";
 "urgent_loud_test" = "Test";
 "notify_ringing_label" = "🔔 ringing";

@@ -4,18 +4,18 @@ package com.chencohen.ptt.messaging
  * Urgent texts that ring loudly (2026-12-05, hen: "when i send urgent messages she will hear the notification sound
  * loud"). The receiver turns it on per contact, under "Let urgent pushes through Do Not Disturb" on their page, and
  * picks how loud. An urgent text from that contact then rings on the alarm sound at that loudness (through silent, Do
- * Not Disturb and a watch's mute) for up to [RING_MS], until Stop or the chat is read. The sender's side is unchanged:
+ * Not Disturb and a watch's mute), once (2026-12-05, hen: "only once"). The sender's side is unchanged:
  * Urgent in the chat's options, as before.
  */
 object UrgentRing {
-    /** How long it rings at most. */
+    /** A backstop: the ring plays once (about a second), and is cut off after this at the latest. */
     const val RING_MS = 30_000L
 
     /** How long the contact page's Test plays. */
     const val TEST_MS = 3_000L
 
-    /** The loudness it starts at, a share of the alarm volume's most. */
-    const val DEFAULT_LEVEL = 0.8
+    /** The loudness it starts at, a share of the alarm volume's most: the most (2026-12-05, hen: 80% "wasn't loud"). */
+    const val DEFAULT_LEVEL = 1.0
 
     /** The slider's least: never so low it can't be heard. */
     const val MIN_LEVEL = 0.3
