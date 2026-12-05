@@ -116,6 +116,29 @@ class ReadMarksTest {
     private fun inGroup(id: String, at: Long, status: MessageStatus = MessageStatus.SENT, got: List<String> = emptyList(), read: List<String> = emptyList()) =
         TextMessage(id, "group:x", outgoing = true, body = id, at = at, status = status, deliveredTo = got.associateWith { at + 100 }, readBy = read.associateWith { at + 200 })
 
+    private fun othersInGroup(id: String, at: Long, author: String, read: List<String> = emptyList()) =
+        TextMessage(id, "group:x", outgoing = false, body = id, at = at, author = author, readBy = read.associateWith { at + 200 })
+
+    @Test
+    fun inAGroupAFaceSitsAfterTheLastMessageTheyReadWhoeverWroteIt() {
+        // 2026-12-05 (hen): Dana read Noa's message after mine; her face is under Noa's, not mine. Tal read only mine.
+        val members = listOf("dana", "noa", "tal")
+        val chat = listOf(
+            inGroup("a", 1, got = members, read = listOf("dana", "tal")),
+            othersInGroup("b", 2, "noa", read = listOf("dana")),
+            othersInGroup("c", 3, "noa"),
+        )
+        val places = ReadMarks.places(chat, members).filter { it.read }.associate { it.who to it.host }
+        assertEquals("b", places["dana"])
+        assertEquals("a", places["tal"])
+        // Noa's dashed circle stays under mine, which her phone has.
+        assertEquals("a", ReadMarks.places(chat, members).single { it.who == "noa" && !it.read }.host)
+        // Dana read past mine: no dashed circle of hers left up there.
+        assertTrue(ReadMarks.places(chat, members).none { it.who == "dana" && !it.read })
+        // Mine still count as read by Dana and Tal only.
+        assertEquals(setOf("dana", "tal"), chat.first().readBy.keys)
+    }
+
     @Test
     fun inAGroupABubbleFillsOnlyWhenEveryMemberHasIt() {
         val members = listOf("dana", "noa", "tal")
