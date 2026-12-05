@@ -33,21 +33,40 @@ class ChatColorsTest {
 
     @Test
     fun everyGroupMemberHasAColour() {
-        var s = TalkSettings()
-        val members = listOf("testbot", "testbot2", "testbot3")
-        val auto = s.memberHues("g:test", members)
-        // Each its own, never my green (hue 2), and the same each time.
-        assertEquals(3, auto.values.toSet().size)
-        kotlin.test.assertTrue(2 !in auto.values)
-        assertEquals(auto, s.memberHues("g:test", members.reversed()))
-        // A colour chosen on testbot2's page wins.
-        s = s.withColors("testbot2", -1, 4)
-        assertEquals(4, s.memberHues("g:test", members)["testbot2"])
-        // And nobody else gets that one automatically.
-        assertEquals(1, s.memberHues("g:test", members).values.count { it == 4 })
-        // My messages in blue (hue 3): no member gets blue automatically.
-        s = TalkSettings().withColors("g:test", 3, -1)
-        kotlin.test.assertTrue(3 !in s.memberHues("g:test", members).values)
+        val members = listOf("hen", "testbot", "testbot2", "testbot3")
+        val auto = TalkSettings().memberHues("g:test", members.filter { it != "hen" }, "hen")
+        // Each its own, never my green (hue 2), and the same each time, whatever the order.
+        assertEquals(4, auto.values.toSet().size)
+        kotlin.test.assertTrue(DEFAULT_MINE_HUE !in auto.values)
+        assertEquals(auto, TalkSettings().memberHues("g:test", members.reversed(), "hen"))
+    }
+
+    @Test
+    fun aMemberHasTheSameColourOnEveryPhone() {
+        // 2026-12-04, hen: "doesn't all members are with different colors? and that it synced with all members?"
+        val members = listOf("hen", "dana", "sharon", "testbot", "testbot2")
+        val g = Group.chatOf("g7")
+        val phones = members.associateWith { me -> TalkSettings().memberHues(g, members.filter { it != me }, me) }
+        for (m in members) assertEquals(1, phones.values.map { it.getValue(m) }.toSet().size, "$m differs between phones")
+        // Five members, five hues besides green: all different.
+        assertEquals(5, phones.getValue("hen").values.toSet().size)
+    }
+
+    @Test
+    fun aColourChosenInTheGroupIsKeptEverywhereAndTakenFromNobodyElse() {
+        val g = Group.chatOf("g8")
+        val members = listOf("hen", "dana", "sharon")
+        // Dana chose violet (4) for her messages in the group: on hen's phone it came synced, on hers it is her choice.
+        val hen = TalkSettings().withGroupSynced(g, "dana", mine = 4, theirs = -1, at = 10)
+        val dana = TalkSettings().withColors(g, 4, -1, at = 10)
+        val sharon = TalkSettings().withGroupSynced(g, "dana", mine = 4, theirs = -1, at = 10)
+        val all = listOf(hen.memberHues(g, members, "hen"), dana.memberHues(g, members, "dana"), sharon.memberHues(g, members, "sharon"))
+        assertEquals(1, all.toSet().size)
+        assertEquals(4, all[0]["dana"])
+        assertEquals(1, all[0].values.count { it == 4 })
+        // Chosen on a contact's page, or the group's "their messages": not a member's colour in the group.
+        val picked = hen.withColors("sharon", -1, 0).withColors(g, -1, 0)
+        assertEquals(all[0], picked.memberHues(g, members, "hen"))
     }
 
     @Test
@@ -88,19 +107,8 @@ class ChatColorsTest {
         s = s.copy(ignoreSyncedFrom = setOf("testbot"))
         assertEquals(2 to 3, s.ownColorsOf("testbot"))
         assertEquals(4 to 1, s.ownColorsOf("testbot2"))
-        // In a group, testbot's synced colour is ignored too; testbot2's shows.
-        val hues = s.memberHues("grp", listOf("testbot", "testbot2"))
-        assertEquals(3, hues["testbot"])
-        assertEquals(1, hues["testbot2"])
         // Turned on again, theirs show again.
         assertEquals(5 to 0, s.copy(ignoreSyncedFrom = emptySet()).ownColorsOf("testbot"))
-    }
-
-    @Test
-    fun aGroupMemberTakesTheColourTheySynced() {
-        // testbot2 chose violet for their own bubbles in our chat: in a group, testbot2 is violet here too.
-        val s = TalkSettings().withSynced("testbot2", mine = 4, theirs = -1, at = 10)
-        assertEquals(4, s.memberHues("grp", listOf("testbot", "testbot2"))["testbot2"])
     }
 
     @Test
@@ -125,9 +133,11 @@ class ChatColorsTest {
         s = s.withGroupSynced(g, "testbot2", mine = 4, theirs = 5, at = 200)
         assertEquals(4, s.memberOwnColor(g, "testbot2"))
         assertEquals(2 to 5, s.ownColorsOf(g))
-        val hues = s.memberHues(g, listOf("testbot2", "testbot3"))
+        val hues = s.memberHues(g, listOf("testbot2", "testbot3"), "hen")
         assertEquals(4, hues["testbot2"])
-        assertEquals(5, hues["testbot3"])
+        // Mine as I chose them there; testbot3 one of the others, not testbot2's.
+        assertEquals(2, hues["hen"])
+        kotlin.test.assertTrue(hues["testbot3"] !in setOf(2, 4))
         // An older one from testbot2 changes nothing; a member's "like everyone" for the others is no choice.
         s = s.withGroupSynced(g, "testbot2", mine = 0, theirs = 0, at = 150)
         assertEquals(4, s.memberOwnColor(g, "testbot2"))
@@ -139,6 +149,6 @@ class ChatColorsTest {
         // Respect off for the group: its members' synced colours are ignored there.
         s = s.copy(ignoreSyncedFrom = setOf(g))
         assertEquals(-1, s.memberOwnColor(g, "testbot2"))
-        assertEquals(1, s.memberHues(g, listOf("testbot2"))["testbot2"])
+        kotlin.test.assertTrue(s.memberHues(g, listOf("testbot2"), "hen")["testbot2"] != 4)
     }
 }

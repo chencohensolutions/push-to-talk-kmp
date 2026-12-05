@@ -764,10 +764,15 @@ letter circle (theirs, or a group's) filled with it and its letter light or dark
 then whole) in it; so do the other faces in the chat. A photo face keeps its picture, its ring in their colour.
 
 In a group every member has a colour (2026-11-27, hen: "in group chat there should be color for every contact"): their
-bubbles, their name over them, their faces and their live drafts. It is the "their messages" colour chosen on that
-contact's page; else the group's own; else one of the six picked for them, steady while the members stay, different
-from the other members' where it can be, and never the one my messages have. Mine keep my colour. The same light and
-dark shades as in a one-to-one chat.
+bubbles, their name over them, their faces and their live drafts, and their pills' rings in the floating window. A
+member is the same colour on every member's phone, and each member a different one (2026-12-04, hen: "doesn't all
+members are with different colors? and that it synced with all members?"), with nothing more to sync
+(`TalkSettings.memberHues`, over everyone in the group, me too): what a member chose for their own messages in the group
+(synced to it); else one of the five hues besides my green, dealt out in the order of the members' names from a place
+the group's id picks, skipping the ones members chose. Six or more members without a choice of their own share hues
+again. Mine keep my colour. A colour chosen on a contact's page, or the group's "their messages", isn't a member's
+colour in the group: one would differ from phone to phone, the other make everyone alike. The same light and dark
+shades as in a one-to-one chat.
 
 The small faces between messages take their person's colour too (2026-11-27, hen: "the small avatar between messages
 should respect the colors"): the dashed circle (their phone has it) and the whole ring (read) in their colour, a letter
@@ -788,10 +793,10 @@ newer choice wins (each side's time of choosing); what I chose stays kept under 
 
 Groups too (2026-11-27, hen: "it also should be working in groups"): a group's colours go to its members through the
 group's Send (sender keys, PUSH_NONE). What a member chose for their own messages there is their colour in that group
-on every member's phone; what they chose for "their messages" becomes the group's colour for the members without one
-of their own, the newest choice (mine or a member's) winning; a member's "Like everyone" there is no choice for the
-others. In a group a member's colour is, in order: what they synced in it, what was chosen (or synced) on their
-contact's page, the group's, one picked for them. The page's note says so
+on every member's phone, else the one dealt to them (above). A group's colour card has no "Their messages" row
+(2026-12-04, hen: "with synced colors there is no 'theirs' color set"); one chosen there before, or synced by an older
+app, only colours what no member is known for. Its Respect synced colours switch, off, shows every member in the colour
+dealt to them on this phone only, which other phones may not share. The page's note says so
 for a contact: "Shared with them, so each of you shows in the same colour on both phones".
 
 **Respect synced colours** (hen: "add option to respect synced colors, enabled by default"; Hebrew "כבד צבעים

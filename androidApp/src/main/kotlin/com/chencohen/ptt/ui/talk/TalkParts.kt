@@ -738,7 +738,10 @@ internal fun ChatColorsCard(chat: String, talk: com.chencohen.ptt.messaging.Talk
             }
         }
         SwatchRow(stringResource(R.string.chat_colors_mine), mine, global) { set(talk.withColors(chat, it, theirs)) }
-        SwatchRow(stringResource(R.string.chat_colors_theirs), theirs, global) { set(talk.withColors(chat, mine, it)) }
+        // A group has no "their messages": each member is the colour they chose there, or the one dealt to them, the
+        // same on every phone (2026-12-04, hen: "with synced colors there is no 'theirs' color set").
+        val group = com.chencohen.ptt.messaging.Group.idOf(chat) != null
+        if (!group) SwatchRow(stringResource(R.string.chat_colors_theirs), theirs, global) { set(talk.withColors(chat, mine, it)) }
         // Its track goes from white through the colour to black, the colour as it is in the middle.
         val hueNow = (if (shownMine >= 0) shownMine else 2)
         val base = (if (light) com.chencohen.ptt.ui.style.ChatHuesBright else com.chencohen.ptt.ui.style.ChatHuesDeep)[hueNow % 6]
@@ -808,7 +811,8 @@ internal fun ChatColorsCard(chat: String, talk: com.chencohen.ptt.messaging.Talk
         // A contact's card: whether the colours they synced show here (2026-11-27, hen: "add option to respect synced
         // colors, enabled by default", "i thought the respect colors is per contact setting").
         if (!global) {
-            SwitchRow(stringResource(R.string.chat_colors_respect_synced), stringResource(R.string.chat_colors_respect_synced_body), chat !in talk.ignoreSyncedFrom) { on ->
+            val body = if (group) R.string.chat_colors_respect_synced_body_group else R.string.chat_colors_respect_synced_body
+            SwitchRow(stringResource(R.string.chat_colors_respect_synced), stringResource(body), chat !in talk.ignoreSyncedFrom) { on ->
                 set(talk.copy(ignoreSyncedFrom = if (on) talk.ignoreSyncedFrom - chat else talk.ignoreSyncedFrom + chat))
             }
         }

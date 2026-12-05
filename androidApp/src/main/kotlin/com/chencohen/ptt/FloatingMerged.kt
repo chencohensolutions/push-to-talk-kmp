@@ -351,7 +351,9 @@ internal object FloatingMerged {
     private fun px(context: Context, v: Float): Int = (v * context.resources.displayMetrics.density).roundToInt()
 
     private fun ring(context: Context, chat: String, mine: Boolean, member: String?): Int =
-        PillRings.ringOf(messagingState(context).value.talkSettings, chat, mine, member, emptyList(), lightPage(context))
+        messagingState(context).value.let { state ->
+            PillRings.ringOf(state.talkSettings, chat, mine, member, PillRings.membersOf(state, chat), myUser(context), lightPage(context))
+        }
 
     /** The bar's views turned into the merged card's, once. */
     private fun enter(context: Context) {
