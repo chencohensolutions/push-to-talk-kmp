@@ -17,8 +17,8 @@ woken by the server's push and reads the texts from its queue; nothing of a text
 ## Sound
 
 Every incoming notification of Talk's plays Talk's own sound, `res/raw/message_tone.wav`, not the phone's default
-(2026-12-02, hen). It was made about 10 dB louder on 2026-12-05 (hen: "louder, as proper notification"): the same
-tone, raised and softly limited to about -17 dBFS RMS and -1 dBFS peak; the file's name stays, so every channel plays
+(2026-12-02, hen). It was made 7 dB louder on 2026-12-05 (hen: "louder, as proper notification"): the same tone,
+raised cleanly to a -1 dBFS peak (about -20 dBFS RMS), with no limiter (a limited one clipped, hen); the file's name stays, so every channel plays
 the new one. A channel's sound can't change once made, so each kind has a channel of its own for it:
 
 | Notification | Channel with Talk's sound | Follows Settings › Notifications › Notification sound |
