@@ -138,6 +138,53 @@ class BatteryShareTest {
         bot.stop()
     }
 
+    /**
+     * With their battery in the header, opening the chat sends one ask that waits for their phone to wake: queued, with
+     * the quiet sync push, at most every 15 minutes; its answer is queued too, with no push (2026-12-05, hen).
+     */
+    @Test
+    fun aChatWithTheBatteryInItsHeaderAsksOnceInFifteenMinutesWithAQuietPush() = runTest {
+        val (server, hen, bot) = pairedPhones("testbot")
+        bot.share("hen", true)
+        bot.messaging.setBattery(55, false)
+        advanceUntilIdle()
+        fun sends() = server.pushKinds.zip(server.ephemeral)
+
+        // The header switch off: live asks only, as before.
+        hen.clock += BatteryRules.ASK_EVERY_MS
+        bot.clock += BatteryRules.ASK_EVERY_MS
+        var before = sends().size
+        askOnce(hen, "testbot")
+        assertTrue(sends().drop(before).none { it.first == PushKind.SYNC }, "no wake ask without the header switch")
+
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().let { it.copy(batteryHeader = it.batteryHeader + "testbot") })
+        bot.messaging.setBattery(48, false)
+        hen.clock += BatteryRules.ASK_EVERY_MS
+        bot.clock += BatteryRules.ASK_EVERY_MS
+        before = sends().size
+        askOnce(hen, "testbot")
+        val opened = sends().drop(before)
+        assertEquals(1, opened.count { it == (PushKind.SYNC to false) }, "one queued ask with the sync push: $opened")
+        assertTrue((PushKind.NONE to false) in opened, "answered queued, with no push: $opened")
+        assertEquals(48, hen.state.battery["testbot"]?.percent)
+
+        // Opened again within 15 minutes: no second wake ask.
+        hen.clock += BatteryRules.ASK_EVERY_MS
+        bot.clock += BatteryRules.ASK_EVERY_MS
+        before = sends().size
+        askOnce(hen, "testbot")
+        assertTrue(sends().drop(before).none { it.first == PushKind.SYNC }, "not twice in 15 minutes")
+
+        // 15 minutes on: again.
+        hen.clock += BatteryRules.WAKE_ASK_EVERY_MS
+        bot.clock += BatteryRules.WAKE_ASK_EVERY_MS
+        before = sends().size
+        askOnce(hen, "testbot")
+        assertEquals(1, sends().drop(before).count { it.first == PushKind.SYNC })
+        hen.stop()
+        bot.stop()
+    }
+
     @Test
     fun onlyAContactWhoSharesIsAskedAndAnswersAreLimited() = runTest(timeout = kotlin.time.Duration.parse("60s")) {
         val (server, hen, bot) = pairedPhones("testbot")

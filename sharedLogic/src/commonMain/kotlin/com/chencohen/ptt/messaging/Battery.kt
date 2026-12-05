@@ -20,9 +20,12 @@ internal data class BatteryContent(
     @ProtoNumber(2) val charging: Boolean = false,
 )
 
-/** Asks for the receiver's battery now (Content.batteryAsk). */
+/**
+ * Asks for the receiver's battery now (Content.batteryAsk). [queued]: the ask that waits for a phone that is asleep
+ * (queued, with a quiet `sync` push), so its answer is queued too and waits for an asker who left meanwhile.
+ */
 @Serializable
-internal data class BatteryAskContent(@ProtoNumber(1) val now: Boolean = true)
+internal data class BatteryAskContent(@ProtoNumber(1) val now: Boolean = true, @ProtoNumber(2) val queued: Boolean = false)
 
 /** A contact's battery as they last shared it, and when it came (ms). */
 data class PeerBattery(val percent: Int, val charging: Boolean, val at: Long) {
@@ -39,6 +42,13 @@ object BatteryRules {
 
     /** While a chat is open and the app in front, its contact's battery is asked for this often (2026-12-01, hen). */
     const val ASK_EVERY_MS = 60_000L
+
+    /**
+     * Opening a chat whose header shows their battery sends one ask that waits for their phone to wake (2026-12-05,
+     * hen: "i don't want to wake her phone for this but i want her phone to update me the next time her phone wakes",
+     * "not more than once in 15 minutes"): no more often than this for each contact.
+     */
+    const val WAKE_ASK_EVERY_MS = 15 * 60_000L
 
     /** One contact's asks are answered no more often than this. */
     const val ANSWER_EVERY_MS = 20_000L

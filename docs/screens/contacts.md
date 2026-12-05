@@ -124,6 +124,13 @@ Their level is under their name on the contact's page, and its switches are a ca
   its battery with me (otherwise nothing goes back), at most once in 20 s.
 - **Show her battery in the chat header** (his, theirs by their gender; 2026-12-01, hen), off by default, for each
   chat: on, their shared battery is always in that chat's header line.
+  With it on, opening the chat also sends one ask that waits for their phone to wake (2026-12-05, hen: "i don't want
+  to wake her phone for this but i want her phone to update me the next time her phone wakes", "not more than once in
+  15 minutes"): queued (`BatteryAskContent.queued`), with the `sync` push, which is normal priority, so Android holds
+  it until their phone wakes by itself (the screen on, or one of its background windows) and doesn't wake it. At most
+  one for each contact in 15 minutes (`BatteryRules.WAKE_ASK_EVERY_MS`, kept across restarts), and only to a contact
+  who shares with me. Their phone answers it queued too, with no push, so the answer waits for me if I left. The live
+  asks start a minute after it. A phone whose system restricts Talk in the background may get it only when Talk opens.
 - **Save her battery when it's low** (his, theirs by their gender), on by default: while their shared battery is 10%
   or less, not charging, and was told in the last 2 hours (`PeerBattery.low`), my phone doesn't bring theirs into the
   talk room: opening our chat sends no warm-up, and a push goes as a message (no talk wake-up) marked

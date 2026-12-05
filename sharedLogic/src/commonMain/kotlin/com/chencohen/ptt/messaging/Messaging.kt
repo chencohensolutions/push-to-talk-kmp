@@ -754,7 +754,16 @@ internal class Messaging(
         askJob = null
         if (target == null || target !in _state.value.battery) return
         askJob = scope.launch {
-            if (!askNow) kotlinx.coroutines.delay(BatteryRules.ASK_EVERY_MS)
+            // With their battery in the header, the first ask is the one that waits for their phone to wake (at most
+            // every 15 minutes); a reading that just came by itself says their phone is awake: none then.
+            var waitFirst = !askNow
+            if (askNow) {
+                while (wantsWakeAsk(target)) {
+                    // It is answered at once by a phone that is awake: the live asks start a minute on.
+                    if (sendBatteryAsk(target, queued = true)) waitFirst = true else kotlinx.coroutines.delay(1_000)
+                }
+            }
+            if (waitFirst) kotlinx.coroutines.delay(BatteryRules.ASK_EVERY_MS)
             // Stops when they stop sharing (their -1 takes their reading away).
             while (target in _state.value.battery) {
                 // Not sent (not connected yet, or it failed): again in a second.
@@ -764,16 +773,35 @@ internal class Messaging(
         }
     }
 
-    /** True when it went out. */
-    private suspend fun sendBatteryAsk(chat: String): Boolean {
+    /**
+     * Whether opening [chat] sends the ask that waits for their phone to wake: their battery is in its header, they
+     * share it with me, and none went to them in the last 15 minutes.
+     */
+    private fun wantsWakeAsk(chat: String): Boolean =
+        chat in settings.batteryHeaderChats && chat in _state.value.battery &&
+            settings.batteryWakeAsked[chat]?.let { now() - it < BatteryRules.WAKE_ASK_EVERY_MS } != true
+
+    /**
+     * True when it went out. [queued]: the ask that waits for their phone to wake (2026-12-05, hen): queued, with the
+     * `sync` push, normal priority, which Android holds until the phone wakes by itself; it doesn't wake it. Otherwise
+     * live only.
+     */
+    private suspend fun sendBatteryAsk(chat: String, queued: Boolean = false): Boolean {
         if (socket.state.value !is SocketState.Live) return false
         val contact = store.contact(chat)?.takeIf { it.paired && !it.blocked } ?: return false
         return try {
-            sender.send(contact.user, Content(batteryAsk = BatteryAskContent()), pushKind = PushKind.NONE, ephemeral = true)
+            println("TalkBattery: asked ${contact.user}${if (queued) " (queued, sync push)" else ""}")
+            if (queued) {
+                sender.send(contact.user, Content(batteryAsk = BatteryAskContent(queued = true)), pushKind = PushKind.SYNC)
+                settings.batteryWakeAsked = settings.batteryWakeAsked + (contact.user to now())
+            } else {
+                sender.send(contact.user, Content(batteryAsk = BatteryAskContent()), pushKind = PushKind.NONE, ephemeral = true)
+            }
             true
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            println("TalkBattery: asking ${contact.user} failed: ${e.message}")
             false
         }
     }
@@ -782,18 +810,24 @@ internal class Messaging(
     private val batteryAnswered = mutableMapOf<String, Long>()
 
     /**
-     * [user] asks for this phone's battery ([BatteryAskContent]): told now, live only, if it is shared with them;
-     * otherwise nothing goes back, not even that they asked.
+     * [user] asks for this phone's battery ([BatteryAskContent]): told now, if it is shared with them; otherwise nothing
+     * goes back, not even that they asked. Live only, unless the ask was [queued] (it waited for this phone to wake):
+     * then the answer is queued too, with no push, for an asker who may have left meanwhile.
      */
-    private fun answerBatteryAsk(user: String) {
-        if (user !in talkSettings().batteryShare || ownPercent < 0) return
+    private fun answerBatteryAsk(user: String, queued: Boolean) {
+        // Logged so a contact's "she doesn't answer" can be read off either phone (2026-12-05, hen).
+        if (user !in talkSettings().batteryShare || ownPercent < 0) {
+            println("TalkBattery: $user asked${if (queued) " (queued)" else ""}; not answered: ${if (ownPercent < 0) "level unknown" else "not shared with them"}")
+            return
+        }
         val last = batteryAnswered[user]
         if (last != null && now() - last < BatteryRules.ANSWER_EVERY_MS) return
+        println("TalkBattery: $user asked${if (queued) " (queued)" else ""}; answered $ownPercent%")
         batteryAnswered[user] = now()
         val content = BatteryContent(ownPercent, ownCharging)
         scope.launch {
             try {
-                sender.send(user, Content(battery = content), pushKind = PushKind.NONE, ephemeral = true)
+                sender.send(user, Content(battery = content), pushKind = PushKind.NONE, ephemeral = !queued)
                 // Its step is told with it: no second message for it (shareBattery).
                 settings.batteryTold = settings.batteryTold + (user to BatteryRules.step(content.percent, content.charging))
             } catch (e: CancellationException) {
@@ -4011,7 +4045,7 @@ internal class Messaging(
         content.about?.let { takeAbout(contact.user, envelope.senderDevice, it.version, it.screenWidthPx, it.urgentOk) }
         content.colors?.let { takeColors(contact.user, it) }
         content.battery?.let { takeBattery(contact.user, it) }
-        if (content.batteryAsk != null && contact.paired && !contact.blocked) answerBatteryAsk(contact.user)
+        content.batteryAsk?.let { ask -> if (contact.paired && !contact.blocked) answerBatteryAsk(contact.user, ask.queued) }
         if (content.mediaRequest != null || content.mediaReply != null || content.holdings != null) media.took(contact.user, contact.user, envelope.senderDevice, content)
         content.profile?.let { profile ->
             if (profile.needPicture) {
