@@ -169,6 +169,18 @@ object ReadMarks {
     }
 
     /**
+     * Their face at the chat's end (2026-12-05, hen: "if the recipient read all messages and I see that he is online,
+     * show its avatar in the last row"): one to one, when the chat's last message is theirs ([end], shown in the chat's
+     * flow), a reader in [online] who read my last message with a gap ([lastMine]) has their faces under [end] instead.
+     */
+    fun toEnd(places: List<Place>, lastMine: String?, end: TextMessage?, online: Set<String>): List<Place> {
+        if (end == null || end.outgoing || lastMine == null || online.isEmpty()) return places
+        val atEnd = places.filter { it.read && it.host == lastMine && it.who in online }.mapTo(HashSet()) { it.who }
+        if (atEnd.isEmpty()) return places
+        return places.map { if (it.who in atEnd) it.copy(host = end.id) else it }
+    }
+
+    /**
      * The faces of each gap, by its message's id: ringed faces first, then dashed circles, each by name (a steady
      * order: nothing shuffles as others move); a dashed circle in the gap of the same person's ringed face is
      * [Mark.under] it.

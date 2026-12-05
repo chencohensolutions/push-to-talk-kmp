@@ -11,6 +11,27 @@ class ReadMarksTest {
     private fun theirs(id: String, at: Long) = TextMessage(id, "sharon", outgoing = false, body = id, at = at)
 
     @Test
+    fun anOnlineReaderWhoReadAllOfMineSitsAtTheChatsEnd() {
+        // 2026-12-05 (hen): they read all of mine, answered, and are online: their face is under their last message.
+        val chat = listOf(mine("a", 1, MessageStatus.READ), mine("b", 2, MessageStatus.READ), theirs("c", 3), theirs("d", 4))
+        val places = ReadMarks.places(chat)
+        assertEquals(setOf("b"), places.map { it.host }.toSet())
+        val atEnd = ReadMarks.toEnd(places, "b", chat.last(), setOf("sharon"))
+        assertEquals(setOf("d"), atEnd.map { it.host }.toSet(), "the ringed face and its dashed circle together")
+        assertTrue(ReadMarks.gaps(atEnd).getValue("d").any { it.read })
+        // Not online: under my last message, as before.
+        assertEquals(places, ReadMarks.toEnd(places, "b", chat.last(), emptySet()))
+        // My last one not read yet: it stays where it is.
+        val unread = listOf(mine("a", 1, MessageStatus.READ), mine("b", 2, MessageStatus.DELIVERED), theirs("c", 3))
+        val stays = ReadMarks.places(unread)
+        assertEquals(stays, ReadMarks.toEnd(stays, "b", unread.last(), setOf("sharon")))
+        // My message last: nothing to move.
+        val mineLast = listOf(theirs("a", 1), mine("b", 2, MessageStatus.READ))
+        val own = ReadMarks.places(mineLast)
+        assertEquals(own, ReadMarks.toEnd(own, "b", mineLast.last(), setOf("sharon")))
+    }
+
+    @Test
     fun allReadShowsNoMarksAndTheCircleAtTheEnd() {
         val chat = listOf(theirs("a", 1), mine("b", 2, MessageStatus.READ), mine("c", 3, MessageStatus.READ))
         assertEquals("c", ReadMarks.lastRead(chat)?.id)

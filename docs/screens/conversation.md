@@ -115,7 +115,9 @@ each message of mine they haven't read, one small circle (hen picked "filling ci
 while sending, an empty ring once the server has it, a solid dot once it is on their phone, nothing once read; each
 change eases (the ring closes, then fills). Their small letter circle sits right after the last message of mine they
 read, gliding down as they read; a tap shows when they read it ("read 20:44"). When they read everything it sits at the
-very end, and when they start Live typing that circle grows into their live draft (and back if they clear it).
+very end, and when they start Live typing that circle grows into their live draft (and back if they clear it). When the chat's last message is theirs,
+they read all of mine and I see them online, their circle sits under that last message, at the chat's end, not under
+my last one (2026-12-05, hen; `ReadMarks.toEnd`, one to one).
 No circle when they turned Show I've read off for this chat: their phone sends no read receipts then (their marks
 stop at the dot). Hiding one's presence doesn't hide reading; the reader's phone decides, not mine (2026-12-05: hiding
 my own presence hides everyone's from me, and it used to hide every circle too). A delivered receipt that couldn't go

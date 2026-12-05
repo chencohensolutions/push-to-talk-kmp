@@ -25,7 +25,7 @@ class ReplyFoldTest {
         TextMessage(id, "sharon", outgoing = false, body = body, at = at, replyTo = ReplyRef(to, item))
 
     private fun input(messages: List<TextMessage>, viewport: ReplyFold.Viewport = view) = ChatRowsInput(
-        messages = messages, window = 200, members = null, hiddenReaders = emptySet(), predicted = emptyMap(), keepVoice = false, keepVideo = false,
+        messages = messages, window = 200, members = null, endReaders = emptySet(), predicted = emptyMap(), keepVoice = false, keepVideo = false,
         ownClip = null, ownStartedAt = null, talkerClip = null, playingClip = null, playingLive = false, liveElsewhere = false, drafts = emptyList(),
         liveEdits = emptyMap(), suggestCall = false, now = 10_000_000, viewport = viewport,
     )
@@ -294,7 +294,7 @@ class ReplyFoldTest {
     }
 
     private fun withBox(i: ChatRowsInput, box: SentBox) = ChatRowsInput(
-        i.messages, i.window, i.members, i.hiddenReaders, i.predicted, i.keepVoice, i.keepVideo, i.ownClip, i.ownStartedAt, i.talkerClip, i.playingClip,
+        i.messages, i.window, i.members, i.endReaders, i.predicted, i.keepVoice, i.keepVideo, i.ownClip, i.ownStartedAt, i.talkerClip, i.playingClip,
         i.playingLive, i.liveElsewhere, i.drafts, i.liveEdits, i.suggestCall, i.now, i.viewport, i.sentBoxes, box,
     )
 
