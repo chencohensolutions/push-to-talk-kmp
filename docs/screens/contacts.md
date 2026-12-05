@@ -143,3 +143,6 @@ Under their name: "Talk 1.4.29" for each of their phones (with "Phone 2" when th
 told. Each phone tells its paired contacts its app version end to end (AboutContent, in the content the phones
 already exchange; the server sees nothing new), once a run when it changed. Before their phone has told it: "Version
 not known yet", "Their phone tells it from version 1.4.29 on, when the app opens."
+A phone the server no longer lists for them (an old install, signed out when they reinstalled and started over) is
+dropped from the list when the contacts are next read from the server, so one phone shows once (2026-12-05: Sharon's
+old 1.4.54 install stayed as "Phone 3" beside her new "Phone 4").
