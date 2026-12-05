@@ -688,12 +688,13 @@ A text carries `tone` inside its encrypted content: 1 sent quietly, 2 urgent. Th
 - **Urgent, ringing loudly** (2026-12-05, hen: "when i send urgent messages she will hear the notification sound loud"):
   where the receiver also turned on **Ring loudly for urgent messages** for that contact (contacts.md; in a group, for
   the writer), the notification is posted silent on the same channel with "🔔 ringing" in its top line and **Stop**
-  first, and `UrgentRinger` loops its own ring (`res/raw/urgent_ring.wav`, two bright two-note chirps a second, about 15 dB
-  louder than the soft message tone, which hen found not loud: 2026-12-05) on the **alarm** stream (`USAGE_ALARM`), which silent and vibrate
+  first, and `UrgentRinger` plays its own ring (`res/raw/urgent_ring.wav`, two bright two-note chirps, about a second, about
+  15 dB louder than the soft message tone, which hen found not loud: 2026-12-05) once (hen: "only once", not repeated) on
+  the **alarm** stream (`USAGE_ALARM`), which silent and vibrate
   don't mute, nor Samsung's mute while a watch is worn (that mutes notification sounds). The alarm volume is set to the
   chosen loudness and put back after; with Do Not Disturb access, Do Not Disturb is opened while it rings (as for an
-  urgent push) so one that blocks alarms doesn't stop it. It rings up to 30 seconds (`UrgentRing.RING_MS`) and stops
-  on Stop, on swiping the notification away, or when the chat is read (opened, Mark as read, Reply). The sender sees
+  urgent push) so one that blocks alarms doesn't stop it. It plays once (`UrgentRing.RING_MS` is only a backstop);
+  Stop, swiping the notification away or reading the chat (opened, Mark as read, Reply) cut it short. The sender sees
   nothing different. iOS doesn't ring loudly yet (it needs Apple's Critical Alerts entitlement).
 - A quiet push is saved as a voice message with a silent "🌙 testbot sent you a voice message" notification with Play, never played out loud
   off the chat's screen.

@@ -1060,7 +1060,7 @@
     <string name="urgent_dnd_ask_later">לא עכשיו</string>
     <!-- Urgent texts that ring loudly (2026-12-05, hen) -->
     <string name="urgent_loud_title">צלצול חזק להודעות דחופות</string>
-    <string name="urgent_loud_body">הודעה דחופה מאיש הקשר הזה תצלצל כמו שעון מעורר עד שעוצרים אותה, גם במצב מושתק, ב״נא לא להפריע״ או עם שעון חכם על היד.</string>
+    <string name="urgent_loud_body">הודעה דחופה מאיש הקשר הזה תצלצל פעם אחת, חזק כמו שעון מעורר, גם במצב מושתק, ב״נא לא להפריע״ או עם שעון חכם על היד.</string>
     <string name="urgent_loud_level">עוצמה %1$d%%</string>
     <string name="urgent_loud_test">בדיקה</string>
     <string name="notify_ringing_label">🔔 מצלצלת</string>
