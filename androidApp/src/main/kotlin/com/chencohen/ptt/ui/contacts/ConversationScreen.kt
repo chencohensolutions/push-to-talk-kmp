@@ -2678,7 +2678,7 @@ private fun ConversationScreenIn(
     if ((selected.isNotEmpty() || sheet != null) && androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current != null) {
         androidx.activity.compose.BackHandler { if (sheet != null) sheet = null else selected.clear() }
     }
-    ChatSheetView(sheet, allMessages, group != null, close = { sheet = null }, delete = { ids, everyone -> deleteSoon(ids, everyone) })
+    ChatSheetView(sheet, allMessages, group?.members, close = { sheet = null }, delete = { ids, everyone -> deleteSoon(ids, everyone) })
     fullVideo?.let { id ->
         val playingIt = talk.playing?.clip == id
         LaunchedEffect(playingIt) { if (!playingIt) { delay(400); if (talk.playing?.clip != id) fullVideo = null } }
@@ -3663,7 +3663,7 @@ private fun SelectionBar(count: Int, close: () -> Unit, edit: (() -> Unit)?, inf
 
 /** The sheet over the chat (no dialog window: the quick-reply window has none to give). */
 @Composable
-private fun ChatSheetView(sheet: ChatSheet?, messages: List<TextMessage>, group: Boolean, close: () -> Unit, delete: (List<String>, Boolean) -> Unit) {
+private fun ChatSheetView(sheet: ChatSheet?, messages: List<TextMessage>, members: List<String>?, close: () -> Unit, delete: (List<String>, Boolean) -> Unit) {
     androidx.compose.animation.AnimatedVisibility(
         sheet != null,
         enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)),
@@ -3695,11 +3695,25 @@ private fun ChatSheetView(sheet: ChatSheet?, messages: List<TextMessage>, group:
                                 }
                             }
                             line(stringResource(if (m.outgoing) R.string.chat_info_sent else R.string.chat_info_received), m.at)
-                            if (m.outgoing) {
-                                if (group) {
-                                    m.deliveredTo.entries.sortedBy { it.value }.forEach { (who, at) -> line(stringResource(R.string.chat_info_delivered) + " · " + who, at) }
-                                    m.readBy.entries.sortedBy { it.value }.forEach { (who, at) -> line(stringResource(R.string.chat_info_read) + " · " + who, at) }
-                                } else {
+                            if (members != null) {
+                                // In a group, any message, mine or not (2026-12-06, hen: "for every message, not just
+                                // mine"): each other member, read and when, else received and when, else not yet. Read
+                                // counts as received. The writer has it already and isn't listed.
+                                members.filter { it != m.author }.map { who -> Triple(who, m.readBy[who], m.deliveredTo[who]) }
+                                    .sortedWith(compareBy({ if (it.second != null) 0 else if (it.third != null) 1 else 2 }, { it.second ?: it.third ?: Long.MAX_VALUE }, { it.first }))
+                                    .forEach { (who, read, got) ->
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+                                            Text(who, color = LibraryColors.OnBackground, style = LibraryType.Body, modifier = Modifier.weight(1f))
+                                            val what = when {
+                                                read != null -> stringResource(R.string.chat_info_read) + " " + fmt.format(Date(read))
+                                                got != null -> stringResource(R.string.chat_info_delivered) + " " + fmt.format(Date(got))
+                                                else -> stringResource(R.string.chat_info_not_yet)
+                                            }
+                                            Text(what, color = if (read == null && got == null) LibraryColors.Muted else LibraryColors.OnBackground, style = LibraryType.Body)
+                                        }
+                                    }
+                            } else if (m.outgoing) {
+                                run {
                                     line(stringResource(R.string.chat_info_delivered), m.deliveredAt)
                                     line(stringResource(R.string.chat_info_read), m.readAt)
                                 }

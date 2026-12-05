@@ -204,7 +204,8 @@ placement animation of their own, so they move with it frame by frame; when one 
 **Selecting messages** (2026-11-24, hen, Signal's way): a long press selects a message (a soft highlight); the header
 turns into its actions: ✕ and how many on the start side, then Edit (one text of mine: the same in-place edit box,
 the caret at the end), Info (one: a sheet with when it was sent or received, for mine when it was delivered and read,
-in a group each member's read time, and when it was edited) and Delete. A tap adds or removes others; with more than
+and when it was edited; in a group, for any message, mine or not, each other member with "Read" and when, else
+"Delivered" and when, else "Not yet", read ones first; 2026-12-06, hen: "for every message, not just mine") and Delete. A tap adds or removes others; with more than
 one, only Delete. Back or a tap outside ends it. The edit box keeps only ✓ (18 dp, 48 dp touch area, 6 dp under the
 text). The sheets are drawn in the screen (no dialog window, so the quick-reply window has them too).
 

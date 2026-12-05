@@ -899,6 +899,7 @@
     <string name="chat_info_delivered">Delivered</string>
     <string name="chat_info_read">Read</string>
     <string name="chat_info_edited">Edited</string>
+    <string name="chat_info_not_yet">Not yet</string>
     <string name="chat_close_selection">Close</string>
     <string name="chat_deleted_several">%1$d messages deleted</string>
     <string name="chat_editing">Editing…</string>

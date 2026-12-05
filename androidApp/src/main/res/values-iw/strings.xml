@@ -910,6 +910,7 @@
     <string name="chat_info_delivered">הגיעה</string>
     <string name="chat_info_read">נקראה</string>
     <string name="chat_info_edited">נערכה</string>
+    <string name="chat_info_not_yet">עוד לא</string>
     <string name="chat_close_selection">סגירה</string>
     <string name="chat_deleted_several">%1$d הודעות נמחקו</string>
     <string name="chat_editing">בעריכה…</string>

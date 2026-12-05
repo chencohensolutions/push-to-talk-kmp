@@ -1026,10 +1026,9 @@ internal class Messaging(
             if (!read && message.media?.quiet != true) notifier?.incomingGroup(group, store.messagesWith(group.chat).filter { !it.outgoing && !it.read })
             if (!message.outgoing) scope.launch {
                 previewsHere(group.chat, message.id)
-                sendGroupDelivered(group, message.id)
-                // Read at once (the chat on screen): told to the group as well, as one to one does (2026-12-06: hen's
-                // read circles stayed above messages the members had on screen).
-                if (read) sendGroupRead(group, message.id)
+                // Read at once (the chat on screen): one read receipt, which says delivered too (2026-12-06: hen's read
+                // circles stayed above messages the members had on screen; then the read came a send after the delivered).
+                if (read && sendsRead(group.chat)) sendGroupRead(group, message.id) else sendGroupDelivered(group, message.id)
             }
         },
         onClip = { group, author, clip, at ->
@@ -1039,8 +1038,7 @@ internal class Messaging(
             if (fresh && !mine) {
                 val readNow = readsAtOnce(group.chat)
                 scope.launch {
-                    sendGroupDelivered(group, clip.id)
-                    if (readNow) sendGroupRead(group, clip.id)
+                    if (readNow && sendsRead(group.chat)) sendGroupRead(group, clip.id) else sendGroupDelivered(group, clip.id)
                 }
                 if (readNow) store.message(clip.id)?.let { store.putMessage(it.copy(read = true)) }
                 else if (clip.kind == ClipContent.VOICE) notifier?.incomingGroup(group, store.messagesWith(group.chat).filter { !it.outgoing && !it.read })
