@@ -3405,14 +3405,20 @@ internal class Messaging(
 
     /**
      * Whether this phone tells [chat] what it read: not with Show I've read off for it (2026-12-01, hen: the options
-     * card), nor while this user hides their presence (read here, nothing is told). The reader's phone decides, so the
-     * writer's phone shows every receipt that comes (2026-12-05: it used to hide the circle of anyone whose presence it
-     * couldn't see, and a user who hides their own sees nobody's, so hen saw no one's).
+     * card; read here, nothing is told). Hiding one's presence doesn't hide reading (2026-12-05: the writer's phone used
+     * to hide the circle of anyone whose presence it couldn't see, and a user who hides their own sees nobody's, so hen
+     * saw no one's). The reader's phone decides; the writer's shows every receipt that comes.
      */
-    private fun sendsRead(chat: String): Boolean = chat !in settings.hideReadChats && settings.presenceVisible
+    private fun sendsRead(chat: String): Boolean = chat !in settings.hideReadChats
 
     /** Read receipts that couldn't go yet (not connected), by user; sent once connected. */
     private val pendingReads = mutableMapOf<String, MutableSet<String>>()
+
+    /**
+     * Delivered receipts that couldn't go yet, by user; sent once connected (2026-12-05: a phone woken by a push often
+     * closed before its receipt went, and the writer's dashed circle stayed a few messages up).
+     */
+    private val pendingDelivered = mutableMapOf<String, MutableSet<String>>()
 
     /**
      * Waits until message [id]'s previews are on this phone, if it shares media: its pictures fetched now, its videos
@@ -3431,16 +3437,20 @@ internal class Messaging(
         } catch (e: CancellationException) {
             throw e
         } catch (e: com.chencohen.ptt.relay.SocketUnavailableException) {
-            // A read receipt waits for the connection (a notification's Mark as read); a delivered one is moot by then.
-            if (read) pendingReads.getOrPut(user) { mutableSetOf() } += ids
+            // It waits for the connection (a notification's Mark as read, a phone woken by a push that closed again).
+            (if (read) pendingReads else pendingDelivered).getOrPut(user) { mutableSetOf() } += ids
         } catch (_: Exception) {
             // Refused: they see "sent" instead of "delivered" or "read".
         }
     }
 
     private suspend fun sendPendingReads() {
+        val delivered = pendingDelivered.toMap()
+        pendingDelivered.clear()
         val waiting = pendingReads.toMap()
         pendingReads.clear()
+        // A read one says delivered too: only what wasn't read since goes as delivered.
+        delivered.forEach { (user, ids) -> (ids - waiting[user].orEmpty()).takeIf { it.isNotEmpty() }?.let { sendReceipt(user, read = false, it.toList()) } }
         waiting.forEach { (user, ids) -> sendReceipt(user, read = true, ids.toList()) }
     }
 

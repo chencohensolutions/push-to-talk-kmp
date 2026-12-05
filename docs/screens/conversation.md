@@ -116,12 +116,13 @@ while sending, an empty ring once the server has it, a solid dot once it is on t
 change eases (the ring closes, then fills). Their small letter circle sits right after the last message of mine they
 read, gliding down as they read; a tap shows when they read it ("read 20:44"). When they read everything it sits at the
 very end, and when they start Live typing that circle grows into their live draft (and back if they clear it).
-No circle when they hide their presence: their phone sends no read receipts then, as with Show I've read off (their
-marks stop at the dot). The reader's phone decides, not mine (2026-12-05: hiding my own presence hides everyone's from
-me, and it used to hide every circle too). In a group (2026-11-23, hen) each member's
+No circle when they turned Show I've read off for this chat: their phone sends no read receipts then (their marks
+stop at the dot). Hiding one's presence doesn't hide reading; the reader's phone decides, not mine (2026-12-05: hiding
+my own presence hides everyone's from me, and it used to hide every circle too). A delivered receipt that couldn't go
+(a phone woken by a push that closed again) waits for the connection, as a read one does. In a group (2026-11-23, hen) each member's
 phone sends one read receipt to the group (end to end, through the group Send, no push), and each member's circle
 sits under the last message of mine they read: at most 3 in one place, then "+N"; a tap lists who read and when. A
-member who hides their presence sends no read receipts, so shows no circle; a message of mine counts as read once anyone read it or a later one.
+member with Show I've read off for the group shows no circle; a message of mine counts as read once anyone read it or a later one.
 
 **Transitions** (2026-11-23, hen: "everything with a transition, no sharp changes"): every item in the chat fades and
 slides in and out and glides when it moves (200 ms); the marks cross-fade; the button row folds away and back with the
@@ -648,7 +649,7 @@ fill does):
 
 **Their faces** (22 dp), in the gap under a message of mine, on my side (the bubbles' own edge; the left in Hebrew):
 
-- A face in a whole green ring after the last message of mine they read (none comes when they hide their presence); a faint
+- A face in a whole green ring after the last message of mine they read (none comes with their Show I've read off); a faint
   face in a dashed circle under the last one their phone has. In the same gap only the ringed face shows.
 - The gap between two messages is the chat's usual 6 dp. Only a gap with faces is taller (26 dp more), the faces in its
   middle, and the gap under my last message (a reply too, and the last of mine on a thread's page) always is, faces or

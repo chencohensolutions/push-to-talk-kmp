@@ -914,9 +914,9 @@ private fun ConversationScreenIn(
         // Their faces in the gaps under my messages (2026-11-26, hen): a dashed circle under the last one their phone
         // has, a ringed face after the last one they read. Not rows of the list (rows coming and going made the chat
         // jump): each gap is part of its message's own item, with no room at all without faces, and a face that moves
-        // on glides from its gap to the next while one closes and the other opens. Someone who hides their presence
-        // sends no read receipts (Messaging.sendsRead), so every receipt that came shows: their presence can't say,
-        // since the server hides everyone's from a user who hides their own (2026-12-05, hen saw no circle of Sharon's).
+        // on glides from its gap to the next while one closes and the other opens. The reader's phone decides whether
+        // it tells (Messaging.sendsRead), so every receipt that came shows: presence can't say, since the server hides
+        // everyone's from a user who hides their own (2026-12-05, hen saw no circle of Sharon's).
         val hiddenReaders = emptySet<String>()
         // The chat's rows (2026-11-29, hen: "I think it's architecture"): worked out whole, away from the main thread, by
         // the chat's ChatRowsController from what the chat is now, and only drawn here. Threads (the chat reads in real
