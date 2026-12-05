@@ -1775,6 +1775,24 @@ internal class Messaging(
         _state.update { it.copy(versions = versionsOf(settings.contactVersions)) }
     }
 
+    /**
+     * Forgets the app versions of phones the server no longer lists for a contact ([listed]: each listed contact's
+     * device numbers). A reinstalled phone enrolls as a new device and the old one is revoked (Start over), but the
+     * version the old one told stayed under its number, so the contact's page showed two phones for one (2026-12-05,
+     * hen: Sharon's 1.4.54 on "Phone 3" beside her 1.4.57 on "Phone 4"). A contact listed with no device at all keeps
+     * what was told (that is a gap, not a phone gone), and one not listed is left alone.
+     */
+    private fun dropGoneVersions(listed: Map<String, Set<Int>>) {
+        val all = settings.contactVersions
+        val kept = all.mapValues { (user, devices) ->
+            val now = listed[user]?.takeIf { it.isNotEmpty() } ?: return@mapValues devices
+            devices.filterKeys { it.toIntOrNull() in now }
+        }
+        if (kept == all) return
+        settings.contactVersions = kept
+        _state.update { it.copy(versions = versionsOf(kept)) }
+    }
+
     /** The app went to the back. */
     fun stop() {
         foreground = false
@@ -2777,6 +2795,7 @@ internal class Messaging(
                 )
             )
         }
+        dropGoneVersions(answer.contacts.associate { it.user to it.devices.keys })
         publish()
         // A contact this phone didn't know, with no messages here (a new install): our history is asked of them.
         wantHistoryFrom(arrived)

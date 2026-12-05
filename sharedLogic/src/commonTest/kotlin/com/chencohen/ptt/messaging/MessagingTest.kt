@@ -1135,6 +1135,36 @@ class MessagingTest {
         dana.stop()
     }
 
+    /** A reinstalled phone's old install, gone from the server, leaves the contact's "Their app" (2026-12-05, sharonmu). */
+    @Test
+    fun aPhoneGoneFromTheServerLeavesTheirApp() = runTest {
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        dana.messaging.takeAbout("hen", 1, "1.4.54")
+        hen.stop()
+
+        // While the server lists that phone, its version stays.
+        dana.messaging.refreshContacts()
+        assertEquals(setOf(1), dana.state.versions["hen"]?.keys)
+
+        // Hen installs again (a new device number) and starts over, which signs the old install out; the new one
+        // tells its version too.
+        val again = Phone(server, "hen", 2, this, 7)
+        again.controller.start()
+        advanceUntilIdle()
+        again.messaging.replaceIdentityKey()
+        advanceUntilIdle()
+        dana.messaging.takeAbout("hen", 2, "1.4.57")
+        dana.messaging.refreshContacts()
+        assertEquals(setOf(2), dana.state.versions["hen"]?.keys)
+        assertEquals("1.4.57", dana.state.versions["hen"]?.get(2)?.version)
+        assertEquals(setOf("2"), dana.settings.contactVersions["hen"]?.keys, "kept as forgotten")
+        again.stop()
+        dana.stop()
+    }
+
     @Test
     fun startingOverGetsTheHistoryOnceTheContactAccepts() = runTest {
         val server = FakeServer()
