@@ -16,7 +16,6 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -42,10 +41,9 @@ internal val LocalPeerStatus = compositionLocalOf<(String) -> PeerStatus?> { { n
 /** "Driving · since 18:40" or "Home · since 17:10" (a day or more ago: its date). */
 @Composable
 internal fun statusText(status: PeerStatus): String {
-    val context = LocalContext.current
     val now = System.currentTimeMillis()
     val since = android.text.format.DateUtils.formatSameDayTime(status.since, now, java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).toString()
-    return context.getString(if (status.driving) R.string.status_driving_since else R.string.status_home_since, since)
+    return stringResource(if (status.driving) R.string.status_driving_since else R.string.status_home_since, since)
 }
 
 @Composable
