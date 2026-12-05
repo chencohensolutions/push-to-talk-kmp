@@ -221,7 +221,7 @@ internal fun SwipeToReply(
 @Composable
 internal fun replyName(message: TextMessage, contactName: String): String = when {
     message.outgoing -> stringResource(R.string.chat_reply_you)
-    else -> message.author ?: contactName
+    else -> message.author?.let { memberName(it) } ?: contactName
 }
 
 /** A few words of what [message] (its item [item], or the whole) says, for the reply bar. */

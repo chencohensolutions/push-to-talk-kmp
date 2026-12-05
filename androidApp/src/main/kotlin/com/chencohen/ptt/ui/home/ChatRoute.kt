@@ -384,6 +384,7 @@ internal fun ChatRoute(
             bright = same(slice.bright),
             // In a group, each member's own colour (2026-11-27, hen: "in group chat there should be color for every contact").
             memberHues = same(slice.memberHues),
+            memberNames = same(slice.memberNames),
             contact = contact,
             messages = slice.messages,
             header = same(ConversationHeader(typing = (typingUntil ?: 0) > now, presence = slice.presence)),

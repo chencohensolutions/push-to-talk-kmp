@@ -61,14 +61,16 @@ class ChatListTest {
 
     @Test
     fun aGroupsLineIsGoneOrTheLastWithItsWriterOrTheCount() {
-        assertEquals(RowLineKind.GONE, ChatList.line(family.copy(gone = true), text("m", family.chat, 1)).kind)
-        val last = ChatList.line(family, text("m", family.chat, 1, author = "dana"))
+        assertEquals(RowLineKind.GONE, ChatList.line(family.copy(gone = true), text("m", family.chat, 1), null).kind)
+        val last = ChatList.line(family, text("m", family.chat, 1, author = "dana"), null)
         assertEquals(RowLineKind.LAST, last.kind)
         assertTrue(last.group)
-        val members = ChatList.line(family, null)
+        assertEquals("dana", last.author)
+        assertEquals("Dana Levi", ChatList.line(family, text("m", family.chat, 1, author = "dana"), "Dana Levi").author)
+        val members = ChatList.line(family, null, null)
         assertEquals(RowLineKind.MEMBERS, members.kind)
         assertEquals(1, members.count)
-        assertNull(ChatList.lineOf(ChatListRow("x", null, null, null, 0, false)))
+        assertNull(ChatList.lineOf(ChatListRow("x", null, null, null, 0, false, null)))
     }
 
     @Test
@@ -115,5 +117,17 @@ class ChatListTest {
         assertTrue(ChatPicks.canPick(family, "hen"))
         assertEquals(false, ChatPicks.canPick(family.copy(gone = true), "hen"))
         assertEquals(false, ChatPicks.canPick(family, "dana"))
+    }
+
+    @Test
+    fun aGroupsRowNamesItsLastWriterAsThisPhoneNamedThem() {
+        val state = MessagingState(
+            contacts = listOf(dana.copy(nickname = "Dana Levi")),
+            groups = listOf(family),
+            lastMessages = mapOf(family.chat to text("m", family.chat, 1, author = "dana")),
+        )
+        assertEquals("Dana Levi", ChatList.lineOf(ChatList.rows(state, "hen").single { it.group != null })!!.author)
+        val stranger = state.copy(lastMessages = mapOf(family.chat to text("m", family.chat, 1, author = "tal")))
+        assertEquals("tal", ChatList.lineOf(ChatList.rows(stranger, "hen").single { it.group != null })!!.author)
     }
 }

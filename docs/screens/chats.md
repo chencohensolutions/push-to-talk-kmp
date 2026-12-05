@@ -8,7 +8,7 @@ Chats and Calls tabs and their segmented pill at the bottom are gone, and Push s
 
 - **Chats' list**: the Talk screen's list (everyone in Chats' order, the latest text first, then the
   newest contacts and groups: `ChatList.rows`). Each row says what Chats' row said (`ChatList.line`: Blocked; "Safety
-  number changed" in orange; "Waiting for them to confirm"; "You: …"; a group's "author: …"; Paired) and its unread
+  number changed" in orange; "Waiting for them to confirm"; "You: …"; a group's "author: …", the author named as their contact is here; Paired) and its unread
   count. A touch puts it on the stage; a touch on the stage opens the [conversation](conversation.md).
 - **Calls' list**: a call's entries are in its chat ([calls.md](calls.md)); a missed call of theirs, while it is the
   chat's last message, is its row's line in red.

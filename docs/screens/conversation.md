@@ -811,7 +811,10 @@ beside its title, chosen by default (Settings' brightness). Moving it gives the 
 everyone goes back. It stays on this phone (not synced: each phone and theme differs).
 
 In a group the sender's name is inside their bubble, at its top, and only on the first of their messages in a row,
-until someone else's comes; the bubble's time is in the same colour as the name (2026-11-27, hen).
+until someone else's comes; the bubble's time is in the same colour as the name (2026-11-27, hen). The name is the one this
+phone gave their contact (Rename), else the name they gave themselves, else their user name (2026-12-04, hen: "in
+group chat, i need to see the names that i set for each contact"); so is the name in a reply's "Reply to …", the
+new-replies pill, a live draft and a burst's line.
 
 ## Shared pictures, videos and files (2026-11-28, hen; being built)
 

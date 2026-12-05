@@ -297,6 +297,8 @@ internal fun ConversationScreen(
     bright: List<Int>? = null,
     /** A group's members' colours (TalkSettings.memberHues): their bubbles, faces, names and live drafts. */
     memberHues: Map<String, Int> = emptyMap(),
+    /** A group's members as this phone names them (ChatSlice.memberNames): the name over their messages. */
+    memberNames: Map<String, String> = emptyMap(),
     /**
      * What plays now, with how far it got, held and not read here: a clip's own row reads it as it draws, so each step
      * of a clip playing builds that row and nothing else (2026-11-29, hen: "I think it's architecture"). Null: [talk]'s.
@@ -310,7 +312,7 @@ internal fun ConversationScreen(
         androidx.compose.ui.platform.LocalLayoutDirection provides com.chencohen.ptt.ui.talk.chatLayout(direction, phone),
     ) {
         com.chencohen.ptt.ui.style.ChatColors(colors.first, colors.second, bright) {
-          androidx.compose.runtime.CompositionLocalProvider(LocalMemberHues provides memberHues) {
+          androidx.compose.runtime.CompositionLocalProvider(LocalMemberHues provides memberHues, LocalMemberNames provides memberNames) {
             ConversationScreenIn(user, contact, messages, header, actions, group, talk, talkLine, drafts, pushVideo, warmCamera, presences, embeddedHeader, seeThrough, draftCarets, draftReplies, viewing, liveEdits, live, embeddedFull, embeddedCalm, stage, pushTo, writeHint, writeOpens, playing, split)
           }
         }
@@ -1867,7 +1869,7 @@ private fun ConversationScreenIn(
                                 // A reply to the whole of a picture message whose message is folded above: it is whole here, over its replies.
                                 if (row.showMessage) MemberHue(if (root.outgoing) null else root.author) {
                                     androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalTransfers provides actions.transfers, com.chencohen.ptt.ui.media.LocalClips provides actions.mediaClip, com.chencohen.ptt.ui.media.LocalEncoding provides actions.encoding) {
-                                        com.chencohen.ptt.ui.media.MediaMessage(root, actions.mediaPreview, actions.openMedia, actions.retry, reach = if (root.outgoing) ReadMarks.Reach.RECEIVED else null, author = if (group != null && !root.outgoing) root.author else null, modifier = Modifier.padding(bottom = 6.dp).testTag("piece-message-${root.id}"))
+                                        com.chencohen.ptt.ui.media.MediaMessage(root, actions.mediaPreview, actions.openMedia, actions.retry, reach = if (root.outgoing) ReadMarks.Reach.RECEIVED else null, author = if (group != null && !root.outgoing) root.author?.let { memberName(it) } else null, modifier = Modifier.padding(bottom = 6.dp).testTag("piece-message-${root.id}"))
                                     }
                                 }
                                 MemberHue(if (root.outgoing) null else root.author) {
@@ -1984,7 +1986,7 @@ private fun ConversationScreenIn(
                                                         horizontalAlignment = look.side,
                                                     ) {
                                                         when (row) {
-                                                            is ChatRow.MediaTop -> MediaTopPart(message, look, author = if (row.bubble.showAuthor && !message.outgoing) message.author else null)
+                                                            is ChatRow.MediaTop -> MediaTopPart(message, look, author = if (row.bubble.showAuthor && !message.outgoing) message.author?.let { memberName(it) } else null)
                                                             is ChatRow.MediaItem -> {
                                                                 // The replies under the picture before it reach this one, unless they are in their page now.
                                                                 val before = media?.items?.getOrNull(row.at - 1)?.id
@@ -2068,7 +2070,8 @@ private fun ConversationScreenIn(
                         // A burst the chat doesn't keep: nothing while it is live (the panels show it), then a muted
                         // line; a run of them is one line.
                         row is ChatRow.Trace -> Isolated {
-                            val nameOf = { m: TextMessage -> if (group != null) m.author ?: m.user else contact?.name ?: user }
+                            val names = LocalMemberNames.current
+                            val nameOf = { m: TextMessage -> if (group != null) (m.author ?: m.user).let { names[it] ?: it } else contact?.name ?: user }
                             Box(Modifier.animateItem(ease, move, ease).rowSpace(row).seeThrough(seeThrough)) {
                                 if (row.run.size == 1) {
                                     TalkTrace(row.run[0], nameOf(row.run[0]))
@@ -2185,7 +2188,7 @@ private fun ConversationScreenIn(
                 var shown by remember { mutableStateOf(oldest) }
                 oldest?.let { shown = it }
                 shown?.let { reply ->
-                    NewReplyPill(reply.author ?: contact?.name ?: user, newReplies.size.coerceAtLeast(1)) {
+                    NewReplyPill(reply.author?.let { memberName(it) } ?: contact?.name ?: user, newReplies.size.coerceAtLeast(1)) {
                         val ref = reply.replyTo ?: return@NewReplyPill
                         newReplies.removeAll { it.replyTo?.id == ref.id }
                         // Its thread opens in its sheet, as the chat glides to what it answers.
@@ -2216,7 +2219,7 @@ private fun ConversationScreenIn(
                 threadHints.firstOrNull()?.let { shownHint = it }
                 shownHint?.let { hint ->
                     val who = hint.draft.who ?: user
-                    ThreadDraftHint(who, if (hint.draft.who != null) who else contact?.name ?: user) {
+                    ThreadDraftHint(who, if (hint.draft.who != null) memberName(who) else contact?.name ?: user) {
                         val index = hint.row?.let { rowsNow.value.index[it] }
                         if (index != null) scope.launch { list.animateScrollToItem(index) }
                     }
@@ -3181,7 +3184,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 message, actions.mediaPreview, actions.openMedia, actions.retry,
                 reach = if (message.outgoing) (if (held) ReadMarks.Reach.SENDING else reach ?: ReadMarks.Reach.RECEIVED) else null,
                 progress = uploadOf(actions.uploads, message.id),
-                author = if (showAuthor && !message.outgoing) message.author else null,
+                author = if (showAuthor && !message.outgoing) message.author?.let { memberName(it) } else null,
                 liveEdit = liveEdit,
             ) }
         }
@@ -3260,7 +3263,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
         ) {
           com.chencohen.ptt.ui.style.MineInk(if (look != null && !isFace) look.ink() else LibraryColors.OnMine) {
             if (showAuthor && !mine && message.author != null) {
-                Text(message.author!!, color = if (LocalMemberHues.current.isEmpty()) LibraryColors.Accent else LibraryColors.OnTheirs, style = LibraryType.Small, modifier = Modifier.padding(bottom = 2.dp))
+                Text(memberName(message.author!!), color = if (LocalMemberHues.current.isEmpty()) LibraryColors.Accent else LibraryColors.OnTheirs, style = LibraryType.Small, modifier = Modifier.padding(bottom = 2.dp))
             }
             if (message.deleted) {
                 // Deleted by its author: only a faint mark is left.
@@ -3379,7 +3382,7 @@ private fun LiveBubble(line: LiveLine, group: Boolean) {
         ) {
             // In a group the author's name on top, as on their messages: the same line before and after.
             if (who != null) {
-                Text(who, color = if (LocalMemberHues.current.isEmpty()) LibraryColors.Accent else LibraryColors.OnTheirs, style = LibraryType.Small, modifier = Modifier.padding(bottom = 2.dp))
+                Text(memberName(who), color = if (LocalMemberHues.current.isEmpty()) LibraryColors.Accent else LibraryColors.OnTheirs, style = LibraryType.Small, modifier = Modifier.padding(bottom = 2.dp))
             }
             // While they write: the text itself, nothing around it that measures, eases or clips (2026-11-24, hen: the
             // first Hebrew letter flashed at the edge on every keystroke). Their caret where it is, or, not said (or the
@@ -4206,6 +4209,13 @@ class ChatLive(
 /** A group's members' colours (hue indexes by user), for their bubbles, faces, names and live drafts. */
 internal val LocalMemberHues = androidx.compose.runtime.compositionLocalOf<Map<String, Int>> { emptyMap() }
 
+/** A group's members as this phone names them (ChatSlice.memberNames, by user), for the names over their messages. */
+internal val LocalMemberNames = androidx.compose.runtime.compositionLocalOf<Map<String, String>> { emptyMap() }
+
+/** [user] as this phone names them in the chat: the name given their contact, else their user name. */
+@Composable
+internal fun memberName(user: String): String = LocalMemberNames.current[user] ?: user
+
 /**
  * The floating chat in two windows (2026-11-29, hen: "the textbox should be floating from the bottom with dismiss
  * button, the chat should enter from the top of the screen"): the conversation screen is composed once, in the card
@@ -4279,11 +4289,13 @@ private fun SplitBottomOut(split: SplitBottom, bottom: @Composable () -> Unit, t
     val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
     val colours = com.chencohen.ptt.ui.style.carriedChatColors()
     val hues = LocalMemberHues.current
+    val names = LocalMemberNames.current
     val hear = com.chencohen.ptt.ui.talk.LocalHear.current
     val now = androidx.compose.runtime.rememberUpdatedState(bottom)
     val directionNow = androidx.compose.runtime.rememberUpdatedState(direction)
     val coloursNow = androidx.compose.runtime.rememberUpdatedState(colours)
     val huesNow = androidx.compose.runtime.rememberUpdatedState(hues)
+    val namesNow = androidx.compose.runtime.rememberUpdatedState(names)
     val hearNow = androidx.compose.runtime.rememberUpdatedState(hear)
     val touchedNow = androidx.compose.runtime.rememberUpdatedState(touched)
     val out: @Composable () -> Unit = remember(split) {
@@ -4291,6 +4303,7 @@ private fun SplitBottomOut(split: SplitBottom, bottom: @Composable () -> Unit, t
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.ui.platform.LocalLayoutDirection provides directionNow.value,
                 LocalMemberHues provides huesNow.value,
+                LocalMemberNames provides namesNow.value,
                 com.chencohen.ptt.ui.talk.LocalHear provides hearNow.value,
             ) {
                 coloursNow.value {
