@@ -11,8 +11,8 @@ import kotlinx.serialization.protobuf.ProtoNumber
 // sees it: through the talk room every 5 minutes while both phones are in a one-to-one chat's room, to a contact who
 // shows it in their chat header (BatteryWantContent, RoomBattery; 2026-12-05, hen: "move the battery status updates
 // to room"), plus a message when charging starts or stops ("keep the plug and unplug"), one when sharing is turned
-// on, and -1 when sharing is turned off. No asks are sent any more (from 2026-12-01 to 12-05 the open chat asked every
-// minute; older phones still do, and are answered).
+// on, and -1 when sharing is turned off. There are no asks (from 2026-12-01 to 12-05 the open chat asked every minute;
+// that was removed whole, and an older phone's ask is ignored).
 
 /** The sender's battery: [percent] 0..100, or -1 when they stopped sharing it; [charging]. */
 @Serializable
@@ -20,10 +20,6 @@ internal data class BatteryContent(
     @ProtoNumber(1) val percent: Int = -1,
     @ProtoNumber(2) val charging: Boolean = false,
 )
-
-/** Asks for the receiver's battery now (Content.batteryAsk). Sent only by older phones (until 2026-12-05). */
-@Serializable
-internal data class BatteryAskContent(@ProtoNumber(1) val now: Boolean = true)
 
 /**
  * The sender shows the receiver's battery in their chat's header ([on]), or no longer (2026-12-05, hen): the receiver,
@@ -51,9 +47,6 @@ object BatteryRules {
 
     /** [BatteryWantContent] goes again with a reading that came by message no more often than this. */
     const val WANT_AGAIN_MS = 60 * 60_000L
-
-    /** One contact's asks (from older phones) are answered no more often than this. */
-    const val ANSWER_EVERY_MS = 20_000L
 
     /**
      * The step [percent] is in, kept with what was told (only charging is compared): tens above [LOW] (the contact page's number stays

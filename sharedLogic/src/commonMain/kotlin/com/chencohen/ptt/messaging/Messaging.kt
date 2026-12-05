@@ -787,37 +787,6 @@ internal class Messaging(
         }
     }
 
-    /** When each contact's ask was last answered. */
-    private val batteryAnswered = mutableMapOf<String, Long>()
-
-    /**
-     * [user] asks for this phone's battery ([BatteryAskContent]): told now, live only, if it is shared with them;
-     * otherwise nothing goes back, not even that they asked. Only older phones ask (until 2026-12-05 the open chat
-     * asked every minute); this phone's battery now goes through the room ([roomBatteryFor]).
-     */
-    private fun answerBatteryAsk(user: String) {
-        // Logged so a contact's "she doesn't answer" can be read off either phone (2026-12-05, hen).
-        if (user !in talkSettings().batteryShare || ownPercent < 0) {
-            println("TalkBattery: $user asked; not answered: ${if (ownPercent < 0) "level unknown" else "not shared with them"}")
-            return
-        }
-        val last = batteryAnswered[user]
-        if (last != null && now() - last < BatteryRules.ANSWER_EVERY_MS) return
-        println("TalkBattery: $user asked; answered $ownPercent%")
-        batteryAnswered[user] = now()
-        val content = BatteryContent(ownPercent, ownCharging)
-        scope.launch {
-            try {
-                sender.send(user, Content(battery = content), pushKind = PushKind.NONE, ephemeral = true)
-                // Its step is told with it: no second message for it (shareBattery).
-                settings.batteryTold = settings.batteryTold + (user to BatteryRules.step(content.percent, content.charging))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
-        }
-    }
-
     /** Tells the chat in view that it is (and the one left that it isn't); not when this user hides being online. */
     private fun updateViewing() {
         val target = ((openChat?.takeIf { foreground }) ?: windowChat)?.takeIf { settings.presenceVisible }
@@ -4043,7 +4012,6 @@ internal class Messaging(
         content.colors?.let { takeColors(contact.user, it) }
         content.battery?.let { takeBattery(contact.user, it) }
         content.batteryWant?.let { takeBatteryWant(contact.user, it.on) }
-        if (content.batteryAsk != null && contact.paired && !contact.blocked) answerBatteryAsk(contact.user)
         if (content.mediaRequest != null || content.mediaReply != null || content.holdings != null) media.took(contact.user, contact.user, envelope.senderDevice, content)
         content.profile?.let { profile ->
             if (profile.needPicture) {

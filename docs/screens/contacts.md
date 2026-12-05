@@ -119,8 +119,8 @@ Their level is under their name on the contact's page, and its switches are a ca
   through the room's data channel (`RoomBattery`, sealed with my room key, the sender's "user.device" in its aad) when
   they join, then every 5 minutes while both stay (`BatteryRules.ROOM_EVERY_MS`). Only when I show their battery in
   my header (below) and they share it with me. Outside the room, the last reading stays with its age. From 2026-12-01
-  to 12-05 the open chat asked every minute over /ws, live only (`BatteryAskContent`); older phones still ask, and are
-  answered as before, at most once in 20 s.
+  to 12-05 the open chat asked every minute over /ws, live only; that was removed whole, and an older phone's ask is
+  ignored.
 - **Show her battery in the chat header** (his, theirs by their gender; 2026-12-01, hen), off by default, for each
   chat: on, their shared battery is always in that chat's header line.
   Turning it on or off tells their phone (`BatteryWantContent`, queued, no push; again with a reading that comes by
