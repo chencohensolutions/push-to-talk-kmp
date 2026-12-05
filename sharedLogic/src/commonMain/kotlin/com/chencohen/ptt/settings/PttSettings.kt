@@ -202,6 +202,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         set(value) = store.putString(KEY_PEER_BATTERY, json.encodeToString(value))
 
     /** The battery step (BatteryRules.step) last told each chat; "off" once told it stopped. */
+    /** The contacts who show this phone's battery in their chat header (BatteryWantContent), for RoomBattery. */
+    var batteryWantedBy: Set<String>
+        get() = store.getString(KEY_BATTERY_WANTED_BY)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_BATTERY_WANTED_BY, json.encodeToString(value.sorted()))
+
     var batteryTold: Map<String, String>
         get() = store.getString(KEY_BATTERY_TOLD)?.let { runCatching { json.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty()
         set(value) = store.putString(KEY_BATTERY_TOLD, json.encodeToString(value))
@@ -536,6 +541,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_BATTERY_HEADER = "battery_header"
         private const val KEY_PEER_BATTERY = "battery_peers"
         private const val KEY_BATTERY_TOLD = "battery_told"
+        private const val KEY_BATTERY_WANTED_BY = "battery_wanted_by"
         private const val KEY_KEEP_VIDEO = "talk_keep_video"
         private const val KEY_BOTH_LIVE_CALL = "talk_both_live_call"
         private const val KEY_DOWNLOADED_CALLS = "calls_downloaded"

@@ -129,17 +129,18 @@ internal data class Content(
      * Older apps skip it.
      */
     @ProtoNumber(40) val battery: BatteryContent? = null,
-    /**
-     * The sender has this chat open and asks for the receiver's battery now (2026-12-01, hen; Battery.kt). Answered
-     * with [battery] only where the receiver shares it with them; live only. Older apps skip it.
-     */
-    @ProtoNumber(41) val batteryAsk: BatteryAskContent? = null,
+    // 41 was an ask for the receiver's battery (2026-12-01, dropped 2026-12-05: it goes through the talk room).
     /**
      * The sender's phone can't open a group message of the receiver's: it asks for their sender key again (2026-12-04,
      * hen: Sharon's key was dropped on hen's phone as she joined, and nothing she sent to the group ever opened there).
      * Older apps skip it.
      */
     @ProtoNumber(42) val senderKeyRequest: SenderKeyRequestContent? = null,
+    /**
+     * The sender shows the receiver's battery in their chat header, or stopped (2026-12-05, hen; Battery.kt): the
+     * receiver sends it through the talk room while both are in it. Older apps skip it.
+     */
+    @ProtoNumber(43) val batteryWant: BatteryWantContent? = null,
 )
 
 /** The call in this chat was ended by the sender. */

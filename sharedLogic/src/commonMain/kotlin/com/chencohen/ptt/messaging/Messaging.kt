@@ -573,7 +573,6 @@ internal class Messaging(
             val was = field
             field = value
             updateViewing()
-            updateBatteryAsk()
             publishFront()
             if (was != value) {
                 was?.let { sendWarm(it, false) }
@@ -732,73 +731,58 @@ internal class Messaging(
     private var viewingChat: String? = null
     private var viewingJob: kotlinx.coroutines.Job? = null
 
-    private var askingChat: String? = null
-    private var askJob: kotlinx.coroutines.Job? = null
 
-    /**
-     * Asks the open chat's contact for their battery (2026-12-01, hen: "request battery status when i enter the chat,
-     * and request update every one minute only when im in the chat"): one to one, at once and then every minute while
-     * the chat is open and the app in front. Live only, never a wake-up. Only a contact who shares their battery with
-     * me is asked (2026-12-03, hen: "request only from users that approved to share their battery", an ask wakes
-     * their phone's radio for nothing otherwise): one whose reading I keep ([MessagingState.battery]), which their
-     * phone sends by itself when they turn sharing on, and takes away (-1) when they turn it off.
-     */
-    private fun updateBatteryAsk() = updateBatteryAsk(askNow = true)
+    /** The contacts whose header shows their battery were last told so (BatteryWantContent) at, this run. */
+    private val wantTold = mutableMapOf<String, Long>()
 
-    /** [askNow] false: the first ask waits a minute (a reading just came by itself). */
-    private fun updateBatteryAsk(askNow: Boolean) {
-        val target = openChat?.takeIf { foreground && Group.idOf(it) == null }
-        if (target == askingChat && askJob?.isActive == true) return
-        askingChat = target
-        askJob?.cancel()
-        askJob = null
-        if (target == null || target !in _state.value.battery) return
-        askJob = scope.launch {
-            if (!askNow) kotlinx.coroutines.delay(BatteryRules.ASK_EVERY_MS)
-            // Stops when they stop sharing (their -1 takes their reading away).
-            while (target in _state.value.battery) {
-                // Not sent (not connected yet, or it failed): again in a second.
-                if (sendBatteryAsk(target)) kotlinx.coroutines.delay(BatteryRules.ASK_EVERY_MS)
-                else kotlinx.coroutines.delay(1_000)
+    /** Tells [user] whether their battery is in this phone's header for them ([on]); queued, no push. */
+    private fun tellBatteryWant(user: String, on: Boolean) {
+        val contact = store.contact(user)?.takeIf { it.paired && !it.blocked } ?: return
+        wantTold[user] = now()
+        scope.launch {
+            try {
+                sender.send(contact.user, Content(batteryWant = BatteryWantContent(on)), pushKind = PushKind.NONE)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                wantTold.remove(user)
             }
         }
     }
 
-    /** True when it went out. */
-    private suspend fun sendBatteryAsk(chat: String): Boolean {
-        if (socket.state.value !is SocketState.Live) return false
-        val contact = store.contact(chat)?.takeIf { it.paired && !it.blocked } ?: return false
-        return try {
-            sender.send(contact.user, Content(batteryAsk = BatteryAskContent()), pushKind = PushKind.NONE, ephemeral = true)
-            true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            false
-        }
+    /** [user] shows this phone's battery in their header, or stopped ([BatteryWantContent]). */
+    private fun takeBatteryWant(user: String, on: Boolean) {
+        val wanted = settings.batteryWantedBy
+        if ((user in wanted) == on) return
+        settings.batteryWantedBy = if (on) wanted + user else wanted - user
+        if (on && live.inRoomWith(user, user)) roomBatteryFor(user, user)
     }
 
-    /** When each contact's ask was last answered. */
-    private val batteryAnswered = mutableMapOf<String, Long>()
+    /** Whether this phone's battery goes to [user] through the room: they want it, it is shared with them, it is known. */
+    private fun sendsRoomBattery(user: String): Boolean =
+        user in settings.batteryWantedBy && user in talkSettings().batteryShare && ownPercent >= 0
+
+    private val roomBatteryJobs = mutableMapOf<String, kotlinx.coroutines.Job>()
+    private val roomBatteryAt = mutableMapOf<String, Long>()
 
     /**
-     * [user] asks for this phone's battery ([BatteryAskContent]): told now, live only, if it is shared with them;
-     * otherwise nothing goes back, not even that they asked.
+     * [user] is in [chat]'s room with this phone: while both stay in it, this phone's battery goes to them through it
+     * every 5 minutes (RoomBattery; 2026-12-05, hen: "if she is in the room and all requirements applied she sent me her
+     * battery once in 5 minutes"). One-to-one chats only.
      */
-    private fun answerBatteryAsk(user: String) {
-        if (user !in talkSettings().batteryShare || ownPercent < 0) return
-        val last = batteryAnswered[user]
-        if (last != null && now() - last < BatteryRules.ANSWER_EVERY_MS) return
-        batteryAnswered[user] = now()
-        val content = BatteryContent(ownPercent, ownCharging)
-        scope.launch {
-            try {
-                sender.send(user, Content(battery = content), pushKind = PushKind.NONE, ephemeral = true)
-                // Its step is told with it: no second message for it (shareBattery).
-                settings.batteryTold = settings.batteryTold + (user to BatteryRules.step(content.percent, content.charging))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
+    private fun roomBatteryFor(chat: String, user: String) {
+        if (chat != user || Group.idOf(chat) != null || !sendsRoomBattery(user)) return
+        if (roomBatteryJobs[user]?.isActive == true) return
+        roomBatteryJobs[user] = scope.launch {
+            while (live.inRoomWith(chat, user) && sendsRoomBattery(user)) {
+                val last = roomBatteryAt[user]
+                if (last == null || now() - last >= BatteryRules.ROOM_EVERY_MS) {
+                    if (live.tellBattery(chat, user, ownPercent, ownCharging)) {
+                        roomBatteryAt[user] = now()
+                        println("TalkBattery: told $user $ownPercent% through the room")
+                    }
+                }
+                kotlinx.coroutines.delay(BatteryRules.ROOM_EVERY_MS)
             }
         }
     }
@@ -1422,6 +1406,14 @@ internal class Messaging(
         talk.tellsMuted = { chat -> _state.value.talkSettings.tellsMuted(chat) }
         // "Playing now" through the room (RoomHeard), ahead of the chat message that says it.
         live.onHeard = { c, i, b, s -> talk.onRoomHeard(c, i, b, s) }
+        // Batteries through the room (RoomBattery): mine to who wants it as they come in, theirs as it comes.
+        live.onJoined = { chat, user -> roomBatteryFor(chat, user) }
+        live.onBattery = { chat, identity, level ->
+            val user = Identity.user(identity)
+            if (chat == user && Group.idOf(chat) == null && store.contact(user)?.let { it.paired && !it.blocked } == true) {
+                takeBattery(user, BatteryContent(level.percent, level.charging), byRoom = true)
+            }
+        }
         live.onStopped = { identity -> talk.onStopped(identity) }
         live.onLost = { chat -> talk.onRoomLost(chat) }
         live.msSinceShownLive = { talk.msSinceMicShownLive() }
@@ -1485,7 +1477,6 @@ internal class Messaging(
     suspend fun start() {
         foreground = true
         updateViewing()
-        updateBatteryAsk()
         // Back in front on a chat: its room again, and the others warmed again.
         // The Talk tab's chosen chat counts as on screen too (its room joined again as media if it was call audio).
         chatShown()?.let { chat ->
@@ -1744,13 +1735,17 @@ internal class Messaging(
     }
 
     /** [user] shared their battery ([BatteryContent]), or stopped sharing it. */
-    internal fun takeBattery(user: String, battery: BatteryContent) {
+    internal fun takeBattery(user: String, battery: BatteryContent, byRoom: Boolean = false) {
+        // Their phone shares: it learns (again) that its battery is in this phone's header, at most hourly (a reinstall
+        // there forgets it).
+        if (!byRoom && battery.percent >= 0 && user in settings.batteryHeaderChats &&
+            wantTold[user]?.let { now() - it < BatteryRules.WANT_AGAIN_MS } != true
+        ) tellBatteryWant(user, true)
         val all = settings.peerBatteries
         settings.peerBatteries = if (battery.percent < 0) all - user
         else all + (user to listOf(battery.percent.coerceIn(0, 100).toLong(), if (battery.charging) 1L else 0L, now()))
         _state.update { it.copy(battery = batteriesOf(settings.peerBatteries)) }
         // They started sharing while their chat is open: asked from now on (or no more, when they stopped).
-        if (user == askingChat) updateBatteryAsk(askNow = false)
     }
 
     private fun batteriesOf(all: Map<String, List<Long>>): Map<String, PeerBattery> =
@@ -1797,7 +1792,6 @@ internal class Messaging(
     fun stop() {
         foreground = false
         updateViewing()
-        updateBatteryAsk()
         // The app went to the back with a chat open (2026-11-25, hen: "when going to background, leave the room"): as
         // leaving the chat; a room this phone is warm in for someone else's open chat stays.
         live.background()
@@ -2009,12 +2003,18 @@ internal class Messaging(
         settings.keepVideoChats = talk.keepVideo
         settings.bothLiveCallChats = talk.bothLiveCall
         if (talk.saveBatteryOff != before.saveBatteryOff) settings.saveBatteryOffChats = talk.saveBatteryOff
-        if (talk.batteryHeader != before.batteryHeader) settings.batteryHeaderChats = talk.batteryHeader
+        if (talk.batteryHeader != before.batteryHeader) {
+            settings.batteryHeaderChats = talk.batteryHeader
+            // Their phone learns it, so it sends its battery through the room while we're both in it (RoomBattery).
+            (talk.batteryHeader - before.batteryHeader).forEach { tellBatteryWant(it, true) }
+            (before.batteryHeader - talk.batteryHeader).forEach { tellBatteryWant(it, false) }
+        }
         if (talk.batteryShare != before.batteryShare) {
             settings.batteryShareChats = talk.batteryShare
             // Turned on: told now; turned off: told it stopped (shareBattery reads the new set).
             _state.update { it.copy(talkSettings = it.talkSettings.copy(batteryShare = talk.batteryShare)) }
             shareBattery()
+            (talk.batteryShare - before.batteryShare).forEach { if (live.inRoomWith(it, it)) roomBatteryFor(it, it) }
         }
         settings.liveTyping = talk.liveTyping
         if (talk.liveTypingFor != before.liveTypingFor) settings.liveTypingFor = talk.liveTypingFor
@@ -4011,7 +4011,7 @@ internal class Messaging(
         content.about?.let { takeAbout(contact.user, envelope.senderDevice, it.version, it.screenWidthPx, it.urgentOk) }
         content.colors?.let { takeColors(contact.user, it) }
         content.battery?.let { takeBattery(contact.user, it) }
-        if (content.batteryAsk != null && contact.paired && !contact.blocked) answerBatteryAsk(contact.user)
+        content.batteryWant?.let { takeBatteryWant(contact.user, it.on) }
         if (content.mediaRequest != null || content.mediaReply != null || content.holdings != null) media.took(contact.user, contact.user, envelope.senderDevice, content)
         content.profile?.let { profile ->
             if (profile.needPicture) {
