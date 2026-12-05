@@ -165,6 +165,22 @@ private fun hub(context: Context): Messaging {
             context.applicationContext.registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
                 ?.let { sticky -> receiver.onReceive(context.applicationContext, sticky) }
         }
+        // Home (2026-12-05, hen; Status.kt): the Wi-Fi this phone is on, by name, as it changes. Android gives the name
+        // only with location permission (FLAG_INCLUDE_LOCATION_INFO; Settings › Status asks for it); without it the
+        // name comes hidden and Home stays as it was. The name is only compared on this phone, never sent.
+        runCatching {
+            val hub = it
+            val wifiWatch = object : android.net.ConnectivityManager.NetworkCallback(android.net.ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO) {
+                override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) {
+                    val wifi = caps.transportInfo as? android.net.wifi.WifiInfo
+                    hub.setWifi(if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) wifi?.ssid ?: com.chencohen.ptt.messaging.StatusRules.HIDDEN_SSID else null)
+                }
+
+                override fun onLost(network: android.net.Network) = hub.setWifi(null)
+            }
+            connectivity.registerDefaultNetworkCallback(wifiWatch)
+            wifiWatchers += wifiWatch
+        }
         // This phone's app version, told to contacts (AboutContent).
         it.appVersion = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
         it.talk.capture = com.chencohen.ptt.talk.AndroidTalkCapture(com.chencohen.ptt.talk.SpeakerphoneMic(context))
@@ -573,6 +589,26 @@ fun markUrgent(context: Context) {
 }
 
 /** Changes Talk's settings from outside the screens (the reply bubble's Video). */
+/** The Wi-Fi watches registered, to read the name again once location is allowed (Settings › Status). */
+private val wifiWatchers = mutableListOf<android.net.ConnectivityManager.NetworkCallback>()
+
+/**
+ * Reads the Wi-Fi's name again (location was just allowed, Settings › Status): the watch is registered anew, which
+ * tells the network now with its name.
+ */
+fun rereadWifi(context: Context) {
+    val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java)
+    for (watch in wifiWatchers) runCatching {
+        connectivity.unregisterNetworkCallback(watch)
+        connectivity.registerDefaultNetworkCallback(watch)
+    }
+}
+
+/** Android Auto connected or disconnected (2026-12-05, hen: Driving only from that). */
+fun setDriving(context: Context, connected: Boolean) {
+    hub(context).setDriving(connected)
+}
+
 fun setTalkSettings(context: Context, talk: com.chencohen.ptt.messaging.TalkSettings) {
     val messaging = hub(context)
     background.launch { messaging.setTalkSettings(talk) }

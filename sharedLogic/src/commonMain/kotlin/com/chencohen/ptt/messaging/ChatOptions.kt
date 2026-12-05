@@ -1,7 +1,7 @@
 package com.chencohen.ptt.messaging
 
 /** The switches of a chat's options card ("This chat only"; 2026-12-01, hen). */
-enum class ChatOption { LIVE_TYPING, QUIET, URGENT, SHOW_READ, TELL_MUTED, SHOW_PUSH, FLOATING_OWN }
+enum class ChatOption { LIVE_TYPING, QUIET, URGENT, SHOW_READ, TELL_MUTED, SHOW_PUSH, FLOATING_OWN, SHARE_HOME, SHARE_DRIVING }
 
 /** What one part of the options button shows while it is on (2026-12-02, hen: the state pill, option B). */
 enum class OptionChipKind { QUIET, URGENT, SILENCE }
@@ -43,6 +43,9 @@ data class ChatOptionsView(
     val silenceLength: Int,
     /** Whether they are told when I silence their voice (TalkSettings.tellsMuted). */
     val tellMuted: Boolean,
+    /** Share when I'm home and Share when I'm driving with this contact (2026-12-05, hen; Status.kt); a group: never. */
+    val shareHome: Boolean,
+    val shareDriving: Boolean,
     /** The button's pill: empty at Normal (the round button), my tone first, then the silence. */
     val chips: List<OptionChip>,
 ) {
@@ -73,6 +76,7 @@ object ChatOptions {
             urgentAllowed = ChatSilences.urgentAllowed(talk, chat),
             voiceSilenced = silence.voiceUntil > 0, messagesSilenced = silence.messagesUntil > 0,
             silenceLength = silence.length, tellMuted = talk.tellsMuted(chat),
+            shareHome = chat in talk.homeShare, shareDriving = chat in talk.drivingShare,
             chips = chips(mode, length, endsAt, silence, now),
         )
     }
@@ -113,6 +117,9 @@ object ChatOptions {
         ChatOption.SHOW_PUSH -> talk.copy(hidePush = if (on) talk.hidePush - chat else talk.hidePush + chat)
         // On: the second choice, the opposite of Settings now; off: back to "As in Settings".
         ChatOption.FLOATING_OWN -> talk.copy(quickReplyFor = if (on) talk.quickReplyFor + (chat to !talk.quickReply) else talk.quickReplyFor - chat)
+        // The same switches as the contact's page (2026-12-05, hen: "it could be disabled from quick menu in chat").
+        ChatOption.SHARE_HOME -> if (Group.idOf(chat) != null) talk else talk.copy(homeShare = if (on) talk.homeShare + chat else talk.homeShare - chat)
+        ChatOption.SHARE_DRIVING -> if (Group.idOf(chat) != null) talk else talk.copy(drivingShare = if (on) talk.drivingShare + chat else talk.drivingShare - chat)
         ChatOption.TELL_MUTED -> talk.copy(tellMutedFor = if (on == talk.tellMuted) talk.tellMutedFor - chat else talk.tellMutedFor + (chat to on))
     }
 

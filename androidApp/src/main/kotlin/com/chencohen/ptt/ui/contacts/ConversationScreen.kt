@@ -2578,6 +2578,16 @@ private fun ConversationScreenIn(
                                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))),
                         )
                     }
+                    // They're driving and share it with me (2026-12-05, hen; Status.kt): said above Push, which works as always.
+                    val drivingUser = contact?.user?.takeIf { group == null }
+                    val driving = drivingUser != null && com.chencohen.ptt.ui.talk.LocalPeerStatus.current(drivingUser)?.driving == true
+                    androidx.compose.animation.AnimatedVisibility(pushShown && driving, enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()) {
+                        Text(
+                            com.chencohen.ptt.genderedString(R.string.status_driving_hint, drivingUser, contact?.name ?: drivingUser.orEmpty()),
+                            color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp).testTag("chat-driving-hint"),
+                        )
+                    }
                     androidx.compose.animation.AnimatedVisibility(pushShown, enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()) {
                         // Someone here can't hear a push now (as the grey chip under my pill says it): Push's side
                         // target is then the Urgent bell instead of the hands-free microphone.
@@ -3048,7 +3058,14 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
                     // Their shared battery beside it: at 10% or less (2026-11-30, hen: "show indicator in chat screen"), or
                     // always with the chat's "Show their battery in the chat header" on (2026-12-01).
                     val headerBattery = com.chencohen.ptt.ui.talk.LocalHeaderBattery.current(user)
+                    // Home or driving, as they share it with me (2026-12-05, hen; Status.kt): first on the line.
+                    val headerStatus = com.chencohen.ptt.ui.talk.LocalPeerStatus.current(user)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.animation.AnimatedVisibility(headerStatus != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
+                            val shown = remember { arrayOf<com.chencohen.ptt.messaging.PeerStatus?>(null) }
+                            if (headerStatus != null) shown[0] = headerStatus
+                            shown[0]?.let { com.chencohen.ptt.ui.talk.StatusLine(it) }
+                        }
                         androidx.compose.animation.AnimatedVisibility(hearNow != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
                             val shown = remember { arrayOf("") }
                             if (hearNow != null) shown[0] = hearNow

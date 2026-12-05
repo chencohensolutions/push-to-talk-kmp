@@ -48,6 +48,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -467,7 +469,17 @@ private fun TalkRow(
                                 .morphRing(if (talker != null) 2 else ring, LibraryColors.Accent, width = if (talker != null) 3.dp else 2.dp),
                         ),
                     contentAlignment = Alignment.Center,
-                ) { RowFace(item, faceSize) }
+                ) {
+                    RowFace(item, faceSize)
+                    // Home or driving, as they share it (2026-12-05, hen): a small teal badge on the face's corner.
+                    if (!item.group) {
+                        val statusContext = androidx.compose.ui.platform.LocalContext.current
+                        val statuses by remember { com.chencohen.ptt.messagingState(statusContext).map { it.status }.distinctUntilChanged() }.collectAsState(emptyMap())
+                        com.chencohen.ptt.messaging.StatusRules.shown(statuses[item.chat], System.currentTimeMillis())?.let {
+                            StatusBadge(it, 18.dp, Modifier.align(Alignment.BottomEnd).testTag("row-status-${item.chat}"))
+                        }
+                    }
+                }
             }
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(item.name, color = if (talker != null) LibraryColors.Accent else LibraryColors.OnBackground, style = LibraryType.RowTitle.copy(fontSize = if (chosen && line) 17.sp else 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)

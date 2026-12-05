@@ -122,6 +122,10 @@ data class MessagingState(
     val audioOwner: com.chencohen.ptt.calls.AudioOwner = com.chencohen.ptt.calls.AudioOwner.NONE,
     /** Each contact's battery as they last shared it (BatteryContent; 2026-11-30, hen), by user. */
     val battery: Map<String, PeerBattery> = emptyMap(),
+    /** Each contact's home or driving status as they last shared it (StatusContent; 2026-12-05, hen), by user. */
+    val status: Map<String, PeerStatus> = emptyMap(),
+    /** This phone's own status and Wi-Fi, for Settings › Status. */
+    val ownStatus: OwnStatus = OwnStatus(null, false, 0, 0),
 )
 
 /** Settings › Talk, and each chat's When I'm away. */
@@ -316,6 +320,12 @@ data class TalkSettings(
      * there always, not only at 10% or less.
      */
     val batteryHeader: Set<String> = emptySet(),
+    /** Share when I'm home (2026-12-05, hen; Status.kt): the contacts told while this phone is on the home Wi-Fi; off by default. */
+    val homeShare: Set<String> = emptySet(),
+    /** Share when I'm driving (2026-12-05, hen): the contacts told while Android Auto is connected; off by default. */
+    val drivingShare: Set<String> = emptySet(),
+    /** Settings › Status › Home Wi-Fi, by name ("" none): kept on this phone, never sent. */
+    val homeWifi: String = "",
 ) {
     /** Whether [chat]'s "Save her battery when it's low" is on (one to one only). */
     fun savesBatteryOf(chat: String): Boolean = Group.idOf(chat) == null && chat !in saveBatteryOff
@@ -953,6 +963,10 @@ internal class Messaging(
         // The contacts' app versions as last told (AboutContent).
         _state.update { it.copy(versions = runCatching { versionsOf(settings.contactVersions) }.getOrDefault(emptyMap())) }
         _state.update { it.copy(battery = runCatching { batteriesOf(settings.peerBatteries) }.getOrDefault(emptyMap())) }
+        _state.update { it.copy(status = runCatching { statusesOf(settings.peerStatuses) }.getOrDefault(emptyMap())) }
+        runCatching { settings.ownStatus }.getOrNull()?.takeIf { it.size >= 2 }?.let { own ->
+            _state.update { it.copy(ownStatus = it.ownStatus.copy(homeSince = own[0], drivingSince = own[1])) }
+        }
     }
     val state: StateFlow<MessagingState> = _state.asStateFlow()
 
@@ -1496,6 +1510,7 @@ internal class Messaging(
         scope.launch {
             kotlinx.coroutines.withTimeoutOrNull(30_000) { socket.state.first { it is SocketState.Live } } ?: return@launch
             shareBattery()
+            shareStatus()
         }
         // Coming to the front at most once a day: the files this phone shared are checked to be where they were (who
         // holds what).
@@ -1734,6 +1749,117 @@ internal class Messaging(
         }
     }
 
+    /** The Wi-Fi this phone is on (its name; null: none), and whether Android hides its name; as the platform last said. */
+    private var wifiNow: String? = null
+    private var wifiHidden = false
+    private var wifiSaid = false
+
+    /** Home and Driving since (ms; 0: not), kept across a restart; the platform's first word sets them again. */
+    private var homeSince = runCatching { settings.ownStatus.getOrNull(0) }.getOrNull() ?: 0L
+    private var drivingSince = runCatching { settings.ownStatus.getOrNull(1) }.getOrNull() ?: 0L
+    private var autoConnected = drivingSince > 0
+    private var statusWaking = false
+
+    /**
+     * The Wi-Fi this phone is on now (2026-12-05, hen: Home while on the home Wi-Fi): [ssid] as Android gives it, null
+     * when not on Wi-Fi. A name Android hides ([StatusRules.HIDDEN_SSID]: no location permission) keeps Home as it was:
+     * it can't be told either way. Only compared here, never sent.
+     */
+    fun setWifi(ssid: String?) {
+        scope.launch {
+            val hidden = ssid != null && StatusRules.clean(ssid) == null
+            val name = ssid?.let { StatusRules.clean(it) }
+            if (wifiSaid && name == wifiNow && hidden == wifiHidden) return@launch
+            wifiSaid = true
+            wifiNow = name
+            wifiHidden = hidden
+            placeChanged()
+        }
+    }
+
+    /** Android Auto connected or disconnected (2026-12-05, hen: "only when android auto is connected or disconnected"). */
+    fun setDriving(connected: Boolean) {
+        scope.launch {
+            if (connected == autoConnected) return@launch
+            autoConnected = connected
+            placeChanged()
+        }
+    }
+
+    /** Home and Driving worked out again from the Wi-Fi and Android Auto, kept, and told where they changed. */
+    private fun placeChanged() {
+        val homeWifi = talkSettings().homeWifi
+        val home = when {
+            wifiHidden -> homeSince > 0 && homeWifi.isNotEmpty()
+            else -> StatusRules.isHome(wifiNow, homeWifi)
+        }
+        if (home && homeSince == 0L) homeSince = now() else if (!home) homeSince = 0L
+        if (autoConnected && drivingSince == 0L) drivingSince = now() else if (!autoConnected) drivingSince = 0L
+        settings.ownStatus = listOf(homeSince, drivingSince)
+        val own = OwnStatus(wifiNow, wifiHidden, homeSince, drivingSince)
+        if (_state.value.ownStatus != own) _state.update { it.copy(ownStatus = own) }
+        shareStatus()
+    }
+
+    /**
+     * Tells each contact this phone shares a status with what it is now, where that changed since it was last told, and
+     * those it was turned off for that there is nothing to show. A message (queued, never a wake-up push), so the
+     * latest reaches a phone that was away; in the background with the connection closed it opens for it, as for a plug.
+     */
+    internal fun shareStatus() {
+        val talk = talkSettings()
+        val told = settings.statusTold
+        val chats = (talk.homeShare + talk.drivingShare + told.keys).filter { Group.idOf(it) == null }.toSet()
+        val tell = chats.mapNotNull { chat ->
+            val content = StatusRules.toldTo(chat, talk.homeShare, talk.drivingShare, homeSince, drivingSince)
+            val mark = StatusRules.mark(content)
+            // Never told and nothing to say: nothing to clear either.
+            if (told[chat] == mark || (told[chat] == null && content.kind == 0)) null else chat to content
+        }
+        if (tell.isEmpty()) return
+        if (socket.state.value !is SocketState.Live) {
+            if (!foreground && !statusWaking && device() != null) {
+                statusWaking = true
+                scope.launch {
+                    try {
+                        kotlinx.coroutines.coroutineScope {
+                            launch { wake(15_000) }
+                            if (kotlinx.coroutines.withTimeoutOrNull(15_000) { socket.state.first { it is SocketState.Live } } != null) shareStatus()
+                        }
+                    } finally {
+                        statusWaking = false
+                    }
+                }
+            }
+            return
+        }
+        scope.launch {
+            for ((chat, content) in tell) {
+                val contact = store.contact(chat)?.takeIf { it.paired && !it.blocked }
+                try {
+                    if (contact != null) sender.send(contact.user, Content(status = content), pushKind = PushKind.NONE)
+                    settings.statusTold = settings.statusTold + (chat to StatusRules.mark(content))
+                    println("TalkStatus: told $chat ${StatusKind.of(content.kind)}")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    /** [user] is home, driving or neither now ([StatusContent]), or stopped sharing it. */
+    internal fun takeStatus(user: String, status: StatusContent) {
+        val all = settings.peerStatuses
+        settings.peerStatuses = if (status.kind == 0) all - user
+        else all + (user to listOf(status.kind.toLong(), status.since, now()))
+        _state.update { it.copy(status = statusesOf(settings.peerStatuses)) }
+    }
+
+    private fun statusesOf(all: Map<String, List<Long>>): Map<String, PeerStatus> =
+        all.filterValues { it.size >= 3 }.mapValues { (_, v) -> PeerStatus(StatusKind.of(v[0].toInt()), v[1], v[2]) }
+            .filterValues { it.kind != StatusKind.NONE }
+
     /** [user] shared their battery ([BatteryContent]), or stopped sharing it. */
     internal fun takeBattery(user: String, battery: BatteryContent, byRoom: Boolean = false) {
         // Their phone shares: it learns (again) that its battery is in this phone's header, at most hourly (a reinstall
@@ -1938,6 +2064,9 @@ internal class Messaging(
         batteryShare = settings.batteryShareChats,
         saveBatteryOff = settings.saveBatteryOffChats,
         batteryHeader = settings.batteryHeaderChats,
+        homeShare = settings.homeShareChats,
+        drivingShare = settings.drivingShareChats,
+        homeWifi = settings.homeWifi,
         liveTyping = settings.liveTyping,
         liveTypingFor = settings.liveTypingFor,
         tones = settings.chatTones,
@@ -2015,6 +2144,15 @@ internal class Messaging(
             _state.update { it.copy(talkSettings = it.talkSettings.copy(batteryShare = talk.batteryShare)) }
             shareBattery()
             (talk.batteryShare - before.batteryShare).forEach { if (live.inRoomWith(it, it)) roomBatteryFor(it, it) }
+        }
+        if (talk.homeShare != before.homeShare || talk.drivingShare != before.drivingShare || talk.homeWifi != before.homeWifi) {
+            settings.homeShareChats = talk.homeShare
+            settings.drivingShareChats = talk.drivingShare
+            settings.homeWifi = talk.homeWifi
+            // Turned on: told now; turned off: told to clear it (shareStatus reads the new sets). A new home Wi-Fi: home
+            // again as the Wi-Fi now says.
+            _state.update { it.copy(talkSettings = it.talkSettings.copy(homeShare = talk.homeShare, drivingShare = talk.drivingShare, homeWifi = talk.homeWifi)) }
+            if (talk.homeWifi != before.homeWifi) placeChanged() else shareStatus()
         }
         settings.liveTyping = talk.liveTyping
         if (talk.liveTypingFor != before.liveTypingFor) settings.liveTypingFor = talk.liveTypingFor
@@ -4012,6 +4150,7 @@ internal class Messaging(
         content.colors?.let { takeColors(contact.user, it) }
         content.battery?.let { takeBattery(contact.user, it) }
         content.batteryWant?.let { takeBatteryWant(contact.user, it.on) }
+        content.status?.let { takeStatus(contact.user, it) }
         if (content.mediaRequest != null || content.mediaReply != null || content.holdings != null) media.took(contact.user, contact.user, envelope.senderDevice, content)
         content.profile?.let { profile ->
             if (profile.needPicture) {

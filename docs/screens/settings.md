@@ -39,6 +39,21 @@ and each time the connection's state changes.
   or "Off: nobody sees when you’re online, and you don’t see theirs. …"; a tap switches it (`setPresenceVisible`);
   "Couldn’t change it: the server didn’t answer." when it can't.
 
+- **Status** (2026-12-05, hen): opens Settings › Status (below).
+
+### Settings › Status (home and driving; contacts.md, "Home and driving")
+
+- **Home Wi-Fi**: the chosen Wi-Fi's name, or "Not chosen", and **Remove**. **Use this Wi-Fi: <name>**
+  (`status-use-wifi`) picks the one the phone is on now. The name is kept on this phone and only compared there.
+- **Allow location to read the Wi-Fi's name** (`status-allow-location`), while location isn't allowed: Android names
+  a Wi-Fi only to an app with location permission (`NetworkCallback` with `FLAG_INCLUDE_LOCATION_INFO`). Then **Allow
+  all the time**, so Home starts when the phone joins the home Wi-Fi with Talk closed; without it the name is hidden
+  in the background and Home stays as it was until Talk is opened (leaving the Wi-Fi is always seen). The note says
+  that no location and no Wi-Fi name is ever sent.
+- **Now**: "Driving · since …", "Home · since …" or "Not home and not driving".
+- **Shared with**: the contacts for Home and for Driving; each is turned on on the contact's page or in the chat's
+  options.
+
 ## Talk
 
 A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Settings › Talk (`TalkSettingsScreen.kt`):

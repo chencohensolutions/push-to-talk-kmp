@@ -1375,6 +1375,10 @@ A divider, then the plain switches:
   messages come as normal notifications, never the floating chat (`QuickReplyWindow.arrive` reads
   `quickReplyIn(chat)`); pushes and the floating bar are not affected. A chat's own choice stays when Settings is
   flipped; once it is the same as Settings it reads as "As in Settings".
+- **Share my status with Dana** (one-to-one chats; 2026-12-05, hen: "it could be disabled from quick menu in chat"):
+  under the Floating chat row, its caption and two switches with the house and the car, **Share when I'm home**
+  (`chat-options-share-home`) and **Share when I'm driving** (`chat-options-share-driving`); the same switches as the
+  contact's page (contacts.md, "Home and driving"; `ChatOption.SHARE_HOME`, `SHARE_DRIVING`), then a divider.
 - **More about Dana ›** (עוד על …; `chat-options-more`): the contact's or group's page, with mute, colour, direction and search.
 
 Rows are at least 48 dp tall; each control says its words to TalkBack and has them as its description, so

@@ -36,6 +36,11 @@ connected goes through the phone's media path ("Talk is ready"), which Android A
   traces, `SileroVadTest` matching the Kotlin network to them; traces by `tools/vad/make_traces.py`, weights by
   `tools/vad/ref.py`). ONNX Runtime is no longer bundled (1.3.0's debug APK was 201 MB, 1.3.1's is 122 MB).
 
+## Driving status (2026-12-05, hen)
+
+While Android Auto is connected (`CarConnection`, observed in `TalkApp`), this phone is Driving for the contacts it
+shares that with (contacts.md, "Home and driving"); disconnected, it isn't.
+
 ## Trying it
 
 A sideloaded Talk shows in Android Auto only with Android Auto's developer settings › **Unknown sources** on (tap
