@@ -994,6 +994,12 @@
 "urgent_dnd_ask_body" = "כדי להשמיע דיבור דחוף בקול, Talk פותח את ״נא לא להפריע״ בזמן ההשמעה ומחזיר אותו אחר כך. יש להפעיל את Talk במסך הבא.";
 "urgent_dnd_ask_open" = "לפתוח הגדרות";
 "urgent_dnd_ask_later" = "לא עכשיו";
+"urgent_loud_title" = "צלצול חזק להודעות דחופות";
+"urgent_loud_body" = "הודעה דחופה מאיש הקשר הזה תצלצל כמו שעון מעורר עד שעוצרים אותה, גם במצב מושתק, ב״נא לא להפריע״ או עם שעון חכם על היד.";
+"urgent_loud_level" = "עוצמה %1$ld%%";
+"urgent_loud_test" = "בדיקה";
+"notify_ringing_label" = "🔔 מצלצלת";
+"notify_stop_ringing" = "עצירה";
 "settings_hear_title" = "להראות מתי לא שומעים אצלי";
 "settings_hear_on" = "אנשי הקשר רואים כשהטלפון ב״נא לא להפריע״, מושתק או בשיחה";
 "settings_hear_off" = "מוסתר";

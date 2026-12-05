@@ -1047,6 +1047,13 @@
     <string name="urgent_dnd_ask_body">To play an urgent push out loud, Talk opens Do Not Disturb while it plays and puts it back after. Turn Talk on in the next screen.</string>
     <string name="urgent_dnd_ask_open">Open settings</string>
     <string name="urgent_dnd_ask_later">Not now</string>
+    <!-- Urgent texts that ring loudly (2026-12-05, hen) -->
+    <string name="urgent_loud_title">Ring loudly for urgent messages</string>
+    <string name="urgent_loud_body">An urgent message from them rings like an alarm until you stop it, even on silent, Do Not Disturb or with your watch on.</string>
+    <string name="urgent_loud_level">Loudness %1$d%%</string>
+    <string name="urgent_loud_test">Test</string>
+    <string name="notify_ringing_label">🔔 ringing</string>
+    <string name="notify_stop_ringing">Stop</string>
     <string name="settings_hear_title">Show when I can’t hear</string>
     <string name="settings_hear_on">Contacts see when you’re on Do Not Disturb, silent or in a call</string>
     <string name="settings_hear_off">Hidden</string>

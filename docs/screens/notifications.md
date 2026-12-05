@@ -683,6 +683,15 @@ A text carries `tone` inside its encrypted content: 1 sent quietly, 2 urgent. Th
 - **Urgent**: Talk's message sound on the channel **Urgent messages**, which breaks through Do Not Disturb only where the receiver
   let urgent ones through from that contact (the contact's page: "Let urgent pushes through Do Not Disturb", needing the Do Not
   Disturb access the app asks for there); otherwise it is an ordinary message, and the sender sees no difference.
+- **Urgent, ringing loudly** (2026-12-05, hen: "when i send urgent messages she will hear the notification sound loud"):
+  where the receiver also turned on **Ring loudly for urgent messages** for that contact (contacts.md; in a group, for
+  the writer), the notification is posted silent on the same channel with "🔔 ringing" in its top line and **Stop**
+  first, and `UrgentRinger` loops Talk's message sound on the **alarm** stream (`USAGE_ALARM`), which silent and vibrate
+  don't mute, nor Samsung's mute while a watch is worn (that mutes notification sounds). The alarm volume is set to the
+  chosen loudness and put back after; with Do Not Disturb access, Do Not Disturb is opened while it rings (as for an
+  urgent push) so one that blocks alarms doesn't stop it. It rings up to 30 seconds (`UrgentRing.RING_MS`) and stops
+  on Stop, on swiping the notification away, or when the chat is read (opened, Mark as read, Reply). The sender sees
+  nothing different. iOS doesn't ring loudly yet (it needs Apple's Critical Alerts entitlement).
 - A quiet push is saved as a voice message with a silent "🌙 testbot sent you a voice message" notification with Play, never played out loud
   off the chat's screen.
 

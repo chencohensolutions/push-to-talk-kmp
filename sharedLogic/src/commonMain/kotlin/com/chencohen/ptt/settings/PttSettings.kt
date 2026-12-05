@@ -132,6 +132,16 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_URGENT_DND)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_URGENT_DND, json.encodeToString(value.sorted()))
 
+    /** The contacts whose urgent texts ring loudly (their page's switch; 2026-12-05, hen; UrgentRing). */
+    var urgentLoudChats: Set<String>
+        get() = store.getString(KEY_URGENT_LOUD)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_URGENT_LOUD, json.encodeToString(value.sorted()))
+
+    /** How loud they ring, a share of the alarm volume's most (UrgentRing.level). */
+    var urgentLoudLevel: Double
+        get() = com.chencohen.ptt.messaging.UrgentRing.level(store.getString(KEY_URGENT_LOUD_LEVEL)?.toDoubleOrNull() ?: com.chencohen.ptt.messaging.UrgentRing.DEFAULT_LEVEL)
+        set(value) = store.putString(KEY_URGENT_LOUD_LEVEL, com.chencohen.ptt.messaging.UrgentRing.level(value).toString())
+
     /**
      * The chats whose pushes this user dismissed (2026-11-29, hen), each until when (ms): kept so a phone woken from
      * sleep by the next push still holds them.
@@ -543,6 +553,8 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_WRITE_OUT_PUSHES = "write_out_pushes"
         private const val KEY_TALK_VOLUME = "talk_volume"
         private const val KEY_URGENT_DND = "urgent_through_dnd"
+        private const val KEY_URGENT_LOUD = "urgent_loud"
+        private const val KEY_URGENT_LOUD_LEVEL = "urgent_loud_level"
         private const val KEY_DISMISSALS = "talk_dismissals"
         private const val KEY_HEAR_VISIBLE = "hear_visible"
         private const val KEY_BOOST_VOICE = "boost_voice"
