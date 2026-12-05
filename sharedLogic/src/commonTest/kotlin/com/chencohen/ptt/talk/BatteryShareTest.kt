@@ -148,6 +148,24 @@ class BatteryShareTest {
         bot.stop()
     }
 
+    /**
+     * A header switch turned on before this version (or a reinstall on their side): their phone learns it once this
+     * phone connects (2026-12-05, Sharon on 1.4.59: hen's phone had never been told).
+     */
+    @Test
+    fun aHeaderSwitchAlreadyOnIsToldOnConnecting() = runTest {
+        val prefs = TalkPrefsStore()
+        com.chencohen.ptt.settings.PttSettings(prefs).batteryHeaderChats = setOf("testbot")
+        val (_, hen, bot) = pairedPhones("testbot", prefs)
+        hen.messaging.stop()
+        advanceTimeBy(1_000)
+        hen.work.launch { hen.messaging.start() }
+        advanceTimeBy(5_000)
+        assertEquals(setOf("hen"), bot.settings.batteryWantedBy)
+        hen.stop()
+        bot.stop()
+    }
+
     @Test
     fun noBatteryThroughTheRoomWithoutTheHeaderSwitchOrSharing() = runTest {
         val (server, hen, bot) = pairedPhones("testbot")
