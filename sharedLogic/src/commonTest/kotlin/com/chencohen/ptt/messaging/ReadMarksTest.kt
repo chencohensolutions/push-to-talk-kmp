@@ -37,13 +37,6 @@ class ReadMarksTest {
     }
 
     @Test
-    fun aHiddenPresenceShowsNoCircle() {
-        assertFalse(ReadMarks.showsReader(UserPresence("sharon", online = false, lastSeen = null)))
-        assertTrue(ReadMarks.showsReader(UserPresence("sharon", online = false, lastSeen = 5)))
-        assertTrue(ReadMarks.showsReader(null))
-    }
-
-    @Test
     fun groupCirclesSitAtEachMembersLastRead() {
         val g = "group:x"
         val a = TextMessage("a", g, outgoing = true, body = "a", at = 1, readBy = mapOf("dana" to 10L, "noa" to 11L))

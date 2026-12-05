@@ -511,6 +511,40 @@ class MessagingTest {
     }
 
     @Test
+    fun theReaderDecidesWhetherTheyShowTheyRead() = runTest {
+        // 2026-12-05 (hen saw no read circle of Sharon's): the reader's phone decides. Hiding one's presence doesn't
+        // hide reading; Show I've read off for the chat does, even for a chat on screen that reads at once.
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+
+        hen.settings.presenceVisible = false
+        val first = dana.messaging.sendText("hen", "one")
+        advanceUntilIdle()
+        hen.messaging.markRead("dana")
+        advanceUntilIdle()
+        assertEquals(MessageStatus.READ, dana.store.message(first.id)!!.status, "presence hidden: still told")
+
+        hen.settings.hideReadChats = setOf("dana")
+        hen.messaging.openChat = "dana"
+        val second = dana.messaging.sendText("hen", "two")
+        advanceTimeBy(2_000)
+        assertTrue(hen.store.message(second.id)!!.read, "read here all the same")
+        assertEquals(MessageStatus.DELIVERED, dana.store.message(second.id)!!.status, "Show I've read off: not told")
+        hen.messaging.openChat = null
+
+        // Shown again: what is read from here on is told.
+        hen.settings.hideReadChats = emptySet()
+        val third = dana.messaging.sendText("hen", "three")
+        advanceUntilIdle()
+        hen.messaging.markRead("dana")
+        advanceUntilIdle()
+        assertEquals(MessageStatus.READ, dana.store.message(third.id)!!.status)
+        listOf(hen, dana).forEach { it.stop() }
+    }
+
+    @Test
     fun anEditReplacesTheTextOnTheirPhoneAndOnlyTheAuthorCanEdit() = runTest {
         // 2026-11-24 (hen): editing a sent text.
         val server = FakeServer()

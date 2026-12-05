@@ -220,7 +220,4 @@ object ReadMarks {
         }
         return pairs
     }
-
-    /** Their circle shows only when their presence isn't hidden (hidden: no circle, ticks stop at delivered). */
-    fun showsReader(presence: UserPresence?): Boolean = presence == null || presence.online || presence.lastSeen != null
 }
