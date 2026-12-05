@@ -1458,7 +1458,16 @@ internal class Messaging(
             followAudio()
         }
         _state.update { it.copy(talkSettings = talkSettings()) }
-        scope.launchCollect(socket.state) { socket -> _state.update { it.copy(socket = socket) } }
+        scope.launchCollect(socket.state) { socket ->
+            _state.update { it.copy(socket = socket) }
+            // Connected: the contacts whose battery is in my headers hear it (again), at most hourly each, so a switch
+            // turned on before this version, or a reinstall on their side, still gets their battery through the room
+            // (2026-12-05, Sharon: the switch had been on since before 1.4.58, so hen's phone never learned it).
+            if (socket is SocketState.Live) {
+                settings.batteryHeaderChats.filter { Group.idOf(it) == null && wantTold[it]?.let { at -> now() - at < BatteryRules.WANT_AGAIN_MS } != true }
+                    .forEach { tellBatteryWant(it, true) }
+            }
+        }
         scope.launchCollect(talk.state) { talk ->
             _state.update { it.copy(talk = talk) }
             followAudio()

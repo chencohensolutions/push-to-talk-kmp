@@ -123,8 +123,9 @@ Their level is under their name on the contact's page, and its switches are a ca
   ignored.
 - **Show her battery in the chat header** (his, theirs by their gender; 2026-12-01, hen), off by default, for each
   chat: on, their shared battery is always in that chat's header line.
-  Turning it on or off tells their phone (`BatteryWantContent`, queued, no push; again with a reading that comes by
-  message, at most hourly, in case their app was reinstalled): that is what lets their phone send it through the room.
+  Turning it on or off tells their phone (`BatteryWantContent`, queued, no push; again each time this phone connects
+  and with a reading that comes by message, at most hourly, so a switch that was on before 1.4.58 or a reinstall on
+  their side is covered): that is what lets their phone send it through the room.
 - **Save her battery when it's low** (his, theirs by their gender), on by default: while their shared battery is 10%
   or less, not charging, and was told in the last 2 hours (`PeerBattery.low`), my phone doesn't bring theirs into the
   talk room: opening our chat sends no warm-up, and a push goes as a message (no talk wake-up) marked
