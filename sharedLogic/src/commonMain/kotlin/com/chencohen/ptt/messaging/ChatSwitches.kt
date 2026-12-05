@@ -8,6 +8,9 @@ enum class ChatSwitch {
     /** A contact's urgent pushes play through Do Not Disturb (urgentThroughDnd). */
     URGENT_THROUGH_DND,
 
+    /** A contact's urgent texts ring loudly (urgentLoud; [UrgentRing]): only with [URGENT_THROUGH_DND] on. */
+    URGENT_LOUD,
+
     /** Its shared videos wait until the chat opens: Download videos at once turned off (videosLater). */
     VIDEOS_LATER,
 
@@ -33,7 +36,9 @@ object ChatSwitches {
         val now = setOf(settings, switch).let { if (on) it + chat else it - chat }
         return when (switch) {
             ChatSwitch.NOTIFY_ONLY -> settings.copy(notifyOnly = now)
-            ChatSwitch.URGENT_THROUGH_DND -> settings.copy(urgentThroughDnd = now)
+            // Off takes Ring loudly with it; Ring loudly on turns it on (one needs the other: UrgentRing.ringsLoud).
+            ChatSwitch.URGENT_THROUGH_DND -> settings.copy(urgentThroughDnd = now, urgentLoud = if (on) settings.urgentLoud else settings.urgentLoud - chat)
+            ChatSwitch.URGENT_LOUD -> settings.copy(urgentLoud = now, urgentThroughDnd = if (on) settings.urgentThroughDnd + chat else settings.urgentThroughDnd)
             ChatSwitch.VIDEOS_LATER -> settings.copy(videosLater = now)
             ChatSwitch.KEEP_VOICE -> settings.copy(keepVoice = now)
             ChatSwitch.KEEP_VIDEO -> settings.copy(keepVideo = now)
@@ -52,6 +57,7 @@ object ChatSwitches {
     private fun setOf(settings: TalkSettings, switch: ChatSwitch): Set<String> = when (switch) {
         ChatSwitch.NOTIFY_ONLY -> settings.notifyOnly
         ChatSwitch.URGENT_THROUGH_DND -> settings.urgentThroughDnd
+        ChatSwitch.URGENT_LOUD -> settings.urgentLoud
         ChatSwitch.VIDEOS_LATER -> settings.videosLater
         ChatSwitch.KEEP_VOICE -> settings.keepVoice
         ChatSwitch.KEEP_VIDEO -> settings.keepVideo

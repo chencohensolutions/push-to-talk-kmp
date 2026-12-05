@@ -59,6 +59,9 @@ class ContactActions(
     val setEmail: (String) -> Unit = {},
     /** Let their urgent pushes through Do Not Disturb (2026-11-25, hen; off by default). */
     val setUrgentThroughDnd: (Boolean) -> Unit = {},
+    /** Ring loudly for their urgent messages (2026-12-05, hen; off by default), and how loud. */
+    val setUrgentLoud: (Boolean) -> Unit = {},
+    val setUrgentLoudLevel: (Double) -> Unit = {},
     /** Send enrollment link (the server's admins only): a one-time link that enrolls a phone as them, to share. */
     val sendEnrollmentLink: () -> Unit = {},
 )
@@ -68,7 +71,7 @@ class ContactActions(
  * safety number to accept, the safety number, block and remove. The conversation itself is ConversationScreen.
  */
 @Composable
-internal fun ContactScreen(user: String, contact: Contact?, actions: ContactActions, notifyOnly: Boolean = false, liveTyping: Boolean = false, direction: Int = 0, urgentThroughDnd: Boolean = false, inChat: @Composable () -> Unit = {}, versions: Map<Int, com.chencohen.ptt.messaging.DeviceVersion> = emptyMap(), battery: com.chencohen.ptt.messaging.PeerBattery? = null, admin: Boolean = false, status: com.chencohen.ptt.messaging.PeerStatus? = null) {
+internal fun ContactScreen(user: String, contact: Contact?, actions: ContactActions, notifyOnly: Boolean = false, liveTyping: Boolean = false, direction: Int = 0, urgentThroughDnd: Boolean = false, urgentLoud: Boolean = false, urgentLoudLevel: Double = com.chencohen.ptt.messaging.UrgentRing.DEFAULT_LEVEL, inChat: @Composable () -> Unit = {}, versions: Map<Int, com.chencohen.ptt.messaging.DeviceVersion> = emptyMap(), battery: com.chencohen.ptt.messaging.PeerBattery? = null, admin: Boolean = false, status: com.chencohen.ptt.messaging.PeerStatus? = null) {
     SettingsScaffold(title = user, back = actions.back, imePadding = true) {
         if (contact == null) {
             EmptyState(stringResource(R.string.contact_gone))
@@ -181,7 +184,7 @@ internal fun ContactScreen(user: String, contact: Contact?, actions: ContactActi
         }
         if (contact.paired && !contact.blocked) {
             com.chencohen.ptt.ui.talk.WhenAwayCard(notifyOnly, actions.setNotifyOnly)
-            com.chencohen.ptt.ui.talk.UrgentThroughDndCard(urgentThroughDnd, actions.setUrgentThroughDnd)
+            com.chencohen.ptt.ui.talk.UrgentThroughDndCard(urgentThroughDnd, actions.setUrgentThroughDnd, urgentLoud, actions.setUrgentLoud, urgentLoudLevel, actions.setUrgentLoudLevel)
             com.chencohen.ptt.ui.talk.LiveTypingCard(liveTyping, actions.setLiveTyping)
         }
         if (contact.paired) inChat()

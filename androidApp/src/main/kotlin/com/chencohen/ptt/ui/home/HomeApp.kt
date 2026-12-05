@@ -947,6 +947,11 @@ fun HomeApp(
                                 val talk = messagingState.talkSettings
                                 messaging.setTalkSettings(com.chencohen.ptt.messaging.ChatSwitches.with(talk, com.chencohen.ptt.messaging.ChatSwitch.URGENT_THROUGH_DND, user, on))
                             },
+                            setUrgentLoud = { on ->
+                                val talk = messagingState.talkSettings
+                                messaging.setTalkSettings(com.chencohen.ptt.messaging.ChatSwitches.with(talk, com.chencohen.ptt.messaging.ChatSwitch.URGENT_LOUD, user, on))
+                            },
+                            setUrgentLoudLevel = { level -> messaging.setTalkSettings(messagingState.talkSettings.copy(urgentLoudLevel = com.chencohen.ptt.messaging.UrgentRing.level(level))) },
                             setLiveTyping = { on -> setLiveTyping(user, on) },
                             setDirection = { d -> onTalkSettings(messagingState.talkSettings.withDirection(user, d)) },
                             sendEnrollmentLink = {
@@ -967,6 +972,8 @@ fun HomeApp(
                         admin = admin,
                         notifyOnly = user in messagingState.talkSettings.notifyOnly,
                         urgentThroughDnd = user in messagingState.talkSettings.urgentThroughDnd,
+                        urgentLoud = user in messagingState.talkSettings.urgentLoud,
+                        urgentLoudLevel = messagingState.talkSettings.urgentLoudLevel,
                         inChat = {
                             com.chencohen.ptt.ui.talk.StatusCard(user, nameOf(user), messagingState.talkSettings, onTalkSettings) { push("statussettings") }
                             com.chencohen.ptt.ui.talk.BatteryCard(user, messagingState.talkSettings, onTalkSettings)

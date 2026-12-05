@@ -39,7 +39,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -291,7 +294,16 @@ private fun ChipFace(p: PushListener, cant: Boolean, small: Boolean = false) {
  * without Do Not Disturb access, it asks for it; without it the note says urgent pushes still arrive, silently.
  */
 @Composable
-internal fun UrgentThroughDndCard(on: Boolean, set: (Boolean) -> Unit) {
+internal fun UrgentThroughDndCard(
+    on: Boolean,
+    set: (Boolean) -> Unit,
+    /** Ring loudly for urgent messages (2026-12-05, hen; UrgentRing): turning it on turns [on] on too. */
+    loud: Boolean = false,
+    setLoud: (Boolean) -> Unit = {},
+    /** How loud, a share of the alarm volume's most; kept when the finger lifts. */
+    level: Double = com.chencohen.ptt.messaging.UrgentRing.DEFAULT_LEVEL,
+    setLevel: (Double) -> Unit = {},
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val notifications = remember { context.getSystemService(android.app.NotificationManager::class.java) }
     var access by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(notifications.isNotificationPolicyAccessGranted) }
@@ -309,6 +321,14 @@ internal fun UrgentThroughDndCard(on: Boolean, set: (Boolean) -> Unit) {
             set(now)
             if (now && !access) asking = true
         }
+        com.chencohen.ptt.ui.style.RowDivider()
+        androidx.compose.foundation.layout.Box(Modifier.testTag("urgent_loud")) {
+            SwitchRow(stringResource(R.string.urgent_loud_title), stringResource(R.string.urgent_loud_body), loud) { now ->
+                setLoud(now)
+                if (now && !access) asking = true
+            }
+        }
+        if (loud) UrgentLoudLevel(level, setLevel)
     }
     if (on && !access) com.chencohen.ptt.ui.style.PageNote(stringResource(R.string.urgent_dnd_no_access), top = 6)
     if (asking) {
@@ -324,5 +344,31 @@ internal fun UrgentThroughDndCard(on: Boolean, set: (Boolean) -> Unit) {
             },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { asking = false }) { Text(stringResource(R.string.urgent_dnd_ask_later)) } },
         )
+    }
+}
+
+/** Ring loudly's loudness (30% to 100% of the alarm volume) and Test, which plays it a few seconds at that loudness. */
+@Composable
+private fun UrgentLoudLevel(level: Double, set: (Double) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var value by remember(level) { androidx.compose.runtime.mutableFloatStateOf(level.toFloat()) }
+    val label = stringResource(R.string.urgent_loud_level, kotlin.math.round(value * 100).toInt())
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+        Text(label, color = LibraryColors.Muted, style = LibraryType.Caption)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Slider(
+                value = value,
+                onValueChange = { value = it },
+                onValueChangeFinished = { set(value.toDouble()) },
+                valueRange = com.chencohen.ptt.messaging.UrgentRing.MIN_LEVEL.toFloat()..1f,
+                modifier = Modifier.weight(1f).testTag("urgent_loud_level")
+                    .semantics { contentDescription = label },
+            )
+            com.chencohen.ptt.ui.style.TextAction(
+                stringResource(R.string.urgent_loud_test),
+                onClick = { com.chencohen.ptt.UrgentRinger.test(context, value.toDouble()) },
+                modifier = Modifier.padding(start = 8.dp).testTag("urgent_loud_test"),
+            )
+        }
     }
 }

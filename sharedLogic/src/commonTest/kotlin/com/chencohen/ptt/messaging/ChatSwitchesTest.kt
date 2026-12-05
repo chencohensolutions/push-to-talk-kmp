@@ -17,6 +17,7 @@ class ChatSwitchesTest {
         }
         assertEquals(setOf("dana"), s.notifyOnly)
         assertEquals(setOf("dana"), s.urgentThroughDnd)
+        assertEquals(setOf("dana"), s.urgentLoud)
         assertEquals(setOf("dana"), s.videosLater)
         assertEquals(setOf("dana"), s.keepVoice)
         assertEquals(setOf("dana"), s.keepVideo)
