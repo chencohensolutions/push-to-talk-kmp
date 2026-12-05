@@ -140,6 +140,11 @@ internal data class Content(
      * Older apps skip it.
      */
     @ProtoNumber(42) val senderKeyRequest: SenderKeyRequestContent? = null,
+    /**
+     * The sender shows the receiver's battery in their chat header, or stopped (2026-12-05, hen; Battery.kt): the
+     * receiver sends it through the talk room while both are in it. Older apps skip it.
+     */
+    @ProtoNumber(43) val batteryWant: BatteryWantContent? = null,
 )
 
 /** The call in this chat was ended by the sender. */

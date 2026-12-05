@@ -159,6 +159,12 @@ internal class FakeRoom : TalkTransport {
     override suspend fun sendHeard(bytes: ByteArray) {
         heardSent += bytes
     }
+
+    /** Each battery the phone sent through this room (RoomBattery, sealed). */
+    val batterySent = mutableListOf<ByteArray>()
+    override suspend fun sendBattery(bytes: ByteArray) {
+        batterySent += bytes
+    }
     override var msSinceShownLive: () -> Long = { 0L }
 
     /** The mute never takes (2026-12-01: held back behind a hung camera). */

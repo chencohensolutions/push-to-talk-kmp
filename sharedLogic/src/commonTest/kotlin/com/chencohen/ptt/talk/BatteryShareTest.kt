@@ -34,11 +34,12 @@ class BatteryShareTest {
         messaging.setTalkSettings(talk.copy(batteryShare = if (on) talk.batteryShare + with else talk.batteryShare - with))
     }
 
-    /** [asker] opens the chat with [with] once: asked, answered, and the chat left again. */
-    private fun TestScope.askOnce(asker: TalkPhone, with: String) {
-        asker.messaging.openChat = with
+    /** [sharer]'s reading reaches [with] again as it is now: sharing turned off and on (no asks any more). */
+    private fun TestScope.retell(sharer: TalkPhone, with: String) {
+        sharer.share(with, false)
         advanceTimeBy(1_000)
-        asker.messaging.openChat = null
+        sharer.share(with, true)
+        advanceTimeBy(1_000)
     }
 
     @Test
@@ -63,7 +64,7 @@ class BatteryShareTest {
         bot.share("hen", true)
         bot.messaging.setBattery(55, false)
         advanceUntilIdle()
-        askOnce(hen, "testbot")
+        retell(bot, "hen")
         fun header() = hen.messaging.talkSettings().headerBattery("testbot", hen.state.battery["testbot"], hen.clock)?.percent
         assertTrue("testbot" !in hen.messaging.talkSettings().batteryHeader, "off by default")
         assertNull(header(), "above 10% it isn't in the header")
@@ -77,156 +78,101 @@ class BatteryShareTest {
         hen.messaging.setTalkSettings(hen.messaging.talkSettings().let { it.copy(batteryHeader = it.batteryHeader - "testbot") })
         assertTrue(hen.messaging.talkSettings().batteryHeader.isEmpty())
         bot.messaging.setBattery(9, false)
-        hen.clock += BatteryRules.ASK_EVERY_MS
-        bot.clock += BatteryRules.ASK_EVERY_MS
-        askOnce(hen, "testbot")
+        hen.clock += 60_000L
+        bot.clock += 60_000L
+        retell(bot, "hen")
         assertEquals(9, header(), "off: still shown at 10% or less")
         hen.stop()
         bot.stop()
     }
 
-    /** One minute on, both phones' clocks with it. */
-    private fun TestScope.minute(vararg phones: TalkPhone) {
-        phones.forEach { it.clock += BatteryRules.ASK_EVERY_MS }
-        advanceTimeBy(BatteryRules.ASK_EVERY_MS)
-        runCurrent()
+    /**
+     * Both phones in the one-to-one chat's room (as when one opens the chat and the other is warmed into it): their
+     * rooms see each other, and each holds the other's room key.
+     */
+    private fun TestScope.bothInTheRoom(server: com.chencohen.ptt.messaging.FakeServer, hen: TalkPhone, bot: TalkPhone): Pair<FakeRoom, FakeRoom> {
+        server.liveTalk = true
+        val henRoom = FakeRoom().also { hen.messaging.live.transport = it }
+        val botRoom = FakeRoom().also { bot.messaging.live.transport = it }
+        hen.messaging.live.warm("testbot")
+        bot.messaging.live.warm("hen")
+        advanceTimeBy(100)
+        botRoom.listener!!.joined("hen.1")
+        advanceTimeBy(500)
+        henRoom.listener!!.joined("testbot.1")
+        advanceTimeBy(500)
+        return henRoom to botRoom
     }
 
+    /**
+     * With her battery in my chat header and shared with me, her phone sends it through the room while we're both in it,
+     * once in 5 minutes; no asks, no push (2026-12-05, hen).
+     */
     @Test
-    fun enteringTheChatAsksAndItIsAnsweredEachMinuteOnlyWhileItIsOpenAndInFront() = runTest {
+    fun theBatteryGoesThroughTheRoomToWhoShowsItInTheHeader() = runTest {
         val (server, hen, bot) = pairedPhones("testbot")
         bot.share("hen", true)
         bot.messaging.setBattery(55, false)
         advanceUntilIdle()
         assertEquals(55, hen.state.battery["testbot"]?.percent, "told once, when sharing starts")
-        // Moves within the step: nothing is told by itself.
-        bot.messaging.setBattery(52, false)
-        advanceUntilIdle()
-        assertEquals(55, hen.state.battery["testbot"]?.percent, "nothing more is told by itself")
+        val sends = server.pushKinds.size
 
-        hen.clock += BatteryRules.ASK_EVERY_MS
-        bot.clock += BatteryRules.ASK_EVERY_MS
-        val before = server.pushKinds.size
-        hen.messaging.openChat = "testbot"
-        advanceTimeBy(1_000)
-        assertEquals(52, hen.state.battery["testbot"]?.percent, "asked on entering the chat")
-        assertTrue(server.pushKinds.drop(before).all { it == PushKind.NONE }, "never a wake-up")
-        val enteredAt = hen.state.battery.getValue("testbot").at
-
-        bot.messaging.setBattery(51, false)
-        minute(hen, bot)
-        assertEquals(51, hen.state.battery["testbot"]?.percent, "and again a minute on")
-        assertTrue(hen.state.battery.getValue("testbot").at > enteredAt)
-
-        // The app goes to the back: no more asks.
-        hen.messaging.stop()
-        bot.messaging.setBattery(53, false)
-        minute(hen, bot)
-        minute(hen, bot)
-        assertEquals(51, hen.state.battery["testbot"]?.percent)
-
-        // Back in front on the chat: asked at once; then the chat is left.
-        hen.work.launch { hen.messaging.start() }
-        advanceTimeBy(5_000)
-        assertEquals(53, hen.state.battery["testbot"]?.percent)
-        hen.messaging.openChat = null
-        bot.messaging.setBattery(54, false)
-        minute(hen, bot)
-        minute(hen, bot)
-        assertEquals(53, hen.state.battery["testbot"]?.percent, "left: not asked")
-        hen.stop()
-        bot.stop()
-    }
-
-    /**
-     * With their battery in the header, opening the chat sends one ask that waits for their phone to wake: queued, with
-     * the quiet sync push, at most every 15 minutes; its answer is queued too, with no push (2026-12-05, hen).
-     */
-    @Test
-    fun aChatWithTheBatteryInItsHeaderAsksOnceInFifteenMinutesWithAQuietPush() = runTest {
-        val (server, hen, bot) = pairedPhones("testbot")
-        bot.share("hen", true)
-        bot.messaging.setBattery(55, false)
-        advanceUntilIdle()
-        fun sends() = server.pushKinds.zip(server.ephemeral)
-
-        // The header switch off: live asks only, as before.
-        hen.clock += BatteryRules.ASK_EVERY_MS
-        bot.clock += BatteryRules.ASK_EVERY_MS
-        var before = sends().size
-        askOnce(hen, "testbot")
-        assertTrue(sends().drop(before).none { it.first == PushKind.SYNC }, "no wake ask without the header switch")
-
+        // hen shows it in the header: testbot's phone learns it (queued, no push).
         hen.messaging.setTalkSettings(hen.messaging.talkSettings().let { it.copy(batteryHeader = it.batteryHeader + "testbot") })
-        bot.messaging.setBattery(48, false)
-        hen.clock += BatteryRules.ASK_EVERY_MS
-        bot.clock += BatteryRules.ASK_EVERY_MS
-        before = sends().size
-        askOnce(hen, "testbot")
-        val opened = sends().drop(before)
-        assertEquals(1, opened.count { it == (PushKind.SYNC to false) }, "one queued ask with the sync push: $opened")
-        assertTrue((PushKind.NONE to false) in opened, "answered queued, with no push: $opened")
+        advanceTimeBy(1_000)
+        assertEquals(setOf("hen"), bot.settings.batteryWantedBy)
+        assertTrue(server.pushKinds.drop(sends).all { it == PushKind.NONE }, "never a push")
+        assertTrue(server.ephemeral.none { it }, "no live asks")
+
+        bot.messaging.setBattery(48, true)
+        advanceTimeBy(1_000)
+        val (henRoom, botRoom) = bothInTheRoom(server, hen, bot)
+        val sent = botRoom.batterySent.toList()
+        assertEquals(1, sent.size, "told through the room as hen came in")
+        sent.forEach { henRoom.listener!!.battery("testbot.1", it) }
+        advanceTimeBy(100)
         assertEquals(48, hen.state.battery["testbot"]?.percent)
+        assertTrue(hen.state.battery.getValue("testbot").charging)
+        assertTrue(server.pushKinds.drop(sends).all { it == PushKind.NONE }, "never a push")
 
-        // Opened again within 15 minutes: no second wake ask.
-        hen.clock += BatteryRules.ASK_EVERY_MS
-        bot.clock += BatteryRules.ASK_EVERY_MS
-        before = sends().size
-        askOnce(hen, "testbot")
-        assertTrue(sends().drop(before).none { it.first == PushKind.SYNC }, "not twice in 15 minutes")
+        // In again within 5 minutes: nothing more.
+        botRoom.listener!!.joined("hen.1")
+        advanceTimeBy(1_000)
+        assertEquals(1, botRoom.batterySent.size, "not twice in 5 minutes")
 
-        // 15 minutes on: again.
-        hen.clock += BatteryRules.WAKE_ASK_EVERY_MS
-        bot.clock += BatteryRules.WAKE_ASK_EVERY_MS
-        before = sends().size
-        askOnce(hen, "testbot")
-        assertEquals(1, sends().drop(before).count { it.first == PushKind.SYNC })
+        // Sealed for hen's key: another device's claim of it doesn't open.
+        henRoom.listener!!.battery("testbot2.1", sent.single())
+        advanceTimeBy(100)
+        assertNull(hen.state.battery["testbot2"])
         hen.stop()
         bot.stop()
     }
 
     @Test
-    fun onlyAContactWhoSharesIsAskedAndAnswersAreLimited() = runTest(timeout = kotlin.time.Duration.parse("60s")) {
+    fun noBatteryThroughTheRoomWithoutTheHeaderSwitchOrSharing() = runTest {
         val (server, hen, bot) = pairedPhones("testbot")
-        fun live() = server.ephemeral.count { it }
-        // Nothing else live from hen while the chat is open (its "I'm here" is off), so each live send is an ask.
-        hen.settings.presenceVisible = false
         bot.messaging.setBattery(55, false)
         advanceUntilIdle()
-        val before = live()
-        hen.messaging.openChat = "testbot"
+        // Shown in the header, not shared with hen.
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().let { it.copy(batteryHeader = it.batteryHeader + "testbot") })
         advanceTimeBy(1_000)
-        repeat(3) { minute(hen, bot) }
-        assertNull(hen.state.battery["testbot"])
-        assertEquals(before, live(), "not shared with me: never asked (2026-12-03, hen)")
+        val (_, botRoom) = bothInTheRoom(server, hen, bot)
+        assertTrue(botRoom.batterySent.isEmpty(), "not shared")
 
-        // Shared now, with the chat open: told at once (a queued message, not a live one), then asked each minute.
+        // Shared now, while in the room: told through it (and once by message, as sharing starts).
         bot.share("hen", true)
         advanceTimeBy(1_000)
-        assertEquals(55, hen.state.battery["testbot"]?.percent)
-        assertEquals(before, live(), "the reading just came: no ask at once")
-        bot.messaging.setBattery(53, false)
-        minute(hen, bot)
-        assertEquals(53, hen.state.battery["testbot"]?.percent, "asked a minute on")
-        assertEquals(before + 2, live(), "one ask, one answer")
+        assertEquals(1, botRoom.batterySent.size)
 
-        // Opened again within 20 s: asked, but not answered twice.
-        bot.messaging.setBattery(51, false)
-        hen.messaging.openChat = null
-        hen.messaging.openChat = "testbot"
+        // hen takes it out of the header: testbot's phone stops.
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().let { it.copy(batteryHeader = it.batteryHeader - "testbot") })
         advanceTimeBy(1_000)
-        assertEquals(53, hen.state.battery["testbot"]?.percent, "answers are limited")
-        minute(hen, bot)
-        assertEquals(51, hen.state.battery["testbot"]?.percent)
-
-        // Turned off: their reading goes, and the asks stop.
-        bot.share("hen", false)
+        assertTrue(bot.settings.batteryWantedBy.isEmpty())
+        bot.clock += BatteryRules.ROOM_EVERY_MS
+        botRoom.listener!!.joined("hen.1")
         advanceTimeBy(1_000)
-        assertNull(hen.state.battery["testbot"])
-        val off = live()
-        repeat(3) { minute(hen, bot) }
-        assertEquals(off, live(), "not asked once they stopped sharing")
-        hen.messaging.openChat = null
+        assertEquals(1, botRoom.batterySent.size, "not wanted any more")
+        assertTrue(server.ephemeral.none { it }, "no live asks")
         hen.stop()
         bot.stop()
     }
@@ -247,11 +193,10 @@ class BatteryShareTest {
     }
 
     @Test
-    fun theBatteryGoesOnlyToAChatItIsSharedWithAndOnlyInAnswerToAnAsk() = runTest {
+    fun theBatteryGoesOnlyToAChatItIsSharedWith() = runTest {
         val (server, hen, bot) = pairedPhones("testbot")
         bot.messaging.setBattery(55, false)
         advanceUntilIdle()
-        askOnce(hen, "testbot")
         assertNull(hen.state.battery["testbot"], "off by default")
 
         val sent = server.pushKinds.size
@@ -266,10 +211,10 @@ class BatteryShareTest {
         advanceUntilIdle()
         assertEquals(55, hen.state.battery["testbot"]?.percent)
 
-        // Asked again: now low.
-        hen.clock += BatteryRules.ASK_EVERY_MS
-        bot.clock += BatteryRules.ASK_EVERY_MS
-        askOnce(hen, "testbot")
+        // Told again: now low.
+        hen.clock += 60_000L
+        bot.clock += 60_000L
+        retell(bot, "hen")
         assertEquals(9, hen.state.battery["testbot"]?.percent)
         assertTrue(hen.state.battery.getValue("testbot").low(hen.clock))
         assertTrue(hen.messaging.savesBattery("testbot"))
@@ -306,7 +251,7 @@ class BatteryShareTest {
         bot.share("hen", true)
         bot.messaging.setBattery(8, false)
         advanceUntilIdle()
-        askOnce(hen, "testbot")
+        retell(bot, "hen")
         assertTrue(hen.messaging.savesBattery("testbot"), "on by default")
 
         // Not brought into the room: a message, not a talk wake-up, and kept on testbot's phone.
@@ -380,7 +325,7 @@ class BatteryShareTest {
         bot.share("hen", true)
         bot.messaging.setBattery(7, false)
         advanceTimeBy(1_000)
-        askOnce(hen, "testbot")
+        retell(bot, "hen")
 
         hen.messaging.draft("testbot", "Hello")
         advanceTimeBy(500)
