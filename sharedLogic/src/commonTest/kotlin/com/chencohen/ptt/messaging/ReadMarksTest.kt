@@ -11,6 +11,27 @@ class ReadMarksTest {
     private fun theirs(id: String, at: Long) = TextMessage(id, "sharon", outgoing = false, body = id, at = at)
 
     @Test
+    fun anOnlineReaderWhoReadAllOfMineSitsAtTheChatsEnd() {
+        // 2026-12-05 (hen): they read all of mine, answered, and are online: their face is under their last message.
+        val chat = listOf(mine("a", 1, MessageStatus.READ), mine("b", 2, MessageStatus.READ), theirs("c", 3), theirs("d", 4))
+        val places = ReadMarks.places(chat)
+        assertEquals(setOf("b"), places.map { it.host }.toSet())
+        val atEnd = ReadMarks.toEnd(places, "b", chat.last(), setOf("sharon"))
+        assertEquals(setOf("d"), atEnd.map { it.host }.toSet(), "the ringed face and its dashed circle together")
+        assertTrue(ReadMarks.gaps(atEnd).getValue("d").any { it.read })
+        // Not online: under my last message, as before.
+        assertEquals(places, ReadMarks.toEnd(places, "b", chat.last(), emptySet()))
+        // My last one not read yet: it stays where it is.
+        val unread = listOf(mine("a", 1, MessageStatus.READ), mine("b", 2, MessageStatus.DELIVERED), theirs("c", 3))
+        val stays = ReadMarks.places(unread)
+        assertEquals(stays, ReadMarks.toEnd(stays, "b", unread.last(), setOf("sharon")))
+        // My message last: nothing to move.
+        val mineLast = listOf(theirs("a", 1), mine("b", 2, MessageStatus.READ))
+        val own = ReadMarks.places(mineLast)
+        assertEquals(own, ReadMarks.toEnd(own, "b", mineLast.last(), setOf("sharon")))
+    }
+
+    @Test
     fun allReadShowsNoMarksAndTheCircleAtTheEnd() {
         val chat = listOf(theirs("a", 1), mine("b", 2, MessageStatus.READ), mine("c", 3, MessageStatus.READ))
         assertEquals("c", ReadMarks.lastRead(chat)?.id)
@@ -34,13 +55,6 @@ class ReadMarksTest {
         val chat = listOf(mine("b", 2, MessageStatus.READ), theirs("c", 3))
         assertFalse(ReadMarks.atEnd(chat))
         assertNull(ReadMarks.lastRead(listOf(theirs("x", 1))))
-    }
-
-    @Test
-    fun aHiddenPresenceShowsNoCircle() {
-        assertFalse(ReadMarks.showsReader(UserPresence("sharon", online = false, lastSeen = null)))
-        assertTrue(ReadMarks.showsReader(UserPresence("sharon", online = false, lastSeen = 5)))
-        assertTrue(ReadMarks.showsReader(null))
     }
 
     @Test
@@ -101,6 +115,29 @@ class ReadMarksTest {
 
     private fun inGroup(id: String, at: Long, status: MessageStatus = MessageStatus.SENT, got: List<String> = emptyList(), read: List<String> = emptyList()) =
         TextMessage(id, "group:x", outgoing = true, body = id, at = at, status = status, deliveredTo = got.associateWith { at + 100 }, readBy = read.associateWith { at + 200 })
+
+    private fun othersInGroup(id: String, at: Long, author: String, read: List<String> = emptyList()) =
+        TextMessage(id, "group:x", outgoing = false, body = id, at = at, author = author, readBy = read.associateWith { at + 200 })
+
+    @Test
+    fun inAGroupAFaceSitsAfterTheLastMessageTheyReadWhoeverWroteIt() {
+        // 2026-12-05 (hen): Dana read Noa's message after mine; her face is under Noa's, not mine. Tal read only mine.
+        val members = listOf("dana", "noa", "tal")
+        val chat = listOf(
+            inGroup("a", 1, got = members, read = listOf("dana", "tal")),
+            othersInGroup("b", 2, "noa", read = listOf("dana")),
+            othersInGroup("c", 3, "noa"),
+        )
+        val places = ReadMarks.places(chat, members).filter { it.read }.associate { it.who to it.host }
+        assertEquals("b", places["dana"])
+        assertEquals("a", places["tal"])
+        // Noa's dashed circle stays under mine, which her phone has.
+        assertEquals("a", ReadMarks.places(chat, members).single { it.who == "noa" && !it.read }.host)
+        // Dana read past mine: no dashed circle of hers left up there.
+        assertTrue(ReadMarks.places(chat, members).none { it.who == "dana" && !it.read })
+        // Mine still count as read by Dana and Tal only.
+        assertEquals(setOf("dana", "tal"), chat.first().readBy.keys)
+    }
 
     @Test
     fun inAGroupABubbleFillsOnlyWhenEveryMemberHasIt() {

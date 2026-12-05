@@ -294,8 +294,8 @@
     <string name="devices_link">Link a phone</string>
     <string name="settings_privacy_title">Privacy</string>
     <string name="settings_presence_title">Show when I’m online</string>
-    <string name="settings_presence_on">On: your contacts see when you’re online and when you were last seen. Tap to turn off.</string>
-    <string name="settings_presence_off">Off: nobody sees when you’re online, and you don’t see theirs. Tap to turn on.</string>
+    <string name="settings_presence_on">Contacts see when you’re online and when you were last seen</string>
+    <string name="settings_presence_off">Nobody sees when you’re online, and you don’t see theirs. Read marks follow each chat’s Show I’ve read</string>
     <string name="settings_presence_failed">Couldn’t change it: the server didn’t answer.</string>
     <string name="link_title">Link a phone</string>
     <string name="link_steps">On your new phone, install Talk, tap Get started, then Scan QR code, and scan this code.</string>

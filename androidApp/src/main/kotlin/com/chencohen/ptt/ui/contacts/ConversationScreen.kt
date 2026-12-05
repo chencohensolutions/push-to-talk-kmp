@@ -912,10 +912,15 @@ private fun ConversationScreenIn(
             }
         }
         // Their faces in the gaps under my messages (2026-11-26, hen): a dashed circle under the last one their phone
-        // has, a ringed face after the last one they read (not when they hide their presence). Not rows of the list
-        // (rows coming and going made the chat jump): each gap is part of its message's own item, with no room at all
-        // without faces, and a face that moves on glides from its gap to the next while one closes and the other opens.
-        val hiddenReaders = if (group != null) presences.filterValues { !ReadMarks.showsReader(it) }.keys else if (ReadMarks.showsReader(header.presence)) emptySet() else setOf(user)
+        // has, a ringed face after the last one they read. Not rows of the list (rows coming and going made the chat
+        // jump): each gap is part of its message's own item, with no room at all without faces, and a face that moves
+        // on glides from its gap to the next while one closes and the other opens. The reader's phone decides whether
+        // it tells (Messaging.sendsRead), so every receipt that came shows: presence can't say, since the server hides
+        // everyone's from a user who hides their own (2026-12-05, hen saw no circle of Sharon's).
+        val hiddenReaders = emptySet<String>()
+        // One to one, while I see them online, their face goes to the chat's end once they read all of mine and the
+        // last message is theirs (2026-12-05, hen; ReadMarks.toEnd).
+        val endReaders = if (group == null && header.presence?.online == true) setOf(user) else emptySet()
         // The chat's rows (2026-11-29, hen: "I think it's architecture"): worked out whole, away from the main thread, by
         // the chat's ChatRowsController from what the chat is now, and only drawn here. Threads (the chat reads in real
         // time, hen picked Fable's C: a message stays where it was sent with the replies that came before the next
@@ -934,11 +939,11 @@ private fun ConversationScreenIn(
         // The box as the rows have it: none from Send on (its words are their chip), so the move's end, closing the box, doesn't work the rows out again (it did, one heavy frame as the move landed: hen, 17:44 "janky on the last frame").
         val rowsBox = boxUi.box.let { b -> if (b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Sending) null else chatBox?.let { com.chencohen.ptt.messaging.SentBox(b.key.orEmpty(), it.id, it.item, "", 0) } }
         val rowsInput = remember(
-            screen.screenWidthDp, screen.screenHeightDp, sentUi, rowsBox, openedFolds, allMessages, group?.members, hiddenReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
+            screen.screenWidthDp, screen.screenHeightDp, sentUi, rowsBox, openedFolds, allMessages, group?.members, endReaders, predictedNow, chatLive.keepVoice, chatLive.keepVideo, talk.own?.clip, talk.own?.startedAt,
             here.onScreen?.clip, talk.playing?.clip, talk.playing?.live, chatLive.liveElsewhere, draftLines, liveEdits, talk.suggestCall == user,
         ) {
             com.chencohen.ptt.messaging.ChatRowsInput(
-                messages = allMessages, window = ChatRowsController.WINDOW, members = group?.members, hiddenReaders = hiddenReaders, predicted = predictedNow,
+                messages = allMessages, window = ChatRowsController.WINDOW, members = group?.members, endReaders = endReaders, predicted = predictedNow,
                 keepVoice = chatLive.keepVoice, keepVideo = chatLive.keepVideo, ownClip = talk.own?.clip, ownStartedAt = talk.own?.startedAt,
                 talkerClip = here.onScreen?.clip, playingClip = talk.playing?.clip, playingLive = talk.playing?.live == true,
                 liveElsewhere = chatLive.liveElsewhere, drafts = draftLines, liveEdits = liveEdits, suggestCall = talk.suggestCall == user, now = System.currentTimeMillis(),
@@ -1088,6 +1093,11 @@ private fun ConversationScreenIn(
         // The line of faces under my last message, folded away while a reply is written (hen: "in writing a reply, don't show the avatars line").
         val facesLine: () -> Float = remember(boxUi) { { com.chencohen.ptt.messaging.ReplyBoxMotion.facesShown(boxUi.box.phase, boxUi.p) } }
         val lastMine = rows.lastMine
+        // The chat's last message when it is theirs: it has a gap too, where their face sits at the end (ReadMarks.toEnd).
+        val endId = rows.messages.lastOrNull()?.takeIf { !it.outgoing }?.id
+        // Messages with a gap for faces: mine, the end's (above), and in a group every one (a member's face sits after
+        // the last message they read, whoever wrote it; 2026-12-05, hen).
+        val gapUnder = { m: TextMessage -> m.outgoing || group != null || m.id == endId }
         // While gaps open and close, the bubbles follow them in the same frame (no glide of their own trailing).
         val gapsNow = marks.filterValues { faces -> faces.any { !it.under } }.keys
         val gapsWere = remember(user) { arrayOf(gapsNow) }
@@ -1931,7 +1941,7 @@ private fun ConversationScreenIn(
                             val slot = message.id == sentMorph
                             val grows = remember(slot) { slot && shownDrafts.isNotEmpty() }
                             val bottom = row as? ChatRow.MediaBottom
-                            val faces = if (bottom != null && message.outgoing) marks[message.id].orEmpty() else emptyList()
+                            val faces = if (bottom != null && gapUnder(message)) marks[message.id].orEmpty() else emptyList()
                             val fresh = remember { message.outgoing && !slot && System.currentTimeMillis() - message.at < 2_000 }
                             val isSelected = message.id in selected
                             val select: () -> Unit = { pressedItem = null; if (message.id in selected) selected.remove(message.id) else selected.add(message.id) }
@@ -2048,7 +2058,7 @@ private fun ConversationScreenIn(
                                     }
                                 }
                                 if (bottom != null) {
-                                    if (message.outgoing) MarkGap(message.id, faces, homes, marksAcross, nameOfMark, keep = message.id == lastMine, shownBy = facesLine, box = boxUi)
+                                    if (gapUnder(message)) MarkGap(message.id, faces, homes, marksAcross, nameOfMark, keep = message.id == lastMine, shownBy = facesLine, box = boxUi)
                                     // The faces of my last reply that stayed under it.
                                     bottom.keptReply?.let { r -> MarkGap(r, marks[r].orEmpty(), homes, marksAcross, nameOfMark, keep = r == lastMine, shownBy = facesLine, box = boxUi) }
                                 }
@@ -2089,7 +2099,7 @@ private fun ConversationScreenIn(
                         // flight's time, so the messages above rise with the flight. (With no draft the list glides instead.)
                         val slot = message.id == sentMorph
                         val grows = remember(slot) { slot && shownDrafts.isNotEmpty() }
-                        val faces = if (message.outgoing) marks[message.id].orEmpty() else emptyList()
+                        val faces = if (gapUnder(message)) marks[message.id].orEmpty() else emptyList()
                         // Mine doesn't fade in as a whole item (a fading item is cut at its own edges, and a face gliding
                         // into its gap starts outside them): only its bubble does, when it is new.
                         val fresh = remember { message.outgoing && !slot && System.currentTimeMillis() - message.at < 2_000 }
@@ -2143,7 +2153,7 @@ private fun ConversationScreenIn(
                             }
                           }
                           }
-                          if (message.outgoing) MarkGap(message.id, faces, homes, marksAcross, nameOfMark, keep = message.id == lastMine, shownBy = facesLine, box = boxUi)
+                          if (gapUnder(message)) MarkGap(message.id, faces, homes, marksAcross, nameOfMark, keep = message.id == lastMine, shownBy = facesLine, box = boxUi)
                           // The faces of my last reply that stayed under it.
                           row.keptReply?.let { r -> MarkGap(r, marks[r].orEmpty(), homes, marksAcross, nameOfMark, keep = r == lastMine, shownBy = facesLine, box = boxUi) }
                         }

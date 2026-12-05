@@ -19,7 +19,7 @@ class ReplyBoxHandoverTest {
     private fun mine(id: String, at: Long, to: String, body: String) = TextMessage(id, "sharon", outgoing = true, body = body, at = at, replyTo = ReplyRef(to, ""))
 
     private fun input(messages: List<TextMessage>, sent: List<SentBox>) = ChatRowsInput(
-        messages = messages, window = 200, members = null, hiddenReaders = emptySet(), predicted = emptyMap(), keepVoice = false, keepVideo = false,
+        messages = messages, window = 200, members = null, endReaders = emptySet(), predicted = emptyMap(), keepVoice = false, keepVideo = false,
         ownClip = null, ownStartedAt = null, talkerClip = null, playingClip = null, playingLive = false, liveElsewhere = false, drafts = emptyList(),
         liveEdits = emptyMap(), suggestCall = false, now = 1_000_000, sentBoxes = sent,
     )

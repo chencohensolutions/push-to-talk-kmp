@@ -35,9 +35,11 @@ and each time the connection's state changes.
   server, never pushed, missed by a phone that isn't connected), about ten updates a second at most, and again every
   ten seconds while it stays. Off: the contact sees only "typing…".
 
-- **Show when I’m online:** "On: your contacts see when you’re online and when you were last seen. Tap to turn off."
-  or "Off: nobody sees when you’re online, and you don’t see theirs. …"; a tap switches it (`setPresenceVisible`);
-  "Couldn’t change it: the server didn’t answer." when it can't.
+- **Show when I’m online** (a switch since 2026-12-05, hen; `settings-presence`): "Contacts see when you’re online and
+  when you were last seen" or "Nobody sees when you’re online, and you don’t see theirs. Read marks follow each chat’s
+  Show I’ve read"; flipping it calls `setPresenceVisible`, "Couldn’t change it: the server didn’t answer." when it
+  can't. Read receipts don't follow it (each chat's Show I've read does), and with it off the read circles still show
+  (2026-12-05).
 
 - **Status** (2026-12-05, hen): opens Settings › Status (below).
 
