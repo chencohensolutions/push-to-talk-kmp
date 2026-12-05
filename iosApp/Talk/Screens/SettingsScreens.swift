@@ -54,6 +54,21 @@ struct SettingsScreen: View {
                 }
             }
 
+            SectionLabel(L("settings_talk_title"))
+            Card {
+                CardRow(title: L("talk_write_out"), detail: L("ios_write_out_body")) {
+                    Toggle("", isOn: Binding(
+                        get: { chats.state.talkSettings.writeOutPushes },
+                        set: { controller.setTalkSettings(settings: IosViews.shared.withWriteOut(settings: controller.talkSettings, on: $0)) }
+                    ))
+                    .labelsHidden()
+                    .tint(Palette.accent)
+                    .accessibilityIdentifier("write-out")
+                }
+                RowDivider()
+                SpeechLanguageRow(chat: nil)
+            }
+
             SectionLabel(L("settings_contacts_title"))
             Card {
                 if editingEmail {
