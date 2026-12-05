@@ -81,7 +81,8 @@ cd iosApp && xcodegen && open Talk.xcodeproj # the iOS app (a Mac; brew install 
 Releases are built and signed on GitHub's servers (`.github/workflows/release.yml`, the key in the repository's
 secrets): merge main into the `release` branch through a pull request whose description is the release notes. The
 version is the latest release's plus one (a bigger jump: set `versionName` in `androidApp/build.gradle.kts`, the
-higher wins) and the version code follows from it (major * 1000000 + minor * 1000 + patch). Actions › Release › Run
+higher wins) and the version code follows from it (major * 1000000 + minor * 1000 + patch). A build
+without `-PversionName` (debug) takes the newest `v*` tag in the clone, or the build file's version when higher. Actions › Release › Run
 workflow does the same by hand. Then `ptt-server app-update --push` on the server
 tells the phones.
 

@@ -31,7 +31,8 @@ The release key is a keystore outside git, named by a `keystore.properties` (`st
 `keyAlias`, `keyPassword`): `-PreleaseKeystore=<file>`, `keystore.properties` here (gitignored) or
 `~/.talk-release/keystore.properties`, or the `TALK_KEYSTORE*` environment variables. Every update must be signed with
 the same key, so it is backed up. Without one the release APK is unsigned. Releases are on GitHub
-(`v1.0.0`, `talk-1.0.0.apk`); `-PversionName` and `-PversionCode` set the version.
+(`v1.0.0`, `talk-1.0.0.apk`); `-PversionName` and `-PversionCode` set the version. Without them (a debug build) the
+version is the newest `v*` tag in the clone, so `git fetch --tags` before building shows the current release's.
 
 JDK 21 and the Android SDK (compileSdk 37). GitHub Actions runs both on every push
 ([.github/workflows/build.yml](.github/workflows/build.yml)).
