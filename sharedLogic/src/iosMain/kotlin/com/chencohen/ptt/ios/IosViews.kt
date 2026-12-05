@@ -1,6 +1,5 @@
 package com.chencohen.ptt.ios
 
-import com.chencohen.ptt.talk.QuickTalk
 import com.chencohen.ptt.talk.TalkList
 import com.chencohen.ptt.talk.TalkPhase
 import com.chencohen.ptt.talk.live.ChatLive
@@ -132,28 +131,14 @@ object IosViews {
     fun withLiveTyping(settings: TalkSettings, on: Boolean): TalkSettings = settings.copy(liveTyping = on)
 
     /**
-     * Home's list as the Talk screen orders it (TalkList, 2026-12-02, hen): the pinned chats' rows, in the order they were
-     * pinned, whose names have [query] in them ([nameOf]: the row's name, as Swift writes it).
+     * Home's list as the Talk screen orders it (TalkList): every chat, the latest first, whose name has [query] in it
+     * ([nameOf]: the row's name, as Swift writes it). No chats are pinned any more (2026-12-04, hen).
      */
-    fun pinnedRows(state: MessagingState, me: String, query: String, nameOf: (ChatListRow) -> String): List<ChatListRow> =
-        talkRows(state, me, query, nameOf).first
-
-    /** The rest of home's list, the latest first: everyone not pinned whose name has [query] in it. */
-    fun everyoneRows(state: MessagingState, me: String, query: String, nameOf: (ChatListRow) -> String): List<ChatListRow> =
-        talkRows(state, me, query, nameOf).second
-
-    private fun talkRows(state: MessagingState, me: String, query: String, nameOf: (ChatListRow) -> String): Pair<List<ChatListRow>, List<ChatListRow>> {
+    fun talkRows(state: MessagingState, me: String, query: String, nameOf: (ChatListRow) -> String): List<ChatListRow> {
         val rows = ChatList.rows(state, me)
         val byChat = rows.associateBy { it.chat }
-        val s = TalkList.sections(state.talkSettings.quickTalk, rows.map { it.chat }, null, query) { c -> byChat[c]?.let(nameOf).orEmpty() }
-        return s.pinned.mapNotNull { byChat[it] } to s.everyone.mapNotNull { byChat[it] }
+        return TalkList.rows(rows.map { it.chat }, null, query) { c -> byChat[c]?.let(nameOf).orEmpty() }.mapNotNull { byChat[it] }
     }
-
-    /** A chat is pinned on the Talk screen ("Show on the Talk screen" on its page: Quick talk). */
-    fun pinned(settings: TalkSettings, chat: String): Boolean = chat in settings.quickTalk
-
-    fun withPinned(settings: TalkSettings, chat: String, on: Boolean): TalkSettings =
-        settings.copy(quickTalk = QuickTalk.set(settings.quickTalk, chat, on))
 
     /** A missed call of theirs is the row's last message: its line in red. */
     fun missedCall(row: ChatListRow): Boolean = TalkList.missedCall(row.last)

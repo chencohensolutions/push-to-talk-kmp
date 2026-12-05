@@ -39,11 +39,11 @@ class TalkWidgetStateTest {
     }
 
     @Test
-    fun quickTalkChatsFirst() {
-        val all = listOf("dana" to "Dana", "g:f" to "Family", "avi" to "Avi", "noa" to "Noa")
+    fun choicesByName() {
+        val all = listOf("dana" to "Dana", "g:f" to "Family", "avi" to "Avi", "noa" to "noa")
         assertEquals(
-            listOf("g:f" to "Family", "dana" to "Dana", "avi" to "Avi", "noa" to "Noa"),
-            TalkWidgetChoices.order(all, listOf("g:f", "dana", "gone")),
+            listOf("avi" to "Avi", "dana" to "Dana", "g:f" to "Family", "noa" to "noa"),
+            TalkWidgetChoices.order(all),
         )
     }
 

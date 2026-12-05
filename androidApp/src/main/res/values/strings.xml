@@ -652,10 +652,6 @@
     <string name="voice_release_cancel">Let go to cancel</string>
     <string name="voice_slide_cancel">%1$s · slide away to cancel</string>
     <string name="quick_talk_title">Talk</string>
-    <string name="quick_talk_switch">Show on the Talk screen</string>
-    <string name="quick_talk_switch_body">Pinned at the top of the Talk screen, in the order you pinned them.</string>
-    <string name="talk_pinned">Pinned</string>
-    <string name="talk_everyone">Everyone</string>
     <string name="talk_search_none">No one by that name</string>
     <string name="quick_talk_empty">No quick talk chats yet. Turn on Quick talk on a contact’s or group’s page.</string>
     <string name="quick_talk_open_chats">Open Chats</string>

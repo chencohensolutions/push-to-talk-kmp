@@ -845,8 +845,8 @@ it again. While a picture's preview goes up to the server (mine, in the writing 
 the accent colour), a small cloud (the server) in its end corner, with an arrow up or down, fills with colour from the bottom (mock
 `transfer-icon.png`, B) (hen, 2026-11-28: "i want to see upload progress and download
 progress from server"; `MediaSharing.transfers`, previews uploaded in 64 KiB pieces). Their phone fetches a message's pictures as it comes, and says it got the message (my received face) only once their
-previews are on it; a video's preview comes when the chat is opened, unless the chat has Download videos at once (its
-page, off by default), 2026-11-28, hen. A video shows its length in a chip. A video with a clip (its 1080p HEVC preview)
+previews are on it, and its videos' previews too, unless the chat has Download videos at once turned off (its page;
+on by default since 2026-12-04, hen), when a video's preview comes as the chat is opened (2026-11-28, hen). A video shows its length in a chip. A video with a clip (its 1080p HEVC preview)
 plays in place while it is in the chat's layout, muted, once from start to end (no loop), over its first frame from
 the clip's first drawn frame; a speaker button in its top end corner turns the sound on for the chat's clips (until
 the app closes); once it ended, the first frame and ▶ show again (2026-11-28, hen: "autoplay muted when on screen, no

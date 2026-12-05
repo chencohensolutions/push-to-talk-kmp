@@ -146,10 +146,13 @@ internal class PttSettings(private val store: KeyValueStore) {
         set(value) = store.putString(KEY_HEAR_VISIBLE, value.toString())
 
     /** The chats set to When I'm away: Notify only (the rest play aloud). */
-    /** Chats whose videos are fetched as they come (TalkSettings.videosAtOnce); else when the chat opens. */
-    var videosAtOnceChats: Set<String>
-        get() = store.getString(KEY_VIDEOS_AT_ONCE)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
-        set(value) = store.putString(KEY_VIDEOS_AT_ONCE, json.encodeToString(value.sorted()))
+    /**
+     * Chats with Download videos at once turned off (TalkSettings.videosLater): their videos come when the chat opens.
+     * A new key (2026-12-04): the old `talk_videos_at_once` kept the chats turned on, which are on by default now.
+     */
+    var videosLaterChats: Set<String>
+        get() = store.getString(KEY_VIDEOS_LATER)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_VIDEOS_LATER, json.encodeToString(value.sorted()))
 
     /** Settings › Talk › Tell people when I mute them (TalkSettings.tellMuted): on unless turned off. */
     var tellMuted: Boolean
@@ -216,12 +219,10 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_DOWNLOADED_CALLS)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_DOWNLOADED_CALLS, json.encodeToString(value.sorted()))
 
-    /** The chats marked Quick talk, in the order marked (the Talk tab's pages). */
-    var quickTalkChats: List<String>
-        get() = store.getString(KEY_QUICK_TALK)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }.orEmpty()
-        set(value) = store.putString(KEY_QUICK_TALK, json.encodeToString(value))
-
-    /** The Talk tab's page shown last. */
+    /**
+     * The chat on the Talk screen's stage last time. (The chats marked Quick talk, pinned first on that screen, were
+     * kept under "talk_quick_chats" until 2026-12-04, when the switch went; that key is no longer read.)
+     */
     var quickTalkPage: String?
         get() = store.getString(KEY_QUICK_TALK_PAGE)?.takeIf { it.isNotEmpty() }
         set(value) = store.putString(KEY_QUICK_TALK_PAGE, value)
@@ -470,7 +471,6 @@ internal class PttSettings(private val store: KeyValueStore) {
     companion object {
         private const val KEY_PENDING_INVITE_PAIR = "pending_invite_pair"
         private const val KEY_PENDING_LINK = "pending_link"
-        private const val KEY_QUICK_TALK = "talk_quick_chats"
         private const val KEY_KEEPS_CALLS = "server_keeps_calls"
         private const val KEY_OPEN_ON_TALK = "talk_open_on_talk"
         private const val KEY_REPLY_BUBBLE = "talk_reply_bubble"
@@ -524,7 +524,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_DEFAULT_TALK = "talk_default_chat"
         private const val KEY_HARDWARE_BUTTONS = "talk_hardware_buttons"
         private const val KEY_NOTIFY_ONLY = "talk_notify_only"
-        private const val KEY_VIDEOS_AT_ONCE = "talk_videos_at_once"
+        private const val KEY_VIDEOS_LATER = "talk_videos_later"
         private const val KEY_ORIGINAL_VIDEOS_FOR = "media_original_videos_for"
         private const val KEY_TELL_MUTED = "talk_tell_muted"
         private const val KEY_SPEECH_LANGUAGE = "talk_speech_language"

@@ -324,16 +324,6 @@ struct ContactScreen: View {
             RowDivider()
             CardRow(title: L("contact_email"), detail: contact.shownEmail ?? L("contact_email_none"))
             RowDivider()
-            // Pinned at the top of the Talk screen (Quick talk), in the order pinned (2026-12-02, hen).
-            CardRow(title: L("quick_talk_switch"), detail: L("quick_talk_switch_body")) {
-                Toggle("", isOn: Binding(
-                    get: { IosViews.shared.pinned(settings: state.talkSettings, chat: contact.user) },
-                    set: { controller.setTalkSettings(settings: IosViews.shared.withPinned(settings: controller.talkSettings, chat: contact.user, on: $0)) }
-                ))
-                .labelsHidden()
-                .tint(Palette.accent)
-            }
-            RowDivider()
             CardRow(
                 title: L("contact_safety"),
                 detail: L(contact.verified ? "contact_safety_verified" : "contact_safety_unverified"),

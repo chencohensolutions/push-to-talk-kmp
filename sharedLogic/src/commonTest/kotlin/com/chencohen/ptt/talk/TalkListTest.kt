@@ -12,30 +12,16 @@ class TalkListTest {
     private val names = mapOf("dana" to "Dana", "avi" to "Avi", "noa" to "Noa", "#fam" to "Family", "ron" to "Ron")
 
     @Test
-    fun pinnedComeFirstInTheOrderPinnedThenEveryoneLatestFirst() {
+    fun theChosenOneIsOnTheStageNotInTheListTheRestLatestFirst() {
         val latest = listOf("ron", "noa", "dana", "#fam", "avi")
-        // A pin of a chat that is gone (no longer in the list) is left out.
-        assertEquals(listOf("dana", "#fam", "ron", "noa", "avi"), TalkList.order(listOf("dana", "#old", "#fam"), latest))
-        assertEquals(latest, TalkList.order(emptyList(), latest))
-    }
-
-    @Test
-    fun theChosenOneIsOnTheStageNotInTheList() {
-        val latest = listOf("ron", "noa", "dana", "#fam", "avi")
-        val s = TalkList.sections(listOf("dana", "#fam"), latest, chosen = "dana", query = "") { names.getValue(it) }
-        assertEquals(listOf("#fam"), s.pinned)
-        assertEquals(listOf("ron", "noa", "avi"), s.everyone)
-        val t = TalkList.sections(listOf("dana", "#fam"), latest, chosen = "noa", query = "") { names.getValue(it) }
-        assertEquals(listOf("dana", "#fam"), t.pinned)
-        assertEquals(listOf("ron", "avi"), t.everyone)
+        assertEquals(listOf("ron", "noa", "#fam", "avi"), TalkList.rows(latest, chosen = "dana", query = "") { names.getValue(it) })
+        assertEquals(latest, TalkList.rows(latest, chosen = null, query = "") { names.getValue(it) })
     }
 
     @Test
     fun searchKeepsTheNamesWithTheWordsInThem() {
         val latest = listOf("ron", "noa", "dana", "#fam", "avi")
-        val s = TalkList.sections(listOf("dana", "#fam"), latest, chosen = null, query = " A ") { names.getValue(it) }
-        assertEquals(listOf("dana", "#fam"), s.pinned)
-        assertEquals(listOf("noa", "avi"), s.everyone)
+        assertEquals(listOf("noa", "dana", "#fam", "avi"), TalkList.rows(latest, chosen = null, query = " A ") { names.getValue(it) })
         assertTrue(TalkList.matches("דנה", ""))
         assertTrue(TalkList.matches("דנה כהן", "כהן"))
         assertFalse(TalkList.matches("Dana", "x"))
