@@ -94,7 +94,11 @@ object ReadMarks {
         val received = HashMap<String, Int>()
         val read = HashMap<String, Int>()
         messages.forEachIndexed { i, m ->
-            if (!m.outgoing) return@forEachIndexed
+            // In a group a member's read of others' messages counts too (2026-12-05, hen); only mine are delivered to me.
+            if (!m.outgoing) {
+                if (members != null) for (who in m.readBy.keys) if (who in members) read[who] = i
+                return@forEachIndexed
+            }
             if (members == null) {
                 if (m.status == MessageStatus.DELIVERED || m.status == MessageStatus.READ) received[m.user] = i
                 if (m.status == MessageStatus.READ) read[m.user] = i
@@ -134,7 +138,8 @@ object ReadMarks {
     data class Place(val who: String, val read: Boolean, val at: Long?, val host: String)
 
     /**
-     * Every face and its gap: for each participant a ringed face after the last message of mine they read (not for
+     * Every face and its gap: for each participant a ringed face after the last message of mine they read (in a group,
+     * the last message they read, whoever wrote it; not for
      * [hiddenReaders]: they don't show how far they read) and a dashed circle under the last one their phone has.
      * [anchor]: the messages that have a gap of their own on screen; a face whose message has none sits under the last
      * one before it that has.
@@ -150,22 +155,38 @@ object ReadMarks {
         val gapAt = arrayOfNulls<TextMessage>(messages.size)
         var last: TextMessage? = null
         messages.forEachIndexed { i, m ->
-            if (m.outgoing && anchor(m)) last = m
+            // In a group every message has a gap: a face sits after the last one they read, whoever wrote it.
+            if ((m.outgoing || members != null) && anchor(m)) last = m
             gapAt[i] = last
         }
         val out = ArrayList<Place>()
-        for ((who, receivedAt) in progress.received) {
+        for (who in progress.received.keys + progress.read.keys) {
+            val receivedAt = progress.received[who]
             val readAt = progress.read[who]?.takeIf { who !in hiddenReaders }
             readAt?.let { gapAt[it] }?.let { gap ->
                 val m = messages[readAt]
                 out += Place(who, read = true, at = if (members == null) m.readAt else m.readBy[who], host = gap.id)
             }
-            gapAt[receivedAt]?.let { gap ->
+            // Read past it (a group's later message of someone else's): their phone has it all, no dashed circle up there.
+            if (readAt != null && receivedAt != null && readAt > receivedAt) continue
+            receivedAt?.let { gapAt[it] }?.let { gap ->
                 val m = messages[receivedAt]
                 out += Place(who, read = false, at = if (members == null) m.deliveredAt ?: m.readAt else m.deliveredTo[who] ?: m.readBy[who], host = gap.id)
             }
         }
         return out
+    }
+
+    /**
+     * Their face at the chat's end (2026-12-05, hen: "if the recipient read all messages and I see that he is online,
+     * show its avatar in the last row"): one to one, when the chat's last message is theirs ([end], shown in the chat's
+     * flow), a reader in [online] who read my last message with a gap ([lastMine]) has their faces under [end] instead.
+     */
+    fun toEnd(places: List<Place>, lastMine: String?, end: TextMessage?, online: Set<String>): List<Place> {
+        if (end == null || end.outgoing || lastMine == null || online.isEmpty()) return places
+        val atEnd = places.filter { it.read && it.host == lastMine && it.who in online }.mapTo(HashSet()) { it.who }
+        if (atEnd.isEmpty()) return places
+        return places.map { if (it.who in atEnd) it.copy(host = end.id) else it }
     }
 
     /**

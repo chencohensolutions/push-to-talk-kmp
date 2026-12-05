@@ -1044,7 +1044,9 @@ internal class Messaging(
             var changed = false
             val at = now()
             for (id in ids) {
-                val m = store.message(id)?.takeIf { it.outgoing && it.user == group.chat && author !in it.readBy } ?: continue
+                // Others' messages too (2026-12-05, hen): a member's face sits after the last message they read, whoever
+                // wrote it; never on their own.
+                val m = store.message(id)?.takeIf { it.user == group.chat && it.author != author && author !in it.readBy } ?: continue
                 store.putMessage(m.copy(readBy = m.readBy + (author to at)))
                 changed = true
             }

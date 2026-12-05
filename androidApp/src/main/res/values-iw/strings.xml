@@ -292,8 +292,8 @@
     <string name="devices_link">קישור טלפון</string>
     <string name="settings_privacy_title">פרטיות</string>
     <string name="settings_presence_title">להראות מתי יש לי חיבור</string>
-    <string name="settings_presence_on">פועל: אנשי הקשר שלך רואים מתי יש לך חיבור ומתי היה לאחרונה. נגיעה מכבה.</string>
-    <string name="settings_presence_off">כבוי: אף אחד לא רואה מתי יש לך חיבור, וגם שלהם לא מוצג לך. נגיעה מפעילה.</string>
+    <string name="settings_presence_on">אנשי הקשר שלך רואים מתי יש לך חיבור ומתי היה לאחרונה</string>
+    <string name="settings_presence_off">אף אחד לא רואה מתי יש לך חיבור, וגם שלהם לא מוצג לך. סימוני קריאה לפי „להראות שקראתי” בכל שיחה</string>
     <string name="settings_presence_failed">לא ניתן לשנות: השרת לא ענה.</string>
     <string name="link_title">קישור טלפון</string>
     <string name="link_steps">בטלפון החדש: להתקין את Talk, לגעת ב״להתחיל״, ואז ב״סריקת קוד QR״, ולסרוק את הקוד הזה.</string>

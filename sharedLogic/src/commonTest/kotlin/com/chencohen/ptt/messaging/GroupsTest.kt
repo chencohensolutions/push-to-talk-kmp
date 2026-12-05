@@ -156,6 +156,10 @@ class GroupsTest {
         // Dana's read receipt reaches Hen through the group: her circle under Hen's message.
         assertTrue("dana" in hen.chat(id).first { it.outgoing }.readBy, "a member's read receipt in the group")
         assertFalse("hen" in hen.chat(id).first { it.outgoing }.readBy)
+        // And on Noa's message (2026-12-05, hen: a face sits after the last message they read, whoever wrote it); Noa's
+        // phone never marks her own message as read by her.
+        assertEquals(setOf("dana"), hen.chat(id).last().readBy.keys)
+        assertTrue(noa.chat(id).last().readBy.isEmpty() || "noa" !in noa.chat(id).last().readBy)
 
         // Rename: everyone takes the owner's newer change.
         hen.messaging.groups.rename(id, "Trip 2026", null)

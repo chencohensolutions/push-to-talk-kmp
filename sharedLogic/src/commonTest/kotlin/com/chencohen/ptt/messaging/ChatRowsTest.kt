@@ -37,7 +37,7 @@ class ChatRowsTest {
         liveEdits: Map<String, LiveEdit> = emptyMap(),
         now: Long = 1_000_000,
     ) = ChatRowsInput(
-        messages = messages, window = window, members = members, hiddenReaders = emptySet(), predicted = emptyMap(), keepVoice = false, keepVideo = keepVideo,
+        messages = messages, window = window, members = members, endReaders = emptySet(), predicted = emptyMap(), keepVoice = false, keepVideo = keepVideo,
         ownClip = ownClip, ownStartedAt = null, talkerClip = null, playingClip = null, playingLive = false, liveElsewhere = false, drafts = drafts,
         liveEdits = liveEdits, suggestCall = suggestCall, now = now,
     )

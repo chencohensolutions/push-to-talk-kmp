@@ -307,8 +307,8 @@ class ChatRowsInput(
     val window: Int,
     /** A group's other members; null: one to one. */
     val members: List<String>?,
-    /** Who shows no read face (their presence is hidden). */
-    val hiddenReaders: Set<String>,
+    /** One to one: the other user while I see them online (their face goes to the chat's end once they read all of mine, ReadMarks.toEnd). */
+    val endReaders: Set<String>,
     /** Messages of mine taken as read by those who had the chat in view as they were sent, by message id. */
     val predicted: Map<String, Set<String>>,
     /** Push-to-talk kept here as messages: voice bursts, video bursts (voice messages always stay). */
@@ -344,7 +344,7 @@ class ChatRowsInput(
     fun at(now: Long): ChatRowsInput = if (now == this.now) this else with(window, now)
 
     private fun with(window: Int, now: Long) = ChatRowsInput(
-        messages, window, members, hiddenReaders, predicted, keepVoice, keepVideo, ownClip, ownStartedAt, talkerClip, playingClip, playingLive,
+        messages, window, members, endReaders, predicted, keepVoice, keepVideo, ownClip, ownStartedAt, talkerClip, playingClip, playingLive,
         liveElsewhere, drafts, liveEdits, suggestCall, now, viewport, sentBoxes, box, opened,
     )
 }
@@ -462,8 +462,11 @@ class ChatRows private constructor(
                     m.copy(readBy = who.associateWith { m.at } + m.readBy)
                 }
             }
-            val places = ReadMarks.places(readerMessages, members, input.hiddenReaders) {
-                (it.clip == null || it.deleted || keeps(it)) && (it.id !in replies.inThread || it.id in timeline.gaps)
+            val anchored = { it: TextMessage -> (it.clip == null || it.deleted || keeps(it)) && (it.id !in replies.inThread || it.id in timeline.gaps) }
+            val places = ReadMarks.places(readerMessages, members, anchor = anchored).let { all ->
+                if (members != null) return@let all
+                val end = messages.lastOrNull()?.takeIf { !it.outgoing && it.id !in replies.inThread && anchored(it) }
+                ReadMarks.toEnd(all, messages.lastOrNull { it.outgoing && anchored(it) }?.id, end, input.endReaders)
             }
             val marks = ReadMarks.gaps(places)
             val pairs = ReadMarks.overlappingVideos(messages.filter { keeps(it) }, input.now)
@@ -656,7 +659,8 @@ class ChatRows private constructor(
                 val threads = replies.threads[message.id]?.mapValues { (item, thread) ->
                     tray(item, thread, timeline.piecesOf(message.id, item), folds[message.id to item], ::partKey)
                 }.orEmpty()
-                val own = if (message.outgoing) marks[message.id].orEmpty() else emptyList()
+                // Theirs too: the chat's last message when their face is at the end (ReadMarks.toEnd).
+                val own = marks[message.id].orEmpty()
                 val media = message.media?.takeIf { !message.deleted }
                 if (media != null) {
                     // A picture message, newest first: its bottom half, each item from the last with its tray's rows

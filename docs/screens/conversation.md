@@ -115,13 +115,16 @@ each message of mine they haven't read, one small circle (hen picked "filling ci
 while sending, an empty ring once the server has it, a solid dot once it is on their phone, nothing once read; each
 change eases (the ring closes, then fills). Their small letter circle sits right after the last message of mine they
 read, gliding down as they read; a tap shows when they read it ("read 20:44"). When they read everything it sits at the
-very end, and when they start Live typing that circle grows into their live draft (and back if they clear it).
+very end, and when they start Live typing that circle grows into their live draft (and back if they clear it). When the chat's last message is theirs,
+they read all of mine and I see them online, their circle sits under that last message, at the chat's end, not under
+my last one (2026-12-05, hen; `ReadMarks.toEnd`, one to one).
 No circle when they turned Show I've read off for this chat: their phone sends no read receipts then (their marks
 stop at the dot). Hiding one's presence doesn't hide reading; the reader's phone decides, not mine (2026-12-05: hiding
 my own presence hides everyone's from me, and it used to hide every circle too). A delivered receipt that couldn't go
 (a phone woken by a push that closed again) waits for the connection, as a read one does. In a group (2026-11-23, hen) each member's
 phone sends one read receipt to the group (end to end, through the group Send, no push), and each member's circle
-sits under the last message of mine they read: at most 3 in one place, then "+N"; a tap lists who read and when. A
+sits under the last message they read, whoever wrote it (2026-12-05, hen; their receipt already lists everyone's
+messages, and the phones keep it now): at most 3 in one place, then "+N"; a tap lists who read and when. A
 member with Show I've read off for the group shows no circle; a message of mine counts as read once anyone read it or a later one.
 
 **Transitions** (2026-11-23, hen: "everything with a transition, no sharp changes"): every item in the chat fades and
