@@ -163,8 +163,11 @@ Only a status, never a location (hen: "i don't want to be able to know his locat
   changes (`statusTold`): driving starts or ends, home starts or ends, a switch is turned on or off (off: told to clear
   it at once). In the background with the connection closed it opens for that, as for a battery plug. No location
   and no Wi-Fi name ever leaves the phone; the server sees an ordinary sealed message.
-- **What I see** of theirs, in teal: the car or the house and "Driving · since 18:40" / "Home · since 17:10" first on
-  the chat header's line (before Do Not Disturb and the battery), the same under their name on their page (above the
+- **What I see** of theirs, in teal: in the chat header, the car or the house as a badge on their face, bottom left
+  (2026-12-05, hen: "like on phone or silent"; the can't-hear badge keeps bottom right, so both can show; mock
+  `driving-status/header-badge-mock.png`), and "Driving · since 18:40" / "Home · since 17:10" in words only first on
+  the header's line (hen: "i don't like to see two home icons in the header"), before Do Not Disturb and the battery;
+  the icon and words under their name on their page (above the
   battery), a small badge on their face's corner in home's rows, and while they drive, "Dana is driving. She'll hear
   you through the car." above Push (Push works as always). A Driving with no word for 6 hours isn't shown (the phone
   died in the car: `StatusRules.DRIVING_STALE_MS`); Home has no such limit.
