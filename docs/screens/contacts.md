@@ -96,7 +96,7 @@ and what came of it; a count of the refused ones in red.
 - **Urgent pushes › Ring loudly for urgent messages** (2026-12-05, hen; off by default): under it, in the same card
   (test tag `urgent_loud`). On, it turns the switch above on too, and turning that one off turns this off
   (`ChatSwitches`, `UrgentRing.ringsLoud`); it asks for Do Not Disturb access as the one above does. While on, a
-  **Loudness** slider (30% to 100% of the alarm volume, default 80%, one level for every contact, `urgentLoudLevel`;
+  **Loudness** slider (30% to 100% of the alarm volume, default 100%, one level for every contact, `urgentLoudLevel`;
   `urgent_loud_level`) and **Test** (`urgent_loud_test`), which plays it 3 seconds at that loudness. What it does:
   notifications.md, "Quiet and urgent texts". The contact isn't told; their way of sending urgent is unchanged.
 - No shield for a verified contact anywhere; an amber shield shows only while a contact's safety number isn't verified,
