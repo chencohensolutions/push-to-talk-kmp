@@ -94,9 +94,15 @@ object ReadMarks {
         val received = HashMap<String, Int>()
         val read = HashMap<String, Int>()
         messages.forEachIndexed { i, m ->
-            // In a group a member's read of others' messages counts too (2026-12-05, hen); only mine are delivered to me.
+            // In a group a member's phone having and reading others' messages count too (2026-12-05, hen).
             if (!m.outgoing) {
-                if (members != null) for (who in m.readBy.keys) if (who in members) read[who] = i
+                if (members != null) {
+                    for (who in m.deliveredTo.keys) if (who in members) received[who] = i
+                    for (who in m.readBy.keys) if (who in members) {
+                        received[who] = i
+                        read[who] = i
+                    }
+                }
                 return@forEachIndexed
             }
             if (members == null) {

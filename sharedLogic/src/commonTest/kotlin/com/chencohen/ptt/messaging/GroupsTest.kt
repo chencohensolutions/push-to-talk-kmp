@@ -133,7 +133,7 @@ class GroupsTest {
         assertEquals(setOf("dana", "noa"), hen.chat(id).single().deliveredTo.keys, "the members' delivered receipts in the group")
         assertTrue(hen.chat(id).single().readBy.isEmpty())
         assertEquals(ReadMarks.Reach.RECEIVED, ReadMarks.reaches(hen.chat(id), listOf("dana", "noa"))[hen.chat(id).single().id])
-        assertTrue(dana.chat(id).single().deliveredTo.isEmpty(), "only the author keeps who has it")
+        assertEquals(setOf("noa"), dana.chat(id).single().deliveredTo.keys, "every member keeps who has it, never themselves (2026-12-05)")
         for (phone in listOf(dana, noa)) {
             val m = phone.chat(id).single()
             assertEquals("Hello trip", m.body)
@@ -159,6 +159,8 @@ class GroupsTest {
         // And on Noa's message (2026-12-05, hen: a face sits after the last message they read, whoever wrote it); Noa's
         // phone never marks her own message as read by her.
         assertEquals(setOf("dana"), hen.chat(id).last().readBy.keys)
+        // Dana's phone said it has Noa's message: kept on it too (2026-12-05, hen).
+        assertEquals(setOf("dana"), hen.chat(id).last().deliveredTo.keys)
         assertTrue(noa.chat(id).last().readBy.isEmpty() || "noa" !in noa.chat(id).last().readBy)
 
         // Rename: everyone takes the owner's newer change.
