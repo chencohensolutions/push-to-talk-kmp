@@ -124,7 +124,8 @@ my own presence hides everyone's from me, and it used to hide every circle too).
 (a phone woken by a push that closed again) waits for the connection, as a read one does. In a group (2026-11-23, hen) each member's
 phone sends one read receipt to the group (end to end, through the group Send, no push), and each member's circle
 sits under the last message they read, whoever wrote it (2026-12-05, hen; their receipt already lists everyone's
-messages, and the phones keep it now): at most 3 in one place, then "+N"; a tap lists who read and when. A
+messages, and the phones keep it now), and their dashed circle under the last message their phone has, whoever wrote
+it (the delivered receipts too: a member whose phone missed others' messages shows it): at most 3 in one place, then "+N"; a tap lists who read and when. A
 member with Show I've read off for the group shows no circle; a message of mine counts as read once anyone read it or a later one.
 
 **Transitions** (2026-11-23, hen: "everything with a transition, no sharp changes"): every item in the chat fades and

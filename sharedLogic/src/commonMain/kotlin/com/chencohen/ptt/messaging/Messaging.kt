@@ -1060,7 +1060,9 @@ internal class Messaging(
             var changed = false
             val at = now()
             for (id in ids) {
-                val m = store.message(id)?.takeIf { it.outgoing && it.user == group.chat && author !in it.deliveredTo } ?: continue
+                // Others' messages too (2026-12-05, hen: "can I see if someone didn't receive someone else's messages?"):
+                // a member's dashed circle sits under the last message their phone has, whoever wrote it.
+                val m = store.message(id)?.takeIf { it.user == group.chat && it.author != author && author !in it.deliveredTo } ?: continue
                 store.putMessage(m.copy(deliveredTo = m.deliveredTo + (author to at)))
                 changed = true
             }

@@ -116,8 +116,27 @@ class ReadMarksTest {
     private fun inGroup(id: String, at: Long, status: MessageStatus = MessageStatus.SENT, got: List<String> = emptyList(), read: List<String> = emptyList()) =
         TextMessage(id, "group:x", outgoing = true, body = id, at = at, status = status, deliveredTo = got.associateWith { at + 100 }, readBy = read.associateWith { at + 200 })
 
-    private fun othersInGroup(id: String, at: Long, author: String, read: List<String> = emptyList()) =
-        TextMessage(id, "group:x", outgoing = false, body = id, at = at, author = author, readBy = read.associateWith { at + 200 })
+    private fun othersInGroup(id: String, at: Long, author: String, read: List<String> = emptyList(), got: List<String> = emptyList()) =
+        TextMessage(id, "group:x", outgoing = false, body = id, at = at, author = author, deliveredTo = got.associateWith { at + 100 }, readBy = read.associateWith { at + 200 })
+
+    @Test
+    fun inAGroupADashedCircleSitsUnderTheLastMessageTheirPhoneHasWhoeverWroteIt() {
+        // 2026-12-05 (hen's mock): Noa's phone has mine and Dana's first, not Dana's second nor Tal's; she read only mine.
+        val members = listOf("dana", "noa", "tal")
+        val chat = listOf(
+            inGroup("a", 1, got = members, read = listOf("noa", "dana", "tal")),
+            othersInGroup("b", 2, "dana", got = listOf("noa", "tal"), read = listOf("tal")),
+            othersInGroup("c", 3, "dana", got = listOf("tal"), read = listOf("tal")),
+            othersInGroup("d", 4, "tal", got = listOf("dana"), read = listOf("dana")),
+        )
+        val places = ReadMarks.places(chat, members)
+        assertEquals("a", places.single { it.who == "noa" && it.read }.host)
+        assertEquals("b", places.single { it.who == "noa" && !it.read }.host, "the last message her phone has")
+        assertEquals("c", places.single { it.who == "tal" && it.read }.host)
+        assertEquals("d", places.single { it.who == "dana" && it.read }.host)
+        // My bubble still fills: every member's phone has it.
+        assertEquals(ReadMarks.Reach.RECEIVED, ReadMarks.reaches(chat, members)["a"])
+    }
 
     @Test
     fun inAGroupAFaceSitsAfterTheLastMessageTheyReadWhoeverWroteIt() {
