@@ -57,6 +57,16 @@ class TalkApp : Application() {
             if (talk.writeOutPushes) speech.prepare(talk.speechLanguagesInUse(java.util.Locale.getDefault().language))
         }
         CallNotifications.createChannels(this)
+        // Driving (2026-12-05, hen: "only when android auto is connected or disconnected"; Status.kt): Android Auto's own
+        // word that the phone is projected or in a car with Android Automotive. Only told to contacts it's shared with.
+        runCatching {
+            androidx.car.app.connection.CarConnection(this).type.observeForever { type ->
+                val car = type == androidx.car.app.connection.CarConnection.CONNECTION_TYPE_PROJECTION ||
+                    type == androidx.car.app.connection.CarConnection.CONNECTION_TYPE_NATIVE
+                setDriving(this, car)
+            }
+        }
+        CallNotifications.createChannels(this)
         AppUpdates.createChannel(this)
         OriginalDownloadService.watch(this)
         // LiteRT from Play services for the car's speech detector (Android Auto); Silero in Kotlin without it.

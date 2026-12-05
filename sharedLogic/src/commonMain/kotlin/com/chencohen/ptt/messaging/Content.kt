@@ -141,6 +141,11 @@ internal data class Content(
      * receiver sends it through the talk room while both are in it. Older apps skip it.
      */
     @ProtoNumber(43) val batteryWant: BatteryWantContent? = null,
+    /**
+     * The sender is home or driving now, or neither (2026-12-05, hen; Status.kt): only to a contact they share it
+     * with, and only the word and since when, never where. Queued, never a push. Older apps skip it.
+     */
+    @ProtoNumber(44) val status: StatusContent? = null,
 )
 
 /** The call in this chat was ended by the sender. */

@@ -211,6 +211,36 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_BATTERY_TOLD)?.let { runCatching { json.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty()
         set(value) = store.putString(KEY_BATTERY_TOLD, json.encodeToString(value))
 
+    /** Share when I'm home (2026-12-05, hen; Status.kt): the contacts it is turned on for (TalkSettings.homeShare). */
+    var homeShareChats: Set<String>
+        get() = store.getString(KEY_HOME_SHARE)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_HOME_SHARE, json.encodeToString(value.sorted()))
+
+    /** Share when I'm driving (2026-12-05, hen): the contacts it is turned on for (TalkSettings.drivingShare). */
+    var drivingShareChats: Set<String>
+        get() = store.getString(KEY_DRIVING_SHARE)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_DRIVING_SHARE, json.encodeToString(value.sorted()))
+
+    /** Settings › Status › Home Wi-Fi: its name ("" none). Kept on this phone only. */
+    var homeWifi: String
+        get() = store.getString(KEY_HOME_WIFI).orEmpty()
+        set(value) = store.putString(KEY_HOME_WIFI, value)
+
+    /** This phone's own status: [home since, driving since] (ms; 0: not), kept so "since" survives a restart. */
+    var ownStatus: List<Long>
+        get() = store.getString(KEY_OWN_STATUS)?.let { runCatching { json.decodeFromString<List<Long>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_OWN_STATUS, json.encodeToString(value))
+
+    /** What each chat was last told of this phone's status (StatusRules.mark). */
+    var statusTold: Map<String, String>
+        get() = store.getString(KEY_STATUS_TOLD)?.let { runCatching { json.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_STATUS_TOLD, json.encodeToString(value))
+
+    /** Each contact's status as they last shared it: user → [kind, since (their clock), told at (ms)]. */
+    var peerStatuses: Map<String, List<Long>>
+        get() = store.getString(KEY_PEER_STATUS)?.let { runCatching { json.decodeFromString<Map<String, List<Long>>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_PEER_STATUS, json.encodeToString(value))
+
     var keepVideoChats: Set<String>
         get() = store.getString(KEY_KEEP_VIDEO)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_KEEP_VIDEO, json.encodeToString(value.sorted()))
@@ -542,6 +572,12 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_PEER_BATTERY = "battery_peers"
         private const val KEY_BATTERY_TOLD = "battery_told"
         private const val KEY_BATTERY_WANTED_BY = "battery_wanted_by"
+        private const val KEY_HOME_SHARE = "status_home_share"
+        private const val KEY_DRIVING_SHARE = "status_driving_share"
+        private const val KEY_HOME_WIFI = "status_home_wifi"
+        private const val KEY_OWN_STATUS = "status_own"
+        private const val KEY_STATUS_TOLD = "status_told"
+        private const val KEY_PEER_STATUS = "status_peers"
         private const val KEY_KEEP_VIDEO = "talk_keep_video"
         private const val KEY_BOTH_LIVE_CALL = "talk_both_live_call"
         private const val KEY_DOWNLOADED_CALLS = "calls_downloaded"

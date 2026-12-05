@@ -68,7 +68,7 @@ class ContactActions(
  * safety number to accept, the safety number, block and remove. The conversation itself is ConversationScreen.
  */
 @Composable
-internal fun ContactScreen(user: String, contact: Contact?, actions: ContactActions, notifyOnly: Boolean = false, liveTyping: Boolean = false, direction: Int = 0, urgentThroughDnd: Boolean = false, inChat: @Composable () -> Unit = {}, versions: Map<Int, com.chencohen.ptt.messaging.DeviceVersion> = emptyMap(), battery: com.chencohen.ptt.messaging.PeerBattery? = null, admin: Boolean = false) {
+internal fun ContactScreen(user: String, contact: Contact?, actions: ContactActions, notifyOnly: Boolean = false, liveTyping: Boolean = false, direction: Int = 0, urgentThroughDnd: Boolean = false, inChat: @Composable () -> Unit = {}, versions: Map<Int, com.chencohen.ptt.messaging.DeviceVersion> = emptyMap(), battery: com.chencohen.ptt.messaging.PeerBattery? = null, admin: Boolean = false, status: com.chencohen.ptt.messaging.PeerStatus? = null) {
     SettingsScaffold(title = user, back = actions.back, imePadding = true) {
         if (contact == null) {
             EmptyState(stringResource(R.string.contact_gone))
@@ -88,6 +88,8 @@ internal fun ContactScreen(user: String, contact: Contact?, actions: ContactActi
                 style = LibraryType.Caption,
                 textAlign = TextAlign.Center,
             )
+            // Home or driving as they share it (2026-12-05, hen), then their battery.
+            if (status != null) com.chencohen.ptt.ui.talk.StatusUnderName(status)
             if (battery != null) com.chencohen.ptt.ui.talk.BatteryUnderName(battery)
         }
         if (contact.changedKey != null) {

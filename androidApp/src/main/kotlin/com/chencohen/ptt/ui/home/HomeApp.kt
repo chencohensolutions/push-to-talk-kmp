@@ -562,6 +562,7 @@ fun HomeApp(
                         chatColors = { com.chencohen.ptt.ui.talk.ChatColorsCard(com.chencohen.ptt.messaging.GLOBAL_COLORS, messagingState.talkSettings, onTalkSettings) },
                         openCalls = { push("callsettings") },
                         openStorage = { push("storagesettings") },
+                        openStatus = { push("statussettings") },
                         updates = updates,
                         checkUpdates = { com.chencohen.ptt.AppUpdates.check(app) },
                         update = ::updateTo,
@@ -617,6 +618,13 @@ fun HomeApp(
                     change = { new -> onTalkSettings(new) },
                     openSaving = { push("savingcalls") },
                     openLayout = { push("videolayout") },
+                )
+                name == "statussettings" -> com.chencohen.ptt.ui.settings.StatusSettingsScreen(
+                    settings = messagingState.talkSettings,
+                    own = messagingState.ownStatus,
+                    nameOf = nameOf,
+                    back = ::pop,
+                    change = { new -> onTalkSettings(new) },
                 )
                 name == "videolayout" -> com.chencohen.ptt.ui.settings.VideoLayoutScreen(back = ::pop)
                 name == "storagesettings" -> com.chencohen.ptt.ui.settings.StorageSettingsScreen(
@@ -960,6 +968,7 @@ fun HomeApp(
                         notifyOnly = user in messagingState.talkSettings.notifyOnly,
                         urgentThroughDnd = user in messagingState.talkSettings.urgentThroughDnd,
                         inChat = {
+                            com.chencohen.ptt.ui.talk.StatusCard(user, nameOf(user), messagingState.talkSettings, onTalkSettings) { push("statussettings") }
                             com.chencohen.ptt.ui.talk.BatteryCard(user, messagingState.talkSettings, onTalkSettings)
                             com.chencohen.ptt.ui.talk.KeepInChatCard(user, messagingState.talkSettings, onTalkSettings)
                             com.chencohen.ptt.ui.talk.TellMutedCard(user, messagingState.talkSettings, onTalkSettings)
@@ -970,6 +979,7 @@ fun HomeApp(
                         },
                         versions = messagingState.versions[user].orEmpty(),
                         battery = messagingState.battery[user],
+                        status = com.chencohen.ptt.messaging.StatusRules.shown(messagingState.status[user], System.currentTimeMillis()),
                         liveTyping = messagingState.talkSettings.liveTypingTo(user),
                         direction = messagingState.talkSettings.directionOf(user),
                     )

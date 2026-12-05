@@ -85,6 +85,8 @@ internal fun SettingsScreen(
     openPicture: () -> Unit = {},
     /** Settings › Storage (2026-11-28, hen). */
     openStorage: () -> Unit = {},
+    /** Settings › Status: home and driving (2026-12-05, hen). */
+    openStatus: () -> Unit = {},
 ) {
     LaunchedEffect(Unit) { refresh() }
     SettingsScaffold(stringResource(R.string.settings_title), back) {
@@ -143,6 +145,9 @@ internal fun SettingsScreen(
             com.chencohen.ptt.ui.style.RowDivider()
             // Live typing (2026-11-23, hen): the contact sees every letter, even what is deleted.
             com.chencohen.ptt.ui.talk.SwitchRow(stringResource(R.string.settings_live_typing_default), stringResource(R.string.settings_live_typing_body) + "\n" + stringResource(R.string.settings_live_typing_per_contact), liveTyping, setLiveTyping)
+            com.chencohen.ptt.ui.style.RowDivider()
+            // Home and driving (2026-12-05, hen): the home Wi-Fi and who sees it.
+            InfoRow(stringResource(R.string.status_settings_title), stringResource(R.string.status_settings_body), onClick = openStatus)
         }
         // Show in Android Contacts (2026-11-22, hen): asks for Contacts first.
         val context = androidx.compose.ui.platform.LocalContext.current

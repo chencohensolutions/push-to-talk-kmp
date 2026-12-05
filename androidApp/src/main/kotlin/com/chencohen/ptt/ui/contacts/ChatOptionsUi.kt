@@ -220,6 +220,14 @@ private fun OptionsDrawer(ui: ChatOptionsUi, reading: LayoutDirection, close: ()
                 Divider()
                 FloatingChatRow(view) { ui.set(ChatOption.FLOATING_OWN, it) }
                 Divider()
+                // Share my status with them (2026-12-05, hen: "it could be disabled from quick menu in chat"): the same
+                // two switches as their page. One-to-one chats only.
+                if (ui.user != null) {
+                    Caption(stringResource(R.string.chat_options_status, ui.name)) {}
+                    StatusOptionRow(LibraryIcons.Home, stringResource(R.string.status_share_home), view.shareHome, "chat-options-share-home") { ui.set(ChatOption.SHARE_HOME, it) }
+                    StatusOptionRow(LibraryIcons.Car, stringResource(R.string.status_share_driving), view.shareDriving, "chat-options-share-driving") { ui.set(ChatOption.SHARE_DRIVING, it) }
+                    Divider()
+                }
                 val more = stringResource(R.string.chat_option_more_about, ui.name)
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("chat-options-more")
@@ -460,6 +468,26 @@ private fun OptionRow(title: String, on: Boolean, tag: String, change: (Boolean)
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Switch) { change(!on) }.padding(horizontal = 20.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Text(title, color = LibraryColors.OnBackground, style = LibraryType.RowTitle, modifier = Modifier.weight(1f))
+        Switch(
+            checked = on, onCheckedChange = change,
+            colors = SwitchDefaults.colors(checkedTrackColor = LibraryColors.Accent),
+            modifier = Modifier.testTag(tag).semantics {
+                contentDescription = title
+                selected = on
+            },
+        )
+    }
+}
+
+/** A status switch: its icon (the house or the car) before its words, as the mock (2026-12-05, hen). */
+@Composable
+private fun StatusOptionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, on: Boolean, tag: String, change: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Switch) { change(!on) }.padding(horizontal = 20.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = LibraryColors.Muted, modifier = Modifier.padding(end = 12.dp).size(20.dp))
         Text(title, color = LibraryColors.OnBackground, style = LibraryType.RowTitle, modifier = Modifier.weight(1f))
         Switch(
             checked = on, onCheckedChange = change,

@@ -138,6 +138,31 @@ that shows; not on the header's face: hen, "without the small icon on the avatar
 battery at the bottom of their face in the voice pill (hen: "only on low battery, not faded"). Both come and go in
 one move, a fade with the line's growth or the badge's scale. The floating window's pills don't show it yet.
 
+## Home and driving (2026-12-05, hen: "i want to be able to see if the other recipient is at home or driving")
+
+Only a status, never a location (hen: "i don't want to be able to know his location, just his status"). Mock:
+`driving-status/` in project files. Shared logic in `messaging/Status.kt` (`StatusRules`), the Android parts in
+`ui/talk/StatusParts.kt`, `ui/settings/StatusSettingsScreen.kt`; `StatusShareTest`.
+
+- **Where it comes from**, on the sharer's phone only: **Driving** while Android Auto is connected (the Car App
+  Library's `CarConnection`, projection or a car's own Android; hen: "only when android auto is connected or
+  disconnected", no motion sensing and no car Bluetooth). **Home** while the phone is on the Wi-Fi chosen in Settings ›
+  Status (below). Driving wins over Home.
+- **My status** card on a contact's page, above Battery: **Share when I'm home** and **Share when I'm driving**, both
+  off by default; the same two switches are in the chat's options drawer (conversation.md). With Home on and no home
+  Wi-Fi chosen, a row there opens Settings › Status.
+- **What goes**: a message (`StatusContent`, Content 44: the kind and since when, nothing else; `PushKind.NONE`,
+  queued for a phone that is away, never a push) to each contact it's shared with, only when what they should see
+  changes (`statusTold`): driving starts or ends, home starts or ends, a switch is turned on or off (off: told to clear
+  it at once). In the background with the connection closed it opens for that, as for a battery plug. No location
+  and no Wi-Fi name ever leaves the phone; the server sees an ordinary sealed message.
+- **What I see** of theirs, in teal: the car or the house and "Driving · since 18:40" / "Home · since 17:10" first on
+  the chat header's line (before Do Not Disturb and the battery), the same under their name on their page (above the
+  battery), a small badge on their face's corner in home's rows, and while they drive, "Dana is driving. She'll hear
+  you through the car." above Push (Push works as always). A Driving with no word for 6 hours isn't shown (the phone
+  died in the car: `StatusRules.DRIVING_STALE_MS`); Home has no such limit.
+- One-to-one chats only. iOS doesn't detect or show it yet.
+
 ## Their app (2026-11-27, hen: "see what version the contact uses")
 
 Under their name: "Talk 1.4.29" for each of their phones (with "Phone 2" when they have several) and when it was
