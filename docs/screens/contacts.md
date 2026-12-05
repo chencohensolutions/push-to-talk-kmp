@@ -21,9 +21,7 @@
   kept one (`Contact.changedKey`): nothing is sent to them until **Accept the new number**, which keeps the new key and
   clears Verified.
 - **Safety number**: Verified, or "Not verified: compare it with them"; opens the safety number.
-- **Show on the Talk screen** (a switch, Quick talk; paired, not blocked): "Pinned at the top of the Talk screen, in the
-  order you pinned them." ([quick-talk.md](quick-talk.md); iOS has it too). Then
-  **When I’m away** (Play aloud or Notify only).
+- **When I’m away** (Play aloud or Notify only).
 - **Send enrollment link** (only on the phones of the server's admins, config.json `"admins"`, which `me.admin`
   says; 2026-12-04, hen), in its own card above Block: "A one-time link that sets up Talk as <name> on a new or reset
   phone. It works for 10 minutes." A tap asks the server for a one-time code for them (`createEnrollmentLink`), builds
@@ -75,9 +73,11 @@ Hebrew: the language this chat's voice bubbles are written out in (design.md, "P
 isn't on this phone is greyed and can't be chosen, with "Download the English model first (156 MB), under Speech models in
 Settings › Talk" under it; one already chosen stays chosen with the same words. This phone's only.
 
-**Videos › Download videos at once** (a contact's page and a group's page, after Chat colours; off by default,
-2026-11-28, hen): off, a shared video's preview is fetched when the chat is opened (and only then does it count as
-received); on, as soon as it comes. Pictures always come at once.
+**Videos › Download videos at once** (a contact's page and a group's page, after Chat colours; 2026-11-28, hen; on by
+default since 2026-12-04, hen: "use download videos immediately enabled by default"): on, a shared video's preview is
+fetched as soon as it comes; off, when the chat is opened (and only then does it count as received). The chats turned
+off are kept (`TalkSettings.videosLater`, under a new key, so the old opt-ins need nothing). Pictures always come at
+once.
 
 **Storage** (a contact's page and a group's page, after Videos; 2026-11-28, hen, `ui/media/ChatStorageCard.kt`): the
 bytes this phone keeps of the chat's shared media, and what they are: previews of what I shared, previews I got,
@@ -105,25 +105,26 @@ Their level is under their name on the contact's page, and its switches are a ca
   (2026-12-01, hen: "the his battery below his name, on the same chat settings screen"): a drawn battery (it fills from
   the left in Hebrew too, as the system's) and "Battery 62%", then "4 minutes ago · not charging". Red at 10% or less,
   green while charging. The card has only the switches below.
-- **Share my battery**, off by default for every chat: on, this phone answers this contact's asks for its battery end to
-  end (`BatteryContent`; the server sees nothing). The level is no longer sent by itself on step changes
-  (2026-12-02, hen: "send my battery state only when user requests"); it goes only in answer to an ask (below), and in
+- **Share my battery**, off by default for every chat: on, this phone tells this contact its battery end to end
+  (`BatteryContent`; the server sees nothing). The level is not sent by itself on step changes (2026-12-02, hen:
+  "send my battery state only when user requests"); it goes through the talk room (below), and in
   a message (`PushKind.NONE`: queued for a phone that is away, never a wake-up push) when the phone is plugged in or
   unplugged ("keep the plug and unplug"), once the contact has been told a reading; in the background the connection
   opens for that, as a push would. Turned on, the reading goes once at once, in the same kind of message (or as soon
-  as this phone knows its battery): that is how their phone learns it may ask. Off, it is told I stopped (-1), and my battery goes from their phone. One-to-one
+  as this phone knows its battery). Off, it is told I stopped (-1), and my battery goes from their phone. One-to-one
   chats only for now.
-- **Asked while the chat is open** (2026-12-01, hen: "request battery status when i enter the chat, and request update
-  every one minute only when im in the chat"): opening a one-to-one chat asks the contact's phone for its battery
-  (`BatteryAskContent`), and again every minute while the chat stays open and the app is in front; leaving the chat or
-  the app stops it. Both the ask and the answer are live only (ephemeral, `PushKind.NONE`): never queued, never a
-  wake-up, so a phone that is asleep or away answers nothing and the last reading stays with its age. Only a contact
-  who shares their battery with me is asked (2026-12-03, hen: "i want to request only from users that approved to
-  share their battery", an ask costs their phone power): one whose reading I keep, which comes when they turn sharing
-  on and goes with their -1 when they turn it off; then the asks stop. Their phone still answers only where it shares
-  its battery with me (otherwise nothing goes back), at most once in 20 s.
+- **Through the talk room** (2026-12-05, hen: "move the battery status updates to room", "i don't need to send
+  dedicated push only for battery update"): no asks and no pushes for the battery. While both phones are in our
+  one-to-one chat's room (one has the chat open, the other was warmed into it, or a push), their phone sends its level
+  through the room's data channel (`RoomBattery`, sealed with my room key, the sender's "user.device" in its aad) when
+  they join, then every 5 minutes while both stay (`BatteryRules.ROOM_EVERY_MS`). Only when I show their battery in
+  my header (below) and they share it with me. Outside the room, the last reading stays with its age. From 2026-12-01
+  to 12-05 the open chat asked every minute over /ws, live only; that was removed whole, and an older phone's ask is
+  ignored.
 - **Show her battery in the chat header** (his, theirs by their gender; 2026-12-01, hen), off by default, for each
   chat: on, their shared battery is always in that chat's header line.
+  Turning it on or off tells their phone (`BatteryWantContent`, queued, no push; again with a reading that comes by
+  message, at most hourly, in case their app was reinstalled): that is what lets their phone send it through the room.
 - **Save her battery when it's low** (his, theirs by their gender), on by default: while their shared battery is 10%
   or less, not charging, and was told in the last 2 hours (`PeerBattery.low`), my phone doesn't bring theirs into the
   talk room: opening our chat sends no warm-up, and a push goes as a message (no talk wake-up) marked
@@ -137,9 +138,37 @@ that shows; not on the header's face: hen, "without the small icon on the avatar
 battery at the bottom of their face in the voice pill (hen: "only on low battery, not faded"). Both come and go in
 one move, a fade with the line's growth or the badge's scale. The floating window's pills don't show it yet.
 
+## Home and driving (2026-12-05, hen: "i want to be able to see if the other recipient is at home or driving")
+
+Only a status, never a location (hen: "i don't want to be able to know his location, just his status"). Mock:
+`driving-status/` in project files. Shared logic in `messaging/Status.kt` (`StatusRules`), the Android parts in
+`ui/talk/StatusParts.kt`, `ui/settings/StatusSettingsScreen.kt`; `StatusShareTest`.
+
+- **Where it comes from**, on the sharer's phone only: **Driving** while Android Auto is connected (the Car App
+  Library's `CarConnection`, projection or a car's own Android; hen: "only when android auto is connected or
+  disconnected", no motion sensing and no car Bluetooth). **Home** while the phone is on the Wi-Fi chosen in Settings ›
+  Status (below). Driving wins over Home.
+- **My status** card on a contact's page, above Battery: **Share when I'm home** and **Share when I'm driving**, both
+  off by default; the same two switches are in the chat's options drawer (conversation.md). With Home on and no home
+  Wi-Fi chosen, a row there opens Settings › Status.
+- **What goes**: a message (`StatusContent`, Content 44: the kind and since when, nothing else; `PushKind.NONE`,
+  queued for a phone that is away, never a push) to each contact it's shared with, only when what they should see
+  changes (`statusTold`): driving starts or ends, home starts or ends, a switch is turned on or off (off: told to clear
+  it at once). In the background with the connection closed it opens for that, as for a battery plug. No location
+  and no Wi-Fi name ever leaves the phone; the server sees an ordinary sealed message.
+- **What I see** of theirs, in teal: the car or the house and "Driving · since 18:40" / "Home · since 17:10" first on
+  the chat header's line (before Do Not Disturb and the battery), the same under their name on their page (above the
+  battery), a small badge on their face's corner in home's rows, and while they drive, "Dana is driving. She'll hear
+  you through the car." above Push (Push works as always). A Driving with no word for 6 hours isn't shown (the phone
+  died in the car: `StatusRules.DRIVING_STALE_MS`); Home has no such limit.
+- One-to-one chats only. iOS doesn't detect or show it yet.
+
 ## Their app (2026-11-27, hen: "see what version the contact uses")
 
 Under their name: "Talk 1.4.29" for each of their phones (with "Phone 2" when they have several) and when it was
 told. Each phone tells its paired contacts its app version end to end (AboutContent, in the content the phones
 already exchange; the server sees nothing new), once a run when it changed. Before their phone has told it: "Version
 not known yet", "Their phone tells it from version 1.4.29 on, when the app opens."
+A phone the server no longer lists for them (an old install, signed out when they reinstalled and started over) is
+dropped from the list when the contacts are next read from the server, so one phone shows once (2026-12-05: Sharon's
+old 1.4.54 install stayed as "Phone 3" beside her new "Phone 4").

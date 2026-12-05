@@ -48,6 +48,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -114,10 +116,9 @@ internal data class TalkListItem(
 
 /**
  * The Talk screen, home, with every contact and group on it (2026-12-02, hen: "remove call screen and chat screen. every
- * contact will be in talk screen"; mock talk-all-contacts, "B and still pinned first"). The chosen chat is on the stage, a
- * raised card at the top: its face, name and line, its live voice and video. Under it the list: the pinned chats (Quick
- * talk on: "show on the Talk screen" on their page) in the order they were pinned, then everyone else, the latest first
- * (shared TalkList). Three rules, as before: touch a row to open its chat (the chat you open from here is on the stage when you come back), hold Push to talk to it, touch the
+ * contact will be in talk screen"). The chosen chat is on the stage, a raised card at the top: its face, name and line,
+ * its live voice and video. Under it the list: everyone else, the latest first (shared TalkList; the pinned chats went
+ * with the "Show on the Talk screen" switch, 2026-12-04, hen). Three rules, as before: touch a row to open its chat (the chat you open from here is on the stage when you come back), hold Push to talk to it, touch the
  * writing bubble to write to it; touching the stage opens its chat. Whoever starts talking is put on the stage, never
  * while my push runs. Scrolling the list shrinks the stage to a slim card, never away. The cards (an update, a pair
  * request, register again) are at the top of the list; "+" opens New chat; the magnifier searches by name.
@@ -125,8 +126,6 @@ internal data class TalkListItem(
 @Composable
 internal fun QuickTalkHome(
     items: List<TalkListItem>,
-    /** The pinned chats, in the order they were pinned. */
-    pinned: List<String>,
     startChat: String?,
     me: String,
     talk: TalkUiState,
@@ -171,7 +170,7 @@ internal fun QuickTalkHome(
     }
     WarmMicrophone(warmMicrophone)
     // Which chat is on the stage is shared (TalkTabChoice): who just started talking to me, unless my push runs; else
-    // the one asked for; else the first (the first pinned, else the latest).
+    // the one asked for; else the first (the latest).
     val busy = com.chencohen.ptt.talk.live.TalkTabChoice.busy(view)
     val talkingTo = com.chencohen.ptt.talk.live.TalkTabChoice.talkingTo(view, me)
     var heardTalkers by remember { mutableStateOf(talkingTo) }
@@ -191,11 +190,11 @@ internal fun QuickTalkHome(
     fun ringOf(c: String): Int =
         com.chencohen.ptt.talk.live.TalkTabChoice.ring(c, items.firstOrNull { it.chat == c }?.group == true, viewing(c), live.room, live.present)
     val byChat = items.associateBy { it.chat }
-    val sections = com.chencohen.ptt.talk.TalkList.sections(pinned, items.map { it.chat }, chosen, if (searching) query else "") { c -> byChat[c]?.name.orEmpty() }
+    val rows = com.chencohen.ptt.talk.TalkList.rows(items.map { it.chat }, chosen, if (searching) query else "") { c -> byChat[c]?.name.orEmpty() }
     // What the stage and the list show, read where they are drawn: they are drawn inside the chat's screen, which may
     // hold on to an older copy of the lambda that draws them.
     val ui = androidx.compose.runtime.rememberUpdatedState(
-        RowsUi(byChat, sections, chosen, busy, talk, view, items.associate { it.chat to ringOf(it.chat) }, searching && query.isNotBlank()),
+        RowsUi(byChat, rows, chosen, busy, talk, view, items.associate { it.chat to ringOf(it.chat) }, searching && query.isNotBlank()),
     )
     // The stage and the list are one piece moved from chat to chat as the chosen one changes (the chat's screen under
     // them is made again for the new chat), so the stage's card and the list's rows glide to their new places in one
@@ -241,7 +240,8 @@ internal fun QuickTalkHome(
 
 private class RowsUi(
     val byChat: Map<String, TalkListItem>,
-    val sections: com.chencohen.ptt.talk.TalkListSections,
+    /** The list under the stage, the latest first. */
+    val rows: List<String>,
     val chosen: String,
     val busy: Boolean,
     val talk: TalkUiState,
@@ -251,7 +251,7 @@ private class RowsUi(
     val searched: Boolean,
 )
 
-/** The stage (the chosen chat, raised), then the list: the cards, the pinned chats, everyone else. */
+/** The stage (the chosen chat, raised), then the list: the cards, everyone else. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun StageAndList(
@@ -290,16 +290,9 @@ private fun StageAndList(
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp)) {
                 item(key = "cards") { cards() }
-                val s = ui.value.sections
-                if (s.pinned.isNotEmpty()) {
-                    item(key = "pinned-label") { ListLabel(stringResource(R.string.talk_pinned), pin = true, Modifier.animateItem()) }
-                    items(s.pinned, key = { it }) { c -> ListRow(ui, c, PINNED_FACE, me, nameOf, choose, open, Modifier.animateItem()) }
-                }
-                if (s.everyone.isNotEmpty()) {
-                    if (s.pinned.isNotEmpty()) item(key = "everyone-label") { ListLabel(stringResource(R.string.talk_everyone), pin = false, Modifier.animateItem()) }
-                    items(s.everyone, key = { it }) { c -> ListRow(ui, c, EVERYONE_FACE, me, nameOf, choose, open, Modifier.animateItem()) }
-                }
-                if (s.pinned.isEmpty() && s.everyone.isEmpty() && ui.value.searched) {
+                val rows = ui.value.rows
+                items(rows, key = { it }) { c -> ListRow(ui, c, ROW_FACE, me, nameOf, choose, open, Modifier.animateItem()) }
+                if (rows.isEmpty() && ui.value.searched) {
                     item(key = "none") {
                         Text(
                             stringResource(R.string.talk_search_none), color = LibraryColors.Muted, style = LibraryType.Body,
@@ -332,16 +325,6 @@ private fun ListRow(
             item, chosen = false, busy = u.busy, talk = u.talk, live = u.view.chat(chat), me = me, nameOf = nameOf, ring = u.rings[chat] ?: 0,
             face = face, line = true, testTag = "talk-row-$chat", choose = { choose(chat) }, open = { open(chat) },
         )
-    }
-}
-
-/** "Pinned" (with a pin) and "Everyone": small muted words over their part of the list, a hairline after them. */
-@Composable
-private fun ListLabel(text: String, pin: Boolean, modifier: Modifier) {
-    Row(modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (pin) Icon(LibraryIcons.Pin, null, tint = LibraryColors.Muted, modifier = Modifier.size(13.dp).padding(end = 2.dp))
-        Text(text, color = LibraryColors.Muted, style = LibraryType.Tiny.copy(fontWeight = FontWeight.Bold), modifier = Modifier.semantics { heading() })
-        Box(Modifier.padding(start = 8.dp).weight(1f).height(1.dp).background(LibraryColors.Muted.copy(alpha = 0.18f)))
     }
 }
 
@@ -383,11 +366,10 @@ private fun HeaderButton(icon: androidx.compose.ui.graphics.vector.ImageVector, 
     }
 }
 
-/** The faces' sizes: the stage's (and slim, once the list is scrolled), a pinned row's, everyone else's. */
+/** The faces' sizes: the stage's (and slim, once the list is scrolled), a row's. */
 private val STAGE_FACE = 56.dp
 private val STAGE_FACE_SLIM = 36.dp
-private val PINNED_FACE = 48.dp
-private val EVERYONE_FACE = 40.dp
+private val ROW_FACE = 40.dp
 
 /**
  * One chat: its face ([face]) with its ring and can't-hear badge, its name, one line (unless not [line]), its unread
@@ -487,7 +469,17 @@ private fun TalkRow(
                                 .morphRing(if (talker != null) 2 else ring, LibraryColors.Accent, width = if (talker != null) 3.dp else 2.dp),
                         ),
                     contentAlignment = Alignment.Center,
-                ) { RowFace(item, faceSize) }
+                ) {
+                    RowFace(item, faceSize)
+                    // Home or driving, as they share it (2026-12-05, hen): a small teal badge on the face's corner.
+                    if (!item.group) {
+                        val statusContext = androidx.compose.ui.platform.LocalContext.current
+                        val statuses by remember { com.chencohen.ptt.messagingState(statusContext).map { it.status }.distinctUntilChanged() }.collectAsState(emptyMap())
+                        com.chencohen.ptt.messaging.StatusRules.shown(statuses[item.chat], System.currentTimeMillis())?.let {
+                            StatusBadge(it, 18.dp, Modifier.align(Alignment.BottomEnd).testTag("row-status-${item.chat}"))
+                        }
+                    }
+                }
             }
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(item.name, color = if (talker != null) LibraryColors.Accent else LibraryColors.OnBackground, style = LibraryType.RowTitle.copy(fontSize = if (chosen && line) 17.sp else 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -39,6 +39,21 @@ and each time the connection's state changes.
   or "Off: nobody sees when you’re online, and you don’t see theirs. …"; a tap switches it (`setPresenceVisible`);
   "Couldn’t change it: the server didn’t answer." when it can't.
 
+- **Status** (2026-12-05, hen): opens Settings › Status (below).
+
+### Settings › Status (home and driving; contacts.md, "Home and driving")
+
+- **Home Wi-Fi**: the chosen Wi-Fi's name, or "Not chosen", and **Remove**. **Use this Wi-Fi: <name>**
+  (`status-use-wifi`) picks the one the phone is on now. The name is kept on this phone and only compared there.
+- **Allow location to read the Wi-Fi's name** (`status-allow-location`), while location isn't allowed: Android names
+  a Wi-Fi only to an app with location permission (`NetworkCallback` with `FLAG_INCLUDE_LOCATION_INFO`). Then **Allow
+  all the time**, so Home starts when the phone joins the home Wi-Fi with Talk closed; without it the name is hidden
+  in the background and Home stays as it was until Talk is opened (leaving the Wi-Fi is always seen). The note says
+  that no location and no Wi-Fi name is ever sent.
+- **Now**: "Driving · since …", "Home · since …" or "Not home and not driving".
+- **Shared with**: the contacts for Home and for Driving; each is turned on on the contact's page or in the chat's
+  options.
+
 ## Talk
 
 A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Settings › Talk (`TalkSettingsScreen.kt`):
@@ -100,7 +115,8 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   shows under it. While it is on without that permission, the app asks once on opening ("Show Talk over other
   apps?", Allow or Not now) and then only shows that row.
 - **In the background › Quick reply window** (on by default; 2026-11-23, hen): a message shows its chat at the bottom
-  of the screen over other apps, to reply or hold and talk ([notifications.md](notifications.md), "Quick reply window").
+  of the screen over other apps, to reply or hold and talk ([notifications.md](notifications.md), "Quick reply window"). A chat's options can turn it
+  the other way for that chat only (conversation.md, Floating chat).
 - **In the background › Talk volume** (on by default; 2026-11-25, hen: "turn up the volume when incoming voice", the
   switch that was Unmute for incoming talk): while someone else's push is heard (played, or live in the room), the media
   volume is set to the level of the slider under it ("80% of the media volume" by default, 10% to 100%;

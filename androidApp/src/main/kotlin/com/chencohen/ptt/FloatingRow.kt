@@ -782,9 +782,9 @@ internal object FloatingRow {
         if (key == paintedFor) return
         paintedFor = key
         val me = com.chencohen.ptt.myUser(context)
-        val others = Group.idOf(chat)?.let { id -> state.groups.firstOrNull { it.id == id }?.readers?.map { it.user }?.filter { it != me } }.orEmpty()
-        val mine = PillRings.ringOf(settings, chat, true, null, others, light)
-        val theirs = PillRings.ringOf(settings, chat, false, theirUser.takeIf { it.isNotEmpty() }, others, light)
+        val members = PillRings.membersOf(state, chat)
+        val mine = PillRings.ringOf(settings, chat, true, null, members, me, light)
+        val theirs = PillRings.ringOf(settings, chat, false, theirUser.takeIf { it.isNotEmpty() }, members, me, light)
         // The letter circle as the chat's: my bubbles' fill, its ink (only the ring takes the person's colour).
         val letterFill = mine
         val letterInk = if (settings.colorsOf(chat).first < 0) LETTER_INK else com.chencohen.ptt.ui.style.inkOn(androidx.compose.ui.graphics.Color(mine)).toArgb()
@@ -805,8 +805,8 @@ internal object FloatingRow {
         groupCells.values.forEach { g ->
             // Another chat's pill (OTHER_CHAT): that chat's own colours.
             val other = g.member.key.removePrefix(OTHER_CHAT).takeIf { g.member.key.startsWith(OTHER_CHAT) }
-            val ring = if (other != null) PillRings.ringOf(settings, other, false, other.takeIf { Group.idOf(it) == null } ?: g.member.user, emptyList(), light)
-            else PillRings.ringOf(settings, chat, false, g.member.user, others, light)
+            val ring = if (other != null) PillRings.ringOf(settings, other, false, other.takeIf { Group.idOf(it) == null } ?: g.member.user, PillRings.membersOf(state, other), me, light)
+            else PillRings.ringOf(settings, chat, false, g.member.user, members, me, light)
             g.cell.pill.ringColor = ring
             g.cell.edgeColor(ring)
             g.cell.pill.face.letterColors(letterFill, letterInk)

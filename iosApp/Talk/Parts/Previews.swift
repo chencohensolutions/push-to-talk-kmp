@@ -51,7 +51,7 @@ enum Lines {
             guard let last = line.last else { return "" }
             let preview = Self.preview(last)
             if line.mine { return L("chats_you", preview) }
-            return line.group ? "\(last.author ?? ""): \(preview)" : preview
+            return line.group ? "\(line.author ?? ""): \(preview)" : preview
         default: return L("chats_paired")
         }
     }

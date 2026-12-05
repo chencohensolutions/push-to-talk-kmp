@@ -146,10 +146,13 @@ internal class PttSettings(private val store: KeyValueStore) {
         set(value) = store.putString(KEY_HEAR_VISIBLE, value.toString())
 
     /** The chats set to When I'm away: Notify only (the rest play aloud). */
-    /** Chats whose videos are fetched as they come (TalkSettings.videosAtOnce); else when the chat opens. */
-    var videosAtOnceChats: Set<String>
-        get() = store.getString(KEY_VIDEOS_AT_ONCE)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
-        set(value) = store.putString(KEY_VIDEOS_AT_ONCE, json.encodeToString(value.sorted()))
+    /**
+     * Chats with Download videos at once turned off (TalkSettings.videosLater): their videos come when the chat opens.
+     * A new key (2026-12-04): the old `talk_videos_at_once` kept the chats turned on, which are on by default now.
+     */
+    var videosLaterChats: Set<String>
+        get() = store.getString(KEY_VIDEOS_LATER)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_VIDEOS_LATER, json.encodeToString(value.sorted()))
 
     /** Settings › Talk › Tell people when I mute them (TalkSettings.tellMuted): on unless turned off. */
     var tellMuted: Boolean
@@ -199,9 +202,44 @@ internal class PttSettings(private val store: KeyValueStore) {
         set(value) = store.putString(KEY_PEER_BATTERY, json.encodeToString(value))
 
     /** The battery step (BatteryRules.step) last told each chat; "off" once told it stopped. */
+    /** The contacts who show this phone's battery in their chat header (BatteryWantContent), for RoomBattery. */
+    var batteryWantedBy: Set<String>
+        get() = store.getString(KEY_BATTERY_WANTED_BY)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_BATTERY_WANTED_BY, json.encodeToString(value.sorted()))
+
     var batteryTold: Map<String, String>
         get() = store.getString(KEY_BATTERY_TOLD)?.let { runCatching { json.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty()
         set(value) = store.putString(KEY_BATTERY_TOLD, json.encodeToString(value))
+
+    /** Share when I'm home (2026-12-05, hen; Status.kt): the contacts it is turned on for (TalkSettings.homeShare). */
+    var homeShareChats: Set<String>
+        get() = store.getString(KEY_HOME_SHARE)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_HOME_SHARE, json.encodeToString(value.sorted()))
+
+    /** Share when I'm driving (2026-12-05, hen): the contacts it is turned on for (TalkSettings.drivingShare). */
+    var drivingShareChats: Set<String>
+        get() = store.getString(KEY_DRIVING_SHARE)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_DRIVING_SHARE, json.encodeToString(value.sorted()))
+
+    /** Settings › Status › Home Wi-Fi: its name ("" none). Kept on this phone only. */
+    var homeWifi: String
+        get() = store.getString(KEY_HOME_WIFI).orEmpty()
+        set(value) = store.putString(KEY_HOME_WIFI, value)
+
+    /** This phone's own status: [home since, driving since] (ms; 0: not), kept so "since" survives a restart. */
+    var ownStatus: List<Long>
+        get() = store.getString(KEY_OWN_STATUS)?.let { runCatching { json.decodeFromString<List<Long>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_OWN_STATUS, json.encodeToString(value))
+
+    /** What each chat was last told of this phone's status (StatusRules.mark). */
+    var statusTold: Map<String, String>
+        get() = store.getString(KEY_STATUS_TOLD)?.let { runCatching { json.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_STATUS_TOLD, json.encodeToString(value))
+
+    /** Each contact's status as they last shared it: user → [kind, since (their clock), told at (ms)]. */
+    var peerStatuses: Map<String, List<Long>>
+        get() = store.getString(KEY_PEER_STATUS)?.let { runCatching { json.decodeFromString<Map<String, List<Long>>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_PEER_STATUS, json.encodeToString(value))
 
     var keepVideoChats: Set<String>
         get() = store.getString(KEY_KEEP_VIDEO)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
@@ -216,12 +254,10 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_DOWNLOADED_CALLS)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_DOWNLOADED_CALLS, json.encodeToString(value.sorted()))
 
-    /** The chats marked Quick talk, in the order marked (the Talk tab's pages). */
-    var quickTalkChats: List<String>
-        get() = store.getString(KEY_QUICK_TALK)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }.orEmpty()
-        set(value) = store.putString(KEY_QUICK_TALK, json.encodeToString(value))
-
-    /** The Talk tab's page shown last. */
+    /**
+     * The chat on the Talk screen's stage last time. (The chats marked Quick talk, pinned first on that screen, were
+     * kept under "talk_quick_chats" until 2026-12-04, when the switch went; that key is no longer read.)
+     */
     var quickTalkPage: String?
         get() = store.getString(KEY_QUICK_TALK_PAGE)?.takeIf { it.isNotEmpty() }
         set(value) = store.putString(KEY_QUICK_TALK_PAGE, value)
@@ -358,6 +394,16 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_HIDE_READ)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_HIDE_READ, json.encodeToString(value.sorted()))
 
+    /** The chats whose Show talk button is off (TalkSettings.hidePush; this phone only). */
+    var hidePushChats: Set<String>
+        get() = store.getString(KEY_HIDE_PUSH)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_HIDE_PUSH, json.encodeToString(value.sorted()))
+
+    /** Each chat's own Floating chat choice (TalkSettings.quickReplyFor; this phone only). */
+    var quickReplyFor: Map<String, Boolean>
+        get() = store.getString(KEY_QUICK_REPLY_FOR)?.let { runCatching { json.decodeFromString<Map<String, Boolean>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.putString(KEY_QUICK_REPLY_FOR, json.encodeToString(value))
+
     /** The chats whose messages come without sound, until when (TalkSettings.silencedMessages; this phone only). */
     var silencedMessages: Map<String, Long>
         get() = store.getString(KEY_SILENCED_MESSAGES)?.let { runCatching { json.decodeFromString<Map<String, Long>>(it) }.getOrNull() }.orEmpty()
@@ -460,7 +506,6 @@ internal class PttSettings(private val store: KeyValueStore) {
     companion object {
         private const val KEY_PENDING_INVITE_PAIR = "pending_invite_pair"
         private const val KEY_PENDING_LINK = "pending_link"
-        private const val KEY_QUICK_TALK = "talk_quick_chats"
         private const val KEY_KEEPS_CALLS = "server_keeps_calls"
         private const val KEY_OPEN_ON_TALK = "talk_open_on_talk"
         private const val KEY_REPLY_BUBBLE = "talk_reply_bubble"
@@ -481,6 +526,8 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_LIVE_TYPING_FOR = "live_typing_for"
         private const val KEY_CHAT_TONES = "chat_tones"
         private const val KEY_HIDE_READ = "hide_read_chats"
+        private const val KEY_HIDE_PUSH = "hide_push_chats"
+        private const val KEY_QUICK_REPLY_FOR = "quick_reply_for"
         private const val KEY_SILENCED_MESSAGES = "silenced_messages"
         private const val KEY_SILENCE_LENGTHS = "silence_lengths"
         private const val KEY_URGENT_FROM = "urgent_from"
@@ -512,7 +559,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_DEFAULT_TALK = "talk_default_chat"
         private const val KEY_HARDWARE_BUTTONS = "talk_hardware_buttons"
         private const val KEY_NOTIFY_ONLY = "talk_notify_only"
-        private const val KEY_VIDEOS_AT_ONCE = "talk_videos_at_once"
+        private const val KEY_VIDEOS_LATER = "talk_videos_later"
         private const val KEY_ORIGINAL_VIDEOS_FOR = "media_original_videos_for"
         private const val KEY_TELL_MUTED = "talk_tell_muted"
         private const val KEY_SPEECH_LANGUAGE = "talk_speech_language"
@@ -524,6 +571,13 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_BATTERY_HEADER = "battery_header"
         private const val KEY_PEER_BATTERY = "battery_peers"
         private const val KEY_BATTERY_TOLD = "battery_told"
+        private const val KEY_BATTERY_WANTED_BY = "battery_wanted_by"
+        private const val KEY_HOME_SHARE = "status_home_share"
+        private const val KEY_DRIVING_SHARE = "status_driving_share"
+        private const val KEY_HOME_WIFI = "status_home_wifi"
+        private const val KEY_OWN_STATUS = "status_own"
+        private const val KEY_STATUS_TOLD = "status_told"
+        private const val KEY_PEER_STATUS = "status_peers"
         private const val KEY_KEEP_VIDEO = "talk_keep_video"
         private const val KEY_BOTH_LIVE_CALL = "talk_both_live_call"
         private const val KEY_DOWNLOADED_CALLS = "calls_downloaded"

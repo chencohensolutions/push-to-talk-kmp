@@ -12,6 +12,8 @@ class ChatListRow(
     val last: TextMessage?,
     val unread: Int,
     val online: Boolean,
+    /** In a group, who wrote [last] as this phone names them (ChatNames.user: their contact's name, else the user name). */
+    val lastAuthor: String?,
 )
 
 /** What a chat row says under its name ([RowLine]). */
@@ -42,7 +44,7 @@ enum class RowLineKind {
  * A chat row's line: its [kind], the [last] message for LAST, the members' [count] for MEMBERS; [group]: a group's row
  * (its LAST says who wrote it).
  */
-class RowLine(val kind: RowLineKind, val last: TextMessage?, val count: Int, val group: Boolean) {
+class RowLine(val kind: RowLineKind, val last: TextMessage?, val count: Int, val group: Boolean, val author: String?) {
     /** Said in the warning colour (a changed safety number). */
     val warning: Boolean get() = kind == RowLineKind.KEY_CHANGED
 
@@ -53,8 +55,11 @@ class RowLine(val kind: RowLineKind, val last: TextMessage?, val count: Int, val
 object ChatList {
     /** Chats as the list shows them: the latest text first, then the newest contacts and groups; invitations aren't rows. */
     fun rows(state: MessagingState, me: String): List<ChatListRow> {
-        val contacts = state.contacts.map { ChatListRow(it.user, it, null, state.lastMessages[it.user], state.unread[it.user] ?: 0, state.presence[it.user]?.online == true) to it.addedAt }
-        val groups = state.groups.filter { !it.isInvitation(me) }.map { ChatListRow(it.chat, null, it, state.lastMessages[it.chat], state.unread[it.chat] ?: 0, false) to it.createdAt }
+        val contacts = state.contacts.map { ChatListRow(it.user, it, null, state.lastMessages[it.user], state.unread[it.user] ?: 0, state.presence[it.user]?.online == true, null) to it.addedAt }
+        val groups = state.groups.filter { !it.isInvitation(me) }.map {
+            val last = state.lastMessages[it.chat]
+            ChatListRow(it.chat, null, it, last, state.unread[it.chat] ?: 0, false, last?.author?.let { a -> ChatNames.user(state, a) }) to it.createdAt
+        }
         return (contacts + groups)
             .sortedWith(compareByDescending<Pair<ChatListRow, Long>> { it.first.last?.at ?: 0L }.thenByDescending { it.second })
             .map { it.first }
@@ -72,22 +77,25 @@ object ChatList {
 
     /** What a contact's row says under the name: what is wrong first (blocked, a changed key, not confirmed), else the last message, else Paired. */
     fun line(contact: Contact, last: TextMessage?): RowLine = when {
-        contact.blocked -> RowLine(RowLineKind.BLOCKED, null, 0, false)
-        contact.changedKey != null -> RowLine(RowLineKind.KEY_CHANGED, null, 0, false)
-        !contact.paired -> RowLine(RowLineKind.WAITING, null, 0, false)
-        last != null -> RowLine(RowLineKind.LAST, last, 0, false)
-        else -> RowLine(RowLineKind.PAIRED, null, 0, false)
+        contact.blocked -> RowLine(RowLineKind.BLOCKED, null, 0, false, null)
+        contact.changedKey != null -> RowLine(RowLineKind.KEY_CHANGED, null, 0, false, null)
+        !contact.paired -> RowLine(RowLineKind.WAITING, null, 0, false, null)
+        last != null -> RowLine(RowLineKind.LAST, last, 0, false, null)
+        else -> RowLine(RowLineKind.PAIRED, null, 0, false, null)
     }
 
-    /** What a group's row says under its name: gone, else the last message with who wrote it, else how many read it. */
-    fun line(group: Group, last: TextMessage?): RowLine = when {
-        group.gone -> RowLine(RowLineKind.GONE, null, 0, true)
-        last != null -> RowLine(RowLineKind.LAST, last, 0, true)
-        else -> RowLine(RowLineKind.MEMBERS, null, group.readers.size, true)
+    /**
+     * What a group's row says under its name: gone, else the last message with who wrote it ([author], as this phone
+     * names them; null: the message's user name), else how many read it.
+     */
+    fun line(group: Group, last: TextMessage?, author: String?): RowLine = when {
+        group.gone -> RowLine(RowLineKind.GONE, null, 0, true, null)
+        last != null -> RowLine(RowLineKind.LAST, last, 0, true, author ?: last.author)
+        else -> RowLine(RowLineKind.MEMBERS, null, group.readers.size, true, null)
     }
 
     /** [row]'s line: its group's or its contact's (null: neither, a row being made). */
-    fun lineOf(row: ChatListRow): RowLine? = row.group?.let { line(it, row.last) } ?: row.contact?.let { line(it, row.last) }
+    fun lineOf(row: ChatListRow): RowLine? = row.group?.let { line(it, row.last, row.lastAuthor) } ?: row.contact?.let { line(it, row.last) }
 }
 
 /** What kind of thing a message is, said in one line ([MessagePreview]). */

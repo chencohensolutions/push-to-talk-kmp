@@ -49,6 +49,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.mandatorySystemGestures
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -291,6 +297,8 @@ internal fun ConversationScreen(
     bright: List<Int>? = null,
     /** A group's members' colours (TalkSettings.memberHues): their bubbles, faces, names and live drafts. */
     memberHues: Map<String, Int> = emptyMap(),
+    /** A group's members as this phone names them (ChatSlice.memberNames): the name over their messages. */
+    memberNames: Map<String, String> = emptyMap(),
     /**
      * What plays now, with how far it got, held and not read here: a clip's own row reads it as it draws, so each step
      * of a clip playing builds that row and nothing else (2026-11-29, hen: "I think it's architecture"). Null: [talk]'s.
@@ -304,7 +312,7 @@ internal fun ConversationScreen(
         androidx.compose.ui.platform.LocalLayoutDirection provides com.chencohen.ptt.ui.talk.chatLayout(direction, phone),
     ) {
         com.chencohen.ptt.ui.style.ChatColors(colors.first, colors.second, bright) {
-          androidx.compose.runtime.CompositionLocalProvider(LocalMemberHues provides memberHues) {
+          androidx.compose.runtime.CompositionLocalProvider(LocalMemberHues provides memberHues, LocalMemberNames provides memberNames) {
             ConversationScreenIn(user, contact, messages, header, actions, group, talk, talkLine, drafts, pushVideo, warmCamera, presences, embeddedHeader, seeThrough, draftCarets, draftReplies, viewing, liveEdits, live, embeddedFull, embeddedCalm, stage, pushTo, writeHint, writeOpens, playing, split)
           }
         }
@@ -1861,7 +1869,7 @@ private fun ConversationScreenIn(
                                 // A reply to the whole of a picture message whose message is folded above: it is whole here, over its replies.
                                 if (row.showMessage) MemberHue(if (root.outgoing) null else root.author) {
                                     androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalTransfers provides actions.transfers, com.chencohen.ptt.ui.media.LocalClips provides actions.mediaClip, com.chencohen.ptt.ui.media.LocalEncoding provides actions.encoding) {
-                                        com.chencohen.ptt.ui.media.MediaMessage(root, actions.mediaPreview, actions.openMedia, actions.retry, reach = if (root.outgoing) ReadMarks.Reach.RECEIVED else null, author = if (group != null && !root.outgoing) root.author else null, modifier = Modifier.padding(bottom = 6.dp).testTag("piece-message-${root.id}"))
+                                        com.chencohen.ptt.ui.media.MediaMessage(root, actions.mediaPreview, actions.openMedia, actions.retry, reach = if (root.outgoing) ReadMarks.Reach.RECEIVED else null, author = if (group != null && !root.outgoing) root.author?.let { memberName(it) } else null, modifier = Modifier.padding(bottom = 6.dp).testTag("piece-message-${root.id}"))
                                     }
                                 }
                                 MemberHue(if (root.outgoing) null else root.author) {
@@ -1978,7 +1986,7 @@ private fun ConversationScreenIn(
                                                         horizontalAlignment = look.side,
                                                     ) {
                                                         when (row) {
-                                                            is ChatRow.MediaTop -> MediaTopPart(message, look, author = if (row.bubble.showAuthor && !message.outgoing) message.author else null)
+                                                            is ChatRow.MediaTop -> MediaTopPart(message, look, author = if (row.bubble.showAuthor && !message.outgoing) message.author?.let { memberName(it) } else null)
                                                             is ChatRow.MediaItem -> {
                                                                 // The replies under the picture before it reach this one, unless they are in their page now.
                                                                 val before = media?.items?.getOrNull(row.at - 1)?.id
@@ -2062,7 +2070,8 @@ private fun ConversationScreenIn(
                         // A burst the chat doesn't keep: nothing while it is live (the panels show it), then a muted
                         // line; a run of them is one line.
                         row is ChatRow.Trace -> Isolated {
-                            val nameOf = { m: TextMessage -> if (group != null) m.author ?: m.user else contact?.name ?: user }
+                            val names = LocalMemberNames.current
+                            val nameOf = { m: TextMessage -> if (group != null) (m.author ?: m.user).let { names[it] ?: it } else contact?.name ?: user }
                             Box(Modifier.animateItem(ease, move, ease).rowSpace(row).seeThrough(seeThrough)) {
                                 if (row.run.size == 1) {
                                     TalkTrace(row.run[0], nameOf(row.run[0]))
@@ -2179,7 +2188,7 @@ private fun ConversationScreenIn(
                 var shown by remember { mutableStateOf(oldest) }
                 oldest?.let { shown = it }
                 shown?.let { reply ->
-                    NewReplyPill(reply.author ?: contact?.name ?: user, newReplies.size.coerceAtLeast(1)) {
+                    NewReplyPill(reply.author?.let { memberName(it) } ?: contact?.name ?: user, newReplies.size.coerceAtLeast(1)) {
                         val ref = reply.replyTo ?: return@NewReplyPill
                         newReplies.removeAll { it.replyTo?.id == ref.id }
                         // Its thread opens in its sheet, as the chat glides to what it answers.
@@ -2210,7 +2219,7 @@ private fun ConversationScreenIn(
                 threadHints.firstOrNull()?.let { shownHint = it }
                 shownHint?.let { hint ->
                     val who = hint.draft.who ?: user
-                    ThreadDraftHint(who, if (hint.draft.who != null) who else contact?.name ?: user) {
+                    ThreadDraftHint(who, if (hint.draft.who != null) memberName(who) else contact?.name ?: user) {
                         val index = hint.row?.let { rowsNow.value.index[it] }
                         if (index != null) scope.launch { list.animateScrollToItem(index) }
                     }
@@ -2542,7 +2551,17 @@ private fun ConversationScreenIn(
                     group == null && contact!!.waitingApproval -> Box(strip) { Note(stringResource(R.string.chat_waiting_approval, contact.name)) }
                     // In the merged card her face is Push: no row of buttons under the writing line.
                     inCard -> Unit
-                    else -> Box(
+                    else -> {
+                    // The hang-ups, read here: a live chat keeps the row (its Hang up is in it).
+                    val hangUpsNow = remember(actions.hangUps) { actions.hangUps ?: kotlinx.coroutines.flow.emptyFlow() }
+                        .collectAsStateWithLifecycle(emptyList()).value
+                    // Show talk button off for this chat (2026-12-04, hen: "hide the push button from chat so i don't
+                    // send my mistake audio"): no Push and no row under the writing line, the chat takes its room. The
+                    // row comes back while something here needs it: my push going out, a voice message recording, a
+                    // Hang up. Only the full chat (with the options button); the floating chat and the Talk tab keep Push.
+                    val pushShown = LocalChatOptions.current?.view?.showPush != false || split != null ||
+                        talkingHere || handsFree || recordingVoice || hangUpsNow.isNotEmpty()
+                    Box(
                         // Clipped only while folding away for the keyboard: otherwise the slide-up target above the Talk
                         // button shows whole, over the draft. The strip folds and fades with the row.
                         Modifier.then(if (rowShown < 1f) Modifier.clipToBounds() else Modifier).layout { measurable, constraints ->
@@ -2551,6 +2570,25 @@ private fun ConversationScreenIn(
                             layout(row.width, height) { row.placeWithLayer(0, 0) { alpha = rowShown } }
                         },
                     ) {
+                    androidx.compose.foundation.layout.Column {
+                    // Without Push, only the room the gesture area needs under the writing line (ChatButtons' own inset).
+                    androidx.compose.animation.AnimatedVisibility(!pushShown, enter = androidx.compose.animation.expandVertically(), exit = androidx.compose.animation.shrinkVertically()) {
+                        androidx.compose.foundation.layout.Spacer(
+                            Modifier.fillMaxWidth().padding(bottom = com.chencohen.ptt.talk.live.FloatDock.BOTTOM_GAP_DP.dp)
+                                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))),
+                        )
+                    }
+                    // They're driving and share it with me (2026-12-05, hen; Status.kt): said above Push, which works as always.
+                    val drivingUser = contact?.user?.takeIf { group == null }
+                    val driving = drivingUser != null && com.chencohen.ptt.ui.talk.LocalPeerStatus.current(drivingUser)?.driving == true
+                    androidx.compose.animation.AnimatedVisibility(pushShown && driving, enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()) {
+                        Text(
+                            com.chencohen.ptt.genderedString(R.string.status_driving_hint, drivingUser, contact?.name ?: drivingUser.orEmpty()),
+                            color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp).testTag("chat-driving-hint"),
+                        )
+                    }
+                    androidx.compose.animation.AnimatedVisibility(pushShown, enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()) {
                         // Someone here can't hear a push now (as the grey chip under my pill says it): Push's side
                         // target is then the Urgent bell instead of the hands-free microphone.
                         val someoneCantHear = here.cantHear.isNotEmpty()
@@ -2564,8 +2602,7 @@ private fun ConversationScreenIn(
                             cantHear = someoneCantHear,
                             ring = here.pushRing,
                             // The Hang up beside Push, for every chat live to me, this one or another (HangUps).
-                            hangUps = remember(actions.hangUps) { actions.hangUps ?: kotlinx.coroutines.flow.emptyFlow() }
-                                .collectAsStateWithLifecycle(emptyList()).value,
+                            hangUps = hangUpsNow,
                             hangUp = actions.hangUp ?: {},
                             ownTouch = actions.ownTouch,
                             // Where the chat has the options button, their silence lives in its drawer (2026-12-02,
@@ -2622,6 +2659,9 @@ private fun ConversationScreenIn(
                                 }
                             },
                         )
+                    }
+                    }
+                    }
                     }
                 }
                 }
@@ -3018,7 +3058,14 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
                     // Their shared battery beside it: at 10% or less (2026-11-30, hen: "show indicator in chat screen"), or
                     // always with the chat's "Show their battery in the chat header" on (2026-12-01).
                     val headerBattery = com.chencohen.ptt.ui.talk.LocalHeaderBattery.current(user)
+                    // Home or driving, as they share it with me (2026-12-05, hen; Status.kt): first on the line.
+                    val headerStatus = com.chencohen.ptt.ui.talk.LocalPeerStatus.current(user)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.animation.AnimatedVisibility(headerStatus != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
+                            val shown = remember { arrayOf<com.chencohen.ptt.messaging.PeerStatus?>(null) }
+                            if (headerStatus != null) shown[0] = headerStatus
+                            shown[0]?.let { com.chencohen.ptt.ui.talk.StatusLine(it) }
+                        }
                         androidx.compose.animation.AnimatedVisibility(hearNow != null, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(220))) {
                             val shown = remember { arrayOf("") }
                             if (hearNow != null) shown[0] = hearNow
@@ -3154,7 +3201,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 message, actions.mediaPreview, actions.openMedia, actions.retry,
                 reach = if (message.outgoing) (if (held) ReadMarks.Reach.SENDING else reach ?: ReadMarks.Reach.RECEIVED) else null,
                 progress = uploadOf(actions.uploads, message.id),
-                author = if (showAuthor && !message.outgoing) message.author else null,
+                author = if (showAuthor && !message.outgoing) message.author?.let { memberName(it) } else null,
                 liveEdit = liveEdit,
             ) }
         }
@@ -3233,7 +3280,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
         ) {
           com.chencohen.ptt.ui.style.MineInk(if (look != null && !isFace) look.ink() else LibraryColors.OnMine) {
             if (showAuthor && !mine && message.author != null) {
-                Text(message.author!!, color = if (LocalMemberHues.current.isEmpty()) LibraryColors.Accent else LibraryColors.OnTheirs, style = LibraryType.Small, modifier = Modifier.padding(bottom = 2.dp))
+                Text(memberName(message.author!!), color = if (LocalMemberHues.current.isEmpty()) LibraryColors.Accent else LibraryColors.OnTheirs, style = LibraryType.Small, modifier = Modifier.padding(bottom = 2.dp))
             }
             if (message.deleted) {
                 // Deleted by its author: only a faint mark is left.
@@ -3352,7 +3399,7 @@ private fun LiveBubble(line: LiveLine, group: Boolean) {
         ) {
             // In a group the author's name on top, as on their messages: the same line before and after.
             if (who != null) {
-                Text(who, color = if (LocalMemberHues.current.isEmpty()) LibraryColors.Accent else LibraryColors.OnTheirs, style = LibraryType.Small, modifier = Modifier.padding(bottom = 2.dp))
+                Text(memberName(who), color = if (LocalMemberHues.current.isEmpty()) LibraryColors.Accent else LibraryColors.OnTheirs, style = LibraryType.Small, modifier = Modifier.padding(bottom = 2.dp))
             }
             // While they write: the text itself, nothing around it that measures, eases or clips (2026-11-24, hen: the
             // first Hebrew letter flashed at the edge on every keystroke). Their caret where it is, or, not said (or the
@@ -4045,13 +4092,23 @@ private fun PinnedDraft(
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
+    // The chat's options button at the line's start, in every chat whether Push shows or not (2026-12-04, hen: "the menu
+    // should be always on the same row"); + right beside the writing bubble, which stays at my side (the end): "the
+    // textbox should be most right ... near it from left the plus button". Laid out in the language's direction, so in
+    // Hebrew it is the other way round (hen: "in right to left it should be reversed").
+    LocalChatOptions.current?.let { ui ->
+        Box(Modifier.graphicsLayer { alpha = draft.sideShown() }) {
+            OptionsButton(48.dp, ui, androidx.compose.ui.platform.LocalLayoutDirection.current)
+        }
+    }
+    val besideBubble: @Composable () -> Unit = {
     val attach = actions.attach
     if (attach != null) {
         // + (2026-12-01, hen): in my face's old place, beside the writing bubble. Gallery, Camera, File, and my faces
         // (the tray above), which my face's button opened before.
         var menu by remember { mutableStateOf(false) }
         val plus = stringResource(R.string.chat_attach)
-        Box(Modifier.padding(start = 8.dp).graphicsLayer { alpha = draft.sideShown() }) {
+        Box(Modifier.padding(end = 8.dp).graphicsLayer { alpha = draft.sideShown() }) {
             Box(
                 Modifier.size(40.dp).shadow(6.dp, androidx.compose.foundation.shape.CircleShape)
                     .background(LibraryColors.Raised, androidx.compose.foundation.shape.CircleShape)
@@ -4091,8 +4148,9 @@ private fun PinnedDraft(
         val label = stringResource(R.string.face_send)
         androidx.compose.foundation.Image(
             myFace, label, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-            modifier = Modifier.padding(start = 8.dp).size(40.dp).graphicsLayer { alpha = draft.sideShown() }.clickable(role = Role.Button, onClickLabel = label) { faces = !faces },
+            modifier = Modifier.padding(end = 8.dp).size(40.dp).graphicsLayer { alpha = draft.sideShown() }.clickable(role = Role.Button, onClickLabel = label) { faces = !faces },
         )
+    }
     }
     Box(Modifier.weight(1f)) {
     ComposeBubble(
@@ -4113,6 +4171,7 @@ private fun PinnedDraft(
             // From my side: the end, the left in Hebrew.
             transformOrigin = sideOrigin(mine = true, rtl = rtl, y = 0.5f)
         },
+        beside = besideBubble,
         bubbleModifier = Modifier.onGloballyPositioned { draft.bounds = it.boundsInWindow() }.then(androidx.compose.ui.Modifier.onPlacedAt { c -> draft.onPlaced?.invoke(c) }),
         caret = { value, range -> actions.draft(value, range.start, range.end) },
         change = { value ->
@@ -4166,6 +4225,13 @@ class ChatLive(
 
 /** A group's members' colours (hue indexes by user), for their bubbles, faces, names and live drafts. */
 internal val LocalMemberHues = androidx.compose.runtime.compositionLocalOf<Map<String, Int>> { emptyMap() }
+
+/** A group's members as this phone names them (ChatSlice.memberNames, by user), for the names over their messages. */
+internal val LocalMemberNames = androidx.compose.runtime.compositionLocalOf<Map<String, String>> { emptyMap() }
+
+/** [user] as this phone names them in the chat: the name given their contact, else their user name. */
+@Composable
+internal fun memberName(user: String): String = LocalMemberNames.current[user] ?: user
 
 /**
  * The floating chat in two windows (2026-11-29, hen: "the textbox should be floating from the bottom with dismiss
@@ -4240,11 +4306,13 @@ private fun SplitBottomOut(split: SplitBottom, bottom: @Composable () -> Unit, t
     val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
     val colours = com.chencohen.ptt.ui.style.carriedChatColors()
     val hues = LocalMemberHues.current
+    val names = LocalMemberNames.current
     val hear = com.chencohen.ptt.ui.talk.LocalHear.current
     val now = androidx.compose.runtime.rememberUpdatedState(bottom)
     val directionNow = androidx.compose.runtime.rememberUpdatedState(direction)
     val coloursNow = androidx.compose.runtime.rememberUpdatedState(colours)
     val huesNow = androidx.compose.runtime.rememberUpdatedState(hues)
+    val namesNow = androidx.compose.runtime.rememberUpdatedState(names)
     val hearNow = androidx.compose.runtime.rememberUpdatedState(hear)
     val touchedNow = androidx.compose.runtime.rememberUpdatedState(touched)
     val out: @Composable () -> Unit = remember(split) {
@@ -4252,6 +4320,7 @@ private fun SplitBottomOut(split: SplitBottom, bottom: @Composable () -> Unit, t
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.ui.platform.LocalLayoutDirection provides directionNow.value,
                 LocalMemberHues provides huesNow.value,
+                LocalMemberNames provides namesNow.value,
                 com.chencohen.ptt.ui.talk.LocalHear provides hearNow.value,
             ) {
                 coloursNow.value {

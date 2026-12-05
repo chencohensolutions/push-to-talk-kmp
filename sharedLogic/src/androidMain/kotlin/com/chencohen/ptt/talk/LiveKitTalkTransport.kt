@@ -788,6 +788,12 @@ class LiveKitTalkTransport(
         result.exceptionOrNull()?.let { Log.w(TAG, "the heard signal didn't go: ${it.message}") }
     }
 
+    override suspend fun sendBattery(bytes: ByteArray) {
+        val room = room ?: return
+        val result = room.localParticipant.publishData(bytes, io.livekit.android.room.track.DataPublishReliability.RELIABLE, RoomBattery.TOPIC)
+        result.exceptionOrNull()?.let { Log.w(TAG, "the battery didn't go: ${it.message}") }
+    }
+
     /** The volume set on each talker's audio track here (WebRTC's own gain: 0 silenced, 1, or the boost). */
     private val volumes = java.util.concurrent.ConcurrentHashMap<String, Double>()
     private var probe: kotlinx.coroutines.Job? = null
@@ -1002,6 +1008,8 @@ class LiveKitTalkTransport(
                 TalkBeat.TOPIC -> event.participant?.identity?.value?.let { listener?.beat(it, event.data) }
                 // "Playing now" (RoomHeard), sealed with the receiver's key.
                 RoomHeard.TOPIC -> event.participant?.identity?.value?.let { listener?.heard(it, event.data) }
+                // A contact's battery (RoomBattery), sealed with the receiver's key.
+                RoomBattery.TOPIC -> event.participant?.identity?.value?.let { listener?.battery(it, event.data) }
                 else -> {}
             }
             is RoomEvent.ParticipantDisconnected -> event.participant.identity?.value?.let {

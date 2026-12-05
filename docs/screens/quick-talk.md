@@ -1,7 +1,7 @@
 # The Talk screen (home)
 
 The app opens on **Talk**, its home (2026-11-22, hen: the main screen is push to talk). It is `ui/talk/QuickTalkHome.kt`;
-the list and its order are `talk/TalkList` and `talk/QuickTalk` in sharedLogic.
+the list and its order are `talk/TalkList` in sharedLogic.
 
 ## Everyone on one screen (2026-12-02, hen)
 
@@ -15,16 +15,16 @@ contact chat settings". The Chats and Calls tabs are gone, and so is the tab pil
   A touch opens its chat (the chat rises out of the card, as it rose out of the row). Scrolling the list shrinks the
   stage to a slim card (the face 36 dp, no line; 250 ms), never away, so who Push talks to stays in sight; back at the
   list's top it grows again.
-- **The list** under it, everyone but the chosen one (`TalkList.sections`): **Pinned** (a small pin, muted words, a
-  hairline) with the pinned chats in the order they were pinned (faces 48 dp), then **Everyone** with all the other
-  contacts and groups, the latest first (`ChatList.rows`' order; faces 40 dp; the label only when there are pinned
-  ones). A row: its face and ring, its name, its line (the Chats row's: Blocked, "Safety number changed" in orange,
+- **The list** under it, everyone but the chosen one (`TalkList.rows`): every other contact and group, the latest
+  first (`ChatList.rows`' order; faces 40 dp). A row: its face and ring, its name, its line (the Chats row's: Blocked, "Safety number changed" in orange,
   "Waiting for them to confirm", "You: …", a group's "author: …", Paired; a missed call of theirs in red; someone
   talking in teal), its unread count. One touch opens its chat (`talk-row-<chat>`; 2026-12-02, hen: "its weird that you need to tap twice on person to go to chat screen"; option A of mockups/talk-one-tap): the chat rises out of the row, and that chat is on the stage when you come back (Push talks to it), unless my push runs (then the stage stays). Back lands the chat on the stage. The stage and the list are one
   piece moved from chat to chat (`movableContentOf`) as the chosen one changes, so the stage's card fades in as the old
   one goes (300 ms) and the rows glide to their places (`animateItem`), together, and the list keeps its scroll.
-- **Pinned** is Quick talk: the **Show on the Talk screen** switch on a contact's or group's page ("Pinned at the top
-  of the Talk screen, in the order you pinned them."). The "+" sheet of switches is gone.
+- **No pinned chats** (2026-12-04, hen: "remove the 'show in talk screen' from contact settings"): the **Show on the
+  Talk screen** switch is gone from a contact's and a group's page, on both apps, and with it the Pinned and Everyone
+  parts of the list. Pins made before are no longer read (`talk_quick_chats` stays in the phone's settings, unused), so
+  those chats take their place by their latest message. The widget's and the car's choices are by name.
 - **The header:** "Talk" beside my profile circle, then the **magnifier** (`talk-search`) and **+** (`talk-add`), which
   opens [New chat](contacts.md). The magnifier puts a search field in place of the title (`talk-search-field`, with a
   cross, `talk-search-close`, that ends the search): the list keeps the chats whose name has the words in it (any
@@ -36,7 +36,7 @@ contact chat settings". The Chats and Calls tabs are gone, and so is the tab pil
   the list (`TalkTabGuests` is no longer used here).
 - **Which one is on the stage** is as the chosen row was (`TalkTabChoice`): the chat someone just started talking to me
   in, unless my push runs; else the one touched, or the one on the stage last time (`TalkSettings.quickTalkPage`); else
-  the first pinned, else the latest.
+  the latest.
 - **No contact or group yet:** the cards, "No chats yet. Add a contact by scanning their QR code." and **New chat**.
 
 What follows is the screen as it was before, as the Talk tab of the Quick talk chats; the stage keeps what is said of

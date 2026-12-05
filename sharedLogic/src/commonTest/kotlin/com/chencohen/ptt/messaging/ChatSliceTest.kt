@@ -137,4 +137,14 @@ class ChatSliceTest {
         assertEquals(setOf("dana"), slice.memberHues.keys)
         assertEquals(setOf("me", "dana"), slice.hears.keys)
     }
+
+    @Test
+    fun aGroupNamesItsMembersAsThisPhoneNamedThem() {
+        val group = Group("x", owner = "me", name = "Friends", members = listOf(GroupMember("me", "k"), GroupMember("dana", "k"), GroupMember("noa", "k"), GroupMember("tal", "k")))
+        // Dana renamed here; Noa a contact under her user name; Tal not a contact.
+        val named = state.copy(groups = listOf(group), contacts = listOf(dana.copy(nickname = "Dana Levi"), noa))
+        val slice = ChatSlicer(group.chat, "me").of(named)
+        assertEquals(mapOf("dana" to "Dana Levi"), slice.memberNames)
+        assertTrue(ChatSlicer("dana", "me").of(named).memberNames.isEmpty(), "a contact's own chat names nobody over its messages")
+    }
 }

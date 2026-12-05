@@ -155,8 +155,6 @@ class HomeActions(
     val stopClip: () -> Unit = {},
     /** A text from the Talk tab's open row (it reads the chat too, as answering does). */
     val sendText: (chat: String, body: String) -> Unit = { _, _ -> },
-    /** The Talk tab's "+": a chat on it or off (Quick talk). */
-    val setQuickTalk: (chat: String, on: Boolean) -> Unit = { _, _ -> },
     val micDenied: () -> Unit = {},
     val warmMicrophone: (Boolean) -> Unit = {},
     /** The home card's Update (docs/design.md, "App updates"). */
@@ -364,10 +362,6 @@ fun HomeApp(
         val talk = messagingState.talkSettings
         messaging.setTalkSettings(com.chencohen.ptt.messaging.ChatSwitches.withLiveTyping(talk, chat, on))
     }
-    fun setQuickTalk(chat: String, on: Boolean) {
-        val talk = messagingState.talkSettings
-        messaging.setTalkSettings(talk.copy(quickTalk = com.chencohen.ptt.talk.QuickTalk.set(talk.quickTalk, chat, on)))
-    }
     val nameOf: (String) -> String = { u -> com.chencohen.ptt.messaging.ChatNames.user(messagingState, u) }
     val unnamedGroup = stringResource(R.string.group_unnamed)
     val chatName: (String) -> String = { chat -> com.chencohen.ptt.messaging.ChatNames.chat(messagingState, chat, unnamedGroup) }
@@ -541,7 +535,6 @@ fun HomeApp(
                                 push("chat/$c")
                             }
                         },
-                        setQuickTalk = { chat, on -> setQuickTalk(chat, on) },
                         playClip = messaging::playClip,
                         stopClip = messaging::stopPlaying,
                         sendText = { chat, body ->
@@ -569,6 +562,7 @@ fun HomeApp(
                         chatColors = { com.chencohen.ptt.ui.talk.ChatColorsCard(com.chencohen.ptt.messaging.GLOBAL_COLORS, messagingState.talkSettings, onTalkSettings) },
                         openCalls = { push("callsettings") },
                         openStorage = { push("storagesettings") },
+                        openStatus = { push("statussettings") },
                         updates = updates,
                         checkUpdates = { com.chencohen.ptt.AppUpdates.check(app) },
                         update = ::updateTo,
@@ -624,6 +618,13 @@ fun HomeApp(
                     change = { new -> onTalkSettings(new) },
                     openSaving = { push("savingcalls") },
                     openLayout = { push("videolayout") },
+                )
+                name == "statussettings" -> com.chencohen.ptt.ui.settings.StatusSettingsScreen(
+                    settings = messagingState.talkSettings,
+                    own = messagingState.ownStatus,
+                    nameOf = nameOf,
+                    back = ::pop,
+                    change = { new -> onTalkSettings(new) },
                 )
                 name == "videolayout" -> com.chencohen.ptt.ui.settings.VideoLayoutScreen(back = ::pop)
                 name == "storagesettings" -> com.chencohen.ptt.ui.settings.StorageSettingsScreen(
@@ -792,7 +793,6 @@ fun HomeApp(
                             },
                             setNotifyOnly = { on -> setNotifyOnly(Group.chatOf(id), on) },
                             setLiveTyping = { on -> setLiveTyping(Group.chatOf(id), on) },
-                            setQuickTalk = { on -> setQuickTalk(Group.chatOf(id), on) },
                             setDirection = { d -> onTalkSettings(messagingState.talkSettings.withDirection(Group.chatOf(id), d)) },
                         ),
                         notifyOnly = Group.chatOf(id) in messagingState.talkSettings.notifyOnly,
@@ -806,7 +806,6 @@ fun HomeApp(
                         },
                         liveTyping = messagingState.talkSettings.liveTypingTo(Group.chatOf(id)),
                         direction = messagingState.talkSettings.directionOf(Group.chatOf(id)),
-                        quickTalk = Group.chatOf(id) in messagingState.talkSettings.quickTalk,
                     )
                 }
                 name == "invite" -> com.chencohen.ptt.ui.contacts.Isolated {
@@ -948,7 +947,6 @@ fun HomeApp(
                                 val talk = messagingState.talkSettings
                                 messaging.setTalkSettings(com.chencohen.ptt.messaging.ChatSwitches.with(talk, com.chencohen.ptt.messaging.ChatSwitch.URGENT_THROUGH_DND, user, on))
                             },
-                            setQuickTalk = { on -> setQuickTalk(user, on) },
                             setLiveTyping = { on -> setLiveTyping(user, on) },
                             setDirection = { d -> onTalkSettings(messagingState.talkSettings.withDirection(user, d)) },
                             sendEnrollmentLink = {
@@ -970,6 +968,7 @@ fun HomeApp(
                         notifyOnly = user in messagingState.talkSettings.notifyOnly,
                         urgentThroughDnd = user in messagingState.talkSettings.urgentThroughDnd,
                         inChat = {
+                            com.chencohen.ptt.ui.talk.StatusCard(user, nameOf(user), messagingState.talkSettings, onTalkSettings) { push("statussettings") }
                             com.chencohen.ptt.ui.talk.BatteryCard(user, messagingState.talkSettings, onTalkSettings)
                             com.chencohen.ptt.ui.talk.KeepInChatCard(user, messagingState.talkSettings, onTalkSettings)
                             com.chencohen.ptt.ui.talk.TellMutedCard(user, messagingState.talkSettings, onTalkSettings)
@@ -980,7 +979,7 @@ fun HomeApp(
                         },
                         versions = messagingState.versions[user].orEmpty(),
                         battery = messagingState.battery[user],
-                        quickTalk = user in messagingState.talkSettings.quickTalk,
+                        status = com.chencohen.ptt.messaging.StatusRules.shown(messagingState.status[user], System.currentTimeMillis()),
                         liveTyping = messagingState.talkSettings.liveTypingTo(user),
                         direction = messagingState.talkSettings.directionOf(user),
                     )
@@ -1238,14 +1237,12 @@ internal fun HomeScreen(state: HomeState, actions: HomeActions) {
     Box(Modifier.fillMaxSize().background(LibraryColors.Background)) {
         val me = state.user.orEmpty()
         val unnamed = stringResource(R.string.group_unnamed)
-        // Every chat, the latest first (ChatList, shared); the pinned ones (Quick talk) go first on the screen, in the
-        // order they were pinned (TalkList).
+        // Every chat, the latest first (ChatList, shared; no pinned chats any more, 2026-12-04, hen).
         val rows = com.chencohen.ptt.messaging.ChatList.rows(chats, me)
         val byChat = rows.associateBy { it.chat }
         val contactNames = chats.contacts.associate { c -> c.user to c.name }
-        val quick = chats.talkSettings.quickTalk
-        val items = com.chencohen.ptt.talk.TalkList.order(quick, rows.map { it.chat }).map { chat ->
-            val row = byChat.getValue(chat)
+        val items = rows.map { row ->
+            val chat = row.chat
             val g = row.group
             com.chencohen.ptt.ui.talk.TalkListItem(
                 chat = chat,
@@ -1268,7 +1265,6 @@ internal fun HomeScreen(state: HomeState, actions: HomeActions) {
             val nowMs = System.currentTimeMillis()
             com.chencohen.ptt.ui.talk.QuickTalkHome(
                 items = items,
-                pinned = quick,
                 startChat = chats.talkSettings.quickTalkPage,
                 me = me,
                 talk = chats.talk,

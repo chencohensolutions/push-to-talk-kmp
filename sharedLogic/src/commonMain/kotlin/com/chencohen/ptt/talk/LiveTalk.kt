@@ -95,6 +95,9 @@ interface TalkTransport {
     /** A sealed "playing now" (RoomHeard) to the room's others, over its data channel. */
     suspend fun sendHeard(bytes: ByteArray) {}
 
+    /** A sealed battery level (RoomBattery) to the room's others, over its data channel. */
+    suspend fun sendBattery(bytes: ByteArray) {}
+
     /** The room's events: someone joined, someone's live audio started. */
     var listener: TalkTransportListener?
 
@@ -141,6 +144,9 @@ interface TalkTransportListener {
 
     /** [identity]'s "playing now" (RoomHeard, sealed with this device's key) came. */
     fun heard(identity: String, bytes: ByteArray) {}
+
+    /** [identity]'s battery (RoomBattery, sealed with this device's key) came. */
+    fun battery(identity: String, bytes: ByteArray) {}
 
     /** [identity]'s microphone went quiet in the room (muted or unpublished): they stopped transmitting. */
     fun stopped(identity: String) {}
@@ -227,6 +233,12 @@ internal class LiveTalk(
     /** A listener's phone really plays my push, said through the room: the chat, their "user.device", the burst, the status (RoomHeard). */
     var onHeard: ((chat: String, identity: String, burstId: String, status: Int) -> Unit)? = null
 
+    /** [user] is in [chat]'s room with this phone now (they joined it, or were in it as this phone joined). */
+    var onJoined: ((chat: String, user: String) -> Unit)? = null
+
+    /** A contact's battery, said through the room: the chat, their "user.device", the level (RoomBattery). */
+    var onBattery: ((chat: String, identity: String, level: RoomBattery.Level) -> Unit)? = null
+
     /** A talker stopped transmitting in the room (their microphone muted, unpublished, or they left). */
     var onStopped: ((identity: String) -> Unit)? = null
 
@@ -271,6 +283,23 @@ internal class LiveTalk(
         ring.forEach { k -> if (distinct.none { it.contentEquals(k) }) distinct += k }
         if (distinct.isEmpty()) return false
         return runCatching { distinct.forEach { t.sendHeard(RoomHeard.seal(it, me, burstId, status, random)) } }.isSuccess
+    }
+
+    /**
+     * This phone's battery to [user] through [chat]'s room (RoomBattery), sealed with each distinct room key of theirs
+     * held for that chat. False when [user] isn't in that room with this phone, no key of theirs is held, or nothing
+     * went.
+     */
+    suspend fun tellBattery(chat: String, user: String, percent: Int, charging: Boolean): Boolean {
+        if (!inRoomWith(chat, user)) return false
+        val t = transportIn(chat) ?: return false
+        val me = (if (_state.value.room == chat) identity else listening[chat]?.identity) ?: return false
+        val distinct = mutableListOf<ByteArray>()
+        keys[chat]?.filterKeys { com.chencohen.ptt.messaging.Identity.user(it) == user }?.values?.forEach { ring ->
+            ring.values.forEach { k -> if (distinct.none { it.contentEquals(k) }) distinct += k }
+        }
+        if (distinct.isEmpty()) return false
+        return runCatching { distinct.forEach { t.sendBattery(RoomBattery.seal(it, me, percent, charging, random)) } }.isSuccess
     }
 
     var transport: TalkTransport? = null
@@ -651,7 +680,9 @@ internal class LiveTalk(
 
     private fun listenEvents(l: Listening) = object : TalkTransportListener {
         override fun joined(identity: String) {
-            l.present = l.present + com.chencohen.ptt.messaging.Identity.user(identity)
+            val who = com.chencohen.ptt.messaging.Identity.user(identity)
+            l.present = l.present + who
+            scope.launch { onJoined?.invoke(l.chat, who) }
         }
 
         override fun liveAudio(identity: String) {}
@@ -672,6 +703,12 @@ internal class LiveTalk(
             val key = l.key ?: return
             val said = RoomHeard.open(key, identity, bytes) ?: return
             scope.launch { onHeard?.invoke(l.chat, identity, said.burstId, said.status) }
+        }
+
+        override fun battery(identity: String, bytes: ByteArray) {
+            val key = l.key ?: return
+            val level = RoomBattery.open(key, identity, bytes) ?: return
+            scope.launch { onBattery?.invoke(l.chat, identity, level) }
         }
 
         override fun stopped(identity: String) {
@@ -1133,6 +1170,7 @@ internal class LiveTalk(
             _state.update { it.copy(present = it.present + who) }
             val room = _state.value.room ?: return
             scope.launch { sendKey(room) }
+            scope.launch { onJoined?.invoke(room, who) }
         }
 
         override fun liveAudio(identity: String) {
@@ -1160,6 +1198,13 @@ internal class LiveTalk(
             val key = ownKey ?: return
             val said = RoomHeard.open(key, identity, bytes) ?: return
             scope.launch { onHeard?.invoke(room, identity, said.burstId, said.status) }
+        }
+
+        override fun battery(identity: String, bytes: ByteArray) {
+            val room = _state.value.room ?: return
+            val key = ownKey ?: return
+            val level = RoomBattery.open(key, identity, bytes) ?: return
+            scope.launch { onBattery?.invoke(room, identity, level) }
         }
 
         override fun stopped(identity: String) {

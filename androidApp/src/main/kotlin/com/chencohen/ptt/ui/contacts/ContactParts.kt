@@ -159,7 +159,7 @@ internal fun rowLineText(line: com.chencohen.ptt.messaging.RowLine): String = wh
         val preview = previewOf(last)
         when {
             line.mine -> stringResource(R.string.chats_you, preview)
-            line.group -> "${last.author}: $preview"
+            line.group -> "${line.author.orEmpty()}: $preview"
             else -> preview
         }
     }

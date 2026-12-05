@@ -226,7 +226,7 @@ internal object FloatingBar {
         fun dp(v: Int) = dp(context, v)
         val title = shownFor[chat]?.title ?: chat
         val state = messagingState(context).value
-        val ring = PillRings.ringOf(state.talkSettings, chat, false, chat.takeIf { Group.idOf(it) == null }, emptyList(), lightPage(context))
+        val ring = PillRings.ringOf(state.talkSettings, chat, false, chat.takeIf { Group.idOf(it) == null }, emptyList(), myUser(context), lightPage(context))
         val v = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x33FFFFFF); setStroke(dp(2), ring) }

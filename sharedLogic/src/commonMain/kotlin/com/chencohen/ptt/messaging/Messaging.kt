@@ -122,6 +122,10 @@ data class MessagingState(
     val audioOwner: com.chencohen.ptt.calls.AudioOwner = com.chencohen.ptt.calls.AudioOwner.NONE,
     /** Each contact's battery as they last shared it (BatteryContent; 2026-11-30, hen), by user. */
     val battery: Map<String, PeerBattery> = emptyMap(),
+    /** Each contact's home or driving status as they last shared it (StatusContent; 2026-12-05, hen), by user. */
+    val status: Map<String, PeerStatus> = emptyMap(),
+    /** This phone's own status and Wi-Fi, for Settings › Status. */
+    val ownStatus: OwnStatus = OwnStatus(null, false, 0, 0),
 )
 
 /** Settings › Talk, and each chat's When I'm away. */
@@ -134,10 +138,12 @@ data class TalkSettings(
     /** Chats set to Notify only. */
     val notifyOnly: Set<String> = emptySet(),
     /**
-     * Chats whose shared videos are fetched as soon as they come (their page, off by default, 2026-11-28, hen); else a
-     * video's preview comes when the chat is opened. Pictures always come at once.
+     * Chats whose shared videos wait until the chat is opened: Download videos at once turned off on their page. The
+     * switch is on by default (2026-12-04, hen: "use download videos immediately enabled by default"; it was off by
+     * default from 2026-11-28), so every other chat's videos are fetched as soon as they come. Pictures always come at
+     * once.
      */
-    val videosAtOnce: Set<String> = emptySet(),
+    val videosLater: Set<String> = emptySet(),
     /** Contacts whose urgent pushes play through Do Not Disturb (their page; off unless turned on). */
     val urgentThroughDnd: Set<String> = emptySet(),
     /** Kept calls already downloaded from the server (by id): their Download button is gone. */
@@ -150,9 +156,7 @@ data class TalkSettings(
     val autoDownloadWifiOnly: Boolean = true,
     /** Download saved calls only while charging (default off). */
     val autoDownloadChargingOnly: Boolean = false,
-    /** The chats marked Quick talk, in the order marked: the Talk tab's pages (QuickTalk). */
-    val quickTalk: List<String> = emptyList(),
-    /** The Talk tab's page shown last; null: the first. */
+    /** The chat on the Talk screen's stage last time; null: the latest. */
     val quickTalkPage: String? = null,
     /** Settings › Talk › Open Talk when someone talks to me: the screen turns on with that Talk screen (off by default). */
     val openOnTalk: Boolean = false,
@@ -196,6 +200,12 @@ data class TalkSettings(
     val videoStats: Boolean = false,
     /** Settings › Talk › Quick reply window (on by default; 2026-11-23, hen): a message shows its chat over other apps. */
     val quickReply: Boolean = true,
+    /**
+     * A chat's own Floating chat choice, against [quickReply] (2026-12-04, hen: the chat's options, "the first option is
+     * the global setting, the second option is the inverse"); a chat not here follows Settings. Read through
+     * [quickReplyIn]. Off for a chat: its messages come as notifications only.
+     */
+    val quickReplyFor: Map<String, Boolean> = emptyMap(),
     /** Settings › Talk › Don't turn the screen on when battery is low (on by default; 2026-11-23, hen): under 20%, not charging. */
     val lowBatteryNoWake: Boolean = true,
     /**
@@ -212,6 +222,11 @@ data class TalkSettings(
     val tones: Map<String, ChatTone> = emptyMap(),
     /** The chats whose "Show I've read" is off: no read receipt goes to them (2026-12-01, hen). */
     val hideRead: Set<String> = emptySet(),
+    /**
+     * The chats whose "Show talk button" is off (2026-12-04, hen: "hide the push button from chat so i don't send my
+     * mistake audio"): no Push under the chat, its bar gone; Talk mode and the floating bar keep theirs. On by default.
+     */
+    val hidePush: Set<String> = emptySet(),
     /**
      * The chats whose messages come without sound now, until when (2026-12-02, hen: the options card's Messages tile,
      * [ChatSilences]); an urgent one still sounds. Read through [ChatSilences.messagesSilenced]: an ended one stays
@@ -305,6 +320,12 @@ data class TalkSettings(
      * there always, not only at 10% or less.
      */
     val batteryHeader: Set<String> = emptySet(),
+    /** Share when I'm home (2026-12-05, hen; Status.kt): the contacts told while this phone is on the home Wi-Fi; off by default. */
+    val homeShare: Set<String> = emptySet(),
+    /** Share when I'm driving (2026-12-05, hen): the contacts told while Android Auto is connected; off by default. */
+    val drivingShare: Set<String> = emptySet(),
+    /** Settings › Status › Home Wi-Fi, by name ("" none): kept on this phone, never sent. */
+    val homeWifi: String = "",
 ) {
     /** Whether [chat]'s "Save her battery when it's low" is on (one to one only). */
     fun savesBatteryOf(chat: String): Boolean = Group.idOf(chat) == null && chat !in saveBatteryOff
@@ -373,31 +394,27 @@ data class TalkSettings(
     }
 
     /**
-     * Each member's colour in group [chat] (2026-11-27, hen: "in group chat there should be color for every contact"):
-     * the "their messages" colour chosen on that contact's page; else the group's own; else one of the [hues] picked
-     * for them, steady while the group's members stay, different from the others' where it can be, and not the one my
-     * messages have.
+     * Each member's colour in group [chat] (2026-11-27, hen: "in group chat there should be color for every contact";
+     * 2026-12-04, hen: "doesn't all members are with different colors? and that it synced with all members?"), for
+     * [members], everyone in the group, [me] too. The same on every member's phone, with nothing more to sync: what a
+     * member chose for their own messages there (synced to the group; mine as I chose it); else one of the five hues
+     * besides my green, dealt out in the order of the members' names from a place the group's id picks, skipping the
+     * ones members chose, so every member has a different one while there are enough. Not the contact page's colour,
+     * nor the group's "their messages", which would differ from phone to phone or make everyone alike.
      */
-    fun memberHues(chat: String, members: List<String>, hues: Int = 6): Map<String, Int> {
-        val groupTheirs = ownColorsOf(chat).second
-        // My green by default is the third hue.
-        val mine = colorsOf(chat).first.let { if (it >= 0) it % hues else 2 }
-        val sorted = members.distinct().sorted()
-        // A member's own colour: what they chose for their messages in this group (synced), else what was chosen for
-        // them on their contact's page here.
-        fun own(m: String) = memberOwnColor(chat, m).takeIf { it >= 0 } ?: ownColorsOf(m).second
-        // Those already taken aren't given to another member, while there are others left.
+    fun memberHues(chat: String, members: List<String>, me: String): Map<String, Int> {
+        val hues = CHAT_HUES
+        val sorted = (members + me).distinct().sorted()
+        fun own(m: String) = if (m == me) chosenColorsOf(chat).first else memberOwnColor(chat, m)
         val chosen = sorted.map { own(it) }.filter { it >= 0 }.map { it % hues }.toSet()
-        val free = (0 until hues).filter { it != mine && it !in chosen }.ifEmpty { (0 until hues).filter { it != mine } }
-        val start = (chat.hashCode() and 0x7fffffff) % free.size
+        val others = (0 until hues).filter { it != DEFAULT_MINE_HUE }
+        val free = others.filter { it !in chosen }.ifEmpty { others }
+        // The same number on every phone (String.hashCode's sum, written out so no platform can differ).
+        val start = (chat.fold(0) { h, c -> 31 * h + c.code } and 0x7fffffff) % free.size
         var next = 0
         return sorted.associateWith { m ->
             val own = own(m)
-            when {
-                own >= 0 -> own % hues
-                groupTheirs >= 0 -> groupTheirs % hues
-                else -> free[(start + next++) % free.size]
-            }
+            if (own >= 0) own % hues else free[(start + next++) % free.size]
         }
     }
 
@@ -435,6 +452,9 @@ data class TalkSettings(
      */
     fun liveTypingTo(chat: String): Boolean = liveTypingFor[chat] ?: (liveTyping && chat !in liveTypingKnown)
 
+    /** Whether a message in [chat] may open the floating chat: its own choice, else Settings › Talk › Quick reply window. */
+    fun quickReplyIn(chat: String): Boolean = quickReplyFor[chat] ?: quickReply
+
     /** Whether a press to [chat] sends the camera too. */
     fun pushVideoFor(chat: String?): Boolean = chat?.let { videoFor[it] } ?: pushVideo
 
@@ -442,6 +462,9 @@ data class TalkSettings(
     fun withVideoFor(chat: String, video: Boolean): TalkSettings = copy(videoFor = videoFor + (chat to video))
 
     /** Whether a video in [chat] asks for its original as it opens: the chat's own choice, else Settings'. */
+    /** [chat]'s shared videos are fetched as soon as they come (Download videos at once, on unless turned off). */
+    fun videosAtOnceIn(chat: String): Boolean = chat !in videosLater
+
     fun originalVideosIn(chat: String?): Boolean = chat?.let { originalVideosFor[it] } ?: originalVideosAtOnce
 
     /** Whether [chat]'s talkers are told when I mute them: the chat's own choice, else Settings'. */
@@ -463,6 +486,12 @@ data class DeviceVersion(val version: String, val at: Long)
 
 /** TalkSettings.colorsFor's key for Settings' chat colours, for every chat. */
 const val GLOBAL_COLORS = "*"
+
+/** The chat hues the colour cards offer (orange, lime, green, blue, violet, pink). */
+const val CHAT_HUES = 6
+
+/** My messages' green, the default look's: a group's members aren't given it automatically. */
+const val DEFAULT_MINE_HUE = 2
 
 /** How long a delete, or a picture taken out of a message, can be undone (2026-11-28, hen: "5 seconds grace"). */
 const val UNDO_MS = 5_000L
@@ -554,7 +583,6 @@ internal class Messaging(
             val was = field
             field = value
             updateViewing()
-            updateBatteryAsk()
             publishFront()
             if (was != value) {
                 was?.let { sendWarm(it, false) }
@@ -713,73 +741,58 @@ internal class Messaging(
     private var viewingChat: String? = null
     private var viewingJob: kotlinx.coroutines.Job? = null
 
-    private var askingChat: String? = null
-    private var askJob: kotlinx.coroutines.Job? = null
 
-    /**
-     * Asks the open chat's contact for their battery (2026-12-01, hen: "request battery status when i enter the chat,
-     * and request update every one minute only when im in the chat"): one to one, at once and then every minute while
-     * the chat is open and the app in front. Live only, never a wake-up. Only a contact who shares their battery with
-     * me is asked (2026-12-03, hen: "request only from users that approved to share their battery", an ask wakes
-     * their phone's radio for nothing otherwise): one whose reading I keep ([MessagingState.battery]), which their
-     * phone sends by itself when they turn sharing on, and takes away (-1) when they turn it off.
-     */
-    private fun updateBatteryAsk() = updateBatteryAsk(askNow = true)
+    /** The contacts whose header shows their battery were last told so (BatteryWantContent) at, this run. */
+    private val wantTold = mutableMapOf<String, Long>()
 
-    /** [askNow] false: the first ask waits a minute (a reading just came by itself). */
-    private fun updateBatteryAsk(askNow: Boolean) {
-        val target = openChat?.takeIf { foreground && Group.idOf(it) == null }
-        if (target == askingChat && askJob?.isActive == true) return
-        askingChat = target
-        askJob?.cancel()
-        askJob = null
-        if (target == null || target !in _state.value.battery) return
-        askJob = scope.launch {
-            if (!askNow) kotlinx.coroutines.delay(BatteryRules.ASK_EVERY_MS)
-            // Stops when they stop sharing (their -1 takes their reading away).
-            while (target in _state.value.battery) {
-                // Not sent (not connected yet, or it failed): again in a second.
-                if (sendBatteryAsk(target)) kotlinx.coroutines.delay(BatteryRules.ASK_EVERY_MS)
-                else kotlinx.coroutines.delay(1_000)
+    /** Tells [user] whether their battery is in this phone's header for them ([on]); queued, no push. */
+    private fun tellBatteryWant(user: String, on: Boolean) {
+        val contact = store.contact(user)?.takeIf { it.paired && !it.blocked } ?: return
+        wantTold[user] = now()
+        scope.launch {
+            try {
+                sender.send(contact.user, Content(batteryWant = BatteryWantContent(on)), pushKind = PushKind.NONE)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                wantTold.remove(user)
             }
         }
     }
 
-    /** True when it went out. */
-    private suspend fun sendBatteryAsk(chat: String): Boolean {
-        if (socket.state.value !is SocketState.Live) return false
-        val contact = store.contact(chat)?.takeIf { it.paired && !it.blocked } ?: return false
-        return try {
-            sender.send(contact.user, Content(batteryAsk = BatteryAskContent()), pushKind = PushKind.NONE, ephemeral = true)
-            true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            false
-        }
+    /** [user] shows this phone's battery in their header, or stopped ([BatteryWantContent]). */
+    private fun takeBatteryWant(user: String, on: Boolean) {
+        val wanted = settings.batteryWantedBy
+        if ((user in wanted) == on) return
+        settings.batteryWantedBy = if (on) wanted + user else wanted - user
+        if (on && live.inRoomWith(user, user)) roomBatteryFor(user, user)
     }
 
-    /** When each contact's ask was last answered. */
-    private val batteryAnswered = mutableMapOf<String, Long>()
+    /** Whether this phone's battery goes to [user] through the room: they want it, it is shared with them, it is known. */
+    private fun sendsRoomBattery(user: String): Boolean =
+        user in settings.batteryWantedBy && user in talkSettings().batteryShare && ownPercent >= 0
+
+    private val roomBatteryJobs = mutableMapOf<String, kotlinx.coroutines.Job>()
+    private val roomBatteryAt = mutableMapOf<String, Long>()
 
     /**
-     * [user] asks for this phone's battery ([BatteryAskContent]): told now, live only, if it is shared with them;
-     * otherwise nothing goes back, not even that they asked.
+     * [user] is in [chat]'s room with this phone: while both stay in it, this phone's battery goes to them through it
+     * every 5 minutes (RoomBattery; 2026-12-05, hen: "if she is in the room and all requirements applied she sent me her
+     * battery once in 5 minutes"). One-to-one chats only.
      */
-    private fun answerBatteryAsk(user: String) {
-        if (user !in talkSettings().batteryShare || ownPercent < 0) return
-        val last = batteryAnswered[user]
-        if (last != null && now() - last < BatteryRules.ANSWER_EVERY_MS) return
-        batteryAnswered[user] = now()
-        val content = BatteryContent(ownPercent, ownCharging)
-        scope.launch {
-            try {
-                sender.send(user, Content(battery = content), pushKind = PushKind.NONE, ephemeral = true)
-                // Its step is told with it: no second message for it (shareBattery).
-                settings.batteryTold = settings.batteryTold + (user to BatteryRules.step(content.percent, content.charging))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
+    private fun roomBatteryFor(chat: String, user: String) {
+        if (chat != user || Group.idOf(chat) != null || !sendsRoomBattery(user)) return
+        if (roomBatteryJobs[user]?.isActive == true) return
+        roomBatteryJobs[user] = scope.launch {
+            while (live.inRoomWith(chat, user) && sendsRoomBattery(user)) {
+                val last = roomBatteryAt[user]
+                if (last == null || now() - last >= BatteryRules.ROOM_EVERY_MS) {
+                    if (live.tellBattery(chat, user, ownPercent, ownCharging)) {
+                        roomBatteryAt[user] = now()
+                        println("TalkBattery: told $user $ownPercent% through the room")
+                    }
+                }
+                kotlinx.coroutines.delay(BatteryRules.ROOM_EVERY_MS)
             }
         }
     }
@@ -950,6 +963,10 @@ internal class Messaging(
         // The contacts' app versions as last told (AboutContent).
         _state.update { it.copy(versions = runCatching { versionsOf(settings.contactVersions) }.getOrDefault(emptyMap())) }
         _state.update { it.copy(battery = runCatching { batteriesOf(settings.peerBatteries) }.getOrDefault(emptyMap())) }
+        _state.update { it.copy(status = runCatching { statusesOf(settings.peerStatuses) }.getOrDefault(emptyMap())) }
+        runCatching { settings.ownStatus }.getOrNull()?.takeIf { it.size >= 2 }?.let { own ->
+            _state.update { it.copy(ownStatus = it.ownStatus.copy(homeSince = own[0], drivingSince = own[1])) }
+        }
     }
     val state: StateFlow<MessagingState> = _state.asStateFlow()
 
@@ -1403,6 +1420,14 @@ internal class Messaging(
         talk.tellsMuted = { chat -> _state.value.talkSettings.tellsMuted(chat) }
         // "Playing now" through the room (RoomHeard), ahead of the chat message that says it.
         live.onHeard = { c, i, b, s -> talk.onRoomHeard(c, i, b, s) }
+        // Batteries through the room (RoomBattery): mine to who wants it as they come in, theirs as it comes.
+        live.onJoined = { chat, user -> roomBatteryFor(chat, user) }
+        live.onBattery = { chat, identity, level ->
+            val user = Identity.user(identity)
+            if (chat == user && Group.idOf(chat) == null && store.contact(user)?.let { it.paired && !it.blocked } == true) {
+                takeBattery(user, BatteryContent(level.percent, level.charging), byRoom = true)
+            }
+        }
         live.onStopped = { identity -> talk.onStopped(identity) }
         live.onLost = { chat -> talk.onRoomLost(chat) }
         live.msSinceShownLive = { talk.msSinceMicShownLive() }
@@ -1466,7 +1491,6 @@ internal class Messaging(
     suspend fun start() {
         foreground = true
         updateViewing()
-        updateBatteryAsk()
         // Back in front on a chat: its room again, and the others warmed again.
         // The Talk tab's chosen chat counts as on screen too (its room joined again as media if it was call audio).
         chatShown()?.let { chat ->
@@ -1486,6 +1510,7 @@ internal class Messaging(
         scope.launch {
             kotlinx.coroutines.withTimeoutOrNull(30_000) { socket.state.first { it is SocketState.Live } } ?: return@launch
             shareBattery()
+            shareStatus()
         }
         // Coming to the front at most once a day: the files this phone shared are checked to be where they were (who
         // holds what).
@@ -1724,14 +1749,129 @@ internal class Messaging(
         }
     }
 
+    /** The Wi-Fi this phone is on (its name; null: none), and whether Android hides its name; as the platform last said. */
+    private var wifiNow: String? = null
+    private var wifiHidden = false
+    private var wifiSaid = false
+
+    /** Home and Driving since (ms; 0: not), kept across a restart; the platform's first word sets them again. */
+    private var homeSince = runCatching { settings.ownStatus.getOrNull(0) }.getOrNull() ?: 0L
+    private var drivingSince = runCatching { settings.ownStatus.getOrNull(1) }.getOrNull() ?: 0L
+    private var autoConnected = drivingSince > 0
+    private var statusWaking = false
+
+    /**
+     * The Wi-Fi this phone is on now (2026-12-05, hen: Home while on the home Wi-Fi): [ssid] as Android gives it, null
+     * when not on Wi-Fi. A name Android hides ([StatusRules.HIDDEN_SSID]: no location permission) keeps Home as it was:
+     * it can't be told either way. Only compared here, never sent.
+     */
+    fun setWifi(ssid: String?) {
+        scope.launch {
+            val hidden = ssid != null && StatusRules.clean(ssid) == null
+            val name = ssid?.let { StatusRules.clean(it) }
+            if (wifiSaid && name == wifiNow && hidden == wifiHidden) return@launch
+            wifiSaid = true
+            wifiNow = name
+            wifiHidden = hidden
+            placeChanged()
+        }
+    }
+
+    /** Android Auto connected or disconnected (2026-12-05, hen: "only when android auto is connected or disconnected"). */
+    fun setDriving(connected: Boolean) {
+        scope.launch {
+            if (connected == autoConnected) return@launch
+            autoConnected = connected
+            placeChanged()
+        }
+    }
+
+    /** Home and Driving worked out again from the Wi-Fi and Android Auto, kept, and told where they changed. */
+    private fun placeChanged() {
+        val homeWifi = talkSettings().homeWifi
+        val home = when {
+            wifiHidden -> homeSince > 0 && homeWifi.isNotEmpty()
+            else -> StatusRules.isHome(wifiNow, homeWifi)
+        }
+        if (home && homeSince == 0L) homeSince = now() else if (!home) homeSince = 0L
+        if (autoConnected && drivingSince == 0L) drivingSince = now() else if (!autoConnected) drivingSince = 0L
+        settings.ownStatus = listOf(homeSince, drivingSince)
+        val own = OwnStatus(wifiNow, wifiHidden, homeSince, drivingSince)
+        if (_state.value.ownStatus != own) _state.update { it.copy(ownStatus = own) }
+        shareStatus()
+    }
+
+    /**
+     * Tells each contact this phone shares a status with what it is now, where that changed since it was last told, and
+     * those it was turned off for that there is nothing to show. A message (queued, never a wake-up push), so the
+     * latest reaches a phone that was away; in the background with the connection closed it opens for it, as for a plug.
+     */
+    internal fun shareStatus() {
+        val talk = talkSettings()
+        val told = settings.statusTold
+        val chats = (talk.homeShare + talk.drivingShare + told.keys).filter { Group.idOf(it) == null }.toSet()
+        val tell = chats.mapNotNull { chat ->
+            val content = StatusRules.toldTo(chat, talk.homeShare, talk.drivingShare, homeSince, drivingSince)
+            val mark = StatusRules.mark(content)
+            // Never told and nothing to say: nothing to clear either.
+            if (told[chat] == mark || (told[chat] == null && content.kind == 0)) null else chat to content
+        }
+        if (tell.isEmpty()) return
+        if (socket.state.value !is SocketState.Live) {
+            if (!foreground && !statusWaking && device() != null) {
+                statusWaking = true
+                scope.launch {
+                    try {
+                        kotlinx.coroutines.coroutineScope {
+                            launch { wake(15_000) }
+                            if (kotlinx.coroutines.withTimeoutOrNull(15_000) { socket.state.first { it is SocketState.Live } } != null) shareStatus()
+                        }
+                    } finally {
+                        statusWaking = false
+                    }
+                }
+            }
+            return
+        }
+        scope.launch {
+            for ((chat, content) in tell) {
+                val contact = store.contact(chat)?.takeIf { it.paired && !it.blocked }
+                try {
+                    if (contact != null) sender.send(contact.user, Content(status = content), pushKind = PushKind.NONE)
+                    settings.statusTold = settings.statusTold + (chat to StatusRules.mark(content))
+                    println("TalkStatus: told $chat ${StatusKind.of(content.kind)}")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    /** [user] is home, driving or neither now ([StatusContent]), or stopped sharing it. */
+    internal fun takeStatus(user: String, status: StatusContent) {
+        val all = settings.peerStatuses
+        settings.peerStatuses = if (status.kind == 0) all - user
+        else all + (user to listOf(status.kind.toLong(), status.since, now()))
+        _state.update { it.copy(status = statusesOf(settings.peerStatuses)) }
+    }
+
+    private fun statusesOf(all: Map<String, List<Long>>): Map<String, PeerStatus> =
+        all.filterValues { it.size >= 3 }.mapValues { (_, v) -> PeerStatus(StatusKind.of(v[0].toInt()), v[1], v[2]) }
+            .filterValues { it.kind != StatusKind.NONE }
+
     /** [user] shared their battery ([BatteryContent]), or stopped sharing it. */
-    internal fun takeBattery(user: String, battery: BatteryContent) {
+    internal fun takeBattery(user: String, battery: BatteryContent, byRoom: Boolean = false) {
+        // Their phone shares: it learns (again) that its battery is in this phone's header, at most hourly (a reinstall
+        // there forgets it).
+        if (!byRoom && battery.percent >= 0 && user in settings.batteryHeaderChats &&
+            wantTold[user]?.let { now() - it < BatteryRules.WANT_AGAIN_MS } != true
+        ) tellBatteryWant(user, true)
         val all = settings.peerBatteries
         settings.peerBatteries = if (battery.percent < 0) all - user
         else all + (user to listOf(battery.percent.coerceIn(0, 100).toLong(), if (battery.charging) 1L else 0L, now()))
         _state.update { it.copy(battery = batteriesOf(settings.peerBatteries)) }
         // They started sharing while their chat is open: asked from now on (or no more, when they stopped).
-        if (user == askingChat) updateBatteryAsk(askNow = false)
     }
 
     private fun batteriesOf(all: Map<String, List<Long>>): Map<String, PeerBattery> =
@@ -1756,11 +1896,28 @@ internal class Messaging(
         _state.update { it.copy(versions = versionsOf(settings.contactVersions)) }
     }
 
+    /**
+     * Forgets the app versions of phones the server no longer lists for a contact ([listed]: each listed contact's
+     * device numbers). A reinstalled phone enrolls as a new device and the old one is revoked (Start over), but the
+     * version the old one told stayed under its number, so the contact's page showed two phones for one (2026-12-05,
+     * hen: Sharon's 1.4.54 on "Phone 3" beside her 1.4.57 on "Phone 4"). A contact listed with no device at all keeps
+     * what was told (that is a gap, not a phone gone), and one not listed is left alone.
+     */
+    private fun dropGoneVersions(listed: Map<String, Set<Int>>) {
+        val all = settings.contactVersions
+        val kept = all.mapValues { (user, devices) ->
+            val now = listed[user]?.takeIf { it.isNotEmpty() } ?: return@mapValues devices
+            devices.filterKeys { it.toIntOrNull() in now }
+        }
+        if (kept == all) return
+        settings.contactVersions = kept
+        _state.update { it.copy(versions = versionsOf(kept)) }
+    }
+
     /** The app went to the back. */
     fun stop() {
         foreground = false
         updateViewing()
-        updateBatteryAsk()
         // The app went to the back with a chat open (2026-11-25, hen: "when going to background, leave the room"): as
         // leaving the chat; a room this phone is warm in for someone else's open chat stays.
         live.background()
@@ -1867,14 +2024,13 @@ internal class Messaging(
         defaultChat = settings.defaultTalkChat,
         hardwareButtons = settings.hardwareButtons,
         notifyOnly = settings.notifyOnlyChats,
-        videosAtOnce = settings.videosAtOnceChats,
+        videosLater = settings.videosLaterChats,
         urgentThroughDnd = settings.urgentThroughDndChats,
         downloadedCalls = settings.downloadedCalls,
         saveCalls = settings.saveCalls?.let { name -> com.chencohen.ptt.calls.SaveCalls.entries.firstOrNull { it.name == name } } ?: com.chencohen.ptt.calls.SaveCalls.OFF,
         autoDownloadCalls = settings.autoDownloadCalls,
         autoDownloadWifiOnly = settings.autoDownloadWifiOnly,
         autoDownloadChargingOnly = settings.autoDownloadChargingOnly,
-        quickTalk = settings.quickTalkChats,
         quickTalkPage = settings.quickTalkPage,
         openOnTalk = settings.openOnTalk,
         replyBubble = settings.replyBubble,
@@ -1894,6 +2050,7 @@ internal class Messaging(
         video60 = settings.video60,
         videoStats = settings.videoStats,
         quickReply = settings.quickReply,
+        quickReplyFor = settings.quickReplyFor,
         lowBatteryNoWake = settings.lowBatteryNoWake,
         videoFor = settings.videoFor,
         directionFor = settings.directionFor,
@@ -1907,10 +2064,14 @@ internal class Messaging(
         batteryShare = settings.batteryShareChats,
         saveBatteryOff = settings.saveBatteryOffChats,
         batteryHeader = settings.batteryHeaderChats,
+        homeShare = settings.homeShareChats,
+        drivingShare = settings.drivingShareChats,
+        homeWifi = settings.homeWifi,
         liveTyping = settings.liveTyping,
         liveTypingFor = settings.liveTypingFor,
         tones = settings.chatTones,
         hideRead = settings.hideReadChats,
+        hidePush = settings.hidePushChats,
         silencedMessages = settings.silencedMessages,
         silenceLengths = settings.silenceLengths,
         urgentFrom = settings.urgentFrom,
@@ -1930,14 +2091,13 @@ internal class Messaging(
         settings.defaultTalkChat = talk.defaultChat
         settings.hardwareButtons = talk.hardwareButtons
         settings.notifyOnlyChats = talk.notifyOnly
-        settings.videosAtOnceChats = talk.videosAtOnce
+        settings.videosLaterChats = talk.videosLater
         settings.urgentThroughDndChats = talk.urgentThroughDnd
         settings.downloadedCalls = talk.downloadedCalls
         settings.saveCalls = talk.saveCalls.name
         settings.autoDownloadCalls = talk.autoDownloadCalls
         settings.autoDownloadWifiOnly = talk.autoDownloadWifiOnly
         settings.autoDownloadChargingOnly = talk.autoDownloadChargingOnly
-        settings.quickTalkChats = talk.quickTalk
         settings.quickTalkPage = talk.quickTalkPage
         settings.openOnTalk = talk.openOnTalk
         // Written only when changed, so one never chosen keeps following the default.
@@ -1972,17 +2132,34 @@ internal class Messaging(
         settings.keepVideoChats = talk.keepVideo
         settings.bothLiveCallChats = talk.bothLiveCall
         if (talk.saveBatteryOff != before.saveBatteryOff) settings.saveBatteryOffChats = talk.saveBatteryOff
-        if (talk.batteryHeader != before.batteryHeader) settings.batteryHeaderChats = talk.batteryHeader
+        if (talk.batteryHeader != before.batteryHeader) {
+            settings.batteryHeaderChats = talk.batteryHeader
+            // Their phone learns it, so it sends its battery through the room while we're both in it (RoomBattery).
+            (talk.batteryHeader - before.batteryHeader).forEach { tellBatteryWant(it, true) }
+            (before.batteryHeader - talk.batteryHeader).forEach { tellBatteryWant(it, false) }
+        }
         if (talk.batteryShare != before.batteryShare) {
             settings.batteryShareChats = talk.batteryShare
             // Turned on: told now; turned off: told it stopped (shareBattery reads the new set).
             _state.update { it.copy(talkSettings = it.talkSettings.copy(batteryShare = talk.batteryShare)) }
             shareBattery()
+            (talk.batteryShare - before.batteryShare).forEach { if (live.inRoomWith(it, it)) roomBatteryFor(it, it) }
+        }
+        if (talk.homeShare != before.homeShare || talk.drivingShare != before.drivingShare || talk.homeWifi != before.homeWifi) {
+            settings.homeShareChats = talk.homeShare
+            settings.drivingShareChats = talk.drivingShare
+            settings.homeWifi = talk.homeWifi
+            // Turned on: told now; turned off: told to clear it (shareStatus reads the new sets). A new home Wi-Fi: home
+            // again as the Wi-Fi now says.
+            _state.update { it.copy(talkSettings = it.talkSettings.copy(homeShare = talk.homeShare, drivingShare = talk.drivingShare, homeWifi = talk.homeWifi)) }
+            if (talk.homeWifi != before.homeWifi) placeChanged() else shareStatus()
         }
         settings.liveTyping = talk.liveTyping
         if (talk.liveTypingFor != before.liveTypingFor) settings.liveTypingFor = talk.liveTypingFor
         if (talk.tones != before.tones) settings.chatTones = talk.tones
         if (talk.hideRead != before.hideRead) settings.hideReadChats = talk.hideRead
+        if (talk.hidePush != before.hidePush) settings.hidePushChats = talk.hidePush
+        if (talk.quickReplyFor != before.quickReplyFor) settings.quickReplyFor = talk.quickReplyFor
         if (talk.silencedMessages != before.silencedMessages) settings.silencedMessages = talk.silencedMessages
         if (talk.silenceLengths != before.silenceLengths) settings.silenceLengths = talk.silenceLengths
         // The default turned on: the chats there are now keep theirs (off unless set), only new ones follow it.
@@ -2756,6 +2933,7 @@ internal class Messaging(
                 )
             )
         }
+        dropGoneVersions(answer.contacts.associate { it.user to it.devices.keys })
         publish()
         // A contact this phone didn't know, with no messages here (a new install): our history is asked of them.
         wantHistoryFrom(arrived)
@@ -3226,7 +3404,7 @@ internal class Messaging(
      */
     private suspend fun previewsHere(chat: String, id: String) {
         if (store.message(id)?.media == null) return
-        media.fetchPreviews(id, videos = chat in talkSettings().videosAtOnce)
+        media.fetchPreviews(id, videos = talkSettings().videosAtOnceIn(chat))
         media.allPreviews(id)
     }
 
@@ -3971,7 +4149,8 @@ internal class Messaging(
         content.about?.let { takeAbout(contact.user, envelope.senderDevice, it.version, it.screenWidthPx, it.urgentOk) }
         content.colors?.let { takeColors(contact.user, it) }
         content.battery?.let { takeBattery(contact.user, it) }
-        if (content.batteryAsk != null && contact.paired && !contact.blocked) answerBatteryAsk(contact.user)
+        content.batteryWant?.let { takeBatteryWant(contact.user, it.on) }
+        content.status?.let { takeStatus(contact.user, it) }
         if (content.mediaRequest != null || content.mediaReply != null || content.holdings != null) media.took(contact.user, contact.user, envelope.senderDevice, content)
         content.profile?.let { profile ->
             if (profile.needPicture) {

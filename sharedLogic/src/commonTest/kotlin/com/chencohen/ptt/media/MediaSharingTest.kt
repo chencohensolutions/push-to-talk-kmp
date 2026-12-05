@@ -796,6 +796,8 @@ class MediaOriginalTest {
     @Test
     fun aVideoGoesWithItsClipWhichTheOtherPhoneOpensAndGetsBackWhenTheServerLetItGo() = runTest {
         val (server, hen, dana) = paired()
+        // Download videos at once is on by default (2026-12-04): dana turns it off for hen, so the clip waits until opened.
+        dana.messaging.setTalkSettings(dana.messaging.talkSettings().copy(videosLater = setOf("hen")))
         val sent = hen.work.async { hen.messaging.shareMedia("dana", listOf("video1"), "") }
         advanceUntilIdle()
         val message = sent.await().single()

@@ -1,7 +1,7 @@
 package com.chencohen.ptt.messaging
 
 /** The switches of a chat's options card ("This chat only"; 2026-12-01, hen). */
-enum class ChatOption { LIVE_TYPING, QUIET, URGENT, SHOW_READ, TELL_MUTED }
+enum class ChatOption { LIVE_TYPING, QUIET, URGENT, SHOW_READ, TELL_MUTED, SHOW_PUSH, FLOATING_OWN, SHARE_HOME, SHARE_DRIVING }
 
 /** What one part of the options button shows while it is on (2026-12-02, hen: the state pill, option B). */
 enum class OptionChipKind { QUIET, URGENT, SILENCE }
@@ -25,6 +25,14 @@ data class ChatOptionsView(
     /** When a timed one (1 or 8 hours) ends, ms; null for the next message and until turned off. */
     val endsAt: Long?,
     val showRead: Boolean,
+    /** Show talk button (on by default; off: no Push in this chat, TalkSettings.hidePush). */
+    val showPush: Boolean,
+    /** Whether this chat's messages open the floating chat ([TalkSettings.quickReplyIn]). */
+    val floatingChat: Boolean,
+    /** Settings › Talk › Quick reply window, what the first choice, "As in Settings", says. */
+    val floatingInSettings: Boolean,
+    /** The second choice is picked: the chat's own, the opposite of Settings (2026-12-04, hen). */
+    val floatingOwn: Boolean,
     /** The contact lets my urgent through their Do Not Disturb (or hasn't said; a group: yes): else Urgent is greyed. */
     val urgentAllowed: Boolean,
     /** Their voice is muted here now (their pushes saved to listen later). */
@@ -35,6 +43,9 @@ data class ChatOptionsView(
     val silenceLength: Int,
     /** Whether they are told when I silence their voice (TalkSettings.tellsMuted). */
     val tellMuted: Boolean,
+    /** Share when I'm home and Share when I'm driving with this contact (2026-12-05, hen; Status.kt); a group: never. */
+    val shareHome: Boolean,
+    val shareDriving: Boolean,
     /** The button's pill: empty at Normal (the round button), my tone first, then the silence. */
     val chips: List<OptionChip>,
 ) {
@@ -45,7 +56,7 @@ data class ChatOptionsView(
 /**
  * The options card's rules (2026-12-01, hen: "a smart options button"; 2026-12-02, Fable's menu): how my messages go
  * to them (Normal, Quiet or Urgent, one choice, [ChatTones]), how theirs come to me (the silence, [ChatSilences]),
- * Live typing per chat (falling back to Settings), Show I've read. The button is round at Normal, without a dot, and
+ * Live typing per chat (falling back to Settings), Show I've read, Show talk button, Floating chat (Settings or its opposite). The button is round at Normal, without a dot, and
  * a pill with what is on and when it ends otherwise ([chips]).
  */
 object ChatOptions {
@@ -58,10 +69,14 @@ object ChatOptions {
         val endsAt = ChatTones.endsAt(talk.tones, chat, now)
         return ChatOptionsView(
             liveTyping = talk.liveTypingTo(chat), tone = mode, length = length,
-            endsAt = endsAt, showRead = chat !in talk.hideRead,
+            endsAt = endsAt, showRead = chat !in talk.hideRead, showPush = chat !in talk.hidePush,
+            floatingChat = talk.quickReplyIn(chat), floatingInSettings = talk.quickReply,
+            // A choice kept from before Settings flipped, now the same as Settings, reads as "As in Settings".
+            floatingOwn = talk.quickReplyIn(chat) != talk.quickReply,
             urgentAllowed = ChatSilences.urgentAllowed(talk, chat),
             voiceSilenced = silence.voiceUntil > 0, messagesSilenced = silence.messagesUntil > 0,
             silenceLength = silence.length, tellMuted = talk.tellsMuted(chat),
+            shareHome = chat in talk.homeShare, shareDriving = chat in talk.drivingShare,
             chips = chips(mode, length, endsAt, silence, now),
         )
     }
@@ -99,6 +114,12 @@ object ChatOptions {
         ChatOption.QUIET -> talk.copy(tones = ChatTones.set(talk.tones, chat, if (on) Tone.QUIET else Tone.NORMAL, now))
         ChatOption.URGENT -> talk.copy(tones = ChatTones.set(talk.tones, chat, if (on) Tone.URGENT else Tone.NORMAL, now))
         ChatOption.SHOW_READ -> talk.copy(hideRead = if (on) talk.hideRead - chat else talk.hideRead + chat)
+        ChatOption.SHOW_PUSH -> talk.copy(hidePush = if (on) talk.hidePush - chat else talk.hidePush + chat)
+        // On: the second choice, the opposite of Settings now; off: back to "As in Settings".
+        ChatOption.FLOATING_OWN -> talk.copy(quickReplyFor = if (on) talk.quickReplyFor + (chat to !talk.quickReply) else talk.quickReplyFor - chat)
+        // The same switches as the contact's page (2026-12-05, hen: "it could be disabled from quick menu in chat").
+        ChatOption.SHARE_HOME -> if (Group.idOf(chat) != null) talk else talk.copy(homeShare = if (on) talk.homeShare + chat else talk.homeShare - chat)
+        ChatOption.SHARE_DRIVING -> if (Group.idOf(chat) != null) talk else talk.copy(drivingShare = if (on) talk.drivingShare + chat else talk.drivingShare - chat)
         ChatOption.TELL_MUTED -> talk.copy(tellMutedFor = if (on == talk.tellMuted) talk.tellMutedFor - chat else talk.tellMutedFor + (chat to on))
     }
 

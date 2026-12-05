@@ -20,26 +20,26 @@ class PillRingsTest {
     @Test
     fun withNoColoursChosenMineIsMyGreenAndTheirsTheirOutlinesTeal() {
         val s = TalkSettings()
-        assertEquals(PillRings.MINE_DEFAULT, PillRings.ringOf(s, "dana", true, null, emptyList(), dark))
-        assertEquals(PillRings.THEIRS_DEFAULT, PillRings.ringOf(s, "dana", false, "dana", emptyList(), light))
+        assertEquals(PillRings.MINE_DEFAULT, PillRings.ringOf(s, "dana", true, null, emptyList(), "hen", dark))
+        assertEquals(PillRings.THEIRS_DEFAULT, PillRings.ringOf(s, "dana", false, "dana", emptyList(), "hen", light))
     }
 
     @Test
     fun aChatsOwnColoursAreItsBubblesInTheThemesShade() {
         val s = TalkSettings().withColors("dana", 3, 5)
-        assertEquals(chatHue(3, false, null)!!.toArgb(), PillRings.ringOf(s, "dana", true, null, emptyList(), dark))
-        assertEquals(chatHue(5, true, null)!!.toArgb(), PillRings.ringOf(s, "dana", false, "dana", emptyList(), light))
+        assertEquals(chatHue(3, false, null)!!.toArgb(), PillRings.ringOf(s, "dana", true, null, emptyList(), "hen", dark))
+        assertEquals(chatHue(5, true, null)!!.toArgb(), PillRings.ringOf(s, "dana", false, "dana", emptyList(), "hen", light))
         // The light and the dark shades differ, as the bubbles' do.
-        assertNotEquals(PillRings.ringOf(s, "dana", true, null, emptyList(), dark), PillRings.ringOf(s, "dana", true, null, emptyList(), light))
+        assertNotEquals(PillRings.ringOf(s, "dana", true, null, emptyList(), "hen", dark), PillRings.ringOf(s, "dana", true, null, emptyList(), "hen", light))
         // Another chat keeps the default.
-        assertEquals(PillRings.MINE_DEFAULT, PillRings.ringOf(s, "sharon", true, null, emptyList(), dark))
+        assertEquals(PillRings.MINE_DEFAULT, PillRings.ringOf(s, "sharon", true, null, emptyList(), "hen", dark))
     }
 
     @Test
     fun settingsColoursForEveryChatCountWhereAChatHasNone() {
         val s = TalkSettings().withColors(GLOBAL_COLORS, 1, 4)
-        assertEquals(chatHue(1, false, null)!!.toArgb(), PillRings.ringOf(s, "dana", true, null, emptyList(), dark))
-        assertEquals(chatHue(4, false, null)!!.toArgb(), PillRings.ringOf(s, "dana", false, "dana", emptyList(), dark))
+        assertEquals(chatHue(1, false, null)!!.toArgb(), PillRings.ringOf(s, "dana", true, null, emptyList(), "hen", dark))
+        assertEquals(chatHue(4, false, null)!!.toArgb(), PillRings.ringOf(s, "dana", false, "dana", emptyList(), "hen", dark))
     }
 
     @Test
@@ -47,12 +47,12 @@ class PillRingsTest {
         val chat = Group.chatOf("g1")
         val others = listOf("dana", "sharon")
         val s = TalkSettings()
-        val hues = s.memberHues(chat, others)
+        val hues = s.memberHues(chat, others, "hen")
         for (m in others) {
-            assertEquals(hues.getValue(m), PillRings.hueOf(s, chat, false, m, others))
-            assertEquals(chatHue(hues.getValue(m), false, null)!!.toArgb(), PillRings.ringOf(s, chat, false, m, others, dark))
+            assertEquals(hues.getValue(m), PillRings.hueOf(s, chat, false, m, others, "hen"))
+            assertEquals(chatHue(hues.getValue(m), false, null)!!.toArgb(), PillRings.ringOf(s, chat, false, m, others, "hen", dark))
         }
         // Mine in the group is my bubbles' there.
-        assertEquals(PillRings.MINE_DEFAULT, PillRings.ringOf(s, chat, true, null, others, dark))
+        assertEquals(PillRings.MINE_DEFAULT, PillRings.ringOf(s, chat, true, null, others, "hen", dark))
     }
 }

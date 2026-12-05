@@ -474,15 +474,15 @@ internal fun LiveTypingCard(on: Boolean, set: (Boolean) -> Unit) {
 }
 
 /**
- * A chat's Download videos at once (2026-11-28, hen): off by default, a shared video's preview comes when the chat is
- * opened; on, as soon as it comes (pictures always come at once).
+ * A chat's Download videos at once (2026-11-28, hen; on by default since 2026-12-04, hen): on, a shared video comes as
+ * soon as it comes; off, its preview comes when the chat is opened (pictures always come at once).
  */
 @Composable
 internal fun VideosAtOnceCard(chat: String, talk: com.chencohen.ptt.messaging.TalkSettings, set: (com.chencohen.ptt.messaging.TalkSettings) -> Unit) {
     com.chencohen.ptt.ui.style.SectionTitle(stringResource(R.string.media_videos_title))
     com.chencohen.ptt.ui.style.SettingsCard {
-        SwitchRow(stringResource(R.string.media_videos_at_once), stringResource(R.string.media_videos_at_once_body), chat in talk.videosAtOnce) { on ->
-            set(com.chencohen.ptt.messaging.ChatSwitches.with(talk, com.chencohen.ptt.messaging.ChatSwitch.VIDEOS_AT_ONCE, chat, on))
+        SwitchRow(stringResource(R.string.media_videos_at_once), stringResource(R.string.media_videos_at_once_body), talk.videosAtOnceIn(chat)) { on ->
+            set(com.chencohen.ptt.messaging.ChatSwitches.with(talk, com.chencohen.ptt.messaging.ChatSwitch.VIDEOS_LATER, chat, !on))
         }
     }
     // Original videos (2026-11-28, hen: "add download original video settings in contact settings screen, respect
@@ -589,14 +589,6 @@ internal fun chatLayout(direction: Int, phone: androidx.compose.ui.unit.LayoutDi
     else -> phone
 }
 
-/** A contact's or group's Quick talk switch: on, it is a page of the Talk tab (docs/screens/quick-talk.md). */
-@Composable
-internal fun QuickTalkCard(on: Boolean, set: (Boolean) -> Unit) {
-    com.chencohen.ptt.ui.style.SectionTitle(stringResource(R.string.quick_talk_title))
-    com.chencohen.ptt.ui.style.SettingsCard {
-        SwitchRow(stringResource(R.string.quick_talk_switch), stringResource(R.string.quick_talk_switch_body), on, set)
-    }
-}
 
 /** One of several choices: a check on the chosen one. */
 @Composable
@@ -738,7 +730,10 @@ internal fun ChatColorsCard(chat: String, talk: com.chencohen.ptt.messaging.Talk
             }
         }
         SwatchRow(stringResource(R.string.chat_colors_mine), mine, global) { set(talk.withColors(chat, it, theirs)) }
-        SwatchRow(stringResource(R.string.chat_colors_theirs), theirs, global) { set(talk.withColors(chat, mine, it)) }
+        // A group has no "their messages": each member is the colour they chose there, or the one dealt to them, the
+        // same on every phone (2026-12-04, hen: "with synced colors there is no 'theirs' color set").
+        val group = com.chencohen.ptt.messaging.Group.idOf(chat) != null
+        if (!group) SwatchRow(stringResource(R.string.chat_colors_theirs), theirs, global) { set(talk.withColors(chat, mine, it)) }
         // Its track goes from white through the colour to black, the colour as it is in the middle.
         val hueNow = (if (shownMine >= 0) shownMine else 2)
         val base = (if (light) com.chencohen.ptt.ui.style.ChatHuesBright else com.chencohen.ptt.ui.style.ChatHuesDeep)[hueNow % 6]
@@ -808,7 +803,8 @@ internal fun ChatColorsCard(chat: String, talk: com.chencohen.ptt.messaging.Talk
         // A contact's card: whether the colours they synced show here (2026-11-27, hen: "add option to respect synced
         // colors, enabled by default", "i thought the respect colors is per contact setting").
         if (!global) {
-            SwitchRow(stringResource(R.string.chat_colors_respect_synced), stringResource(R.string.chat_colors_respect_synced_body), chat !in talk.ignoreSyncedFrom) { on ->
+            val body = if (group) R.string.chat_colors_respect_synced_body_group else R.string.chat_colors_respect_synced_body
+            SwitchRow(stringResource(R.string.chat_colors_respect_synced), stringResource(body), chat !in talk.ignoreSyncedFrom) { on ->
                 set(talk.copy(ignoreSyncedFrom = if (on) talk.ignoreSyncedFrom - chat else talk.ignoreSyncedFrom + chat))
             }
         }

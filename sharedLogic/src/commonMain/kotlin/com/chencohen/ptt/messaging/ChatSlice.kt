@@ -56,6 +56,13 @@ data class ChatSlice(
     val bright: List<Int>?,
     /** A group's other members' colours (TalkSettings.memberHues). */
     val memberHues: Map<String, Int>,
+    /**
+     * In a group, how this phone names the people in it (their contacts' [Contact.name]: the name this user gave them,
+     * else their own; by user), for the name over their messages (2026-12-04, hen: "in group chat, i need to see the
+     * names that i set for each contact"). Someone who isn't a contact here, or is named by their user name, isn't in
+     * it: the screens show the user name.
+     */
+    val memberNames: Map<String, String>,
     val pushVideo: Boolean,
     val direction: Int,
     /** Push-to-talk kept here as messages: voice bursts, video bursts. */
@@ -117,7 +124,7 @@ class ChatSlicer(private val chat: String, private val me: String) {
         val look = look?.takeIf { lookOf === settings && lookMembers == others } ?: Look(
             colors = settings.colorsOf(chat),
             bright = settings.brightOf(chat),
-            memberHues = if (group != null) settings.memberHues(chat, others) else emptyMap(),
+            memberHues = if (group != null) settings.memberHues(chat, readers, me) - me else emptyMap(),
             pushVideo = settings.pushVideoFor(chat),
             direction = settings.directionOf(chat),
             keepVoice = chat in settings.keepVoice,
@@ -176,6 +183,7 @@ class ChatSlicer(private val chat: String, private val me: String) {
             colors = look.colors,
             bright = look.bright,
             memberHues = look.memberHues,
+            memberNames = if (groupId == null) emptyMap() else state.contacts.mapNotNull { c -> c.name.takeIf { it.isNotBlank() && it != c.user }?.let { c.user to it } }.toMap(),
             pushVideo = look.pushVideo,
             direction = look.direction,
             keepVoice = look.keepVoice,

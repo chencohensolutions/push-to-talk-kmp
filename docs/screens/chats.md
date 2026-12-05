@@ -1,14 +1,14 @@
 # Home (the Talk screen) and its cards
 
 Home is the [Talk screen](quick-talk.md) since 2026-12-02 (hen: "remove call screen and chat screen. every contact will
-be in talk screen"): every contact and group is a row there, the pinned ones first. **There are no tabs any more**: the
+be in talk screen"): every contact and group is a row there, the latest first. **There are no tabs any more**: the
 Chats and Calls tabs and their segmented pill at the bottom are gone, and Push sits where the pill was. It is
 `ui/home/HomeApp.kt` (`HomeScreen`), rendering `ConnectionController`'s state and `MessagingController`'s
 (`MessagingState`). What each old tab did is now:
 
-- **Chats' list**: the Talk screen's list (everyone but the pinned ones in Chats' order, the latest text first, then the
+- **Chats' list**: the Talk screen's list (everyone in Chats' order, the latest text first, then the
   newest contacts and groups: `ChatList.rows`). Each row says what Chats' row said (`ChatList.line`: Blocked; "Safety
-  number changed" in orange; "Waiting for them to confirm"; "You: …"; a group's "author: …"; Paired) and its unread
+  number changed" in orange; "Waiting for them to confirm"; "You: …"; a group's "author: …", the author named as their contact is here; Paired) and its unread
   count. A touch puts it on the stage; a touch on the stage opens the [conversation](conversation.md).
 - **Calls' list**: a call's entries are in its chat ([calls.md](calls.md)); a missed call of theirs, while it is the
   chat's last message, is its row's line in red.
@@ -33,8 +33,8 @@ Chats and Calls tabs and their segmented pill at the bottom are gone, and Push s
 - **The corner**: my profile circle (my own face, else my letter in ink), which opens [Settings](settings.md), and the
   **Offline** pill (orange cloud) beside it while the server can't be reached (`ServerHealth.OFFLINE`).
 
-iOS's home (`HomeScreen.swift`) is its list in the same order, titled Talk: the pinned chats under "Pinned", then
-"Everyone", a search field, the cards above, the pencil for New chat; a touch opens the chat. The stage and Push come
+iOS's home (`HomeScreen.swift`) is its list in the same order, titled Talk (no pinned chats since 2026-12-04), a search
+field, the cards above, the pencil for New chat; a touch opens the chat. The stage and Push come
 to iOS with its Talk screen.
 
 The pages over home (Settings, New chat, Add contact, a contact, a safety number) are a stack kept across rotations;

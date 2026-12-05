@@ -764,10 +764,15 @@ letter circle (theirs, or a group's) filled with it and its letter light or dark
 then whole) in it; so do the other faces in the chat. A photo face keeps its picture, its ring in their colour.
 
 In a group every member has a colour (2026-11-27, hen: "in group chat there should be color for every contact"): their
-bubbles, their name over them, their faces and their live drafts. It is the "their messages" colour chosen on that
-contact's page; else the group's own; else one of the six picked for them, steady while the members stay, different
-from the other members' where it can be, and never the one my messages have. Mine keep my colour. The same light and
-dark shades as in a one-to-one chat.
+bubbles, their name over them, their faces and their live drafts, and their pills' rings in the floating window. A
+member is the same colour on every member's phone, and each member a different one (2026-12-04, hen: "doesn't all
+members are with different colors? and that it synced with all members?"), with nothing more to sync
+(`TalkSettings.memberHues`, over everyone in the group, me too): what a member chose for their own messages in the group
+(synced to it); else one of the five hues besides my green, dealt out in the order of the members' names from a place
+the group's id picks, skipping the ones members chose. Six or more members without a choice of their own share hues
+again. Mine keep my colour. A colour chosen on a contact's page, or the group's "their messages", isn't a member's
+colour in the group: one would differ from phone to phone, the other make everyone alike. The same light and dark
+shades as in a one-to-one chat.
 
 The small faces between messages take their person's colour too (2026-11-27, hen: "the small avatar between messages
 should respect the colors"): the dashed circle (their phone has it) and the whole ring (read) in their colour, a letter
@@ -788,10 +793,10 @@ newer choice wins (each side's time of choosing); what I chose stays kept under 
 
 Groups too (2026-11-27, hen: "it also should be working in groups"): a group's colours go to its members through the
 group's Send (sender keys, PUSH_NONE). What a member chose for their own messages there is their colour in that group
-on every member's phone; what they chose for "their messages" becomes the group's colour for the members without one
-of their own, the newest choice (mine or a member's) winning; a member's "Like everyone" there is no choice for the
-others. In a group a member's colour is, in order: what they synced in it, what was chosen (or synced) on their
-contact's page, the group's, one picked for them. The page's note says so
+on every member's phone, else the one dealt to them (above). A group's colour card has no "Their messages" row
+(2026-12-04, hen: "with synced colors there is no 'theirs' color set"); one chosen there before, or synced by an older
+app, only colours what no member is known for. Its Respect synced colours switch, off, shows every member in the colour
+dealt to them on this phone only, which other phones may not share. The page's note says so
 for a contact: "Shared with them, so each of you shows in the same colour on both phones".
 
 **Respect synced colours** (hen: "add option to respect synced colors, enabled by default"; Hebrew "כבד צבעים
@@ -806,7 +811,10 @@ beside its title, chosen by default (Settings' brightness). Moving it gives the 
 everyone goes back. It stays on this phone (not synced: each phone and theme differs).
 
 In a group the sender's name is inside their bubble, at its top, and only on the first of their messages in a row,
-until someone else's comes; the bubble's time is in the same colour as the name (2026-11-27, hen).
+until someone else's comes; the bubble's time is in the same colour as the name (2026-11-27, hen). The name is the one this
+phone gave their contact (Rename), else the name they gave themselves, else their user name (2026-12-04, hen: "in
+group chat, i need to see the names that i set for each contact"); so is the name in a reply's "Reply to …", the
+new-replies pill, a live draft and a burst's line.
 
 ## Shared pictures, videos and files (2026-11-28, hen; being built)
 
@@ -840,8 +848,8 @@ it again. While a picture's preview goes up to the server (mine, in the writing 
 the accent colour), a small cloud (the server) in its end corner, with an arrow up or down, fills with colour from the bottom (mock
 `transfer-icon.png`, B) (hen, 2026-11-28: "i want to see upload progress and download
 progress from server"; `MediaSharing.transfers`, previews uploaded in 64 KiB pieces). Their phone fetches a message's pictures as it comes, and says it got the message (my received face) only once their
-previews are on it; a video's preview comes when the chat is opened, unless the chat has Download videos at once (its
-page, off by default), 2026-11-28, hen. A video shows its length in a chip. A video with a clip (its 1080p HEVC preview)
+previews are on it, and its videos' previews too, unless the chat has Download videos at once turned off (its page;
+on by default since 2026-12-04, hen), when a video's preview comes as the chat is opened (2026-11-28, hen). A video shows its length in a chip. A video with a clip (its 1080p HEVC preview)
 plays in place while it is in the chat's layout, muted, once from start to end (no loop), over its first frame from
 the clip's first drawn frame; a speaker button in its top end corner turns the sound on for the chat's clips (until
 the app closes); once it ended, the first frame and ▶ show again (2026-11-28, hen: "autoplay muted when on screen, no
@@ -1295,13 +1303,18 @@ Nothing about how the chat looks or behaves; only what work a change costs.
 
 ## Options button, Send quietly and Send urgent (2026-12-01, hen: "use recommendations"; 2026-12-02: Fable's menu)
 
-Placement (2026-12-01, hen, changed while it was built): **+** (attach, `chat-attach`) is in the writing line, beside the
-writing bubble, in the place my own face's button had (the start side of the line: the right in Hebrew); its menu is
-**Gallery, Camera, File** and **Send a face** (what my face's button did: the faces tray above). Where there is no + (the
-floating chat) my face's button stays as it was. The **options button** (48 dp, test tag `chat-options`) takes +'s old
-place at the far left of the bottom row (the row is laid out left to right whatever the language); Hang up stays right of
-Push in calls, and there is no Silence beside Push in these chats (it moved into the drawer). The options button steps aside
-while Push is held or hands-free. It is the chat's own, not on the Talk tab or in the floating chat (those keep Silence).
+Placement (2026-12-04, hen, from the approved mock `hide-talk-button/hide-talk-button-mock.png` in the project's files:
+"the textbox should be most right, its should hint a bubble, near it from left the plus button. same row on left the
+menu"; "the menu should be always on the same row"; "in right to left it should be reversed"): the writing line holds
+everything but Push. The **options button** (48 dp, test tag `chat-options`) is at the line's start, **+** (attach,
+`chat-attach`) right beside the writing bubble, and the bubble at my side, the end. In Hebrew the line is the other way
+round (the bubble at the left, + right of it, the options button at the right). The bubble itself is as it was (a
+tail on it was tried and removed the same day, hen: "remove the bubble artifact, the text box should be like before"). The options button stays there whether Push shows or not, and with the keyboard up. The row under the
+line has only **Push**, in the middle of the screen; Hang up stays right of Push in calls, and there is no Silence beside
+Push in these chats (it is in the drawer). + 's menu is **Gallery, Camera, File** and **Send a face** (what my face's
+button did: the faces tray above). Where there is no + (the floating chat) my face's button stands in its place. The
+options button is the chat's own, not on the Talk tab or in the floating chat (those keep Silence). (2026-12-01 to
+12-04 the options button was at the far left of Push's row and + at the start of the writing line.)
 
 **The drawer** (2026-12-02, hen: "a bottom drawer, not a card"): a tap opens a sheet that slides up from the screen's bottom
 edge, full width, with a drag handle (`chat-options-card` on its content); a swipe down or a tap on the dimmed chat above
@@ -1347,6 +1360,25 @@ A divider, then the plain switches:
 
 - **Live typing**: this chat's own switch, falling back to Settings › Privacy (`liveTypingFor`, `chat-options-live-typing`).
 - **Show I've read** (on; `chat-options-show-read`): off, my read receipts to this chat aren't sent (it is still read here).
+- **Show talk button** (on; `chat-options-show-push`, `TalkSettings.hidePush`, this phone only; 2026-12-04, hen: "hide the push
+  button from chat so i don't send my mistake audio"): off, this chat has no Push and no row under the writing line; the
+  chat takes that room, and the writing line (options button, +, the box) stays where it was. The row comes back while
+  something here needs it: my push going out (hands-free, started from Talk mode), a voice message recording, a Hang up.
+  Talk mode, the floating bar and the floating chat keep their Push.
+- **Floating chat** (צ׳אט צף; `TalkSettings.quickReplyFor`, this phone only; 2026-12-04, hen: "the first option is the
+  global setting, the second option is the inverse option"; mock `floating-chat-per-chat/` in project files): a plain row
+  between two dividers (hen: "add separator"),
+  what it does now under its title ("Messages open a floating window over other apps" or "Messages come as notifications
+  only"), and two choices in one pill like Normal / Quiet, the chosen one filled grey: **As in Settings · On/Off** (the
+  default, Settings › Talk › Quick reply window) and the opposite for this chat only, **Off in this chat** or **On in
+  this chat** (`chat-options-floating-settings`, `chat-options-floating-own`; `ChatOption.FLOATING_OWN`). Off: its
+  messages come as normal notifications, never the floating chat (`QuickReplyWindow.arrive` reads
+  `quickReplyIn(chat)`); pushes and the floating bar are not affected. A chat's own choice stays when Settings is
+  flipped; once it is the same as Settings it reads as "As in Settings".
+- **Share my status with Dana** (one-to-one chats; 2026-12-05, hen: "it could be disabled from quick menu in chat"):
+  under the Floating chat row, its caption and two switches with the house and the car, **Share when I'm home**
+  (`chat-options-share-home`) and **Share when I'm driving** (`chat-options-share-driving`); the same switches as the
+  contact's page (contacts.md, "Home and driving"; `ChatOption.SHARE_HOME`, `SHARE_DRIVING`), then a divider.
 - **More about Dana ›** (עוד על …; `chat-options-more`): the contact's or group's page, with mute, colour, direction and search.
 
 Rows are at least 48 dp tall; each control says its words to TalkBack and has them as its description, so

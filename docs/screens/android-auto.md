@@ -14,7 +14,7 @@ connected goes through the phone's media path ("Talk is ready"), which Android A
 
 `TalkCarAppService` (Car App Library 1.7, category messaging, `minCarApiLevel` 7):
 
-- **Home:** a grid of up to six conversations, Quick talk first (`TalkWidgetChoices`), with the talk icon and the name;
+- **Home:** a grid of up to six conversations, by name (`TalkWidgetChoices`), with the talk icon and the name;
   "● Dana is talking" while a burst from them plays, "Wait: someone is talking" when the floor there is taken.
 - **A tap** starts talking there at once: a beep, the car's microphone (`CarAudioRecord`, 16 kHz, with the head unit's
   own processing; `CarTalkCapture` raises it to 48 kHz for Opus), "Talking to Family · 0:03" (from the push's start in
@@ -35,6 +35,11 @@ connected goes through the phone's media path ("Talk is ready"), which Android A
   `EnergySpeechDetector`. Tested on speech mixed with car-like noise at 0, 5 and 10 dB SNR (`VoiceEndTest` on ONNX
   traces, `SileroVadTest` matching the Kotlin network to them; traces by `tools/vad/make_traces.py`, weights by
   `tools/vad/ref.py`). ONNX Runtime is no longer bundled (1.3.0's debug APK was 201 MB, 1.3.1's is 122 MB).
+
+## Driving status (2026-12-05, hen)
+
+While Android Auto is connected (`CarConnection`, observed in `TalkApp`), this phone is Driving for the contacts it
+shares that with (contacts.md, "Home and driving"); disconnected, it isn't.
 
 ## Trying it
 
