@@ -12,8 +12,9 @@ import android.util.Log
 import com.chencohen.ptt.messaging.UrgentRing
 
 /**
- * An urgent text that rings loudly (2026-12-05, hen; [UrgentRing], docs/screens/notifications.md): Talk's message sound,
- * looped on the alarm stream, which silent and vibrate don't mute (nor, on Samsung, a worn watch, which mutes
+ * An urgent text that rings loudly (2026-12-05, hen; [UrgentRing], docs/screens/notifications.md): its own ring
+ * (res/raw/urgent_ring.wav: two bright two-note chirps, about 15 dB louder than the soft message tone, which hen found
+ * not loud enough), looped on the alarm stream, which silent and vibrate don't mute (nor, on Samsung, a worn watch, which mutes
  * notification sounds), at the loudness the user chose for that contact; their alarm volume is put back after. With Do
  * Not Disturb access, Do Not Disturb is opened while it rings (as for an urgent push, [com.chencohen.ptt.talk.AndroidDndGate])
  * so a Do Not Disturb that blocks alarms doesn't stop it either. It rings for up to [UrgentRing.RING_MS], until Stop on
@@ -65,7 +66,7 @@ object UrgentRinger {
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build(),
                 )
-                setDataSource(app, Uri.parse("android.resource://${app.packageName}/raw/message_tone"))
+                setDataSource(app, Uri.parse("android.resource://${app.packageName}/raw/urgent_ring"))
                 isLooping = true
                 prepare()
                 start()

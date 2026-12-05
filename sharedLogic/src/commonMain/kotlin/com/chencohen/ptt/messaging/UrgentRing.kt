@@ -14,8 +14,8 @@ object UrgentRing {
     /** How long the contact page's Test plays. */
     const val TEST_MS = 3_000L
 
-    /** The loudness it starts at, a share of the alarm volume's most. */
-    const val DEFAULT_LEVEL = 0.8
+    /** The loudness it starts at, a share of the alarm volume's most: the most (2026-12-05, hen: 80% "wasn't loud"). */
+    const val DEFAULT_LEVEL = 1.0
 
     /** The slider's least: never so low it can't be heard. */
     const val MIN_LEVEL = 0.3

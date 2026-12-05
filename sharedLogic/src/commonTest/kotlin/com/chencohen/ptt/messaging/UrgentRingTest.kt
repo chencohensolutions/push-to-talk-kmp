@@ -43,7 +43,7 @@ class UrgentRingTest {
 
     @Test
     fun theLoudnessIsKeptAudible() {
-        assertEquals(0.8, UrgentRing.level(Double.NaN))
+        assertEquals(1.0, UrgentRing.level(Double.NaN))
         assertEquals(UrgentRing.MIN_LEVEL, UrgentRing.level(0.0))
         assertEquals(1.0, UrgentRing.level(2.0))
         assertEquals(6, UrgentRing.alarmIndex(0.8, min = 1, max = 7))

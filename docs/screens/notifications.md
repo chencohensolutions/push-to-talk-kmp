@@ -686,7 +686,8 @@ A text carries `tone` inside its encrypted content: 1 sent quietly, 2 urgent. Th
 - **Urgent, ringing loudly** (2026-12-05, hen: "when i send urgent messages she will hear the notification sound loud"):
   where the receiver also turned on **Ring loudly for urgent messages** for that contact (contacts.md; in a group, for
   the writer), the notification is posted silent on the same channel with "🔔 ringing" in its top line and **Stop**
-  first, and `UrgentRinger` loops Talk's message sound on the **alarm** stream (`USAGE_ALARM`), which silent and vibrate
+  first, and `UrgentRinger` loops its own ring (`res/raw/urgent_ring.wav`, two bright two-note chirps a second, about 15 dB
+  louder than the soft message tone, which hen found not loud: 2026-12-05) on the **alarm** stream (`USAGE_ALARM`), which silent and vibrate
   don't mute, nor Samsung's mute while a watch is worn (that mutes notification sounds). The alarm volume is set to the
   chosen loudness and put back after; with Do Not Disturb access, Do Not Disturb is opened while it rings (as for an
   urgent push) so one that blocks alarms doesn't stop it. It rings up to 30 seconds (`UrgentRing.RING_MS`) and stops
