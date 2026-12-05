@@ -49,13 +49,32 @@ internal fun statusText(status: PeerStatus): String {
 @Composable
 private fun statusIcon(status: PeerStatus) = if (status.driving) LibraryIcons.Car else LibraryIcons.Home
 
-/** The chat header's line: the teal car or house and its words. */
+/**
+ * The chat header's line: its words only, in teal (2026-12-05, hen: "i don't like to see two home icons in the
+ * header"); the house or car is the badge on her face ([StatusFaceBadge]).
+ */
 @Composable
 internal fun StatusLine(status: PeerStatus, modifier: Modifier = Modifier) {
-    Row(modifier.testTag("chat-status"), verticalAlignment = Alignment.CenterVertically) {
-        Icon(statusIcon(status), null, tint = LibraryColors.Accent, modifier = Modifier.size(14.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(statusText(status), color = LibraryColors.Accent, style = LibraryType.Caption, maxLines = 1)
+    Text(statusText(status), color = LibraryColors.Accent, style = LibraryType.Caption, maxLines = 1, modifier = modifier.testTag("chat-status"))
+}
+
+/**
+ * The house or car on her face in the chat header (2026-12-05, hen: "like on phone or silent"): the can't-hear badge's
+ * size and ring, teal, at the bottom left; it comes and goes as that one does, scaling with a fade.
+ */
+@Composable
+internal fun StatusFaceBadge(status: PeerStatus?, size: Dp, modifier: Modifier = Modifier) {
+    val last = androidx.compose.runtime.remember { arrayOf(status) }
+    if (status != null) last[0] = status
+    androidx.compose.animation.AnimatedVisibility(
+        status != null, modifier.testTag("chat-status-badge"),
+        enter = androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)),
+        exit = androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)),
+    ) {
+        val shown = last[0] ?: return@AnimatedVisibility
+        Box(Modifier.size(size).background(LibraryColors.Background, CircleShape).padding(1.5.dp).background(LibraryColors.Accent, CircleShape), contentAlignment = Alignment.Center) {
+            com.chencohen.ptt.ui.style.IconsOnAccent { Icon(statusIcon(shown), null, tint = Color.White, modifier = Modifier.size(size * 0.6f)) }
+        }
     }
 }
 

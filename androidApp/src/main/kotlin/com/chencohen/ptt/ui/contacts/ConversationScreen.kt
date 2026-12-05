@@ -3042,7 +3042,16 @@ private fun Header(user: String, contact: Contact?, header: ConversationHeader, 
             Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClick = actions.openContact),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(HEADER_FACE + 8.dp).faceRing(ring), contentAlignment = Alignment.Center) { com.chencohen.ptt.ui.talk.HearFace(user, HEADER_FACE) { Avatar(user, HEADER_FACE) } }
+            Box(Modifier.size(HEADER_FACE + 8.dp).faceRing(ring), contentAlignment = Alignment.Center) {
+                com.chencohen.ptt.ui.talk.HearFace(user, HEADER_FACE) {
+                    // Home or driving on her face (2026-12-05, hen: "like on phone or silent"), bottom left: the
+                    // can't-hear badge keeps bottom right, so both can show.
+                    Box(Modifier.size(HEADER_FACE)) {
+                        Avatar(user, HEADER_FACE)
+                        com.chencohen.ptt.ui.talk.StatusFaceBadge(com.chencohen.ptt.ui.talk.LocalPeerStatus.current(user), (HEADER_FACE * 0.42f).coerceIn(12.dp, 22.dp), Modifier.align(androidx.compose.ui.AbsoluteAlignment.BottomLeft))
+                    }
+                }
+            }
             Column(Modifier.padding(start = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(contact?.name ?: user, color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
