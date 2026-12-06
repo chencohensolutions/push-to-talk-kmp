@@ -12,6 +12,12 @@ interface TalkVolume {
 
     /** False while the app may not change it: Do Not Disturb, or a fixed volume. */
     fun changeable(): Boolean
+
+    /**
+     * Another app plays on the same stream now (music, a video): raising the stream would raise it too (2026-12-06:
+     * Sharon's music went loud with each push).
+     */
+    fun othersPlaying(): Boolean = false
 }
 
 /**
@@ -21,6 +27,12 @@ interface TalkVolume {
  * when it is over (TalkDuck: 2 s after the last push). The volume keys meanwhile change the media stream, so the level
  * found at the end, if it isn't the one set, is the new Talk volume ([save]). Nothing changes under Do Not Disturb, on
  * a fixed-volume phone or in a call, and never the ringer: only the stream talk plays on.
+ *
+ * Nor while another app plays (2026-12-06, hen: "when sharon listened to music and someone send her voices the music
+ * volume raised to be loud"): the media volume is one for every app, so the music rose with the voice, far more than
+ * the dimming (TalkDuck) takes off it. Then the volume stays as the user set it and only the dimming makes room for the
+ * voice. Once raised, the old volume always comes back, even if the phone can't be changed any more by then (a talk
+ * session began, Do Not Disturb came on): otherwise it stayed loud.
  */
 class TalkLoudness(
     private val volume: () -> TalkVolume?,
@@ -39,7 +51,7 @@ class TalkLoudness(
         if (!enabled()) return
         val v = volume() ?: return
         runCatching {
-            if (!v.changeable()) return
+            if (!v.changeable() || v.othersPlaying()) return
             val max = v.max()
             val to = levelFor(share(), max)
             before = v.level()
@@ -58,9 +70,9 @@ class TalkLoudness(
         setTo = null
         val v = volume() ?: return
         runCatching {
-            if (!v.changeable()) return
             val now = v.level()
-            if (to != null && now != to && v.max() > 0) save(now.toDouble() / v.max())
+            // The keys moved it: the new Talk volume (only while the app could change it, as when it was set).
+            if (v.changeable() && to != null && now != to && v.max() > 0) save(now.toDouble() / v.max())
             if (now != from) v.set(from)
         }
     }
