@@ -121,6 +121,10 @@ my last one (2026-12-05, hen; `ReadMarks.toEnd`, one to one).
 One to one, as in a group (2026-12-06, hen: "make in one on one chat the same logic"): a message they wrote after
 reading my last one counts as read and received up to it, so their circle moves under it; written before they read
 mine, it moves nothing (`ReadMarks.progress`).
+Receipts wake no one (2026-12-06, hen: "why the phone need to wake up for this?"): a received one goes with no
+push, a read one wakes only the reader's own other phones (`push_user`), which take its notification down, in a group
+as one to one. The others pick them up when they next connect and show the server's time, not the time picked up;
+one that couldn't go waits for the connection, in a group too (`Messaging.sendReceipt`).
 No circle when they turned Show I've read off for this chat: their phone sends no read receipts then (their marks
 stop at the dot). Hiding one's presence doesn't hide reading; the reader's phone decides, not mine (2026-12-05: hiding
 my own presence hides everyone's from me, and it used to hide every circle too). A delivered receipt that couldn't go

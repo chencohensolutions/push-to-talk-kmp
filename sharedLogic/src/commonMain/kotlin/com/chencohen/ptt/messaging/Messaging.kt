@@ -1047,9 +1047,15 @@ internal class Messaging(
         onTalkDismissed = { group, author, dismiss -> talk.takeDismissed(group.chat, author, dismiss) },
         onTalkHungUp = { group, author -> talk.takeHungUp(group.chat, author) },
         onCall = { group, author, call, at -> calls.receive(group.chat, author, call, at, ownCopy = author == device()?.user) },
-        onRead = { group, author, ids ->
+        onRead = onRead@{ group, author, ids, at ->
+            // Read on another phone of this user: read here too, and its notification goes.
+            if (author == device()?.user) {
+                ids.mapNotNull(store::message).filter { it.user == group.chat && !it.outgoing && !it.read }.forEach { store.putMessage(it.copy(read = true)) }
+                notifier?.read(group.chat)
+                publish()
+                return@onRead
+            }
             var changed = false
-            val at = now()
             for (id in ids) {
                 // Others' messages too (2026-12-05, hen): a member's face sits after the last message they read, whoever
                 // wrote it; never on their own.
@@ -1059,9 +1065,8 @@ internal class Messaging(
             }
             if (changed) publish()
         },
-        onDelivered = { group, author, ids ->
+        onDelivered = { group, author, ids, at ->
             var changed = false
-            val at = now()
             for (id in ids) {
                 // Others' messages too (2026-12-05, hen: "can I see if someone didn't receive someone else's messages?"):
                 // a member's dashed circle sits under the last message their phone has, whoever wrote it.
@@ -3433,21 +3438,21 @@ internal class Messaging(
         media.allPreviews(id)
     }
 
+    /**
+     * Sends a receipt to [user] (a contact or a group's chat), the same for both. It wakes no one but this user's own
+     * other phones, and those only for a read one, so they take its notification down (2026-12-06, hen: "why the phone
+     * need to wake up for this?"); the others pick it up when they next connect, at the server's time. Not connected:
+     * it waits for the connection.
+     */
     private suspend fun sendReceipt(user: String, read: Boolean, ids: List<String>) {
         if (read && !sendsRead(user)) return
-        // In a group: one receipt to the members, end to end, no push (2026-11-23, hen). Not sent again when it fails:
-        // reading it says as much.
-        Group.idOf(user)?.let { id ->
-            try {
-                groups.send(id, Content(receipt = ReceiptContent(read, ids)), PushKind.NONE)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
-            return
-        }
+        val content = Content(receipt = ReceiptContent(read, ids))
+        val me = device()?.user
+        val push = if (read && me != null) PushKind.SYNC else PushKind.NONE
+        val wake = if (push == PushKind.SYNC) me.orEmpty() else ""
         try {
-            sender.send(user, Content(receipt = ReceiptContent(read, ids)), pushKind = PushKind.SYNC)
+            val group = Group.idOf(user)
+            if (group != null) groups.send(group, content, push, pushUser = wake) else sender.send(user, content, pushKind = push, pushUser = wake)
         } catch (e: CancellationException) {
             throw e
         } catch (e: com.chencohen.ptt.relay.SocketUnavailableException) {
@@ -4169,7 +4174,8 @@ internal class Messaging(
         content.receipt?.let { receipt ->
             // Read the moment it came: they have the chat in view (2026-11-26, hen: "the message is being read but his
             // presence was dashed"); their own "here" may still be on its way.
-            if (receipt.read && receipt.ids.mapNotNull(store::message).any { it.outgoing && now() - it.at < READ_IN_VIEW_MS }) takeViewing(contact.user, true)
+            val at = envelope.serverTimestamp
+            if (receipt.read && now() - at < READ_IN_VIEW_MS && receipt.ids.mapNotNull(store::message).any { it.outgoing && at - it.at < READ_IN_VIEW_MS }) takeViewing(contact.user, true)
             val status = if (receipt.read) MessageStatus.READ else MessageStatus.DELIVERED
             for (id in receipt.ids) {
                 val message = store.message(id)?.takeIf { it.outgoing && it.user == contact.user } ?: continue
@@ -4177,8 +4183,9 @@ internal class Messaging(
                     store.putMessage(
                         message.copy(
                             status = status,
-                            readAt = if (status == MessageStatus.READ) now() else message.readAt,
-                            deliveredAt = message.deliveredAt ?: now(),
+                            // The server's time: the receipt may be picked up long after (no push wakes this phone for it).
+                            readAt = if (status == MessageStatus.READ) at else message.readAt,
+                            deliveredAt = message.deliveredAt ?: at,
                         ),
                     )
                 }
