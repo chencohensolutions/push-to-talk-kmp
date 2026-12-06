@@ -1403,11 +1403,10 @@ this phone** (Show talk button, Floating chat), then a divider:
   something here needs it: my push going out (hands-free, started from Talk mode), a voice message recording, a Hang up.
   Talk mode, the floating bar and the floating chat keep their Push.
 - **Floating chat** (צ׳אט צף; `TalkSettings.quickReplyFor`, this phone only; 2026-12-04, hen: "the first option is the
-  global setting, the second option is the inverse option"; mock `floating-chat-per-chat/` in project files): a plain row
-  (between two dividers until 2026-12-06), what it does now under its title ("Messages open a floating window over other apps" or "Messages come as notifications
-  only"), and two choices in one pill like Normal / Quiet, the chosen one filled grey: **As in Settings · On/Off** (the
-  default, Settings › Notifications and sounds › Floating chat) and the opposite for this chat only, **Off in this chat** or **On in
-  this chat** (`chat-options-floating-settings`, `chat-options-floating-own`; `ChatOption.FLOATING_OWN`). Off: its
+  global setting, the second option is the inverse option"; mock `floating-chat-per-chat/` in project files): one line under On this phone since 2026-12-06 (the mock; a row between
+  two dividers with what it does under its title before; TalkBack still says it: "Messages open a floating window over other
+  apps" or "Messages come as notifications only"), its name and at the end two choices in one pill like Normal / Quiet, the chosen one filled grey: **As in Settings · On/Off** (the
+  default, Settings › Notifications and sounds › Floating chat) and the opposite for this chat only, **Off here** or **On here** (`chat-options-floating-settings`, `chat-options-floating-own`; `ChatOption.FLOATING_OWN`). Off: its
   messages come as normal notifications, never the floating chat (`QuickReplyWindow.arrive` reads
   `quickReplyIn(chat)`); pushes and the floating bar are not affected. A chat's own choice stays when Settings is
   flipped; once it is the same as Settings it reads as "As in Settings".

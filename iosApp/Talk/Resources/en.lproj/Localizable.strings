@@ -1242,8 +1242,8 @@
 "chat_option_floating_off_hint" = "Messages come as notifications only.";
 "chat_option_floating_settings_on" = "As in Settings · On";
 "chat_option_floating_settings_off" = "As in Settings · Off";
-"chat_option_floating_on_here" = "On in this chat";
-"chat_option_floating_off_here" = "Off in this chat";
+"chat_option_floating_on_here" = "On here";
+"chat_option_floating_off_here" = "Off here";
 "chat_tone_next" = "Next message";
 "chat_tone_hour" = "1 hour";
 "chat_tone_until_off" = "Until I turn it off";

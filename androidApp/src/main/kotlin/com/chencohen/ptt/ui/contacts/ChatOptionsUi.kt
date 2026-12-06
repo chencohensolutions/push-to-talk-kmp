@@ -390,7 +390,7 @@ private fun Segment(title: String, icon: ImageVector?, on: Boolean, fill: Color,
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, null, tint = color, modifier = Modifier.size(15.dp))
-        Text(title, color = color, style = LibraryType.Caption, modifier = Modifier.padding(start = if (icon != null) 4.dp else 0.dp))
+        Text(title, color = color, style = LibraryType.Caption, maxLines = 1, modifier = Modifier.padding(start = if (icon != null) 4.dp else 12.dp, end = if (icon != null) 0.dp else 12.dp))
     }
 }
 
@@ -523,18 +523,24 @@ private fun StatusOptionRow(icon: androidx.compose.ui.graphics.vector.ImageVecto
  */
 @Composable
 private fun FloatingChatRow(view: ChatOptionsView, pickOwn: (Boolean) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
-        Text(stringResource(R.string.chat_option_floating), color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
+    // One line under On this phone (2026-12-06, hen: the settings reorganization's mock): the name, and the pill at the
+    // end; what it does now is said to TalkBack.
+    val hint = stringResource(if (view.floatingChat) R.string.chat_option_floating_on_hint else R.string.chat_option_floating_off_hint)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
-            stringResource(if (view.floatingChat) R.string.chat_option_floating_on_hint else R.string.chat_option_floating_off_hint),
-            color = LibraryColors.Muted, style = LibraryType.Caption, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+            stringResource(R.string.chat_option_floating), color = LibraryColors.OnBackground, style = LibraryType.RowTitle,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 8.dp).semantics { stateDescription = hint },
         )
         val settings = stringResource(if (view.floatingInSettings) R.string.chat_option_floating_settings_on else R.string.chat_option_floating_settings_off)
         val own = stringResource(if (view.floatingInSettings) R.string.chat_option_floating_off_here else R.string.chat_option_floating_on_here)
         val fill = LibraryColors.Muted.copy(alpha = 0.3f)
-        Row(Modifier.fillMaxWidth().background(LibraryColors.Background, RoundedCornerShape(50)).padding(3.dp)) {
-            Segment(settings, null, !view.floatingOwn, fill, LibraryColors.OnBackground, "chat-options-floating-settings", Modifier.weight(1f)) { pickOwn(false) }
-            Segment(own, null, view.floatingOwn, fill, LibraryColors.OnBackground, "chat-options-floating-own", Modifier.weight(1f)) { pickOwn(true) }
+        Row(Modifier.background(LibraryColors.Background, RoundedCornerShape(50)).padding(3.dp)) {
+            Segment(settings, null, !view.floatingOwn, fill, LibraryColors.OnBackground, "chat-options-floating-settings", Modifier.padding(horizontal = 0.dp).widthIn(min = 64.dp)) { pickOwn(false) }
+            Segment(own, null, view.floatingOwn, fill, LibraryColors.OnBackground, "chat-options-floating-own", Modifier.widthIn(min = 64.dp)) { pickOwn(true) }
         }
     }
 }
