@@ -454,7 +454,7 @@ class ChatRows private constructor(
             messages.forEachIndexed { i, m -> place[m.id] = i }
 
             // Over the whole chat: threads, how far each got, the faces, pairs, runs, names.
-            val replies = Replies(messages)
+            val replies = Replies(messages) { it.clip != null && !it.deleted && keeps(it) }
             val timeline = replies.timeline(messages)
             val reaches = ReadMarks.reaches(messages, members)
             val predicted = input.predicted

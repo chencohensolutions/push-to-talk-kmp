@@ -150,5 +150,9 @@ class RepliesTest {
         val missed = TextMessage("p", "sharon", outgoing = false, body = "", at = 3, clip = Clip("p", "key", ClipKind.BURST, durationMs = 2_000, missed = true))
         assertFalse(Replies.isTalk(missed))
         assertTrue(Replies.isTalk(missed.copy(clip = missed.clip!!.copy(missed = false))))
+        // A push kept by the chat's keep switch is a bubble too: it splits where the chat says so.
+        val heard = listOf(mine("m", 1), mine("r1", 2, ReplyRef("m")), missed.copy(clip = missed.clip!!.copy(missed = false)), mine("r2", 4, ReplyRef("m")))
+        assertTrue(Replies(heard).timeline(heard).pieces.isEmpty())
+        assertEquals(listOf("r2"), Replies(heard) { it.clip != null }.timeline(heard).pieces.flatMap { p -> p.replies.map { it.id } })
     }
 }
