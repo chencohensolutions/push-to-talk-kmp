@@ -140,7 +140,9 @@ class RepliesTest {
         val t = replies.timeline(messages)
         assertEquals(setOf("r1"), t.kept)
         assertEquals(listOf("r2"), t.pieces.flatMap { p -> p.replies.map { it.id } })
-        assertFalse(replies.joinsLatest(messages, "m", ""))
+        // Before r2, a reply sent then starts a later part, below the pushes.
+        val before = messages.dropLast(1)
+        assertFalse(Replies(before).joinsLatest(before, "m", ""))
         // Her phone has everything: the dashed face is after the later part, the chat's end, below the pushes.
         val places = ReadMarks.inThreads(ReadMarks.places(messages), replies, t)
         assertEquals(listOf(ReadMarks.foot("r2")), places.filter { !it.read }.map { it.host })
