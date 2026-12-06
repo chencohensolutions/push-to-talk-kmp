@@ -695,7 +695,9 @@ fill does):
 - A tap on the faces opens a small card under them: each person, and "read 01:53" or "received 01:54".
 - In a group a member's own message counts as read by them, and so all before it, when they had read the last one
   before it that isn't theirs; otherwise their faces stay where their receipts put them (2026-12-06, hen: a message can
-  be sent before someone else's reached them). Sending from a chat (its screen or the floating window) sends the read
+  be sent before someone else's reached them). "The last one" is the last the chat shows: a push-to-talk burst it doesn't
+  keep doesn't count (2026-12-06, hen's S25: one heard with the chat closed only gets a delivered receipt, and kept the
+  writer's face, and with it everyone's, up above their own new message). The same one to one. Sending from a chat (its screen or the floating window) sends the read
   receipt for what came before first.
 - A face moves only when their receipt comes (2026-12-06, hen). Before, a message sent while they had the chat in view
   was taken as read at once, so a ring showed read while the bubble still waited for their phone to say it had it.

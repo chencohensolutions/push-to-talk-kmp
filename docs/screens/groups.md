@@ -19,7 +19,14 @@
   with **Open** and **Leave** (2026-12-06, hen: a contact you add is just in). Only someone who isn't the owner's
   contact answers the invitation.
 - **Group chat:** the header has the picture, the name, and "N members" or "<names> typing…"; a tap opens the group's
-  page. Each message of someone else's has its author above it (teal). Ours show "Sent" (no receipts in groups yet).
+  page. Each member's face in the header carries what they share with me in our own chat (2026-12-06, hen: "in
+  group, if the user share the state privately, show his state on avatar"; "also include home or driving status"):
+  home or driving bottom left, their battery at the bottom middle (grey, red at 10% or less, green while charging,
+  whatever its level), the can't-hear badge bottom right as before. It is the reading this phone already has from
+  that chat, so nothing new goes to the group and only I see it; the group's page has **Battery and status on faces**:
+  Always (the default), Battery only at 15% or less (2026-12-06, hen: "show the battery only on 15 percent or lower";
+  not charging and told in the last 2 hours; home or driving still always), or Off (`TalkSettings.groupFacesOff`,
+  `groupFacesLow`). Mock: the project's `group-battery/`. Each message of someone else's has its author above it (teal). Ours show "Sent" (no receipts in groups yet).
   Instead of the line to write in: "Join the group on its page to send messages." (an invitation), "Waiting for the
   owner’s phone to add you.", or "You’re not in this group anymore. Its messages stay here."
 - **The group's page:** the picture (the owner taps it to change it) and the name, "N members" or "<owner> invited
@@ -35,7 +42,7 @@
 
 ## In the chat (2026-11-24, hen)
 
-Since 2026-12-06 (hen: the settings reorganization) a group's page has the same groups as a contact's (contacts.md, "A contact"; `ChatPageGroups.kt`): What <group> sees, When <group> sends to me, This chat on this phone, Pictures and videos, without the status, battery and urgent rows a contact has. Lists of choices are one row each.
+Since 2026-12-06 (hen: the settings reorganization) a group's page has the same groups as a contact's (contacts.md, "A contact"; `ChatPageGroups.kt`): What <group> sees, When <group> sends to me, This chat on this phone, Pictures and videos, without the status, battery and urgent rows a contact has, and with **Battery and status on faces** under When <group> sends to me. Lists of choices are one row each.
 
 The same three switches as a contact's page (Keep voice in chat, Keep videos in chat, Both live becomes a call), for
 the group's chat; off by default. In a group the top panel shows whoever holds the floor, with their name, and both

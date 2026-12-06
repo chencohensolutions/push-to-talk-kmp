@@ -88,9 +88,11 @@ object ReadMarks {
 
     /**
      * [members]: a group's other members; null: one to one, the participant is each message's `user`. What was read
-     * was received, and whoever has a later message has the ones before it.
+     * was received, and whoever has a later message has the ones before it. [anchor]: the messages the chat shows with
+     * a gap of their own; one it doesn't show (a push-to-talk burst it doesn't keep) never stands between a message and
+     * the one its writer read before writing it.
      */
-    private fun progress(messages: List<TextMessage>, members: Collection<String>?): Progress {
+    private fun progress(messages: List<TextMessage>, members: Collection<String>?, anchor: (TextMessage) -> Boolean = { true }): Progress {
         val received = HashMap<String, Int>()
         val read = HashMap<String, Int>()
         messages.forEachIndexed { i, m ->
@@ -102,7 +104,10 @@ object ReadMarks {
                     // message from other member ... it is possible to send a message without receiving someone else's
                     // message yet"). Otherwise their face stays where their receipts put it.
                     m.author?.takeIf { it in members }?.let { who ->
-                        val before = (i - 1 downTo 0).firstOrNull { j -> messages[j].outgoing || messages[j].author != who } ?: -1
+                        // 2026-12-06 (hen's S25, Bed and breakfast: Sharon's text after a talk burst nobody keeps
+                        // left her face up on mine): a burst the chat doesn't show isn't one they must have read first
+                        // (one heard with the chat closed only ever gets a delivered receipt).
+                        val before = (i - 1 downTo 0).firstOrNull { j -> (messages[j].outgoing || messages[j].author != who) && anchor(messages[j]) } ?: -1
                         if (before < 0 || (read[who] ?: -1) >= before) {
                             received[who] = i
                             read[who] = i
@@ -116,7 +121,7 @@ object ReadMarks {
                 } else {
                     // One to one the same (2026-12-06, hen: "make in one on one chat the same logic"): their message
                     // counts as read by them when they had read my last one before it.
-                    val before = (i - 1 downTo 0).firstOrNull { j -> messages[j].outgoing } ?: -1
+                    val before = (i - 1 downTo 0).firstOrNull { j -> messages[j].outgoing && anchor(messages[j]) } ?: -1
                     if (before >= 0 && (read[m.user] ?: -1) >= before) {
                         received[m.user] = i
                         read[m.user] = i
@@ -175,7 +180,7 @@ object ReadMarks {
         hiddenReaders: Set<String> = emptySet(),
         anchor: (TextMessage) -> Boolean = { true },
     ): List<Place> {
-        val progress = progress(messages, members)
+        val progress = progress(messages, members, anchor)
         // The last message of mine with a gap at or before each place.
         val gapAt = arrayOfNulls<TextMessage>(messages.size)
         var last: TextMessage? = null
