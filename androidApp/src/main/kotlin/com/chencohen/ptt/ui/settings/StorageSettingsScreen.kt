@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,7 +38,15 @@ private val CACHE_STEPS = listOf(1, 2, 3, 5, 10, 20, 30, 50, 100)
  * read longest ago going first; clearing it when the phone runs low; streaming original videos.
  */
 @Composable
-internal fun StorageSettingsScreen(settings: TalkSettings, used: suspend () -> Long, back: () -> Unit, openServer: () -> Unit, change: (TalkSettings) -> Unit) {
+internal fun StorageSettingsScreen(
+    settings: TalkSettings,
+    used: suspend () -> Long,
+    back: () -> Unit,
+    openServer: () -> Unit,
+    change: (TalkSettings) -> Unit,
+    waiting: suspend () -> List<com.chencohen.ptt.media.WaitingUpload> = { emptyList() },
+    openWaiting: () -> Unit = {},
+) {
     SettingsScaffold(stringResource(R.string.storage_title), back) {
         var usedBytes by remember { mutableLongStateOf(-1L) }
         LaunchedEffect(settings.mediaCacheGb, settings.clearCacheWhenLow) { usedBytes = used() }
@@ -78,6 +87,47 @@ internal fun StorageSettingsScreen(settings: TalkSettings, used: suspend () -> L
             }
         }
         PageNote(stringResource(R.string.storage_stream_note))
+        // My originals: when they go up to the server (2026-12-06, hen: by default only when someone asks, on Wi-Fi
+        // while charging; "the upload can be stopped and resume").
+        SectionTitle(stringResource(R.string.storage_mine_section))
+        SettingsCard {
+            SwitchRow(stringResource(R.string.storage_upload_originals), stringResource(R.string.storage_upload_originals_body), settings.uploadOriginals) { on ->
+                change(settings.copy(uploadOriginals = on))
+            }
+            if (settings.uploadOriginals) {
+                RowDivider()
+                SwitchRow(stringResource(R.string.storage_upload_wifi_charging), stringResource(R.string.storage_upload_wifi_charging_body), settings.uploadWifiCharging) { on ->
+                    change(settings.copy(uploadWifiCharging = on))
+                }
+            }
+            RowDivider()
+            val R2 = com.chencohen.ptt.media.RequestedOriginals
+            val choices = listOf(
+                Triple(R2.WIFI_CHARGING, stringResource(R.string.storage_requests_wifi_charging), stringResource(R.string.storage_requests_wifi_charging_body)),
+                Triple(R2.AT_ONCE, stringResource(R.string.storage_requests_at_once), stringResource(R.string.storage_requests_at_once_body)),
+                Triple(R2.ASK, stringResource(R.string.storage_requests_ask), stringResource(R.string.storage_requests_ask_body)),
+            )
+            PickRow(stringResource(R.string.storage_requests), choices.firstOrNull { it.first == settings.requestedOriginals }?.second, "storage-requests") { close ->
+                choices.forEachIndexed { i, (value, title, body) ->
+                    if (i > 0) RowDivider()
+                    com.chencohen.ptt.ui.talk.ChoiceRow(title, body, settings.requestedOriginals == value) {
+                        change(settings.copy(requestedOriginals = value))
+                        close()
+                    }
+                }
+            }
+            RowDivider()
+            var list by remember { mutableStateOf<List<com.chencohen.ptt.media.WaitingUpload>?>(null) }
+            LaunchedEffect(settings.uploadOriginals, settings.uploadWifiCharging, settings.requestedOriginals) { list = runCatching { waiting() }.getOrNull() }
+            val now = list.orEmpty()
+            com.chencohen.ptt.ui.style.InfoRow(
+                stringResource(R.string.storage_waiting, now.size),
+                if (now.isEmpty()) stringResource(R.string.storage_waiting_none)
+                else stringResource(R.string.storage_waiting_body, com.chencohen.ptt.util.ByteSizes.mb(now.sumOf { it.bytes })),
+                onClick = openWaiting,
+            )
+        }
+        PageNote(stringResource(R.string.storage_mine_note))
         // What I share stays on the server (2026-11-28, hen: "keep forever everything").
         SectionTitle(stringResource(R.string.storage_server_section))
         // What of mine the server keeps, and deleting it (2026-11-30, hen: "with ability to manage it from client").

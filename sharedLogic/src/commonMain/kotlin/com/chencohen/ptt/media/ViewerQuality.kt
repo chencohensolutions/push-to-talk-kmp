@@ -9,8 +9,14 @@ import com.chencohen.ptt.messaging.MediaKind
  * resolution, the original on its way, or the original.
  */
 sealed interface ViewerQuality {
-    /** The preview, [label] its resolution ("1080p"); [offer]: the viewer shows "Get the original" for it. */
-    data class Preview(val label: String, val offer: Boolean) : ViewerQuality
+    /**
+     * The preview, [label] its resolution ("1080p"); [offer]: the viewer shows "Get the original" for it, or, when the
+     * original isn't on the server ([ask]; 2026-12-06), "Ask <name> for the original".
+     */
+    data class Preview(val label: String, val offer: Boolean, val ask: Boolean = false) : ViewerQuality
+
+    /** The original is asked for and waits on its sharer's phone ([waitFor], [WaitFor] bits). */
+    data class Asked(val waitFor: Int) : ViewerQuality
 
     /** The original is asked for or coming: [percent] of it here (null: not known yet). */
     data class Coming(val percent: Int?) : ViewerQuality
@@ -24,17 +30,18 @@ sealed interface ViewerQuality {
          * the original didn't come (the pill says why). [outgoing]: mine, never offered (its original opens at once);
          * [offerVideos]: a video's original comes only when asked (Get original videos at once is off).
          */
-        fun of(item: AttachmentContent, state: OriginalState?, outgoing: Boolean, offerVideos: Boolean): ViewerQuality? {
+        fun of(item: AttachmentContent, state: OriginalState?, outgoing: Boolean, offerVideos: Boolean, onServer: Boolean = true): ViewerQuality? {
             if (item.kind != MediaKind.IMAGE && item.kind != MediaKind.VIDEO) return null
             return when (state) {
                 is OriginalState.Ready -> Original(label(item.width, item.height), streamed = false)
                 is OriginalState.Streaming -> Original(label(item.width, item.height), streamed = true)
                 OriginalState.Asking -> Coming(null)
+                is OriginalState.Waiting -> Asked(state.waitFor)
                 is OriginalState.Coming -> Coming(if (state.total > 0) (state.done * 100 / state.total).toInt().coerceIn(0, 100) else null)
                 null -> {
                     val shown = if (item.kind == MediaKind.VIDEO) item.clip ?: item.poster else item.previews.firstOrNull()
                     val video = item.kind == MediaKind.VIDEO && item.clip != null
-                    Preview(shown?.let { label(it.width, it.height) }.orEmpty(), offer = video && !outgoing && offerVideos)
+                    Preview(shown?.let { label(it.width, it.height) }.orEmpty(), offer = video && !outgoing && offerVideos, ask = !outgoing && !onServer)
                 }
                 else -> null
             }

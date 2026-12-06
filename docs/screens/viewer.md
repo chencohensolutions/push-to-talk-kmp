@@ -52,6 +52,13 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   that button, unless Settings › Storage › Get original videos at once (or the chat's own Original videos) is on (off
   by default). Mine opens its original as before. When the original arrives (or starts streaming) it takes over at the
   same second, playing or paused as the preview was.
+- **Not on the server yet** (2026-12-06, hen: "there should a way to see that the original is not on server and a way
+  to request it"): when this phone doesn't know the original to be on the server (`MediaSharing.onServer`: a READY
+  reply named its blob), a line "The original is only on Sharon's phone for now" sits over the button, which reads
+  "Ask Sharon for the original". Their phone may send it later (Settings › Storage there): the chip says "Original
+  asked" and a box "You asked for the original · Sharon's phone sends it on Wi-Fi while charging · 280 MB" (or "asks
+  them first") with Cancel request, which tells their phone. "The original won't be sent from Sharon's phone" when
+  they choose Don't send. Pictures ask by themselves as they open, as before (hen: "the picture logic keep as is").
 - **The quality chip** (2026-12-06, hen), under the sender and time on every picture and video
   (`media/ViewerQuality.kt`): grey "Preview · 1080p" while the preview shows, teal outline "Original coming · 38%"
   while the original comes, solid teal "Original · 4K" (or "Original · 4K · streamed") once it plays or is drawn. The

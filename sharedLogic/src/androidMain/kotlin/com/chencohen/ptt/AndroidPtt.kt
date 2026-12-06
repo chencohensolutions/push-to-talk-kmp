@@ -266,6 +266,35 @@ fun setMessageNotifier(context: Context, notifier: MessageNotifier) {
     hub(context).notifier = notifier
 }
 
+/** Who runs the originals that wait for Wi-Fi and a charger when both are there (WorkManager, OriginalUploads.kt). */
+fun setOriginalUploadsScheduler(context: Context, schedule: () -> Unit) {
+    hub(context).scheduleOriginalUploads = schedule
+}
+
+/** The background run for originals that waited for Wi-Fi and a charger: they go up, the connection kept for them. */
+suspend fun uploadOriginalsFromWorker(context: Context) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.uploadOriginalsNow() }
+}
+
+/** Whether originals of mine still wait to go up (the background run tries again while they do). */
+suspend fun originalsWaiting(context: Context): Boolean {
+    val messaging = hub(context)
+    return withContext(messagingWork) { messaging.media.waiting().isNotEmpty() }
+}
+
+/**
+ * Send now, On Wi-Fi while charging, or Don't send on the notification of requests for my originals in [chat]
+ * (2026-12-06, hen), with a short connection to tell them.
+ */
+suspend fun answerOriginalsFromNotification(context: Context, chat: String, now: Boolean, decline: Boolean) {
+    val messaging = hub(context)
+    withContext(messagingWork) {
+        messaging.media.answerRequests(chat, now, decline)
+        messaging.wake()
+    }
+}
+
 /** Whether Talk may sound from the background now (2026-11-30, Android 17's while-in-use rights; HeardRules). */
 fun setSoundRights(context: Context, rights: com.chencohen.ptt.talk.SoundRights) {
     hub(context).soundRights = rights

@@ -53,6 +53,12 @@ internal interface BlobApi {
      */
     suspend fun size(id: String): Long? = null
 
+    /**
+     * How much of blob [id] the server has (a HEAD's Blob-Offset), so an upload that broke off or paused goes on from
+     * there: -1 when it has none, null when it couldn't be asked.
+     */
+    suspend fun uploaded(id: String): Long? = null
+
     /** Deletes blob [id] this phone made (an upload given up, or one that turned out not to be the shared file). */
     suspend fun delete(id: String): Unit = Unit
 
@@ -156,6 +162,14 @@ internal class KtorBlobApi(private val http: ServerHttp) : BlobApi {
         if (response.status.value == 404) return -1
         if (!response.status.isSuccess()) return null
         return (response.headers[HEADER_TOTAL] ?: response.headers["Content-Length"] ?: response.headers[HEADER_OFFSET])?.toLongOrNull()?.takeIf { it >= 0 }
+    }
+
+    override suspend fun uploaded(id: String): Long? {
+        val client = http.client() ?: return null
+        val response = runCatching { client.head(http.url("/blob/$id")) }.getOrNull() ?: return null
+        if (response.status.value == 404) return -1
+        if (!response.status.isSuccess()) return null
+        return response.headers[HEADER_OFFSET]?.toLongOrNull()?.takeIf { it >= 0 }
     }
 
     private fun conversation(peer: String?, group: String?) =

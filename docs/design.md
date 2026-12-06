@@ -882,8 +882,9 @@ https://claude.ai/artifact/K8LQASQNarMxVAYKQdMQoQ. The server side is done (ptt-
   is gone GONE. An upload done in the last 29 days is answered with the same blob, and a wake-up keeps the connection
   while an upload runs (`MEDIA_WAKE_LIMIT`, 30 minutes). The asker reads the blob with `?follow=1` from its last whole
   chunk (`BlobApi.readFrom`), opens each chunk and appends it to `media-originals` in the app's cache (opened, so the
-  viewer and the player read it; only Talk can read that folder), and `originals` says how far it got. Waiting for Wi-Fi
-  is not built yet; hen chose it off by default (2026-11-28).
+  viewer and the player read it; only Talk can read that folder), and `originals` says how far it got. When the sharer's
+  setting makes a request wait (below), it is answered WAITING with what it waits for (`waitFor`: Wi-Fi, charging, the
+  sharer's answer), the asker's viewer says so with Cancel request (`MediaRequestContent.cancel`), and DECLINED ends it.
 - **The viewer** (`ui/media/MediaViewer.kt`, docs/screens/viewer.md): growing out of its place in the chat and back into it, an Info sheet (EXIF, what this phone keeps, who has what), the preview at once, the original swapped in when
   it is here, pinch and double tap zoom, swipe between a message's items, a video's original played with ExoPlayer, a
   file opened in an app that reads it (the FileProvider serves `media-originals`). A pill at the bottom says "Getting the
@@ -992,10 +993,20 @@ the front. With Clear when storage is low (on by default), under 2 GB free on th
 What I share is kept on the server forever (2026-11-28, hen: "don't use the 1 year, keep forever everything"; the
 server's `media_total_gb`, 1 TB, lets what was fetched longest ago go): previews and originals go up with
 `&keep=media` (`BlobApi.putMediaPiece`) and the message says so (`MediaContent.keepDays`, `FOREVER`; 0 from older
-apps means 30 days), so a phone that got it lets its previews go from the cache, to be fetched again. On Wi-Fi (a network that isn't metered) an original goes up right after its message is on the server
-(`uploadAhead`; off Wi-Fi, `uploadPending` sends it on the next start on Wi-Fi), and the chat is told with a READY
-reply as if someone had asked: it then opens for anyone straight from the server, even with my phone off or the file
-gone from it.
+apps means 30 days), so a phone that got it lets its previews go from the cache, to be fetched again. **When originals go up** (2026-12-06, hen: "automatically upload original disabled by default"; a requested one
+"over wifi and charging, the default"). `media/OriginalUploads.kt` decides from `UploadPolicy`, the Storage settings:
+- Upload my originals (`uploadOriginals`, off by default): every original goes up after its message, with Only on
+  Wi-Fi while charging (`uploadWifiCharging`, on) holding it until the phone is on an unmetered network and charging.
+  The chat is told with a READY reply as if someone had asked: it then opens for anyone straight from the server.
+- When someone asks for an original (`requestedOriginals`): On Wi-Fi while charging (default, no approval), At once
+  (any network), or Ask me each time (a notification with Send now, Later and Don't send). A waiting asker is kept in
+  `#asked` beside the source; Send now on the notification, or the Waiting to upload page, sends it at once.
+An upload keeps its blob id (`#part`) and sealed chunks are deterministic, so a broken upload goes on from what the
+server holds (`BlobApi.uploaded`, a HEAD's `Blob-Offset`). `Messaging.setWifi` and `setBattery` call
+`MediaSharing.conditionsChanged`, which starts what may go now and stops what must wait; on Android a WorkManager job
+(`OriginalUploads.kt`, unmetered and charging) wakes the app for what waits. Charging that the phone doesn't report
+(iOS for now) counts as charging. Pictures still ask for their original when opened full screen (hen: "the picture
+logic keep as is").
 
 **Video clips** (2026-11-28, hen: 1080p HEVC at 3 Mbit/s flat, the video's own frame rate and HDR, autoplay muted, no
 loop). It is made after the draft shows, while the caption is written (hen: "the encoding should happen while writing

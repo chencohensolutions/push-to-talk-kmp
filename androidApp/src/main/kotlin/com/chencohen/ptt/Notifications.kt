@@ -385,6 +385,50 @@ class Notifications(private val context: Context) : MessageNotifier {
         NotificationManagerCompat.from(context).notify(JOINED_TAG, id, notification)
     }
 
+    /**
+     * Requests for my originals in [chat] that wait (2026-12-06, hen): quietly "Dana asked for the original · it goes
+     * up on Wi-Fi while charging" with Send now and Don't send; with When someone asks › Ask me each time, it asks:
+     * On Wi-Fi while charging, Now, No. None left: it goes.
+     */
+    override fun originalsAsked(chat: String, chatName: String, waiting: List<com.chencohen.ptt.media.WaitingUpload>, askMe: Boolean) {
+        val id = idOf(chat)
+        if (waiting.isEmpty()) {
+            NotificationManagerCompat.from(context).cancel(ORIGINALS_TAG, id)
+            return
+        }
+        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val state = messagingState(context).value
+        val asker = waiting.flatMap { it.askers }.firstOrNull()?.substringBefore(':')?.let { com.chencohen.ptt.messaging.ChatNames.user(state, it) } ?: chatName
+        val title = if (waiting.size == 1) context.getString(R.string.originals_asked_one, asker)
+        else context.getString(R.string.originals_asked_many, asker, waiting.size)
+        val mb = com.chencohen.ptt.util.ByteSizes.mb(waiting.sumOf { it.bytes })
+        val body = context.getString(if (askMe) R.string.originals_asked_ask else R.string.originals_asked_later, mb)
+        val open = PendingIntent.getActivity(
+            context, id,
+            Intent(context, MainActivity::class.java).setAction(ACTION_OPEN).putExtra(EXTRA_USER, chat)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        fun answer(action: String, offset: Int) = PendingIntent.getBroadcast(
+            context, id + offset,
+            Intent(context, NotificationActions::class.java).setAction(action).putExtra(EXTRA_USER, chat),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = NotificationCompat.Builder(context, if (askMe) CHANNEL else QUIET_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(open)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setPriority(if (askMe) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_LOW)
+        if (askMe) builder.addAction(0, context.getString(R.string.originals_wifi_charging), answer(ACTION_ORIGINALS_LATER, ORIGINALS_LATER_OFFSET))
+        builder.addAction(0, context.getString(R.string.originals_send_now), answer(ACTION_ORIGINALS_NOW, ORIGINALS_NOW_OFFSET))
+        builder.addAction(0, context.getString(R.string.originals_dont_send), answer(ACTION_ORIGINALS_DECLINE, ORIGINALS_DECLINE_OFFSET))
+        NotificationManagerCompat.from(context).notify(ORIGINALS_TAG, id, builder.build())
+    }
+
     override fun keyAccepted(user: String) {
         NotificationManagerCompat.from(context).cancel(KEY_TAG, idOf(user))
     }
@@ -462,6 +506,13 @@ class Notifications(private val context: Context) : MessageNotifier {
         const val ACTION_IGNORE_ASKED = "com.chencohen.ptt.IGNORE_ASKED"
         const val ACTION_UNDO_ADDED = "com.chencohen.ptt.UNDO_ADDED"
         const val ACTION_LEAVE_GROUP = "com.chencohen.ptt.LEAVE_GROUP"
+        const val ORIGINALS_TAG = "originals"
+        const val ACTION_ORIGINALS_NOW = "com.chencohen.ptt.ORIGINALS_NOW"
+        const val ACTION_ORIGINALS_LATER = "com.chencohen.ptt.ORIGINALS_LATER"
+        const val ACTION_ORIGINALS_DECLINE = "com.chencohen.ptt.ORIGINALS_DECLINE"
+        private const val ORIGINALS_NOW_OFFSET = 7_500_000
+        private const val ORIGINALS_LATER_OFFSET = 7_600_000
+        private const val ORIGINALS_DECLINE_OFFSET = 7_700_000
         const val EXTRA_GROUP = "group"
         private const val ADD_OFFSET = 7_100_000
         private const val IGNORE_OFFSET = 7_200_000
@@ -578,6 +629,21 @@ class NotificationActions : BroadcastReceiver() {
                 }
                 val tag = if (action == Notifications.ACTION_ADD_ASKED || action == Notifications.ACTION_IGNORE_ASKED) Notifications.ASKED_TAG else Notifications.JOINED_TAG
                 NotificationManagerCompat.from(app).cancel(tag, com.chencohen.ptt.talk.NoticeRules.chatId(user))
+                pending.finish()
+            }
+            return
+        }
+        // My originals someone asked for (2026-12-06, hen): now, on Wi-Fi while charging, or not.
+        val originals = setOf(Notifications.ACTION_ORIGINALS_NOW, Notifications.ACTION_ORIGINALS_LATER, Notifications.ACTION_ORIGINALS_DECLINE)
+        if (intent.action in originals) {
+            val action = intent.action
+            NotificationManagerCompat.from(app).cancel(Notifications.ORIGINALS_TAG, com.chencohen.ptt.talk.NoticeRules.chatId(user))
+            app.scope.launch {
+                runCatching {
+                    answerOriginalsFromNotification(
+                        app, user, now = action == Notifications.ACTION_ORIGINALS_NOW, decline = action == Notifications.ACTION_ORIGINALS_DECLINE,
+                    )
+                }
                 pending.finish()
             }
             return

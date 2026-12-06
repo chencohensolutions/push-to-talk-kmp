@@ -29,6 +29,9 @@ class ViewerQualityTest {
         assertEquals(ViewerQuality.Original("4K", streamed = false), ViewerQuality.of(video, OriginalState.Ready("/x.mp4"), false, true))
         assertEquals(ViewerQuality.Original("4K", streamed = true), ViewerQuality.of(video, OriginalState.Streaming("m", "v", 1), false, true))
         assertNull(ViewerQuality.of(video, OriginalState.Failed, false, true))
+        // Not on the server (2026-12-06): Ask for it, then it waits on the sharer's phone.
+        assertEquals(ViewerQuality.Preview("1080p", offer = true, ask = true), ViewerQuality.of(video, null, false, true, onServer = false))
+        assertEquals(ViewerQuality.Asked(WaitFor.WIFI), ViewerQuality.of(video, OriginalState.Waiting(WaitFor.WIFI), false, true))
     }
 
     @Test
