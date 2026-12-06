@@ -1387,10 +1387,13 @@ between them:
 - A switch **Dana will see I silenced** (… רואה שהשתקתי; `chat-options-tell`): the chat's own Tell them when I mute them
   (`tellMutedFor`); set back to what Settings says, the chat's own choice is removed and it follows Settings again.
 
-A divider, then the plain switches:
+A divider, then the plain switches under two headings (2026-12-06, hen: the settings reorganization, instead of
+four dividers), named as the contact's page names its first two groups, so a switch is found in the same place in both:
+**What Dana sees** (Live typing, That I've read, and in one-to-one chats When I'm home and When I'm driving) and **On
+this phone** (Show talk button, Floating chat), then a divider:
 
 - **Live typing**: this chat's own switch, falling back to Settings › Privacy (`liveTypingFor`, `chat-options-live-typing`).
-- **Show I've read** (on; `chat-options-show-read`): off, my read receipts to this chat aren't sent (it is still read here).
+- **That I've read** (was Show I've read; on, or Settings › Privacy's Show I've read in new chats for a chat without its own; `chat-options-show-read`): off, my read receipts to this chat aren't sent (it is still read here).
 - **Show talk button** (on; `chat-options-show-push`, `TalkSettings.hidePush`, this phone only; 2026-12-04, hen: "hide the push
   button from chat so i don't send my mistake audio"): off, this chat has no Push and no row under the writing line; the
   chat takes that room, and the writing line (options button, +, the box) stays where it was. The row comes back while
@@ -1398,18 +1401,16 @@ A divider, then the plain switches:
   Talk mode, the floating bar and the floating chat keep their Push.
 - **Floating chat** (צ׳אט צף; `TalkSettings.quickReplyFor`, this phone only; 2026-12-04, hen: "the first option is the
   global setting, the second option is the inverse option"; mock `floating-chat-per-chat/` in project files): a plain row
-  between two dividers (hen: "add separator"),
-  what it does now under its title ("Messages open a floating window over other apps" or "Messages come as notifications
+  (between two dividers until 2026-12-06), what it does now under its title ("Messages open a floating window over other apps" or "Messages come as notifications
   only"), and two choices in one pill like Normal / Quiet, the chosen one filled grey: **As in Settings · On/Off** (the
-  default, Settings › Talk › Quick reply window) and the opposite for this chat only, **Off in this chat** or **On in
+  default, Settings › Notifications and sounds › Floating chat) and the opposite for this chat only, **Off in this chat** or **On in
   this chat** (`chat-options-floating-settings`, `chat-options-floating-own`; `ChatOption.FLOATING_OWN`). Off: its
   messages come as normal notifications, never the floating chat (`QuickReplyWindow.arrive` reads
   `quickReplyIn(chat)`); pushes and the floating bar are not affected. A chat's own choice stays when Settings is
   flipped; once it is the same as Settings it reads as "As in Settings".
-- **Share my status with Dana** (one-to-one chats; 2026-12-05, hen: "it could be disabled from quick menu in chat"):
-  under the Floating chat row, its caption and two switches with the house and the car, **Share when I'm home**
-  (`chat-options-share-home`) and **Share when I'm driving** (`chat-options-share-driving`); the same switches as the
-  contact's page (contacts.md, "Home and driving"; `ChatOption.SHARE_HOME`, `SHARE_DRIVING`), then a divider.
+- **When I'm home** and **When I'm driving** (one-to-one chats; 2026-12-05, hen: "it could be disabled from quick menu in
+  chat"), under What Dana sees with the house and the car (`chat-options-share-home`, `chat-options-share-driving`): the
+  same switches as the contact's page (contacts.md, "Home and driving"; `ChatOption.SHARE_HOME`, `SHARE_DRIVING`).
 - **More about Dana ›** (עוד על …; `chat-options-more`): the contact's or group's page, with mute, colour, direction and search.
 
 Rows are at least 48 dp tall; each control says its words to TalkBack and has them as its description, so

@@ -35,6 +35,8 @@
 
 ## In the chat (2026-11-24, hen)
 
+Since 2026-12-06 (hen: the settings reorganization) a group's page has the same groups as a contact's (contacts.md, "A contact"; `ChatPageGroups.kt`): What <group> sees, When <group> sends to me, This chat on this phone, Pictures and videos, without the status, battery and urgent rows a contact has. Lists of choices are one row each.
+
 The same three switches as a contact's page (Keep voice in chat, Keep videos in chat, Both live becomes a call), for
 the group's chat; off by default. In a group the top panel shows whoever holds the floor, with their name, and both
 live counts any member hands-free and waiting.
