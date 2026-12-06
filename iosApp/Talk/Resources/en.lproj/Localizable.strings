@@ -1355,6 +1355,9 @@
 "setting_up_body" = "Making your keys. Only your phones can read your chats.";
 "getready_title" = "Get ready to talk";
 "getready_body" = "%1$ld of %2$ld done";
+"ready_photo" = "Your photo";
+"ready_photo_body" = "A selfie, so family sees your face instead of a letter.";
+"ready_photo_take" = "Take a selfie";
 "ready_notifications" = "Notifications";
 "ready_notifications_body" = "So you hear when someone talks to you.";
 "ready_mic" = "Microphone";

@@ -349,7 +349,7 @@ fun HomeApp(
     // Your picture, once after enrolling (or after the update that brought pictures; 2026-11-24, hen), unless an
     // invite or a chat is being opened.
     LaunchedEffect(Unit) {
-        if (!com.chencohen.ptt.ui.face.PictureAsked.asked(context) && openedPairLink == null && openedChat == null && openedCall == null && stack.isEmpty()) push("welcomepicture")
+        if (!com.chencohen.ptt.ui.face.PictureAsked.asked(context) && !com.chencohen.ptt.ui.onboarding.GetReady.pending(context) && openedPairLink == null && openedChat == null && openedCall == null && stack.isEmpty()) push("welcomepicture")
     }
     // An invite link or a contact code: Add contact asks "Pair with them?" (or says what's wrong with it).
     LaunchedEffect(openedPairLink) {

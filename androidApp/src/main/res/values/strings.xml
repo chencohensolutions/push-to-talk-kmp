@@ -1429,6 +1429,9 @@
     <string name="setting_up_body">Making your keys. Only your phones can read your chats.</string>
     <string name="getready_title">Get ready to talk</string>
     <string name="getready_body">%1$d of %2$d done</string>
+    <string name="ready_photo">Your photo</string>
+    <string name="ready_photo_body">A selfie, so family sees your face instead of a letter.</string>
+    <string name="ready_photo_take">Take a selfie</string>
     <string name="ready_notifications">Notifications</string>
     <string name="ready_notifications_body">So you hear when someone talks to you.</string>
     <string name="ready_mic">Microphone</string>
