@@ -1021,6 +1021,11 @@ app was closed in the middle of, make any clip not made yet (`makeClips` from `u
 `clipsTried`, isn't tried again). It is one queue (hen: "encode only one file at a time, upload only one file at a time,
 its a smart queue"): one clip is made at a time (`encoder`) and one preview or clip goes up at a time (`uploader`),
 first come first served across every message and draft; the waiting ones show at 0. Originals keep their own path.
+Deleting a message that is still sending (for everyone or for me) stops its send, so it never goes and doesn't come
+back; what it uploaded is removed from the server when the Undo passes, and Undo puts it back failed, for Retry
+(2026-12-06, hen: "if i cancel the message after everything is uploaded, will it get removed from server?").
+A draft's uploaded previews are noted in the store (`draftUploads`), so a draft the app was closed with has them
+deleted from the server on the next start (`dropLeftDrafts`; a draft lives only in memory).
 `AndroidMediaPreparer.clip` makes it with Media3 Transformer (`Presentation.createForShortSide(1080)` when the
 video is larger, `DefaultEncoderFactory` at 3 Mbit/s, HDR kept as Transformer does by default, the sound as it is) into
 an MP4, when the video fits 60 MB at that rate (about two and a half minutes; longer ones have only their first frame

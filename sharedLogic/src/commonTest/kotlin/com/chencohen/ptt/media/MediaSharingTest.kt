@@ -751,6 +751,79 @@ class MediaSharingTest {
     }
 
     @Test
+    fun deletingAMessageWhileItIsSendingStopsItAndRemovesWhatWentUp() = runTest {
+        val (server, hen, dana) = paired()
+        val preparer = hen.messaging.media.preparer as FakePreparer
+        preparer.clipGate = kotlinx.coroutines.CompletableDeferred()
+        val drafts = hen.work.async { hen.messaging.draftMedia("dana", listOf("a", "video1")) }.also { advanceUntilIdle() }.await()
+        val id = drafts.single().id
+        val previews = drafts.single().media!!.items.flatMap { it.previews }.map { it.blob }
+        val sent = hen.work.async { hen.messaging.sendDraft(drafts, "") }
+        advanceUntilIdle()
+        assertTrue(previews.all { it in server.files }, "its previews went up while the clip is made")
+        assertEquals(setOf(id), hen.messaging.mediaSends.value)
+
+        // Deleted while it is still sending: it stops, never reaches dana, and doesn't come back.
+        hen.work.async { hen.messaging.deleteMessage(id) }.also { runCurrent() }.await()
+        advanceUntilIdle()
+        sent.await()
+        assertTrue(hen.messaging.mediaSends.value.isEmpty())
+        assertTrue(hen.messaging.media.encoding.value.isEmpty())
+        assertNull(hen.store.message(id), "it stays deleted")
+        assertNull(dana.store.message(id)?.takeIf { !it.deleted }, "dana never got it")
+        assertTrue(previews.none { it in server.files }, "what went up is removed from the server")
+        assertEquals(0, preparer.clips)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun aDraftsPreviewsAreDeletedFromTheServerWhenTheAppWasClosedWithIt() = runTest {
+        val (server, hen, dana) = paired()
+        val drafts = hen.work.async { hen.messaging.draftMedia("dana", listOf("a")) }.also { advanceUntilIdle() }.await()
+        val previews = drafts.single().media!!.items.single().previews.map { it.blob }
+        assertTrue(previews.all { it in server.files }, "they go up while the caption is written")
+        // A picture sent, beside it, keeps its own.
+        val sent = hen.work.async { hen.messaging.shareMedia("dana", listOf("b"), "") }.also { advanceUntilIdle() }.await().single()
+        val kept = sent.media!!.items.single().previews.map { it.blob }
+
+        // Android kills the app with the draft open; it starts again.
+        hen.stop()
+        val again = MediaPhone(server, "hen", this, 1, screen = 1440, was = hen)
+        again.controller.start()
+        advanceUntilIdle()
+        assertTrue(previews.none { it in server.files }, "the draft's are gone from the server")
+        assertTrue(kept.all { it in server.files }, "the sent message's stay")
+        assertTrue(again.store.draftUploads().isEmpty())
+        again.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun undoingTheDeleteOfAMessageThatNeverWentPutsItBackForRetry() = runTest {
+        val (_, hen, dana) = paired()
+        val preparer = hen.messaging.media.preparer as FakePreparer
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        preparer.clipGate = gate
+        val drafts = hen.work.async { hen.messaging.draftMedia("dana", listOf("video1")) }.also { advanceUntilIdle() }.await()
+        val id = drafts.single().id
+        val sent = hen.work.async { hen.messaging.sendDraft(drafts, "") }
+        advanceUntilIdle()
+        hen.work.async { hen.messaging.deleteMessage(id) }.also { runCurrent() }.await()
+        runCurrent()
+        assertEquals(1, hen.work.async { hen.messaging.undoDelete(listOf(id)) }.also { runCurrent() }.await())
+        advanceUntilIdle()
+        sent.await()
+        assertEquals(MessageStatus.FAILED, hen.store.message(id)!!.status, "back, for Retry")
+        assertNull(dana.store.message(id), "nothing went")
+        gate.complete(Unit)
+        hen.work.async { hen.messaging.retry(id) }.also { advanceUntilIdle() }.await()
+        assertNotNull(dana.store.message(id)?.media?.items?.single()?.clip)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
     fun aDeletedMessageIsGoneForThemAtOnceAndUndoPutsItBack() = runTest {
         val (server, hen, dana) = paired()
         val message = hen.work.async { hen.messaging.shareMedia("dana", listOf("a"), "the sea") }.also { advanceUntilIdle() }.await().single()

@@ -486,6 +486,7 @@ internal class MediaSharing(
         }
         val out = drafts.mapNotNull { m ->
             this.drafts.remove(m.id)
+            for (item in m.media?.items.orEmpty()) for (p in item.uploaded) store.removeDraftUpload(p.blob)
             // Words above a picture go with it (2026-11-28, hen).
             val items = m.media!!.items.filter { it.id !in removed }.map { item -> texts[item.id]?.trim()?.take(MAX_CAPTION)?.let { item.copy(text = it) } ?: item }
             if (items.isEmpty()) null else m to items
@@ -511,7 +512,10 @@ internal class MediaSharing(
             scope?.launch {
                 job?.join()
                 val (peer, group) = conversationOf(m.user)
-                for (blob in parts) if (uploaded.remove("$blob@${m.user}")) runCatching { blobs.unshare(blob, peer, group) }
+                for (blob in parts) {
+                    if (uploaded.remove("$blob@${m.user}")) runCatching { blobs.unshare(blob, peer, group) }
+                    store.removeDraftUpload(blob)
+                }
             }
         }
     }
@@ -1111,6 +1115,30 @@ internal class MediaSharing(
     }
 
     /**
+     * Deletes from the server the previews of drafts the app was closed with (never sent: [MessagingStore.draftUploads]),
+     * once connected on the next start. One a message or an open draft names stays.
+     */
+    suspend fun dropLeftDrafts() {
+        val open = drafts.values.flatMap { m -> m.media?.items.orEmpty().flatMap { it.uploaded } }.map { it.blob }.toSet()
+        for ((blob, chat) in store.draftUploads()) {
+            if (blob in open) continue
+            val sent = mediaMessages().any { m -> m.media?.items.orEmpty().any { item -> item.parts.any { it.blob == blob } } }
+            if (!sent) {
+                val (peer, group) = conversationOf(chat)
+                try {
+                    blobs.unshare(blob, peer, group)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    continue // Tried again on the next start.
+                }
+                files.delete(blob)
+            }
+            store.removeDraftUpload(blob)
+        }
+    }
+
+    /**
      * What this phone shared and hasn't uploaded the originals of yet goes up now where it may (at start, on Wi-Fi or a
      * charger, from the platform's background run); what still waits for Wi-Fi or a charger is handed to the platform.
      */
@@ -1335,6 +1363,8 @@ internal class MediaSharing(
                     }
                     val sealed = files.read(part.blob) ?: throw MissingPreviewException()
                     val peer = if (group == null) message.user else null
+                    // A draft's is noted first, so one the app is closed with is deleted on the next start.
+                    if (message.id in drafts) store.putDraftUpload(part.blob, message.user)
                     // One file goes up at a time, across every message and draft, in turn (2026-12-06, hen: "a smart
                     // queue"): each finishes sooner than all of them sharing the line would.
                     uploader.withLock {
@@ -1344,6 +1374,8 @@ internal class MediaSharing(
                         }
                     }
                     uploaded += mark
+                    // Sent meanwhile: no longer a draft's.
+                    if (message.id !in drafts) store.removeDraftUpload(part.blob)
                     itemDone += sealed.size
                     transfer(item.id, itemDone, itemTotal)
                     done += sealed.size
