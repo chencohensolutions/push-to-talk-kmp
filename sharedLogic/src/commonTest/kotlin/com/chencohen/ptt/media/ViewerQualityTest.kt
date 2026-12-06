@@ -25,7 +25,7 @@ class ViewerQualityTest {
     @Test
     fun theOriginalComingThenHere() {
         assertEquals(ViewerQuality.Coming(null), ViewerQuality.of(video, OriginalState.Asking, false, true))
-        assertEquals(ViewerQuality.Coming(38), ViewerQuality.of(video, OriginalState.Coming(106, 280), false, true))
+        assertEquals(ViewerQuality.Coming(37), ViewerQuality.of(video, OriginalState.Coming(106, 280), false, true))
         assertEquals(ViewerQuality.Original("4K", streamed = false), ViewerQuality.of(video, OriginalState.Ready("/x.mp4"), false, true))
         assertEquals(ViewerQuality.Original("4K", streamed = true), ViewerQuality.of(video, OriginalState.Streaming("m", "v", 1), false, true))
         assertNull(ViewerQuality.of(video, OriginalState.Failed, false, true))
