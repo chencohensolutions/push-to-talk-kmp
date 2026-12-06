@@ -133,7 +133,7 @@ data class MessagingState(
 
 /** Settings › Talk, and each chat's When I'm away. */
 data class TalkSettings(
-    val catchUp: CatchUpMode = CatchUpMode.SHORTEN_PAUSES_AND_SPEED_UP,
+    val catchUp: CatchUpMode = CatchUpMode.SHORTEN_PAUSES,
     val stayConnected: Boolean = false,
     /** The conversation hardware buttons talk in; null: none. */
     val defaultChat: String? = null,
@@ -201,8 +201,6 @@ data class TalkSettings(
     val softRing: Boolean = true,
     /** Settings › Notifications › Message sound: Talk's soft chime (the default; 2026-11-22, hen), or the phone's sound. */
     val softMessage: Boolean = true,
-    /** Settings › Calls › Advanced › 60 fps video (off by default; 2026-11-22, hen): calls and push-to-video. */
-    val video60: Boolean = false,
     /** Call settings › Advanced › Show video stats (off by default; 2026-11-22, hen): a Stats button in video calls. */
     val videoStats: Boolean = false,
     /** Settings › Talk › Quick reply window (on by default; 2026-11-23, hen): a message shows its chat over other apps. */
@@ -1159,7 +1157,7 @@ internal class Messaging(
         me = ::device, now = now, random = random,
         prefs = object : TalkPrefs {
             override val catchUp: CatchUpMode
-                get() = settings.catchUp?.let { name -> CatchUpMode.entries.firstOrNull { it.name == name } } ?: CatchUpMode.SHORTEN_PAUSES_AND_SPEED_UP
+                get() = settings.catchUp?.let { name -> CatchUpMode.entries.firstOrNull { it.name == name } } ?: CatchUpMode.SHORTEN_PAUSES
 
             override fun notifyOnly(chat: String): Boolean = chat in settings.notifyOnlyChats
             override fun urgentThroughDnd(chat: String): Boolean = chat in settings.urgentThroughDndChats
@@ -2083,7 +2081,7 @@ internal class Messaging(
     }
 
     fun talkSettings(): TalkSettings = TalkSettings(
-        catchUp = settings.catchUp?.let { name -> CatchUpMode.entries.firstOrNull { it.name == name } } ?: CatchUpMode.SHORTEN_PAUSES_AND_SPEED_UP,
+        catchUp = settings.catchUp?.let { name -> CatchUpMode.entries.firstOrNull { it.name == name } } ?: CatchUpMode.SHORTEN_PAUSES,
         stayConnected = settings.stayConnected,
         defaultChat = settings.defaultTalkChat,
         hardwareButtons = settings.hardwareButtons,
@@ -2113,7 +2111,6 @@ internal class Messaging(
         keepMicReady = settings.keepMicReady,
         softRing = settings.softRing,
         softMessage = settings.softMessage,
-        video60 = settings.video60,
         videoStats = settings.videoStats,
         quickReply = settings.quickReply,
         quickReplyFor = settings.quickReplyFor,
@@ -2152,7 +2149,8 @@ internal class Messaging(
     )
 
     fun setTalkSettings(talk: TalkSettings) {
-        settings.catchUp = talk.catchUp.name
+        // Written only when changed, so a phone that never chose follows the default (Shorten pauses only).
+        if (talk.catchUp != _state.value.talkSettings.catchUp) settings.catchUp = talk.catchUp.name
         settings.stayConnected = talk.stayConnected
         settings.defaultTalkChat = talk.defaultChat
         settings.hardwareButtons = talk.hardwareButtons
@@ -2184,7 +2182,6 @@ internal class Messaging(
         settings.keepMicReady = talk.keepMicReady
         settings.softRing = talk.softRing
         settings.softMessage = talk.softMessage
-        settings.video60 = talk.video60
         settings.videoStats = talk.videoStats
         settings.quickReply = talk.quickReply
         settings.lowBatteryNoWake = talk.lowBatteryNoWake

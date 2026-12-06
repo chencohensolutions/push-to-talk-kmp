@@ -105,9 +105,13 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_PUSH_REGISTERED)
         set(value) = store.putString(KEY_PUSH_REGISTERED, value)
 
-    /** Settings › Talk › Catch up to live (a `CatchUpMode` name); null: the default. */
+    /**
+     * Settings › Talk › Catch up to live (a `CatchUpMode` name); null: the default. A new key since the default became
+     * Shorten pauses only (2026-12-06, hen): the old one was written with every Talk setting, so it held the old default
+     * on phones that never chose. Its Off or Shorten pauses only is still kept; its "and speed up" follows the default.
+     */
     var catchUp: String?
-        get() = store.getString(KEY_CATCH_UP)
+        get() = store.getString(KEY_CATCH_UP) ?: store.getString(KEY_CATCH_UP_OLD)?.takeIf { it != "SHORTEN_PAUSES_AND_SPEED_UP" }
         set(value) = store.putString(KEY_CATCH_UP, value)
 
     /** Settings › Talk › Stay connected: a foreground service keeps /ws open. */
@@ -382,11 +386,6 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_SOFT_MESSAGE) != "false"
         set(value) = store.putString(KEY_SOFT_MESSAGE, value.toString())
 
-    /** Settings › Calls › Advanced › 60 fps video: off unless turned on. */
-    var video60: Boolean
-        get() = store.getString(KEY_VIDEO_60) == "true"
-        set(value) = store.putString(KEY_VIDEO_60, value.toString())
-
     /** Call settings › Advanced › Show video stats: off unless turned on. */
     var videoStats: Boolean
         get() = store.getString(KEY_VIDEO_STATS) == "true"
@@ -581,12 +580,12 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_KEEP_MIC_READY = "keep_mic_ready"
         private const val KEY_SOFT_RING = "call_soft_ring"
         private const val KEY_SOFT_MESSAGE = "message_soft_sound"
-        private const val KEY_VIDEO_60 = "video_60fps"
         private const val KEY_VIDEO_STATS = "video_stats"
         private const val KEY_QUICK_REPLY = "quick_reply"
         private const val KEY_LOW_BATTERY_NO_WAKE = "low_battery_no_wake"
         private const val KEY_QUICK_TALK_PAGE = "talk_quick_page"
-        private const val KEY_CATCH_UP = "talk_catch_up"
+        private const val KEY_CATCH_UP = "talk_catch_up_v2"
+        private const val KEY_CATCH_UP_OLD = "talk_catch_up"
         private const val KEY_STAY_CONNECTED = "talk_stay_connected"
         private const val KEY_DEFAULT_TALK = "talk_default_chat"
         private const val KEY_HARDWARE_BUTTONS = "talk_hardware_buttons"

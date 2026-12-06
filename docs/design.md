@@ -388,7 +388,7 @@ what was shown (the server sends HIGH only to phones that registered notificatio
   chat's **When I'm away**: Play aloud asks the platform (`TalkHost.prepareToPlay`) for a talk session, Notify only (or
   a session that can't start) shows a notification with Play and Reply (`TalkHost.talkNotify`).
 - **Catch-up** (`CatchUp`, Settings › Talk › Catch up to live): while a live clip plays more than 350 ms behind, the
-  pauses are shortened (a pause keeps its first 100 ms), and with the default the speech plays 1.1 times faster
+  pauses are shortened (a pause keeps its first 100 ms), and with Shorten pauses and speed up (the default until 2026-12-06; now Shorten pauses only) the speech plays 1.1 times faster
   (1.25 more than 2 s behind) with the pitch kept (AudioTrack's time stretching), until it is back at 250 ms. A pause
   is a 20 ms frame under about -45 dBFS (`Silence`). Off plays at normal speed. Clips from the history play at normal
   speed.

@@ -65,8 +65,10 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   or live video.)
 - (No "Send through the server when they're away" row any more: 2026-11-27, hen, decision 9, "push = LiveKit only, no
   upload fallback". A push goes into the talk room only; the server's buffer keeps it for whoever isn't there.)
-- **Catch up to live**: Shorten pauses and speed up (the default), Shorten pauses only, or Off, with a line under
-  each; the chosen one has a teal check.
+- **Catch up to live**: Shorten pauses and speed up, Shorten pauses only (the default since 2026-12-06, hen; it was
+  the first), or Off, with a line under each; the chosen one has a teal check. Kept only once chosen
+  (`talk_catch_up_v2`), so a phone that never chose follows the default; the old key's Off or Shorten pauses only
+  still counts.
 - **Notifications › Notification sound** (2026-11-22, hen; renamed from Message sound 2026-12-02, hen): **Talk soft
   chime** (the default: `res/raw/message_tone.wav`) or **Phone's sound**. It covers messages (`messages_chime` or
   `messages`), missed pushes (`talk_chime` or `talk`) and missed calls (`calls_missed_chime` or `calls_missed`); urgent
@@ -88,11 +90,10 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
 - **Calls › Video** (2026-11-22, hen): **H.265 (smaller, sharper)**, the default where the phone has a hardware H.265
   encoder (2026-11-22, hen; a phone without one sends VP8), or **Standard (VP8)**. With H.265 the phone also sends VP8 (LiveKit's backup codec), so a phone
   that can't decode H.265 still sees it. Calls stay encrypted end to end; it applies from the next call.
-- **Calls › Advanced › 60 fps video** (off by default; 2026-11-22, hen): calls capture 960×720 at 60 fps with a
-  2.5 Mbit/s top layer (30 fps: LiveKit's 4:3 720p preset), and push-to-video 640×480 at 60 fps and 1 Mbit/s (30 fps:
-  700 kbit/s; it was 15 fps and 350 kbit/s). Only where the front camera runs a steady 60 fps at that size; elsewhere
-  the row says so and stays off. A push-to-video burst sends at most `Talk.VIDEO_BUDGET` (7.4 MB, under the server's
-  8 MiB clip) of video, about 85 s at 30 fps and 60 s at 60, then goes on with the voice only.
+- Calls are 30 fps (LiveKit's 4:3 720p preset), push-to-video 640×480 at 30 fps and 700 kbit/s (it was 15 fps and
+  350 kbit/s). A push-to-video burst sends at most `Talk.VIDEO_BUDGET` (7.4 MB, under the server's 8 MiB clip) of
+  video, about 85 s, then goes on with the voice only. (A 60 fps switch was here from 2026-11-22; taken out
+  2026-12-06, hen.)
 - **Calls › Advanced › Show video stats** (off by default; 2026-11-22, hen): the Stats pill in video calls
   ([calls.md](calls.md)).
 - **Calls › Save calls to** (2026-11-22, hen): **Choose a folder** opens Android's folder picker (the phone, an SD
