@@ -1429,6 +1429,9 @@
     <string name="setting_up_body">Making your keys. Only your phones can read your chats.</string>
     <string name="getready_title">Get ready to talk</string>
     <string name="getready_body">%1$d of %2$d done</string>
+    <string name="ready_photo">Your avatar</string>
+    <string name="ready_photo_body">One quick photo, and Talk draws you an illustrated avatar. The photo isn\'t kept.</string>
+    <string name="ready_photo_take">Make my avatar</string>
     <string name="ready_notifications">Notifications</string>
     <string name="ready_notifications_body">So you hear when someone talks to you.</string>
     <string name="ready_mic">Microphone</string>
