@@ -349,8 +349,8 @@
 
     <!-- New chat -->
     <string name="new_chat_title">צ׳אט חדש</string>
-    <string name="new_chat_add">הוספת איש קשר</string>
-    <string name="new_chat_add_body">לסרוק את קוד ה־QR שלהם, או להראות להם את שלך</string>
+    <string name="new_chat_add">הוספת מישהו</string>
+    <string name="new_chat_add_body">לפי אימייל, או קוד QR פנים אל פנים</string>
     <string name="new_chat_contacts">אנשי קשר</string>
     <string name="new_chat_none">אין עדיין אנשי קשר. מוסיפים מישהו בסריקת קוד ה־QR שלו, פנים אל פנים.</string>
 
@@ -532,12 +532,12 @@
     <string name="group_picture_add">הוספת תמונה</string>
     <string name="group_picture_change">החלפת התמונה</string>
     <string name="group_name">שם הקבוצה</string>
-    <string name="group_choose_members">הזמנת אנשי קשר</string>
+    <string name="group_choose_members">הוספת אנשים</string>
     <string name="group_no_contacts">אין עדיין אנשי קשר להזמין. אפשר ליצור את הקבוצה ולהזמין אותם אחר כך.</string>
     <string name="group_create">יצירת קבוצה</string>
     <string name="group_add_members">הוספת חברים</string>
     <string name="group_no_more_contacts">כל אנשי הקשר שלך כבר בקבוצה הזו.</string>
-    <string name="group_invite">הזמנה</string>
+    <string name="group_invite">הוספה</string>
     <string name="group_missing">הקבוצה הזו לא נמצאת בטלפון הזה.</string>
     <string name="group_invited_by">%1$s הזמין אותך</string>
     <string name="group_invitation_body">להצטרף כדי לקרוא ולשלוח הודעות. %1$s והחברים יראו שהצטרפת.</string>
@@ -1481,4 +1481,47 @@
     <string name="joined_remove">לא נכון? הסרה</string>
     <string name="joined_removed">ההסרה של %1$s בוצעה.</string>
     <string name="joined_remove_failed">לא הצלחנו להסיר את %1$s: %2$s</string>
+    <!-- Add someone by email, one scan in person, groups that take anyone (2026-12-06, hen). -->
+    <string name="someone_title">הוספת מישהו</string>
+    <string name="someone_field">האימייל שלהם</string>
+    <string name="someone_help">אם הם עוד לא ב־Talk, אפשר להזמין אותם.</string>
+    <string name="someone_from_groups">מהקבוצות שלך</string>
+    <string name="someone_in_group">ב%1$s</string>
+    <string name="someone_add">הוספה</string>
+    <string name="someone_in_person">פנים אל פנים</string>
+    <string name="someone_qr">להראות או לסרוק קוד QR</string>
+    <string name="someone_qr_body">מחבר אתכם מיד, ומאומת</string>
+    <string name="someone_looking">מחפש…</string>
+    <string name="someone_on_talk">ב־Talk</string>
+    <string name="someone_already">כבר איש קשר שלך</string>
+    <string name="someone_message">הודעה</string>
+    <string name="someone_not_on_talk">%1$s עוד לא ב־Talk</string>
+    <string name="someone_not_on_talk_body">אפשר להזמין: כשיצטרפו, תהיו אנשי קשר.</string>
+    <string name="someone_invite">הזמנה</string>
+    <string name="someone_asked_title">נשלחה בקשה ל%1$s</string>
+    <string name="someone_asked_body">תגיע אליהם התראה עם הוספה. אחרי זה תהיו אנשי קשר.</string>
+    <string name="someone_paired">%1$s עכשיו איש קשר שלך</string>
+    <string name="someone_failed">לא הצלחנו להוסיף: %1$s</string>
+    <string name="asked_title">%1$s רוצה להוסיף אותך</string>
+    <string name="asked_body">ביקשו לפי האימייל שלך. כדאי להוסיף רק אם מכירים.</string>
+    <string name="asked_add">הוספה</string>
+    <string name="asked_ignore">התעלמות</string>
+    <string name="chats_asked_body">ביקשו לפי האימייל שלך.</string>
+    <string name="add_asked_body">%1$s ביקש לפי האימייל שלך. כדאי להוסיף רק אם מכירים; אפשר להשוות מספרי בטיחות אחר כך.</string>
+    <string name="add_add">הוספה</string>
+    <string name="add_ignore">התעלמות</string>
+    <string name="added_in_person_title">%1$s הוסיף אותך</string>
+    <string name="added_in_person_body">סרקו את הקוד שלך פנים אל פנים: אתם אנשי קשר, מאומתים.</string>
+    <string name="added_in_person_message">הודעה</string>
+    <string name="added_in_person_undo">ביטול</string>
+    <string name="added_to_group_title">%1$s הוסיף אותך ל%2$s</string>
+    <string name="added_to_group_body">עם %1$s</string>
+    <string name="added_to_group_body_alone">נכנסת. אפשר לעזוב אם לא רוצים.</string>
+    <string name="added_to_group_open">פתיחה</string>
+    <string name="added_to_group_leave">עזיבה</string>
+    <string name="group_member_add">הוספה</string>
+    <string name="group_member_asked">נשלחה בקשה ל%1$s</string>
+    <string name="group_add_by_email">הוספה לפי אימייל</string>
+    <string name="group_email_not_on_talk">לא ב־Talk: יקבלו הזמנה אחרי שהקבוצה תיווצר</string>
+    <string name="group_email_invite">לא ב־Talk: להזמין אותם לקבוצה</string>
 </resources>

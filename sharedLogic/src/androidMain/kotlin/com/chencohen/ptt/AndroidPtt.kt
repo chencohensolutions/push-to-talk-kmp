@@ -701,6 +701,30 @@ suspend fun removeInvitedFromNotification(context: Context, user: String) {
     withContext(messagingWork) { messaging.removeInvited(user) }
 }
 
+/**
+ * Add or Ignore on "<user> wants to add you" (2026-12-06, hen: Add someone by email): confirms or forgets their ask,
+ * with a short connection.
+ */
+suspend fun answerPairFromNotification(context: Context, user: String, add: Boolean) {
+    val messaging = hub(context)
+    withContext(messagingWork) {
+        if (add) messaging.accept(user) else messaging.decline(user)
+        messaging.wake()
+    }
+}
+
+/** Undo on "<user> added you" (one scan in person): unpairs them. */
+suspend fun undoAddedFromNotification(context: Context, user: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.unpair(user) }
+}
+
+/** Leave on "<owner> added you to <group>": leaves the group this phone joined by itself. */
+suspend fun leaveGroupFromNotification(context: Context, group: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.groups.leave(group) }
+}
+
 /** Mark as read, from a notification. */
 suspend fun markReadFromNotification(context: Context, user: String) {
     val messaging = hub(context)

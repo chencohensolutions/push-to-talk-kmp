@@ -55,6 +55,10 @@ internal class FakeServer {
     private val keys = mutableMapOf<DeviceAddress, Keys>()
     private val tokens = mutableMapOf<String, String>()
     private val tokenFetches = mutableMapOf<String, Int>()
+    /** requestPair's tokens: who asked, the only one each pairs. */
+    private val tokenRequesters = mutableMapOf<String, String>()
+    /** Users' emails (userByEmail). */
+    val emails = mutableMapOf<String, String>()
     private val pending = mutableMapOf<Set<String>, MutableSet<String>>()
     val pairs = mutableSetOf<Set<String>>()
     /** Invite codes and who made them (createInvite), until redeemed. */
@@ -103,7 +107,9 @@ internal class FakeServer {
 
     val groups = mutableMapOf<String, FakeGroup>()
 
-    private fun shareGroup(a: String, b: String) = groups.values.any { a in it.members && b in it.members }
+    private fun shareGroup(a: String, b: String) = groups.values.any {
+        (a in it.members && b in it.members) || (it.owner == a && b in it.invited) || (it.owner == b && a in it.invited)
+    }
 
     private fun FakeGroup.toServer() = ServerGroup(id, owner, members.toList(), invited.toList(), "2026-11-22T10:00:00Z")
 
@@ -255,6 +261,21 @@ internal class FakeServer {
             return code to "2026-11-21T10:10:00Z"
         }
 
+        override suspend fun userByEmail(email: String): FoundUser? {
+            val user = emails.entries.firstOrNull { it.value.equals(email.trim(), ignoreCase = true) }?.key ?: return null
+            if (user == device.user) return null
+            return FoundUser(user, displayNames[user], setOf(user, device.user) in pairs)
+        }
+
+        override suspend fun requestPair(user: String): Pair<String, String> {
+            if (identityKeys[user] == null || user == device.user) throw ApiException(ApiCodes.UNKNOWN_USER, "unknown")
+            if (blocked(device.user, user)) throw ApiException(ApiCodes.BLOCKED, "blocked")
+            val token = "ask${nextId++}".padEnd(22, 'x')
+            tokens[token] = user
+            tokenRequesters[token] = device.user
+            return token to "2026-11-21T10:10:00Z"
+        }
+
         override suspend fun confirmPair(user: String): Boolean {
             val both = setOf(user, device.user)
             if (blocked(user, device.user)) throw ApiException(ApiCodes.BLOCKED, "blocked")
@@ -316,7 +337,7 @@ internal class FakeServer {
         override suspend fun inviteToGroup(group: String, user: String): ServerGroup {
             val g = groupOf(group, device.user)
             if (g.owner != device.user) throw ApiException(ApiCodes.NOT_OWNER, "not owner")
-            if (setOf(user, device.user) !in pairs) throw ApiException(ApiCodes.NOT_PAIRED, "not paired")
+            if (blocked(user, device.user)) throw ApiException(ApiCodes.BLOCKED, "blocked")
             if (user !in g.members && user !in g.invited) g.invited += user
             announceGroup(g, device)
             return g.toServer()
@@ -417,7 +438,9 @@ internal class FakeServer {
             if (blocked(from.user, other)) return result(SendStatus.BLOCKED)
             if (setOf(from.user, other) !in pairs && !shareGroup(from.user, other)) {
                 val token = send.envelopes.filter { it.recipientUser == other }.map { it.routingToken }.toSet().singleOrNull()
-                if (token == null || tokens[token] != other) return result(SendStatus.NOT_PAIRED)
+                if (token == null || tokens[token] != other || tokenRequesters[token].let { it != null && it != from.user }) {
+                    return result(SendStatus.NOT_PAIRED)
+                }
             }
         }
         val want = (other?.let { u -> active(u).keys.map { DeviceAddress(u, it) } }.orEmpty() +

@@ -350,8 +350,8 @@
 
     <!-- New chat (docs/screens/contacts.md) -->
     <string name="new_chat_title">New chat</string>
-    <string name="new_chat_add">Add contact</string>
-    <string name="new_chat_add_body">Scan their QR code, or show them yours</string>
+    <string name="new_chat_add">Add someone</string>
+    <string name="new_chat_add_body">By email, or a QR code in person</string>
     <string name="new_chat_contacts">Contacts</string>
     <string name="new_chat_none">No contacts yet. You add someone by scanning their QR code in person.</string>
 
@@ -529,12 +529,12 @@
     <string name="group_picture_add">Add a picture</string>
     <string name="group_picture_change">Change the picture</string>
     <string name="group_name">Group name</string>
-    <string name="group_choose_members">Invite contacts</string>
+    <string name="group_choose_members">Add people</string>
     <string name="group_no_contacts">No contacts to invite yet. You can make the group and invite them later.</string>
     <string name="group_create">Create group</string>
     <string name="group_add_members">Add members</string>
     <string name="group_no_more_contacts">All your contacts are in this group.</string>
-    <string name="group_invite">Invite</string>
+    <string name="group_invite">Add</string>
     <string name="group_missing">This group isn’t on this phone.</string>
     <string name="group_invited_by">%1$s invited you</string>
     <string name="group_invitation_body">Join to read and send its messages. %1$s and the members will see that you joined.</string>
@@ -1464,4 +1464,47 @@
     <string name="joined_remove">Not them? Remove</string>
     <string name="joined_removed">%1$s was removed.</string>
     <string name="joined_remove_failed">Couldn\'t remove %1$s: %2$s</string>
+    <!-- Add someone by email, one scan in person, groups that take anyone (2026-12-06, hen). -->
+    <string name="someone_title">Add someone</string>
+    <string name="someone_field">Their email</string>
+    <string name="someone_help">If they aren’t on Talk yet, you can invite them.</string>
+    <string name="someone_from_groups">From your groups</string>
+    <string name="someone_in_group">In %1$s</string>
+    <string name="someone_add">Add</string>
+    <string name="someone_in_person">In person</string>
+    <string name="someone_qr">Show or scan a QR code</string>
+    <string name="someone_qr_body">Pairs you at once, and verified</string>
+    <string name="someone_looking">Looking…</string>
+    <string name="someone_on_talk">On Talk</string>
+    <string name="someone_already">Already your contact</string>
+    <string name="someone_message">Message</string>
+    <string name="someone_not_on_talk">%1$s isn’t on Talk yet</string>
+    <string name="someone_not_on_talk_body">Invite them: once they join, you’re contacts.</string>
+    <string name="someone_invite">Invite</string>
+    <string name="someone_asked_title">Request sent to %1$s</string>
+    <string name="someone_asked_body">They get a notification and tap Add. Then you’re contacts.</string>
+    <string name="someone_paired">You and %1$s are contacts</string>
+    <string name="someone_failed">Couldn’t add them: %1$s</string>
+    <string name="asked_title">%1$s wants to add you</string>
+    <string name="asked_body">They asked by your email. Add them only if you know them.</string>
+    <string name="asked_add">Add</string>
+    <string name="asked_ignore">Ignore</string>
+    <string name="chats_asked_body">They asked by your email.</string>
+    <string name="add_asked_body">%1$s asked by your email. Add them only if you know them; you can compare safety numbers later.</string>
+    <string name="add_add">Add</string>
+    <string name="add_ignore">Ignore</string>
+    <string name="added_in_person_title">%1$s added you</string>
+    <string name="added_in_person_body">They scanned your code in person: you’re contacts, verified.</string>
+    <string name="added_in_person_message">Message</string>
+    <string name="added_in_person_undo">Undo</string>
+    <string name="added_to_group_title">%1$s added you to %2$s</string>
+    <string name="added_to_group_body">With %1$s</string>
+    <string name="added_to_group_body_alone">You’re in. Leave if you don’t want it.</string>
+    <string name="added_to_group_open">Open</string>
+    <string name="added_to_group_leave">Leave</string>
+    <string name="group_member_add">Add</string>
+    <string name="group_member_asked">Request sent to %1$s</string>
+    <string name="group_add_by_email">Add by email</string>
+    <string name="group_email_not_on_talk">Not on Talk: gets an invite once the group is made</string>
+    <string name="group_email_invite">Not on Talk: invite them to the group</string>
 </resources>

@@ -715,21 +715,45 @@ fun HomeApp(
                 name == "new" -> NewChatScreen(
                     contacts = messagingState.contacts,
                     back = ::pop,
-                    addContact = { push("add") },
+                    addContact = { push("someone") },
                     openContact = { push("chat/$it") },
                     newGroup = { push("newgroup") },
                 )
+                name == "someone" -> com.chencohen.ptt.ui.contacts.Isolated {
+                    val pairingState by pairing.state.collectAsStateWithLifecycle()
+                    DisposableEffect(page) { onDispose { pairing.clearLookup() } }
+                    com.chencohen.ptt.ui.contacts.AddSomeoneScreen(
+                        state = pairingState,
+                        actions = com.chencohen.ptt.ui.contacts.AddSomeoneActions(
+                            back = ::pop,
+                            lookUp = pairing::lookUp,
+                            clear = pairing::clearLookup,
+                            ask = pairing::ask,
+                            invite = { email -> push("invite/$email") },
+                            open = { push("chat/$it") },
+                            inPerson = { push("add") },
+                        ),
+                    )
+                }
                 name == "newgroup" -> com.chencohen.ptt.ui.contacts.Isolated {
                     var busy by remember { mutableStateOf(false) }
+                    val pairingState by pairing.state.collectAsStateWithLifecycle()
+                    DisposableEffect(page) { onDispose { pairing.clearLookup() } }
                     NewGroupScreen(
-                        contacts = messagingState.contacts,
+                        people = com.chencohen.ptt.ui.groups.GroupPeople(messagingState.contacts, pairingState.suggestions, pairingState.lookup, pairing::lookUp, pairing::clearLookup),
                         back = ::pop,
                         busy = busy,
-                        create = { groupName, picture, members ->
+                        create = { groupName, picture, members, inviteEmail ->
                             busy = true
                             messaging.createGroup(groupName, picture, members) { chat, error ->
                                 busy = false
-                                if (chat != null) saved = "chat/$chat" else messages.post(resources.getString(R.string.contact_failed, error.orEmpty()))
+                                val id = chat?.let { Group.idOf(it) }
+                                when {
+                                    chat == null -> messages.post(resources.getString(R.string.contact_failed, error.orEmpty()))
+                                    // Someone not on Talk: the invite to Talk and this group, over the new chat.
+                                    inviteEmail != null && id != null -> saved = "chat/$chat\ngroupinvite/$id/$inviteEmail"
+                                    else -> saved = "chat/$chat"
+                                }
                             }
                         },
                     )
@@ -739,10 +763,13 @@ fun HomeApp(
                 name.startsWith("groupadd/") && pageUser != null -> com.chencohen.ptt.ui.contacts.Isolated {
                     val group = messagingState.groups.firstOrNull { it.id == pageUser }
                     var busy by remember { mutableStateOf(false) }
+                    val pairingState by pairing.state.collectAsStateWithLifecycle()
+                    DisposableEffect(page) { onDispose { pairing.clearLookup() } }
                     AddMembersScreen(
-                        contacts = messagingState.contacts,
+                        people = com.chencohen.ptt.ui.groups.GroupPeople(messagingState.contacts, pairingState.suggestions, pairingState.lookup, pairing::lookUp, pairing::clearLookup),
                         inGroup = group?.let { g -> (g.members + g.invited).map { it.user }.toSet() }.orEmpty(),
                         back = ::pop,
+                        invite = { email -> push("groupinvite/$pageUser/$email") },
                         busy = busy,
                         add = { users ->
                             busy = true
@@ -782,7 +809,12 @@ fun HomeApp(
                                 }
                             },
                             openMember = { user ->
-                                if (messagingState.contacts.any { it.user == user }) push("contact/$user") else push("add")
+                                if (messagingState.contacts.any { it.user == user }) push("contact/$user") else push("someone")
+                            },
+                            // One who isn't a contact: asked at once (2026-12-06, hen: no QR code needed).
+                            askMember = { user ->
+                                pairing.ask(user, null)
+                                messages.post(resources.getString(R.string.group_member_asked, user))
                             },
                             leave = {
                                 messages.post(resources.getString(R.string.group_leave_confirm), resources.getString(R.string.group_leave)) {
@@ -811,15 +843,23 @@ fun HomeApp(
                         direction = messagingState.talkSettings.directionOf(Group.chatOf(id)),
                     )
                 }
-                name == "invite" -> com.chencohen.ptt.ui.contacts.Isolated {
+                name == "invite" || name.startsWith("invite/") || name.startsWith("groupinvite/") -> com.chencohen.ptt.ui.contacts.Isolated {
                     val pairingState by pairing.state.collectAsStateWithLifecycle()
                     DisposableEffect(page) { onDispose { pairing.clearInvite() } }
                     LaunchedEffect(page) { pairing.refreshWaiting() }
+                    // invite/<email> (Add someone, nobody has it), groupinvite/<group>/<email> (a group by email).
+                    val inviteGroup = if (name.startsWith("groupinvite/")) name.removePrefix("groupinvite/").substringBefore('/') else null
+                    val inviteEmail = when {
+                        inviteGroup != null -> name.removePrefix("groupinvite/").substringAfter('/')
+                        name.startsWith("invite/") -> name.removePrefix("invite/")
+                        else -> ""
+                    }
                     InviteScreen(
                         state = pairingState,
+                        initialEmail = inviteEmail,
                         actions = InviteActions(
                             back = ::pop,
-                            make = pairing::makeFamilyInvite,
+                            make = { who, email -> if (inviteGroup != null) pairing.makeGroupInvite(who, email, inviteGroup) else pairing.makeFamilyInvite(who, email) },
                             // The invite's message: a family invite's short line with its link (the passcode is in
                             // it), else sharedLogic's InviteMessage. This phone sends it; the server sends no mail.
                             share = { invite ->
@@ -883,6 +923,8 @@ fun HomeApp(
                             },
                             backToCode = pairing::back,
                             done = ::home,
+                            message = { user -> saved = "chat/$user" },
+                            undo = pairing::undo,
                         ),
                     )
                 }
@@ -1382,8 +1424,8 @@ private fun HomeCards(state: HomeState, actions: HomeActions) {
         }
         chats.requests.forEach { request ->
             HomeCard(
-                title = stringResource(R.string.chats_request_title, request.user),
-                body = stringResource(R.string.chats_request_body),
+                title = stringResource(if (request.asked) R.string.asked_title else R.string.chats_request_title, request.user),
+                body = stringResource(if (request.asked) R.string.chats_asked_body else R.string.chats_request_body),
                 action = stringResource(R.string.chats_request_action),
                 onAction = { actions.reviewRequest(request.user) },
             )

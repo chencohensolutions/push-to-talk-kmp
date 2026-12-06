@@ -6,11 +6,18 @@
 
 - **New chat** has **New group** first (the group icon in a Raised circle), then Add contact and the contacts.
 - **New group:** the picture (a tap picks a photo; it is made small, at most 192 pixels a side), "Group name", and
-  "Invite contacts": the paired contacts that aren't blocked, each with a tick box. **Create group** (ink, enabled with a
-  name) makes the group with this user as owner, invites the ones ticked, and opens its chat.
+  "Add people" (2026-12-06, hen: groups take anyone): **Add by email** (who has the address is ticked, "On Talk"; an
+  address nobody has shows "Not on Talk: gets an invite once the group is made", ticked), then the paired contacts that
+  aren't blocked and the people from this user's other groups ("In <group>"), each with a tick box. **Create group**
+  (ink, enabled with a name) makes the group with this user as owner, invites the ones ticked, and opens its chat; with
+  an email nobody has, [Invite family](invite.md) opens over the chat with it filled in, and that invite also puts
+  them in the group once they join (`Messaging.newGroupInvite`).
 - **Chats** lists groups among the contacts, newest activity first: the picture (or the name's first letter), the name,
   and the last message with who wrote it ("You: …" for ours), or "N members", or "You’re not in this group anymore".
-  An invitation is a card on top: "<owner> invited you to <group>", **Open** goes to the group's page.
+  An invitation is a card on top: "<owner> invited you to <group>", **Open** goes to the group's page. An invitation
+  from a **contact** is no card: this phone joins by itself and posts "<owner> added you to <group>", "With <names>",
+  with **Open** and **Leave** (2026-12-06, hen: a contact you add is just in). Only someone who isn't the owner's
+  contact answers the invitation.
 - **Group chat:** the header has the picture, the name, and "N members" or "<names> typing…"; a tap opens the group's
   page. Each message of someone else's has its author above it (teal). Ours show "Sent" (no receipts in groups yet).
   Instead of the line to write in: "Join the group on its page to send messages." (an invitation), "Waiting for the
@@ -18,9 +25,11 @@
 - **The group's page:** the picture (the owner taps it to change it) and the name, "N members" or "<owner> invited
   you". An invitation shows **Decline** (outlined) and **Join** (ink). The owner has **Change the name**. **Members**:
   each with what this phone knows of them: Owner, Invited, You, Verified, "Your contact, not verified", or "Added by the
-  owner, not verified by you" (never paired with this user); a tap opens their page (or Add contact for one who isn't
-  a contact). The owner has **Remove** (red, asked in the message bar) on each and **Add members** (the contacts not in
-  it, ticked, then **Invite**). For a member: **When I’m away** (the **Show on the Talk screen** switch is gone,
+  owner, not verified by you" (never paired with this user); a tap opens their page (or Add someone for one who isn't
+  a contact), and one who isn't a contact has **Add**, which asks them to pair as Add someone does ("Request sent to
+  <user>"). The owner has **Remove** (red, asked in the message bar) on each and **Add members** (as New group's people: by email,
+  contacts and people from other groups not in it, ticked, then **Add**; an email nobody on Talk has opens Invite
+  family for this group). For a member: **When I’m away** (the **Show on the Talk screen** switch is gone,
   2026-12-04: every group is on the [Talk screen](quick-talk.md)). Last, in red: **Leave group** (a member) or **Delete group** (the owner), both asked
   first in the message bar.
 

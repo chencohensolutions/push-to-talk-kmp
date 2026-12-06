@@ -29,7 +29,9 @@ Chats and Calls tabs and their segmented pill at the bottom are gone, and Push s
   - A group invitation: **"<owner> invited you to <group>"**, opening the group's page.
   - **"Invite your family"** (2026-12-06), while there is no contact yet: "Send a link to someone. They join in a tap
     and you can talk right away." with **Invite family**, which opens [Invite family](invite.md).
-  - **"<user> wants to pair"**, one per pair request: **Review** opens [Add contact](add-contact.md) on that request.
+  - **"<user> wants to add you"** ("They asked by your email."), one per ask by email (2026-12-06): **Review** opens
+    [Add contact](add-contact.md) on it, with Add and Ignore. ("<user> wants to pair" is a request by QR code from an
+    older app, still answered there.)
 - **No contact or group yet**: the header (Talk and +), the cards, then "No chats yet. Add a contact by scanning their
   QR code." and **New chat**.
 - **The corner**: my profile circle (my own face, else my letter in ink), which opens [Settings](settings.md), and the

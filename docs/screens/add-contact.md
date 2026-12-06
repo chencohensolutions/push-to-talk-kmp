@@ -1,10 +1,33 @@
-# Add contact
+# Add someone and Add contact
+
+## Add someone (2026-12-06, hen: one door to add someone)
+
+`ui/contacts/AddSomeoneScreen.kt`, `PairingController.lookUp` / `ask`; opened from [New chat](contacts.md)'s first row,
+and from a group member's page for one who isn't a contact. Mocks: the project's `pairing-groups/proposal-*.png`.
+
+- **Their email**: once typing pauses on an address (or Search on the keyboard), the server is asked who has it
+  (`userByEmail`). Under the field: "Looking…"; **someone on Talk**: their letter, their name, the address, and **Add**
+  (or "Already your contact" and **Message**); **nobody**: "<email> isn’t on Talk yet", "Invite them: once they join,
+  you’re contacts." and **Invite**, which opens [Invite family](invite.md) with the email filled in.
+- **Add** asks them (`Messaging.askToPair`): the server gives a pairing token of theirs made for this user
+  (`requestPair`), their key comes from their prekey bundles, and the pair request goes as after a scan, with no secret.
+  The row says "Request sent to <user>" and "They get a notification and tap Add. Then you’re contacts." Their phone
+  shows **"<user> wants to add you"** ("They asked by your email. Add them only if you know them.") as a notification
+  with **Add** and **Ignore**, and as a card in [Chats](chats.md) that opens the Review step below. Both sides end
+  **not verified** (the key came from the server); the safety number verifies. When both asked each other, the second
+  ask pairs at once.
+- **From your groups**: before anything is typed, the readers of this user's groups who aren't contacts (or asking),
+  by name, each with "In <group>" and **Add**.
+- **In person**: "Show or scan a QR code", "Pairs you at once, and verified", opens Add contact below.
+
+## Add contact (in person)
 
 Pairing by QR code in person (`ui/contacts/AddContactScreen.kt`, `PairingController`), Signal's "scan or show a code"
 in Journal's look. Opened from [New chat](contacts.md), or from a pair request's card in [Chats](chats.md) (then it
 opens on Review). The code's format and what each phone checks are in [design.md](../design.md), "Pairing".
 
-One scan pairs both: either phone may scan the other's code. Each step takes the code's place:
+One scan pairs both (2026-12-06, hen: no second Pair): either phone may scan the other's code; the scan is the
+scanning user's yes and showing the code the other's, so neither phone asks. Each step takes the code's place:
 
 - **Showing** (the first step): "Meet in person. They scan your code, or you scan theirs: one scan pairs you both.";
   this phone's QR code (black on white, 240 dp), the user's name under it, and "Works once, until <time>". A new code
@@ -18,10 +41,15 @@ One scan pairs both: either phone may scan the other's code. Each step takes the
   (`https://chencohensolutions.github.io/push-to-talk-server-go/pair#…`, a verified App Link on Android; iOS's too);
   Talk's scanner reads both forms. On a phone not set up yet, it opens the wizard's code step, which says it is an Add
   contact code.
-- **Scanned:** their letter, "Pair with <user>?", "You’ll both see each other in Chats, and messages between you are
-  end-to-end encrypted.", **Pair** and **Cancel** (back to the code).
-- **Review** (a pair request): "Pair with <user>?", "<user> scanned your QR code. Pair only if it was them, in front
-  of you.", **Pair** and **Decline** (forgets the request and closes the page).
+- **Scanned:** "Pair with <user>?" with **Pair** and **Cancel**, only for an invite link opened on this phone; a
+  scanned Add contact code goes straight to Sending.
+- **Added by** (the phone that showed its code): "<user> added you", "They scanned your code in person: you’re
+  contacts, verified.", **Message** (their chat) and **Undo** (unpairs them). The phone also posts it as a notification
+  with Message and Undo, for when the page was closed. A new code is made for the next person.
+- **Review** (`PairingStep.Review`): an ask by email, "<user> wants to add you", "<user> asked by your email. Add them
+  only if you know them; you can compare safety numbers later.", **Add** and **Ignore** (forgets it and closes the
+  page). A request by QR code from an older app (which still waits for a second Pair) shows "Pair with <user>?" with
+  **Pair** and **Decline**.
 - **Sending:** their letter, a spinner, "Pairing with <user>…".
 - **Waiting:** "Waiting for <user>": this phone confirmed and they haven't yet; it turns into Paired when they do.
   **Done** goes home.

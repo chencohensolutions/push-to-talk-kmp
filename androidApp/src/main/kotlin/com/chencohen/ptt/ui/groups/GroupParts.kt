@@ -88,14 +88,22 @@ internal fun GroupRow(group: Group, last: TextMessage?, author: String?, unread:
 
 /** A contact with a tick box, for choosing members. */
 @Composable
-internal fun PickRow(contact: Contact, picked: Boolean, onToggle: () -> Unit) {
+internal fun PickRow(contact: Contact, picked: Boolean, onToggle: () -> Unit) =
+    PickRow(contact.user, com.chencohen.ptt.messaging.ChatNames.title(contact), null, picked, onToggle)
+
+/** Someone to tick: their letter, [title], and [line] under it (where this user knows them from), or none. */
+@Composable
+internal fun PickRow(user: String, title: String, line: String?, picked: Boolean, onToggle: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Checkbox, onClick = onToggle).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Avatar(contact.user, 40.dp)
+        Avatar(user, 40.dp)
         Spacer(Modifier.width(14.dp))
-        Text(com.chencohen.ptt.messaging.ChatNames.title(contact), color = LibraryColors.OnBackground, style = LibraryType.RowTitle, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+            Text(title, color = LibraryColors.OnBackground, style = LibraryType.RowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (line != null) Text(line, color = LibraryColors.Muted, style = LibraryType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         Checkbox(checked = picked, onCheckedChange = { onToggle() })
     }
 }

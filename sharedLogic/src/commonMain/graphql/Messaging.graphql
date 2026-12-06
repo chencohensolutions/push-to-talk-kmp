@@ -63,6 +63,14 @@ mutation PairingToken {
   pairingToken { token expiresAt }
 }
 
+query UserByEmail($email: String!) {
+  userByEmail(email: $email) { user displayName paired }
+}
+
+mutation RequestPair($user: String!) {
+  requestPair(user: $user) { token expiresAt }
+}
+
 mutation ConfirmPair($user: String!) {
   confirmPair(user: $user)
 }

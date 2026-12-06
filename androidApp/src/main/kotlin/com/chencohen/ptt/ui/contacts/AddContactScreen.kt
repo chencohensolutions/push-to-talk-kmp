@@ -43,6 +43,10 @@ class AddContactActions(
     val decline: () -> Unit = {},
     val backToCode: () -> Unit = {},
     val done: () -> Unit = {},
+    /** AddedBy: their chat. */
+    val message: (String) -> Unit = {},
+    /** AddedBy: unpairs whoever scanned the code. */
+    val undo: () -> Unit = {},
 )
 
 /**
@@ -62,12 +66,31 @@ internal fun AddContactScreen(state: PairingState, user: String?, actions: AddCo
                 primary = stringResource(R.string.add_pair) to actions.pair,
                 secondary = stringResource(R.string.add_cancel) to actions.backToCode,
             )
-            is PairingStep.Review -> Question(
-                title = stringResource(R.string.add_review_title, step.user),
-                body = stringResource(R.string.add_review_body, step.user),
+            is PairingStep.Review -> if (step.asked) {
+                // They asked by this user's email (2026-12-06, Add someone): Add or Ignore.
+                Question(
+                    title = stringResource(R.string.asked_title, step.user),
+                    body = stringResource(R.string.add_asked_body, step.user),
+                    user = step.user,
+                    primary = stringResource(R.string.add_add) to actions.accept,
+                    secondary = stringResource(R.string.add_ignore) to actions.decline,
+                )
+            } else {
+                Question(
+                    title = stringResource(R.string.add_review_title, step.user),
+                    body = stringResource(R.string.add_review_body, step.user),
+                    user = step.user,
+                    primary = stringResource(R.string.add_pair) to actions.accept,
+                    secondary = stringResource(R.string.add_decline) to actions.decline,
+                )
+            }
+            // One scan pairs both (2026-12-06, hen): who scanned this phone's code, verified, with Undo.
+            is PairingStep.AddedBy -> Question(
+                title = stringResource(R.string.added_in_person_title, step.user),
+                body = stringResource(R.string.added_in_person_body),
                 user = step.user,
-                primary = stringResource(R.string.add_pair) to actions.accept,
-                secondary = stringResource(R.string.add_decline) to actions.decline,
+                primary = stringResource(R.string.added_in_person_message) to { actions.message(step.user) },
+                secondary = stringResource(R.string.added_in_person_undo) to actions.undo,
             )
             is PairingStep.Sending -> Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Avatar(step.user, 72.dp)

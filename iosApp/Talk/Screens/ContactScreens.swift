@@ -77,9 +77,22 @@ struct AddContactScreen: View {
                     Button(L("add_done")) { path = [.conversation(step.user)] }.buttonStyle(.primary)
                 }
             case let step as PairingStepReview:
-                result(title: L("add_review_title", step.user), text: L("add_review_body", step.user)) {
-                    Button(L("add_pair")) { controller.accept() }.buttonStyle(.primary)
-                    Button(L("add_decline")) { controller.decline() }.buttonStyle(.danger)
+                if step.asked {
+                    result(title: L("asked_title", step.user), text: L("add_asked_body", step.user)) {
+                        Button(L("add_add")) { controller.accept() }.buttonStyle(.primary)
+                        Button(L("add_ignore")) { controller.decline() }.buttonStyle(.secondary)
+                    }
+                } else {
+                    result(title: L("add_review_title", step.user), text: L("add_review_body", step.user)) {
+                        Button(L("add_pair")) { controller.accept() }.buttonStyle(.primary)
+                        Button(L("add_decline")) { controller.decline() }.buttonStyle(.danger)
+                    }
+                }
+            case let step as PairingStepAddedBy:
+                // One scan pairs both (2026-12-06, hen): who scanned this phone's code, with Undo.
+                result(title: L("added_in_person_title", step.user), text: L("added_in_person_body")) {
+                    Button(L("added_in_person_message")) { path = [.conversation(step.user)] }.buttonStyle(.primary)
+                    Button(L("added_in_person_undo")) { controller.undo() }.buttonStyle(.secondary)
                 }
             case let step as PairingStepFailed:
                 result(title: L("add_failed_title"), text: Self.message(step.error)) {

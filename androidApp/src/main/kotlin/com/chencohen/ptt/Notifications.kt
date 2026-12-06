@@ -243,6 +243,110 @@ class Notifications(private val context: Context) : MessageNotifier {
         NotificationManagerCompat.from(context).notify(JOINED_TAG, id, notification)
     }
 
+    /** "<user> wants to add you" (2026-12-06, hen: Add someone by email), with Add and Ignore. */
+    override fun pairAsked(user: String, displayName: String?) {
+        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val id = idOf(user)
+        val name = displayName?.takeIf { it.isNotBlank() }?.let { "$it · $user" } ?: user
+        val open = PendingIntent.getActivity(
+            context, id,
+            Intent(context, MainActivity::class.java).setAction(ACTION_OPEN_REQUEST).putExtra(EXTRA_USER, user)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        fun answer(action: String, offset: Int) = PendingIntent.getBroadcast(
+            context, id + offset,
+            Intent(context, NotificationActions::class.java).setAction(action).putExtra(EXTRA_USER, user),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val body = context.getString(R.string.asked_body)
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.asked_title, name))
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(open)
+            .addAction(0, context.getString(R.string.asked_add), answer(ACTION_ADD_ASKED, ADD_OFFSET))
+            .addAction(0, context.getString(R.string.asked_ignore), answer(ACTION_IGNORE_ASKED, IGNORE_OFFSET))
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        NotificationManagerCompat.from(context).notify(ASKED_TAG, id, notification)
+    }
+
+    override fun pairAskAnswered(user: String) {
+        NotificationManagerCompat.from(context).cancel(ASKED_TAG, idOf(user))
+    }
+
+    /** "<user> added you" after a scan of this phone's code in person (2026-12-06, hen: one scan), with Undo. */
+    override fun addedInPerson(contact: com.chencohen.ptt.messaging.Contact) {
+        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val id = idOf(contact.user)
+        val name = contact.name.ifBlank { contact.user }
+        val open = PendingIntent.getActivity(
+            context, id,
+            Intent(context, MainActivity::class.java).setAction(ACTION_OPEN).putExtra(EXTRA_USER, contact.user)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val undo = PendingIntent.getBroadcast(
+            context, id + UNDO_OFFSET,
+            Intent(context, NotificationActions::class.java).setAction(ACTION_UNDO_ADDED).putExtra(EXTRA_USER, contact.user),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val body = context.getString(R.string.added_in_person_body)
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.added_in_person_title, name))
+            .setContentText(body)
+            .setContentIntent(open)
+            .addAction(0, context.getString(R.string.added_in_person_message), open)
+            .addAction(0, context.getString(R.string.added_in_person_undo), undo)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        NotificationManagerCompat.from(context).notify(JOINED_TAG, id, notification)
+    }
+
+    /** "<owner> added you to <group>": a contact's group this phone joined by itself, with Open and Leave. */
+    override fun addedToGroup(group: Group) {
+        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val id = idOf(group.chat)
+        val state = messagingState(context).value
+        val owner = com.chencohen.ptt.messaging.ChatNames.user(state, group.owner)
+        val title = group.name.ifBlank { context.getString(R.string.group_unnamed) }
+        val open = PendingIntent.getActivity(
+            context, id,
+            Intent(context, MainActivity::class.java).setAction(ACTION_OPEN).putExtra(EXTRA_USER, group.chat)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val leave = PendingIntent.getBroadcast(
+            context, id + LEAVE_OFFSET,
+            Intent(context, NotificationActions::class.java).setAction(ACTION_LEAVE_GROUP).putExtra(EXTRA_USER, group.chat).putExtra(EXTRA_GROUP, group.id),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val others = group.readers.map { it.user }.filter { it != group.owner && it != myUser(context) }
+        val body = when (others.size) {
+            0 -> context.getString(R.string.added_to_group_body_alone)
+            else -> context.getString(R.string.added_to_group_body, others.take(2).joinToString(", ") { com.chencohen.ptt.messaging.ChatNames.user(state, it) }, others.size)
+        }
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.added_to_group_title, owner, title))
+            .setContentText(body)
+            .setContentIntent(open)
+            .addAction(0, context.getString(R.string.added_to_group_open), open)
+            .addAction(0, context.getString(R.string.added_to_group_leave), leave)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        NotificationManagerCompat.from(context).notify(JOINED_TAG, id, notification)
+    }
+
     override fun keyAccepted(user: String) {
         NotificationManagerCompat.from(context).cancel(KEY_TAG, idOf(user))
     }
@@ -312,6 +416,17 @@ class Notifications(private val context: Context) : MessageNotifier {
         const val ACTION_STOP_RING = "com.chencohen.ptt.STOP_RING"
         const val ACTION_REMOVE_INVITED = "com.chencohen.ptt.REMOVE_INVITED"
         const val JOINED_TAG = "joined"
+        const val ASKED_TAG = "asked"
+        const val ACTION_OPEN_REQUEST = "com.chencohen.ptt.OPEN_PAIR_REQUEST"
+        const val ACTION_ADD_ASKED = "com.chencohen.ptt.ADD_ASKED"
+        const val ACTION_IGNORE_ASKED = "com.chencohen.ptt.IGNORE_ASKED"
+        const val ACTION_UNDO_ADDED = "com.chencohen.ptt.UNDO_ADDED"
+        const val ACTION_LEAVE_GROUP = "com.chencohen.ptt.LEAVE_GROUP"
+        const val EXTRA_GROUP = "group"
+        private const val ADD_OFFSET = 7_100_000
+        private const val IGNORE_OFFSET = 7_200_000
+        private const val UNDO_OFFSET = 7_300_000
+        private const val LEAVE_OFFSET = 7_400_000
         private const val REMOVE_OFFSET = 7_000_000
         /** Request codes of Stop, apart from Reply (id) and Mark as read (id + 1); ids are even, so an odd offset is safe. */
         private const val STOP_OFFSET = 100_001
@@ -409,6 +524,24 @@ class NotificationActions : BroadcastReceiver() {
         }
         val app = context.applicationContext as TalkApp
         val pending = goAsync()
+        val answers = setOf(Notifications.ACTION_ADD_ASKED, Notifications.ACTION_IGNORE_ASKED, Notifications.ACTION_UNDO_ADDED, Notifications.ACTION_LEAVE_GROUP)
+        if (intent.action in answers) {
+            val action = intent.action
+            app.scope.launch {
+                runCatching {
+                    when (action) {
+                        Notifications.ACTION_ADD_ASKED -> answerPairFromNotification(app, user, add = true)
+                        Notifications.ACTION_IGNORE_ASKED -> answerPairFromNotification(app, user, add = false)
+                        Notifications.ACTION_UNDO_ADDED -> undoAddedFromNotification(app, user)
+                        Notifications.ACTION_LEAVE_GROUP -> intent.getStringExtra(Notifications.EXTRA_GROUP)?.let { leaveGroupFromNotification(app, it) }
+                    }
+                }
+                val tag = if (action == Notifications.ACTION_ADD_ASKED || action == Notifications.ACTION_IGNORE_ASKED) Notifications.ASKED_TAG else Notifications.JOINED_TAG
+                NotificationManagerCompat.from(app).cancel(tag, com.chencohen.ptt.talk.NoticeRules.chatId(user))
+                pending.finish()
+            }
+            return
+        }
         if (intent.action == Notifications.ACTION_REMOVE_INVITED) {
             app.scope.launch {
                 val name = intent.getStringExtra(Notifications.EXTRA_USER).orEmpty()

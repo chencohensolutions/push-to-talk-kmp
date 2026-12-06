@@ -285,34 +285,27 @@ class MessagingTest {
         dana.controller.start()
         advanceUntilIdle()
 
-        // Hen shows her code; Dana scans it.
+        // Hen shows her code; Dana scans it. One scan pairs both (2026-12-06, hen): no "Pair with hen?" on Dana's
+        // phone, and no second Pair on hen's.
         hen.pairing.open()
         advanceUntilIdle()
         val code = assertNotNull(hen.pairing.currentState.code)
         dana.pairing.scanned(code)
-        assertEquals(PairingStep.Scanned("hen"), dana.pairing.currentState.step)
-        dana.pairing.pair()
+        assertEquals(PairingStep.Sending("hen"), dana.pairing.currentState.step)
         advanceUntilIdle()
-        assertEquals(PairingStep.Waiting("hen"), dana.pairing.currentState.step)
-        assertEquals(listOf("hen"), dana.state.contacts.map { it.user })
-        assertFalse(dana.state.contacts.single().paired)
+        assertTrue(setOf("dana", "hen") in server.pairs)
+        assertEquals(PairingStep.Paired("hen"), dana.pairing.currentState.step)
+        assertTrue(dana.state.contacts.single().paired)
+        assertTrue(dana.state.contacts.single().verified)
 
-        // Hen's phone got the pair request with the code's secret, and asks her.
-        val request = hen.state.requests.single()
-        assertEquals("dana", request.user)
+        // Hen's phone took the request with the code's secret by itself, says who added her, verified, with Undo.
+        assertTrue(hen.state.requests.isEmpty())
+        assertEquals(PairingStep.AddedBy("dana"), hen.pairing.currentState.step)
+        assertTrue(hen.state.contacts.single { it.user == "dana" }.paired)
+        assertTrue(hen.state.contacts.single { it.user == "dana" }.verified)
         // The server takes a code once: her screen shows a new one.
         val next = assertNotNull(hen.pairing.currentState.code)
         assertNotEquals(code, next, "a used code isn't shown again")
-        hen.pairing.review("dana")
-        hen.pairing.accept()
-        advanceUntilIdle()
-        assertEquals(PairingStep.Paired("dana"), hen.pairing.currentState.step)
-        assertTrue(setOf("dana", "hen") in server.pairs)
-
-        // The PAIRED envelope tells Dana's phone.
-        assertEquals(PairingStep.Paired("hen"), dana.pairing.currentState.step)
-        assertTrue(dana.state.contacts.single().paired)
-        assertTrue(hen.state.contacts.single { it.user == "dana" }.verified)
 
         // The safety numbers match, and each side's code verifies on the other.
         val henNumber = hen.messaging.safetyNumber("dana")!!
@@ -331,6 +324,139 @@ class MessagingTest {
 
         hen.stop()
         dana.stop()
+    }
+
+    @Test
+    fun addSomeoneByEmailAsksThemAndTheirAddPairs() = runTest {
+        // 2026-12-06 (hen): one door to add someone. Hen types Dana's email: she is on the server, so Add asks her, and
+        // her phone shows "hen wants to add you" with Add; nothing pairs until she taps it.
+        val server = FakeServer()
+        server.emails["dana"] = "dana.cohen@example.com"
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        hen.controller.start()
+        dana.controller.start()
+        advanceUntilIdle()
+        val asked = mutableListOf<String>()
+        dana.messaging.notifier = object : MessageNotifier {
+            override fun incoming(contact: Contact, unread: List<TextMessage>) {}
+            override fun read(user: String) {}
+            override fun pairAsked(user: String, displayName: String?) { asked += user }
+        }
+
+        hen.pairing.lookUp("noa@example.com")
+        advanceUntilIdle()
+        assertEquals(AddLookup.NotOnTalk("noa@example.com"), hen.pairing.currentState.lookup)
+        hen.pairing.lookUp(" Dana.Cohen@example.com")
+        advanceUntilIdle()
+        assertEquals(AddLookup.Found("Dana.Cohen@example.com", "dana", null, false), hen.pairing.currentState.lookup)
+        hen.pairing.ask("dana", null)
+        advanceUntilIdle()
+        assertEquals(AddLookup.Asked("dana", false), hen.pairing.currentState.lookup)
+        assertFalse(setOf("hen", "dana") in server.pairs)
+        assertEquals(listOf("hen"), asked)
+        val request = dana.state.requests.single()
+        assertTrue(request.asked && request.user == "hen")
+
+        dana.pairing.answer("hen", add = true)
+        advanceUntilIdle()
+        assertTrue(setOf("hen", "dana") in server.pairs)
+        assertTrue(dana.state.requests.isEmpty())
+        assertTrue(hen.store.contact("dana")!!.paired && dana.store.contact("hen")!!.paired)
+        assertFalse(hen.store.contact("dana")!!.verified, "asked by email: not verified")
+        assertFalse(dana.store.contact("hen")!!.verified)
+        dana.messaging.sendText("hen", "hi")
+        advanceUntilIdle()
+        assertEquals("hi", hen.state.lastMessages["dana"]?.body)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun anIgnoredAskPairsNobody() = runTest {
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        hen.controller.start()
+        dana.controller.start()
+        advanceUntilIdle()
+        hen.pairing.ask("dana", "Dana Cohen")
+        advanceUntilIdle()
+        assertEquals("Dana Cohen", hen.store.contact("dana")?.displayName)
+        dana.pairing.answer("hen", add = false)
+        advanceUntilIdle()
+        assertTrue(dana.state.requests.isEmpty())
+        assertNull(dana.store.contact("hen"))
+        assertFalse(setOf("hen", "dana") in server.pairs)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun undoUnpairsWhoeverScannedTheCode() = runTest {
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        hen.controller.start()
+        dana.controller.start()
+        advanceUntilIdle()
+        hen.pairing.open()
+        advanceUntilIdle()
+        dana.pairing.scanned(assertNotNull(hen.pairing.currentState.code))
+        advanceUntilIdle()
+        assertEquals(PairingStep.AddedBy("dana"), hen.pairing.currentState.step)
+        hen.pairing.undo()
+        advanceUntilIdle()
+        assertEquals(PairingStep.Showing, hen.pairing.currentState.step)
+        assertFalse(setOf("hen", "dana") in server.pairs)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun anInviteForAGroupPutsTheFriendInItOnceTheyJoin() = runTest {
+        // New group by an email nobody on the server has (2026-12-06): the invite carries the group; once the friend is
+        // paired, the owner's phone invites them, and their phone joins by itself since the owner is a contact.
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        hen.controller.start()
+        dana.controller.start()
+        advanceUntilIdle()
+        val added = mutableListOf<String>()
+        dana.messaging.notifier = object : MessageNotifier {
+            override fun incoming(contact: Contact, unread: List<TextMessage>) {}
+            override fun read(user: String) {}
+            override fun addedToGroup(group: Group) { added += group.name }
+        }
+        val group = hen.messaging.groups.create("Family", null)
+        val made = hen.messaging.newGroupInvite("dana@example.com", "Dana", group.id)
+        dana.pairing.openInvite(made.link.format())
+        dana.pairing.pair()
+        advanceUntilIdle()
+        assertTrue(setOf("hen", "dana") in server.pairs)
+        val held = dana.state.groups.single { it.id == group.id }
+        assertTrue(held.isReader("dana"))
+        assertFalse(held.isInvitation("dana"))
+        assertEquals(listOf("Family"), added)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun addSomeoneSuggestsGroupMembersWhoArentContacts() {
+        val me = "dana"
+        val group = Group(
+            "g1", "hen", name = "Family", version = 2,
+            members = listOf(GroupMember("hen", "k"), GroupMember("dana", "k"), GroupMember("noa", "k"), GroupMember("eli", "k")),
+            serverMembers = listOf("hen", "dana", "noa", "eli"), createdAt = 0,
+        )
+        val state = MessagingState(
+            contacts = listOf(Contact(user = "hen", identityKey = "k", paired = true, addedAt = 0)),
+            requests = listOf(PairRequest("eli", "k", 0)),
+            groups = listOf(group),
+        )
+        assertEquals(listOf(AddSuggestion("noa", "noa", "Family")), suggestionsOf(state, me))
     }
 
     /** Hen and Dana paired by QR code (verified on hen's side), both phones started. */
