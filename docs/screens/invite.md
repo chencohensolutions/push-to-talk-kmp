@@ -26,6 +26,12 @@ tap, as before, and shows "<name> joined Talk", "Joined with your invite as <use
 allowed only to the inviter, for 7 days after they joined; the contact is forgotten here). There is no approval to
 wait for (hen, 2026-12-06: "No wait, notify me after").
 
+**Already on Talk** (2026-12-06, hen): when the email has a user on the server (`Invite.onTalk`), the made screen
+says "<name> is already on Talk. This link gets them back on, on a new phone. To be sure it's them, Talk also emails
+them a sign-in link." The link is the same; opened on a phone that isn't set up it signs them back in
+([enrollment.md](enrollment.md), "Signing back in"), and this phone OKs their new phone at once and shows "<name> is
+back on Talk" with Say hi (`MessageNotifier.cameBack`).
+
 Add contact's old **Invite a friend** (an invite to anyone, 7 days, `makeInvite(email)`) is kept for iOS until its
 screen moves to the family invite.
 

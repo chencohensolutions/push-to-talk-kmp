@@ -1384,6 +1384,43 @@ class MessagingTest {
         dana.stop()
     }
 
+    /**
+     * Signed back in by a mailed link (2026-12-06, hen): the new install starts over by itself (no Start over card),
+     * and the invite's pair request OKs it on the inviter's phone, who hears "Dana is back on Talk".
+     */
+    @Test
+    fun signingBackInStartsOverByItselfAndTheInviterOksIt() = runTest {
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        val back = mutableListOf<String>()
+        hen.messaging.notifier = object : MessageNotifier {
+            override fun incoming(contact: Contact, unread: List<TextMessage>) {}
+            override fun read(user: String) {}
+            override fun cameBack(contact: Contact) {
+                back += contact.user
+            }
+        }
+        pairedByQr(server, hen, dana)
+        dana.stop()
+
+        val again = Phone(server, "dana", 2, this, 9)
+        again.settings.startOverAfterSignIn = true
+        again.controller.start()
+        advanceUntilIdle()
+        assertIs<KeysState.Ready>(again.state.keys, "started over without asking")
+        assertFalse(again.settings.startOverAfterSignIn)
+        assertTrue(server.identityKeys["dana"]!!.contentEquals(again.engine.identityKey()))
+
+        val link = hen.messaging.newInvite("dana@example.com").link
+        again.messaging.acceptInvite(link)
+        advanceUntilIdle()
+        assertNull(hen.store.contact("dana")!!.changedKey, "hen sent the link: her OK is already given")
+        assertEquals(listOf("dana"), back)
+        again.stop()
+        hen.stop()
+    }
+
     @Test
     fun approvalLinksRoundTrip() {
         val key = ByteArray(33) { if (it == 0) 5 else it.toByte() }

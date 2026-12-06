@@ -279,9 +279,79 @@ class EnrollmentControllerTest {
         secret = ByteArray(16) { 1 }, email = email, passcode = null,
     )
 
-    private fun invitePreview(email: String?, displayName: String? = null, name: String? = null) =
+    private fun invitePreview(email: String?, displayName: String? = null, name: String? = null, account: String? = null) =
         """{"data":{"invitePreview":{"__typename":"InvitePreview","inviter":"hen","inviterDisplayName":${displayName?.let { "\"$it\"" } ?: "null"},""" +
-            """"email":${email?.let { "\"$it\"" } ?: "null"},"name":${name?.let { "\"$it\"" } ?: "null"},"expiresAt":"2026-10-24T14:24:00Z"}}}"""
+            """"email":${email?.let { "\"$it\"" } ?: "null"},"name":${name?.let { "\"$it\"" } ?: "null"},""" +
+            """"account":${account?.let { "\"$it\"" } ?: "null"},"expiresAt":"2026-10-24T14:24:00Z"}}}"""
+
+    private val signInSent = """{"data":{"requestSignIn":{"__typename":"SignInSent","user":"dana","displayName":"Dana Cohen",""" +
+        """"email":"da••@example.com","expiresAt":"2026-10-17T15:24:00Z"}}}"""
+
+    private val signedIn = enrolledWithInvite.replace("\"enrollWithInvite\"", "\"completeSignIn\"")
+
+    /**
+     * Signing back in (2026-12-06, hen): Dana reinstalled, and hen's invite to her email says she has an account. The
+     * phone shows Welcome back and asks for a sign-in link at once, bound to a secret it keeps; the mailed link opens
+     * here with that secret, enrolls her, keeps hen's pairing code, and has the phone start over by itself.
+     */
+    @Test
+    fun aReturningUserSignsBackInByTheMailedLink() = runTest {
+        val link = inviteLink("dana@example.com").withPasscode("042917")
+        val controller = controller(server(mapOf(
+            "InvitePreview" to invitePreview("dana@example.com", "Hen Cohen", "Dana", account = "Dana Cohen"),
+            "RequestSignIn" to signInSent,
+            "CompleteSignIn" to signedIn,
+        )))
+        controller.openInvite(link)
+        val sent = controller.awaitStep { it is EnrollmentStep.WelcomeBack && it.sentTo != null || it is EnrollmentStep.Failed }
+        assertEquals(EnrollmentStep.WelcomeBack(sentTo = "da••@example.com"), sent)
+        assertEquals("Dana Cohen", controller.currentState.invite?.account)
+        assertTrue(requests.none { "EnrollWithInvite" in it }, "no joining: she has an account")
+        val asked = requests.single { "RequestSignIn" in it }
+        assertContains(asked, "\"passcode\":\"042917\"")
+        val challenge = Regex("\"challenge\":\"([A-Za-z0-9_-]+)\"").find(asked)!!.groupValues[1]
+        val pending = PttSettings(store).pendingSignIn!!
+        assertEquals(challenge, pending.challenge)
+        assertEquals("da••@example.com", pending.sentTo)
+
+        controller.openSignIn(com.chencohen.ptt.enrollment.SignInLink("T".repeat(43)))
+        assertIs<EnrollmentStep.Enrolled>(controller.awaitStep { it is EnrollmentStep.Enrolled || it is EnrollmentStep.Failed })
+        val completed = requests.single { "CompleteSignIn" in it }
+        assertContains(completed, "\"token\":\"${"T".repeat(43)}\"")
+        val verifier = Regex("\"verifier\":\"([A-Za-z0-9_-]+)\"").find(completed)!!.groupValues[1]
+        assertEquals(challenge, com.chencohen.ptt.enrollment.PendingSignIn.challengeOf(verifier), "the secret the challenge was made from")
+        val settings = PttSettings(store)
+        assertTrue(settings.startOverAfterSignIn)
+        assertNull(settings.pendingSignIn)
+        assertEquals(link.pairCode("tokentokentokentokento").format(), settings.pendingInvitePair)
+    }
+
+    /** A sign-in link opened on a phone that didn't ask for it signs nobody in, and says where to open it. */
+    @Test
+    fun aSignInLinkOnAnotherPhoneSaysSo() = runTest {
+        val controller = controller()
+        controller.openSignIn(com.chencohen.ptt.enrollment.SignInLink("T".repeat(43)))
+        assertEquals(
+            EnrollmentStep.Failed(EnrollmentError.Invite(com.chencohen.ptt.enrollment.InviteProblem.OTHER_PHONE)),
+            controller.currentState.step,
+        )
+        assertTrue(requests.isEmpty())
+    }
+
+    /** Android ended the app while Dana was in her mail: opening Talk again is Welcome back, and the link still opens. */
+    @Test
+    fun aPendingSignInSurvivesTheAppEnding() = runTest {
+        val link = inviteLink("dana@example.com").withPasscode("042917")
+        PttSettings(store).pendingSignIn = com.chencohen.ptt.enrollment.PendingSignIn(
+            invite = link.format(), passcode = "042917", verifier = "v".repeat(43), serverAddress = "https://192.168.50.2:8080",
+            account = "Dana Cohen", sentTo = "da••@example.com",
+        )
+        val controller = controller(server(mapOf("CompleteSignIn" to signedIn)))
+        assertEquals(EnrollmentStep.WelcomeBack(sentTo = "da••@example.com"), controller.currentState.step)
+        assertEquals("Dana Cohen", controller.currentState.invite?.account)
+        controller.openSignIn(com.chencohen.ptt.enrollment.SignInLink("T".repeat(43)))
+        assertIs<EnrollmentStep.Enrolled>(controller.awaitStep { it is EnrollmentStep.Enrolled || it is EnrollmentStep.Failed })
+    }
 
     private val enrolledWithInvite = """{"data":{"enrollWithInvite":{"__typename":"InviteEnrolled","device":""" +
         ENROLLED_JSON.substringAfter("\"enrollDevice\":").substringBefore("}}}").replace("\"__typename\":\"EnrolledDevice\",", "") +

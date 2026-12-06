@@ -69,6 +69,24 @@ internal class PttSettings(private val store: KeyValueStore) {
         set(value) = store.putString(KEY_PENDING_INVITE_PAIR, value)
 
     /**
+     * A sign-in link asked for by a friend's invite and not opened yet (signing back in, enrollment/SignIn.kt): kept so
+     * the mailed link still opens after Android ended the app while the user was in their mail app. Null otherwise.
+     */
+    var pendingSignIn: com.chencohen.ptt.enrollment.PendingSignIn?
+        get() = store.getString(KEY_PENDING_SIGN_IN)?.let {
+            runCatching { json.decodeFromString(com.chencohen.ptt.enrollment.PendingSignIn.serializer(), it) }.getOrNull()
+        }
+        set(value) = store.putString(KEY_PENDING_SIGN_IN, value?.let { json.encodeToString(com.chencohen.ptt.enrollment.PendingSignIn.serializer(), it) })
+
+    /**
+     * Signed back in by a mailed link: the account's key is on the old install, so this phone starts over by itself
+     * (Messaging, replaceIdentityKey, which signs the old one out) instead of asking. Cleared once done.
+     */
+    var startOverAfterSignIn: Boolean
+        get() = store.getString(KEY_START_OVER_AFTER_SIGN_IN) == "true"
+        set(value) = store.putString(KEY_START_OVER_AFTER_SIGN_IN, if (value) "true" else null)
+
+    /**
      * The Link a phone code (LinkCode.format) this phone enrolled with: Messaging asks that phone for the identity key
      * once this one is connected, then forgets it. Null otherwise.
      */
@@ -515,6 +533,8 @@ internal class PttSettings(private val store: KeyValueStore) {
 
     companion object {
         private const val KEY_PENDING_INVITE_PAIR = "pending_invite_pair"
+        private const val KEY_PENDING_SIGN_IN = "pending_sign_in"
+        private const val KEY_START_OVER_AFTER_SIGN_IN = "start_over_after_sign_in"
         private const val KEY_PENDING_LINK = "pending_link"
         private const val KEY_KEEPS_CALLS = "server_keeps_calls"
         private const val KEY_OPEN_ON_TALK = "talk_open_on_talk"

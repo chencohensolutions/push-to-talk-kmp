@@ -60,6 +60,8 @@ internal class FakeServer {
     /** Invite codes and who made them (createInvite), until redeemed. */
     val invites = mutableMapOf<String, String>()
     val inviteEmails = mutableMapOf<String, String?>()
+    /** Emails that have a user here: an invite to one says onTalk (signing back in). */
+    val onTalkEmails = mutableSetOf<String>()
     val inviteNames = mutableMapOf<String, String?>()
     val inviteHours = mutableMapOf<String, Int?>()
     /** (inviter, user) for each removeInvitedUser. */
@@ -289,7 +291,7 @@ internal class FakeServer {
             inviteEmails[code] = email
             inviteNames[code] = name
             inviteHours[code] = hours
-            return CreatedInvite(code, "2026-11-28T10:00:00Z", "123456", code.take(8))
+            return CreatedInvite(code, "2026-11-28T10:00:00Z", "123456", code.take(8), onTalk = email != null && email in onTalkEmails)
         }
 
         override suspend fun removeInvitedUser(user: String): Boolean = removedByInviter.add(device.user to user)

@@ -5,7 +5,7 @@ mutation CreateInvite($email: String, $name: String, $hours: Int) {
   createInvite(email: $email, name: $name, hours: $hours) {
     code
     passcode
-    invite { id email expiresAt }
+    invite { id email onTalk expiresAt }
   }
 }
 
@@ -20,7 +20,7 @@ mutation AcceptInvite($code: String!) {
 query InvitePreview($code: String!) {
   invitePreview(code: $code) {
     __typename
-    ... on InvitePreview { inviter inviterDisplayName email name expiresAt }
+    ... on InvitePreview { inviter inviterDisplayName email name account expiresAt }
     ... on InviteRejected { reason }
   }
 }
@@ -38,7 +38,7 @@ mutation EnrollWithInvite($input: InviteEnrollInput!) {
 
 # This user's invites waiting to be used, and stopping one (2026-11-24, hen: Invite a friend's waiting list).
 query WaitingInvites {
-  invites { id email createdAt expiresAt }
+  invites { id email onTalk createdAt expiresAt }
 }
 
 mutation CancelInvite($id: String!) {
@@ -48,4 +48,25 @@ mutation CancelInvite($id: String!) {
 # The inviter takes out who joined by their invite (2026-12-06, hen: "Not Dana? Remove" on the joined notice).
 mutation RemoveInvitedUser($user: String!) {
   removeInvitedUser(user: $user)
+}
+
+# Signing back in by a friend's invite (2026-12-06, hen): an invite to an email that has a user here mails a sign-in
+# link to that email, which only this phone can open (the server's docs/authentication.md, "Signing back in").
+mutation RequestSignIn($input: SignInRequestInput!) {
+  requestSignIn(input: $input) {
+    __typename
+    ... on SignInSent { user displayName email expiresAt }
+    ... on InviteRejected { reason }
+  }
+}
+
+mutation CompleteSignIn($input: SignInInput!) {
+  completeSignIn(input: $input) {
+    __typename
+    ... on InviteEnrolled {
+      device { user deviceName deviceNumber certificate serial expiresAt caCertificate }
+      pairing { inviter pairingToken { token expiresAt } }
+    }
+    ... on InviteRejected { reason }
+  }
 }

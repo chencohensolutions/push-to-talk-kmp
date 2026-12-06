@@ -61,6 +61,13 @@ sealed interface EnrollmentStep {
      */
     data class InviteCode(val checking: Boolean = false, val error: EnrollmentError? = null) : EnrollmentStep
 
+    /**
+     * Signing back in (2026-12-06, hen): the invite's email has an account here ([InviteInfo.account]), so "Welcome
+     * back, Dana" and a sign-in link mailed to her own email ([EnrollmentController.requestSignIn]), which only this
+     * phone can open. [sentTo] once it was mailed ("da••@gmail.com"), [sending] while asking, [error] what went wrong.
+     */
+    data class WelcomeBack(val sending: Boolean = false, val sentTo: String? = null, val error: EnrollmentError? = null) : EnrollmentStep
+
     data class Registering(val progress: RegistrationProgress) : EnrollmentStep
 
     /** [validUntil] is the certificate's expiry date (yyyy-mm-dd); [deviceNumber] the server's number for this device. */
@@ -126,10 +133,22 @@ enum class InviteProblem {
     WRONG_PASSCODE,
     MISSING_NAME,
     RATE_LIMITED,
+    /** Signing back in: the server can't send the sign-in link (it has no mail set up). */
+    NO_MAIL,
+    /** Signing back in: the sign-in link was opened on another phone than the one that asked for it. */
+    OTHER_PHONE,
+    /** Signing back in: the sign-in link was used, replaced by a newer one, or is over an hour old. */
+    SIGN_IN_LINK_OLD,
 }
 
 /** The invite being redeemed: who it is from, and the address it is for (null: any). */
-data class InviteInfo(val inviter: String, val inviterDisplayName: String?, val email: String?)
+data class InviteInfo(
+    val inviter: String,
+    val inviterDisplayName: String?,
+    val email: String?,
+    /** The name of whoever already has [email] here: signing back in ("Welcome back, Dana"). Null for a new friend. */
+    val account: String? = null,
+)
 
 data class EnrollmentState(
     val serverAddress: String,
@@ -190,6 +209,8 @@ class EnrollmentController internal constructor(
     private val dhtLookup: suspend (key: String, fingerprint: String) -> ServerRecord? = { key, fingerprint ->
         DhtClient().lookup(key, fingerprint)
     },
+    /** The sign-in secret comes from it: the platforms pass a cryptographic source (SecureRandom). */
+    private val random: kotlin.random.Random = kotlin.random.Random.Default,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher + logFailures)
     private var job: Job? = null
@@ -219,6 +240,33 @@ class EnrollmentController internal constructor(
 
     /** Same as `state.value`, typed for Swift. */
     val currentState: EnrollmentState get() = _state.value
+
+    /** A sign-in being completed ([openSignIn]): its failures go back to Welcome back, not to the invite's form. */
+    private var signingIn = false
+
+    init {
+        // Asked for a sign-in link, then Android ended the app while the user was in their mail: back on Welcome back.
+        settings.pendingSignIn?.let { pending ->
+            val link = com.chencohen.ptt.messaging.InviteLink.parse(pending.invite)
+            if (settings.device != null || link == null) settings.pendingSignIn = null else restoreSignIn(pending, link)
+        }
+    }
+
+    private fun restoreSignIn(pending: PendingSignIn, link: com.chencohen.ptt.messaging.InviteLink) {
+        pinned = link.enrollmentLink()
+        inviteLink = link
+        _state.update {
+            it.copy(
+                serverAddress = pending.serverAddress,
+                code = "",
+                serverId = ServerId.format(link.fingerprint),
+                invite = InviteInfo(link.inviter, null, link.email, pending.account),
+                email = link.email.orEmpty(),
+                passcode = pending.passcode,
+                step = EnrollmentStep.WelcomeBack(sentTo = pending.sentTo),
+            )
+        }
+    }
 
     fun start() {
         setStep(EnrollmentStep.EnterCode())
@@ -297,19 +345,22 @@ class EnrollmentController internal constructor(
                 _state.update {
                     it.copy(
                         serverAddress = found,
-                        invite = InviteInfo(preview.inviter, preview.inviterDisplayName, preview.email),
+                        invite = InviteInfo(preview.inviter, preview.inviterDisplayName, preview.email, preview.account),
                         email = preview.email ?: it.email,
                         // The name the inviter typed for them (Invite family): the join screen starts from it.
                         displayName = it.displayName.ifBlank { preview.name.orEmpty() },
                     )
                 }
-                EnrollmentStep.InviteCode()
+                // The email has an account: signing back in, not joining (2026-12-06, hen).
+                if (preview.account != null) EnrollmentStep.WelcomeBack() else EnrollmentStep.InviteCode()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 EnrollmentStep.Failed(e.toEnrollmentError())
             }
             setStep(next)
+            // Welcome back with the link's code: the sign-in link is mailed at once (2026-12-06, hen's mock).
+            if (next is EnrollmentStep.WelcomeBack && _state.value.passcode.length == 6) requestSignIn()
         }
     }
 
@@ -344,6 +395,76 @@ class EnrollmentController internal constructor(
                 // Enrolled with this email: shared with contacts (Settings › Contacts › Your email can change it).
                 if (settings.myEmail == null) settings.myEmail = email?.trim()?.ifBlank { null }
                 inviteLink = null
+            },
+        )
+    }
+
+    /**
+     * Welcome back → a sign-in link mailed to the account's own email (requestSignIn), bound to a new secret this phone
+     * keeps ([PendingSignIn]). Again ("Send again") mails a new link; the earlier one stops working.
+     */
+    fun requestSignIn() {
+        val link = inviteLink ?: return
+        val current = _state.value
+        val step = current.step as? EnrollmentStep.WelcomeBack ?: return
+        if (step.sending) return
+        if (current.passcode.length != 6) return setStep(step.copy(error = EnrollmentError.Invite(InviteProblem.WRONG_PASSCODE)))
+        val pending = PendingSignIn(
+            invite = link.withPasscode(current.passcode).format(),
+            passcode = current.passcode,
+            verifier = PendingSignIn.newVerifier(random),
+            serverAddress = current.serverAddress,
+            account = current.invite?.account.orEmpty(),
+        )
+        // Kept before asking: the mail may come, and be opened, before this phone hears the answer.
+        settings.pendingSignIn = pending
+        setStep(step.copy(sending = true, error = null))
+        job = scope.launch {
+            val next = try {
+                val (found, sent) = reachServer(current.serverAddress) { requestSignIn(it, link.code, current.passcode, pending.challenge) }
+                settings.pendingSignIn = pending.copy(serverAddress = found, sentTo = sent.email)
+                _state.update { it.copy(serverAddress = found) }
+                EnrollmentStep.WelcomeBack(sentTo = sent.email)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                EnrollmentStep.WelcomeBack(sentTo = step.sentTo, error = e.toEnrollmentError())
+            }
+            setStep(next)
+        }
+    }
+
+    /**
+     * The mailed sign-in link opened: enrolls as the account with this phone's secret (completeSignIn), keeps the
+     * inviter's pairing code, and has Messaging start over by itself (the old install is signed out). On a phone that
+     * didn't ask for it, says so ([InviteProblem.OTHER_PHONE]).
+     */
+    fun openSignIn(link: SignInLink) {
+        if (_state.value.step is EnrollmentStep.Registering) return
+        val pending = settings.pendingSignIn
+        val invite = pending?.let { com.chencohen.ptt.messaging.InviteLink.parse(it.invite) }
+        if (pending == null || invite == null) {
+            job?.cancel()
+            return setStep(EnrollmentStep.Failed(EnrollmentError.Invite(InviteProblem.OTHER_PHONE)))
+        }
+        job?.cancel()
+        restoreSignIn(pending, invite)
+        signingIn = true
+        var pairing: String? = null
+        runRegistration(
+            _state.value,
+            enroll = { apollo, deviceName, csr, protection ->
+                val issued = completeSignIn(apollo, link.token, pending.verifier, deviceName, csr, protection)
+                pairing = issued.pairingToken?.let { invite.pairCode(it).format() }
+                issued.certificate
+            },
+            onSaved = {
+                settings.pendingInvitePair = pairing
+                settings.startOverAfterSignIn = true
+                settings.pendingSignIn = null
+                if (settings.myEmail == null) settings.myEmail = invite.email
+                inviteLink = null
+                signingIn = false
             },
         )
     }
@@ -425,6 +546,12 @@ class EnrollmentController internal constructor(
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     val error = e.toEnrollmentError()
+                    // Signing back in: back to Welcome back, where Send again is.
+                    if (signingIn) {
+                        signingIn = false
+                        val shown = if (error == EnrollmentError.Invite(InviteProblem.INVALID_INVITE)) EnrollmentError.Invite(InviteProblem.SIGN_IN_LINK_OLD) else error
+                        return@launch setStep(EnrollmentStep.WelcomeBack(sentTo = settings.pendingSignIn?.sentTo, error = shown))
+                    }
                     // An invite's wrong passcode or email: back to typing it, with what was wrong.
                     if (inviteLink != null && error is EnrollmentError.Invite && error.problem != InviteProblem.INVALID_INVITE) {
                         return@launch setStep(EnrollmentStep.InviteCode(error = error))
@@ -499,9 +626,19 @@ class EnrollmentController internal constructor(
             when (it.step) {
                 is EnrollmentStep.EnterCode -> it.copy(step = EnrollmentStep.Welcome).also { forgetPin() }
                 is EnrollmentStep.InviteCode -> it.copy(step = EnrollmentStep.Welcome).also { forgetPin() }
-                is EnrollmentStep.Registering -> it.copy(step = if (inviteLink != null) EnrollmentStep.InviteCode() else EnrollmentStep.EnterCode())
+                is EnrollmentStep.WelcomeBack -> it.copy(step = EnrollmentStep.Welcome).also { forgetPin(); settings.pendingSignIn = null }
+                is EnrollmentStep.Registering -> it.copy(
+                    step = when {
+                        signingIn -> EnrollmentStep.WelcomeBack(sentTo = settings.pendingSignIn?.sentTo).also { signingIn = false }
+                        inviteLink != null -> EnrollmentStep.InviteCode()
+                        else -> EnrollmentStep.EnterCode()
+                    },
+                )
                 is EnrollmentStep.Confirm -> it.copy(step = EnrollmentStep.EnterCode())
                 is EnrollmentStep.Failed -> when {
+                    it.step.error == EnrollmentError.Invite(InviteProblem.OTHER_PHONE) && settings.pendingSignIn == null ->
+                        it.copy(step = EnrollmentStep.Welcome).also { forgetPin() }
+                    inviteLink != null && it.invite?.account != null -> it.copy(step = EnrollmentStep.WelcomeBack(sentTo = settings.pendingSignIn?.sentTo))
                     inviteLink != null && it.step.error is EnrollmentError.Invite -> it.copy(step = EnrollmentStep.InviteCode())
                     inviteLink != null -> it.copy(step = EnrollmentStep.Welcome).also { forgetPin() }
                     else -> it.copy(code = "", step = EnrollmentStep.EnterCode())
@@ -544,6 +681,7 @@ class EnrollmentController internal constructor(
 
     /** What a QR code scan read: an invite or enrollment link (see [openInvite], [openLink]), or else just the code. */
     fun openScanned(text: String) {
+        SignInLink.parse(text)?.let { return openSignIn(it) }
         com.chencohen.ptt.messaging.InviteLink.parse(text)?.let { return openInvite(it) }
         com.chencohen.ptt.messaging.LinkCode.parse(text)?.let { return openLinkCode(it) }
         parseEnrollmentLink(text)?.let { return openLink(it) }
@@ -567,6 +705,10 @@ class EnrollmentController internal constructor(
      * fills in the code. [PasteResult.NOTHING] when it has neither, and nothing changes.
      */
     fun openPasted(text: String): PasteResult {
+        SignInLink.find(text)?.let {
+            openSignIn(it)
+            return PasteResult.LINK
+        }
         com.chencohen.ptt.messaging.InviteLink.find(text)?.let {
             // The whole invite message pasted: its passcode fills in too.
             openInvite(it, InviteMessage.passcodeIn(text))
@@ -596,6 +738,7 @@ class EnrollmentController internal constructor(
     fun reset() {
         job?.cancel()
         forgetPin()
+        settings.pendingSignIn = null
         _state.update { it.copy(code = "", serverAddress = serverAddress(settings.serverUrl), step = EnrollmentStep.Welcome) }
     }
 
@@ -800,6 +943,10 @@ private fun Exception.toEnrollmentError(): EnrollmentError = when (this) {
             InviteRejectedReason.EMAIL_TAKEN -> InviteProblem.EMAIL_TAKEN
             InviteRejectedReason.WRONG_PASSCODE -> InviteProblem.WRONG_PASSCODE
             InviteRejectedReason.RATE_LIMITED -> InviteProblem.RATE_LIMITED
+            InviteRejectedReason.NO_MAIL -> InviteProblem.NO_MAIL
+            InviteRejectedReason.OTHER_PHONE -> InviteProblem.OTHER_PHONE
+            // The account was removed meanwhile: joining is the way in.
+            InviteRejectedReason.NO_ACCOUNT -> InviteProblem.INVALID_INVITE
             InviteRejectedReason.INVALID_CSR -> return EnrollmentError.RequestRejected
             else -> InviteProblem.INVALID_INVITE
         }

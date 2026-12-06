@@ -156,6 +156,15 @@
 
                 <data android:scheme="ptt" android:host="approve" />
             </intent-filter>
+            <!-- ptt://signin?t=…: a mailed sign-in link (signing back in by a friend's invite). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="ptt" android:host="signin" />
+            </intent-filter>
             <!-- The same links as web addresses (AppLinks, 2026-11-24: mail apps drop ptt:// links), the repo's
                  GitHub Pages; the words after # are the link's. Verified through
                  https://chencohensolutions.github.io/.well-known/assetlinks.json (the release and debug keys), so a
@@ -172,6 +181,7 @@
                 <data android:path="/push-to-talk-server-go/link" />
                 <data android:path="/push-to-talk-server-go/pair" />
                 <data android:path="/push-to-talk-server-go/approve" />
+                <data android:path="/push-to-talk-server-go/signin" />
             </intent-filter>
         </activity>
             <!-- The server's pushes (FCM): a wake-up, then the phone takes its queue. -->
