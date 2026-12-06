@@ -331,7 +331,7 @@ class Notifications(private val context: Context) : MessageNotifier {
         val others = group.readers.map { it.user }.filter { it != group.owner && it != myUser(context) }
         val body = when (others.size) {
             0 -> context.getString(R.string.added_to_group_body_alone)
-            else -> context.getString(R.string.added_to_group_body, others.take(2).joinToString(", ") { com.chencohen.ptt.messaging.ChatNames.user(state, it) }, others.size)
+            else -> context.getString(R.string.added_to_group_body, others.take(2).joinToString(", ") { com.chencohen.ptt.messaging.ChatNames.user(state, it) })
         }
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
