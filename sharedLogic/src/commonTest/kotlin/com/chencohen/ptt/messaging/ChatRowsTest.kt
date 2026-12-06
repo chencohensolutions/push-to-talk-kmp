@@ -892,9 +892,9 @@ class ChatRowsTest {
         val one = build(input(listOf(photo, reply("r1", 20, "p", "i1", outgoing = true).copy(status = MessageStatus.DELIVERED, deliveredAt = 21))))
         // Not two faces under the bubble: the ringed one inside the tray over the reply, the dashed one after the thread.
         assertNull(one.marks["p"])
-        assertEquals(listOf(true), one.marks[ReadMarks.threadTop("r1")]?.map { it.read })
-        assertEquals(listOf(false), one.marks[ReadMarks.foot("p")]?.map { it.read })
-        assertEquals(listOf(false), assertIs<ChatRow.MediaBottom>(one.row("p")).keptMarks.map { it.read })
+        assertEquals(listOf(true), one.marks[ReadMarks.threadTop("r1")]?.filter { !it.under }?.map { it.read })
+        assertEquals(listOf(false), one.marks[ReadMarks.foot("p")]?.filter { !it.under }?.map { it.read })
+        assertEquals(listOf(false), assertIs<ChatRow.MediaBottom>(one.row("p")).keptMarks.filter { !it.under }.map { it.read })
 
         // Two replies, she read the first: ringed after it in the tray, dashed after the thread.
         val two = build(input(listOf(
@@ -902,9 +902,9 @@ class ChatRowsTest {
             reply("r1", 20, "p", "i1", outgoing = true).copy(status = MessageStatus.READ, readAt = 30),
             reply("r2", 25, "p", "i1", outgoing = true).copy(status = MessageStatus.DELIVERED, deliveredAt = 26),
         )))
-        assertEquals(listOf(true), two.marks["r1"]?.map { it.read })
+        assertEquals(listOf(true), two.marks["r1"]?.filter { !it.under }?.map { it.read })
         assertNull(two.marks[ReadMarks.threadTop("r1")])
-        assertEquals(listOf(false), two.marks[ReadMarks.foot("p")]?.map { it.read })
+        assertEquals(listOf(false), two.marks[ReadMarks.foot("p")]?.filter { !it.under }?.map { it.read })
 
         // Read it all: the thread has no faces, one ringed face after it.
         val all = build(input(listOf(
@@ -913,7 +913,7 @@ class ChatRowsTest {
             reply("r2", 25, "p", "i1", outgoing = true).copy(status = MessageStatus.READ, readAt = 31),
         )))
         assertEquals(setOf(ReadMarks.foot("p")), all.marks.keys)
-        assertEquals(listOf(true), all.marks.getValue(ReadMarks.foot("p")).map { it.read })
+        assertEquals(listOf(true), all.marks.getValue(ReadMarks.foot("p")).filter { !it.under }.map { it.read })
 
         // Then a new message, which reached her too: ringed over the replies, dashed under the new message.
         val after = build(input(listOf(
@@ -921,8 +921,8 @@ class ChatRowsTest {
             reply("r1", 20, "p", "i1", outgoing = true).copy(status = MessageStatus.DELIVERED, deliveredAt = 30),
             mine("m", 40, MessageStatus.DELIVERED).copy(deliveredAt = 41),
         )))
-        assertEquals(listOf(true), after.marks[ReadMarks.threadTop("r1")]?.map { it.read })
-        assertEquals(listOf(false), after.marks["m"]?.map { it.read })
+        assertEquals(listOf(true), after.marks[ReadMarks.threadTop("r1")]?.filter { !it.under }?.map { it.read })
+        assertEquals(listOf(false), after.marks["m"]?.filter { !it.under }?.map { it.read })
         assertNull(after.marks[ReadMarks.foot("p")])
     }
 
@@ -937,8 +937,8 @@ class ChatRowsTest {
         val rows = build(input(chat))
         val piece = assertIs<ChatRow.Piece>(rows.row("more@r1"))
         assertEquals(ReadMarks.foot("r1"), piece.foot)
-        assertEquals(listOf(false), piece.marks.map { it.read })
-        assertEquals(listOf(true), rows.marks["r1"]?.map { it.read })
+        assertEquals(listOf(false), piece.marks.filter { !it.under }.map { it.read })
+        assertEquals(listOf(true), rows.marks["r1"]?.filter { !it.under }?.map { it.read })
     }
 
     @Test
