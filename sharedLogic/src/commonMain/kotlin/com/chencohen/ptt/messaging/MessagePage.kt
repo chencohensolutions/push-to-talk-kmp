@@ -95,7 +95,7 @@ class MessagePage private constructor(val root: TextMessage, val entries: List<E
         fun runsOf(messages: List<TextMessage>, replies: Replies, root: TextMessage, item: String): List<List<TextMessage>> {
             val all = replies.of(root.id, item)
             if (all.isEmpty()) return emptyList()
-            val after = messages.filter { it.id != root.id && replies.rootOf(it) != root.id && it.at > root.at && !Replies.isTalk(it) }.map { it.at }
+            val after = messages.filter { it.id != root.id && replies.rootOf(it) != root.id && it.at > root.at && !replies.talk(it) }.map { it.at }
             return all.groupBy { r -> after.count { it <= r.at } }.entries.sortedBy { it.key }.map { it.value }
         }
     }
