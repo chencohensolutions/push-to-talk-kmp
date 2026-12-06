@@ -881,7 +881,12 @@ the previews upload, whole on the server, filled once every phone has it; failed
 it again. While a picture's preview goes up to the server (mine, in the writing colour) or comes down from it (theirs, in
 the accent colour), a small cloud (the server) in its end corner, with an arrow up or down, fills with colour from the bottom (mock
 `transfer-icon.png`, B) (hen, 2026-11-28: "i want to see upload progress and download
-progress from server"; `MediaSharing.transfers`, previews uploaded in 64 KiB pieces). Their phone fetches a message's pictures as it comes, and says it got the message (my received face) only once their
+progress from server"; `MediaSharing.transfers`, previews uploaded in 64 KiB pieces). While a video of mine is made
+into its clip, a film frame the same size sits beside the cloud in that corner, filling the same way, with its
+percent in it (2026-12-06, hen: "the encoding progress should be where the cloud progress is, at the same corner, side
+by side"; `EncodeBadge`); one waiting its turn shows 0%, and ▶ stays plain. Send never waits for either: the message
+is in the chat at once, dashed, and the rest goes on with the app closed (docs/screens/notifications.md, "Sending").
+Their phone fetches a message's pictures as it comes, and says it got the message (my received face) only once their
 previews are on it, and its videos' previews too, unless the chat has Download videos at once turned off (its page;
 on by default since 2026-12-04, hen), when a video's preview comes as the chat is opened (2026-11-28, hen). A video shows its length in a chip. A video with a clip (its 1080p HEVC preview)
 plays in place while it is in the chat's layout, muted, once from start to end (no loop), over its first frame from

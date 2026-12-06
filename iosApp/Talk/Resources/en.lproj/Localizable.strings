@@ -1299,6 +1299,11 @@
 "chat_pill_hour" = "1h";
 "chat_silenced_until" = "Silenced until %1$@";
 "chat_silenced_on" = "Silenced until you turn it off";
+"send_channel" = "Sending";
+"send_to" = "Sending to %1$@";
+"send_encoding" = "Preparing the video · %1$ld%%";
+"send_uploading" = "Uploading · %1$ld%%";
+"send_stop" = "Stop";
 "download_channel" = "Downloads";
 "download_video_from" = "Video from %1$@";
 "download_photo_from" = "Photo from %1$@";

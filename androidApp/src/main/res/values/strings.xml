@@ -1355,6 +1355,12 @@
     <string name="chat_pill_hour">1h</string>
     <string name="chat_silenced_until">Silenced until %1$s</string>
     <string name="chat_silenced_on">Silenced until you turn it off</string>
+    <!-- My pictures and videos on their way after Send: their notification. -->
+    <string name="send_channel">Sending</string>
+    <string name="send_to">Sending to %1$s</string>
+    <string name="send_encoding">Preparing the video · %1$d%%</string>
+    <string name="send_uploading">Uploading · %1$d%%</string>
+    <string name="send_stop">Stop</string>
     <!-- A shared original on its way: its notification. -->
     <string name="download_channel">Downloads</string>
     <string name="download_video_from">Video from %1$s</string>

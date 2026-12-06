@@ -731,19 +731,13 @@ internal fun Picture(message: TextMessage, item: AttachmentContent, preview: sus
         // unmute button); its first frame shows until the clip's does, and again with ▶ once it ended.
         var playing by remember(key) { mutableStateOf(false) }
         if (item.kind == MediaKind.VIDEO && item.clip != null) ClipInChat(message.id, item, onPlaying = { playing = it })
+        // While its clip is made here (mine, in a draft or waiting to go) its progress is in the end corner, beside the
+        // upload's cloud (2026-12-06, hen: "the encoding progress should be where the cloud progress is"), so ▶ stays plain.
+        val encodings = LocalEncoding.current
+        val making by androidx.compose.runtime.remember(encodings, item.id) { androidx.compose.runtime.derivedStateOf { encodings.value[item.id] } }
         if (item.kind == MediaKind.VIDEO && !playing) {
-            // While its clip is made here (mine, in a draft or waiting to go), a ring round ▶ fills as it goes.
-            val encodings = LocalEncoding.current
-            val making by androidx.compose.runtime.remember(encodings, item.id) { androidx.compose.runtime.derivedStateOf { encodings.value[item.id] } }
             Box(Modifier.align(Alignment.Center).size(56.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
                 Icon(LibraryIcons.Play, null, tint = Color.White, modifier = Modifier.size(28.dp))
-                making?.let { done ->
-                    val shown by androidx.compose.animation.core.animateFloatAsState(done, label = "clip")
-                    androidx.compose.material3.CircularProgressIndicator(
-                        progress = { shown }, modifier = Modifier.size(56.dp), color = LibraryColors.Writing, strokeWidth = 3.dp,
-                        trackColor = Color.White.copy(alpha = 0.25f),
-                    )
-                }
             }
         }
         // Going up to the server (mine) or coming down from it (theirs): a small cloud (the server) in the end corner
@@ -751,11 +745,17 @@ internal fun Picture(message: TextMessage, item: AttachmentContent, preview: sus
         // mock transfer-icon.png, B).
         val transfers = LocalTransfers.current
         val transfer by androidx.compose.runtime.remember(transfers, item.id) { androidx.compose.runtime.derivedStateOf { transfers.value[item.id] } }
+        if (making != null || transfer != null) androidx.compose.foundation.layout.Row(
+            Modifier.align(Alignment.BottomEnd).padding(10.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+        making?.let { EncodeBadge(it) }
         transfer?.let { done ->
             val shown by androidx.compose.animation.core.animateFloatAsState(done, label = "transfer")
             val tint = if (message.outgoing) LibraryColors.Writing else LibraryColors.Accent
             Box(
-                Modifier.align(Alignment.BottomEnd).padding(10.dp).size(width = 44.dp, height = 34.dp).drawWithCache {
+                Modifier.size(width = 44.dp, height = 34.dp).drawWithCache {
                     // The cloud in a 44 x 34 box, scaled to the drawn size.
                     val sx = size.width / 44f
                     val sy = size.height / 34f
@@ -793,6 +793,7 @@ internal fun Picture(message: TextMessage, item: AttachmentContent, preview: sus
                 },
             )
         }
+        }
         // Aa: write the words above it (my message, selected).
         words?.let { write ->
             val label = stringResource(R.string.media_text_above)
@@ -814,6 +815,39 @@ internal fun Picture(message: TextMessage, item: AttachmentContent, preview: sus
         // A video's length (when it was taken is on the top half bubble, the time it was sent on the bottom one).
         item.durationMs.takeIf { it > 0 }?.let { Box(Modifier.align(Alignment.BottomStart).padding(8.dp)) { Chip(com.chencohen.ptt.ui.talk.clipLength(it)) } }
     }
+}
+
+/**
+ * A video of mine being made into its clip: a film frame the size of the upload's cloud beside it, filling with colour
+ * from the bottom as it goes, with how far in numbers (2026-12-06, hen: "now its unclear the progress"). Empty at 0
+ * while it waits its turn (one video is made at a time).
+ */
+@Composable
+private fun EncodeBadge(done: Float) {
+    val shown by androidx.compose.animation.core.animateFloatAsState(done, label = "clip")
+    val tint = LibraryColors.Writing
+    Box(
+        Modifier.size(width = 44.dp, height = 34.dp).drawWithCache {
+            val line = 1.6.dp.toPx()
+            val inset = line / 2
+            val frame = androidx.compose.ui.geometry.RoundRect(
+                inset, 4.dp.toPx(), size.width - inset, size.height - inset,
+                androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()),
+            )
+            val path = androidx.compose.ui.graphics.Path().apply { addRoundRect(frame) }
+            val hole = 2.6.dp.toPx()
+            val holes = (0 until 5).map { i -> frame.left + (i + 0.5f) * (frame.width / 5) - hole / 2 }
+            onDrawBehind {
+                drawPath(path, Color(0x8C000000))
+                val top = frame.bottom - frame.height * shown
+                clipPath(path) { drawRect(tint.copy(alpha = 0.85f), androidx.compose.ui.geometry.Offset(0f, top), androidx.compose.ui.geometry.Size(size.width, size.height - top)) }
+                drawPath(path, Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(line))
+                // The film's holes along its top edge.
+                for (x in holes) drawRect(Color.White, androidx.compose.ui.geometry.Offset(x, frame.top + 2.5f * line), androidx.compose.ui.geometry.Size(hole, hole))
+            }
+        }.padding(top = 9.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text("${(shown * 100).toInt()}%", color = Color.White, style = LibraryType.Tiny) }
 }
 
 /** Each video of mine whose clip is being made now (0 to 1), by item id: MediaSharing.encoding. */

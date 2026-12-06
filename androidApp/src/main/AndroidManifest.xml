@@ -215,6 +215,10 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <service
+            android:name=".MediaSendService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
             android:name=".TalkMessagingService"
             android:exported="false">
             <intent-filter>

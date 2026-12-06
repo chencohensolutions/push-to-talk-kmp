@@ -1239,6 +1239,12 @@ internal class Messaging(
                 if (!getting && idleInBack() && waking == 0) socket.stop()
             }
         }
+        // The last of my media sends ended with the app in the back: the connection kept for it closes (2026-12-06).
+        scope.launch {
+            _mediaSends.map { it.isNotEmpty() }.distinctUntilChanged().drop(1).collect { going ->
+                if (!going && idleInBack() && waking == 0) socket.stop()
+            }
+        }
     }
 
     /** Whether the phone is on Wi-Fi or another network that isn't metered (the platform sets it): originals go up at once. */
@@ -2031,7 +2037,8 @@ internal class Messaging(
      * In the back with nothing that needs /ws: no Stay connected, no burst going on, no warm room, no floating
      * bar whose Push shows ([pushShowing]), and no original on its way. Only then is the connection closed.
      */
-    private fun idleInBack() = !foreground && !stayConnected && !talk.busy && live.warmFor() <= now() && live.pushShown == null && !media.gettingOriginals
+    private fun idleInBack() = !foreground && !stayConnected && !talk.busy && live.warmFor() <= now() && live.pushShown == null && !media.gettingOriginals &&
+        _mediaSends.value.isEmpty()
 
     /**
      * The floating bar's Push shows for [chat] (null: the bar went, or the screen turned off or locked under it). While
@@ -2104,7 +2111,7 @@ internal class Messaging(
         if (waking > 1) return
         host?.warm(null, false)
         // Not under the floating bar's Push: a press there goes out at once ([pushShowing]).
-        if (!foreground && !stayConnected && live.pushShown == null && !media.gettingOriginals) socket.stop()
+        if (!foreground && !stayConnected && live.pushShown == null && !media.gettingOriginals && _mediaSends.value.isEmpty()) socket.stop()
     }
 
     fun talkSettings(): TalkSettings = TalkSettings(
@@ -2356,7 +2363,7 @@ internal class Messaging(
     /** Stay connected's service started ([on]) or stopped: /ws stays open in the background while it runs. */
     suspend fun keepConnected(on: Boolean) {
         stayConnected = on
-        if (on) open() else if (!foreground && live.pushShown == null && !media.gettingOriginals) socket.stop()
+        if (on) open() else if (!foreground && live.pushShown == null && !media.gettingOriginals && _mediaSends.value.isEmpty()) socket.stop()
     }
 
     /** Uploads the keys if needed and opens /ws. */
@@ -3491,7 +3498,7 @@ internal class Messaging(
         }
         val status = try {
             // Shared media: its previews go up first (again after a broken upload), then the message that names them.
-            if (message.outgoing && message.media != null) media.upload(message)
+            if (message.outgoing && message.media != null) uploadMedia(message)
             // Read again: pictures sent first may have had their caption written while they uploaded.
             val going = store.message(message.id) ?: message
             sentMedia = going.media
@@ -3507,6 +3514,8 @@ internal class Messaging(
         } catch (e: GroupUnavailableException) {
             MessageStatus.FAILED
         } catch (e: com.chencohen.ptt.media.MissingPreviewException) {
+            MessageStatus.FAILED
+        } catch (e: SendStoppedException) {
             MessageStatus.FAILED
         } catch (e: BlobException) {
             // Refused for good (not allowed now, too big); otherwise (no network, the server down) tried again later.
@@ -3529,6 +3538,44 @@ internal class Messaging(
         return updated
     }
 
+    private val _mediaSends = MutableStateFlow<Set<String>>(emptySet())
+
+    /**
+     * My messages with media whose clips are being made and previews uploaded now, before the message goes (2026-12-06,
+     * hen: "use notification so it will be processed in background, with stop button"). The connection stays open in
+     * the back while there are any, and Android's sending notification shows them ([MediaSends]).
+     */
+    val mediaSends: StateFlow<Set<String>> = _mediaSends.asStateFlow()
+
+    private val mediaSendJobs = mutableMapOf<String, Job>()
+    private val stoppedSends = mutableSetOf<String>()
+
+    /** [message]'s clips made and previews uploaded, as a job [stopMediaSends] can stop; then it fails, with Retry. */
+    private suspend fun uploadMedia(message: TextMessage) = kotlinx.coroutines.coroutineScope {
+        val job = launch { media.upload(message) }
+        mediaSendJobs[message.id] = job
+        _mediaSends.update { it + message.id }
+        try {
+            job.join()
+        } finally {
+            if (mediaSendJobs[message.id] === job) mediaSendJobs.remove(message.id)
+            _mediaSends.update { it - message.id }
+        }
+        if (stoppedSends.remove(message.id) && job.isCancelled) throw SendStoppedException()
+    }
+
+    /**
+     * Stops every send in [mediaSends] (the notification's Stop): its clips stop being made and its uploads stop, and
+     * the message is failed, so its bubble offers Retry, which goes on from what is already on the server.
+     */
+    fun stopMediaSends() {
+        for ((id, job) in mediaSendJobs.toList()) {
+            stoppedSends += id
+            media.stopSending(id)
+            job.cancel()
+        }
+    }
+
     /** Sends what waits in the outbox, oldest first; once connected. */
     suspend fun flushOutbox() {
         for (message in store.messages().filter { it.outgoing && it.status == MessageStatus.PENDING }) {
@@ -3539,7 +3586,11 @@ internal class Messaging(
     /** Tries a text that failed again (the user's Retry). */
     suspend fun retry(id: String) {
         val message = store.message(id)?.takeIf { it.outgoing && it.status == MessageStatus.FAILED } ?: return
-        deliver(message.copy(status = MessageStatus.PENDING))
+        // Dashed again while it goes (a video's clip is made again then, if a Stop left it unmade).
+        val pending = message.copy(status = MessageStatus.PENDING)
+        store.putMessage(pending)
+        publish()
+        deliver(pending)
     }
 
     /**
@@ -4637,3 +4688,6 @@ interface WarmHost {
 }
 
 
+
+/** A media send stopped by its user (the sending notification's Stop): the message fails, with Retry. */
+class SendStoppedException : Exception("Stopped")

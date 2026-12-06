@@ -20,6 +20,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.withContext
 import kotlin.random.asKotlinRandom
@@ -643,6 +644,23 @@ suspend fun playClip(context: Context, id: String) {
 
 /** The originals asked for on this phone, by "message/item" (OriginalDownloadService's notification). */
 fun originalStates(context: Context): kotlinx.coroutines.flow.StateFlow<Map<String, com.chencohen.ptt.media.OriginalState>> = hub(context).media.originals
+
+/** My media messages being encoded and uploaded now, before they go (MediaSendService starts on them). */
+fun mediaSendIds(context: Context): kotlinx.coroutines.flow.StateFlow<Set<String>> = hub(context).mediaSends
+
+/** What the sending notification shows of [mediaSendIds]: the step and how far; null: nothing going. */
+fun mediaSendProgress(context: Context): kotlinx.coroutines.flow.Flow<com.chencohen.ptt.media.MediaSend?> {
+    val messaging = hub(context)
+    return kotlinx.coroutines.flow.combine(messaging.mediaSends, messaging.media.encoding, messaging.media.uploads) { ids, encoding, uploads ->
+        com.chencohen.ptt.media.MediaSend.of(ids.mapNotNull { messaging.store.message(it) }, encoding, uploads)
+    }.flowOn(messagingWork)
+}
+
+/** The sending notification's Stop: those messages fail, with Retry in the chat. */
+suspend fun stopMediaSends(context: Context) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.stopMediaSends() }
+}
 
 /** A kept message with shared media; null: not kept. */
 suspend fun mediaMessageOf(context: Context, id: String): com.chencohen.ptt.messaging.TextMessage? {

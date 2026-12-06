@@ -70,6 +70,16 @@ push whose release is newer than the app, whether or not Play shows the build ye
 its Update. When Play has downloaded it while Talk is off screen and something is going on (a call, talk), "Talk 1.5.0
 is ready to install", "Tap to restart Talk and finish the update."; with nothing going on it installs by itself.
 
+## Sending (2026-12-06, hen: "i want to be able to push send before everything uploaded and forget about it")
+
+While my pictures and videos are being made ready and uploaded after Send, an ongoing notification on the Sending
+channel (low importance, no sound) keeps the app running so leaving it doesn't stop them (`MediaSendService`, a
+dataSync foreground service, started from Send): "Sending to Dana", "Preparing the video · 40%" while a clip is made,
+then "Uploading · 60%", with a bar and **Stop**. Stop stops them: the messages turn failed (red time) and a tap on one
+sends it again, going on from what is already on the server and making any clip that was cut off. Tapping the
+notification opens the chat. Android shows it only after about 10 seconds, so a quick send never shows one. It goes
+when the last message has gone.
+
 ## Talk (background)
 
 Three channels, so each can be tuned or hidden on its own in Android's settings:

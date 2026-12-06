@@ -1364,6 +1364,12 @@
     <string name="chat_pill_hour">שעה</string>
     <string name="chat_silenced_until">השתקה עד %1$s</string>
     <string name="chat_silenced_on">השתקה עד שאכבה</string>
+    <!-- My pictures and videos on their way after Send: their notification. -->
+    <string name="send_channel">שליחה</string>
+    <string name="send_to">בשליחה אל %1$s</string>
+    <string name="send_encoding">הכנת הסרטון · %1$d%%</string>
+    <string name="send_uploading">העלאה · %1$d%%</string>
+    <string name="send_stop">עצירה</string>
     <!-- A shared original on its way: its notification. -->
     <string name="download_channel">הורדות</string>
     <string name="download_video_from">סרטון מ־%1$s</string>
