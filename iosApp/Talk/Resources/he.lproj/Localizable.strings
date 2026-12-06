@@ -1354,9 +1354,9 @@
 "setting_up_body" = "יוצרים מפתחות. רק הטלפונים שלך יכולים לקרוא את הצ'אטים.";
 "getready_title" = "מתכוננים לדבר";
 "getready_body" = "%1$ld מתוך %2$ld";
-"ready_photo" = "האווטאר שלך";
-"ready_photo_body" = "תמונה אחת מהירה, ו־Talk מצייר ממנה אווטאר מאויר. התמונה לא נשמרת.";
-"ready_photo_take" = "יצירת אווטאר";
+"ready_photo" = "הדמותן שלך";
+"ready_photo_body" = "תמונה אחת מהירה, ו־Talk מצייר ממנה דמותן מאויר. התמונה לא נשמרת.";
+"ready_photo_take" = "יצירת דמותן";
 "ready_notifications" = "התראות";
 "ready_notifications_body" = "כדי לשמוע כשמישהו מדבר.";
 "ready_mic" = "מיקרופון";
