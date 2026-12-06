@@ -598,6 +598,9 @@ Their live draft and the message it becomes are one item (LiveKeys: the same key
 where it is: no remove and insert, no scroll. When their draft's end comes before the message, the draft stays where it is
 for up to 1.5 s, so the message lands in its place instead of the draft going and the message coming anew. Start and end
 are the language's (the bubble at the start side, the grow origin at its bottom start corner, right in Hebrew).
+The message it became has its gap of faces under it as any other (2026-12-06, hen's S25: in a group, a message written
+with Live typing had none while the chat stayed open, so the faces that belonged under it, who has it and who read up
+to it, waited in the gap above).
 
 ## Their read face beside the bubble (2026-11-26, hen: "the little avatar is misplacing often and makes problems")
 
