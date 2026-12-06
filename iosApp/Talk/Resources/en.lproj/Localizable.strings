@@ -920,7 +920,7 @@
 "car_talking_to" = "Talking to %1$@ · %2$@";
 "car_nothing_heard" = "Nothing heard";
 "face_title" = "Your picture";
-"face_body" = "Take a selfie or pick a photo, and Talk draws your face in a few styles. You choose one; it shows in your contacts’ chats instead of your letter.";
+"face_body" = "Take a selfie or pick a photo, and Talk draws your avatar from it. It shows in your contacts’ chats instead of your letter.";
 "face_private" = "Drawn on this phone. The photo is never kept or sent; only the drawing goes to your contacts, end to end.";
 "face_take_selfie" = "Take a selfie";
 "face_pick_photo" = "Pick a photo";
