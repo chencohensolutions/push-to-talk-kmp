@@ -320,7 +320,11 @@ what was shown (the server sends HIGH only to phones that registered notificatio
   accepted; the owner's phone then signs them in as members when it sees the server's list). A user only on the
   server's list is never one: editing groups.json adds nobody who can read (GroupsTest checks it).
 - **Members this user never paired with** are trusted on the key the owner named, and show as "Added by the owner, not
-  verified by you" on the group's page. Their sessions open from the server's prekey bundles only on that key.
+  verified by you" on the group's page. Their sessions open from the server's prekey bundles only on that key. That
+  includes a contact whose pairing never finished (2026-12-06: Hadar's phone kept Sharon's old key from such a pairing,
+  so after Sharon started over nothing of hers opened in the group). Each refresh of the groups puts right a phone that
+  trusts another key for them than the one every group of theirs names: it trusts the named key and asks the owner for
+  the group's history, for what it couldn't open meanwhile (`Groups.trustNamedKeys`).
 - **Sender keys.** Each device has one libsignal sender key per group (`Group.senderKeyId`, a distribution id). It goes
   as `Content.senderKey` over the pairwise sessions to readers' devices (and this user's other phones) that don't have
   it (`Group.keyHolders`), never to anyone else; a phone takes one only from a member or one the owner invited, on the
