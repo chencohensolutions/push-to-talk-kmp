@@ -287,7 +287,7 @@ class EnrollmentControllerTest {
     private val signInSent = """{"data":{"requestSignIn":{"__typename":"SignInSent","user":"dana","displayName":"Dana Cohen",""" +
         """"email":"da••@example.com","expiresAt":"2026-10-17T15:24:00Z"}}}"""
 
-    private val signedIn = enrolledWithInvite.replace("\"enrollWithInvite\"", "\"completeSignIn\"")
+    private val signedIn get() = enrolledWithInvite.replace("\"enrollWithInvite\"", "\"completeSignIn\"")
 
     /**
      * Signing back in (2026-12-06, hen): Dana reinstalled, and hen's invite to her email says she has an account. The
