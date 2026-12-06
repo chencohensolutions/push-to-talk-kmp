@@ -187,8 +187,8 @@ data class TalkSettings(
     val talkVolume: Double = com.chencohen.ptt.talk.TalkLoudness.DEFAULT_SHARE,
     /** Settings › Talk › Boost voice (off by default; VoiceBoost). */
     val boostVoice: Boolean = false,
-    /** Settings › Talk › Keep the microphone ready while Push shows (on by default, see PttSettings.keepMicReady). */
-    val keepMicReady: Boolean = true,
+    /** Settings › Talk › Keep the microphone ready while Push shows (off by default, see PttSettings.keepMicReady). */
+    val keepMicReady: Boolean = false,
     /** Settings › Talk › Lower other audio while someone talks (on by default; TalkDuck). */
     val lowerOthersForTalk: Boolean = true,
     /** Settings › Talk › Write out my missed pushes (on by default; 2026-11-30, hen; PushTexts). */
@@ -2179,7 +2179,7 @@ internal class Messaging(
         if (talk.speechLanguageFor != before.speechLanguageFor) settings.speechLanguageFor = talk.speechLanguageFor
         settings.talkVolume = talk.talkVolume
         settings.boostVoice = talk.boostVoice
-        settings.keepMicReady = talk.keepMicReady
+        if (talk.keepMicReady != before.keepMicReady) settings.keepMicReady = talk.keepMicReady
         settings.softRing = talk.softRing
         settings.softMessage = talk.softMessage
         settings.videoStats = talk.videoStats

@@ -138,7 +138,8 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   else's push is heard, music and videos in other apps go quieter (transient audio focus, "may duck"; `TalkDuck`) and
   come back 2 s after the last one ends. Off: no audio focus is taken for talk, other apps play at full volume. Some
   music apps pause instead of dimming.
-- **Keep the microphone ready while Push shows** (on by default; 2026-11-30, hen: "every time the button is visible,
+- **Keep the microphone ready while Push shows** (off by default since 2026-12-06, hen, kept under its own key
+  `keep_mic_ready_v2` so phones that never chose follow it; on by default before; 2026-11-30, hen: "every time the button is visible,
   open the mic to be able to push quickly"): on every surface (the chat, the Talk tab, the floating chat and bar,
   idle after Stop too) the recorder is prewarmed (LiveKit's `prewarmRecording`) while a Push button shows, and again
   after every push, the Mute button's and a hands-free stop included, so a press is live at once. Android's green
