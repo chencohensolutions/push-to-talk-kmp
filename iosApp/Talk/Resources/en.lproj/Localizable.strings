@@ -924,17 +924,12 @@
 "face_private" = "Drawn on this phone. The photo is never kept or sent; only the drawing goes to your contacts, end to end.";
 "face_take_selfie" = "Take a selfie";
 "face_pick_photo" = "Pick a photo";
-"face_pick_style" = "Pick the one you like";
 "face_use" = "Use this picture";
 "face_skip" = "Skip for now";
 "face_remove" = "Remove my picture";
 "face_no_face" = "No face found in that photo. Try one where your face is clear and facing the camera.";
 "face_no_camera" = "Talk needs the camera for a selfie. Allow it, or pick a photo instead.";
 "face_offline" = "Needs the internet once";
-"face_style_soft" = "Soft";
-"face_style_painted" = "Painted";
-"face_style_hand_drawn" = "Hand-drawn";
-"face_style_ink" = "Ink";
 "settings_picture_title" = "Your picture";
 "settings_picture_body" = "A drawing of your face, made on this phone";
 "face_expressions" = "Your faces, to send in chats";

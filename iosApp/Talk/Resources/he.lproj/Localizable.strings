@@ -923,17 +923,12 @@
 "face_private" = "הציור נעשה בטלפון הזה. התמונה לא נשמרת ולא נשלחת; רק הציור עובר לאנשי הקשר, מוצפן מקצה לקצה.";
 "face_take_selfie" = "צילום עצמי";
 "face_pick_photo" = "בחירת תמונה";
-"face_pick_style" = "בחרו את מה שאהבתם";
 "face_use" = "להשתמש בתמונה הזו";
 "face_skip" = "לא עכשיו";
 "face_remove" = "להסיר את התמונה שלי";
 "face_no_face" = "לא נמצאו פנים בתמונה. נסו תמונה שבה הפנים ברורות ומול המצלמה.";
 "face_no_camera" = "‏Talk צריכה את המצלמה בשביל צילום עצמי. אפשרו אותה, או בחרו תמונה במקום.";
 "face_offline" = "צריך מרשתת פעם אחת";
-"face_style_soft" = "רך";
-"face_style_painted" = "צבוע";
-"face_style_hand_drawn" = "ציור יד";
-"face_style_ink" = "דיו";
 "settings_picture_title" = "התמונה שלך";
 "settings_picture_body" = "ציור של הפנים שלך, שנעשה בטלפון";
 "face_expressions" = "הפרצופים שלך, לשליחה בהתכתבויות";

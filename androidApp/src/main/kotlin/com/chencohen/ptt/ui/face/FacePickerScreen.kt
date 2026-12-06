@@ -74,16 +74,10 @@ internal object PictureAsked {
     fun setChosen(context: Context, chosen: Boolean) = prefs(context).edit().putBoolean("picture_chosen", chosen).apply()
 }
 
-private fun styleName(style: FaceStyle): Int = when (style) {
-    FaceStyle.SOFT -> R.string.face_style_soft
-    FaceStyle.PAINTED -> R.string.face_style_painted
-    FaceStyle.HAND_DRAWN -> R.string.face_style_hand_drawn
-    FaceStyle.INK -> R.string.face_style_ink
-}
 
 /**
- * Your picture (2026-11-24, hen; docs/screens/picture.md): a selfie or a photo, drawn on the phone in every style side
- * by side, each on light and dark; the person keeps one. The photo is never kept or sent. [onboarding]: shown once
+ * Your picture (2026-11-24, hen; docs/screens/picture.md): a selfie or a photo, drawn on the phone in the one style
+ * (Soft; the others taken out 2026-12-06, hen), shown on light and dark. The photo is never kept or sent. [onboarding]: shown once
  * after enrolling, with Skip (it never blocks, also without a network).
  */
 @Composable
@@ -112,7 +106,7 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit) {
     }
     val hasPicture = faceOf("") != null
 
-    // The first style's model starts downloading as the step opens; the rest follow, one by one.
+    // The style's model starts downloading as the step opens.
     LaunchedEffect(Unit) { for (style in FaceStyle.entries) FaceMaker.download(context, style) }
 
     fun use(photo: Bitmap?) {
@@ -214,12 +208,8 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit) {
             if (noCamera) Text(stringResource(R.string.face_no_camera), color = LibraryColors.Error, style = LibraryType.Body, textAlign = TextAlign.Center)
             if (noFace) Text(stringResource(R.string.face_no_face), color = LibraryColors.Error, style = LibraryType.Body, textAlign = TextAlign.Center)
             prepared?.let {
-                Text(stringResource(R.string.face_pick_style), color = LibraryColors.Muted, style = LibraryType.Body, textAlign = TextAlign.Center)
-                FaceStyle.entries.chunked(2).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { style -> StyleTile(style, drawn[style], chosen == style, Modifier.weight(1f)) { if (drawn[style] != null) chosen = style } }
-                    }
-                }
+                // One style (2026-12-06, hen): the drawn face, large, with nothing to pick.
+                FaceStyle.entries.forEach { style -> StyleTile(style, drawn[style], Modifier.fillMaxWidth(0.7f)) }
             }
             set?.let { faces ->
                 Text(stringResource(R.string.face_expressions), color = LibraryColors.Muted, style = LibraryType.Body, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
@@ -296,16 +286,15 @@ internal fun expressionName(e: com.chencohen.ptt.face.Expression): Int = when (e
     com.chencohen.ptt.face.Expression.ANGRY -> R.string.face_expr_angry
 }
 
-/** One style: the face on light and dark at once (split down the middle), its name, a ring while its model comes. */
+/** The drawn face on light and dark at once (split down the middle), a ring while its model comes. */
 @Composable
-private fun StyleTile(style: FaceStyle, picture: Bitmap?, chosen: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun StyleTile(style: FaceStyle, picture: Bitmap?, modifier: Modifier) {
     val progress by FaceMaker.progressOf(style).collectAsState()
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
                 .background(Brush.horizontalGradient(0.5f to Color(0xFFF4F4F2), 0.5f to Color(0xFF1C1E20)))
-                .border(if (chosen) 3.dp else 1.dp, if (chosen) LibraryColors.OnBackground else LibraryColors.Muted.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
-                .clickable(role = Role.RadioButton, onClick = onClick),
+                .border(1.dp, LibraryColors.Muted.copy(alpha = 0.3f), RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center,
         ) {
             if (picture != null) {
@@ -318,7 +307,6 @@ private fun StyleTile(style: FaceStyle, picture: Bitmap?, chosen: Boolean, modif
                 else CircularProgressIndicator(Modifier.size(24.dp), color = LibraryColors.Muted, strokeWidth = 2.dp)
             }
         }
-        Text(stringResource(styleName(style)), color = LibraryColors.OnBackground, style = LibraryType.Caption, modifier = Modifier.padding(top = 4.dp))
     }
 }
 

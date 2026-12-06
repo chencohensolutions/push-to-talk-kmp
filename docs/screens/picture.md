@@ -7,10 +7,9 @@ home. A phone that just joined offers it in Get ready instead, as its first step
 - **Before a photo:** the current picture (or a letter circle), a line on what it is, **Take a selfie** (the camera app,
   asked to start on the front camera) and **Pick a photo** (the photo picker), and the privacy line: drawn on this phone,
   the photo never kept or sent. Onboarding adds **Skip for now**; it never blocks, with or without a network.
-- **After a photo:** "Pick the one you like" over a 2×2 grid, one tile per style (Soft, Painted, Hand-drawn, Ink). Each
-  tile is split light and dark down the middle, so the cut-out shows on both themes. A tile shows a progress ring while
-  its model downloads, a spinner while it draws, or "Needs the internet once". The first drawn is chosen; a tap chooses
-  another (thick ink border).
+- **After a photo:** the face drawn in the one style (Soft; 2026-12-06, hen: "use only the first style, remove the
+  other styles"), one large tile split light and dark down the middle, so the cut-out shows on both themes. It shows
+  a progress ring while its model downloads, a spinner while it draws, or "Needs the internet once". Nothing to pick.
 - **Use this picture** saves it and sends it to contacts and groups, end to end. Take a selfie and Pick a photo stay
   below to try again.
 - No face in the photo: a red line asks for one with the face clear and facing the camera.
