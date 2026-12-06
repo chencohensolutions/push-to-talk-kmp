@@ -692,6 +692,15 @@ suspend fun replyFromNotification(context: Context, user: String, body: String) 
     }
 }
 
+/**
+ * "Not them? Remove" on a joined notice (2026-12-06, hen): takes out [user], who joined by this user's invite. Throws
+ * when the server refused or couldn't be reached.
+ */
+suspend fun removeInvitedFromNotification(context: Context, user: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.removeInvited(user) }
+}
+
 /** Mark as read, from a notification. */
 suspend fun markReadFromNotification(context: Context, user: String) {
     val messaging = hub(context)

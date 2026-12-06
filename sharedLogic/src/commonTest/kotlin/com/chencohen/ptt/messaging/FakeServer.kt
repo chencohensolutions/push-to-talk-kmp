@@ -60,6 +60,10 @@ internal class FakeServer {
     /** Invite codes and who made them (createInvite), until redeemed. */
     val invites = mutableMapOf<String, String>()
     val inviteEmails = mutableMapOf<String, String?>()
+    val inviteNames = mutableMapOf<String, String?>()
+    val inviteHours = mutableMapOf<String, Int?>()
+    /** (inviter, user) for each removeInvitedUser. */
+    val removedByInviter = mutableSetOf<Pair<String, String>>()
     val displayNames = mutableMapOf<String, String>()
     /** registerPush: each device's token and notifications flag. */
     val pushTokens = mutableMapOf<DeviceAddress, Pair<String?, Boolean>>()
@@ -279,12 +283,16 @@ internal class FakeServer {
             blocked = blocks.filter { it.first == device.user }.map { it.second },
         )
 
-        override suspend fun createInvite(email: String?): CreatedInvite {
+        override suspend fun createInvite(email: String?, name: String?, hours: Int?): CreatedInvite {
             val code = "invite${nextId++}".padEnd(22, 'i')
             invites[code] = device.user
             inviteEmails[code] = email
+            inviteNames[code] = name
+            inviteHours[code] = hours
             return CreatedInvite(code, "2026-11-28T10:00:00Z", "123456", code.take(8))
         }
+
+        override suspend fun removeInvitedUser(user: String): Boolean = removedByInviter.add(device.user to user)
 
         override suspend fun waitingInvites(): List<WaitingInvite> =
             invites.filterValues { it == device.user }.keys.reversed().map { WaitingInvite(it.take(8), inviteEmails[it], 0L, 1_795_860_000_000L) }

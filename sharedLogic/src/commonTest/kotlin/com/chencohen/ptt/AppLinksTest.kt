@@ -90,4 +90,14 @@ class AppLinksTest {
         val bare = AppLinks.route("ptt://enroll?code=K7QM-4XPD", enrolled = false, thisServer = null)
         assertTrue(bare is LinkRoute.Enroll && bare.link.code == "K7QM-4XPD" && bare.link.server == null)
     }
+    @Test
+    fun aPlayInstallsReferrerCarriesTheInvite() {
+        val web = AppLinks.WEB + "invite#i=AbC-12_x&s=K7QM&p=042917&n=D%C3%A1na"
+        val referrer = "utm_source=talk&invite=" + web.replace("%", "%25").replace("#", "%23").replace("&", "%26").replace("=", "%3D")
+        assertEquals("ptt://invite?i=AbC-12_x&s=K7QM&p=042917&n=D%C3%A1na", AppLinks.fromReferrer(referrer))
+        assertEquals("ptt://invite?i=x", AppLinks.fromReferrer("invite=ptt%3A%2F%2Finvite%3Fi%3Dx"))
+        assertEquals(null, AppLinks.fromReferrer("utm_source=google-play&utm_medium=organic"))
+        assertEquals(null, AppLinks.fromReferrer("invite=https%3A%2F%2Fexample.com%2F"))
+        assertEquals("a b é", AppLinks.percentDecode("a+b%20%C3%A9"))
+    }
 }

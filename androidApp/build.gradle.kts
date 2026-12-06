@@ -173,6 +173,8 @@ dependencies {
     implementation(libs.play.services.code.scanner)
     // The Play build's updates: Play's in-app update screen (PlayUpdates).
     implementation(libs.play.app.update)
+    // Onboarding: the invite a Play install carried (InstallInvite).
+    implementation(libs.install.referrer)
     implementation(libs.zxing.core)
     // Phase 3: woken by the server's pushes (FCM), and its notifications.
     implementation(platform(libs.firebase.bom))

@@ -151,6 +151,14 @@ class MainActivity : ComponentActivity() {
         inPip = isInPictureInPictureMode
     }
 
+    /**
+     * Whether to ask for notifications as the app opens: only on a phone already set up. A new one asks in Get ready to
+     * talk, with why (2026-12-06, hen: the asks used to come in a pile, before the Welcome screen even).
+     */
+    private fun askNotificationsNow(): Boolean =
+        viewModel.connection.currentState.enrolled && !com.chencohen.ptt.ui.onboarding.GetReady.pending(this) &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+
     private fun pipParams(on: Boolean): android.app.PictureInPictureParams {
         val hangUp = android.app.RemoteAction(
             android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_bubble_close),
@@ -178,6 +186,10 @@ class MainActivity : ComponentActivity() {
         Gendered.applyMine(this, getSharedPreferences("ptt_prefs", MODE_PRIVATE).getString("my_gender", null)?.toIntOrNull() ?: 0)
         // Only on a fresh start: after a rotation the link was handled already.
         if (savedInstanceState == null) openLink(intent)
+        // A Play install from an invite: the join screen opens with it (InstallInvite; read once, before setting up).
+        if (savedInstanceState == null) com.chencohen.ptt.ui.onboarding.InstallInvite.check(this, viewModel.connection.currentState.enrolled) { link ->
+            if (!viewModel.connection.currentState.enrolled) openLink(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link)))
+        }
 
         setContent {
             TalkTheme {
@@ -187,14 +199,14 @@ class MainActivity : ComponentActivity() {
                     (application as TalkApp).scope.launch { Push.register(this@MainActivity) }
                 }
                 val localNetwork = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-                    if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    if (askNotificationsNow()) {
                         notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }
                 LaunchedEffect(Unit) {
                     if (Build.VERSION.SDK_INT >= 37 && checkSelfPermission(LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED) {
                         localNetwork.launch(LOCAL_NETWORK)
-                    } else if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    } else if (askNotificationsNow()) {
                         notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }
@@ -232,10 +244,13 @@ class MainActivity : ComponentActivity() {
                         linkOpened = false
                     }
                 }
+                // Get ready to talk (2026-12-06, hen): over home right after joining, until done or Later.
+                var getReady by rememberSaveable { mutableStateOf(com.chencohen.ptt.ui.onboarding.GetReady.pending(this@MainActivity)) }
                 if (showWizard) {
                     EnrollmentWizard(
                         controller = viewModel.enrollment,
                         onOpenApp = {
+                            getReady = com.chencohen.ptt.ui.onboarding.GetReady.pending(this@MainActivity)
                             showWizard = false
                             viewModel.enrollment.reset()
                             viewModel.connection.connect()
@@ -276,6 +291,17 @@ class MainActivity : ComponentActivity() {
                         openedClip = openedClip,
                         leaveToWindow = ::leaveToWindow,
                     )
+                    }
+                    if (getReady && !wokeForTalk && !afterTalk) {
+                        val inviter = com.chencohen.ptt.ui.onboarding.GetReady.inviter(this@MainActivity)
+                        com.chencohen.ptt.ui.onboarding.GetReadyScreen(
+                            inviterName = inviter?.let { com.chencohen.ptt.ui.onboarding.GetReady.inviterName(this@MainActivity) ?: it },
+                            sayHi = {
+                                getReady = false
+                                openedChat = inviter
+                            },
+                            finish = { getReady = false },
+                        )
                     }
                     if (wokeForTalk) {
                         val connection by viewModel.connection.state.collectAsStateWithLifecycle()

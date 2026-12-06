@@ -6,35 +6,53 @@ the QR link) is ptt-server's `enroll-code` and `enrollDevice`; this page is what
 
 ## Steps
 
-1. **Welcome:** "Connect this phone to your server", what registering does in three steps, and **Get started**.
-2. **Connect** (`EnrollmentStep.EnterCode`, "Step 1 of 3"): the server address (default port 56400) and the
-   8-character code, or **Scan QR code** (the Google code scanner, no camera permission) with **Paste link** under it.
-   A `ptt://enroll?…` link fills both in and checks the code at once, whether it was scanned, pasted or opened from
-   the phone's camera (the app's intent filter).
+Onboarding was made simpler on 2026-12-06 (hen: "extremely simple and pleasant"; mocks in the project's
+onboarding folder). Most people join by an invite and type only their name.
+
+1. **Welcome:** the app's icon, "Welcome to Talk", "Push to talk, messages and calls with your family. Open the
+   invite you got to join.", **Paste invite link** (ink) and **Scan invite QR**, and under them "Have a setup code?"
+   **Set up with a code** for a phone set up by whoever runs the server. Paste reads any Talk link from the
+   clipboard (an invite, a setup link, a Link a phone code), as below. A Play install from an invite skips this
+   screen: the invite came through Play ([Joining by an invite](#joining-by-an-invite)).
+2. **Setup code** (`EnrollmentStep.EnterCode`): "Scan your setup code", "Ask whoever runs your family's server for
+   one. It works for 10 minutes.", **Scan QR code** (the Google code scanner, no camera permission) and **Paste
+   link**; the server address and the 8-character code are behind **Type it in**. A `ptt://enroll?…` link fills both
+   in and checks the code at once, whether it was scanned, pasted or opened from the phone's camera.
 
    **Paste link** (`EnrollmentController.openPasted`, `findEnrollmentLink`) reads the clipboard only when tapped:
    - A link anywhere in it (a chat message with words around it) opens exactly as a scan does.
    - Without a link, a code in the text fills in the code.
-   - With neither, it says "Nothing to paste. Copy the enrollment link or code first." and nothing changes.
+   - With neither, it says "Nothing to paste. Copy the invite link or setup code first." and nothing changes.
 
-   A whole link pasted into the address or code field opens the same way.
-
-   Someone's Add contact code (`ptt://pair?…`), scanned, pasted or opened as a link, is not taken as a code: it is for phones already
-   set up and has no server, so the screen says "That's an Add contact code, for a phone that's already set up. To
-   join, ask them for an invite: Add contact, then Invite a friend." An invite's QR code or link opens
-   [Joining by an invite](#joining-by-an-invite).
+   Someone's Add contact code (`ptt://pair?…`) is not taken as a code: it is for phones already set up, so the
+   screen says so and asks for an invite. An invite's QR code or link opens [Joining by an invite](#joining-by-an-invite).
 3. **Confirm** (`EnrollmentStep.Confirm`): "Register this phone?" with the server, the account the code is for and
-   when it expires, and the device name (the phone's model, editable). The server row says "Its key matches server ID
-   T6DNBAM-IJR6WLU-…" after a link that pinned the key. Otherwise it says "Its certificate is trusted by this phone".
-4. **Register** (`EnrollmentStep.Registering`):
-   1. The key is created in secure hardware (StrongBox, else TEE).
-   2. The certificate request is sent.
-   3. The certificate is saved, with the server's CA (from `enrollDevice`, or asked with `serverInfo`).
-   4. The connection is tested with `me` over the new certificate.
+   when it expires, and the device name (the phone's model, editable).
+4. **Setting up Talk…** (`EnrollmentStep.Registering`): `SettingUpAnimation` (`ui/SettingUpAnimation.kt`), the
+   app icon's shapes drawn in code on a Canvas, looping every 5.2 s: the roof draws itself, the white bubble pops in
+   and "talks" (bars), the mint bubble answers (typing dots), then it settles and starts again. Under it "Setting up
+   Talk…" and "Making your keys. Only your phones can read your chats.", and Cancel. Meanwhile the key is created in
+   secure hardware (StrongBox, else TEE), the certificate request is sent, the certificate saved with the server's
+   CA, and the connection tested with `me`.
 
-   Then it ends on **You’re connected**, with the device, its number, the key's kind and the certificate's end, and
-   **Open Chats**. Or it ends on **Failed** with what went wrong ("That code didn’t work" keeps the screen for a new
-   code); the key made for the attempt is deleted.
+   Then the app opens on [Get ready](#get-ready) (no "You're connected" page any more), or the wizard ends on
+   **Failed** with what went wrong and "Ask whoever invited you for a new invite." (no server command); the key made
+   for the attempt is deleted.
+
+## Get ready
+
+`ui/onboarding/GetReady.kt`, over home right after joining (`GetReady.begin` marks it pending; Later or Done ends
+it). "Get ready to talk", "1 of 3 done", and three rows, each with **Turn on** until it is on:
+
+- **Notifications**: "So you hear when someone talks to you." (Android 13+'s ask; on older phones it is on).
+- **Microphone**: "So you can push to talk and send voice messages."
+- **Talk over other apps**: "The Push button floats over other apps while you talk." Turn on first explains that
+  Android opens a list of apps where Talk's "Allow display over other apps" is turned on, then opens it.
+
+Then **Say hi to <inviter>** (ink; "Hold Push and say something. They hear it right away.") opens the inviter's chat;
+without an inviter (a setup code) it is **Done**. **Later** closes it. Wake the screen (full-screen notifications) and
+Keep Talk running (battery) are not asked here (hen, 2026-12-06): they are asked later, only on phones that need
+them. The startup notification ask is skipped while Get ready is pending.
 
 ## Linking a phone
 
@@ -53,27 +71,27 @@ enrolled. An address typed by hand, with no link, must have a certificate the sy
 
 ## Joining by an invite
 
-An Invite a friend link ([invite.md](invite.md)) opened on a phone that isn't enrolled, scanned or pasted, skips the
-enrollment code and goes straight to one screen:
+An invite ([invite.md](invite.md)) opened on a phone that isn't set up, by its link, a scan, Paste, or a Play
+install (below), goes straight to one screen (`EnrollmentStep.InviteCode`):
 
-1. **Invite** (step 2): "<Hen Cohen (hen)> invited you", "Type the 6-digit code <inviter> sent you with the link.",
-   the server (with its id, from the link), **Code** (six digits, "It’s in the same message as the link."; filled in
-   when the invite's face-to-face QR code was scanned or the whole message pasted), **Email** (the invite's, locked, "This invite is for this address."), or for
-   an invite to anyone **Your email (optional)** ("Your contacts don’t see it, and nobody emails you. You can leave it
-   empty."), **Your name** ("How <inviter> and your other contacts see you."), **Device name**, the key note, and
-   **Join and pair with <inviter>**. Back leaves the invite (to Welcome).
-2. Registering and You’re connected as with a code. Then the phone pairs with the inviter on its own, and they show
-   in Chats.
+1. **Join:** the inviter's letter circle, "<inviter> invited you", "Join Talk to push to talk, message and call each
+   other.", **Your name** (filled in with the name the inviter gave; "This is how your family sees you."), a
+   **Joining as <email>** card for the email the invite is for (an invite to anyone asks for an optional email
+   instead), **How should Talk refer to you?** (Male, Female, Not set; saved at once), and **Join**. The code is in
+   the link (from 2026-12-06); an older link without it shows the **Code** field, and so does a wrong one.
+2. **Setting up Talk…** as with a code, then [Get ready](#get-ready) with **Say hi to <inviter>**. The phone pairs
+   with the inviter on its own, and the inviter's phone shows "<name> joined Talk" ([invite.md](invite.md)).
 
 Errors say what to do, under the field they are about: the link was used, canceled or expired (ask for a new one);
-a wrong code ("Check the message with the link"; 10 wrong ones end the invite); too many tries; not an email; the
-invite is for another address; the email has an account already (register with a code from the server's owner); no
-name. A failed registration says "Ask
-<inviter> for a new invite link." instead of the enroll-code command.
+a wrong code; too many tries; not an email; the invite is for another address; the email has an account already; no
+name.
 
-**How should the app refer to you?** (2026-11-23, hen): under the name in the invite step, Male, Female or Not set
-(the default); saved at once and shared with contacts once the app runs; changeable in Settings.
-
+**A Play install** (2026-12-06): the invite page's Google Play link carries the invite in the install referrer
+(`referrer=invite%3D<the link>`). On the first start before setting up, `InstallInvite` (androidApp
+`ui/onboarding/`) reads it once (Play's Install Referrer library) and `AppLinks.fromReferrer` turns it back into the
+`ptt://invite` link, which opens the join screen as a tap on the link would. The direct APK download copies the
+invite instead, for Paste invite link. The Play listing is internal testing only for now, so the Play link works for
+testers until it is opened wider.
 
 **Links as web addresses** (2026-11-24, hen: Gmail drops `ptt://` links). Every `ptt://<kind>?<words>` link (enroll,
 invite, link, pair) also has a web form, `https://chencohensolutions.github.io/push-to-talk-server-go/<kind>#<words>`: the

@@ -25,6 +25,37 @@ object AppLinks {
     /** The web form of a `ptt://` link ([link] itself when it has none). */
     fun web(link: String): String = APP_LINK.find(link)?.let { m -> WEB + m.groupValues[1] + "#" + link.substring(m.range.last + 1) } ?: link
 
+    /**
+     * The invite a Play install carried (2026-12-06, onboarding): the invite page sends a phone without Talk to Play with
+     * `&referrer=invite%3D<the link, percent-encoded>`, and Play hands that referrer to the app's first start (Android's
+     * install referrer), so the join screen opens without pasting anything. Null when the referrer holds no Talk link.
+     */
+    fun fromReferrer(referrer: String): String? {
+        val value = referrer.split('&').firstNotNullOfOrNull { part ->
+            val eq = part.indexOf('=')
+            if (eq > 0 && part.substring(0, eq) == "invite") percentDecode(part.substring(eq + 1)) else null
+        } ?: return null
+        val link = toApp(value.trim())
+        return link.takeIf { APP_LINK.containsMatchIn(it) }
+    }
+
+    /** `%xx` and `+` undone, as UTF-8 (a referrer's value is form-encoded). */
+    internal fun percentDecode(text: String): String {
+        val bytes = ArrayList<Byte>(text.length)
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            when {
+                c == '+' -> { bytes.add(' '.code.toByte()); i++ }
+                c == '%' && i + 2 < text.length && text.substring(i + 1, i + 3).toIntOrNull(16) != null -> {
+                    bytes.add(text.substring(i + 1, i + 3).toInt(16).toByte()); i += 3
+                }
+                else -> { c.toString().encodeToByteArray().forEach(bytes::add); i++ }
+            }
+        }
+        return bytes.toByteArray().decodeToString()
+    }
+
     /** Where a link opened from the camera, a mail or a chat goes (refactor step 8, second sweep: Android's rules, iOS's too). */
     fun route(link: String, enrolled: Boolean, thisServer: String?): LinkRoute {
         val text = toApp(link)

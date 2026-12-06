@@ -45,6 +45,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -165,7 +170,7 @@ internal fun EnrollmentContent(state: EnrollmentState, actions: EnrollmentAction
                 is EnrollmentStep.Confirm -> ConfirmStep(state, step, actions)
                 is EnrollmentStep.InviteCode -> InviteCodeStep(state, step, actions)
                 is EnrollmentStep.Registering -> RegisteringStep(state, step, actions)
-                is EnrollmentStep.Enrolled -> EnrolledStep(step, actions)
+                is EnrollmentStep.Enrolled -> EnrolledStep(state, step, actions)
                 is EnrollmentStep.Failed -> FailedStep(state, step, actions)
             }
         }
@@ -174,39 +179,54 @@ internal fun EnrollmentContent(state: EnrollmentState, actions: EnrollmentAction
 
 @Composable
 private fun ColumnScope.WelcomeStep(actions: EnrollmentActions) {
-    StepBody {
-        Spacer(Modifier.height(40.dp))
-        Badge(LibraryIcons.Shield, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
-        Title(stringResource(R.string.enroll_welcome_title), Modifier.padding(top = 32.dp))
-        Body(stringResource(R.string.enroll_welcome_body), Modifier.padding(top = 16.dp))
-        Column(Modifier.padding(top = 32.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            NumberedItem(1, R.string.enroll_welcome_step1_title, R.string.enroll_welcome_step1_body)
-            NumberedItem(2, R.string.enroll_welcome_step2_title, R.string.enroll_welcome_step2_body)
-            NumberedItem(3, R.string.enroll_welcome_step3_title, R.string.enroll_welcome_step3_body)
-        }
+    // Talk opened without an invite (2026-12-06, hen): family words, the invite's two doors, and a code for admins.
+    StepBody(horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(72.dp))
+        AppIcon(Modifier.size(104.dp))
+        Title(stringResource(R.string.welcome_title), Modifier.padding(top = 28.dp), TextAlign.Center)
+        Body(stringResource(R.string.welcome_body), Modifier.padding(top = 12.dp), TextAlign.Center)
     }
     BottomActions {
-        PrimaryButton(stringResource(R.string.enroll_get_started), onClick = actions.start)
+        com.chencohen.ptt.ui.style.PrimaryButton(
+            stringResource(R.string.welcome_paste), actions.paste,
+            Modifier.fillMaxWidth().height(56.dp).testTag("welcome_paste"), icon = LibraryIcons.Paste,
+        )
+        com.chencohen.ptt.ui.style.SecondaryButton(
+            stringResource(R.string.welcome_scan), actions.scan,
+            Modifier.fillMaxWidth().heightIn(min = 56.dp), icon = LibraryIcons.QrCode,
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.welcome_code_question), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = actions.start, modifier = Modifier.testTag("welcome_code")) { Text(stringResource(R.string.welcome_code)) }
+        }
+    }
+}
+
+/** The launcher icon, its two layers on a rounded tile (an adaptive icon can't be drawn as one painter). */
+@Composable
+private fun AppIcon(modifier: Modifier) {
+    Box(modifier.clip(RoundedCornerShape(26)), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        androidx.compose.foundation.Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.matchParentSize().scale(1.5f), contentScale = ContentScale.Crop)
     }
 }
 
 @Composable
 private fun ColumnScope.EnterCodeStep(state: EnrollmentState, step: EnrollmentStep.EnterCode, actions: EnrollmentActions) {
+    // Set up with a code (2026-12-06, hen): scan or paste first; the address and code fields only when asked for,
+    // and no server command on a phone.
+    var typing by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(state.code.isNotEmpty() || step.error != null) }
     WizardHeader(stepNumber = 1, label = R.string.enroll_step_connect, onBack = actions.back)
     StepBody {
         Title(stringResource(R.string.enroll_code_title), Modifier.padding(top = 24.dp))
-        // The way most people get a code first; the server's own command second and smaller (Nov 16, 2026).
         Body(stringResource(R.string.enroll_code_body), Modifier.padding(top = 8.dp))
-        Text(
-            stringResource(R.string.enroll_code_command),
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        // One above the other: side by side, "Scan QR code" wraps on a phone.
         Column(Modifier.fillMaxWidth().padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            com.chencohen.ptt.ui.style.SecondaryButton(stringResource(R.string.enroll_scan), actions.scan, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = !step.checking, icon = LibraryIcons.QrCode)
+            com.chencohen.ptt.ui.style.PrimaryButton(stringResource(R.string.enroll_scan), actions.scan, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = !step.checking, icon = LibraryIcons.QrCode)
             com.chencohen.ptt.ui.style.SecondaryButton(stringResource(R.string.enroll_paste), actions.paste, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = !step.checking, icon = LibraryIcons.Paste)
+        }
+        if (!typing) {
+            TextButton(onClick = { typing = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text(stringResource(R.string.enroll_type_it)) }
+            return@StepBody
         }
         OutlinedTextField(
             value = state.serverAddress,
@@ -240,8 +260,10 @@ private fun ColumnScope.EnterCodeStep(state: EnrollmentState, step: EnrollmentSt
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
         )
     }
-    BottomActions {
-        PrimaryButton(stringResource(R.string.enroll_continue), onClick = actions.checkCode, loading = step.checking)
+    if (typing) {
+        BottomActions {
+            PrimaryButton(stringResource(R.string.enroll_continue), onClick = actions.checkCode, loading = step.checking)
+        }
     }
 }
 
@@ -305,123 +327,103 @@ private fun fieldOf(error: EnrollmentError?): InviteField? = InviteFields.of(err
  */
 @Composable
 private fun ColumnScope.InviteCodeStep(state: EnrollmentState, step: EnrollmentStep.InviteCode, actions: EnrollmentActions) {
-    WizardHeader(stepNumber = 2, label = R.string.enroll_step_invite, onBack = actions.back)
-    StepBody {
-        Title(stringResource(R.string.invite_join_title, inviterName(state)), Modifier.padding(top = 24.dp))
-        Body(stringResource(R.string.invite_code_body, inviterName(state)), Modifier.padding(top = 8.dp))
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = com.chencohen.ptt.ui.style.LibraryShapes.Card,
-            modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
-        ) {
-            DetailRow(LibraryIcons.Server, stringResource(R.string.enroll_server), state.serverAddress.removePrefix("https://"),
-                state.serverId?.let { stringResource(R.string.enroll_server_verified_id, shortServerId(it)) }
-                    ?: stringResource(R.string.enroll_server_verified))
-        }
-        val field = fieldOf(step.error)
-        OutlinedTextField(
-            value = state.passcode,
-            onValueChange = actions.updatePasscode,
-            label = { Text(stringResource(R.string.invite_code)) },
-            supportingText = {
-                Text(step.error?.takeIf { field == InviteField.CODE }?.let { errorMessage(it) } ?: stringResource(R.string.invite_code_help))
-            },
-            isError = field == InviteField.CODE,
-            singleLine = true,
-            enabled = !step.checking,
-            textStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace, letterSpacing = 6.sp, textDirection = TextDirection.Ltr),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Next),
-            modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
-        )
-        val bound = state.invite?.email
-        OutlinedTextField(
-            value = state.email,
-            onValueChange = actions.updateEmail,
-            label = { Text(stringResource(if (bound != null) R.string.invite_email else R.string.invite_email_optional)) },
-            supportingText = {
-                Text(
-                    step.error?.takeIf { field == InviteField.EMAIL }?.let { errorMessage(it) }
-                        ?: stringResource(if (bound != null) R.string.invite_email_bound else R.string.invite_email_help),
+    // One screen (2026-12-06, hen): who invited you, your name (from the invite), the email the inviter gave (fixed),
+    // how Talk should refer to you, and Join. The code comes in the link; its field shows only for an older link
+    // without it, or when it was wrong. The device name is the phone's model.
+    val invite = state.invite
+    val field = fieldOf(step.error)
+    val needsCode = state.passcode.length != 6 || field == InviteField.CODE
+    Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = actions.back) { Icon(LibraryIcons.ArrowBack, contentDescription = stringResource(R.string.enroll_back)) }
+    }
+    StepBody(horizontalAlignment = Alignment.CenterHorizontally) {
+        com.chencohen.ptt.ui.contacts.Avatar(invite?.inviter.orEmpty(), 88.dp, invite?.inviterDisplayName ?: invite?.inviter.orEmpty())
+        Title(stringResource(R.string.join_title, invite?.inviterDisplayName ?: invite?.inviter.orEmpty()), Modifier.padding(top = 20.dp), TextAlign.Center)
+        Body(stringResource(R.string.join_body), Modifier.padding(top = 8.dp), TextAlign.Center)
+        Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
+            OutlinedTextField(
+                value = state.displayName,
+                onValueChange = actions.updateDisplayName,
+                label = { Text(stringResource(R.string.invite_name)) },
+                supportingText = {
+                    Text(step.error?.takeIf { field == InviteField.DISPLAY_NAME }?.let { errorMessage(it) } ?: stringResource(R.string.join_name_help))
+                },
+                isError = field == InviteField.DISPLAY_NAME,
+                singleLine = true,
+                enabled = !step.checking,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { actions.registerWithInvite() }),
+                modifier = Modifier.fillMaxWidth().testTag("join_name"),
+            )
+            val bound = invite?.email
+            if (bound != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = com.chencohen.ptt.ui.style.LibraryShapes.Card,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                ) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Text(stringResource(R.string.join_as), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(bound, style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr))
+                        step.error?.takeIf { field == InviteField.EMAIL }?.let {
+                            Text(errorMessage(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            } else {
+                // An older invite for anyone: the friend's own email, optional.
+                OutlinedTextField(
+                    value = state.email,
+                    onValueChange = actions.updateEmail,
+                    label = { Text(stringResource(R.string.invite_email_optional)) },
+                    supportingText = { Text(step.error?.takeIf { field == InviteField.EMAIL }?.let { errorMessage(it) } ?: stringResource(R.string.invite_email_help)) },
+                    isError = field == InviteField.EMAIL,
+                    singleLine = true,
+                    enabled = !step.checking,
+                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 )
-            },
-            isError = field == InviteField.EMAIL,
-            singleLine = true,
-            enabled = !step.checking && bound == null,
-            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false, imeAction = ImeAction.Next),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        )
-        OutlinedTextField(
-            value = state.displayName,
-            onValueChange = actions.updateDisplayName,
-            label = { Text(stringResource(R.string.invite_name)) },
-            supportingText = {
-                Text(step.error?.takeIf { field == InviteField.DISPLAY_NAME }?.let { errorMessage(it) } ?: stringResource(R.string.invite_name_help, inviterName(state)))
-            },
-            isError = field == InviteField.DISPLAY_NAME,
-            singleLine = true,
-            enabled = !step.checking,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        )
-        // How the app should refer to them (2026-11-23, hen): "Prefer not to say" by default (the slash forms).
-        val wizardContext = androidx.compose.ui.platform.LocalContext.current
-        var gender by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
-        Text(stringResource(R.string.profile_gender_title), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
-        com.chencohen.ptt.ui.settings.GenderChoice(gender, { g ->
-            gender = g
-            com.chencohen.ptt.ui.settings.GenderAsked.saveEarly(wizardContext, g)
-        })
-        OutlinedTextField(
-            value = state.deviceName,
-            onValueChange = actions.updateDeviceName,
-            label = { Text(stringResource(R.string.enroll_device_name)) },
-            supportingText = { Text(stringResource(R.string.enroll_device_name_help)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { actions.registerWithInvite() }),
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-        )
-        Surface(
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            shape = com.chencohen.ptt.ui.style.LibraryShapes.Tile,
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-        ) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(LibraryIcons.Lock, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text(stringResource(R.string.enroll_key_notice), style = MaterialTheme.typography.bodyMedium)
+            }
+            if (needsCode) {
+                OutlinedTextField(
+                    value = state.passcode,
+                    onValueChange = actions.updatePasscode,
+                    label = { Text(stringResource(R.string.invite_code)) },
+                    supportingText = {
+                        Text(step.error?.takeIf { field == InviteField.CODE }?.let { errorMessage(it) } ?: stringResource(R.string.invite_code_body, invite?.inviter.orEmpty()))
+                    },
+                    isError = field == InviteField.CODE,
+                    singleLine = true,
+                    enabled = !step.checking,
+                    textStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace, letterSpacing = 6.sp, textDirection = TextDirection.Ltr),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+            }
+            // How Talk should refer to them (2026-11-23, hen; asked here again 2026-12-06): "Not set" by default.
+            val wizardContext = LocalContext.current
+            var gender by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+            Text(stringResource(R.string.profile_gender_title), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
+            com.chencohen.ptt.ui.settings.GenderChoice(gender, { g ->
+                gender = g
+                com.chencohen.ptt.ui.settings.GenderAsked.saveEarly(wizardContext, g)
+            })
+            step.error?.takeIf { field == null }?.let {
+                Text(errorMessage(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
             }
         }
     }
     BottomActions {
-        PrimaryButton(stringResource(R.string.invite_join, state.invite?.inviter.orEmpty()), onClick = actions.registerWithInvite, loading = step.checking)
+        PrimaryButton(stringResource(R.string.join_button), onClick = actions.registerWithInvite, loading = step.checking)
     }
 }
 
 @Composable
 private fun ColumnScope.RegisteringStep(state: EnrollmentState, step: EnrollmentStep.Registering, actions: EnrollmentActions) {
-    WizardHeader(stepNumber = 3, label = R.string.enroll_step_register, onBack = null)
-    StepBody {
-        Title(stringResource(R.string.enroll_registering_title, state.deviceName.trim()), Modifier.padding(top = 24.dp))
-        Body(stringResource(R.string.enroll_registering_body), Modifier.padding(top = 8.dp))
-        Column(Modifier.padding(top = 32.dp)) {
-            val items = listOf(
-                R.string.enroll_progress_key to R.string.enroll_progress_key_detail,
-                R.string.enroll_progress_request to R.string.enroll_progress_request_detail,
-                R.string.enroll_progress_certificate to R.string.enroll_progress_certificate_detail,
-                R.string.enroll_progress_test to R.string.enroll_progress_test_detail,
-            )
-            items.forEachIndexed { index, (title, detail) ->
-                ProgressRow(
-                    title = stringResource(title),
-                    detail = stringResource(detail),
-                    state = index.compareTo(step.progress.ordinal),
-                    last = index == RegistrationProgress.entries.lastIndex,
-                )
-            }
-        }
-    }
+    // "Setting up Talk…" (2026-12-06, hen): the icon's animation and one calm line; the key, the certificate request
+    // and the connection test still run in this order (RegistrationProgress), quietly.
+    SettingUp()
     BottomActions {
         TextButton(onClick = actions.back, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Text(stringResource(R.string.enroll_cancel))
@@ -430,34 +432,29 @@ private fun ColumnScope.RegisteringStep(state: EnrollmentState, step: Enrollment
 }
 
 @Composable
-private fun ColumnScope.EnrolledStep(step: EnrollmentStep.Enrolled, actions: EnrollmentActions) {
-    StepBody(horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(64.dp))
-        Box(
-            Modifier.size(96.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(LibraryIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(48.dp))
-        }
-        Title(stringResource(R.string.enroll_done_title), Modifier.padding(top = 28.dp), TextAlign.Center)
-        Body(stringResource(R.string.enroll_done_body, step.user), Modifier.padding(top = 8.dp), TextAlign.Center)
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = com.chencohen.ptt.ui.style.LibraryShapes.Card,
-            modifier = Modifier.fillMaxWidth().padding(top = 32.dp),
-        ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                SummaryRow(R.string.enroll_server, step.serverAddress.removePrefix("https://"))
-                SummaryRow(R.string.enroll_device, step.deviceName)
-                SummaryRow(R.string.enroll_device_number, step.deviceNumber.toString())
-                SummaryRow(R.string.enroll_key, stringResource(step.keyProtection.label()))
-                SummaryRow(R.string.enroll_valid_until, step.validUntil, last = true)
-            }
-        }
+private fun ColumnScope.SettingUp() {
+    Column(
+        Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        val title = stringResource(R.string.setting_up_title)
+        SettingUpAnimation(Modifier.size(168.dp).testTag("setting_up"), title)
+        Title(title, Modifier.padding(top = 32.dp), TextAlign.Center)
+        Body(stringResource(R.string.setting_up_body), Modifier.padding(top = 8.dp), TextAlign.Center)
     }
-    BottomActions {
-        PrimaryButton(stringResource(R.string.enroll_open_app), onClick = actions.openApp)
+}
+
+@Composable
+private fun ColumnScope.EnrolledStep(state: EnrollmentState, step: EnrollmentStep.Enrolled, actions: EnrollmentActions) {
+    // No summary table any more (2026-12-06, hen): straight on to Get ready to talk over home. The server, device
+    // number and certificate are in Settings.
+    val context = LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(step) {
+        com.chencohen.ptt.ui.onboarding.GetReady.begin(context, state.invite?.inviter, state.invite?.inviterDisplayName)
+        actions.openApp()
     }
+    SettingUp()
 }
 
 @Composable
@@ -480,25 +477,8 @@ private fun ColumnScope.FailedStep(state: EnrollmentState, step: EnrollmentStep.
             },
             Modifier.padding(top = 12.dp),
         )
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = com.chencohen.ptt.ui.style.LibraryShapes.Card,
-            modifier = Modifier.fillMaxWidth().padding(top = 28.dp),
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(R.string.enroll_failed_new_code), style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "$ ptt-server enroll-code",
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFDCE5DE),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFF121513), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                )
-            }
-        }
+        // Who to ask, not what to run (2026-12-06, hen: no terminal command on a phone).
+        Body(stringResource(R.string.enroll_failed_ask), Modifier.padding(top = 12.dp))
         Text(
             stringResource(R.string.enroll_failed_key_deleted),
             style = MaterialTheme.typography.bodySmall,
@@ -535,12 +515,6 @@ private fun errorMessage(error: EnrollmentError): String = when (error) {
     )
 }
 
-private fun KeyProtection.label(): Int = when (this) {
-    KeyProtection.STRONGBOX -> R.string.enroll_key_strongbox
-    KeyProtection.TEE -> R.string.enroll_key_tee
-    KeyProtection.SECURE_ENCLAVE -> R.string.enroll_key_secure_enclave
-    KeyProtection.SOFTWARE -> R.string.enroll_key_software
-}
 
 // --- Building blocks ----------------------------------------------------------
 
@@ -625,22 +599,6 @@ private fun Badge(icon: ImageVector, container: Color, content: Color) {
 }
 
 @Composable
-private fun NumberedItem(number: Int, title: Int, body: Int) {
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(
-            Modifier.size(40.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("$number", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
 private fun PrimaryButton(text: String, onClick: () -> Unit, loading: Boolean = false) =
     com.chencohen.ptt.ui.style.PrimaryButton(text, onClick, Modifier.fillMaxWidth().height(56.dp), enabled = !loading, busy = loading)
 
@@ -661,44 +619,6 @@ private fun DetailRow(icon: ImageVector, label: String, value: String, detail: S
                 style = MaterialTheme.typography.bodySmall,
                 color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-    }
-}
-
-@Composable
-private fun SummaryRow(label: Int, value: String, last: Boolean = false) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(stringResource(label), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(16.dp))
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
-    }
-    if (!last) HorizontalDivider()
-}
-
-/** [state] < 0: done, 0: in progress, > 0: pending. */
-@Composable
-private fun ProgressRow(title: String, detail: String, state: Int, last: Boolean) {
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(32.dp)) {
-            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                when {
-                    state < 0 -> Box(
-                        Modifier.size(32.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(LibraryIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
-                    }
-                    state == 0 -> CircularProgressIndicator(strokeWidth = 3.dp, modifier = Modifier.size(24.dp))
-                    else -> Box(Modifier.size(20.dp).border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
-                }
-            }
-            if (!last) {
-                Box(Modifier.padding(vertical = 4.dp).width(2.dp).height(28.dp).background(MaterialTheme.colorScheme.outlineVariant))
-            }
-        }
-        Column(Modifier.padding(top = 4.dp).alpha(if (state > 0) 0.55f else 1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

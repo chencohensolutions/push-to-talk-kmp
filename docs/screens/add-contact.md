@@ -11,7 +11,7 @@ One scan pairs both: either phone may scan the other's code. Each step takes the
   is made 30 seconds before it expires while the page is open, and as soon as someone used it (their pair request
   came in: the server takes a code once). While it is made: Loading…; when it can't be (offline,
   too many codes, keys not uploaded yet), why, and **Make a code**. **Scan their code** (ink, the Scan icon) opens
-  Google's code scanner. **Invite a friend** (outlined, the Share icon) opens [Invite a friend](invite.md), for a
+  Google's code scanner. **Invite a friend** (outlined, the Share icon) opens [Invite family](invite.md), for a
   friend who isn't there. An invite link opened on this phone opens here on Scanned ("Pair with <inviter>?"), and so does
   an Add contact code read by the phone's own camera ("Pair with <user>?", or what's wrong with it, as if scanned here;
   `LinkRoute.Contact`, both apps, 2026-11-30). The QR code carries the code's web form

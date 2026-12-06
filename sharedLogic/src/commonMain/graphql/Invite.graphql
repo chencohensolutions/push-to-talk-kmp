@@ -1,8 +1,8 @@
 # Invites (the server's docs/authentication.md, "Invites"): making one (ApolloMessagingApi), and redeeming one on a
 # phone that isn't enrolled (EnrollmentApi) or is (ApolloMessagingApi).
 
-mutation CreateInvite($email: String) {
-  createInvite(email: $email) {
+mutation CreateInvite($email: String, $name: String, $hours: Int) {
+  createInvite(email: $email, name: $name, hours: $hours) {
     code
     passcode
     invite { id email expiresAt }
@@ -20,7 +20,7 @@ mutation AcceptInvite($code: String!) {
 query InvitePreview($code: String!) {
   invitePreview(code: $code) {
     __typename
-    ... on InvitePreview { inviter inviterDisplayName email expiresAt }
+    ... on InvitePreview { inviter inviterDisplayName email name expiresAt }
     ... on InviteRejected { reason }
   }
 }
@@ -43,4 +43,9 @@ query WaitingInvites {
 
 mutation CancelInvite($id: String!) {
   cancelInvite(id: $id)
+}
+
+# The inviter takes out who joined by their invite (2026-12-06, hen: "Not Dana? Remove" on the joined notice).
+mutation RemoveInvitedUser($user: String!) {
+  removeInvitedUser(user: $user)
 }

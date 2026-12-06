@@ -154,42 +154,43 @@ unblock only change the server's block and the contact's flag.
 
 ### Invites
 
-One link and a six-digit code that enroll a friend and pair them with whoever invited them (the server's
-docs/authentication.md, "Invites"), for a friend who isn't in front of you. **The phones send the invite; the server
-sends no mail** (owner's decision, 2026-11-22: enrollment and invitations go from client to client):
+One link that enrolls a friend and pairs them with whoever invited them (the server's docs/authentication.md,
+"Invites"), for a friend who isn't in front of you. **The phones send the invite; the server sends no mail** (owner's
+decision, 2026-11-22: enrollment and invitations go from client to client). Made simpler on 2026-12-06 (hen:
+onboarding "extremely simple and pleasant"; [screens/invite.md](screens/invite.md), [screens/enrollment.md](screens/enrollment.md)):
 
-1. **Make it.** Add contact → **Invite a friend**: `createInvite(email)` (the email optional; with one, only that
-   address can use it) answers a code for the link and a `passcode`, six digits, both working once, for 7 days.
-   `Messaging.newInvite` builds `ptt://invite?v=1&code=…&server=…&fingerprint=…&key=…&address=…&u=…&k=…&s=…&e=…`
-   (`InviteLink`): an enrollment link's server part, the invite code, and the Add contact code's pairing part
-   without a token, with a new secret kept as an `Invite` with `viaLink`.
-2. **Send it.** `InviteMessage` is the text it goes out in: "<user> invited you to Talk", the steps, the link and
-   the code ("type this code: 042 917"). With an email typed, **Email the invite** opens the user's own mail app
-   (`ACTION_SENDTO` with a `mailto:` URI carrying To, subject and body, so only mail apps answer), from their own
-   address. **Share** (always) gives the same text to the share sheet (WhatsApp, SMS…); **Copy invite** copies it.
-   The screen also shows a QR code for a friend in the room: the link **with** the code in it (`p`,
-   `MadeInvite.faceToFace`), so scanning it is the whole invite; the code is shown beside it too. The text is built
-   in `sharedLogic` rather than from Android strings because the friend's phone reads it back (step 3).
-3. **A phone that isn't enrolled** opens it (the app's `ptt://invite` intent filter, a scan, or Paste in the
-   wizard): `EnrollmentController.openInvite` pins the server's key from the link, `invitePreview` says who it is
-   from and the email it is for, and the wizard goes straight to the code screen. The face-to-face QR code fills
-   the code in (only the name is left); so does pasting the whole message (`InviteMessage.passcodeIn`: the first six digits standing alone once the links are taken out).
-   `enrollWithInvite` (the code, the email, their name, the certificate request) makes the user and the certificate
-   in one step. Its pairing token goes into `PttSettings.pendingInvitePair` as the inviter's `PairCode`, and
-   `Messaging` pairs with it once the keys are up and `/ws` is live, as after a scan.
-4. **An enrolled phone** opens it (the link, or a scan of the QR code in Add contact): Add contact asks "Pair with <inviter>?" (`PairingController.openInvite`); Pair
-   calls `acceptInvite` for a token (no code: the friend is a user of the server already), then pairs the same way.
-5. **The inviter's phone** recognises the pair request by the invite's secret and confirms it without a tap: making
-   the invite was the decision. Both sides mark the contact **not verified**, since a link can be forwarded; they
+1. **Make it.** Home's Invite your family card, or Add contact → Invite a friend: the person's name and email (both
+   needed) and `createInvite(email, name, hours: 24)` (`PairingController.makeFamilyInvite`,
+   `Messaging.newFamilyInvite`) answers a code and a `passcode`, working once, for 24 hours; the server keeps the
+   name, which `invitePreview` gives back to fill in the friend's name. `Messaging.newInvite` builds
+   `ptt://invite?v=1&code=…&server=…&fingerprint=…&key=…&address=…&u=…&k=…&s=…&e=…&p=…` (`InviteLink`): an
+   enrollment link's server part, the invite code, the passcode, and the Add contact code's pairing part without a
+   token, with a new secret kept as an `Invite` with `viaLink`. iOS still calls `makeInvite(email)` (anyone may use
+   it, 7 days) until its screen moves.
+2. **Send it.** The share sheet opens by itself with "Hi <name>! Join me on Talk…" and the link's web form; Share
+   again and Copy send the same; the screen's QR code is the same link, for someone in the room.
+3. **A phone without Talk** opens the web page, which offers Google Play with the invite in the install referrer
+   (Talk reads it once on its first start: `InstallInvite`, `AppLinks.fromReferrer`) or the APK, copying the invite
+   for Paste invite link.
+4. **A phone that isn't enrolled** opens it (the app's `ptt://invite` intent filter, a scan, Paste, or the referrer):
+   `EnrollmentController.openInvite` pins the server's key from the link, `invitePreview` says who it is from, the
+   email it is for and the name the inviter gave, and the wizard goes straight to the join screen: the name filled
+   in, the email shown, the gender asked, **Join**. `enrollWithInvite` (the code and passcode, the email, their name,
+   the certificate request) makes the user and the certificate in one step. Its pairing token goes into
+   `PttSettings.pendingInvitePair` as the inviter's `PairCode`, and `Messaging` pairs with it once the keys are up and
+   `/ws` is live, as after a scan. Get ready follows (notifications, microphone, over other apps, Say hi).
+5. **An enrolled phone** opens it (the link, or a scan of the QR code in Add contact): Add contact asks "Pair with
+   <inviter>?" (`PairingController.openInvite`); Pair calls `acceptInvite` for a token, then pairs the same way.
+6. **The inviter's phone** recognises the pair request by the invite's secret and confirms it without a tap: making
+   the invite was the decision. It then shows "<name> joined Talk" (`MessageNotifier.joined`) with Say hi and
+   **Not them? Remove** (`removeInvitedUser`, the inviter only, for 7 days: the server deletes the user, which signs
+   that phone out and unpairs). Both sides mark the contact **not verified**, since a link can be forwarded; they
    compare safety numbers to verify.
 
-**The code is not in the link** (decided 2026-11-22). With it in the link, the link alone would be enough, so it
-would have to be sent privately, and anything that sees only the link (a forwarded message, a link scanner, a chat
-backup, a photo of the QR code) could use it. Kept apart, the link alone does nothing, and an inviter who wants to can
-send the code another way (said aloud, another chat). The cost is typing six digits, or none when the whole message
-is pasted. Either way, whoever has both can redeem the invite, so they go to the friend only. The QR code on the
-inviter's screen is the exception: it is for showing face to face, where the friend is in the room, so it carries the
-code; it is never sent.
+**The code is in the link** (2026-12-06, hen: no typed code, no waiting for approval). Until then the six digits went
+separately so that the link alone did nothing. Now the link alone lets the friend in, so it is kept small instead:
+it works once, for 24 hours, only for the email the inviter typed, and the inviter hears at once who joined and can
+remove them. An older link without the code still works: the join screen asks for it.
 
 **The email.** For an invite with one, the friend's account gets that email (shown, locked); for an invite to anyone
 the friend may type theirs, or leave it empty. Nothing checks it: no code is sent there. The server names the user

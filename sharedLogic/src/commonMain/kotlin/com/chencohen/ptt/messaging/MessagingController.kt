@@ -92,6 +92,9 @@ class MessagingController internal constructor(
 
     fun unpair(user: String, done: (ContactResult) -> Unit) = act(done) { messaging.unpair(user) }
 
+    /** Takes out [user], who joined by this user's invite and wasn't who it was for (the joined notice's Remove). */
+    fun removeInvited(user: String, done: (ContactResult) -> Unit) = act(done) { messaging.removeInvited(user) }
+
     fun setBlocked(user: String, blocked: Boolean, done: (ContactResult) -> Unit) = act(done) { messaging.setBlocked(user, blocked) }
 
     fun acceptKeyChange(user: String) {
