@@ -85,15 +85,19 @@ class ChatRowsTest {
         // Nothing changed: every row is the one there was.
         val again = build(input(chat.toList()), first)
         first.rows.forEachIndexed { i, row -> assertSame(row, again.rows[i]) }
-        // They read m5: its bubble's row, and the row their face leaves (m3).
+        // They read m3 and answered: their face sits under their answer (t4); m5 only got to their phone.
+        assertEquals(listOf(true), first.message("t4").marks.map { it.read })
+        assertEquals(listOf(false), first.message("m5").marks.map { it.read })
+        // They read m5: its bubble's row, the rows their face leaves (t4, m5), and their answer after it (t6).
         val read = chat.map { if (it.id == "m5") it.copy(status = MessageStatus.READ, readAt = 9) else it }
         val next = build(input(read), first)
         assertEquals(first.keys(), next.keys())
         for (key in first.keys()) {
-            if (key == "m3" || key == "m5") assertNotSame(first.row(key), next.row(key), key) else assertSame(first.row(key), next.row(key), key)
+            if (key in setOf("t4", "m5", "t6")) assertNotSame(first.row(key), next.row(key), key) else assertSame(first.row(key), next.row(key), key)
         }
-        assertTrue(next.message("m3").marks.isEmpty())
-        assertEquals(listOf(true, false), next.message("m5").marks.map { it.read })
+        assertTrue(next.message("t4").marks.isEmpty())
+        assertTrue(next.message("m5").marks.isEmpty())
+        assertEquals(listOf(true, false), next.message("t6").marks.map { it.read })
     }
 
     @Test
@@ -288,10 +292,10 @@ class ChatRowsTest {
         assertEquals(ReadMarks.reaches(one), rows.reaches)
         for (m in one) {
             val row = rows.message(m.id)
-            assertEquals(if (m.outgoing) expected[m.id].orEmpty() else emptyList(), row.marks, m.id)
+            assertEquals(expected[m.id].orEmpty(), row.marks, m.id)
             assertEquals(ReadMarks.reaches(one)[m.id], row.bubble.reach, m.id)
         }
-        assertNotNull(expected["a"])
+        assertNotNull(expected["b"], "they read a and answered: their face is under b")
 
         val g = "#x"
         val members = listOf("dana", "noa")
@@ -696,7 +700,8 @@ class ChatRowsTest {
         val read = build(input(full.map { if (it.id == "pics") it.copy(status = MessageStatus.READ, readAt = 50) else it }), filled)
         assertEquals(filled.keys(), read.keys())
         for (key in filled.keys()) {
-            if (key.startsWith("pics")) assertNotSame(filled.row(key), read.row(key), key) else assertSame(filled.row(key), read.row(key), key)
+            // z too: they read the picture, then wrote z, so their face moves under z.
+            if (key.startsWith("pics") || key == "z") assertNotSame(filled.row(key), read.row(key), key) else assertSame(filled.row(key), read.row(key), key)
         }
     }
 

@@ -10,6 +10,7 @@ import com.chencohen.ptt.crypto.SignedPublicPrekey
 import com.chencohen.ptt.graphql.AcceptInviteMutation
 import com.chencohen.ptt.graphql.BlockMutation
 import com.chencohen.ptt.graphql.CreateInviteMutation
+import com.chencohen.ptt.graphql.RemoveInvitedUserMutation
 import com.chencohen.ptt.graphql.WaitingInvitesQuery
 import com.chencohen.ptt.graphql.CancelInviteMutation
 import com.chencohen.ptt.graphql.AmIAdminQuery
@@ -149,8 +150,14 @@ internal interface MessagingApi {
 
     suspend fun contacts(): ServerContacts
 
-    /** An invite from this user (for [email] when not null). */
-    suspend fun createInvite(email: String?): CreatedInvite
+    /**
+     * An invite from this user (for [email] when not null), with the friend's [name] as typed (or null), working
+     * [hours] (null: the server's 7 days).
+     */
+    suspend fun createInvite(email: String?, name: String?, hours: Int?): CreatedInvite
+
+    /** Takes out [user], who joined by this user's invite in the last 7 days ("Not Dana? Remove"). */
+    suspend fun removeInvitedUser(user: String): Boolean
 
     /** Redeems an invite on this enrolled phone: the inviter's pairing token. */
     suspend fun acceptInvite(code: String): InvitePairing
@@ -432,10 +439,14 @@ internal class ApolloMessagingApi(private val http: ServerHttp) : MessagingApi {
         )
     }
 
-    override suspend fun createInvite(email: String?): CreatedInvite {
-        val created = run { it.mutation(CreateInviteMutation(Optional.presentIfNotNull(email))).execute() }.createInvite
+    override suspend fun createInvite(email: String?, name: String?, hours: Int?): CreatedInvite {
+        val created = run {
+            it.mutation(CreateInviteMutation(Optional.presentIfNotNull(email), Optional.presentIfNotNull(name), Optional.presentIfNotNull(hours))).execute()
+        }.createInvite
         return CreatedInvite(created.code, created.invite.expiresAt, created.passcode, created.invite.id)
     }
+
+    override suspend fun removeInvitedUser(user: String): Boolean = run { it.mutation(RemoveInvitedUserMutation(user)).execute() }.removeInvitedUser
 
     override suspend fun waitingInvites(): List<WaitingInvite> =
         run { it.query(WaitingInvitesQuery()).execute() }.invites.map {

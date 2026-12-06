@@ -549,6 +549,12 @@ interface MessageNotifier {
 
     /** The change was accepted (here or on another phone of this user): its notification goes. */
     fun keyAccepted(user: String) {}
+
+    /**
+     * [contact] joined by an invite link from this user and is paired (2026-12-06, hen: "Dana joined" with Say hi and
+     * Remove, since the link alone lets them in).
+     */
+    fun joined(contact: Contact) {}
 }
 
 /**
@@ -1026,7 +1032,7 @@ internal class Messaging(
             if (!read && message.media?.quiet != true) notifier?.incomingGroup(group, store.messagesWith(group.chat).filter { !it.outgoing && !it.read })
             if (!message.outgoing) scope.launch {
                 previewsHere(group.chat, message.id)
-                sendGroupDelivered(group, message.id)
+                sendArrived(group.chat, message.id, read)
             }
         },
         onClip = { group, author, clip, at ->
@@ -1034,8 +1040,11 @@ internal class Messaging(
             val fresh = store.message(clip.id) == null
             talk.receiveClip(group.chat, author, clip, at, outgoingCopy = mine)
             if (fresh && !mine) {
-                scope.launch { sendGroupDelivered(group, clip.id) }
-                if (readsAtOnce(group.chat)) store.message(clip.id)?.let { store.putMessage(it.copy(read = true)) }
+                val readNow = readsAtOnce(group.chat)
+                scope.launch {
+                    sendArrived(group.chat, clip.id, readNow)
+                }
+                if (readNow) store.message(clip.id)?.let { store.putMessage(it.copy(read = true)) }
                 else if (clip.kind == ClipContent.VOICE) notifier?.incomingGroup(group, store.messagesWith(group.chat).filter { !it.outgoing && !it.read })
             }
         },
@@ -1044,9 +1053,15 @@ internal class Messaging(
         onTalkDismissed = { group, author, dismiss -> talk.takeDismissed(group.chat, author, dismiss) },
         onTalkHungUp = { group, author -> talk.takeHungUp(group.chat, author) },
         onCall = { group, author, call, at -> calls.receive(group.chat, author, call, at, ownCopy = author == device()?.user) },
-        onRead = { group, author, ids ->
+        onRead = onRead@{ group, author, ids, at ->
+            // Read on another phone of this user: read here too, and its notification goes.
+            if (author == device()?.user) {
+                ids.mapNotNull(store::message).filter { it.user == group.chat && !it.outgoing && !it.read }.forEach { store.putMessage(it.copy(read = true)) }
+                notifier?.read(group.chat)
+                publish()
+                return@onRead
+            }
             var changed = false
-            val at = now()
             for (id in ids) {
                 // Others' messages too (2026-12-05, hen): a member's face sits after the last message they read, whoever
                 // wrote it; never on their own.
@@ -1056,9 +1071,8 @@ internal class Messaging(
             }
             if (changed) publish()
         },
-        onDelivered = { group, author, ids ->
+        onDelivered = { group, author, ids, at ->
             var changed = false
-            val at = now()
             for (id in ids) {
                 // Others' messages too (2026-12-05, hen: "can I see if someone didn't receive someone else's messages?"):
                 // a member's dashed circle sits under the last message their phone has, whoever wrote it.
@@ -2769,12 +2783,20 @@ internal class Messaging(
     /** Stops invite [id]; true when it was waiting. */
     suspend fun cancelInvite(id: String): Boolean = api.cancelInvite(id)
 
-    suspend fun newInvite(email: String?): NewInvite {
+    /**
+     * A new invite (see [newInvite]) for a family member (2026-12-06, hen): [name] and [email] as the inviter typed
+     * them, working [INVITE_HOURS] hours, with its passcode in the link, so the link alone is the whole invite.
+     */
+    suspend fun newFamilyInvite(email: String, name: String): NewInvite = newInvite(email, name.trim(), INVITE_HOURS)
+
+    suspend fun newInvite(email: String?): NewInvite = newInvite(email, null, null)
+
+    private suspend fun newInvite(email: String?, name: String?, hours: Int?): NewInvite {
         val self = device() ?: throw IllegalStateException("This phone isn't registered")
         val identity = engine.identityKey() ?: throw IllegalStateException("No identity key yet")
         val discovery = settings.serverDiscovery ?: throw IllegalStateException("The server hasn't said who it is yet")
         val wanted = email?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
-        val created = api.createInvite(wanted)
+        val created = api.createInvite(wanted, name?.takeIf { it.isNotEmpty() }, hours)
         val code = created.code
         val secret = random.nextBytes(PairCode.SECRET_BYTES)
         val expires = parseTime(created.expiresAt) ?: (now() + 7.days.inWholeMilliseconds)
@@ -2790,9 +2812,10 @@ internal class Messaging(
             identityKey = identity,
             secret = secret,
             email = wanted,
-            passcode = null,
+            // In the link since 2026-12-06 (hen): one tap joins; the inviter's phone says who joined, with Remove.
+            passcode = created.passcode,
         )
-        return NewInvite(link, expires, created.passcode, created.id)
+        return NewInvite(link, expires, created.passcode, created.id, name?.takeIf { it.isNotEmpty() })
     }
 
     /** Redeems [link] on this enrolled phone and pairs with the inviter. True when the pair is made. */
@@ -2962,6 +2985,16 @@ internal class Messaging(
 
     suspend fun unpair(user: String) {
         api.unpair(user)
+        forgetContact(user)
+        publish()
+    }
+
+    /**
+     * Takes [user] out of the server: someone who joined by this user's invite in the last 7 days and wasn't who it was
+     * meant for ("Not Dana? Remove"). The server signs their phone out and drops their pairs; here they are forgotten.
+     */
+    suspend fun removeInvited(user: String) {
+        api.removeInvitedUser(user)
         forgetContact(user)
         publish()
     }
@@ -3222,6 +3255,9 @@ internal class Messaging(
      * connected it waits in the outbox and goes when it is ([flushOutbox]).
      */
     suspend fun sendText(user: String, body: String): TextMessage {
+        // Writing in a chat, from its screen or the floating window, reads what came before (2026-12-06, hen): the read
+        // receipt goes first, so the others' phones see it before the message.
+        markRead(user)
         val message = TextMessage(newId(), user, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = takeReplying(user), tone = takeTone(user))
         store.putMessage(message)
         publish()
@@ -3235,6 +3271,7 @@ internal class Messaging(
      * reply to a reply answers that one's message, as [replyTo]; a message not in the chat any more: a plain message.
      */
     suspend fun sendReply(chat: String, body: String, id: String, item: String): TextMessage {
+        markRead(chat)
         val ref = replyRef(chat, id, item)
         if (ref != null) store.message(ref.id)?.takeIf { ref.item in it.repliesFolded }?.let { store.putMessage(it.copy(repliesFolded = it.repliesFolded - ref.item)) }
         val message = TextMessage(newId(), chat, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = ref, tone = takeTone(chat))
@@ -3388,32 +3425,16 @@ internal class Messaging(
         unread.forEach { store.putMessage(it.copy(read = true)) }
         publish()
         notifier?.read(user)
-        if (!sendsRead(user)) return
-        // In a group: one receipt to the members, end to end, no push (their circles; 2026-11-23, hen).
-        Group.idOf(user)?.let { id ->
-            try {
-                groups.send(id, Content(receipt = ReceiptContent(true, unread.map { it.id })), PushKind.NONE)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
-            return
-        }
         sendReceipt(user, read = true, unread.map { it.id })
     }
 
     /**
-     * This phone has a group's message: told to the group, end to end, no push (2026-11-26, hen: the author's bubble
-     * fills once every member's phone has it). Not sent again when it fails: their reading it says as much.
+     * A message of theirs is on this phone, in a group or one to one alike: read at once (the chat on screen), one read
+     * receipt, which says received too (2026-12-06, hen: "read is also meant received"); else a received one. Only
+     * [sendReceipt]'s delivery differs between a group and one to one.
      */
-    private suspend fun sendGroupDelivered(group: Group, id: String) {
-        try {
-            groups.send(group.id, Content(receipt = ReceiptContent(false, listOf(id))), PushKind.NONE)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-        }
-    }
+    private suspend fun sendArrived(chat: String, id: String, readNow: Boolean) =
+        sendReceipt(chat, read = readNow && sendsRead(chat), listOf(id))
 
     /**
      * Whether this phone tells [chat] what it read: not with Show I've read off for it (2026-12-01, hen: the options
@@ -3442,10 +3463,21 @@ internal class Messaging(
         media.allPreviews(id)
     }
 
+    /**
+     * Sends a receipt to [user] (a contact or a group's chat), the same for both. It wakes no one but this user's own
+     * other phones, and those only for a read one, so they take its notification down (2026-12-06, hen: "why the phone
+     * need to wake up for this?"); the others pick it up when they next connect, at the server's time. Not connected:
+     * it waits for the connection.
+     */
     private suspend fun sendReceipt(user: String, read: Boolean, ids: List<String>) {
         if (read && !sendsRead(user)) return
+        val content = Content(receipt = ReceiptContent(read, ids))
+        val me = device()?.user
+        val push = if (read && me != null) PushKind.SYNC else PushKind.NONE
+        val wake = if (push == PushKind.SYNC) me.orEmpty() else ""
         try {
-            sender.send(user, Content(receipt = ReceiptContent(read, ids)), pushKind = PushKind.SYNC)
+            val group = Group.idOf(user)
+            if (group != null) groups.send(group, content, push, pushUser = wake) else sender.send(user, content, pushKind = push, pushUser = wake)
         } catch (e: CancellationException) {
             throw e
         } catch (e: com.chencohen.ptt.relay.SocketUnavailableException) {
@@ -4124,8 +4156,7 @@ internal class Messaging(
             scope.launch {
                 // Shared media is received once its previews are on this phone (2026-11-28, hen): only then the face.
                 previewsHere(contact.user, id)
-                sendReceipt(contact.user, read = false, listOf(id))
-                if (read) sendReceipt(contact.user, read = true, listOf(id))
+                sendArrived(contact.user, id, read)
             }
             if (!read && content.media?.quiet != true) notifier?.incoming(contact, store.messagesWith(contact.user).filter { !it.outgoing && !it.read })
         }
@@ -4159,8 +4190,8 @@ internal class Messaging(
             val fresh = store.message(clip.id) == null
             talk.receiveClip(contact.user, contact.user, clip, envelope.serverTimestamp, outgoingCopy = false)
             if (fresh) {
-                scope.launch { sendReceipt(contact.user, read = false, listOf(clip.id)) }
                 val read = readsAtOnce(contact.user)
+                scope.launch { sendArrived(contact.user, clip.id, read) }
                 if (read) store.message(clip.id)?.let { store.putMessage(it.copy(read = true)) }
                 else if (clip.kind == ClipContent.VOICE) notifier?.incoming(contact, store.messagesWith(contact.user).filter { !it.outgoing && !it.read })
             }
@@ -4168,7 +4199,8 @@ internal class Messaging(
         content.receipt?.let { receipt ->
             // Read the moment it came: they have the chat in view (2026-11-26, hen: "the message is being read but his
             // presence was dashed"); their own "here" may still be on its way.
-            if (receipt.read && receipt.ids.mapNotNull(store::message).any { it.outgoing && now() - it.at < READ_IN_VIEW_MS }) takeViewing(contact.user, true)
+            val at = envelope.serverTimestamp
+            if (receipt.read && now() - at < READ_IN_VIEW_MS && receipt.ids.mapNotNull(store::message).any { it.outgoing && at - it.at < READ_IN_VIEW_MS }) takeViewing(contact.user, true)
             val status = if (receipt.read) MessageStatus.READ else MessageStatus.DELIVERED
             for (id in receipt.ids) {
                 val message = store.message(id)?.takeIf { it.outgoing && it.user == contact.user } ?: continue
@@ -4176,8 +4208,9 @@ internal class Messaging(
                     store.putMessage(
                         message.copy(
                             status = status,
-                            readAt = if (status == MessageStatus.READ) now() else message.readAt,
-                            deliveredAt = message.deliveredAt ?: now(),
+                            // The server's time: the receipt may be picked up long after (no push wakes this phone for it).
+                            readAt = if (status == MessageStatus.READ) at else message.readAt,
+                            deliveredAt = message.deliveredAt ?: at,
                         ),
                     )
                 }
@@ -4270,7 +4303,7 @@ internal class Messaging(
         if (invite.viaLink) {
             scope.launch {
                 try {
-                    accept(sender)
+                    if (accept(sender)) store.contact(sender)?.let { notifier?.joined(it) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -4387,7 +4420,10 @@ internal class Messaging(
 }
 
 /** [Messaging.newInvite]'s answer. */
-internal class NewInvite(val link: InviteLink, val expiresAt: Long, val passcode: String, val id: String = "")
+internal class NewInvite(val link: InviteLink, val expiresAt: Long, val passcode: String, val id: String = "", val name: String? = null)
+
+/** How long a family invite works (2026-12-06, hen): it carries its passcode, so it is kept short. */
+internal const val INVITE_HOURS = 24
 
 @OptIn(kotlin.time.ExperimentalTime::class)
 internal fun parseTime(rfc3339: String): Long? = runCatching { kotlin.time.Instant.parse(rfc3339).toEpochMilliseconds() }.getOrNull()

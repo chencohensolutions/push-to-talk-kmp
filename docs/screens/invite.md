@@ -1,31 +1,33 @@
-# Invite a friend
+# Invite family
 
-`ui/contacts/InviteScreen.kt`, `PairingController.makeInvite`; opened from [Add contact](add-contact.md). One link and
-a six-digit code that put the app on the server for a friend and pair you, for a friend who isn't in front of you.
-This phone sends them; the server sends no mail. The link's format, the message and what each phone does are in
+`ui/contacts/InviteScreen.kt`, `PairingController.makeFamilyInvite`; opened from home's **Invite your family** card
+([chats.md](chats.md)) and from [Add contact](add-contact.md). One link that puts Talk on the server for someone and
+pairs you. This phone sends it; the server sends no mail. The link's format and what each phone does are in
 [design.md](../design.md), "Invites"; the friend's screen is in [enrollment.md](enrollment.md), "Joining by an
 invite".
 
-- **Form:** "Send a friend one link and a 6-digit code. Together they put the app on your server for them and add
-  you to each other’s contacts. You send them yourself, by email or any chat app."; **Their email (optional)** ("With
-  an email, only that address can use the link, and you can email it from here."); **Make invite** (ink, a spinner
-  while it is made). Errors under the field: not an email, invites off on the server, too many invites waiting (5),
-  the server can't be reached.
-- **Made:** a QR code for a friend next to you (240 dp, black on white): the link with its code in it, so
-  scanning it is the whole invite (a new phone goes straight to its name and Join; an enrolled one, scanning in Add
-  contact, to "Pair with <user>?"), and "Show this QR code to a friend next to you: scanning it is the whole invite.
-  To send it, use the buttons below."; "For <email>. Works once, until <date>." or "For whoever
-  opens it first. …", then "Code (sent with the link; the QR code above has it already)" and the code in large digits ("042 917"),
-  for a friend who scans the QR code here. With an email: **Email the invite** (ink) opens the user's mail app (only
-  mail apps) with a message to that address, from their own address: "<user> invited you to Talk", the steps, the
-  link and the code; "Opens your mail app with the steps, the link and the code, sent from your own address.". No
-  mail app: "No mail app on this phone. Use Share to send it another way.". **Share** (the share sheet with the same
-  subject and text; ink when there is no email), **Copy invite** (the same text; a message "Invite copied"), **Make
-  another**; and "Whoever has the link and the code can use it, so send them to your friend only. They’ll show as
-  not verified until you compare safety numbers."
+Made simpler on 2026-12-06 (hen): the inviter gives the person's **name and email** (both needed; emails are users'
+identity on the server, and the invite works only for that address), the link carries everything, so nothing is
+typed on the other side but a confirmation of their name, and it works **once, for 24 hours**.
 
-A friend who joins shows in Chats as "<their name> · <user name>", paired, not verified.
+- **Form:** "Invite family", "Talk sends them a link. It opens Talk with everything filled in.", **Their name**,
+  **Their email** ("The invite works only for this address."), "The link works once, for 24 hours. You hear when
+  they join.", and **Send invite** (ink, enabled once there is a name and an email; a spinner while it is made).
+  Errors under the fields: not an email, invites off on the server, too many invites waiting (5), the server can't
+  be reached.
+- **Made:** the share sheet opens by itself once, with "<user> invited you to Talk" and "Hi <name>! Join me on Talk,
+  our family's push to talk: <link>". The screen says "Invite for <name> is ready", "Works once, until <date>.", with
+  **Share again**, **Copy**, a QR code for someone next to you ("Next to <name>? Let them scan this."), and **Make
+  another**.
 
+**When they join** (`MessageNotifier.joined`, `Notifications.kt`): the inviter's phone confirms the pairing without a
+tap, as before, and shows "<name> joined Talk", "Joined with your invite as <user>.", with **Say hi** (their chat) and
+**Not them? Remove** (`removeInvitedUser`: the server deletes that user, which signs their phone out and unpairs;
+allowed only to the inviter, for 7 days after they joined; the contact is forgotten here). There is no approval to
+wait for (hen, 2026-12-06: "No wait, notify me after").
+
+Add contact's old **Invite a friend** (an invite to anyone, 7 days, `makeInvite(email)`) is kept for iOS until its
+screen moves to the family invite.
 
 **Waiting invites** (2026-11-24, hen; 1.4.22): under the form, when there are some, the invites still waiting to be
 used (the server's `invites`): who each is for (the email, or anyone with the link), when it was made and when it ends,

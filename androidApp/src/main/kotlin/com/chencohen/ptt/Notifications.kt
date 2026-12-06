@@ -208,6 +208,41 @@ class Notifications(private val context: Context) : MessageNotifier {
         NotificationManagerCompat.from(context).notify(KEY_TAG, id, notification)
     }
 
+    /**
+     * Someone joined by this user's invite (2026-12-06, hen): "Dana joined Talk", with Say hi (their chat) and "Not
+     * them? Remove", since the link alone lets whoever has it in.
+     */
+    override fun joined(contact: com.chencohen.ptt.messaging.Contact) {
+        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val id = idOf(contact.user)
+        val name = contact.name.ifBlank { contact.user }
+        val open = PendingIntent.getActivity(
+            context, id,
+            Intent(context, MainActivity::class.java).setAction(ACTION_OPEN).putExtra(EXTRA_USER, contact.user)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val remove = PendingIntent.getBroadcast(
+            context, id + REMOVE_OFFSET,
+            Intent(context, NotificationActions::class.java).setAction(ACTION_REMOVE_INVITED).putExtra(EXTRA_USER, contact.user),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val body = context.getString(R.string.joined_body, contact.user)
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.joined_title, name))
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(open)
+            .addAction(0, context.getString(R.string.joined_say_hi), open)
+            .addAction(0, context.getString(R.string.joined_remove), remove)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        NotificationManagerCompat.from(context).notify(JOINED_TAG, id, notification)
+    }
+
     override fun keyAccepted(user: String) {
         NotificationManagerCompat.from(context).cancel(KEY_TAG, idOf(user))
     }
@@ -275,6 +310,9 @@ class Notifications(private val context: Context) : MessageNotifier {
         const val ACTION_REPLY = "com.chencohen.ptt.REPLY"
         const val ACTION_READ = "com.chencohen.ptt.MARK_READ"
         const val ACTION_STOP_RING = "com.chencohen.ptt.STOP_RING"
+        const val ACTION_REMOVE_INVITED = "com.chencohen.ptt.REMOVE_INVITED"
+        const val JOINED_TAG = "joined"
+        private const val REMOVE_OFFSET = 7_000_000
         /** Request codes of Stop, apart from Reply (id) and Mark as read (id + 1); ids are even, so an odd offset is safe. */
         private const val STOP_OFFSET = 100_001
         const val EXTRA_USER = "user"
@@ -371,6 +409,20 @@ class NotificationActions : BroadcastReceiver() {
         }
         val app = context.applicationContext as TalkApp
         val pending = goAsync()
+        if (intent.action == Notifications.ACTION_REMOVE_INVITED) {
+            app.scope.launch {
+                val name = intent.getStringExtra(Notifications.EXTRA_USER).orEmpty()
+                val done = runCatching { removeInvitedFromNotification(app, user) }
+                NotificationManagerCompat.from(app).cancel(Notifications.JOINED_TAG, com.chencohen.ptt.talk.NoticeRules.chatId(user))
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    val words = if (done.isSuccess) app.getString(R.string.joined_removed, name)
+                    else app.getString(R.string.joined_remove_failed, name, done.exceptionOrNull()?.message.orEmpty())
+                    android.widget.Toast.makeText(app, words, android.widget.Toast.LENGTH_LONG).show()
+                }
+                pending.finish()
+            }
+            return
+        }
         app.scope.launch {
             try {
                 when (intent.action) {

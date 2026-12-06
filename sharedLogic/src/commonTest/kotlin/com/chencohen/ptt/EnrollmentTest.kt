@@ -279,13 +279,36 @@ class EnrollmentControllerTest {
         secret = ByteArray(16) { 1 }, email = email, passcode = null,
     )
 
-    private fun invitePreview(email: String?, displayName: String? = null) =
+    private fun invitePreview(email: String?, displayName: String? = null, name: String? = null) =
         """{"data":{"invitePreview":{"__typename":"InvitePreview","inviter":"hen","inviterDisplayName":${displayName?.let { "\"$it\"" } ?: "null"},""" +
-            """"email":${email?.let { "\"$it\"" } ?: "null"},"expiresAt":"2026-10-24T14:24:00Z"}}}"""
+            """"email":${email?.let { "\"$it\"" } ?: "null"},"name":${name?.let { "\"$it\"" } ?: "null"},"expiresAt":"2026-10-24T14:24:00Z"}}}"""
 
     private val enrolledWithInvite = """{"data":{"enrollWithInvite":{"__typename":"InviteEnrolled","device":""" +
         ENROLLED_JSON.substringAfter("\"enrollDevice\":").substringBefore("}}}").replace("\"__typename\":\"EnrolledDevice\",", "") +
         "}," + """"pairing":{"inviter":"hen","pairingToken":{"token":"tokentokentokentokento","expiresAt":"2026-10-17T14:34:00Z"}}}}}"""
+
+    /**
+     * A family invite (2026-12-06): its link carries the passcode, and the preview the name the inviter typed, so the
+     * one join screen has everything filled in and Join enrolls at once.
+     */
+    @Test
+    fun aFamilyInviteNeedsNothingTyped() = runTest {
+        val link = inviteLink("dana@example.com").withPasscode("042917")
+        val controller = controller(server(mapOf(
+            "InvitePreview" to invitePreview("dana@example.com", "Hen Cohen", "Dana"),
+            "EnrollWithInvite" to enrolledWithInvite,
+        )))
+        controller.openInvite(link)
+        controller.awaitStep { it is EnrollmentStep.InviteCode && !it.checking || it is EnrollmentStep.Failed }
+        assertEquals("042917", controller.currentState.passcode)
+        assertEquals("Dana", controller.currentState.displayName)
+        assertEquals("dana@example.com", controller.currentState.email)
+        controller.registerWithInvite()
+        assertIs<EnrollmentStep.Enrolled>(controller.awaitStep { it is EnrollmentStep.Enrolled || it is EnrollmentStep.Failed })
+        val request = requests.single { "EnrollWithInvite" in it }
+        assertContains(request, "\"passcode\":\"042917\"")
+        assertContains(request, "\"displayName\":\"Dana\"")
+    }
 
     /**
      * An invite for an email, opened by its link: straight to the passcode screen with the invite's email, which

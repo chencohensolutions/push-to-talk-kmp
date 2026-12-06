@@ -14,6 +14,10 @@ woken by the server's push and reads the texts from its queue; nothing of a text
 - The app asks for the notifications permission at first start (after the local network one); the answer goes to
   the server with the push token, which sends high-priority pushes only to phones that show notifications.
 
+- **"<name> joined Talk"** (2026-12-06, onboarding; the messages channel): when someone joins with this phone's
+  invite and the pairing is confirmed. "Joined with your invite as <user>.", **Say hi** (opens their chat) and **Not
+  them? Remove** (`removeInvitedUser`; a message says it was done or why not). See [invite.md](invite.md).
+
 ## Sound
 
 Every incoming notification of Talk's plays Talk's own sound, `res/raw/message_tone.wav`, not the phone's default

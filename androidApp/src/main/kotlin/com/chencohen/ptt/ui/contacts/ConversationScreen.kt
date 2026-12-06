@@ -887,30 +887,10 @@ private fun ConversationScreenIn(
         val liveDrafts = drafts + (vanished + heldDrafts.toList()).distinctBy { it.first }.filter { (w, _) -> drafts.none { it.first == w } }
         // How far they read: their face beside the last message of mine they read (one-to-one; not when they hide
         // their presence).
-        // Sent while they had the chat in view (2026-11-24, hen): taken as read at once, so their face is beside the new
-        // message from the start; their receipt then moves nothing.
-        // Held for as long as they keep the chat in view (2026-11-26, hen's recording: their receipt came 4.7 s later, so
-        // after 3 s their face went back up a message and then down again), half a minute at most; never less than 3 s.
-        val predicted = remember(user) { androidx.compose.runtime.mutableStateMapOf<String, Set<String>>() }
-        val viewingNow by androidx.compose.runtime.rememberUpdatedState(viewing)
-        // From the frame the message itself comes in, so nothing shows unread first (it is in what its row is worked
-        // out from).
-        val arrived = allMessages.lastOrNull()
-        val predictedNew = arrived?.takeIf { it.outgoing && viewing.isNotEmpty() && it.id !in predicted && System.currentTimeMillis() - it.at <= 5_000 }
-        if (predictedNew != null) androidx.compose.runtime.SideEffect { predicted[predictedNew.id] = viewing }
-        val predictedNow = if (predictedNew != null) predicted.toMap() + (predictedNew.id to viewing) else predicted.toMap()
-        val messagesNow by androidx.compose.runtime.rememberUpdatedState(allMessages)
-        LaunchedEffect(predicted.isNotEmpty()) {
-            while (predicted.isNotEmpty()) {
-                delay(500)
-                val now = System.currentTimeMillis()
-                val all = messagesNow
-                predicted.keys.toList().forEach { id ->
-                    val age = now - (all.lastOrNull { it.id == id }?.at ?: 0L)
-                    if (age > 3_000 && (viewingNow.isEmpty() || age > 30_000)) predicted.remove(id)
-                }
-            }
-        }
+        // A face moves only on a real receipt (2026-12-06, hen: "yes" to rings waiting for the receipt). It used to go
+        // to a message sent while they had the chat in view at once (2026-11-24), so a ring showed read while the
+        // bubble was still waiting for their phone to say it had it.
+        val predictedNow = emptyMap<String, Set<String>>()
         // Their faces in the gaps under my messages (2026-11-26, hen): a dashed circle under the last one their phone
         // has, a ringed face after the last one they read. Not rows of the list (rows coming and going made the chat
         // jump): each gap is part of its message's own item, with no room at all without faces, and a face that moves
@@ -2698,7 +2678,7 @@ private fun ConversationScreenIn(
     if ((selected.isNotEmpty() || sheet != null) && androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current != null) {
         androidx.activity.compose.BackHandler { if (sheet != null) sheet = null else selected.clear() }
     }
-    ChatSheetView(sheet, allMessages, group != null, close = { sheet = null }, delete = { ids, everyone -> deleteSoon(ids, everyone) })
+    ChatSheetView(sheet, allMessages, group?.members, close = { sheet = null }, delete = { ids, everyone -> deleteSoon(ids, everyone) })
     fullVideo?.let { id ->
         val playingIt = talk.playing?.clip == id
         LaunchedEffect(playingIt) { if (!playingIt) { delay(400); if (talk.playing?.clip != id) fullVideo = null } }
@@ -3683,7 +3663,7 @@ private fun SelectionBar(count: Int, close: () -> Unit, edit: (() -> Unit)?, inf
 
 /** The sheet over the chat (no dialog window: the quick-reply window has none to give). */
 @Composable
-private fun ChatSheetView(sheet: ChatSheet?, messages: List<TextMessage>, group: Boolean, close: () -> Unit, delete: (List<String>, Boolean) -> Unit) {
+private fun ChatSheetView(sheet: ChatSheet?, messages: List<TextMessage>, members: List<String>?, close: () -> Unit, delete: (List<String>, Boolean) -> Unit) {
     androidx.compose.animation.AnimatedVisibility(
         sheet != null,
         enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)),
@@ -3715,11 +3695,25 @@ private fun ChatSheetView(sheet: ChatSheet?, messages: List<TextMessage>, group:
                                 }
                             }
                             line(stringResource(if (m.outgoing) R.string.chat_info_sent else R.string.chat_info_received), m.at)
-                            if (m.outgoing) {
-                                if (group) {
-                                    m.deliveredTo.entries.sortedBy { it.value }.forEach { (who, at) -> line(stringResource(R.string.chat_info_delivered) + " · " + who, at) }
-                                    m.readBy.entries.sortedBy { it.value }.forEach { (who, at) -> line(stringResource(R.string.chat_info_read) + " · " + who, at) }
-                                } else {
+                            if (members != null) {
+                                // In a group, any message, mine or not (2026-12-06, hen: "for every message, not just
+                                // mine"): each other member, read and when, else received and when, else not yet. Read
+                                // counts as received. The writer has it already and isn't listed.
+                                members.filter { it != m.author }.map { who -> Triple(who, m.readBy[who], m.deliveredTo[who]) }
+                                    .sortedWith(compareBy({ if (it.second != null) 0 else if (it.third != null) 1 else 2 }, { it.second ?: it.third ?: Long.MAX_VALUE }, { it.first }))
+                                    .forEach { (who, read, got) ->
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+                                            Text(who, color = LibraryColors.OnBackground, style = LibraryType.Body, modifier = Modifier.weight(1f))
+                                            val what = when {
+                                                read != null -> stringResource(R.string.chat_info_read) + " " + fmt.format(Date(read))
+                                                got != null -> stringResource(R.string.chat_info_delivered) + " " + fmt.format(Date(got))
+                                                else -> stringResource(R.string.chat_info_not_yet)
+                                            }
+                                            Text(what, color = if (read == null && got == null) LibraryColors.Muted else LibraryColors.OnBackground, style = LibraryType.Body)
+                                        }
+                                    }
+                            } else if (m.outgoing) {
+                                run {
                                     line(stringResource(R.string.chat_info_delivered), m.deliveredAt)
                                     line(stringResource(R.string.chat_info_read), m.readAt)
                                 }

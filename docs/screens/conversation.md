@@ -118,6 +118,13 @@ read, gliding down as they read; a tap shows when they read it ("read 20:44"). W
 very end, and when they start Live typing that circle grows into their live draft (and back if they clear it). When the chat's last message is theirs,
 they read all of mine and I see them online, their circle sits under that last message, at the chat's end, not under
 my last one (2026-12-05, hen; `ReadMarks.toEnd`, one to one).
+One to one, as in a group (2026-12-06, hen: "make in one on one chat the same logic"): a message they wrote after
+reading my last one counts as read and received up to it, so their circle moves under it; written before they read
+mine, it moves nothing (`ReadMarks.progress`).
+Receipts wake no one (2026-12-06, hen: "why the phone need to wake up for this?"): a received one goes with no
+push, a read one wakes only the reader's own other phones (`push_user`), which take its notification down, in a group
+as one to one. The others pick them up when they next connect and show the server's time, not the time picked up;
+one that couldn't go waits for the connection, in a group too (`Messaging.sendReceipt`).
 No circle when they turned Show I've read off for this chat: their phone sends no read receipts then (their marks
 stop at the dot). Hiding one's presence doesn't hide reading; the reader's phone decides, not mine (2026-12-05: hiding
 my own presence hides everyone's from me, and it used to hide every circle too). A delivered receipt that couldn't go
@@ -204,7 +211,8 @@ placement animation of their own, so they move with it frame by frame; when one 
 **Selecting messages** (2026-11-24, hen, Signal's way): a long press selects a message (a soft highlight); the header
 turns into its actions: ✕ and how many on the start side, then Edit (one text of mine: the same in-place edit box,
 the caret at the end), Info (one: a sheet with when it was sent or received, for mine when it was delivered and read,
-in a group each member's read time, and when it was edited) and Delete. A tap adds or removes others; with more than
+and when it was edited; in a group, for any message, mine or not, each other member with "Read" and when, else
+"Delivered" and when, else "Not yet", read ones first; 2026-12-06, hen: "for every message, not just mine") and Delete. A tap adds or removes others; with more than
 one, only Delete. Back or a tap outside ends it. The edit box keeps only ✓ (18 dp, 48 dp touch area, 6 dp under the
 text). The sheets are drawn in the screen (no dialog window, so the quick-reply window has them too).
 
@@ -677,8 +685,14 @@ fill does):
   first, then dashed circles, each by name (so nothing shuffles as others move on). "+N" only when the row is full (13
   faces on a 360 dp wide phone).
 - A tap on the faces opens a small card under them: each person, and "read 01:53" or "received 01:54".
-- Sent while they have the chat in view, a message is still taken as read at once (their ringed face goes to it from
-  the start); the bubble itself shows only what really came.
+- In a group a member's own message counts as read by them, and so all before it, when they had read the last one
+  before it that isn't theirs; otherwise their faces stay where their receipts put them (2026-12-06, hen: a message can
+  be sent before someone else's reached them). Sending from a chat (its screen or the floating window) sends the read
+  receipt for what came before first.
+- A face moves only when their receipt comes (2026-12-06, hen). Before, a message sent while they had the chat in view
+  was taken as read at once, so a ring showed read while the bubble still waited for their phone to say it had it.
+  In a group the member's phone tells the group it read a message as it came, as one to one does (2026-12-06: it only
+  marked it read for itself, and their ring stayed on an older message).
 - Places are counted from my side inward and positions come from the layout (start and end), so it is the same in
   Hebrew and in English, mirrored.
 

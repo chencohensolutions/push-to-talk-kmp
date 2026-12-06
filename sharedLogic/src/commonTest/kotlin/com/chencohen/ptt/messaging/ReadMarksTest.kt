@@ -14,12 +14,11 @@ class ReadMarksTest {
     fun anOnlineReaderWhoReadAllOfMineSitsAtTheChatsEnd() {
         // 2026-12-05 (hen): they read all of mine, answered, and are online: their face is under their last message.
         val chat = listOf(mine("a", 1, MessageStatus.READ), mine("b", 2, MessageStatus.READ), theirs("c", 3), theirs("d", 4))
+        // 2026-12-06 (hen): writing after reading mine counts as reading up to it, online or not.
         val places = ReadMarks.places(chat)
-        assertEquals(setOf("b"), places.map { it.host }.toSet())
-        val atEnd = ReadMarks.toEnd(places, "b", chat.last(), setOf("sharon"))
-        assertEquals(setOf("d"), atEnd.map { it.host }.toSet(), "the ringed face and its dashed circle together")
-        assertTrue(ReadMarks.gaps(atEnd).getValue("d").any { it.read })
-        // Not online: under my last message, as before.
+        assertEquals(setOf("d"), places.map { it.host }.toSet())
+        assertTrue(ReadMarks.gaps(places).getValue("d").any { it.read })
+        assertEquals(places, ReadMarks.toEnd(places, "b", chat.last(), setOf("sharon")))
         assertEquals(places, ReadMarks.toEnd(places, "b", chat.last(), emptySet()))
         // My last one not read yet: it stays where it is.
         val unread = listOf(mine("a", 1, MessageStatus.READ), mine("b", 2, MessageStatus.DELIVERED), theirs("c", 3))
@@ -132,7 +131,8 @@ class ReadMarksTest {
         val places = ReadMarks.places(chat, members)
         assertEquals("a", places.single { it.who == "noa" && it.read }.host)
         assertEquals("b", places.single { it.who == "noa" && !it.read }.host, "the last message her phone has")
-        assertEquals("c", places.single { it.who == "tal" && it.read }.host)
+        // Tal wrote d: writing it, she had read everything before it (2026-12-06, hen).
+        assertEquals("d", places.single { it.who == "tal" && it.read }.host)
         assertEquals("d", places.single { it.who == "dana" && it.read }.host)
         // My bubble still fills: every member's phone has it.
         assertEquals(ReadMarks.Reach.RECEIVED, ReadMarks.reaches(chat, members)["a"])
@@ -150,12 +150,46 @@ class ReadMarksTest {
         val places = ReadMarks.places(chat, members).filter { it.read }.associate { it.who to it.host }
         assertEquals("b", places["dana"])
         assertEquals("a", places["tal"])
-        // Noa's dashed circle stays under mine, which her phone has.
+        // Noa's dashed circle stays under mine, which her phone has: she wrote b and c without having read mine
+        // (2026-12-06, hen), so writing them doesn't count as reading it.
         assertEquals("a", ReadMarks.places(chat, members).single { it.who == "noa" && !it.read }.host)
+        assertTrue(ReadMarks.places(chat, members).none { it.who == "noa" && it.read })
         // Dana read past mine: no dashed circle of hers left up there.
         assertTrue(ReadMarks.places(chat, members).none { it.who == "dana" && !it.read && it.host != "b" })
         // Mine still count as read by Dana and Tal only.
         assertEquals(setOf("dana", "tal"), chat.first().readBy.keys)
+    }
+
+    @Test
+    fun inAGroupWritingAMessageCountsAsReadingUpToIt() {
+        // 2026-12-06 (hen's screenshot): testbot2's ring stayed on hen's message above its own "Hi from testbot2".
+        val members = listOf("testbot", "testbot2")
+        val chat = listOf(
+            inGroup("a", 1, got = members, read = members),
+            othersInGroup("b", 2, "testbot2", got = listOf("testbot"), read = listOf("testbot")),
+        )
+        val places = ReadMarks.places(chat, members)
+        val own = places.single { it.who == "testbot2" && it.read }
+        assertEquals("b", own.host)
+        assertEquals(2L, own.at, "the time they wrote it")
+        assertTrue(places.none { it.who == "testbot2" && !it.read && it.host != "b" })
+        assertEquals("b", places.single { it.who == "testbot" && it.read }.host)
+    }
+
+    @Test
+    fun inAGroupWritingBeforeTheLastMessageCameMovesNothing() {
+        // 2026-12-06 (hen): "it is possible to send a message without receiving someone else's message yet": testbot2
+        // wrote b before mine reached it; its faces stay where its receipts put them.
+        val members = listOf("testbot", "testbot2")
+        val chat = listOf(
+            inGroup("a", 1, got = listOf("testbot"), read = listOf("testbot")),
+            othersInGroup("b", 2, "testbot2", got = listOf("testbot"), read = listOf("testbot")),
+        )
+        val places = ReadMarks.places(chat, members)
+        assertTrue(places.none { it.who == "testbot2" })
+        // Once it reads mine, it has read up to its own message too.
+        val later = listOf(inGroup("a", 1, got = members, read = members), chat[1])
+        assertEquals("b", ReadMarks.places(later, members).single { it.who == "testbot2" && it.read }.host)
     }
 
     @Test
@@ -192,7 +226,12 @@ class ReadMarksTest {
         val b = mine("b", 2, MessageStatus.DELIVERED).copy(deliveredAt = 60)
         val c = mine("c", 3, MessageStatus.SENT)
         val marks = ReadMarks.marks(listOf(a, theirs("t", 2), b, c))
-        assertEquals(listOf(ReadMarks.Mark("sharon", read = true, at = 50)), marks["a"])
+        // They read a and then wrote t: their face sits under t.
+        assertNull(marks["a"])
+        assertEquals(listOf(ReadMarks.Mark("sharon", read = true, at = 2)), marks["t"])
+        // t came before they read a: their face stays at a.
+        val early = ReadMarks.marks(listOf(a.copy(status = MessageStatus.DELIVERED, readAt = null), theirs("t", 2), b, c))
+        assertNull(early["t"])
         assertEquals(listOf(ReadMarks.Mark("sharon", read = false, at = 60)), marks["b"])
         assertNull(marks["c"])
         // They read on: one gap for both, the dashed circle under the ringed face.

@@ -299,6 +299,8 @@ class EnrollmentController internal constructor(
                         serverAddress = found,
                         invite = InviteInfo(preview.inviter, preview.inviterDisplayName, preview.email),
                         email = preview.email ?: it.email,
+                        // The name the inviter typed for them (Invite family): the join screen starts from it.
+                        displayName = it.displayName.ifBlank { preview.name.orEmpty() },
                     )
                 }
                 EnrollmentStep.InviteCode()
