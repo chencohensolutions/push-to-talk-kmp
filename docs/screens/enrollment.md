@@ -44,9 +44,10 @@ onboarding folder). Most people join by an invite and type only their name.
 `ui/onboarding/GetReady.kt`, over home right after joining (`GetReady.begin` marks it pending; Later or Done ends
 it). "Get ready to talk", "1 of 4 done", and four rows, each with its button until it is done:
 
-- **Your photo** (2026-12-06, hen: a selfie for the avatar): "A selfie, so family sees your face instead of a
-  letter." with **Take a selfie**, which opens [Your picture](picture.md) over Get ready (selfie or photo, the drawn
-  styles, Use this picture or Skip for now). Its check shows once a picture is chosen. Home's once-only Your picture
+- **Your avatar** (2026-12-06, hen: a step for the avatar; it is said as an illustrated avatar, since "a selfie is too
+  demanding"): "One quick photo, and Talk draws you an illustrated avatar. The photo isn't
+  kept." with **Make my avatar**, which opens [Your picture](picture.md) over Get ready (selfie or photo,
+  the drawn styles, Use this picture or Skip for now). Its check shows once a picture is chosen. Home's once-only Your picture
   page doesn't show while Get ready is pending, nor after it.
 - **Notifications**: "So you hear when someone talks to you." (Android 13+'s ask; on older phones it is on).
 - **Microphone**: "So you can push to talk and send voice messages."

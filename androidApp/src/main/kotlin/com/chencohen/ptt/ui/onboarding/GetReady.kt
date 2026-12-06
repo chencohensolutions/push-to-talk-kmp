@@ -55,8 +55,8 @@ import kotlinx.coroutines.launch
 /**
  * Get ready to talk (docs/screens/enrollment.md, "Get ready to talk"; 2026-12-06, hen): right after this phone joins,
  * one checklist for what Android must allow before family can be heard, each with why, in place of asks that came in a
- * pile (notifications, over other apps) or never (the microphone until the first Push), with Your photo first (a
- * selfie for the avatar, hen 2026-12-06). Four steps only: waking the
+ * pile (notifications, over other apps) or never (the microphone until the first Push), with Your avatar first (an
+ * illustrated avatar from one photo, hen 2026-12-06: "a selfie is too demanding"). Four steps only: waking the
  * screen and the battery are asked later, on phones that need them (hen). It ends with saying hi to whoever invited
  * this phone, in their chat, where Push is.
  */
@@ -79,7 +79,7 @@ object GetReady {
 
     fun done(context: Context) {
         prefs(context).edit().putBoolean(PENDING, false).remove(INVITER).remove(INVITER_NAME).apply()
-        // Your photo was offered here: home's once-only Your picture page stays away.
+        // Your avatar was offered here: home's once-only Your picture page stays away.
         com.chencohen.ptt.ui.face.PictureAsked.mark(context)
     }
 
@@ -114,7 +114,7 @@ fun GetReadyScreen(inviterName: String?, sayHi: () -> Unit, finish: () -> Unit) 
     val notifications = remember(resumed) { GetReady.notificationsOn(context) }
     val mic = remember(resumed) { GetReady.micOn(context) }
     val overlay = remember(resumed) { GetReady.overlayOn(context) }
-    // Your photo (2026-12-06, hen: "a step to take selfy for the avatar"): the Your picture page over this one.
+    // Your avatar (2026-12-06, hen: an illustrated avatar, "a selfie is too demanding"): the Your picture page over this one.
     var takingPhoto by remember { mutableStateOf(false) }
     val photo = remember(resumed, takingPhoto) { GetReady.photoOn(context) }
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
