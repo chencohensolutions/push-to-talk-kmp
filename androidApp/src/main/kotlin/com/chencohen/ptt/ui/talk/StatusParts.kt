@@ -38,6 +38,9 @@ import com.chencohen.ptt.ui.style.SettingsCard
 /** Each contact's status as the chat shows it now (StatusRules.shown); null: nothing to show. */
 internal val LocalPeerStatus = compositionLocalOf<(String) -> PeerStatus?> { { null } }
 
+/** A group header's faces: each member's home or driving as they share it with me, while the group's switch is on (LocalFaceBattery). */
+internal val LocalFaceStatus = compositionLocalOf<(String) -> PeerStatus?> { { null } }
+
 /** "Driving · since 18:40" or "Home · since 17:10" (a day or more ago: its date). */
 @Composable
 internal fun statusText(status: PeerStatus): String {

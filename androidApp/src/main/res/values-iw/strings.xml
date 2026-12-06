@@ -1280,6 +1280,12 @@
     <string name="battery_header_m">להציג את הסוללה שלו בכותרת הצ\'אט</string>
     <string name="battery_header_f">להציג את הסוללה שלה בכותרת הצ\'אט</string>
     <string name="battery_header_body" formatted="false">תמיד, ליד התמונה. כשכבוי: רק ב-10% ומטה.</string>
+    <string name="group_faces">סוללה ומצב על התמונות</string>
+    <string name="group_faces_body" formatted="false">על התמונה בכותרת: הסוללה, ובבית או בנהיגה, של חברים שמשתפים אותם איתך בצ\'אט שלכם. רק אצלך זה מוצג.</string>
+    <string name="group_faces_always" formatted="false">תמיד</string>
+    <string name="group_faces_low" formatted="false">סוללה רק ב-15% ומטה</string>
+    <string name="group_faces_low_body" formatted="false">בבית או בנהיגה תמיד; הסוללה כשהיא 15% ומטה ולא בטעינה.</string>
+    <string name="group_faces_off" formatted="false">כבוי</string>
     <string name="battery_save">לחסוך לו/לה סוללה כשהיא חלשה</string>
     <string name="battery_save_m">לחסוך לו סוללה כשהיא חלשה</string>
     <string name="battery_save_f">לחסוך לה סוללה כשהיא חלשה</string>

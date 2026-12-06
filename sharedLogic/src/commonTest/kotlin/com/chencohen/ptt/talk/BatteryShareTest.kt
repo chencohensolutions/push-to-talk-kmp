@@ -86,6 +86,38 @@ class BatteryShareTest {
         bot.stop()
     }
 
+    @Test
+    fun aGroupsHeaderFacesShowWhatMembersShareUnlessItsSwitchIsOff() = runTest {
+        val (_, hen, bot) = pairedPhones("testbot")
+        val group = "#family"
+        assertTrue(hen.messaging.talkSettings().groupFaces(group), "on by default")
+        assertFalse(hen.messaging.talkSettings().groupFaces("testbot"), "a group's only")
+
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().let { it.copy(groupFacesOff = it.groupFacesOff + group) })
+        // Read back from what is stored.
+        assertEquals(setOf(group), hen.messaging.talkSettings().groupFacesOff)
+        assertFalse(hen.messaging.talkSettings().groupFaces(group))
+
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().let { it.copy(groupFacesOff = it.groupFacesOff - group) })
+        assertTrue(hen.messaging.talkSettings().groupFaces(group))
+
+        // What the faces show: always, or only at 15% or less (not charging, told in the last 2 hours).
+        val now = hen.clock
+        val mid = com.chencohen.ptt.messaging.PeerBattery(40, false, now)
+        val low = com.chencohen.ptt.messaging.PeerBattery(15, false, now)
+        assertEquals(40, hen.messaging.talkSettings().faceBattery(group, mid, now)?.percent, "always by default")
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().let { it.copy(groupFacesLow = it.groupFacesLow + group) })
+        assertEquals(setOf(group), hen.messaging.talkSettings().groupFacesLow)
+        assertNull(hen.messaging.talkSettings().faceBattery(group, mid, now), "above 15%: hidden")
+        assertEquals(15, hen.messaging.talkSettings().faceBattery(group, low, now)?.percent)
+        assertNull(hen.messaging.talkSettings().faceBattery(group, low.copy(charging = true), now), "charging: hidden")
+        assertNull(hen.messaging.talkSettings().faceBattery(group, low, now + com.chencohen.ptt.messaging.BatteryRules.FRESH_MS), "too old")
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().let { it.copy(groupFacesOff = it.groupFacesOff + group) })
+        assertNull(hen.messaging.talkSettings().faceBattery(group, low, now), "off")
+        hen.stop()
+        bot.stop()
+    }
+
     /**
      * Both phones in the one-to-one chat's room (as when one opens the chat and the other is warmed into it): their
      * rooms see each other, and each holds the other's room key.

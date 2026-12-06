@@ -333,6 +333,15 @@ data class TalkSettings(
      * there always, not only at 10% or less.
      */
     val batteryHeader: Set<String> = emptySet(),
+    /**
+     * A group's header faces with what each member shares with me in our own chat (2026-12-06, hen: "add an option in
+     * group settings to show the battery on avatars, enabled by default"; "also include home or driving status"): the
+     * groups it is turned off for. Nothing goes to the group: it is the reading this phone already has from each
+     * member's own chat.
+     */
+    val groupFacesOff: Set<String> = emptySet(),
+    /** The groups whose faces show the battery only at 15% or less (2026-12-06, hen: "show the battery only on 15 percent or lower"). */
+    val groupFacesLow: Set<String> = emptySet(),
     /** Share when I'm home (2026-12-05, hen; Status.kt): the contacts told while this phone is on the home Wi-Fi; off by default. */
     val homeShare: Set<String> = emptySet(),
     /** Share when I'm driving (2026-12-05, hen): the contacts told while Android Auto is connected; off by default. */
@@ -346,6 +355,13 @@ data class TalkSettings(
     /** [chat]'s shared [battery] as its header shows it: always with [batteryHeader] on, else only while low; null: none. */
     fun headerBattery(chat: String, battery: PeerBattery?, now: Long): PeerBattery? =
         battery?.takeIf { chat in batteryHeader || it.low(now) }
+
+    /** Whether [group]'s header shows its members' shared battery, home and driving on their faces (on unless turned off). */
+    fun groupFaces(group: String): Boolean = Group.idOf(group) != null && group !in groupFacesOff
+
+    /** A member's shared [battery] as [group]'s header faces show it: always, or only at 15% or less; null: none. */
+    fun faceBattery(group: String, battery: PeerBattery?, now: Long): PeerBattery? =
+        battery?.takeIf { groupFaces(group) && (group !in groupFacesLow || it.lowFor(BatteryRules.FACES_LOW, now)) }
 
     /** Whether [clip]'s burst in [chat] stays as a message (voice messages always do). */
     fun keeps(chat: String, clip: Clip): Boolean = clip.kind == ClipKind.VOICE || clip.keptBlobs.isNotEmpty() || (if (clip.video) chat in keepVideo else chat in keepVoice)
@@ -2138,6 +2154,8 @@ internal class Messaging(
         batteryShare = settings.batteryShareChats,
         saveBatteryOff = settings.saveBatteryOffChats,
         batteryHeader = settings.batteryHeaderChats,
+        groupFacesOff = settings.groupFacesOffChats,
+        groupFacesLow = settings.groupFacesLowChats,
         homeShare = settings.homeShareChats,
         drivingShare = settings.drivingShareChats,
         homeWifi = settings.homeWifi,
@@ -2219,6 +2237,8 @@ internal class Messaging(
         settings.keepVideoChats = talk.keepVideo
         settings.bothLiveCallChats = talk.bothLiveCall
         if (talk.saveBatteryOff != before.saveBatteryOff) settings.saveBatteryOffChats = talk.saveBatteryOff
+        if (talk.groupFacesOff != before.groupFacesOff) settings.groupFacesOffChats = talk.groupFacesOff
+        if (talk.groupFacesLow != before.groupFacesLow) settings.groupFacesLowChats = talk.groupFacesLow
         if (talk.batteryHeader != before.batteryHeader) {
             settings.batteryHeaderChats = talk.batteryHeader
             // Their phone learns it, so it sends its battery through the room while we're both in it (RoomBattery).

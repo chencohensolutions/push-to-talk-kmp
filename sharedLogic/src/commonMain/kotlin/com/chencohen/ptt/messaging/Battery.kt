@@ -32,12 +32,18 @@ internal data class BatteryWantContent(@ProtoNumber(1) val on: Boolean = false)
 /** A contact's battery as they last shared it, and when it came (ms). */
 data class PeerBattery(val percent: Int, val charging: Boolean, val at: Long) {
     /** Low enough to show in the chat and to save it (BatteryRules.LOW): 10% or less, not charging. */
-    fun low(now: Long): Boolean = percent in 0..BatteryRules.LOW && !charging && now - at < BatteryRules.FRESH_MS
+    fun low(now: Long): Boolean = lowFor(BatteryRules.LOW, now)
+
+    /** At [limit]% or less, not charging, and told in the last 2 hours. */
+    fun lowFor(limit: Int, now: Long): Boolean = percent in 0..limit && !charging && now - at < BatteryRules.FRESH_MS
 }
 
 object BatteryRules {
     /** "When 10 percent or less" (2026-11-30, hen): the chat shows it, and the phone saves it. */
     const val LOW = 10
+
+    /** A group's faces with "only when low" (2026-12-06, hen: "show the battery only on 15 percent or lower"). */
+    const val FACES_LOW = 15
 
     /** A low level older than this isn't trusted any more (it was never told again: the phone went quiet). */
     const val FRESH_MS = 2 * 60 * 60_000L
