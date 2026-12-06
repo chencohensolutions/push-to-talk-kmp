@@ -423,6 +423,8 @@ private fun ConversationScreenIn(
     val pageMove = LocalChatMove.current
     val talkMove = remember(user) { if (embeddedHeader == null && pageMove != null) TalkTabMove.take(user) else null }
     var headerTop by remember(user) { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    // The header's bottom edge in the window: a draft with many pictures stops under it (MediaDraftBox).
+    var headerBottom by remember(user) { androidx.compose.runtime.mutableFloatStateOf(0f) }
     var bottomEdge by remember(user) { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val allMessages = messages
     // This chat's live side (refactor step 1: ChatLive, worked out once in shared code from the talk state given here):
@@ -543,7 +545,7 @@ private fun ConversationScreenIn(
                     .using(androidx.compose.animation.SizeTransform(clip = false))
             },
             label = "header or selection",
-            modifier = Modifier.onGloballyPositioned { headerTop = it.positionInWindow().y }
+            modifier = Modifier.onGloballyPositioned { headerTop = it.positionInWindow().y; headerBottom = headerTop + it.size.height }
                 .graphicsLayer { if (talkMove != null && pageMove != null) translationY = ((if (pageMove.closing) TalkTabMove.rowTops[user] ?: talkMove else talkMove) - headerTop) * (1f - pageMove.shown) },
         ) { selecting ->
             if (selecting) {
@@ -2553,7 +2555,7 @@ private fun ConversationScreenIn(
                             },
                             label = "draft or recording",
                         ) { recording ->
-                            if (recording) RecordingStrip { actions.finishVoice(false) } else PinnedDraft(draft, focus, actions, writing = { edits.abort() }, hint = writeHint, opens = writeOpens, flyMedia = { shot, from -> if (split == null) flight.start("", from, newest?.id, shot) }) { body, from -> if (split == null) flight.start(body, from, newest?.id) }
+                            if (recording) RecordingStrip { actions.finishVoice(false) } else androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.media.LocalDraftCeiling provides (if (split == null) headerBottom else 0f)) { PinnedDraft(draft, focus, actions, writing = { edits.abort() }, hint = writeHint, opens = writeOpens, flyMedia = { shot, from -> if (split == null) flight.start("", from, newest?.id, shot) }) { body, from -> if (split == null) flight.start(body, from, newest?.id) } }
                         }
                     }
                 }
