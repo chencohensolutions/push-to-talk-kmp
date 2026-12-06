@@ -177,6 +177,25 @@ class ReadMarksTest {
     }
 
     @Test
+    fun inAGroupABurstTheChatDoesntShowDoesntStopWritingCountingAsReading() {
+        // 2026-12-06 (hen's S25, Bed and breakfast): Sharon read my text, a push of mine went by that the chat doesn't
+        // keep (her phone only said it has it), then she wrote: her ring stayed up on my text.
+        val members = listOf("sharon", "hadar")
+        val burst = TextMessage("p", "group:x", outgoing = true, body = "", at = 2, clip = Clip("p", "", ClipKind.BURST, 3_000), deliveredTo = mapOf("sharon" to 2L))
+        val chat = listOf(
+            inGroup("a", 1, got = members, read = members),
+            burst,
+            othersInGroup("b", 3, "sharon"),
+        )
+        val shown = { m: TextMessage -> m.clip == null }
+        val places = ReadMarks.places(chat, members, anchor = shown)
+        assertEquals("b", places.single { it.who == "sharon" && it.read }.host)
+        assertTrue(places.none { it.who == "sharon" && !it.read })
+        // Kept (shown as a bubble), it is one she must have read first.
+        assertEquals("a", ReadMarks.places(chat, members).single { it.who == "sharon" && it.read }.host)
+    }
+
+    @Test
     fun inAGroupWritingBeforeTheLastMessageCameMovesNothing() {
         // 2026-12-06 (hen): "it is possible to send a message without receiving someone else's message yet": testbot2
         // wrote b before mine reached it; its faces stay where its receipts put them.
