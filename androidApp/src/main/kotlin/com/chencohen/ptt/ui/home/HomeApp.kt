@@ -116,6 +116,8 @@ data class HomeState(
 
 class HomeActions(
     val openSettings: () -> Unit = {},
+    /** Invite family (2026-12-06, hen): their name and email, then the share sheet. */
+    val inviteFamily: () -> Unit = {},
     val registerAgain: () -> Unit = {},
     val newChat: () -> Unit = {},
     val reviewRequest: (String) -> Unit = {},
@@ -497,6 +499,7 @@ fun HomeApp(
                         registerAgain = onRegisterAgain,
                         newChat = { push("new") },
                         reviewRequest = { push("review/$it") },
+                        inviteFamily = { push("invite") },
                         openContact = { push("chat/$it") },
                         openSafety = { push("safety/$it") },
                         openGroup = { push("group/$it") },
@@ -816,14 +819,14 @@ fun HomeApp(
                         state = pairingState,
                         actions = InviteActions(
                             back = ::pop,
-                            make = pairing::makeInvite,
-                            // The invite's message (sharedLogic InviteMessage): the steps, the link and its code. This
-                            // phone sends it; the server sends no mail.
+                            make = pairing::makeFamilyInvite,
+                            // The invite's message: a family invite's short line with its link (the passcode is in
+                            // it), else sharedLogic's InviteMessage. This phone sends it; the server sends no mail.
                             share = { invite ->
-                                val message = invite.message(inviteDate(invite.expiresAt))
+                                val (subject, body) = inviteText(context, invite)
                                 val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                                    .putExtra(Intent.EXTRA_SUBJECT, message.subject)
-                                    .putExtra(Intent.EXTRA_TEXT, message.body)
+                                    .putExtra(Intent.EXTRA_SUBJECT, subject)
+                                    .putExtra(Intent.EXTRA_TEXT, body)
                                 context.startActivity(Intent.createChooser(send, resources.getString(R.string.invite_share)))
                             },
                             email = { invite ->
@@ -843,9 +846,9 @@ fun HomeApp(
                                 }
                             },
                             copy = { invite ->
-                                val message = invite.message(inviteDate(invite.expiresAt))
+                                val (subject, body) = inviteText(context, invite)
                                 val clipboard = context.getSystemService(ClipboardManager::class.java)
-                                clipboard?.setPrimaryClip(ClipData.newPlainText(message.subject, message.body))
+                                clipboard?.setPrimaryClip(ClipData.newPlainText(subject, body))
                                 messages.post(resources.getString(R.string.invite_copied))
                             },
                             cancel = { id -> pairing.cancelInvite(id) },
@@ -1360,6 +1363,15 @@ private fun HomeCards(state: HomeState, actions: HomeActions) {
             )
         }
         (chats.keys as? KeysState.Failed)?.let { PageNote(stringResource(R.string.chats_keys_failed, it.message), top = 4, bottom = 4) }
+        // Invite family (2026-12-06, hen): from home while there's nobody to talk to; after that from + › Add contact.
+        if (chats.contacts.isEmpty() && chats.keys !is KeysState.Linking && chats.keys !is KeysState.OtherIdentity) {
+            HomeCard(
+                title = stringResource(R.string.home_invite_title),
+                body = stringResource(R.string.home_invite_body),
+                action = stringResource(R.string.home_invite_action),
+                onAction = actions.inviteFamily,
+            )
+        }
         com.chencohen.ptt.messaging.ChatList.invitations(chats, state.user.orEmpty()).forEach { group ->
             HomeCard(
                 title = stringResource(R.string.chats_group_invite_title, group.owner, groupName(group)),
@@ -1478,6 +1490,20 @@ private fun ChatsListPreview() {
             HomeActions(),
         )
     }
+}
+
+/**
+ * What an invite goes out as: its subject and text. A family invite (it has the friend's name) is one friendly line and
+ * the link, which carries its passcode (2026-12-06, hen); an older kind is InviteMessage's steps, link and code.
+ */
+internal fun inviteText(context: android.content.Context, invite: com.chencohen.ptt.messaging.MadeInvite): Pair<String, String> {
+    val name = invite.name
+    if (name == null) {
+        val message = invite.message(inviteDate(invite.expiresAt))
+        return message.subject to message.body
+    }
+    val link = com.chencohen.ptt.AppLinks.web(invite.link)
+    return context.getString(R.string.family_invite_subject, invite.inviter) to context.getString(R.string.family_invite_message, name, link)
 }
 
 /** An invite's last day, as the phone writes a date ("Nov 29, 2026"). */

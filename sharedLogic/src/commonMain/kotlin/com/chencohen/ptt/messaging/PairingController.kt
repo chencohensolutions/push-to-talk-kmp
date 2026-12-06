@@ -99,15 +99,14 @@ data class MadeInvite(
     val expiresAt: Long,
     /** The user who made it, for the message around the link. */
     val inviter: String,
-    /** The six digits that go beside the link (not in it): the friend types them. */
+    /** The invite's six digits; in [link] too since 2026-12-06 (hen), so the friend never types them. */
     val passcode: String,
-    /**
-     * The link with the passcode in it, for the QR code shown face to face: a new phone that scans it needs nothing
-     * else. Never sent: the message carries [link] and the passcode apart.
-     */
+    /** The link for the QR code shown face to face: the same as [link] now that every link carries its passcode. */
     val faceToFace: String,
     /** Its id on the server (as in the waiting list), so cancelling it there also takes it off this screen. */
     val id: String = "",
+    /** The friend's name as the inviter typed it (Invite family); null for an invite made without one. */
+    val name: String? = null,
 ) {
     /** The message the link and its passcode go out in, with [until] as the phone writes [expiresAt]'s date. */
     /** The message around it, its link in the web form (it can be tapped in a mail or chat app; AppLinks). */
@@ -211,15 +210,26 @@ class PairingController internal constructor(
     }
 
     /** Makes an Invite a friend link, for [email] when it isn't blank (only that address can redeem it then). */
-    fun makeInvite(email: String) {
+    fun makeInvite(email: String) = make { messaging.newInvite(email.takeIf { it.isNotBlank() }) }
+
+    /**
+     * Invite family (2026-12-06, hen): an invite for [name] at [email], both needed (the screen asks for both), working
+     * 24 hours, its passcode in the link. The screen then shares the link at once.
+     */
+    fun makeFamilyInvite(name: String, email: String) {
+        if (name.isBlank() || email.isBlank()) return
+        make { messaging.newFamilyInvite(email, name) }
+    }
+
+    private fun make(newInvite: suspend () -> NewInvite) {
         if (_state.value.inviteLoading) return
         _state.update { it.copy(inviteLoading = true, inviteError = null, invite = null) }
         scope.launch {
             try {
-                val made = withContext(work) { messaging.newInvite(email.takeIf { it.isNotBlank() }) }
+                val made = withContext(work) { newInvite() }
                 val link = made.link
                 _state.update {
-                    it.copy(invite = MadeInvite(link.format(), link.email, made.expiresAt, link.inviter, made.passcode, link.withPasscode(made.passcode).format(), made.id), inviteLoading = false)
+                    it.copy(invite = MadeInvite(link.format(), link.email, made.expiresAt, link.inviter, made.passcode, link.withPasscode(made.passcode).format(), made.id, made.name), inviteLoading = false)
                 }
                 refreshWaiting()
             } catch (e: CancellationException) {

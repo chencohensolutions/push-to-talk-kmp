@@ -71,6 +71,8 @@ internal data class InvitePreview(
     val inviter: String,
     val inviterDisplayName: String?,
     val email: String?,
+    /** The friend's name as the inviter typed it (Invite family); null when none was given. */
+    val name: String?,
     val expiresAt: String,
 )
 
@@ -78,7 +80,7 @@ internal suspend fun previewInvite(apollo: ApolloClient, code: String): InvitePr
     val result = apollo.query(InvitePreviewQuery(code)).execute().dataOrThrow().invitePreview
     result.onInviteRejected?.let { throw InviteRejectedException(it.reason) }
     val preview = result.onInvitePreview ?: throw EnrollmentTransportException("Unexpected answer ${result.__typename}")
-    return InvitePreview(preview.inviter, preview.inviterDisplayName, preview.email, preview.expiresAt)
+    return InvitePreview(preview.inviter, preview.inviterDisplayName, preview.email, preview.name, preview.expiresAt)
 }
 
 /** The certificate, and the inviter's pairing token (null when the server couldn't make one). */

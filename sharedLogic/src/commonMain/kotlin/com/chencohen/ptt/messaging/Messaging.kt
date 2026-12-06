@@ -549,6 +549,12 @@ interface MessageNotifier {
 
     /** The change was accepted (here or on another phone of this user): its notification goes. */
     fun keyAccepted(user: String) {}
+
+    /**
+     * [contact] joined by an invite link from this user and is paired (2026-12-06, hen: "Dana joined" with Say hi and
+     * Remove, since the link alone lets them in).
+     */
+    fun joined(contact: Contact) {}
 }
 
 /**
@@ -2777,12 +2783,20 @@ internal class Messaging(
     /** Stops invite [id]; true when it was waiting. */
     suspend fun cancelInvite(id: String): Boolean = api.cancelInvite(id)
 
-    suspend fun newInvite(email: String?): NewInvite {
+    /**
+     * A new invite (see [newInvite]) for a family member (2026-12-06, hen): [name] and [email] as the inviter typed
+     * them, working [INVITE_HOURS] hours, with its passcode in the link, so the link alone is the whole invite.
+     */
+    suspend fun newFamilyInvite(email: String, name: String): NewInvite = newInvite(email, name.trim(), INVITE_HOURS)
+
+    suspend fun newInvite(email: String?): NewInvite = newInvite(email, null, null)
+
+    private suspend fun newInvite(email: String?, name: String?, hours: Int?): NewInvite {
         val self = device() ?: throw IllegalStateException("This phone isn't registered")
         val identity = engine.identityKey() ?: throw IllegalStateException("No identity key yet")
         val discovery = settings.serverDiscovery ?: throw IllegalStateException("The server hasn't said who it is yet")
         val wanted = email?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
-        val created = api.createInvite(wanted)
+        val created = api.createInvite(wanted, name?.takeIf { it.isNotEmpty() }, hours)
         val code = created.code
         val secret = random.nextBytes(PairCode.SECRET_BYTES)
         val expires = parseTime(created.expiresAt) ?: (now() + 7.days.inWholeMilliseconds)
@@ -2798,9 +2812,10 @@ internal class Messaging(
             identityKey = identity,
             secret = secret,
             email = wanted,
-            passcode = null,
+            // In the link since 2026-12-06 (hen): one tap joins; the inviter's phone says who joined, with Remove.
+            passcode = created.passcode,
         )
-        return NewInvite(link, expires, created.passcode, created.id)
+        return NewInvite(link, expires, created.passcode, created.id, name?.takeIf { it.isNotEmpty() })
     }
 
     /** Redeems [link] on this enrolled phone and pairs with the inviter. True when the pair is made. */
@@ -2970,6 +2985,16 @@ internal class Messaging(
 
     suspend fun unpair(user: String) {
         api.unpair(user)
+        forgetContact(user)
+        publish()
+    }
+
+    /**
+     * Takes [user] out of the server: someone who joined by this user's invite in the last 7 days and wasn't who it was
+     * meant for ("Not Dana? Remove"). The server signs their phone out and drops their pairs; here they are forgotten.
+     */
+    suspend fun removeInvited(user: String) {
+        api.removeInvitedUser(user)
         forgetContact(user)
         publish()
     }
@@ -4278,7 +4303,7 @@ internal class Messaging(
         if (invite.viaLink) {
             scope.launch {
                 try {
-                    accept(sender)
+                    if (accept(sender)) store.contact(sender)?.let { notifier?.joined(it) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -4395,7 +4420,10 @@ internal class Messaging(
 }
 
 /** [Messaging.newInvite]'s answer. */
-internal class NewInvite(val link: InviteLink, val expiresAt: Long, val passcode: String, val id: String = "")
+internal class NewInvite(val link: InviteLink, val expiresAt: Long, val passcode: String, val id: String = "", val name: String? = null)
+
+/** How long a family invite works (2026-12-06, hen): it carries its passcode, so it is kept short. */
+internal const val INVITE_HOURS = 24
 
 @OptIn(kotlin.time.ExperimentalTime::class)
 internal fun parseTime(rfc3339: String): Long? = runCatching { kotlin.time.Instant.parse(rfc3339).toEpochMilliseconds() }.getOrNull()

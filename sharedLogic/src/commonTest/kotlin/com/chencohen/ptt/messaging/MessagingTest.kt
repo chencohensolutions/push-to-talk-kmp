@@ -83,10 +83,10 @@ class MessagingTest {
         advanceUntilIdle()
         val invite = assertNotNull(hen.pairing.currentState.invite)
         assertEquals("dana@example.com", invite.email)
-        assertEquals("123456", invite.passcode, "the passcode, sent beside the link")
-        assertFalse("123456" in invite.link, "the passcode isn't in the link")
-        assertEquals("123456", InviteLink.parse(invite.faceToFace)?.passcode, "only in the face-to-face QR code")
-        assertEquals(InviteLink.parse(invite.link), InviteLink.parse(invite.faceToFace)?.copy(passcode = null))
+        assertEquals("123456", invite.passcode)
+        // Since 2026-12-06 the link carries its passcode: the link alone is the whole invite.
+        assertEquals("123456", InviteLink.parse(invite.link)?.passcode)
+        assertEquals(InviteLink.parse(invite.link), InviteLink.parse(invite.faceToFace))
         val link = assertNotNull(InviteLink.parse(invite.link))
         assertEquals("hen", link.inviter)
         assertEquals(FINGERPRINT, link.fingerprint)
@@ -116,6 +116,48 @@ class MessagingTest {
         dana.pairing.pair()
         advanceUntilIdle()
         assertEquals(PairingStep.Failed(PairingError.EXPIRED, "hen"), dana.pairing.currentState.step)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun aFamilyInviteCarriesTheNameAndTheInviterHearsWhoJoinedAndCanRemoveThem() = runTest {
+        val server = FakeServer()
+        val hen = Phone(server, "hen", 1, this, 1)
+        val dana = Phone(server, "dana", 1, this, 2)
+        val joined = mutableListOf<String>()
+        hen.messaging.notifier = object : MessageNotifier {
+            override fun incoming(contact: Contact, unread: List<TextMessage>) {}
+            override fun read(user: String) {}
+            override fun joined(contact: Contact) {
+                joined += contact.user
+            }
+        }
+        hen.controller.start()
+        dana.controller.start()
+        advanceUntilIdle()
+
+        hen.pairing.makeFamilyInvite("  ", "dana@example.com")
+        advanceUntilIdle()
+        assertNull(hen.pairing.currentState.invite, "a name is needed")
+        hen.pairing.makeFamilyInvite(" Dana ", "Dana@Example.com")
+        advanceUntilIdle()
+        val invite = assertNotNull(hen.pairing.currentState.invite)
+        assertEquals("Dana", invite.name)
+        val code = assertNotNull(InviteLink.parse(invite.link)).code
+        assertEquals("Dana", server.inviteNames[code])
+        assertEquals(24, server.inviteHours[code])
+        assertEquals("dana@example.com", server.inviteEmails[code])
+
+        dana.pairing.openInvite(invite.link)
+        dana.pairing.pair()
+        advanceUntilIdle()
+        assertEquals(listOf("dana"), joined, "hen's phone says Dana joined")
+
+        hen.messaging.removeInvited("dana")
+        advanceUntilIdle()
+        assertTrue(("hen" to "dana") in server.removedByInviter)
+        assertNull(hen.store.contact("dana"))
         hen.stop()
         dana.stop()
     }
