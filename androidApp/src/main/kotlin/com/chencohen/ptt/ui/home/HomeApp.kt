@@ -433,6 +433,7 @@ fun HomeApp(
                             stream = messaging::streamOriginal,
                             clipBytes = { m, i -> messaging.mediaClip(m, i) },
                             videosAtOnce = messagingState.talkSettings.originalVideosIn(message.user),
+                            onServer = messaging::originalOnServer,
                             keeping = { m, i -> messaging.askHoldings(m, i); messaging.mediaKeeping(m, i) },
                             serverParts = { m, i -> messaging.serverParts(m, i) },
                             back = ::pop,
@@ -686,6 +687,15 @@ fun HomeApp(
                     back = ::pop,
                     openServer = { push("serverfiles") },
                     change = { new -> onTalkSettings(new) },
+                    waiting = messaging::waitingUploads,
+                    openWaiting = { push("waitinguploads") },
+                )
+                name == "waitinguploads" -> com.chencohen.ptt.ui.settings.WaitingUploadsScreen(
+                    load = messaging::waitingUploads,
+                    done = messaging.uploadDone,
+                    uploadNow = messaging::uploadNow,
+                    chatName = chatName,
+                    back = ::pop,
                 )
                 name == "serverfiles" -> com.chencohen.ptt.ui.settings.ServerFilesScreen(
                     load = messaging::serverFiles,

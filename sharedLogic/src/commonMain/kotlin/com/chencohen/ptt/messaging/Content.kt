@@ -392,6 +392,8 @@ internal data class MediaRequestContent(
     @ProtoNumber(3) val part: Int = 0,
     @ProtoNumber(4) val width: Int = 0,
     @ProtoNumber(5) val now: Boolean = false,
+    /** The asker stopped asking for it (Cancel while it waited; 2026-12-06). */
+    @ProtoNumber(6) val cancel: Boolean = false,
 )
 
 /** The answer: [status] (one of [MediaReplyStatus]) and, when ready or uploading, the part. */
@@ -402,6 +404,8 @@ internal data class MediaReplyContent(
     @ProtoNumber(3) val part: Int = 0,
     @ProtoNumber(4) val status: Int = 0,
     @ProtoNumber(5) val upload: PartContent? = null,
+    /** [MediaReplyStatus.WAITING]: what it waits for, [com.chencohen.ptt.media.WaitFor] bits. */
+    @ProtoNumber(6) val waitFor: Int = 0,
 )
 
 /**
@@ -448,12 +452,17 @@ object HeldOriginal {
 object MediaReplyStatus {
     /** Uploaded, or uploading (the part's growing). */
     const val READY = 1
-    /** Over 50 MB and the sender's phone waits for Wi-Fi (its setting); Get it now asks again with now. */
-    const val WAITING_WIFI = 2
+    /**
+     * The sender's phone sends it later (2026-12-06, hen): on Wi-Fi while charging, or once its user says yes
+     * ([MediaReplyContent.waitFor]). READY follows when it goes up, or DECLINED.
+     */
+    const val WAITING = 2
     /** The sender's phone no longer has the file. */
     const val GONE = 3
     /** The file there isn't the one that was shared any more (edited). */
     const val CHANGED = 4
+    /** The sender chose not to send it (Don't send). */
+    const val DECLINED = 5
 }
 
 /** Chat colours as the sender chose them: swatch indexes, -1 "like everyone", and when (ms) they chose. */

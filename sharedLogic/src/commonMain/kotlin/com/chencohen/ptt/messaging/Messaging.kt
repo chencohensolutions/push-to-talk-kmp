@@ -263,6 +263,15 @@ data class TalkSettings(
     /** Settings › Storage › Stream original videos: played from the server, none kept here (off by default). */
     val streamVideos: Boolean = false,
     /**
+     * Settings › Storage › Upload my originals (2026-12-06, hen): what I share goes up to the server by itself, so it
+     * opens with my phone off. Off (the default, 2026-12-06, hen): an original goes up only when someone asks.
+     */
+    val uploadOriginals: Boolean = false,
+    /** Settings › Storage › Only on Wi-Fi while charging (2026-12-06, hen: on by default); off, at once on any network. */
+    val uploadWifiCharging: Boolean = true,
+    /** Settings › Storage › When someone asks for an original (2026-12-06, hen): one of [com.chencohen.ptt.media.RequestedOriginals]. */
+    val requestedOriginals: Int = com.chencohen.ptt.media.RequestedOriginals.WIFI_CHARGING,
+    /**
      * Settings › Storage › Get original videos at once (2026-11-28, hen: "download the original video is disabled by
      * default, add option in settings to request the original video automatically"): off, a video opened full screen
      * plays its preview, and its original comes only when asked for there.
@@ -607,6 +616,13 @@ interface MessageNotifier {
      * is OK'd here without a tap (2026-12-06, hen: "Dana is back on Talk").
      */
     fun cameBack(contact: Contact) {}
+
+    /**
+     * Requests for my originals in [chat] wait ([waiting], each with who asked; empty: none any more, the notification
+     * goes): 2026-12-06, hen. [askMe]: When someone asks is "Ask me each time", so the notification asks; else it says
+     * they go on Wi-Fi while charging, with Send now and Don't send.
+     */
+    fun originalsAsked(chat: String, chatName: String, waiting: List<com.chencohen.ptt.media.WaitingUpload>, askMe: Boolean) {}
 }
 
 /**
@@ -1229,8 +1245,38 @@ internal class Messaging(
         clearWhenLow = { _state.value.talkSettings.clearCacheWhenLow },
         streamVideos = { _state.value.talkSettings.streamVideos },
         unmetered = { unmetered() },
+        charging = { charging() },
+        uploadPolicy = {
+            _state.value.talkSettings.let { com.chencohen.ptt.media.UploadPolicy(it.uploadOriginals, it.uploadWifiCharging, it.requestedOriginals) }
+        },
         myFiles = { api.myFiles() },
     )
+
+    /** Originals of mine wait for Wi-Fi or a charger (the platform runs [uploadOriginalsNow] when both are there). */
+    var scheduleOriginalUploads: () -> Unit = {}
+
+    init {
+        media.onAsks = { chat ->
+            val waiting = media.waiting().filter { it.chat == chat && it.askers.isNotEmpty() && !it.uploading }
+            val name = Group.idOf(chat)?.let { store.group(it)?.name } ?: store.contact(chat)?.name ?: chat
+            notifier?.originalsAsked(chat, name, waiting, talkSettings().requestedOriginals == com.chencohen.ptt.media.RequestedOriginals.ASK)
+        }
+        media.onWaitingForConditions = { scheduleOriginalUploads() }
+    }
+
+    /**
+     * The platform's run for originals that waited for Wi-Fi and a charger (Android's WorkManager, with the app closed
+     * too): they start, and the connection stays while they go up.
+     */
+    suspend fun uploadOriginalsNow() {
+        media.uploadPending()
+        wake()
+    }
+
+    /** The buttons on the requests' notification: [now] at once; else on Wi-Fi while charging, or ([decline]) not at all. */
+    fun answerOriginalRequests(chat: String, now: Boolean, decline: Boolean) {
+        scope.launch { media.answerRequests(chat, now, decline) }
+    }
 
     init {
         // The last original got (or given up) with the app in the back: the connection kept for it closes (2026-12-01).
@@ -1247,8 +1293,14 @@ internal class Messaging(
         }
     }
 
-    /** Whether the phone is on Wi-Fi or another network that isn't metered (the platform sets it): originals go up at once. */
+    /** Whether the phone is on Wi-Fi or another network that isn't metered (the platform sets it): originals go up then. */
     var unmetered: () -> Boolean = { false }
+
+    /**
+     * Whether the phone is charging, for originals that go up only while it is (2026-12-06, hen). A phone whose
+     * battery isn't told (setBattery never called: iOS for now) counts as charging, so its originals don't wait forever.
+     */
+    var charging: () -> Boolean = { ownPercent < 0 || ownCharging }
 
     /**
      * What this phone keeps of a shared item, and who else holds what (the viewer's Info): the one who shared it has the
@@ -1781,9 +1833,12 @@ internal class Messaging(
         // On Messaging's own thread (the platform tells it from wherever its news comes).
         scope.launch {
             if (p == ownPercent && charging == ownCharging) return@launch
+            val plugged = charging != ownCharging || ownPercent < 0
             ownPercent = p
             ownCharging = charging
             shareBattery()
+            // Plugged in or out: originals that wait for a charger go up, or pause until the next one.
+            if (plugged) runCatching { media.conditionsChanged() }
         }
     }
 
@@ -1865,10 +1920,13 @@ internal class Messaging(
             val hidden = ssid != null && StatusRules.clean(ssid) == null
             val name = ssid?.let { StatusRules.clean(it) }
             if (wifiSaid && name == wifiNow && hidden == wifiHidden) return@launch
+            // On or off Wi-Fi now (not only another one): originals waiting for Wi-Fi go up, or pause.
+            val joined = (name != null || hidden) != (wifiNow != null || wifiHidden)
             wifiSaid = true
             wifiNow = name
             wifiHidden = hidden
             placeChanged()
+            if (joined) runCatching { media.conditionsChanged() }
         }
     }
 
@@ -2180,6 +2238,9 @@ internal class Messaging(
         mediaCacheGb = settings.mediaCacheGb,
         clearCacheWhenLow = settings.clearCacheWhenLow,
         streamVideos = settings.streamVideos,
+        uploadOriginals = settings.uploadOriginals,
+        uploadWifiCharging = settings.uploadWifiCharging,
+        requestedOriginals = settings.requestedOriginals,
         originalVideosAtOnce = settings.originalVideosAtOnce,
         originalVideosFor = settings.originalVideosFor,
         tellMuted = settings.tellMuted,
@@ -2286,12 +2347,20 @@ internal class Messaging(
         settings.mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1)
         settings.clearCacheWhenLow = talk.clearCacheWhenLow
         settings.streamVideos = talk.streamVideos
+        // Written only when changed, so a later change of the default reaches phones that never chose.
+        if (talk.uploadOriginals != before.uploadOriginals) settings.uploadOriginals = talk.uploadOriginals
+        if (talk.uploadWifiCharging != before.uploadWifiCharging) settings.uploadWifiCharging = talk.uploadWifiCharging
+        if (talk.requestedOriginals != before.requestedOriginals) settings.requestedOriginals = talk.requestedOriginals
         settings.originalVideosAtOnce = talk.originalVideosAtOnce
         settings.originalVideosFor = talk.originalVideosFor
         settings.tellMuted = talk.tellMuted
         if (talk.tellMutedFor != before.tellMutedFor) settings.tellMutedFor = talk.tellMutedFor
         val talk = talk.copy(liveTypingKnown = known, readKnown = readKnown, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1), urgentFrom = settings.urgentFrom)
         _state.update { it.copy(talkSettings = talk) }
+        // The rules for my originals changed: what waits may go now, or stop until its conditions come.
+        if (talk.uploadOriginals != before.uploadOriginals || talk.uploadWifiCharging != before.uploadWifiCharging || talk.requestedOriginals != before.requestedOriginals) {
+            scope.launch { runCatching { media.conditionsChanged() } }
+        }
         // Whom I let through Do Not Disturb changed: the contacts are told (AboutContent.urgentOk), so their card knows.
         if (talk.urgentThroughDnd != before.urgentThroughDnd) shareAbout()
         if (talk.mediaCacheGb < before.mediaCacheGb || (talk.clearCacheWhenLow && !before.clearCacheWhenLow)) scope.launch { runCatching { media.trimCache() } }

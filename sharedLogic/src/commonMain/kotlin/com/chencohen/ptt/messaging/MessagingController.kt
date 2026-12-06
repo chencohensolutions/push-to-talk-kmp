@@ -291,6 +291,20 @@ class MessagingController internal constructor(
         scope.launch { withContext(work) { messaging.media.cancelOriginal(messageId, itemId) } }
     }
 
+    /** Settings › Storage › Waiting to upload: my originals not on the server yet (2026-12-06, hen). */
+    suspend fun waitingUploads(): List<com.chencohen.ptt.media.WaitingUpload> = withContext(work) { messaging.media.waiting() }
+
+    /** How much of each original going up the server has, by "message/item" (Waiting to upload's bars). */
+    val uploadDone: kotlinx.coroutines.flow.StateFlow<Map<String, Long>> get() = messaging.media.uploadDone
+
+    /** Waiting to upload › Upload now: at once, on any network. */
+    fun uploadNow(messageId: String, itemId: String) {
+        scope.launch { withContext(work) { messaging.media.uploadNow(messageId, itemId) } }
+    }
+
+    /** Whether a shared item's original is on the server, as this phone knows (the viewer: Get, or Ask for it). */
+    fun originalOnServer(messageId: String, itemId: String): Boolean = messaging.media.onServer(messageId, itemId)
+
     /** Tries a text that failed again. */
     fun retry(id: String) {
         scope.launch { withContext(work) { messaging.retry(id) } }

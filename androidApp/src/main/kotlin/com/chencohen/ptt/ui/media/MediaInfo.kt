@@ -68,6 +68,8 @@ internal fun MediaInfoSheet(
     quality: com.chencohen.ptt.media.ViewerQuality? = null,
     /** Get the original, as the viewer's button. */
     getOriginal: () -> Unit = {},
+    /** Who shared it (the viewer's top line): "Ask <sender> for the original". */
+    sender: String = "",
     close: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -104,7 +106,7 @@ internal fun MediaInfoSheet(
             }
 
             // Shown now: the preview (and Get the original) or the original, before the details (2026-12-06, hen).
-            quality?.let { ShownNow(it, item, getOriginal) }
+            quality?.let { ShownNow(it, item, getOriginal, sender) }
 
             Heading(stringResource(R.string.media_info_original))
             Line(listOfNotNull(
@@ -387,6 +389,8 @@ internal fun requestLine(r: com.chencohen.ptt.media.OriginalRequest, name: Strin
             R2.OTHER_CHAT -> R.string.request_other_chat
             R2.NOT_MINE -> R.string.request_not_mine
             R2.NOT_MEMBER -> R.string.request_not_member
+            R2.WAITING -> R.string.request_waiting
+            R2.DECLINED -> R.string.request_declined
             else -> R.string.request_unknown
         },
     )
@@ -396,7 +400,7 @@ internal fun requestLine(r: com.chencohen.ptt.media.OriginalRequest, name: Strin
 
 /** The top of Info: what the viewer shows now, the original's resolution, and Get the original while it is offered. */
 @Composable
-private fun ShownNow(quality: com.chencohen.ptt.media.ViewerQuality, item: AttachmentContent, getOriginal: () -> Unit) {
+private fun ShownNow(quality: com.chencohen.ptt.media.ViewerQuality, item: AttachmentContent, getOriginal: () -> Unit, sender: String) {
     val original = com.chencohen.ptt.media.ViewerQuality.label(item.width, item.height)
     val size = if (item.width > 0 && item.height > 0) "${item.width} × ${item.height}" else ""
     Column(
@@ -407,7 +411,7 @@ private fun ShownNow(quality: com.chencohen.ptt.media.ViewerQuality, item: Attac
         Text(
             when (quality) {
                 is com.chencohen.ptt.media.ViewerQuality.Preview -> stringResource(R.string.media_info_now_preview, quality.label)
-                is com.chencohen.ptt.media.ViewerQuality.Coming -> stringResource(R.string.media_info_now_coming)
+                is com.chencohen.ptt.media.ViewerQuality.Coming, is com.chencohen.ptt.media.ViewerQuality.Asked -> stringResource(R.string.media_info_now_coming)
                 is com.chencohen.ptt.media.ViewerQuality.Original -> stringResource(R.string.media_info_now_original, quality.label)
             }.trim(),
             color = Color.White, style = LibraryType.Body, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
@@ -415,8 +419,14 @@ private fun ShownNow(quality: com.chencohen.ptt.media.ViewerQuality, item: Attac
         if (quality !is com.chencohen.ptt.media.ViewerQuality.Original && original.isNotEmpty()) {
             Text(stringResource(R.string.media_info_original_is, original, size), color = Color(0xFFA9B4B1), style = LibraryType.Tiny)
         }
-        if ((quality as? com.chencohen.ptt.media.ViewerQuality.Preview)?.offer == true) {
-            Box(Modifier.padding(top = 6.dp)) { GetOriginalButton(item, original, getOriginal) }
+        // Where the original is, when it isn't on the server (2026-12-06, hen: "a way to see that the original is not on server").
+        val preview = quality as? com.chencohen.ptt.media.ViewerQuality.Preview
+        if (preview?.ask == true) Text(stringResource(R.string.media_original_only_there, sender), color = Color(0xFFF0C14B), style = LibraryType.Tiny)
+        if (quality is com.chencohen.ptt.media.ViewerQuality.Asked) {
+            Text(waitingWords(quality.waitFor, sender, item.size), color = Color(0xFFF0C14B), style = LibraryType.Tiny)
+        }
+        if (preview?.offer == true) {
+            Box(Modifier.padding(top = 6.dp)) { GetOriginalButton(item, original, getOriginal, askFrom = sender.takeIf { preview.ask }) }
         }
     }
 }

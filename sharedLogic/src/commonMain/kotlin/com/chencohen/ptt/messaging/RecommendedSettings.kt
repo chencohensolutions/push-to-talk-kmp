@@ -41,6 +41,9 @@ object RecommendedSettings {
             mediaCacheGb = d.mediaCacheGb,
             clearCacheWhenLow = d.clearCacheWhenLow,
             streamVideos = d.streamVideos,
+            uploadOriginals = d.uploadOriginals,
+            uploadWifiCharging = d.uploadWifiCharging,
+            requestedOriginals = d.requestedOriginals,
             originalVideosAtOnce = d.originalVideosAtOnce,
             tellMuted = d.tellMuted,
         )

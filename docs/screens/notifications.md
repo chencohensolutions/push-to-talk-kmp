@@ -56,6 +56,14 @@ earlier one, missed pushes and missed calls take them from `talk` and `calls_mis
 The talk session's ongoing call notification is silent: the user started it. Quiet messages, ringing
 and the Talk playing channels are as before.
 
+## Requests for my originals
+
+Someone asked for originals of mine that wait (2026-12-06, hen; `Notifications.originalsAsked`), one notification per
+chat, replaced as requests come and go: "Dana asked for an original" (or "for 3 originals"), "280 MB · It goes up when
+your phone is on Wi-Fi and charging", quietly (the quiet channel) with Send now (any network) and Don't send. With
+Settings › Storage › When someone asks for an original › Ask me each time it is on the messages channel and asks:
+"280 MB · Send it?" with On Wi-Fi + charging, Send now and Don't send. It goes once they are sent, cancelled or answered.
+
 ## App updates
 
 When the server pushes `app_update` and its release is newer than the app (release builds only): with Install updates

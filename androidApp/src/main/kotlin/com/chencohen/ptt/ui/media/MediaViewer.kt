@@ -108,6 +108,8 @@ internal fun MediaViewer(
     clipBytes: suspend (messageId: String, itemId: String) -> ByteArray? = { _, _ -> null },
     /** Settings › Storage › Get original videos at once: else a video's original comes only from its Original button. */
     videosAtOnce: Boolean = true,
+    /** Whether an item's original is on the server, as this phone knows: else its button asks the sharer (2026-12-06). */
+    onServer: (messageId: String, itemId: String) -> Boolean = { _, _ -> true },
 ) {
     val media = message.media ?: return back()
     val items = media.items.filter { it.kind == MediaKind.IMAGE || it.kind == MediaKind.VIDEO || it.id == startItem }
@@ -285,7 +287,7 @@ internal fun MediaViewer(
         val item = items.getOrNull(pager.currentPage)
         // Preview or original, always said (2026-12-06, hen: "its not clear if i am viewing the preview or the original
         // file, how to download the original file").
-        val quality = item?.let { ViewerQuality.of(it, originals["${message.id}/${it.id}"], message.outgoing, offerVideos = true) }
+        val quality = item?.let { ViewerQuality.of(it, originals["${message.id}/${it.id}"], message.outgoing, offerVideos = true, onServer = onServer(message.id, it.id)) }
         val getOriginal = { item?.let { open(message.id, it.id) }; Unit }
         if (bar > 0f) Row(
             Modifier.fillMaxWidth().graphicsLayer { alpha = p * bar }.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xAA000000), Color.Transparent)))
@@ -361,12 +363,14 @@ internal fun MediaViewer(
             QualityChip(quality, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 16.dp, top = 12.dp).graphicsLayer { alpha = p * (1f - bar) * 0.75f })
         }
         // Get the original stays on screen while the preview plays, bars or not; how far it got shows with the bars.
-        val offering = (quality as? ViewerQuality.Preview)?.offer == true
+        // Asked and waiting on their phone (2026-12-06): said, with Cancel, bars or not.
+        val offering = (quality as? ViewerQuality.Preview)?.offer == true || quality is ViewerQuality.Asked
         if (item != null && (bar > 0f || offering) && !info) {
             Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp).graphicsLayer { alpha = p * if (offering) 1f else bar }) {
                 OriginalPill(
                     item, originals["${message.id}/${item.id}"], again = getOriginal, cancel = { cancel(message.id, item.id) },
                     offer = offering, quality = ViewerQuality.label(item.width, item.height),
+                    ask = (quality as? ViewerQuality.Preview)?.ask == true, sender = sender,
                 )
             }
         }
@@ -382,7 +386,7 @@ internal fun MediaViewer(
         ) {
             if (small != null && part != null) ZoomMinimap(small, part, sharp = zoomHere?.atOriginalQuality == true)
         }
-        if (info && item != null) MediaInfoSheet(message, item, originals["${message.id}/${item.id}"], keeping, serverParts, quality = quality, getOriginal = getOriginal, close = { info = false })
+        if (info && item != null) MediaInfoSheet(message, item, originals["${message.id}/${item.id}"], keeping, serverParts, quality = quality, getOriginal = getOriginal, sender = sender, close = { info = false })
     }
 }
 
@@ -553,11 +557,43 @@ private fun StreamedPlayer(state: OriginalState.Streaming, shape: Float, at: Pla
 
 /** How far the original got, at the bottom: "Getting the original · 3 of 8 MB" with ✕, or why it didn't come. */
 @Composable
-private fun OriginalPill(item: AttachmentContent, state: OriginalState?, again: () -> Unit, cancel: () -> Unit, offer: Boolean = false, quality: String = "") {
+private fun OriginalPill(
+    item: AttachmentContent,
+    state: OriginalState?,
+    again: () -> Unit,
+    cancel: () -> Unit,
+    offer: Boolean = false,
+    quality: String = "",
+    ask: Boolean = false,
+    sender: String = "",
+) {
     // A video playing its preview: Get the original asks for the whole one (2026-11-28, hen), white and saying what
-    // comes and how big (2026-12-06, hen).
+    // comes and how big (2026-12-06, hen). Not on the server yet: a line says where it is, and the button asks them.
     if (state == null && offer) {
-        GetOriginalButton(item, quality, again)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (ask) {
+                Text(
+                    stringResource(R.string.media_original_only_there, sender), color = Color.White, style = LibraryType.Tiny,
+                    modifier = Modifier.width(300.dp).background(Color(0xE61B1F20), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+            GetOriginalButton(item, quality, again, askFrom = sender.takeIf { ask })
+        }
+        return
+    }
+    // Asked, and it waits on their phone: why, and Cancel (2026-12-06, hen).
+    if (state is OriginalState.Waiting) {
+        Column(
+            Modifier.width(300.dp).background(Color(0xE61B1F20), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp).testTag("viewer_original_waiting"),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(stringResource(R.string.media_original_asked), color = Color.White, style = LibraryType.Tiny)
+            Text(waitingWords(state.waitFor, sender, item.size), color = Color(0xFFA9B4B1), style = LibraryType.Tiny)
+            Text(
+                stringResource(R.string.media_original_cancel_ask), color = Color(0xFF7FD1C7), style = LibraryType.Tiny,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = cancel).padding(vertical = 6.dp),
+            )
+        }
         return
     }
     val text = when (state) {
@@ -568,6 +604,8 @@ private fun OriginalPill(item: AttachmentContent, state: OriginalState?, again: 
         OriginalState.Changed -> stringResource(R.string.media_original_changed)
         OriginalState.Failed -> stringResource(R.string.media_original_failed)
         OriginalState.Unreadable -> stringResource(R.string.media_original_unreadable)
+        OriginalState.Declined -> stringResource(R.string.media_original_declined, sender)
+        is OriginalState.Waiting -> return
     }
     val busy = state == OriginalState.Asking || state is OriginalState.Coming
     Column(
@@ -663,7 +701,7 @@ internal fun QualityChip(quality: ViewerQuality, modifier: Modifier = Modifier) 
     val text = qualityText(quality)
     val (fill, edge, ink) = when (quality) {
         is ViewerQuality.Preview -> Triple(Color(0x66000000), Color(0x66FFFFFF), Color(0xFFDDDDDD))
-        is ViewerQuality.Coming -> Triple(Color(0x88000000), LibraryColors.Accent, Color(0xFF7FD1C7))
+        is ViewerQuality.Coming, is ViewerQuality.Asked -> Triple(Color(0x88000000), LibraryColors.Accent, Color(0xFF7FD1C7))
         is ViewerQuality.Original -> Triple(LibraryColors.Accent, LibraryColors.Accent, Color.White)
     }
     Text(
@@ -678,6 +716,7 @@ internal fun QualityChip(quality: ViewerQuality, modifier: Modifier = Modifier) 
 internal fun qualityText(quality: ViewerQuality): String = when (quality) {
     is ViewerQuality.Preview -> if (quality.label.isEmpty()) stringResource(R.string.media_quality_preview_plain) else stringResource(R.string.media_quality_preview, quality.label)
     is ViewerQuality.Coming -> quality.percent?.let { stringResource(R.string.media_quality_coming, it) } ?: stringResource(R.string.media_quality_coming_plain)
+    is ViewerQuality.Asked -> stringResource(R.string.media_quality_asked)
     is ViewerQuality.Original -> when {
         quality.label.isEmpty() -> stringResource(R.string.media_quality_original_plain)
         quality.streamed -> stringResource(R.string.media_quality_streamed, quality.label)
@@ -685,9 +724,12 @@ internal fun qualityText(quality: ViewerQuality): String = when (quality) {
     }
 }
 
-/** "⤓ Get the original · 4K  280 MB": white, the one main action on a preview playing (2026-12-06, hen). */
+/**
+ * "⤓ Get the original · 4K  280 MB": white, the one main action on a preview playing (2026-12-06, hen); [askFrom]: not
+ * on the server, "Ask Sharon for the original".
+ */
 @Composable
-internal fun GetOriginalButton(item: AttachmentContent, quality: String, get: () -> Unit) {
+internal fun GetOriginalButton(item: AttachmentContent, quality: String, get: () -> Unit, askFrom: String? = null) {
     Row(
         Modifier.clip(RoundedCornerShape(26.dp)).background(Color.White).clickable(onClick = get)
             .padding(start = 18.dp, end = 20.dp, top = 12.dp, bottom = 12.dp).testTag("viewer_get_original"),
@@ -696,12 +738,28 @@ internal fun GetOriginalButton(item: AttachmentContent, quality: String, get: ()
         Icon(LibraryIcons.Download, null, tint = Color(0xFF111111), modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
         Text(
-            if (quality.isEmpty()) stringResource(R.string.media_original_get_plain) else stringResource(R.string.media_original_get_quality, quality),
+            when {
+                askFrom != null -> stringResource(R.string.media_original_ask, askFrom)
+                quality.isEmpty() -> stringResource(R.string.media_original_get_plain)
+                else -> stringResource(R.string.media_original_get_quality, quality)
+            },
             color = Color(0xFF111111), style = LibraryType.Body, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
         )
         if (item.size > 0) {
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.media_original_size, mb(item.size)), color = Color(0xFF555555), style = LibraryType.Tiny)
         }
+    }
+}
+
+/** Why an asked original waits on [sender]'s phone ([waitFor], WaitFor bits), and its size. */
+@Composable
+internal fun waitingWords(waitFor: Int, sender: String, bytes: Long): String {
+    val W = com.chencohen.ptt.media.WaitFor
+    val size = mb(bytes)
+    return when {
+        W.has(waitFor, W.ANSWER) -> stringResource(R.string.media_original_waits_answer, sender, size)
+        W.has(waitFor, W.WIFI) || W.has(waitFor, W.CHARGING) -> stringResource(R.string.media_original_waits_wifi, sender, size)
+        else -> stringResource(R.string.media_original_waits_soon, sender, size)
     }
 }
