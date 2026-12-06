@@ -129,4 +129,24 @@ class RepliesTest {
         val talk = run + TextMessage("p", "dana", outgoing = false, body = "", at = 5, clip = Clip("p", "key", ClipKind.BURST, durationMs = 2_000))
         assertTrue(Replies(talk).joinsLatest(talk, "m", ""))
     }
+
+    @Test
+    fun aPushShownAsABubbleSplitsAThreadAsAMessageDoes() {
+        // hen's chat with Sharon (2026-12-06): a reply, two pushes of hen's kept for Sharon (bubbles), a reply.
+        fun kept(id: String, at: Long) = TextMessage(id, "sharon", outgoing = true, body = "", at = at, status = MessageStatus.DELIVERED, clip = Clip(id, "key", ClipKind.BURST, durationMs = 2_000, kept = true, keptBlobs = listOf("b$id")))
+        fun mine(id: String, at: Long, reply: ReplyRef? = null) = TextMessage(id, "sharon", outgoing = true, body = id, at = at, status = MessageStatus.DELIVERED, replyTo = reply)
+        val messages = listOf(mine("m", 1), mine("r1", 2, ReplyRef("m")), kept("p1", 3), kept("p2", 4), mine("r2", 5, ReplyRef("m")))
+        val replies = Replies(messages)
+        val t = replies.timeline(messages)
+        assertEquals(setOf("r1"), t.kept)
+        assertEquals(listOf("r2"), t.pieces.flatMap { p -> p.replies.map { it.id } })
+        assertFalse(replies.joinsLatest(messages, "m", ""))
+        // Her phone has everything: the dashed face is after the later part, the chat's end, below the pushes.
+        val places = ReadMarks.inThreads(ReadMarks.places(messages), replies, t)
+        assertEquals(listOf(ReadMarks.foot("r2")), places.filter { !it.read }.map { it.host })
+        // A missed push of theirs splits too; a push heard live (a line, not a bubble) still doesn't.
+        val missed = TextMessage("p", "sharon", outgoing = false, body = "", at = 3, clip = Clip("p", "key", ClipKind.BURST, durationMs = 2_000, missed = true))
+        assertFalse(Replies.isTalk(missed))
+        assertTrue(Replies.isTalk(missed.copy(clip = missed.clip!!.copy(missed = false))))
+    }
 }

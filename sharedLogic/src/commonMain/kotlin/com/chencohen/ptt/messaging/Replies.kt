@@ -114,7 +114,12 @@ class Replies(messages: List<TextMessage>) {
         /** What a sub-thread shows: all of [replies] when [open], else its last [SHOWN]. */
         fun shown(replies: List<TextMessage>, open: Boolean): List<TextMessage> = if (open) replies else replies.takeLast(SHOWN)
 
-        /** A push (live talk, kept or traced) or a call: never splits a thread into pieces. A voice message does. */
-        fun isTalk(m: TextMessage): Boolean = m.call != null || m.clip?.kind == ClipKind.BURST
+        /**
+         * A push or a call: never splits a thread into pieces. A voice message does, and so does a push that shows as
+         * a bubble of its own, as a message does: one missed here, or one of mine the server kept for someone away
+         * (2026-12-06, hen: "it suppose also to split the thread to parts due to message in between"; a reply after
+         * two such pushes sat in the thread above them, and the dashed face with it).
+         */
+        fun isTalk(m: TextMessage): Boolean = m.call != null || m.clip?.let { it.kind == ClipKind.BURST && !it.missed && it.keptBlobs.isEmpty() } == true
     }
 }
