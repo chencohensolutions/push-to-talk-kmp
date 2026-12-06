@@ -1,0 +1,51 @@
+package com.chencohen.ptt.messaging
+
+/**
+ * Settings › Advanced › Use recommended settings (2026-12-06, hen: the settings reorganization). A changed default
+ * reaches only phones that never saved the setting ([Messaging.setTalkSettings] writes most of them on any change), so
+ * this puts every switch and choice of Settings' pages back to today's default. Each chat's own choices stay, and so do
+ * what names something of this user's: the chat the buttons talk in, the home Wi-Fi, the chat colours, kept calls.
+ */
+object RecommendedSettings {
+    /** [talk] with Settings' switches and choices at their defaults. */
+    fun of(talk: TalkSettings): TalkSettings {
+        val d = TalkSettings()
+        return talk.copy(
+            catchUp = d.catchUp,
+            stayConnected = d.stayConnected,
+            hardwareButtons = d.hardwareButtons,
+            urgentLoudLevel = d.urgentLoudLevel,
+            saveCalls = d.saveCalls,
+            autoDownloadCalls = d.autoDownloadCalls,
+            autoDownloadWifiOnly = d.autoDownloadWifiOnly,
+            autoDownloadChargingOnly = d.autoDownloadChargingOnly,
+            openOnTalk = d.openOnTalk,
+            replyBubble = d.replyBubble,
+            callVideo = d.callVideo,
+            pushVideo = d.pushVideo,
+            bubbleVideo = d.bubbleVideo,
+            unmuteForTalk = d.unmuteForTalk,
+            talkVolume = d.talkVolume,
+            boostVoice = d.boostVoice,
+            keepMicReady = d.keepMicReady,
+            lowerOthersForTalk = d.lowerOthersForTalk,
+            writeOutPushes = d.writeOutPushes,
+            speechLanguage = d.speechLanguage,
+            softRing = d.softRing,
+            softMessage = d.softMessage,
+            videoStats = d.videoStats,
+            quickReply = d.quickReply,
+            lowBatteryNoWake = d.lowBatteryNoWake,
+            liveTyping = d.liveTyping,
+            showReadNew = d.showReadNew,
+            mediaCacheGb = d.mediaCacheGb,
+            clearCacheWhenLow = d.clearCacheWhenLow,
+            streamVideos = d.streamVideos,
+            originalVideosAtOnce = d.originalVideosAtOnce,
+            tellMuted = d.tellMuted,
+        )
+    }
+
+    /** Whether [talk] already has every recommended setting. */
+    fun isRecommended(talk: TalkSettings): Boolean = of(talk) == talk
+}

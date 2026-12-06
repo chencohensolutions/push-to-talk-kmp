@@ -883,4 +883,78 @@ class ChatRowsTest {
         assertEquals(false, closed.bubble.message.media?.quiet)
         controller.close()
     }
+
+    /** Faces in threads (ReadMarks.inThreads, hen's thread-receipts mocks of 2026-12-06). */
+    @Test
+    fun facesInAThreadSitWhereTheyStop() {
+        // Her case: she read my picture; my reply on it reached her phone, unread.
+        val photo = pictures("p", 10, "i1").copy(status = MessageStatus.READ, readAt = 11)
+        val one = build(input(listOf(photo, reply("r1", 20, "p", "i1", outgoing = true).copy(status = MessageStatus.DELIVERED, deliveredAt = 21))))
+        // Not two faces under the bubble: the ringed one inside the tray over the reply, the dashed one after the thread.
+        assertNull(one.marks["p"])
+        assertEquals(listOf(true), one.marks[ReadMarks.threadTop("r1")]?.filter { !it.under }?.map { it.read })
+        assertEquals(listOf(false), one.marks[ReadMarks.foot("p")]?.filter { !it.under }?.map { it.read })
+        assertEquals(listOf(false), assertIs<ChatRow.MediaBottom>(one.row("p")).keptMarks.filter { !it.under }.map { it.read })
+
+        // Two replies, she read the first: ringed after it in the tray, dashed after the thread.
+        val two = build(input(listOf(
+            photo,
+            reply("r1", 20, "p", "i1", outgoing = true).copy(status = MessageStatus.READ, readAt = 30),
+            reply("r2", 25, "p", "i1", outgoing = true).copy(status = MessageStatus.DELIVERED, deliveredAt = 26),
+        )))
+        assertEquals(listOf(true), two.marks["r1"]?.filter { !it.under }?.map { it.read })
+        assertNull(two.marks[ReadMarks.threadTop("r1")])
+        assertEquals(listOf(false), two.marks[ReadMarks.foot("p")]?.filter { !it.under }?.map { it.read })
+
+        // Read it all: the thread has no faces, one ringed face after it.
+        val all = build(input(listOf(
+            photo,
+            reply("r1", 20, "p", "i1", outgoing = true).copy(status = MessageStatus.READ, readAt = 30),
+            reply("r2", 25, "p", "i1", outgoing = true).copy(status = MessageStatus.READ, readAt = 31),
+        )))
+        assertEquals(setOf(ReadMarks.foot("p")), all.marks.keys)
+        assertEquals(listOf(true), all.marks.getValue(ReadMarks.foot("p")).filter { !it.under }.map { it.read })
+
+        // Then a new message, which reached her too: ringed over the replies, dashed under the new message.
+        val after = build(input(listOf(
+            photo,
+            reply("r1", 20, "p", "i1", outgoing = true).copy(status = MessageStatus.DELIVERED, deliveredAt = 30),
+            mine("m", 40, MessageStatus.DELIVERED).copy(deliveredAt = 41),
+        )))
+        assertEquals(listOf(true), after.marks[ReadMarks.threadTop("r1")]?.filter { !it.under }?.map { it.read })
+        assertEquals(listOf(false), after.marks["m"]?.filter { !it.under }?.map { it.read })
+        assertNull(after.marks[ReadMarks.foot("p")])
+    }
+
+    @Test
+    fun aLaterPartsFacesAreAfterItOrAfterAReplyInIt() {
+        val chat = listOf(
+            mine("a", 10, MessageStatus.READ).copy(readAt = 11),
+            theirs("b", 20),
+            reply("r1", 30, "a", outgoing = true).copy(status = MessageStatus.READ, readAt = 40),
+            reply("r2", 35, "a", outgoing = true).copy(status = MessageStatus.DELIVERED, deliveredAt = 36),
+        )
+        val rows = build(input(chat))
+        val piece = assertIs<ChatRow.Piece>(rows.row("more@r1"))
+        assertEquals(ReadMarks.foot("r1"), piece.foot)
+        assertEquals(listOf(false), piece.marks.filter { !it.under }.map { it.read })
+        assertEquals(listOf(true), rows.marks["r1"]?.filter { !it.under }?.map { it.read })
+    }
+
+    @Test
+    fun inAGroupEveryReplyIsAPlace() {
+        val members = listOf("dana", "noa", "tal")
+        val photo = pictures("p", 10, "i1").copy(readBy = mapOf("noa" to 11, "tal" to 11, "dana" to 11), deliveredTo = mapOf("noa" to 11, "tal" to 11, "dana" to 11))
+        val chat = listOf(
+            photo,
+            reply("r1", 20, "p", "i1", outgoing = true).copy(readBy = mapOf("tal" to 30, "dana" to 30), deliveredTo = mapOf("noa" to 21, "tal" to 21, "dana" to 21)),
+            reply("r2", 25, "p", "i1").copy(author = "dana"),
+            reply("r3", 27, "p", "i1", outgoing = true).copy(readBy = mapOf("dana" to 31), deliveredTo = mapOf("noa" to 28, "dana" to 28)),
+        )
+        val rows = build(input(chat, members = members))
+        // Noa saw the picture only, and has it all; Tal read my first reply; Dana read it all.
+        assertEquals(listOf("noa" to true), rows.marks[ReadMarks.threadTop("r1")]?.map { it.who to it.read })
+        assertEquals(listOf("tal" to true), rows.marks["r1"]?.filter { !it.under }?.map { it.who to it.read })
+        assertEquals(setOf("dana" to true, "noa" to false), rows.marks[ReadMarks.foot("p")]?.filter { !it.under }?.map { it.who to it.read }?.toSet())
+    }
 }

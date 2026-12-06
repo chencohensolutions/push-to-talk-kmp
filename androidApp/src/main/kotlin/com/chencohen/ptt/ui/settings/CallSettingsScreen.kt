@@ -14,7 +14,10 @@ import com.chencohen.ptt.ui.style.SettingsCard
 import com.chencohen.ptt.ui.style.SettingsScaffold
 import com.chencohen.ptt.ui.talk.ChoiceRow
 
-/** Settings › Call settings (docs/screens/settings.md): Ringtone, Video, Advanced, and a row to Saving calls. */
+/**
+ * Settings › Calls (docs/screens/settings.md): the video call layout and a row to Saving calls. The ringtone is on
+ * Notifications and sounds, the video format and video stats on Advanced (2026-12-06, hen: the settings reorganization).
+ */
 @Composable
 internal fun CallSettingsScreen(settings: TalkSettings, back: () -> Unit, change: (TalkSettings) -> Unit, openSaving: () -> Unit = {}, openLayout: () -> Unit = {}) {
     SettingsScaffold(stringResource(R.string.settings_calls_title), back) {
@@ -22,37 +25,6 @@ internal fun CallSettingsScreen(settings: TalkSettings, back: () -> Unit, change
         SectionTitle(stringResource(R.string.layout_section_calls))
         SettingsCard {
             com.chencohen.ptt.ui.style.InfoRow(stringResource(R.string.layout_title), stringResource(R.string.layout_row_body), onClick = openLayout)
-        }
-        // How an incoming call rings: Talk's soft chime (the default) or the phone's ringtone (2026-11-22, hen).
-        SectionTitle(stringResource(R.string.calls_ring_title))
-        SettingsCard {
-            ChoiceRow(stringResource(R.string.calls_ring_soft), stringResource(R.string.calls_ring_soft_body), settings.softRing) { change(settings.copy(softRing = true)) }
-            RowDivider()
-            ChoiceRow(stringResource(R.string.calls_ring_phone), stringResource(R.string.calls_ring_phone_body), !settings.softRing) { change(settings.copy(softRing = false)) }
-        }
-        // The codec this phone sends its camera in; H.265 only with a hardware encoder (2026-11-22, hen).
-        val hevc = androidx.compose.runtime.remember { com.chencohen.ptt.calls.LiveKitCallTransport.hasHevcEncoder() }
-        SectionTitle(stringResource(R.string.calls_video_title))
-        SettingsCard {
-            ChoiceRow(stringResource(R.string.calls_video_vp8), stringResource(R.string.calls_video_vp8_body), settings.callVideo == com.chencohen.ptt.calls.CallVideo.VP8 || !hevc) {
-                change(settings.copy(callVideo = com.chencohen.ptt.calls.CallVideo.VP8))
-            }
-            if (hevc) {
-                RowDivider()
-                ChoiceRow(stringResource(R.string.calls_video_h265), stringResource(R.string.calls_video_h265_body), settings.callVideo == com.chencohen.ptt.calls.CallVideo.H265) {
-                    change(settings.copy(callVideo = com.chencohen.ptt.calls.CallVideo.H265))
-                }
-            }
-        }
-        if (!hevc) PageNote(stringResource(R.string.calls_video_no_h265))
-        // Advanced (the 60 fps switch that was here was taken out 2026-12-06, hen).
-        SectionTitle(stringResource(R.string.calls_advanced_title))
-        SettingsCard {
-            com.chencohen.ptt.ui.talk.SwitchRow(
-                stringResource(R.string.calls_video_stats),
-                stringResource(R.string.calls_video_stats_body),
-                settings.videoStats,
-            ) { on -> change(settings.copy(videoStats = on)) }
         }
         // Saving calls has its own screen (2026-11-22, hen), under a header of its own like the others.
         SectionTitle(stringResource(R.string.calls_saving_section))

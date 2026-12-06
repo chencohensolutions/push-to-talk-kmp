@@ -119,8 +119,9 @@ class ReplyFoldTest {
         assertEquals(listOf("a", "b", "c"), items.map { it.item.id })
         assertEquals(fold, items[0].fold)
         assertEquals(listOf(false, true, true), items.map { it.hidden })
+        // Its latest part shows the message whole, over its own run (2026-12-06, hen).
         val part = assertIs<ChatRow.Piece>(rows.row(fold.jump))
-        assertFalse(part.showMessage)
+        assertTrue(part.showMessage)
         assertEquals(listOf("r2"), part.replies.map { it.id })
     }
 
@@ -195,8 +196,10 @@ class ReplyFoldTest {
             (0 until 40).map { text("x$it", 1200L + it, "word ".repeat(120)) } + reply("r2", 3000, "m")
         val rows = build(messages)
         assertTrue(assertNotNull(rows.foldOf("m", "")).whole)
+        // One picture: the part shows it across the screen, as a picture's own thread's does (2026-12-06, hen).
         val part = rows.rows.filterIsInstance<ChatRow.Piece>().single()
         assertFalse(part.showMessage)
+        assertTrue(part.wide)
         assertEquals(listOf("r2"), part.replies.map { it.id })
     }
 

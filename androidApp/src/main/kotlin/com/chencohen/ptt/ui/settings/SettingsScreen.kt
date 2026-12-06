@@ -32,12 +32,13 @@ import com.chencohen.ptt.ui.style.RowDivider
 import com.chencohen.ptt.ui.style.SectionTitle
 import com.chencohen.ptt.ui.style.SettingsCard
 import com.chencohen.ptt.ui.style.SettingsScaffold
-import com.chencohen.ptt.ui.talk.ChoiceRow
+import androidx.compose.foundation.layout.size
 import kotlinx.coroutines.launch
 
 /**
- * Settings (docs/screens/settings.md), Signal's grouping as far as phase 2 goes: Account (this phone, Linked devices
- * with Link a phone, Register again) and Your server.
+ * Settings (docs/screens/settings.md), a short list of doors since 2026-12-06 (hen: the settings reorganization, as
+ * Signal's Settings): you at the top (picture, email, how Talk refers to you), then what is changed most, then this
+ * phone and its server, each row saying what is behind it or what state it is in, and the two red rows last.
  */
 @Composable
 internal fun SettingsScreen(
@@ -45,75 +46,79 @@ internal fun SettingsScreen(
     back: () -> Unit,
     refresh: () -> Unit,
     registerAgain: () -> Unit,
+    /** Your devices. */
     linkPhone: () -> Unit = {},
+    /** Your picture, email and how Talk refers to you. */
+    openProfile: () -> Unit = {},
+    openPrivacy: () -> Unit = {},
+    openNotifications: () -> Unit = {},
     /** Settings › Talk. */
     openTalk: () -> Unit = {},
-    /** Chat colours for every chat (2026-11-27, hen), the same card as a contact's page. */
-    chatColors: @Composable () -> Unit = {},
     openCalls: () -> Unit = {},
-    /** Show when I'm online: on, off, or null while it is being changed. */
-    presenceVisible: Boolean? = true,
-    setPresenceVisible: (Boolean) -> Unit = {},
-    /** Show when I can't hear (2026-11-25, hen; on by default): on, off, or null while it is being changed. */
-    hearVisible: Boolean? = true,
-    setHearVisible: (Boolean) -> Unit = {},
-    /** Privacy › Live typing (off by default). */
-    liveTyping: Boolean = false,
-    setLiveTyping: (Boolean) -> Unit = {},
-    /** Settings › App updates (docs/design.md, "App updates"). */
-    updates: com.chencohen.ptt.update.UpdateState = com.chencohen.ptt.update.UpdateState.Latest(0),
-    checkUpdates: () -> Unit = {},
-    update: (com.chencohen.ptt.update.AppRelease) -> Unit = {},
-    /** Install updates automatically (on by default). */
-    automaticUpdates: Boolean = true,
-    setAutomaticUpdates: (Boolean) -> Unit = {},
-    /** The Play build's App updates: the server's newer release (null: up to date), installed through Play. */
-    playUpdate: com.chencohen.ptt.update.PlayProgress = com.chencohen.ptt.update.PlayProgress.NONE,
-    checkPlayUpdate: () -> Unit = {},
-    playUpdateAction: () -> Unit = {},
-    /** Talk's contacts in Android Contacts, with Message and calls (off by default). */
-    contacts: List<com.chencohen.ptt.messaging.Contact> = emptyList(),
-    /** This user's email, shared with their contacts (null: none). */
-    myEmail: String? = null,
-    setMyEmail: (String) -> Unit = {},
-    /** Settings › Profile: how the app refers to this user (Gender). */
-    myGender: Int = 0,
-    setMyGender: (Int) -> Unit = {},
-    /** Settings › Notifications › Notification sound: Talk's soft chime (true, the default) or the phone's sound. */
-    softMessage: Boolean = true,
-    setSoftMessage: (Boolean) -> Unit = {},
-    /** Settings › Your picture (2026-11-24, hen). */
-    openPicture: () -> Unit = {},
+    /** Chat colours for every chat (2026-11-27, hen). */
+    openChatColors: () -> Unit = {},
     /** Settings › Storage (2026-11-28, hen). */
     openStorage: () -> Unit = {},
-    /** Settings › Status: home and driving (2026-12-05, hen). */
-    openStatus: () -> Unit = {},
+    openUpdates: () -> Unit = {},
+    openServer: () -> Unit = {},
+    openAdvanced: () -> Unit = {},
+    /** Settings › App updates (docs/design.md, "App updates"), for its row's line. */
+    updates: com.chencohen.ptt.update.UpdateState = com.chencohen.ptt.update.UpdateState.Latest(0),
+    /** The Play build's App updates, for its row's line. */
+    playUpdate: com.chencohen.ptt.update.PlayProgress = com.chencohen.ptt.update.PlayProgress.NONE,
+    /** This user's email, shared with their contacts (null: none). */
+    myEmail: String? = null,
 ) {
     LaunchedEffect(Unit) { refresh() }
     SettingsScaffold(stringResource(R.string.settings_title), back) {
-        SectionTitle(stringResource(R.string.settings_account_title))
+        androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 8.dp))
         SettingsCard {
-            // Your picture: the face as contacts see it, and a way to make or change it.
+            // You: the face as contacts see it, the name and email, and a door to change them.
             androidx.compose.foundation.layout.Row(
-                Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = openPicture).padding(horizontal = 16.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().testTag("settings-profile").clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = openProfile)
+                    .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             ) {
                 com.chencohen.ptt.ui.contacts.Avatar("", 56.dp, name = state.device?.user ?: "?")
-                androidx.compose.foundation.layout.Column(Modifier.padding(start = 14.dp)) {
-                    Text(stringResource(R.string.settings_picture_title), color = com.chencohen.ptt.ui.style.LibraryColors.OnBackground, style = com.chencohen.ptt.ui.style.LibraryType.RowTitle)
-                    Text(stringResource(R.string.settings_picture_body), color = com.chencohen.ptt.ui.style.LibraryColors.Muted, style = com.chencohen.ptt.ui.style.LibraryType.Caption)
+                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                    Text(state.device?.user ?: stringResource(R.string.settings_device_unknown), color = LibraryColors.OnBackground, style = LibraryType.RowTitle, fontWeight = FontWeight.SemiBold)
+                    if (myEmail != null) Text(myEmail, color = LibraryColors.Muted, style = LibraryType.Caption)
+                    Text(stringResource(R.string.settings_profile_body), color = LibraryColors.Muted, style = LibraryType.Caption)
                 }
+                androidx.compose.material3.Icon(com.chencohen.ptt.ui.style.LibraryIcons.ChevronRight, null, tint = LibraryColors.Muted, modifier = Modifier.size(20.dp))
             }
+        }
+        SectionTitle(stringResource(R.string.settings_section_talk_chats))
+        SettingsCard {
+            InfoRow(stringResource(R.string.settings_privacy_title), stringResource(R.string.settings_privacy_body), onClick = openPrivacy)
             RowDivider()
-            val device = state.device
+            InfoRow(stringResource(R.string.notifications_title), stringResource(R.string.notifications_row_body), onClick = openNotifications)
+            RowDivider()
+            InfoRow(stringResource(R.string.settings_talk_title), stringResource(R.string.settings_talk_body), onClick = openTalk)
+            RowDivider()
+            InfoRow(stringResource(R.string.settings_calls_title), stringResource(R.string.settings_calls_body), onClick = openCalls)
+            RowDivider()
+            InfoRow(stringResource(R.string.chat_colors), stringResource(R.string.settings_chat_colors_body), onClick = openChatColors)
+            RowDivider()
+            InfoRow(stringResource(R.string.settings_storage_title), stringResource(R.string.settings_storage_body), onClick = openStorage)
+        }
+        SectionTitle(stringResource(R.string.settings_section_phone))
+        SettingsCard {
             InfoRow(
-                title = device?.deviceName ?: stringResource(R.string.settings_device_name),
-                body = device?.let { listOfNotNull(it.user, myEmail).joinToString(" · ") }
-                    ?: stringResource(R.string.settings_device_unknown),
+                stringResource(R.string.settings_linked_title),
+                listOfNotNull(state.device?.deviceName, stringResource(R.string.settings_linked_short)).joinToString(" · "),
+                onClick = linkPhone,
             )
             RowDivider()
-            InfoRow(stringResource(R.string.settings_linked_title), stringResource(R.string.settings_linked_body), onClick = linkPhone)
+            val selfUpdate = androidx.compose.ui.res.booleanResource(R.bool.self_update)
+            InfoRow(stringResource(R.string.update_title), if (selfUpdate) updatesLine(updates) else playUpdateLine(playUpdate), onClick = openUpdates)
             RowDivider()
+            InfoRow(stringResource(R.string.settings_server_title), serverLine(state), onClick = openServer)
+            RowDivider()
+            InfoRow(stringResource(R.string.advanced_title), stringResource(R.string.advanced_row_body), onClick = openAdvanced)
+        }
+        androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 10.dp))
+        SettingsCard {
             InfoRow(
                 title = stringResource(R.string.settings_register_again),
                 body = stringResource(R.string.settings_register_again_body),
@@ -123,128 +128,81 @@ internal fun SettingsScreen(
             RowDivider()
             DeleteAccountRow()
         }
-        SectionTitle(stringResource(R.string.settings_privacy_title))
-        SettingsCard {
-            // A switch, as the rows under it (2026-12-05, hen); while the server answers it holds and says so.
-            androidx.compose.foundation.layout.Box(Modifier.testTag("settings-presence")) {
-                com.chencohen.ptt.ui.talk.SwitchRow(
-                    stringResource(R.string.settings_presence_title),
-                    stringResource(
-                        when (presenceVisible) {
-                            true -> R.string.settings_presence_on
-                            false -> R.string.settings_presence_off
-                            null -> R.string.library_loading
-                        },
-                    ),
-                    presenceVisible ?: false,
-                ) { on -> if (presenceVisible != null) setPresenceVisible(on) }
-            }
-            com.chencohen.ptt.ui.style.RowDivider()
-            // Who can hear you (2026-11-25, hen): contacts see a badge when this phone is on Do Not Disturb, silent or in a call.
-            com.chencohen.ptt.ui.talk.SwitchRow(
-                stringResource(R.string.settings_hear_title),
-                stringResource(if (hearVisible == false) R.string.settings_hear_off else R.string.settings_hear_on),
-                hearVisible != false,
-            ) { on -> if (hearVisible != null) setHearVisible(on) }
-            com.chencohen.ptt.ui.style.RowDivider()
-            // Live typing (2026-11-23, hen): the contact sees every letter, even what is deleted.
-            com.chencohen.ptt.ui.talk.SwitchRow(stringResource(R.string.settings_live_typing_default), stringResource(R.string.settings_live_typing_body) + "\n" + stringResource(R.string.settings_live_typing_per_contact), liveTyping, setLiveTyping)
-            com.chencohen.ptt.ui.style.RowDivider()
-            // Home and driving (2026-12-05, hen): the home Wi-Fi and who sees it.
-            InfoRow(stringResource(R.string.status_settings_title), stringResource(R.string.status_settings_body), onClick = openStatus)
-        }
-        // Show in Android Contacts (2026-11-22, hen): asks for Contacts first.
-        val context = androidx.compose.ui.platform.LocalContext.current
-        var inContacts by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.chencohen.ptt.AndroidContacts.enabled(context) && com.chencohen.ptt.AndroidContacts.allowed(context)) }
-        val askContacts = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-            if (granted.values.all { it }) {
-                com.chencohen.ptt.AndroidContacts.set(context, true, contacts)
-                inContacts = true
-            }
-        }
-        SectionTitle(stringResource(R.string.settings_contacts_title))
-        var editingEmail by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-        var shownEmail by androidx.compose.runtime.remember(myEmail) { androidx.compose.runtime.mutableStateOf(myEmail) }
-        SettingsCard {
-            InfoRow(stringResource(R.string.settings_my_email), shownEmail ?: stringResource(R.string.settings_my_email_none), onClick = { editingEmail = true })
-            RowDivider()
-            // How the app refers to this user (2026-11-23, hen).
-            var gender by androidx.compose.runtime.remember(myGender) { androidx.compose.runtime.mutableIntStateOf(myGender) }
-            androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Text(stringResource(R.string.profile_gender_title), color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
-                Text(stringResource(R.string.profile_gender_body), color = LibraryColors.Muted, style = LibraryType.Caption, modifier = Modifier.padding(bottom = 8.dp))
-                GenderChoice(gender, { g ->
-                    gender = g
-                    setMyGender(g)
-                })
-            }
-            RowDivider()
-            com.chencohen.ptt.ui.talk.SwitchRow(stringResource(R.string.settings_android_contacts), stringResource(R.string.settings_android_contacts_body), inContacts) { on ->
-                if (!on) {
-                    com.chencohen.ptt.AndroidContacts.set(context, false, contacts)
-                    inContacts = false
-                } else if (com.chencohen.ptt.AndroidContacts.allowed(context)) {
-                    com.chencohen.ptt.AndroidContacts.set(context, true, contacts)
-                    inContacts = true
-                } else {
-                    askContacts.launch(arrayOf(android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.WRITE_CONTACTS))
-                }
-            }
-        }
-        if (editingEmail) {
-            var text by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(shownEmail.orEmpty()) }
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { editingEmail = false },
-                title = { Text(stringResource(R.string.settings_my_email)) },
-                text = {
-                    androidx.compose.foundation.layout.Column {
-                        Text(stringResource(R.string.settings_my_email_body), style = LibraryType.Caption, color = LibraryColors.Muted)
-                        androidx.compose.material3.OutlinedTextField(
-                            value = text, onValueChange = { text = it.take(254) }, singleLine = true,
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
-                        )
-                    }
-                },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
-                        setMyEmail(text)
-                        shownEmail = text.trim().ifBlank { null }
-                        editingEmail = false
-                    }) { Text(stringResource(R.string.contact_rename_save)) }
-                },
-                dismissButton = {
-                    androidx.compose.material3.TextButton(onClick = { editingEmail = false }) { Text(stringResource(R.string.contact_rename_cancel)) }
-                },
-            )
-        }
-        SectionTitle(stringResource(R.string.settings_notifications_title))
-        SettingsCard {
-            InfoRow(stringResource(R.string.settings_message_sound), null)
-            ChoiceRow(stringResource(R.string.settings_message_sound_soft), stringResource(R.string.settings_message_sound_soft_body), softMessage) { setSoftMessage(true) }
-            RowDivider()
-            ChoiceRow(stringResource(R.string.settings_message_sound_phone), stringResource(R.string.settings_message_sound_phone_body), !softMessage) { setSoftMessage(false) }
-        }
-        chatColors()
-        SectionTitle(stringResource(R.string.settings_talk_title))
-        SettingsCard {
-            InfoRow(stringResource(R.string.settings_talk_title), stringResource(R.string.settings_talk_body), onClick = openTalk)
-        }
-        SectionTitle(stringResource(R.string.settings_calls_title))
-        SettingsCard {
-            InfoRow(stringResource(R.string.settings_calls_row), stringResource(R.string.settings_calls_body), onClick = openCalls)
-        }
-        SectionTitle(stringResource(R.string.settings_storage_title))
-        SettingsCard {
-            InfoRow(stringResource(R.string.settings_storage_title), stringResource(R.string.settings_storage_body), onClick = openStorage)
-        }
+        AppVersionLine()
+    }
+}
+
+/** App updates' row: what the App updates page says first, in one line. */
+@Composable
+private fun updatesLine(updates: com.chencohen.ptt.update.UpdateState): String = when (updates) {
+    is com.chencohen.ptt.update.UpdateState.Latest -> stringResource(R.string.update_latest)
+    com.chencohen.ptt.update.UpdateState.Checking -> stringResource(R.string.update_checking)
+    is com.chencohen.ptt.update.UpdateState.Available -> stringResource(R.string.update_available, updates.release.version)
+    is com.chencohen.ptt.update.UpdateState.Downloading -> stringResource(R.string.update_downloading, updates.release.version, updates.percent)
+    is com.chencohen.ptt.update.UpdateState.Installing -> stringResource(R.string.update_installing, updates.release.version)
+    is com.chencohen.ptt.update.UpdateState.NeedsPermission -> stringResource(R.string.update_permission)
+    is com.chencohen.ptt.update.UpdateState.Failed -> stringResource(R.string.update_failed, updates.message)
+    com.chencohen.ptt.update.UpdateState.DebugBuild -> stringResource(R.string.update_debug)
+}
+
+/** The Play build's App updates row, in one line. */
+@Composable
+private fun playUpdateLine(update: com.chencohen.ptt.update.PlayProgress): String {
+    val version = update.release?.version
+    val percent = update.percent
+    return when {
+        update.downloaded -> if (version != null) stringResource(R.string.update_play_ready, version) else stringResource(R.string.update_play_ready_any)
+        percent != null -> stringResource(R.string.update_play_downloading, percent)
+        version != null -> stringResource(R.string.update_available, version)
+        else -> stringResource(R.string.update_latest)
+    }
+}
+
+/** Your server's row: whether it answers, and where it is reached now. */
+@Composable
+private fun serverLine(state: SettingsState): String {
+    val health = stringResource(
+        when {
+            state.connected -> R.string.settings_server_connected
+            state.health == ServerHealth.REJECTED -> R.string.settings_server_rejected
+            state.health == ServerHealth.OFFLINE -> R.string.settings_server_offline
+            else -> R.string.library_loading
+        },
+    )
+    val host = state.serverAddress.substringBeforeLast(':').ifEmpty { null }
+    return listOfNotNull(health, host).joinToString(" · ")
+}
+
+/** Settings › App updates: the page behind its row (its own page since 2026-12-06). */
+@Composable
+internal fun AppUpdatesScreen(
+    back: () -> Unit,
+    updates: com.chencohen.ptt.update.UpdateState,
+    checkUpdates: () -> Unit,
+    update: (com.chencohen.ptt.update.AppRelease) -> Unit,
+    automaticUpdates: Boolean,
+    setAutomaticUpdates: (Boolean) -> Unit,
+    playUpdate: com.chencohen.ptt.update.PlayProgress,
+    checkPlayUpdate: () -> Unit,
+    playUpdateAction: () -> Unit,
+) {
+    SettingsScaffold(stringResource(R.string.update_title), back) {
         // The Play build's App updates go through Play (PlayUpdates): no switch, Update opens Play.
         if (androidx.compose.ui.res.booleanResource(R.bool.self_update)) {
             UpdatesSection(updates, checkUpdates, update, automaticUpdates, setAutomaticUpdates)
         } else {
             PlayUpdatesSection(playUpdate, checkPlayUpdate, playUpdateAction)
         }
-        ServerSection(state)
         AppVersionLine()
+    }
+}
+
+/** Settings › Your server: the page behind its row (its own page since 2026-12-06). */
+@Composable
+internal fun ServerScreen(state: SettingsState, back: () -> Unit, refresh: () -> Unit) {
+    LaunchedEffect(Unit) { refresh() }
+    SettingsScaffold(stringResource(R.string.settings_server_title), back) {
+        ServerSection(state)
     }
 }
 
@@ -311,7 +269,7 @@ private fun PlayUpdatesSection(
 ) {
     val version = update.release?.version
     val percent = update.percent
-    SectionTitle(stringResource(R.string.update_title))
+    androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 8.dp))
     SettingsCard {
         when {
             update.downloaded -> InfoRow(
@@ -337,7 +295,7 @@ private fun UpdatesSection(
     automatic: Boolean,
     setAutomatic: (Boolean) -> Unit,
 ) {
-    SectionTitle(stringResource(R.string.update_title))
+    androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 8.dp))
     SettingsCard {
         when (updates) {
             is com.chencohen.ptt.update.UpdateState.Latest -> InfoRow(
@@ -380,7 +338,7 @@ private fun UpdatesSection(
 /** Your server: where the app reaches it now, its id, its version, whether it answers. All can be selected to copy. */
 @Composable
 private fun ServerSection(state: SettingsState) {
-    SectionTitle(stringResource(R.string.settings_server_title))
+    androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 8.dp))
     SettingsCard {
         SelectionContainer {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {

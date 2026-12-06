@@ -551,8 +551,6 @@ fun HomeApp(
                     ),
                 )
                 name == "settings" -> com.chencohen.ptt.ui.contacts.Isolated {
-                    var presenceVisible by remember { mutableStateOf<Boolean?>(messaging.presenceVisible) }
-                    var hearVisible by remember { mutableStateOf<Boolean?>(messaging.hearVisible) }
                     val settingsState by settings.state.collectAsStateWithLifecycle()
                     SettingsScreen(
                         state = settingsState,
@@ -560,21 +558,27 @@ fun HomeApp(
                         refresh = settings::refresh,
                         registerAgain = onRegisterAgain,
                         linkPhone = { push("devices") },
-                        openPicture = { push("picture") },
+                        openProfile = { push("profile") },
+                        openPrivacy = { push("privacysettings") },
+                        openNotifications = { push("notificationsettings") },
                         openTalk = { push("talksettings") },
-                        chatColors = { com.chencohen.ptt.ui.talk.ChatColorsCard(com.chencohen.ptt.messaging.GLOBAL_COLORS, messagingState.talkSettings, onTalkSettings) },
                         openCalls = { push("callsettings") },
+                        openChatColors = { push("chatcolors") },
                         openStorage = { push("storagesettings") },
-                        openStatus = { push("statussettings") },
+                        openUpdates = { push("appupdates") },
+                        openServer = { push("serverinfo") },
+                        openAdvanced = { push("advancedsettings") },
                         updates = updates,
-                        checkUpdates = { com.chencohen.ptt.AppUpdates.check(app) },
-                        update = ::updateTo,
-                        automaticUpdates = automaticUpdates,
-                        setAutomaticUpdates = { on -> com.chencohen.ptt.AppUpdates.setAutomatic(app, on) },
                         playUpdate = playUpdate,
-                        checkPlayUpdate = { com.chencohen.ptt.PlayUpdates.refresh(app) },
-                        playUpdateAction = { com.chencohen.ptt.PlayUpdates.update(activityContext) },
-                        contacts = messagingState.contacts,
+                        myEmail = messaging.myEmail,
+                    )
+                }
+                name == "profile" -> com.chencohen.ptt.ui.contacts.Isolated {
+                    val settingsState by settings.state.collectAsStateWithLifecycle()
+                    com.chencohen.ptt.ui.settings.ProfileScreen(
+                        user = settingsState.device?.user,
+                        back = ::pop,
+                        openPicture = { push("picture") },
                         myEmail = messaging.myEmail,
                         setMyEmail = { email -> messaging.setMyEmail(email) },
                         myGender = messaging.myGender,
@@ -583,9 +587,23 @@ fun HomeApp(
                             com.chencohen.ptt.ui.settings.GenderAsked.mark(context)
                             com.chencohen.ptt.Gendered.applyMine(context, g)
                         },
-                        softMessage = messagingState.talkSettings.softMessage,
-                        setSoftMessage = { soft -> onTalkSettings(messagingState.talkSettings.copy(softMessage = soft)) },
+                    )
+                }
+                name == "privacysettings" -> com.chencohen.ptt.ui.contacts.Isolated {
+                    var presenceVisible by remember { mutableStateOf<Boolean?>(messaging.presenceVisible) }
+                    var hearVisible by remember { mutableStateOf<Boolean?>(messaging.hearVisible) }
+                    com.chencohen.ptt.ui.settings.PrivacySettingsScreen(
+                        settings = messagingState.talkSettings,
+                        change = { new -> onTalkSettings(new) },
+                        back = ::pop,
                         presenceVisible = presenceVisible,
+                        setPresenceVisible = { visible ->
+                            presenceVisible = null
+                            messaging.setPresenceVisible(visible) { shown ->
+                                presenceVisible = shown ?: messaging.presenceVisible
+                                if (shown == null) messages.post(resources.getString(R.string.settings_presence_failed))
+                            }
+                        },
                         hearVisible = hearVisible,
                         setHearVisible = { visible ->
                             hearVisible = null
@@ -594,17 +612,49 @@ fun HomeApp(
                                 if (shown == null) messages.post(resources.getString(R.string.settings_hear_failed))
                             }
                         },
-                        liveTyping = messagingState.talkSettings.liveTyping,
-                        setLiveTyping = { on -> onTalkSettings(messagingState.talkSettings.copy(liveTyping = on)) },
-                        setPresenceVisible = { visible ->
-                            presenceVisible = null
-                            messaging.setPresenceVisible(visible) { shown ->
-                                presenceVisible = shown ?: messaging.presenceVisible
-                                if (shown == null) messages.post(resources.getString(R.string.settings_presence_failed))
-                            }
-                        },
+                        openStatus = { push("statussettings") },
+                        contacts = messagingState.contacts,
                     )
                 }
+                name == "notificationsettings" -> com.chencohen.ptt.ui.settings.NotificationSettingsScreen(
+                    settings = messagingState.talkSettings,
+                    back = ::pop,
+                    change = { new -> onTalkSettings(new) },
+                )
+                name == "chatcolors" || name.startsWith("chatcolors/") -> {
+                    // Every chat's (Settings) or one chat's (its page): the same card.
+                    val chat = if (name == "chatcolors") com.chencohen.ptt.messaging.GLOBAL_COLORS else name.removePrefix("chatcolors/")
+                    com.chencohen.ptt.ui.style.SettingsScaffold(
+                        if (name == "chatcolors") stringResource(R.string.chat_colors) else chatName(chat),
+                        ::pop,
+                    ) {
+                        com.chencohen.ptt.ui.talk.ChatColorsCard(chat, messagingState.talkSettings, onTalkSettings)
+                    }
+                }
+                name == "appupdates" -> com.chencohen.ptt.ui.settings.AppUpdatesScreen(
+                    back = ::pop,
+                    updates = updates,
+                    checkUpdates = { com.chencohen.ptt.AppUpdates.check(app) },
+                    update = ::updateTo,
+                    automaticUpdates = automaticUpdates,
+                    setAutomaticUpdates = { on -> com.chencohen.ptt.AppUpdates.setAutomatic(app, on) },
+                    playUpdate = playUpdate,
+                    checkPlayUpdate = { com.chencohen.ptt.PlayUpdates.refresh(app) },
+                    playUpdateAction = { com.chencohen.ptt.PlayUpdates.update(activityContext) },
+                )
+                name == "serverinfo" -> com.chencohen.ptt.ui.contacts.Isolated {
+                    val settingsState by settings.state.collectAsStateWithLifecycle()
+                    com.chencohen.ptt.ui.settings.ServerScreen(settingsState, ::pop, settings::refresh)
+                }
+                name == "advancedsettings" -> com.chencohen.ptt.ui.settings.AdvancedSettingsScreen(
+                    settings = messagingState.talkSettings,
+                    back = ::pop,
+                    change = { new -> onTalkSettings(new) },
+                    useRecommended = {
+                        messaging.useRecommendedSettings()
+                        messages.post(resources.getString(R.string.advanced_recommended_done))
+                    },
+                )
                 name == "talksettings" -> com.chencohen.ptt.ui.contacts.Isolated {
                     val chats = com.chencohen.ptt.messaging.ChatPicks.contacts(messagingState.contacts).map { it.user to nameOf(it.user) } +
                         messagingState.groups.filter { com.chencohen.ptt.messaging.ChatPicks.canPick(it, state.device?.user.orEmpty()) }.map { it.chat to groupName(it) }
@@ -830,17 +880,12 @@ fun HomeApp(
                             setLiveTyping = { on -> setLiveTyping(Group.chatOf(id), on) },
                             setDirection = { d -> onTalkSettings(messagingState.talkSettings.withDirection(Group.chatOf(id), d)) },
                         ),
-                        notifyOnly = Group.chatOf(id) in messagingState.talkSettings.notifyOnly,
-                        inChat = {
-                            com.chencohen.ptt.ui.talk.KeepInChatCard(Group.chatOf(id), messagingState.talkSettings, onTalkSettings)
-                            com.chencohen.ptt.ui.talk.TellMutedCard(Group.chatOf(id), messagingState.talkSettings, onTalkSettings)
-                            com.chencohen.ptt.ui.talk.SpeechLanguageCard(Group.chatOf(id), messagingState.talkSettings, onTalkSettings)
-                            com.chencohen.ptt.ui.talk.ChatColorsCard(Group.chatOf(id), messagingState.talkSettings, onTalkSettings)
-                            com.chencohen.ptt.ui.talk.VideosAtOnceCard(Group.chatOf(id), messagingState.talkSettings, onTalkSettings)
+                        talk = messagingState.talkSettings,
+                        setTalk = onTalkSettings,
+                        openColors = { push("chatcolors/${Group.chatOf(id)}") },
+                        storage = {
                             com.chencohen.ptt.ui.media.ChatStorageCard(Group.chatOf(id), messaging::chatStorage, messaging::clearChatStorage, messaging::originalRequests, nameOf)
                         },
-                        liveTyping = messagingState.talkSettings.liveTypingTo(Group.chatOf(id)),
-                        direction = messagingState.talkSettings.directionOf(Group.chatOf(id)),
                     )
                 }
                 name == "invite" || name.startsWith("invite/") || name.startsWith("groupinvite/") -> com.chencohen.ptt.ui.contacts.Isolated {
@@ -999,6 +1044,8 @@ fun HomeApp(
                             setUrgentLoudLevel = { level -> messaging.setTalkSettings(messagingState.talkSettings.copy(urgentLoudLevel = com.chencohen.ptt.messaging.UrgentRing.level(level))) },
                             setLiveTyping = { on -> setLiveTyping(user, on) },
                             setDirection = { d -> onTalkSettings(messagingState.talkSettings.withDirection(user, d)) },
+                            openStatusSettings = { push("statussettings") },
+                            openColors = { push("chatcolors/$user") },
                             sendEnrollmentLink = {
                                 messaging.makeEnrollmentLink(user) { link, error ->
                                     if (link == null) {
@@ -1015,25 +1062,14 @@ fun HomeApp(
                             },
                         ),
                         admin = admin,
-                        notifyOnly = user in messagingState.talkSettings.notifyOnly,
-                        urgentThroughDnd = user in messagingState.talkSettings.urgentThroughDnd,
-                        urgentLoud = user in messagingState.talkSettings.urgentLoud,
-                        urgentLoudLevel = messagingState.talkSettings.urgentLoudLevel,
-                        inChat = {
-                            com.chencohen.ptt.ui.talk.StatusCard(user, nameOf(user), messagingState.talkSettings, onTalkSettings) { push("statussettings") }
-                            com.chencohen.ptt.ui.talk.BatteryCard(user, messagingState.talkSettings, onTalkSettings)
-                            com.chencohen.ptt.ui.talk.KeepInChatCard(user, messagingState.talkSettings, onTalkSettings)
-                            com.chencohen.ptt.ui.talk.TellMutedCard(user, messagingState.talkSettings, onTalkSettings)
-                            com.chencohen.ptt.ui.talk.SpeechLanguageCard(user, messagingState.talkSettings, onTalkSettings)
-                            com.chencohen.ptt.ui.talk.ChatColorsCard(user, messagingState.talkSettings, onTalkSettings)
-                            com.chencohen.ptt.ui.talk.VideosAtOnceCard(user, messagingState.talkSettings, onTalkSettings)
+                        talk = messagingState.talkSettings,
+                        setTalk = onTalkSettings,
+                        storage = {
                             com.chencohen.ptt.ui.media.ChatStorageCard(user, messaging::chatStorage, messaging::clearChatStorage, messaging::originalRequests, nameOf)
                         },
                         versions = messagingState.versions[user].orEmpty(),
                         battery = messagingState.battery[user],
                         status = com.chencohen.ptt.messaging.StatusRules.shown(messagingState.status[user], System.currentTimeMillis()),
-                        liveTyping = messagingState.talkSettings.liveTypingTo(user),
-                        direction = messagingState.talkSettings.directionOf(user),
                     )
                 }
                 name.startsWith("kept/") && pageUser != null && keptCalls[pageUser] != null -> com.chencohen.ptt.ui.contacts.Isolated {

@@ -531,7 +531,7 @@ through ptt-server's `/rtc` (mTLS, like `/ws`), and `serverInfo.liveTalk` says w
   no push of mine live (and none ended in the last 2.5 s: the 300 ms tail) is logged as a warning and made quiet again;
   debug builds log each quiet tick (`quiet: +0 packets, +0 bytes`). The transport tells LiveTalk when its microphone
   appears or goes (`TalkTransportListener.micChanged`), so `micReady` and Push's ring follow it.
-  **The recorder is prewarmed** (Settings › Talk › Keep the microphone ready while Push shows, on by default; hen:
+  **The recorder is prewarmed** (Settings › Talk › Keep the microphone ready while Push shows, off by default since 2026-12-06 (on before); hen:
   "every time the button is visible, open the mic to be able to push quickly"): `LiveKitTalkTransport.prewarm` calls
   the device module's `prewarmRecording()`, which starts the Java AudioRecord and its thread without the native and
   client flags, so no sample reaches the engine or the encoder until a press, and nothing is sent (the engine's own held-recorder path, `requestStartRecording`, leaked
@@ -627,7 +627,7 @@ The server's side is its docs/messaging.md, "Calls": `callToken(call, peer | gro
   `TalkSettings.downloadedCalls` (`Messaging.markCallDownloaded`, by both the worker and a manual Save), and its
   **Save as file** button is then hidden on the Calls-tab row and in the player (2026-11-24, hen).
 
-- **H.265 video** (2026-11-22, hen; Settings › Calls › Video): `LiveKitCallTransport` publishes the camera in H.265
+- **H.265 video** (2026-11-22, hen; Settings › Advanced › Call video format): `LiveKitCallTransport` publishes the camera in H.265
   with VP8 as LiveKit's backup codec when chosen and the phone has a hardware HEVC encoder (`hasHevcEncoder`). The
   frame cryptor keeps the first slice segment's 2-byte NAL header clear and escapes the rest as for H.264
   (`LiveKitFrames`); a kept call's H.265 track goes into the file as V_MPEGH/ISO/HEVC with its hvcC.
@@ -652,7 +652,7 @@ same burst, through the same encrypted clip path (live, woken, from the history)
 "clip start" says `video`, and every packet is tagged (`TalkVideo`): the Opus packets as before, and the camera's
 frames in pieces of at most 3 KB, a segment cut early so it stays under the server's 16 KB. The camera is the front
 one into a hardware encoder (`AndroidTalkVideoCapture`), 640×480, 15 fps, 350 kbit/s (a minute fits the 4 MB clip),
-frames as captured with their rotation. One format per burst: H.265 only when Settings › Calls › Video is H.265,
+frames as captured with their rotation. One format per burst: H.265 only when Settings › Advanced › Call video format is H.265,
 this phone has the encoder and every other phone in the chat said it decodes H.265 (`ContentCodec.caps`, on every
 message, end to end); otherwise VP8, or H.264 (which every phone decodes) where VP8 can't be set up (the S25 has
 only Android's software VP8, which refused the encoder's settings). The listener splits the packets, plays the voice (without catch-up, so the
@@ -1128,7 +1128,7 @@ A voice bubble (a missed push, a voice message) shows as its words, with a small
   141 frames every 128 with its 98 state tensors fed back, and greedy search (blank 0, a context of 2 tokens, 40 ms a
   frame). The graphs are behind `TransducerGraphs`:
   - **NPU** on the Snapdragon 8 Elite (`Build.SOC_MODEL` SM8750, the S25), by one of two engines, switched in
-    Settings › Talk › Advanced to compare them (2026-12-01, hen: "add litert on npu too, i want to compare them both"):
+    Settings › Advanced › Speech engine to compare them (2026-12-01, hen: "add litert on npu too, i want to compare them both"):
     - **Qualcomm directly** (the default): `QnnTransducer`, a small JNI bridge (`src/main/cpp/qnn_transducer.cpp`,
       0.2 MB) that loads the context binaries (compiled with QAIRT 2.40, 155 MB,
       hencohen83/zipformer2-66m-streaming-he-qnn-sm8750) and votes the HTP to burst for the push (the default clock

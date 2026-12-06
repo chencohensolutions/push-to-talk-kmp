@@ -103,7 +103,7 @@ Three channels, so each can be tuned or hidden on its own in Android's settings:
 - **Talk back** (2026-11-22, hen: the Talk screen, not a voice message): opens that conversation's Talk screen, the
   big hold-to-talk button with the microphone already open; over the lock screen Android asks to unlock first.
 - **Floating window** (2026-11-24, hen picked "A, a small pill at the bottom"; voice "c, but remove the wave, make
-  the green circle glow as the voice"). Settings › Talk › Reply bubble over other apps (off by default; needs
+  the green circle glow as the voice"). Settings › Notifications and sounds › Floating talk bar (was Settings › Talk › Reply bubble over other apps) (off by default; needs
   Android's "Display over other apps", asked for when it's turned on). While the phone is in use and unlocked and the
   app isn't on screen, someone talking shows two small floating pieces; the app beneath stays usable, and a touch
   outside closes nothing (only Close, or a swipe up on the top box).
@@ -543,7 +543,7 @@ section and the next say about its bottom window, header, message list and card 
   bottom while the contact types, or their draft as they write it when they use Live typing. Typing in the window's
   line tells the contact "typing" (and, with Live typing on, the draft).
 
-`QuickReplyWindow` (Android), `QuickReply` (shared; 2026-11-23, hen; Settings › Talk › Quick reply window, on by
+`QuickReplyWindow` (Android), `QuickReply` (shared; 2026-11-23, hen; Settings › Notifications and sounds › Floating chat, was Settings › Talk › Quick reply window; on by
 default; needs "Display over other apps"). A message (or a voice message) that comes in while the phone is in use, its
 screen on, shows its conversation in a window at the bottom of the screen, full width, 40% of its height, over other
 apps, sliding up from the bottom edge (250 ms) and down off it when it closes; a swipe down follows the finger. While it

@@ -187,8 +187,8 @@ data class TalkSettings(
     val talkVolume: Double = com.chencohen.ptt.talk.TalkLoudness.DEFAULT_SHARE,
     /** Settings › Talk › Boost voice (off by default; VoiceBoost). */
     val boostVoice: Boolean = false,
-    /** Settings › Talk › Keep the microphone ready while Push shows (on by default, see PttSettings.keepMicReady). */
-    val keepMicReady: Boolean = true,
+    /** Settings › Talk › Keep the microphone ready while Push shows (off by default, see PttSettings.keepMicReady). */
+    val keepMicReady: Boolean = false,
     /** Settings › Talk › Lower other audio while someone talks (on by default; TalkDuck). */
     val lowerOthersForTalk: Boolean = true,
     /** Settings › Talk › Write out my missed pushes (on by default; 2026-11-30, hen; PushTexts). */
@@ -227,6 +227,14 @@ data class TalkSettings(
     val tones: Map<String, ChatTone> = emptyMap(),
     /** The chats whose "Show I've read" is off: no read receipt goes to them (2026-12-01, hen). */
     val hideRead: Set<String> = emptySet(),
+    /**
+     * Settings › Privacy › Show I've read in new chats (2026-12-06, hen: the settings reorganization; on by default):
+     * off, a chat without its own choice sends no read receipts. As [liveTyping], turning it off doesn't change the
+     * chats there are: they are kept in [readKnown] and go on showing. Read through [showsReadTo].
+     */
+    val showReadNew: Boolean = true,
+    /** The chats there were when [showReadNew] was turned off, and those whose own Show I've read was turned on. */
+    val readKnown: Set<String> = emptySet(),
     /**
      * The chats whose "Show talk button" is off (2026-12-04, hen: "hide the push button from chat so i don't send my
      * mistake audio"): no Push under the chat, its bar gone; Talk mode and the floating bar keep theirs. On by default.
@@ -455,6 +463,9 @@ data class TalkSettings(
      * Whether what is written to [chat] goes live: its own switch; one never set follows Settings › Privacy › Live
      * typing only if it came after that was turned on (turning it on never switches on the chats there were).
      */
+    /** Whether [chat] is told what this phone read: its own Show I've read, else Settings' default for new chats. */
+    fun showsReadTo(chat: String): Boolean = chat !in hideRead && (showReadNew || chat in readKnown)
+
     fun liveTypingTo(chat: String): Boolean = liveTypingFor[chat] ?: (liveTyping && chat !in liveTypingKnown)
 
     /** Whether a message in [chat] may open the floating chat: its own choice, else Settings › Talk › Quick reply window. */
@@ -2134,6 +2145,8 @@ internal class Messaging(
         liveTypingFor = settings.liveTypingFor,
         tones = settings.chatTones,
         hideRead = settings.hideReadChats,
+        showReadNew = settings.showReadNew,
+        readKnown = settings.readKnown,
         hidePush = settings.hidePushChats,
         silencedMessages = settings.silencedMessages,
         silenceLengths = settings.silenceLengths,
@@ -2147,6 +2160,15 @@ internal class Messaging(
         tellMuted = settings.tellMuted,
         tellMutedFor = settings.tellMutedFor,
     )
+
+    /**
+     * Settings › Advanced › Use recommended settings ([RecommendedSettings]): today's defaults, and the settings kept
+     * only once chosen forgotten again, so a default changed later reaches this phone too.
+     */
+    fun useRecommendedSettings() {
+        setTalkSettings(RecommendedSettings.of(_state.value.talkSettings))
+        settings.followDefaults()
+    }
 
     fun setTalkSettings(talk: TalkSettings) {
         // Written only when changed, so a phone that never chose follows the default (Shorten pauses only).
@@ -2179,7 +2201,7 @@ internal class Messaging(
         if (talk.speechLanguageFor != before.speechLanguageFor) settings.speechLanguageFor = talk.speechLanguageFor
         settings.talkVolume = talk.talkVolume
         settings.boostVoice = talk.boostVoice
-        settings.keepMicReady = talk.keepMicReady
+        if (talk.keepMicReady != before.keepMicReady) settings.keepMicReady = talk.keepMicReady
         settings.softRing = talk.softRing
         settings.softMessage = talk.softMessage
         settings.videoStats = talk.videoStats
@@ -2223,6 +2245,10 @@ internal class Messaging(
         if (talk.liveTypingFor != before.liveTypingFor) settings.liveTypingFor = talk.liveTypingFor
         if (talk.tones != before.tones) settings.chatTones = talk.tones
         if (talk.hideRead != before.hideRead) settings.hideReadChats = talk.hideRead
+        if (talk.showReadNew != before.showReadNew) settings.showReadNew = talk.showReadNew
+        // Show I've read's default turned off: the chats there are now keep showing, only new ones follow it.
+        val readKnown = if (!talk.showReadNew && before.showReadNew) talk.readKnown + knownChats() else talk.readKnown
+        if (readKnown != before.readKnown) settings.readKnown = readKnown
         if (talk.hidePush != before.hidePush) settings.hidePushChats = talk.hidePush
         if (talk.quickReplyFor != before.quickReplyFor) settings.quickReplyFor = talk.quickReplyFor
         if (talk.silencedMessages != before.silencedMessages) settings.silencedMessages = talk.silencedMessages
@@ -2237,7 +2263,7 @@ internal class Messaging(
         settings.originalVideosFor = talk.originalVideosFor
         settings.tellMuted = talk.tellMuted
         if (talk.tellMutedFor != before.tellMutedFor) settings.tellMutedFor = talk.tellMutedFor
-        val talk = talk.copy(liveTypingKnown = known, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1), urgentFrom = settings.urgentFrom)
+        val talk = talk.copy(liveTypingKnown = known, readKnown = readKnown, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1), urgentFrom = settings.urgentFrom)
         _state.update { it.copy(talkSettings = talk) }
         // Whom I let through Do Not Disturb changed: the contacts are told (AboutContent.urgentOk), so their card knows.
         if (talk.urgentThroughDnd != before.urgentThroughDnd) shareAbout()
@@ -3523,7 +3549,8 @@ internal class Messaging(
      * to hide the circle of anyone whose presence it couldn't see, and a user who hides their own sees nobody's, so hen
      * saw no one's). The reader's phone decides; the writer's shows every receipt that comes.
      */
-    private fun sendsRead(chat: String): Boolean = chat !in settings.hideReadChats
+    private fun sendsRead(chat: String): Boolean =
+        chat !in settings.hideReadChats && (settings.showReadNew || chat in settings.readKnown)
 
     /** Read receipts that couldn't go yet (not connected), by user; sent once connected. */
     private val pendingReads = mutableMapOf<String, MutableSet<String>>()

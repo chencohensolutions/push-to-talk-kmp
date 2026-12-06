@@ -20,8 +20,21 @@
 - **"<user>’s safety number changed"** (a warning card), when a message came with another identity key than the
   kept one (`Contact.changedKey`): nothing is sent to them until **Accept the new number**, which keeps the new key and
   clears Verified.
-- **Safety number**: Verified, or "Not verified: compare it with them"; opens the safety number.
-- **When I’m away** (Play aloud or Notify only).
+- **Name** and **Email** (a card).
+- The chat's own choices in four groups (2026-12-06, hen: the settings reorganization, from fifteen cards;
+  `ChatPageGroups.kt`, shared with a group's page), the first two named as in the chat's menu, and every switch of the
+  menu is here too. A list of choices is one row showing the chosen one, opening its choices:
+  - **What <name> sees**: Live typing, That I've read, When I'm home, When I'm driving, My battery (Share my battery),
+    That I muted them (As in Settings, Tell them, Mute without telling them).
+  - **When <name> sends to me**: When I’m away (Play aloud or Notify only), Let urgent pushes through Do Not Disturb,
+    Ring loudly for urgent messages (with its level), Show their battery in the chat header, Save their battery when
+    it's low.
+  - **This chat on this phone**: Show talk button, Floating chat (As in Settings or its opposite), Keep voice in chat,
+    Keep videos in chat, Both live becomes a call, Speech language, Chat direction, Chat colours (its own page with
+    the preview; "Like everyone" or "Its own colours").
+  - **Pictures and videos**: Download videos at once, Original videos; then the chat's Storage card.
+- **About <name>**: **Safety number** (Verified, or "Not verified: compare it with them"; opens the safety number) and
+  their app's version on each of their phones ("Their app").
 - **Send enrollment link** (only on the phones of the server's admins, config.json `"admins"`, which `me.admin`
   says; 2026-12-04, hen), in its own card above Block: "A one-time link that sets up Talk as <name> on a new or reset
   phone. It works for 10 minutes." A tap asks the server for a one-time code for them (`createEnrollmentLink`), builds
@@ -92,8 +105,8 @@ and what came of it; a count of the refused ones in red.
 
 ## Urgent pushes and the shield (2026-11-25/26, hen)
 
-- **Urgent pushes › Let urgent pushes through Do Not Disturb**: see talk.md, "Who can hear you".
-- **Urgent pushes › Ring loudly for urgent messages** (2026-12-05, hen; off by default): under it, in the same card
+- **When <name> sends to me › Let urgent pushes through Do Not Disturb**: see talk.md, "Who can hear you".
+- **When <name> sends to me › Ring loudly for urgent messages** (2026-12-05, hen; off by default): under it, in the same group
   (test tag `urgent_loud`). On, it turns the switch above on too, and turning that one off turns this off
   (`ChatSwitches`, `UrgentRing.ringsLoud`); it asks for Do Not Disturb access as the one above does. While on, a
   **Loudness** slider (30% to 100% of the alarm volume, default 100%, one level for every contact, `urgentLoudLevel`;
@@ -104,7 +117,7 @@ and what came of it; a count of the refused ones in red.
 
 ## Battery (2026-11-30, hen: "show the other peer what are my battery status")
 
-Their level is under their name on the contact's page, and its switches are a card there, first in its chat settings
+Their level is under their name on the contact's page, and its switches are rows there (My battery under What <name> sees; the header and Save rows under When <name> sends to me; 2026-12-06), first in its chat settings
 (`ui/talk/BatteryParts.kt`, mocks in the project's `mockups/battery/`):
 
 - **Their battery**, when they share it with me, right under the paired devices line and centred as the lines above it
@@ -155,7 +168,7 @@ Only a status, never a location (hen: "i don't want to be able to know his locat
   Library's `CarConnection`, projection or a car's own Android; hen: "only when android auto is connected or
   disconnected", no motion sensing and no car Bluetooth). **Home** while the phone is on the Wi-Fi chosen in Settings ›
   Status (below). Driving wins over Home.
-- **My status** card on a contact's page, above Battery: **Share when I'm home** and **Share when I'm driving**, both
+- On a contact's page, under What <name> sees (a card called My status until 2026-12-06): **Share when I'm home** and **Share when I'm driving**, both
   off by default; the same two switches are in the chat's options drawer (conversation.md). With Home on and no home
   Wi-Fi chosen, a row there opens Settings › Status.
 - **What goes**: a message (`StatusContent`, Content 44: the kind and since when, nothing else; `PushKind.NONE`,
