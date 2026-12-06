@@ -982,7 +982,7 @@
     <string name="car_talking_to">מדברים אל %1$s · %2$s</string>
     <string name="car_nothing_heard">לא נשמע כלום</string>
     <string name="face_title">התמונה שלך</string>
-    <string name="face_body">צלמו תמונה או בחרו אחת, ו־Talk יצייר את הפנים שלכם בכמה סגנונות. בוחרים אחד, והוא מופיע אצל אנשי הקשר במקום האות.</string>
+    <string name="face_body">צלמו תמונה או בחרו אחת, ו־Talk יצייר ממנה את הדמותן שלכם. הוא מופיע אצל אנשי הקשר במקום האות.</string>
     <string name="face_private">הציור נעשה בטלפון הזה. התמונה לא נשמרת ולא נשלחת; רק הציור עובר לאנשי הקשר, מוצפן מקצה לקצה.</string>
     <string name="face_take_selfie">צילום עצמי</string>
     <string name="face_pick_photo">בחירת תמונה</string>
