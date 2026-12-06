@@ -1241,8 +1241,8 @@
 "chat_option_floating_off_hint" = "הודעות מגיעות רק כהתראות.";
 "chat_option_floating_settings_on" = "כמו בהגדרות · פועל";
 "chat_option_floating_settings_off" = "כמו בהגדרות · כבוי";
-"chat_option_floating_on_here" = "פועל בשיחה הזו";
-"chat_option_floating_off_here" = "כבוי בשיחה הזו";
+"chat_option_floating_on_here" = "פועל כאן";
+"chat_option_floating_off_here" = "כבוי כאן";
 "chat_tone_next" = "ההודעה הבאה";
 "chat_tone_hour" = "שעה";
 "chat_tone_until_off" = "עד שאכבה";
