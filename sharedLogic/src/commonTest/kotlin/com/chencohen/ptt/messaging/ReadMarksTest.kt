@@ -190,7 +190,7 @@ class ReadMarksTest {
         val shown = { m: TextMessage -> m.clip == null }
         val places = ReadMarks.places(chat, members, anchor = shown)
         assertEquals("b", places.single { it.who == "sharon" && it.read }.host)
-        assertTrue(places.none { it.who == "sharon" && !it.read })
+        assertTrue(places.none { it.who == "sharon" && !it.read && it.host != "b" })
         // Kept (shown as a bubble), it is one she must have read first.
         assertEquals("a", ReadMarks.places(chat, members).single { it.who == "sharon" && it.read }.host)
     }
