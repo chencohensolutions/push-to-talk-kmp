@@ -971,21 +971,52 @@ internal class MediaSharing(
     private suspend fun makeClips(messageId: String) {
         val preparer = preparer ?: return
         val message = drafts[messageId] ?: store.message(messageId) ?: return
-        for (item in message.media?.items.orEmpty()) {
-            if (item.kind != MediaKind.VIDEO || item.clip != null || item.key.size != MediaCrypto.KEY_BYTES) continue
-            val source = store.mediaSource(messageId, item.id) ?: continue
-            _encoding.update { it + (item.id to 0f) }
-            val made = try {
-                preparer.clip(source, item.width, item.height, item.durationMs) { f -> _encoding.update { it + (item.id to f.coerceIn(0f, 1f)) } }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            } finally {
-                _encoding.update { it - item.id }
-            }
-            made?.let { putClip(messageId, item.id, sealPreview(item.key, it, MediaCrypto.Part.CLIP)) }
+        // Tried once already (too long for a clip, or the encoder refused it): not made again on each retry.
+        val waiting = message.media?.items.orEmpty().filter { item ->
+            item.kind == MediaKind.VIDEO && item.clip == null && item.key.size == MediaCrypto.KEY_BYTES && item.id !in clipsTried &&
+                store.mediaSource(messageId, item.id) != null
         }
+        // Each shows at 0 while it waits its turn in the queue.
+        _encoding.update { it + waiting.filter { item -> item.id !in it }.associate { item -> item.id to 0f } }
+        try {
+            for (item in waiting) makeClip(messageId, item, preparer)
+        } finally {
+            _encoding.update { it - waiting.map { item -> item.id }.toSet() }
+        }
+    }
+
+    private suspend fun makeClip(messageId: String, item: AttachmentContent, preparer: MediaPreparer) {
+        val source = store.mediaSource(messageId, item.id) ?: return
+        val made = try {
+            // One video is made at a time, in the order they were sent or picked; the others wait at 0.
+            encoder.withLock {
+                preparer.clip(source, item.width, item.height, item.durationMs) { f -> _encoding.update { it + (item.id to f.coerceIn(0f, 1f)) } }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } finally {
+            _encoding.update { it - item.id }
+        }
+        // Ended, with a clip or without one; a Stop (cancelled above) leaves it to be made on Retry.
+        clipsTried += item.id
+        made?.let { putClip(messageId, item.id, sealPreview(item.key, it, MediaCrypto.Part.CLIP)) }
+    }
+
+    /** The queue of clips being made (one at a time) and of previews and clips going up (one file at a time); both fair, first come first served. */
+    private val encoder = Mutex()
+    private val uploader = Mutex()
+
+    /** The videos whose clip was made or given up on in this run of the app (a stopped one isn't among them). */
+    private val clipsTried = mutableSetOf<String>()
+
+    /**
+     * Stops making and uploading what my message [messageId] waits for (2026-12-06, hen: the sending notification's
+     * Stop): its clips being made and its draft's uploads. What went up stays; Retry goes on from there.
+     */
+    fun stopSending(messageId: String) {
+        draftUploads.remove(messageId)?.cancel()
     }
 
     private fun putClip(messageId: String, itemId: String, clip: PartContent) {
@@ -1006,7 +1037,11 @@ internal class MediaSharing(
      * [MissingPreviewException] when a preview to upload is gone from this phone.
      */
     suspend fun upload(sending: TextMessage) {
-        draftUploads.remove(sending.id)?.join()
+        // Left in the map while it is waited for, so a Stop ([stopSending]) can stop it.
+        draftUploads[sending.id]?.join()
+        draftUploads.remove(sending.id)
+        // A clip that wasn't made (Send came before a Stop, or the app was closed while it was made) is made now.
+        makeClips(sending.id)
         // As kept now: a video's clip may have been put on it meanwhile.
         val message = store.message(sending.id) ?: sending
         putPreviews(message)
@@ -1098,9 +1133,13 @@ internal class MediaSharing(
                     }
                     val sealed = files.read(part.blob) ?: throw MissingPreviewException()
                     val peer = if (group == null) message.user else null
-                    putSealed(part.blob, peer, group, media.keepDays, sealed) { offset ->
-                        transfer(item.id, itemDone + offset, itemTotal)
-                        _uploads.update { it + (message.id to ((done + offset).toFloat() / total).coerceAtMost(1f)) }
+                    // One file goes up at a time, across every message and draft, in turn (2026-12-06, hen: "a smart
+                    // queue"): each finishes sooner than all of them sharing the line would.
+                    uploader.withLock {
+                        putSealed(part.blob, peer, group, media.keepDays, sealed) { offset ->
+                            transfer(item.id, itemDone + offset, itemTotal)
+                            _uploads.update { it + (message.id to ((done + offset).toFloat() / total).coerceAtMost(1f)) }
+                        }
                     }
                     uploaded += mark
                     itemDone += sealed.size

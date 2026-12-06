@@ -86,9 +86,19 @@ private class FakePreparer : MediaPreparer {
     var clips = 0
     var clipGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
+    /** Clips being made at once now, and the most there ever were. */
+    var making = 0
+    var mostAtOnce = 0
+
     override suspend fun clip(source: String, width: Int, height: Int, durationMs: Long, progress: (Float) -> Unit): PreparedPreview? {
+        making++
+        mostAtOnce = maxOf(mostAtOnce, making)
         progress(0.5f)
-        clipGate?.await()
+        try {
+            clipGate?.await()
+        } finally {
+            making--
+        }
         clips++
         return PreparedPreview(1440, 1080, "clip ${source.removePrefix("content://media/")}".encodeToByteArray(), "video/mp4")
     }
@@ -256,6 +266,63 @@ class MediaSharingTest {
         assertTrue(clip.blob in server.files)
         assertContentEquals("clip video1".encodeToByteArray(), dana.work.async { dana.messaging.media.clip(message.id, item.id) }.also { advanceUntilIdle() }.await())
         assertEquals(1, preparer.clips)
+    }
+
+    @Test
+    fun stoppingASendWhileItsClipIsMadeFailsItAndRetryMakesTheClip() = runTest {
+        val (server, hen, dana) = paired()
+        val preparer = hen.messaging.media.preparer as FakePreparer
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        preparer.clipGate = gate
+        val drafts = hen.work.async { hen.messaging.draftMedia("dana", listOf("video1")) }.also { advanceUntilIdle() }.await()
+        val id = drafts.single().id
+        val item = drafts.single().media!!.items.single()
+
+        // Sent while its clip is made: it waits, and the notification shows it encoding.
+        val sent = hen.work.async { hen.messaging.sendDraft(drafts, "") }
+        advanceUntilIdle()
+        assertEquals(setOf(id), hen.messaging.mediaSends.value)
+        val send = assertNotNull(MediaSend.of(listOf(hen.store.message(id)!!), hen.messaging.media.encoding.value, hen.messaging.media.uploads.value))
+        assertEquals(MediaSend.Step.ENCODING, send.step)
+        assertEquals(0.5f, send.done)
+        assertEquals(1, send.videos)
+
+        // Stop: the clip stops, nothing goes, and the message fails (Retry).
+        hen.messaging.stopMediaSends()
+        advanceUntilIdle()
+        assertEquals(MessageStatus.FAILED, sent.await().single().status)
+        assertTrue(hen.messaging.mediaSends.value.isEmpty())
+        assertTrue(hen.messaging.media.encoding.value.isEmpty())
+        assertNull(dana.store.message(id))
+        assertEquals(0, preparer.clips)
+
+        // Retry makes the clip and sends it with the message.
+        gate.complete(Unit)
+        hen.work.async { hen.messaging.retry(id) }.also { advanceUntilIdle() }.await()
+        assertTrue(hen.store.message(id)!!.status.ordinal >= MessageStatus.SENT.ordinal, "it went")
+        val clip = assertNotNull(dana.store.message(id)?.media?.items?.single()?.clip)
+        assertTrue(clip.blob in server.files)
+        assertEquals(1, preparer.clips)
+        assertEquals(item.id, dana.store.message(id)!!.media!!.items.single().id)
+    }
+
+    @Test
+    fun videosAreMadeIntoClipsOneAtATime() = runTest {
+        val (_, hen, dana) = paired()
+        val preparer = hen.messaging.media.preparer as FakePreparer
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        preparer.clipGate = gate
+        val first = hen.work.async { hen.messaging.draftMedia("dana", listOf("video1", "video2")) }.also { advanceUntilIdle() }.await()
+        val second = hen.work.async { hen.messaging.draftMedia("dana", listOf("video3")) }.also { advanceUntilIdle() }.await()
+        val sent = hen.work.async { hen.messaging.sendDraft(first, "") + hen.messaging.sendDraft(second, "") }
+        advanceUntilIdle()
+        assertEquals(1, preparer.making, "one is made, the others wait their turn")
+        assertEquals(3, hen.messaging.media.encoding.value.size, "all three show, the waiting ones at 0")
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, preparer.mostAtOnce)
+        assertEquals(3, preparer.clips)
+        for (m in sent.await()) assertTrue(dana.store.message(m.id)!!.media!!.items.all { it.clip != null })
     }
 
     @Test

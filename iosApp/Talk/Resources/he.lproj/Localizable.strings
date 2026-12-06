@@ -1298,6 +1298,11 @@
 "chat_pill_hour" = "שעה";
 "chat_silenced_until" = "השתקה עד %1$@";
 "chat_silenced_on" = "השתקה עד שאכבה";
+"send_channel" = "שליחה";
+"send_to" = "בשליחה אל %1$@";
+"send_encoding" = "הכנת הסרטון · %1$ld%%";
+"send_uploading" = "העלאה · %1$ld%%";
+"send_stop" = "עצירה";
 "download_channel" = "הורדות";
 "download_video_from" = "סרטון מ־%1$@";
 "download_photo_from" = "תמונה מ־%1$@";

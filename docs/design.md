@@ -1002,6 +1002,14 @@ loop). It is made after the draft shows, while the caption is written (hen: "the
 a message with progress indication"): `MediaSharing.makeClips` runs in the draft's upload job, one video at a time,
 says how far each got (`encoding`, by item id; a ring round the video's ▶), and puts the clip on the draft, or on the
 kept message when Send came first (the outbox's `upload` waits for it, then sends the message with it).
+Send never waits and needs nothing more of the user (2026-12-06, hen: "push send before everything uploaded and forget
+about it"): `Messaging.mediaSends` lists the messages whose clips and uploads run now, the connection stays open in the
+back while there are any, and Android's `MediaSendService` keeps the app alive with a notification (`MediaSend`: the
+step and how far) whose Stop (`stopMediaSends`, `MediaSharing.stopSending`) fails them for Retry; Retry, and a send the
+app was closed in the middle of, make any clip not made yet (`makeClips` from `upload`; a video given up on in this run,
+`clipsTried`, isn't tried again). It is one queue (hen: "encode only one file at a time, upload only one file at a time,
+its a smart queue"): one clip is made at a time (`encoder`) and one preview or clip goes up at a time (`uploader`),
+first come first served across every message and draft; the waiting ones show at 0. Originals keep their own path.
 `AndroidMediaPreparer.clip` makes it with Media3 Transformer (`Presentation.createForShortSide(1080)` when the
 video is larger, `DefaultEncoderFactory` at 3 Mbit/s, HDR kept as Transformer does by default, the sound as it is) into
 an MP4, when the video fits 60 MB at that rate (about two and a half minutes; longer ones have only their first frame
