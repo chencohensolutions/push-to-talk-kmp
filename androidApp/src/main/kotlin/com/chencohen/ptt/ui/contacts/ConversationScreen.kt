@@ -1860,7 +1860,14 @@ private fun ConversationScreenIn(
                             // in the same 200 ms (2026-11-26, hen: "calm, one move"); the list stays pinned to its end.
                             // (Only a draft grows in: the message it became, scrolled away and back, comes whole.)
                             val who = (line as? LiveLine.Draft)?.who ?: (line as? LiveLine.Message)?.who
-                            Box(Modifier.animateItem(ease, move, ease).rowSpace(row).growIn(line is LiveLine.Draft).seeThrough(seeThrough)) { MemberHue(who) { LiveBubble(line, group != null) } }
+                            // The message it became has its gap of faces as any other (2026-12-06, hen's S25: a group message
+                            // written with Live typing showed no faces while the chat stayed open, and the faces that
+                            // belonged under it waited in the gap above, which looked as if nobody had it).
+                            val landed = (row as? ChatRow.Landed)?.message?.takeIf { gapUnder(it) }
+                            Column(Modifier.animateItem(ease, move, ease).zIndex(if (landed != null && marks[landed.id].orEmpty().isNotEmpty()) 1f else 0f).rowSpace(row)) {
+                                Box(Modifier.growIn(line is LiveLine.Draft).seeThrough(seeThrough)) { MemberHue(who) { LiveBubble(line, group != null) } }
+                                if (landed != null) MarkGap(landed.id, marks[landed.id].orEmpty(), homes, marksAcross, nameOfMark, keep = landed.id == lastMine, shownBy = facesLine, box = boxUi)
+                            }
                         }
                         // A quiet divider where the day changes (2026-11-24, hen), above each day's first message.
                         row is ChatRow.Day -> Isolated {
