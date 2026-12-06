@@ -85,7 +85,8 @@ sealed interface ChatRow {
 
     /**
      * A message of the chat's own flow. [marks]: the faces in the gap under it (mine). [threads]: its threads by item
-     * ("" the whole message's). [keptReply]: my last reply that stayed under it, with the faces of its gap ([keptMarks]).
+     * ("" the whole message's). [keptReply]: my last reply that stayed under it; [keptMarks]: the faces in the
+     * gap after the replies kept under it (ReadMarks.foot: who has, or read, all of them), its own [marks] then empty.
      * [live]: their live drafts written in its thread, at its tray's end (a tray of their own while it has no replies).
      */
     data class Message(
@@ -213,6 +214,8 @@ sealed interface ChatRow {
         val wide: Boolean,
         val mineLast: String?,
         val marks: List<ReadMarks.Mark>,
+        /** The gap after this part ([ReadMarks.foot]) where [marks] sit; null when they are under a later row of it. */
+        val foot: String?,
         val more: Boolean,
         val up: String,
         val live: List<LiveDraft>,
@@ -243,6 +246,7 @@ sealed interface ChatRow {
         val later: String?,
         val mineLast: String?,
         val marks: List<ReadMarks.Mark>,
+        val foot: String?,
         val wide: Boolean,
         val live: List<LiveDraft>,
         val dividers: List<Part> = emptyList(),
@@ -462,12 +466,13 @@ class ChatRows private constructor(
                     m.copy(readBy = who.associateWith { m.at } + m.readBy)
                 }
             }
-            val anchored = { it: TextMessage -> (it.clip == null || it.deleted || keeps(it)) && (it.id !in replies.inThread || it.id in timeline.gaps) }
+            // Every reply is a place for faces too, in its thread (ReadMarks.inThreads).
+            val anchored = { it: TextMessage -> it.clip == null || it.deleted || keeps(it) }
             val places = ReadMarks.places(readerMessages, members, anchor = anchored).let { all ->
                 if (members != null) return@let all
                 val end = messages.lastOrNull()?.takeIf { !it.outgoing && it.id !in replies.inThread && anchored(it) }
-                ReadMarks.toEnd(all, messages.lastOrNull { it.outgoing && anchored(it) }?.id, end, input.endReaders)
-            }
+                ReadMarks.toEnd(all, messages.lastOrNull { it.outgoing && anchored(it) && it.id !in replies.inThread }?.id, end, input.endReaders)
+            }.let { ReadMarks.inThreads(it, replies, timeline) }
             val marks = ReadMarks.gaps(places)
             val pairs = ReadMarks.overlappingVideos(messages.filter { keeps(it) }, input.now)
             val pairedEarlier = pairs.values.toSet()
@@ -588,7 +593,8 @@ class ChatRows private constructor(
                     val at0 = parts.indexOfFirst { it === entry }
                     val later = parts.drop(at0 + 1)
                     val mineLast = entry.replies.lastOrNull { it.outgoing }
-                    val pieceMarks = mineLast?.let { marks[it.id] }.orEmpty()
+                    val foot = ReadMarks.foot(entry.replies.first().id)
+                    val pieceMarks = marks[foot].orEmpty()
                     // What it answers: the picture's own row, or the message's.
                     val up = if (entry.item.isNotEmpty() && !root.deleted && root.media?.items?.any { it.id == entry.item } == true) ChatRow.itemKey(root.id, entry.item) else root.id
                     val latest = parts.lastOrNull() === entry && (root.id to entry.item) !in startsPart
@@ -606,6 +612,7 @@ class ChatRows private constructor(
                             later = if (closes) later.firstOrNull()?.let(::partKey) else null,
                             mineLast = if (closes) mineLast?.id else null,
                             marks = if (closes) pieceMarks else emptyList(),
+                            foot = if (closes) foot else null,
                             wide = wide,
                             live = liveFor("$key/$n"),
                         )
@@ -625,6 +632,7 @@ class ChatRows private constructor(
                         wide = wide,
                         mineLast = if (whole) mineLast?.id else null,
                         marks = if (whole) pieceMarks else emptyList(),
+                        foot = if (whole) foot else null,
                         more = !whole,
                         up = up,
                         live = if (whole) liveFor(key) else emptyList(),
@@ -667,7 +675,7 @@ class ChatRows private constructor(
                     // under it (so before it here), its top half.
                     val b = bubble(message)
                     val wholeFold = folds[message.id to ""]
-                    rows += ChatRow.MediaBottom(b, own, threads[""], keptReply?.id, keptReply?.let { marks[it.id] }.orEmpty(), liveFor(message.id), captionOf(message, members != null, input.liveEdits[message.id], clock))
+                    rows += ChatRow.MediaBottom(b, own, threads[""], keptReply?.id, marks[ReadMarks.foot(message.id)].orEmpty(), liveFor(message.id), captionOf(message, members != null, input.liveEdits[message.id], clock))
                     // A picture with no replies whose first is being written: a tray of the draft alone.
                     fun hasTray(i: Int) = threads[media.items[i].id] != null || ChatRow.trayKey(message.id, media.items[i].id, 0) in liveAt
                     // Collapsed whole: one slim line for all its pictures (their trays stay under it, in the bottom half's foot).
@@ -697,7 +705,7 @@ class ChatRows private constructor(
                     marks = own,
                     threads = threads,
                     keptReply = keptReply?.id,
-                    keptMarks = keptReply?.let { marks[it.id] }.orEmpty(),
+                    keptMarks = marks[ReadMarks.foot(message.id)].orEmpty(),
                     live = liveFor(message.id),
                     fold = folds[message.id to ""]?.takeIf { it.text },
                 )
@@ -714,7 +722,7 @@ class ChatRows private constructor(
                     before = replies.of(root.id, item).size, after = 0, nextAt = 0L,
                     earlier = parts.lastOrNull()?.let(::partKey) ?: up, later = null,
                     wide = item.isNotEmpty() && root.media?.items?.firstOrNull { it.id == item }?.let { it.kind != MediaKind.FILE } == true,
-                    mineLast = null, marks = emptyList(), more = false, up = up, live = listOf(draft),
+                    mineLast = null, marks = emptyList(), foot = null, more = false, up = up, live = listOf(draft),
                 )
             }
             val inThread = threadDrafts.filter { it.row in placed }.mapTo(HashSet()) { it.draft.key }
