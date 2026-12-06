@@ -42,8 +42,13 @@ onboarding folder). Most people join by an invite and type only their name.
 ## Get ready
 
 `ui/onboarding/GetReady.kt`, over home right after joining (`GetReady.begin` marks it pending; Later or Done ends
-it). "Get ready to talk", "1 of 3 done", and three rows, each with **Turn on** until it is on:
+it). "Get ready to talk", "1 of 4 done", and four rows, each with its button until it is done:
 
+- **Your avatar** (2026-12-06, hen: a step for the avatar; it is said as an illustrated avatar, since "a selfie is too
+  demanding"): "One quick photo, and Talk draws you an illustrated avatar. The photo isn't
+  kept." with **Make my avatar**, which opens [Your picture](picture.md) over Get ready (selfie or photo,
+  the drawn styles, Use this picture or Skip for now). Its check shows once a picture is chosen. Home's once-only Your picture
+  page doesn't show while Get ready is pending, nor after it.
 - **Notifications**: "So you hear when someone talks to you." (Android 13+'s ask; on older phones it is on).
 - **Microphone**: "So you can push to talk and send voice messages."
 - **Talk over other apps**: "The Push button floats over other apps while you talk." Turn on first explains that
@@ -86,6 +91,32 @@ Errors say what to do, under the field they are about: the link was used, cancel
 a wrong code; too many tries; not an email; the invite is for another address; the email has an account already; no
 name.
 
+## Signing back in
+
+Someone who already has a user on the server reinstalls Talk, or has a new phone (2026-12-06, hen: no note kept on
+the phone, no code from the owner): a friend sends them an ordinary family invite to their email
+([invite.md](invite.md)). Opening it, `invitePreview` gives `account` (their name), and the wizard shows
+**Welcome back, <name>** (`EnrollmentStep.WelcomeBack`) instead of the join screen:
+
+1. With the code in the link, the phone at once makes a secret it keeps (`PendingSignIn`, in `PttSettings`) and asks
+   for a sign-in link (`requestSignIn` with the SHA-256 of the secret). The server mails it to the account's own
+   email. The screen says "<inviter> sent you a link to get back on Talk. To make sure it's you, we emailed a sign-in
+   link to" the address (partly hidden, `da••@gmail.com`), "Open it on this phone. It works once, for an hour.", with
+   **Open my email**, **Send it again** (a new link; the old one stops working) and "Not your email? Ask <inviter> to
+   check it." An older link without the code shows the Code field and **Email me a sign-in link**.
+2. The mail's link (`ptt://signin?t=…`, web form `…/signin#t=…`, a verified App Link) opens Talk:
+   `EnrollmentController.openSignIn` runs **Setting up Talk…** with `completeSignIn` (the token, the secret, the
+   certificate request). On another phone it says the link works only on the phone that asked for it. If Android
+   ended the app meanwhile, the kept `PendingSignIn` brings Welcome back again and the link still opens.
+3. Enrolled, the phone **starts over by itself** (`PttSettings.startOverAfterSignIn`: `Messaging` calls
+   `replaceIdentityKey` when the account's key is another install's), which signs the old install out, and pairs
+   with the inviter by the invite's token: the inviter's phone OKs the new key at once and shows "<name> is back on
+   Talk". Other contacts get "<name> has a new phone" with **OK** ([notifications.md](notifications.md)); each chat's
+   history comes over after that contact's OK, not during onboarding (hen: wait for the OK). Get ready follows.
+
+Errors: the server can't send mail (ask whoever runs it for a code), the link was used, replaced or is over an hour
+old (Send it again), too many links for one invite (5).
+
 **A Play install** (2026-12-06): the invite page's Google Play link carries the invite in the install referrer
 (`referrer=invite%3D<the link>`). On the first start before setting up, `InstallInvite` (androidApp
 `ui/onboarding/`) reads it once (Play's Install Referrer library) and `AppLinks.fromReferrer` turns it back into the
@@ -94,7 +125,7 @@ invite instead, for Paste invite link. The Play listing is internal testing only
 testers until it is opened wider.
 
 **Links as web addresses** (2026-11-24, hen: Gmail drops `ptt://` links). Every `ptt://<kind>?<words>` link (enroll,
-invite, link, pair) also has a web form, `https://chencohensolutions.github.io/push-to-talk-server-go/<kind>#<words>`: the
+invite, link, pair, approve, signin) also has a web form, `https://chencohensolutions.github.io/push-to-talk-server-go/<kind>#<words>`: the
 app repo's GitHub Pages (branch gh-pages). The words after `#` never reach GitHub. The page there opens Talk with the
 `ptt://` link ("Open in Talk", an Android intent falling back to the latest release; on Android it tries at once), shows
 the link to copy, and says how to get the app. The app takes the web form too: a verified App Link (autoVerify) for those four

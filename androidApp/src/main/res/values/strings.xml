@@ -1429,6 +1429,9 @@
     <string name="setting_up_body">Making your keys. Only your phones can read your chats.</string>
     <string name="getready_title">Get ready to talk</string>
     <string name="getready_body">%1$d of %2$d done</string>
+    <string name="ready_photo">Your avatar</string>
+    <string name="ready_photo_body">One quick photo, and Talk draws you an illustrated avatar. The photo isn\'t kept.</string>
+    <string name="ready_photo_take">Make my avatar</string>
     <string name="ready_notifications">Notifications</string>
     <string name="ready_notifications_body">So you hear when someone talks to you.</string>
     <string name="ready_mic">Microphone</string>
@@ -1507,4 +1510,24 @@
     <string name="group_add_by_email">Add by email</string>
     <string name="group_email_not_on_talk">Not on Talk: gets an invite once the group is made</string>
     <string name="group_email_invite">Not on Talk: invite them to the group</string>
+    <!-- Signing back in by a friend's invite (2026-12-06, hen): Welcome back, the mailed sign-in link. -->
+    <string name="welcome_back_title">Welcome back, %1$s</string>
+    <string name="welcome_back_sending">Emailing you a sign-in link…</string>
+    <string name="welcome_back_sent">%1$s sent you a link to get back on Talk. To make sure it’s you, we emailed a sign-in link to</string>
+    <string name="welcome_back_open_here">Open it on this phone. It works once, for an hour.</string>
+    <string name="welcome_back_ask">%1$s sent you a link to get back on Talk. To make sure it’s you, we’ll email you a sign-in link.</string>
+    <string name="welcome_back_send">Email me a sign-in link</string>
+    <string name="welcome_back_open_mail">Open my email</string>
+    <string name="welcome_back_send_again">Send it again</string>
+    <string name="welcome_back_not_yours">Not your email? Ask %1$s to check it.</string>
+    <string name="invite_error_no_mail">Your family’s server can’t send email yet, so it can’t sign you back in this way. Ask whoever runs it for a code.</string>
+    <string name="invite_error_other_phone">This sign-in link works only on the phone that asked for it. Open it there, or open your invite link again on this phone.</string>
+    <string name="invite_error_sign_in_old">This sign-in link was used, a newer one replaced it, or it’s over an hour old. Send it again.</string>
+    <string name="invite_on_talk">%1$s is already on Talk. This link gets them back on, on a new phone. To be sure it’s them, Talk also emails them a sign-in link.</string>
+    <string name="notify_new_phone_title">%1$s has a new phone</string>
+    <string name="notify_new_phone_body">OK it if you know it’s them. Your chat goes over to the new phone after your OK.</string>
+    <string name="notify_new_phone_ok">OK</string>
+    <string name="notify_new_phone_not_them">Not them?</string>
+    <string name="came_back_title">%1$s is back on Talk</string>
+    <string name="came_back_body">Your link got them back on, on a new phone. Your chat is open again.</string>
 </resources>

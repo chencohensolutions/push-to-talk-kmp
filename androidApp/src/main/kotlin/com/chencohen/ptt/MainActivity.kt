@@ -675,6 +675,7 @@ class MainActivity : ComponentActivity() {
             is com.chencohen.ptt.LinkRoute.EnrollWithInvite -> viewModel.enrollment.openInvite(route.invite)
             is com.chencohen.ptt.LinkRoute.LinkPhone -> viewModel.enrollment.openLinkCode(route.code)
             is com.chencohen.ptt.LinkRoute.Enroll -> viewModel.enrollment.openLink(route.link)
+            is com.chencohen.ptt.LinkRoute.SignIn -> viewModel.enrollment.openSignIn(route.link)
             // A contact's approval link (2026-12-04, hen: "opening the link will make the approval"): approved here when
             // its key is the one the server announced, then their chat opens.
             is com.chencohen.ptt.LinkRoute.Approve -> {

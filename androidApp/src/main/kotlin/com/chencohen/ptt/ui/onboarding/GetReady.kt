@@ -55,7 +55,8 @@ import kotlinx.coroutines.launch
 /**
  * Get ready to talk (docs/screens/enrollment.md, "Get ready to talk"; 2026-12-06, hen): right after this phone joins,
  * one checklist for what Android must allow before family can be heard, each with why, in place of asks that came in a
- * pile (notifications, over other apps) or never (the microphone until the first Push). Three steps only: waking the
+ * pile (notifications, over other apps) or never (the microphone until the first Push), with Your avatar first (an
+ * illustrated avatar from one photo, hen 2026-12-06: "a selfie is too demanding"). Four steps only: waking the
  * screen and the battery are asked later, on phones that need them (hen). It ends with saying hi to whoever invited
  * this phone, in their chat, where Push is.
  */
@@ -78,6 +79,8 @@ object GetReady {
 
     fun done(context: Context) {
         prefs(context).edit().putBoolean(PENDING, false).remove(INVITER).remove(INVITER_NAME).apply()
+        // Your avatar was offered here: home's once-only Your picture page stays away.
+        com.chencohen.ptt.ui.face.PictureAsked.mark(context)
     }
 
     private const val PENDING = "get_ready"
@@ -91,6 +94,8 @@ object GetReady {
         context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     internal fun overlayOn(context: Context): Boolean = Settings.canDrawOverlays(context)
+
+    internal fun photoOn(context: Context): Boolean = com.chencohen.ptt.ui.face.PictureAsked.chosen(context)
 }
 
 /**
@@ -109,6 +114,9 @@ fun GetReadyScreen(inviterName: String?, sayHi: () -> Unit, finish: () -> Unit) 
     val notifications = remember(resumed) { GetReady.notificationsOn(context) }
     val mic = remember(resumed) { GetReady.micOn(context) }
     val overlay = remember(resumed) { GetReady.overlayOn(context) }
+    // Your avatar (2026-12-06, hen: an illustrated avatar, "a selfie is too demanding"): the Your picture page over this one.
+    var takingPhoto by remember { mutableStateOf(false) }
+    val photo = remember(resumed, takingPhoto) { GetReady.photoOn(context) }
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         resumed++
         // The server learns that notifications are on, with the push token.
@@ -116,17 +124,20 @@ fun GetReadyScreen(inviterName: String?, sayHi: () -> Unit, finish: () -> Unit) 
     }
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { resumed++ }
     var explainOverlay by remember { mutableStateOf(false) }
-    val done = listOf(notifications, mic, overlay).count { it }
+    val done = listOf(photo, notifications, mic, overlay).count { it }
 
     Column(Modifier.fillMaxSize().background(LibraryColors.Background).statusBarsPadding().navigationBarsPadding()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
             Spacer(Modifier.height(40.dp))
             Text(stringResource(R.string.getready_title), color = LibraryColors.OnBackground, style = LibraryType.ScreenTitle)
             Text(
-                stringResource(R.string.getready_body, done, 3),
+                stringResource(R.string.getready_body, done, 4),
                 color = LibraryColors.Muted, style = LibraryType.Body, modifier = Modifier.padding(top = 8.dp),
             )
             Column(Modifier.padding(top = 24.dp).fillMaxWidth().background(LibraryColors.Raised, LibraryShapes.Card)) {
+                Step(LibraryIcons.Person, R.string.ready_photo, R.string.ready_photo_body, photo, "ready_photo", action = R.string.ready_photo_take) {
+                    takingPhoto = true
+                }
                 Step(LibraryIcons.Bell, R.string.ready_notifications, R.string.ready_notifications_body, notifications, "ready_notifications") {
                     if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
@@ -150,9 +161,15 @@ fun GetReadyScreen(inviterName: String?, sayHi: () -> Unit, finish: () -> Unit) 
             } else {
                 PrimaryButton(stringResource(R.string.ready_done), { GetReady.done(context); finish() }, Modifier.fillMaxWidth().testTag("ready_done"))
             }
-            if (done < 3) {
+            if (done < 4) {
                 TextButton(onClick = { GetReady.done(context); finish() }) { Text(stringResource(R.string.ready_later)) }
             }
+        }
+    }
+    if (takingPhoto) {
+        androidx.activity.compose.BackHandler { takingPhoto = false }
+        Box(Modifier.fillMaxSize().background(LibraryColors.Background)) {
+            com.chencohen.ptt.ui.face.FacePickerScreen(onboarding = true, done = { takingPhoto = false })
         }
     }
     if (explainOverlay) {
@@ -182,6 +199,7 @@ private fun Step(
     on: Boolean,
     tag: String,
     last: Boolean = false,
+    action: Int = R.string.ready_turn_on,
     turnOn: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).testTag(tag), verticalAlignment = Alignment.CenterVertically) {
@@ -197,7 +215,7 @@ private fun Step(
             Text(stringResource(title), color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
             Text(stringResource(body), color = LibraryColors.Muted, style = LibraryType.Caption)
         }
-        if (!on) PrimaryButton(stringResource(R.string.ready_turn_on), turnOn)
+        if (!on) PrimaryButton(stringResource(action), turnOn)
     }
     if (!last) com.chencohen.ptt.ui.style.RowDivider()
 }

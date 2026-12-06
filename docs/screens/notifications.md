@@ -24,6 +24,13 @@ woken by the server's push and reads the texts from its queue; nothing of a text
   person: you’re contacts, verified.", **Message** and **Undo** (unpairs them).
 - **"<owner> added you to <group>"** (2026-12-06): a contact's group this phone joined by itself. "With <names>",
   **Open** (the group's chat) and **Leave**. See [groups.md](groups.md) and [add-contact.md](add-contact.md).
+- **"<name> has a new phone"** (2026-12-06, signing back in; `keyChanged`): a contact's safety number changed
+  (they started over, or signed back in on a new phone). "OK it if you know it's them. Your chat goes over to the
+  new phone after your OK.", **OK** (accepts the key without opening the app, `acceptKeyFromNotification`, and sends
+  them the chat's history) and **Not them?** (their chat, where the safety number can be compared). It stays until
+  the key is accepted, here or on another phone.
+- **"<name> is back on Talk"** (`cameBack`): a contact signed back in with this phone's invite, so their new phone
+  is OK'd without a tap. "Your link got them back on, on a new phone. Your chat is open again.", **Say hi**.
 
 ## Sound
 

@@ -105,6 +105,7 @@ class IosPtt(
             onEnrolled = {
                 connection.useEnrolledIdentity(it.serverUrl, it.identityAlias, it.discovery, it.serverCa, it.device)
             },
+            random = SecureRandom,
         )
         renewal = CertificateRenewal(
             settings = settings,

@@ -1,7 +1,8 @@
 # Your picture
 
 Settings › Account › Your picture (the own face in the top corner of home opens Settings), and once after enrolling (or after updating to the version with pictures), before
-home. See docs/design.md, "Pictures".
+home. A phone that just joined offers it in Get ready instead, as its first step, Your avatar
+([enrollment.md](enrollment.md), "Get ready"). See docs/design.md, "Pictures".
 
 - **Before a photo:** the current picture (or a letter circle), a line on what it is, **Take a selfie** (the camera app,
   asked to start on the front camera) and **Pick a photo** (the photo picker), and the privacy line: drawn on this phone,

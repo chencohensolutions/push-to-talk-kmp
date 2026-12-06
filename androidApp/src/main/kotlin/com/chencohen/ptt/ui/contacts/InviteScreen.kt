@@ -119,6 +119,21 @@ internal fun InviteScreen(state: PairingState, actions: InviteActions, initialEm
             ) {
                 val who = invite.name ?: invite.email ?: ""
                 Text(stringResource(R.string.family_ready, who), color = LibraryColors.OnBackground, style = LibraryType.PageTitle, textAlign = TextAlign.Center)
+                // The email has an account (2026-12-06, hen): the same link signs them back in on a new phone.
+                if (invite.onTalk) {
+                    androidx.compose.material3.Surface(
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer,
+                        shape = com.chencohen.ptt.ui.style.LibraryShapes.Card,
+                        modifier = Modifier.fillMaxWidth().testTag("invite_on_talk"),
+                    ) {
+                        Text(
+                            stringResource(R.string.invite_on_talk, who),
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSecondaryContainer,
+                            style = LibraryType.Body,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        )
+                    }
+                }
                 val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(invite.expiresAt))
                 Text(stringResource(R.string.family_works_until, date), color = LibraryColors.Muted, style = LibraryType.Body, textAlign = TextAlign.Center)
                 PrimaryButton(stringResource(R.string.family_share_again), { actions.share(invite) }, Modifier.fillMaxWidth().padding(top = 8.dp), icon = LibraryIcons.Share)
