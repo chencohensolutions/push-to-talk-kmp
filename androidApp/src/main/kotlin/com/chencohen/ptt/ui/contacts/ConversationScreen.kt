@@ -1078,20 +1078,6 @@ private fun ConversationScreenIn(
         // The line of faces under my last message, folded away while a reply is written (hen: "in writing a reply, don't show the avatars line").
         val facesLine: () -> Float = remember(boxUi) { { com.chencohen.ptt.messaging.ReplyBoxMotion.facesShown(boxUi.box.phase, boxUi.p) } }
         val lastMine = rows.lastMine
-        // My last message is a reply kept under message [root]: the room is kept in the gap after its replies (ReadMarks.foot).
-        val lastKeptUnder = lastMine?.takeIf { it in time.kept }?.let { id -> allMessages.firstOrNull { it.id == id }?.replyTo?.id }
-        // Faces in a tray (ReadMarks.inThreads): after each reply that is in its place here (kept under the message: the
-        // later ones are faced in their own part), and over the first one, who stopped at the message itself.
-        val trayFaces: @Composable (TextMessage) -> Unit = { m ->
-            if (m.id in time.kept) MarkGap(m.id, marks[m.id].orEmpty(), homes, marksAcross, nameOfMark, shownBy = facesLine)
-        }
-        // In a later part: after each of its replies but its last, whose faces are after the part (its foot).
-        val pieceFaces: @Composable (TextMessage) -> Unit = { m -> if (m.id !in time.kept) MarkGap(m.id, marks[m.id].orEmpty(), homes, marksAcross, nameOfMark, shownBy = facesLine) }
-        val trayTop: (List<TextMessage>) -> (@Composable () -> Unit)? = { replies ->
-            replies.firstOrNull()?.takeIf { it.id in time.kept }?.let { first ->
-                { ReadMarks.threadTop(first.id).let { host -> MarkGap(host, marks[host].orEmpty(), homes, marksAcross, nameOfMark, shownBy = facesLine) } }
-            }
-        }
         // The chat's last message when it is theirs: it has a gap too, where their face sits at the end (ReadMarks.toEnd).
         val endId = rows.messages.lastOrNull()?.takeIf { !it.outgoing }?.id
         // Messages with a gap for faces: mine, the end's (above), and in a group every one (a member's face sits after
@@ -1112,6 +1098,20 @@ private fun ConversationScreenIn(
         }
         val marksAcross = marksAcross((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 24).dp)
         val nameOfMark: (String) -> String = { who -> if (group == null) contact?.name ?: who else who }
+        // My last message is a reply kept under message [root]: the room is kept in the gap after its replies (ReadMarks.foot).
+        val lastKeptUnder = lastMine?.takeIf { it in time.kept }?.let { id -> allMessages.firstOrNull { it.id == id }?.replyTo?.id }
+        // Faces in a tray (ReadMarks.inThreads): after each reply that is in its place here (kept under the message: the
+        // later ones are faced in their own part), and over the first one, who stopped at the message itself.
+        val trayFaces: @Composable (TextMessage) -> Unit = { m ->
+            if (m.id in time.kept) MarkGap(m.id, marks[m.id].orEmpty(), homes, marksAcross, nameOfMark, shownBy = facesLine)
+        }
+        // In a later part: after each of its replies but its last, whose faces are after the part (its foot).
+        val pieceFaces: @Composable (TextMessage) -> Unit = { m -> if (m.id !in time.kept) MarkGap(m.id, marks[m.id].orEmpty(), homes, marksAcross, nameOfMark, shownBy = facesLine) }
+        val trayTop: (List<TextMessage>) -> (@Composable () -> Unit)? = { replies ->
+            replies.firstOrNull()?.takeIf { it.id in time.kept }?.let { first ->
+                { ReadMarks.threadTop(first.id).let { host -> MarkGap(host, marks[host].orEmpty(), homes, marksAcross, nameOfMark, shownBy = facesLine) } }
+            }
+        }
         // Writing in the chat (2026-11-23, hen): the draft bubble at the end of the list.
         val canWrite = canWriteHere(group, contact)
         val draft = remember(user) { ChatDraft() }
