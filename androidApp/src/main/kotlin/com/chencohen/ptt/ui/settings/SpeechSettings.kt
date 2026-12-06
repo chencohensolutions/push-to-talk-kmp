@@ -18,11 +18,8 @@ import com.chencohen.ptt.talk.SpeechLanguage
 import com.chencohen.ptt.talk.SpeechLanguages
 import com.chencohen.ptt.ui.style.LibraryColors
 import com.chencohen.ptt.ui.style.LibraryType
-import com.chencohen.ptt.ui.style.PageNote
 import com.chencohen.ptt.ui.style.RowDivider
 import com.chencohen.ptt.ui.style.SecondaryButton
-import com.chencohen.ptt.ui.style.SectionTitle
-import com.chencohen.ptt.ui.style.SettingsCard
 import com.chencohen.ptt.ui.talk.ChoiceRow
 
 /** A size in whole megabytes (of a million bytes). */
@@ -124,63 +121,82 @@ internal fun SpeechLanguageRow(
 }
 
 /**
- * Settings › Talk › Speech language (2026-12-01, hen: "default as system language and allowed to change in global
- * settings"): the phone's language (the default), English or Hebrew, and each language's model with its own Download.
+ * Settings › Talk › Voice as text › Speech language (2026-12-01, hen: "default as system language and allowed to
+ * change in global settings"), as one row since 2026-12-06 (the settings reorganization): the phone's language (the
+ * default), English or Hebrew; a language whose model isn't here is greyed with what to do.
  */
 @Composable
-internal fun SpeechLanguageSection(settings: TalkSettings, models: Map<SpeechLanguage, PushSpeech.LanguageModel>?, change: (TalkSettings) -> Unit, download: (SpeechLanguage) -> Unit) {
+internal fun SpeechLanguagePickRow(settings: TalkSettings, models: Map<SpeechLanguage, PushSpeech.LanguageModel>?, change: (TalkSettings) -> Unit) {
     val phone = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language
-    SectionTitle(stringResource(R.string.speech_language_title))
-    SettingsCard {
+    val now = SpeechLanguages.forPhone(phone)
+    val chosen = SpeechLanguages.parse(settings.speechLanguage)
+    val value = if (chosen == null) {
+        stringResource(R.string.speech_language_phone_value, speechLanguageName(now))
+    } else {
+        speechLanguageName(chosen)
+    }
+    PickRow(stringResource(R.string.speech_language_title), value, "speech-language") { close ->
         Column(Modifier.testTag("speech-language-phone")) {
-            val now = SpeechLanguages.forPhone(phone)
             ChoiceRow(
                 stringResource(R.string.speech_language_phone),
                 speechLanguageNow(now, models),
                 settings.speechLanguage == SpeechLanguages.PHONE,
                 bodyTag = if (speechModelMissing(now, models)) "speech-language-phone-missing" else null,
-            ) { change(settings.copy(speechLanguage = SpeechLanguages.PHONE)) }
+            ) {
+                change(settings.copy(speechLanguage = SpeechLanguages.PHONE))
+                close()
+            }
         }
         SpeechLanguage.entries.sortedBy { it != SpeechLanguage.ENGLISH }.forEach { language ->
             RowDivider()
-            SpeechLanguageRow(language, settings.speechLanguage, models, "speech-language-${language.code}") { change(settings.copy(speechLanguage = language.code)) }
-        }
-    }
-    PageNote(stringResource(R.string.speech_language_note))
-    if (models != null) {
-        SectionTitle(stringResource(R.string.speech_models_title))
-        SettingsCard {
-            // Every language's, so one that isn't here yet can be downloaded before it is chosen.
-            SpeechLanguage.entries.sortedBy { it != SpeechLanguage.ENGLISH }.forEachIndexed { i, language ->
-                if (i > 0) RowDivider()
-                models[language]?.let { SpeechModelRow(language, it) { download(language) } }
+            SpeechLanguageRow(language, settings.speechLanguage, models, "speech-language-${language.code}") {
+                change(settings.copy(speechLanguage = language.code))
+                close()
             }
         }
     }
 }
 
-/**
- * Settings › Talk › Advanced, on a Snapdragon 8 Elite only (2026-12-01, hen: "add litert on npu too, i want to compare
- * them both, add in advanced settings a way to switch between them"): the NPU engine, each with the numbers of the
- * last voice bubble it wrote out.
- */
+/** Settings › Talk › Voice as text › Speech models: which are on this phone, and each with its own Download. */
 @Composable
-internal fun SpeechEngineSection(state: PushSpeech.State, choose: (PushSpeech.Engine) -> Unit) {
-    SectionTitle(stringResource(R.string.speech_advanced_title))
-    SettingsCard {
-        listOf(
-            PushSpeech.Engine.QNN to R.string.speech_engine_qnn,
-            PushSpeech.Engine.LITERT_NPU to R.string.speech_engine_litert,
-        ).forEachIndexed { i, (engine, title) ->
+internal fun SpeechModelsRow(models: Map<SpeechLanguage, PushSpeech.LanguageModel>, download: (SpeechLanguage) -> Unit) {
+    val ordered = SpeechLanguage.entries.sortedBy { it != SpeechLanguage.ENGLISH }
+    val here = ordered.filter { models[it]?.status == PushSpeech.ModelStatus.Downloaded }.map { speechLanguageName(it) }
+    val value = if (here.isEmpty()) stringResource(R.string.speech_models_none) else stringResource(R.string.speech_models_here, here.joinToString(", "))
+    PickRow(stringResource(R.string.speech_models_title), value, "speech-models") {
+        // Every language's, so one that isn't here yet can be downloaded before it is chosen.
+        ordered.forEachIndexed { i, language ->
             if (i > 0) RowDivider()
-            Column(Modifier.testTag("speech-engine-${engine.key}")) {
-                ChoiceRow(stringResource(title), lastRun(state.runs[engine]), state.chosen == engine) { choose(engine) }
-            }
+            models[language]?.let { SpeechModelRow(language, it) { download(language) } }
         }
     }
-    // The chosen engine didn't load: the CPU's runs meanwhile.
-    if (state.models.values.any { it.using == PushSpeech.Engine.CPU }) PageNote(stringResource(R.string.speech_engine_fell_back))
-    PageNote(stringResource(R.string.speech_engine_note))
+}
+
+/**
+ * Settings › Advanced › Speech engine, on a Snapdragon 8 Elite only (2026-12-01, hen: "add litert on npu too, i want
+ * to compare them both, add in advanced settings a way to switch between them"): the NPU engine, each with the numbers
+ * of the last voice bubble it wrote out.
+ */
+@Composable
+internal fun SpeechEngineRow(state: PushSpeech.State, choose: (PushSpeech.Engine) -> Unit) {
+    val engines = listOf(
+        PushSpeech.Engine.QNN to R.string.speech_engine_qnn,
+        PushSpeech.Engine.LITERT_NPU to R.string.speech_engine_litert,
+    )
+    val fellBack = state.models.values.any { it.using == PushSpeech.Engine.CPU }
+    val value = engines.firstOrNull { it.first == state.chosen }?.let { stringResource(it.second) }
+    PickRow(stringResource(R.string.speech_engine_title), if (fellBack) stringResource(R.string.speech_engine_fell_back) else value, "speech-engine") { close ->
+        engines.forEachIndexed { i, (engine, title) ->
+            if (i > 0) RowDivider()
+            Column(Modifier.testTag("speech-engine-${engine.key}")) {
+                ChoiceRow(stringResource(title), lastRun(state.runs[engine]), state.chosen == engine) {
+                    choose(engine)
+                    close()
+                }
+            }
+        }
+        Text(stringResource(R.string.speech_engine_note), color = LibraryColors.Muted, style = LibraryType.Caption, modifier = Modifier.padding(16.dp))
+    }
 }
 
 @Composable

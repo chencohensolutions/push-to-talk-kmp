@@ -323,6 +323,14 @@ internal class PttSettings(private val store: KeyValueStore) {
         store.putString(KEY_DEFAULTS, "2")
     }
 
+    /**
+     * The settings kept only once chosen, forgotten (Use recommended settings): with their values at the defaults, they
+     * follow the defaults again, a later change of one too.
+     */
+    fun followDefaults() {
+        for (key in listOf(KEY_CATCH_UP, KEY_CATCH_UP_OLD, KEY_REPLY_BUBBLE, KEY_CALL_VIDEO, KEY_KEEP_MIC_READY)) store.putString(key, null)
+    }
+
     /** Push-to-video (off unless turned on on a Talk screen), and the reply bubble showing video (on unless off). */
     var pushVideo: Boolean
         get() = store.getString(KEY_PUSH_VIDEO) == "true"
@@ -421,6 +429,16 @@ internal class PttSettings(private val store: KeyValueStore) {
     var hideReadChats: Set<String>
         get() = store.getString(KEY_HIDE_READ)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_HIDE_READ, json.encodeToString(value.sorted()))
+
+    /** Settings › Privacy › Show I've read in new chats: on unless turned off (TalkSettings.showReadNew). */
+    var showReadNew: Boolean
+        get() = store.getString(KEY_READ_NEW) != "false"
+        set(value) = store.putString(KEY_READ_NEW, value.toString())
+
+    /** The chats that show what I read whatever the default for new ones (TalkSettings.readKnown). */
+    var readKnown: Set<String>
+        get() = store.getString(KEY_READ_KNOWN)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_READ_KNOWN, json.encodeToString(value.sorted()))
 
     /** The chats whose Show talk button is off (TalkSettings.hidePush; this phone only). */
     var hidePushChats: Set<String>
@@ -557,6 +575,8 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_CHAT_TONES = "chat_tones"
         private const val KEY_HIDE_READ = "hide_read_chats"
         private const val KEY_HIDE_PUSH = "hide_push_chats"
+        private const val KEY_READ_NEW = "read_new_chats"
+        private const val KEY_READ_KNOWN = "read_known_chats"
         private const val KEY_QUICK_REPLY_FOR = "quick_reply_for"
         private const val KEY_SILENCED_MESSAGES = "silenced_messages"
         private const val KEY_SILENCE_LENGTHS = "silence_lengths"

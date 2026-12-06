@@ -50,6 +50,13 @@ object ChatSwitches {
     fun withLiveTyping(settings: TalkSettings, chat: String, on: Boolean): TalkSettings =
         settings.copy(liveTypingFor = settings.liveTypingFor + (chat to on))
 
+    /**
+     * [settings] with [chat]'s own Show I've read [on] or off; on, it is kept in readKnown, so it goes on showing when
+     * Settings' default for new chats is off.
+     */
+    fun withShowRead(settings: TalkSettings, chat: String, on: Boolean): TalkSettings =
+        if (on) settings.copy(hideRead = settings.hideRead - chat, readKnown = settings.readKnown + chat) else settings.copy(hideRead = settings.hideRead + chat)
+
     /** [settings] with [chat]'s own Speech language [choice] (a [com.chencohen.ptt.talk.SpeechLanguage] code; null: As in Settings). */
     fun withSpeechLanguage(settings: TalkSettings, chat: String, choice: String?): TalkSettings =
         settings.copy(speechLanguageFor = if (choice == null) settings.speechLanguageFor - chat else settings.speechLanguageFor + (chat to choice))

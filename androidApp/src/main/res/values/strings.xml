@@ -96,7 +96,7 @@
     <!-- Phase 6: calls. -->
     <string name="settings_calls_title">Calls</string>
     <string name="settings_calls_row">Call settings</string>
-    <string name="settings_calls_body">Ringtone, video quality, saving calls</string>
+    <string name="settings_calls_body">Video layout, saving calls</string>
     <string name="calls_save_title">Saving calls</string>
     <string name="calls_save_off">Off</string>
     <string name="calls_save_off_body">Calls aren\'t saved</string>
@@ -570,7 +570,7 @@
     <string name="clip_play">Play</string>
     <string name="clip_stop">Stop</string>
     <string name="settings_talk_title">Talk</string>
-    <string name="settings_talk_body">Catch up to live, Stay connected, hardware buttons</string>
+    <string name="settings_talk_body">Hearing, talking, buttons, voice as text</string>
     <string name="stay_title">Talk is connected</string>
     <string name="stay_body">Talk plays and answers with the screen off</string>
     <string name="stay_channel">Stay connected</string>
@@ -816,7 +816,7 @@
     <string name="talk_follow_face">Follow face in video talk</string>
     <string name="talk_follow_face_body">Keeps the sender\'s face in view in push-to-video</string>
     <string name="settings_live_typing">Live typing</string>
-    <string name="settings_live_typing_default">Live typing for new contacts</string>
+    <string name="settings_live_typing_default">Live typing in new chats</string>
     <string name="settings_live_typing_body">Your contact sees what you write as you write it, letter by letter, even what you delete, before you send. Off: they see only that you\'re typing.</string>
     <string name="chat_draft">Writing…</string>
     <string name="chat_draft_by">%1$s is writing…</string>
@@ -939,9 +939,9 @@
     <string name="profile_gender_female">Female</string>
     <string name="profile_gender_not_set">Not set</string>
     <string name="profile_gender_body">In Hebrew, contacts then see the matching form about you (for example, writing).</string>
-    <string name="talk_quick_reply">Quick reply window</string>
+    <string name="talk_quick_reply">Floating chat</string>
     <string name="talk_quick_reply_body">When a message comes in while you use the phone, a window at the bottom shows the chat with a field to reply and a button to hold and talk.</string>
-    <string name="talk_reply_bubble">Reply bubble over other apps</string>
+    <string name="talk_reply_bubble">Floating talk bar</string>
     <string name="talk_reply_bubble_body">While you use the phone, someone talking to you shows a bar at the bottom of the screen with their name and a Talk button, for 30 seconds after they stop.</string>
     <string name="talk_allow_overlay">Allow Talk to display over other apps</string>
     <string name="talk_allow_full_screen">Allow Talk to open over the lock screen</string>
@@ -1290,7 +1290,7 @@
     <string name="chat_tone_quiet">Quiet</string>
     <string name="chat_tone_urgent">Urgent</string>
     <string name="chat_option_live_typing">Live typing</string>
-    <string name="chat_option_show_read">Show I’ve read</string>
+    <string name="chat_option_show_read">That I’ve read</string>
     <string name="chat_option_show_push">Show talk button</string>
     <string name="chat_option_floating">Floating chat</string>
     <string name="chat_option_floating_on_hint">Messages open a floating window over other apps.</string>
@@ -1522,4 +1522,56 @@
     <string name="notify_new_phone_not_them">Not them?</string>
     <string name="came_back_title">%1$s is back on Talk</string>
     <string name="came_back_body">Your link got them back on, on a new phone. Your chat is open again.</string>
+
+    <!-- The settings reorganization (2026-12-06, hen). -->
+    <string name="pick_done">Done</string>
+    <string name="settings_profile_title">Your details</string>
+    <string name="settings_profile_body">Your picture, email, how Talk refers to you</string>
+    <string name="settings_section_talk_chats">Talk and chats</string>
+    <string name="settings_section_phone">This phone</string>
+    <string name="settings_privacy_body">Online, live typing, read marks, status</string>
+    <string name="settings_chat_colors_body">Your bubbles and theirs, brightness</string>
+    <string name="settings_linked_short">Your phones on this account</string>
+    <string name="privacy_contacts_see">What contacts see</string>
+    <string name="privacy_this_phone">On this phone</string>
+    <string name="privacy_read_new">Show I’ve read in new chats</string>
+    <string name="privacy_read_new_body">Each chat can choose its own. Turning this off doesn’t change the chats you have now.</string>
+    <string name="notifications_title">Notifications and sounds</string>
+    <string name="notifications_row_body">Sounds, floating windows, the lock screen</string>
+    <string name="notifications_sounds">Sounds</string>
+    <string name="notifications_android">Android’s settings for Talk</string>
+    <string name="notifications_android_body">Each kind of notification</string>
+    <string name="notifications_in_use">While I use the phone</string>
+    <string name="notifications_screen_off">When the screen is off</string>
+    <string name="talk_section_hear">When someone talks to me</string>
+    <string name="talk_section_talk">When I talk</string>
+    <string name="talk_section_text">Voice as text</string>
+    <string name="speech_language_phone_value">Phone’s language (%1$s)</string>
+    <string name="speech_models_none">None on this phone yet</string>
+    <string name="speech_models_here">%1$s on this phone</string>
+    <string name="speech_engine_title">Speech engine</string>
+    <string name="advanced_title">Advanced</string>
+    <string name="advanced_row_body">For testing, and back to the recommended settings</string>
+    <string name="advanced_recommended">Use recommended settings</string>
+    <string name="advanced_recommended_body">Puts Talk’s settings back to today’s defaults</string>
+    <string name="advanced_recommended_now">Your settings are the recommended ones</string>
+    <string name="advanced_recommended_confirm_title">Use recommended settings?</string>
+    <string name="advanced_recommended_confirm_body">Every switch and choice in Settings goes back to today’s default and follows Talk’s defaults from now on, until you change it. Each chat’s own choices stay, and so do your home Wi-Fi, the chat buttons talk in, your chat colours, and showing when you’re online or can’t hear.</string>
+    <string name="advanced_recommended_confirm">Use them</string>
+    <string name="advanced_recommended_done">Talk’s settings are back to the recommended ones.</string>
+    <string name="advanced_testing">For testing</string>
+    <string name="advanced_testing_note">These are for trying things out; the defaults suit most phones.</string>
+    <string name="advanced_call_video">Call video format</string>
+    <string name="chat_page_they_see">What %1$s sees</string>
+    <string name="chat_page_this_phone">On this phone</string>
+    <string name="chat_page_this_chat">This chat on this phone</string>
+    <string name="chat_page_media">Pictures and videos</string>
+    <string name="chat_page_about">About %1$s</string>
+    <string name="chat_page_battery">My battery</string>
+    <string name="chat_page_muted">That I muted them</string>
+    <string name="chat_page_muted_m">That I muted him</string>
+    <string name="chat_page_muted_f">That I muted her</string>
+    <string name="chat_option_home">When I’m home</string>
+    <string name="chat_option_driving">When I’m driving</string>
+    <string name="chat_colors_own">Its own colours</string>
 </resources>

@@ -290,11 +290,12 @@ private fun ChipFace(p: PushListener, cant: Boolean, small: Boolean = false) {
 }
 
 /**
- * A contact's "Let urgent pushes through Do Not Disturb" (2026-11-25, hen; off by default). Turned on the first time
+ * A contact's "Let urgent pushes through Do Not Disturb" (2026-11-25, hen; off by default), as rows of their page's
+ * "When <name> sends to me" group (2026-12-06, hen: the settings reorganization). Turned on the first time
  * without Do Not Disturb access, it asks for it; without it the note says urgent pushes still arrive, silently.
  */
 @Composable
-internal fun UrgentThroughDndCard(
+internal fun UrgentRows(
     on: Boolean,
     set: (Boolean) -> Unit,
     /** Ring loudly for urgent messages (2026-12-05, hen; UrgentRing): turning it on turns [on] on too. */
@@ -315,22 +316,24 @@ internal fun UrgentThroughDndCard(
         lifecycle.lifecycle.addObserver(observer)
         onDispose { lifecycle.lifecycle.removeObserver(observer) }
     }
-    com.chencohen.ptt.ui.style.SectionTitle(stringResource(R.string.urgent_dnd_section))
-    com.chencohen.ptt.ui.style.SettingsCard {
-        SwitchRow(stringResource(R.string.urgent_dnd_title), stringResource(R.string.urgent_dnd_body), on) { now ->
-            set(now)
+    SwitchRow(stringResource(R.string.urgent_dnd_title), stringResource(R.string.urgent_dnd_body), on) { now ->
+        set(now)
+        if (now && !access) asking = true
+    }
+    if (on && !access) {
+        Text(
+            stringResource(R.string.urgent_dnd_no_access), color = LibraryColors.Warning, style = LibraryType.Caption,
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        )
+    }
+    com.chencohen.ptt.ui.style.RowDivider()
+    androidx.compose.foundation.layout.Box(Modifier.testTag("urgent_loud")) {
+        SwitchRow(stringResource(R.string.urgent_loud_title), stringResource(R.string.urgent_loud_body), loud) { now ->
+            setLoud(now)
             if (now && !access) asking = true
         }
-        com.chencohen.ptt.ui.style.RowDivider()
-        androidx.compose.foundation.layout.Box(Modifier.testTag("urgent_loud")) {
-            SwitchRow(stringResource(R.string.urgent_loud_title), stringResource(R.string.urgent_loud_body), loud) { now ->
-                setLoud(now)
-                if (now && !access) asking = true
-            }
-        }
-        if (loud) UrgentLoudLevel(level, setLevel)
     }
-    if (on && !access) com.chencohen.ptt.ui.style.PageNote(stringResource(R.string.urgent_dnd_no_access), top = 6)
+    if (loud) UrgentLoudLevel(level, setLevel)
     if (asking) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { asking = false },

@@ -62,6 +62,10 @@ class ContactActions(
     /** Ring loudly for their urgent messages (2026-12-05, hen; off by default), and how loud. */
     val setUrgentLoud: (Boolean) -> Unit = {},
     val setUrgentLoudLevel: (Double) -> Unit = {},
+    /** Settings › Status, for a home share without a home Wi-Fi. */
+    val openStatusSettings: () -> Unit = {},
+    /** This chat's colours, on their own page. */
+    val openColors: () -> Unit = {},
     /** Send enrollment link (the server's admins only): a one-time link that enrolls a phone as them, to share. */
     val sendEnrollmentLink: () -> Unit = {},
 )
@@ -71,7 +75,7 @@ class ContactActions(
  * safety number to accept, the safety number, block and remove. The conversation itself is ConversationScreen.
  */
 @Composable
-internal fun ContactScreen(user: String, contact: Contact?, actions: ContactActions, notifyOnly: Boolean = false, liveTyping: Boolean = false, direction: Int = 0, urgentThroughDnd: Boolean = false, urgentLoud: Boolean = false, urgentLoudLevel: Double = com.chencohen.ptt.messaging.UrgentRing.DEFAULT_LEVEL, inChat: @Composable () -> Unit = {}, versions: Map<Int, com.chencohen.ptt.messaging.DeviceVersion> = emptyMap(), battery: com.chencohen.ptt.messaging.PeerBattery? = null, admin: Boolean = false, status: com.chencohen.ptt.messaging.PeerStatus? = null) {
+internal fun ContactScreen(user: String, contact: Contact?, actions: ContactActions, talk: com.chencohen.ptt.messaging.TalkSettings = com.chencohen.ptt.messaging.TalkSettings(), setTalk: (com.chencohen.ptt.messaging.TalkSettings) -> Unit = {}, storage: @Composable () -> Unit = {}, versions: Map<Int, com.chencohen.ptt.messaging.DeviceVersion> = emptyMap(), battery: com.chencohen.ptt.messaging.PeerBattery? = null, admin: Boolean = false, status: com.chencohen.ptt.messaging.PeerStatus? = null) {
     SettingsScaffold(title = user, back = actions.back, imePadding = true) {
         if (contact == null) {
             EmptyState(stringResource(R.string.contact_gone))
@@ -155,40 +159,57 @@ internal fun ContactScreen(user: String, contact: Contact?, actions: ContactActi
                 },
             )
         }
-        // Their app's version on each of their phones, as they told it (2026-11-27, hen).
+        // The chat's own choices (2026-12-06, hen: the settings reorganization): the same groups as a group's page.
         if (contact.paired) {
-            SectionTitle(stringResource(R.string.contact_version))
-            SettingsCard {
-                if (versions.isEmpty()) {
-                    InfoRow(stringResource(R.string.contact_version_unknown), stringResource(R.string.contact_version_unknown_body), onClick = null)
-                } else {
-                    versions.entries.sortedBy { it.key }.forEachIndexed { i, (device, v) ->
-                        if (i > 0) RowDivider()
-                        val seen = if (v.at > 0) android.text.format.DateUtils.getRelativeTimeSpanString(v.at, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString() else ""
-                        InfoRow(
-                            stringResource(R.string.contact_version_line, v.version),
-                            listOfNotNull(stringResource(R.string.contact_version_phone, device).takeIf { versions.size > 1 }, seen.ifEmpty { null }).joinToString(" · ").ifEmpty { null },
-                            onClick = null,
+            ChatPageGroups(
+                chat = user,
+                user = user,
+                name = contact.name,
+                talk = talk,
+                set = setTalk,
+                openStatusSettings = actions.openStatusSettings,
+                openColors = actions.openColors,
+                urgent = {
+                    if (!contact.blocked) {
+                        com.chencohen.ptt.ui.talk.UrgentRows(
+                            user in talk.urgentThroughDnd, actions.setUrgentThroughDnd,
+                            user in talk.urgentLoud, actions.setUrgentLoud,
+                            talk.urgentLoudLevel, actions.setUrgentLoudLevel,
                         )
                     }
-                }
-            }
+                },
+                storage = storage,
+            )
         }
-        SectionTitle(stringResource(R.string.contact_safety))
+        // About them: the safety number, and their app's version on each of their phones (2026-11-27, hen).
+        SectionTitle(stringResource(R.string.chat_page_about, contact.name))
         SettingsCard {
             InfoRow(
                 stringResource(R.string.contact_safety),
                 stringResource(if (contact.verified) R.string.contact_safety_verified else R.string.contact_safety_unverified),
                 onClick = actions.openSafetyNumber,
             )
+            if (contact.paired) {
+                RowDivider()
+                if (versions.isEmpty()) {
+                    InfoRow(stringResource(R.string.contact_version), stringResource(R.string.contact_version_unknown), onClick = null)
+                } else {
+                    versions.entries.sortedBy { it.key }.forEachIndexed { i, (device, v) ->
+                        if (i > 0) RowDivider()
+                        val seen = if (v.at > 0) android.text.format.DateUtils.getRelativeTimeSpanString(v.at, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString() else ""
+                        InfoRow(
+                            stringResource(R.string.contact_version),
+                            listOfNotNull(
+                                stringResource(R.string.contact_version_line, v.version),
+                                stringResource(R.string.contact_version_phone, device).takeIf { versions.size > 1 },
+                                seen.ifEmpty { null },
+                            ).joinToString(" · "),
+                            onClick = null,
+                        )
+                    }
+                }
+            }
         }
-        if (contact.paired && !contact.blocked) {
-            com.chencohen.ptt.ui.talk.WhenAwayCard(notifyOnly, actions.setNotifyOnly)
-            com.chencohen.ptt.ui.talk.UrgentThroughDndCard(urgentThroughDnd, actions.setUrgentThroughDnd, urgentLoud, actions.setUrgentLoud, urgentLoudLevel, actions.setUrgentLoudLevel)
-            com.chencohen.ptt.ui.talk.LiveTypingCard(liveTyping, actions.setLiveTyping)
-        }
-        if (contact.paired) inChat()
-        if (contact.paired) com.chencohen.ptt.ui.talk.ChatDirectionCard(direction, actions.setDirection)
         // Send enrollment link (2026-12-04, hen): for the server's admins, to set up a reset or reinstalled phone of theirs.
         if (admin) {
             Spacer(Modifier.height(20.dp))

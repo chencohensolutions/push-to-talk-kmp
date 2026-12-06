@@ -95,7 +95,7 @@
     <!-- Phase 6: calls. -->
     <string name="settings_calls_title">שיחות</string>
     <string name="settings_calls_row">הגדרות שיחות</string>
-    <string name="settings_calls_body">צלצול, איכות וידאו, שמירת שיחות</string>
+    <string name="settings_calls_body">תצוגת הווידאו, שמירת שיחות</string>
     <string name="calls_save_title">שמירת שיחות</string>
     <string name="calls_save_off">כבוי</string>
     <string name="calls_save_off_body">שיחות לא נשמרות</string>
@@ -573,7 +573,7 @@
     <string name="clip_play">השמעה</string>
     <string name="clip_stop">עצירה</string>
     <string name="settings_talk_title">דיבור</string>
-    <string name="settings_talk_body">השלמת פער, חיבור קבוע, כפתורים</string>
+    <string name="settings_talk_body">שמיעה, דיבור, כפתורים, דיבור בכתב</string>
     <string name="stay_title">הדיבור מחובר</string>
     <string name="stay_body">דיבור מושמע ונענה גם כשהמסך כבוי</string>
     <string name="stay_channel">חיבור קבוע</string>
@@ -819,7 +819,7 @@
     <string name="talk_follow_face">מעקב אחרי פנים בדיבור עם וידאו</string>
     <string name="talk_follow_face_body">שומר את הפנים של השולח בתמונה בדיבור עם וידאו</string>
     <string name="settings_live_typing">הקלדה חיה</string>
-    <string name="settings_live_typing_default">הקלדה חיה לאנשי קשר חדשים</string>
+    <string name="settings_live_typing_default">הקלדה חיה בהתכתבויות חדשות</string>
     <string name="settings_live_typing_body">איש הקשר רואה את מה שנכתב בזמן הכתיבה, אות אחר אות, גם מה שנמחק, עוד לפני השליחה. כבוי: רואים רק שיש הקלדה.</string>
     <string name="chat_draft">כתיבה…</string>
     <string name="chat_draft_by">%1$s: כתיבה…</string>
@@ -950,9 +950,9 @@
     <string name="profile_gender_female">נקבה</string>
     <string name="profile_gender_not_set">לא נבחר</string>
     <string name="profile_gender_body">כך אנשי הקשר יראו עליך: כותב, כותבת, או ניסוח כללי (כתיבה…).</string>
-    <string name="talk_quick_reply">חלון תשובה מהירה</string>
+    <string name="talk_quick_reply">התכתבות צפה</string>
     <string name="talk_quick_reply_body">כשמגיעה הודעה בזמן שהטלפון בשימוש, חלון בתחתית המסך מראה את השיחה עם שדה לתשובה וכפתור להחזיק ולדבר.</string>
-    <string name="talk_reply_bubble">בועת תשובה מעל יישומונים אחרים</string>
+    <string name="talk_reply_bubble">סרגל דיבור צף</string>
     <string name="talk_reply_bubble_body">כשהטלפון בשימוש ומישהו מדבר אליכם, מופיע פס בתחתית המסך עם השם שלו וכפתור "לדבר", עד 30 שניות אחרי שסיים.</string>
     <string name="talk_allow_overlay">לאפשר ל-Talk להופיע מעל יישומונים אחרים</string>
     <string name="talk_allow_full_screen">לאפשר ל-Talk להיפתח מעל מסך הנעילה</string>
@@ -1300,7 +1300,7 @@
     <string name="chat_tone_quiet">בשקט</string>
     <string name="chat_tone_urgent">דחוף</string>
     <string name="chat_option_live_typing">הקלדה חיה</string>
-    <string name="chat_option_show_read">להראות שקראתי</string>
+    <string name="chat_option_show_read">שקראתי</string>
     <string name="chat_option_show_push">להראות כפתור דיבור</string>
     <string name="chat_option_floating">התכתבות צפה</string>
     <string name="chat_option_floating_on_hint">הודעות נפתחות בחלון צף מעל יישומונים אחרים.</string>
@@ -1539,4 +1539,56 @@
     <string name="notify_new_phone_not_them">לא הם?</string>
     <string name="came_back_title">%1$s שוב ב־Talk</string>
     <string name="came_back_body">הקישור שלך החזיר אותם ל־Talk בטלפון חדש. ההתכתבות פתוחה שוב.</string>
+
+    <!-- The settings reorganization (2026-12-06, hen). -->
+    <string name="pick_done">סיום</string>
+    <string name="settings_profile_title">הפרטים שלך</string>
+    <string name="settings_profile_body">התמונה, כתובת הדוא״ל, ואיך Talk פונה אליך</string>
+    <string name="settings_section_talk_chats">דיבור והתכתבויות</string>
+    <string name="settings_section_phone">הטלפון הזה</string>
+    <string name="settings_privacy_body">חיבור, הקלדה חיה, סימני קריאה, מצב</string>
+    <string name="settings_chat_colors_body">הבועות שלך ושלהם, בהירות</string>
+    <string name="settings_linked_short">הטלפונים שלך בחשבון הזה</string>
+    <string name="privacy_contacts_see">מה אנשי הקשר רואים</string>
+    <string name="privacy_this_phone">בטלפון הזה</string>
+    <string name="privacy_read_new">להראות שקראתי בהתכתבויות חדשות</string>
+    <string name="privacy_read_new_body">כל התכתבות יכולה לבחור משלה. כיבוי לא משנה את ההתכתבויות שכבר יש לך.</string>
+    <string name="notifications_title">התראות וצלילים</string>
+    <string name="notifications_row_body">צלילים, חלונות צפים, מסך הנעילה</string>
+    <string name="notifications_sounds">צלילים</string>
+    <string name="notifications_android">ההגדרות של Android עבור Talk</string>
+    <string name="notifications_android_body">כל סוג של התראה</string>
+    <string name="notifications_in_use">בזמן שאני משתמש בטלפון</string>
+    <string name="notifications_screen_off">כשהמסך כבוי</string>
+    <string name="talk_section_hear">כשמדברים אליי</string>
+    <string name="talk_section_talk">כשאני מדבר</string>
+    <string name="talk_section_text">דיבור בכתב</string>
+    <string name="speech_language_phone_value">שפת הטלפון (%1$s)</string>
+    <string name="speech_models_none">עוד אין בטלפון הזה</string>
+    <string name="speech_models_here">%1$s בטלפון הזה</string>
+    <string name="speech_engine_title">מנוע הדיבור</string>
+    <string name="advanced_title">מתקדם</string>
+    <string name="advanced_row_body">לבדיקות, וחזרה להגדרות המומלצות</string>
+    <string name="advanced_recommended">להשתמש בהגדרות המומלצות</string>
+    <string name="advanced_recommended_body">מחזיר את ההגדרות של Talk לברירות המחדל של היום</string>
+    <string name="advanced_recommended_now">ההגדרות שלך הן המומלצות</string>
+    <string name="advanced_recommended_confirm_title">להשתמש בהגדרות המומלצות?</string>
+    <string name="advanced_recommended_confirm_body">כל מתג ובחירה בהגדרות חוזרים לברירת המחדל של היום, ומעכשיו הולכים לפי ברירות המחדל של Talk עד שמשנים אותם. מה שכל התכתבות בחרה לעצמה נשאר, וכך גם הרשת האלחוטית של הבית, ההתכתבות שהכפתורים מדברים בה, צבעי ההתכתבות, והאם רואים מתי יש לך חיבור ומתי הטלפון שקט.</string>
+    <string name="advanced_recommended_confirm">להשתמש בהן</string>
+    <string name="advanced_recommended_done">ההגדרות של Talk חזרו להיות המומלצות.</string>
+    <string name="advanced_testing">לבדיקות</string>
+    <string name="advanced_testing_note">אלה לניסיונות; ברירות המחדל מתאימות לרוב הטלפונים.</string>
+    <string name="advanced_call_video">תבנית הווידאו בשיחות</string>
+    <string name="chat_page_they_see">מה %1$s רואה</string>
+    <string name="chat_page_this_phone">בטלפון הזה</string>
+    <string name="chat_page_this_chat">ההתכתבות הזאת בטלפון הזה</string>
+    <string name="chat_page_media">תמונות וסרטונים</string>
+    <string name="chat_page_about">על %1$s</string>
+    <string name="chat_page_battery">הסוללה שלי</string>
+    <string name="chat_page_muted">שהשתקתי אותם</string>
+    <string name="chat_page_muted_m">שהשתקתי אותו</string>
+    <string name="chat_page_muted_f">שהשתקתי אותה</string>
+    <string name="chat_option_home">כשאני בבית</string>
+    <string name="chat_option_driving">כשאני בנסיעה</string>
+    <string name="chat_colors_own">צבעים משלה</string>
 </resources>

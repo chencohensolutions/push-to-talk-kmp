@@ -1,15 +1,42 @@
 # Settings
 
-Opened from the profile circle on [Chats](chats.md) (`ui/settings/SettingsScreen.kt`, `SettingsController`). It is
-one `SettingsScaffold` page with back, grouped as Signal's Settings as far as phase 2 goes. It reads again on opening
-and each time the connection's state changes.
+Opened from the profile circle on [Chats](chats.md) (`ui/settings/SettingsScreen.kt`, `SettingsController`). Since
+2026-12-06 (hen approved the mocks in the project's `settings-reorg/`) it is a short list of doors that fits one
+screen, as Signal's Settings, each row saying what is behind it or what state it is in. No option was removed in the
+reorganization; each moved to the page named below. It reads again on opening and each time the connection's state
+changes.
 
-## Account
+- **Profile card** (`settings-profile`): your face, your name and email, "Your picture, email, how Talk refers to you".
+  Opens **Your details** (`ProfileScreen.kt`): Your picture, Your email, How should the app refer to you? (below).
+- **Talk and chats**: **Privacy** ("Online, live typing, read marks, status"; `PrivacySettingsScreen.kt`),
+  **Notifications and sounds** ("Sounds, floating windows, the lock screen"; `NotificationSettingsScreen.kt`), **Talk**
+  ("Hearing, talking, buttons, voice as text"), **Calls** ("Video layout, saving calls"), **Chat colours** (the same
+  card as a chat's, on its own page), **Storage**.
+- **This phone**: **Your devices** (the phone's name · "Your phones on this account"), **App updates** (its state:
+  "Talk is up to date", "Talk 1.5.0 is available"…; its own page), **Your server** ("Connected · 203.0.113.7"; its own
+  page), **Advanced** (`AdvancedSettingsScreen.kt`).
+- **Register again** and **Delete my account** in red, then the app's version.
 
-- **This phone:** the device name, with "account · email" under it (no device number: it is an internal id) ("Not registered" before enrolling). The device
-  number comes from the server (`me`, `serverInfo.deviceNumber`).
-- **Your devices:** "Your phones on this account: when each was last on, remove one, or link a new one." Opens
-  [Your devices](devices.md).
+A list of choices is one row showing the chosen one; a tap opens a dialog with the choices (`PickRow`,
+`SettingsParts.kt`), which closes on a choice.
+
+## Advanced
+
+- **Use recommended settings** (2026-12-06, hen): "Puts Talk's settings back to today's defaults", or "Your settings
+  are the recommended ones" (no tap) when they are. Asks first ("Use recommended settings?"), then every switch and
+  choice of Settings' pages goes back to its default (`RecommendedSettings`), and the settings kept only once chosen
+  (`talk_catch_up_v2`, `talk_reply_bubble`, `call_video`, `keep_mic_ready_v2`) are forgotten
+  (`PttSettings.followDefaults`), so a default changed later reaches this phone too: a changed default doesn't reach a
+  phone that saved the old value, since `Messaging.setTalkSettings` writes most settings on any change. Each chat's own
+  choices stay, and so do the home Wi-Fi, the chat buttons talk in, the chat colours, and the server-side Show when
+  I'm online and Show when I can't hear.
+- **For testing**: **Show video stats** (below, from Calls), **Call video format** (below, from Calls), and on a
+  Snapdragon 8 Elite **Speech engine** (below, from Talk).
+
+## Account (the profile card, This phone, the red rows)
+
+- **Your devices:** this phone's name (the device number is an internal id, never shown) and "Your phones on this
+  account". Opens [Your devices](devices.md).
 - **Register again** (red): "Enroll this phone again with a new code, at this server or another." Opens the
   [enrollment wizard](enrollment.md). A new enrollment replaces the identity and forgets what was kept of the old
   server.
@@ -21,12 +48,20 @@ and each time the connection's state changes.
   and the phone takes Talk out of Android Contacts and clears all the app's data, which closes it
   (`AccountDeletion`). If the server doesn't confirm, nothing on the phone changes and the row says why.
 
-## Privacy
+## Privacy (its own page)
+
+Two groups: **What contacts see** (the switches below, Show I've read in new chats, Tell people when I mute them, and
+Status) and **On this phone** (Show in Android Contacts, below).
+
+- **Show I've read in new chats** (2026-12-06, hen; on by default; `settings-read-new`): the default for a chat
+  without its own Show I've read. As Live typing's, turning it off doesn't change the chats there are: they are kept
+  (`TalkSettings.readKnown`, `read_known_chats`) and go on showing; a chat whose own switch is turned on is kept there
+  too (`ChatSwitches.withShowRead`). `TalkSettings.showsReadTo` decides, and the receipts follow it.
 
 - **Show when I can't hear** (2026-11-25, hen; on by default): contacts see a badge when this phone is on Do Not
   Disturb, silent or in a call, and a push to it is saved instead of played. Off: hidden.
 
-- **Live typing for new contacts** (2026-11-23, hen; on by default since 2026-12-04, hen: "set live typing as
+- **Live typing in new chats** (renamed 2026-12-06 from Live typing for new contacts; 2026-11-23, hen; on by default since 2026-12-04, hen: "set live typing as
   default", so every chat without its own choice follows it; each contact's and group's page has its own **Live typing
   to them** switch; turning this default on after it was off doesn't switch on the contacts there are, only new ones
   follow it): what you write in a chat (or the quick-reply window) goes to the
@@ -58,7 +93,20 @@ and each time the connection's state changes.
 
 ## Talk
 
-A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Settings › Talk (`TalkSettingsScreen.kt`):
+Settings › Talk (`TalkSettingsScreen.kt`) is grouped by the moment since 2026-12-06 (hen): **When someone talks to me**
+(Catch up to live, Talk volume, Boost voice, Lower other audio, Follow face in video talk), **When I talk** (Keep the
+microphone ready, Talk with a button, Buttons talk in, Stay connected) and **Voice as text** (Write out voice bubbles,
+Speech language, Speech models). Catch up to live, Buttons talk in, Speech language and Speech models are one row
+each, showing the choice. What follows describes each; a few now live on other pages, as said at each.
+
+## Notifications and sounds
+
+Its own page since 2026-12-06 (hen): **Sounds** (Notification sound and Ringtone as rows, and **Android's settings for
+Talk**, which opens Android's notification settings for the app), **While I use the phone** (Floating talk bar, Floating
+chat) and **When the screen is off** (Open Talk when someone talks to me, and under it Don't turn the screen on when
+battery is low and Turn the screen off right after talk). The two floating windows have the names the chat's menu uses.
+
+## Each setting
 
 - (No "Get camera ready while talking" row any more: 2026-12-01, hen, "it no longer needed". The camera opens only as
   the finger starts sliding up toward the video target, and the talk room publishes its track only from the slide up
@@ -69,37 +117,36 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   the first), or Off, with a line under each; the chosen one has a teal check. Kept only once chosen
   (`talk_catch_up_v2`), so a phone that never chose follows the default; the old key's Off or Shorten pauses only
   still counts.
-- **Notifications › Notification sound** (2026-11-22, hen; renamed from Message sound 2026-12-02, hen): **Talk soft
+- **Notifications and sounds › Notification sound** (2026-11-22, hen; renamed from Message sound 2026-12-02, hen): **Talk soft
   chime** (the default: `res/raw/message_tone.wav`) or **Phone's sound**. It covers messages (`messages_chime` or
   `messages`), missed pushes (`talk_chime` or `talk`) and missed calls (`calls_missed_chime` or `calls_missed`); urgent
   messages and app updates always play Talk's ([notifications.md](notifications.md), "Sound"). Each choice is its own
   channel because a channel's sound can't change once made; Android's own settings for each still apply.
-- **Call settings** ("Ringtone, video quality, saving calls"; 2026-11-22, hen: not only recording): first a
+- **Calls** ("Video layout, saving calls"; 2026-11-22, hen: not only recording): first a
   **Video call layout** row (2026-11-23, hen, from the approved mockup) opening its own screen (`VideoLayoutScreen`):
   a small call screen at the top that shows the choices as they change (their figure, your window, the face kept
   below your window when it is at the top), then **Layout** (Maximized | Normal), **Follow face**, **Face height**
   (Higher to Lower), **Zoom** (Whole to Close, for the layout chosen) and **Your video** (six places, three across and
   two down, drawn mirrored in Hebrew), and **In a call**: Tap, Pinch, Drag up or down, Drag your video. The values are
-  the call screen's own, so a change in a call shows here and the other way round. Then Ringtone,
-  Video, Advanced, then a **Saving calls** row (showing Off, Ask each time or Always) that opens its own screen
+  the call screen's own, so a change in a call shows here and the other way round. Then a **Saving calls** row (showing Off, Ask each time or Always) that opens its own screen
   (`SavingCallsScreen`): Off, Ask, Always, with the note on who keeps a saved call, then Save calls to.
-- **Calls › Ringtone** (2026-11-22, hen): **Talk soft chime** (the default: a rising pentatonic chime in a 4-second
+- **Notifications and sounds › Ringtone** (from Calls since 2026-12-06; 2026-11-22, hen): **Talk soft chime** (the default: a rising pentatonic chime in a 4-second
   loop, `res/raw/ring_soft.ogg`, made by `tools/ringtone/make_ring.py`) or **Phone's ringtone**. `CallRinger` loops it
   on the ringer's stream until the call is answered, declined or 45 seconds pass; silent in Do Not Disturb and silent
   mode, vibration only in vibrate mode. The ringing notification's channel (`calls_ringing_v2`) has no sound of its own.
-- **Calls › Video** (2026-11-22, hen): **H.265 (smaller, sharper)**, the default where the phone has a hardware H.265
+- **Advanced › Call video format** (from Calls since 2026-12-06; 2026-11-22, hen): **H.265 (smaller, sharper)**, the default where the phone has a hardware H.265
   encoder (2026-11-22, hen; a phone without one sends VP8), or **Standard (VP8)**. With H.265 the phone also sends VP8 (LiveKit's backup codec), so a phone
   that can't decode H.265 still sees it. Calls stay encrypted end to end; it applies from the next call.
 - Calls are 30 fps (LiveKit's 4:3 720p preset), push-to-video 640×480 at 30 fps and 700 kbit/s (it was 15 fps and
   350 kbit/s). A push-to-video burst sends at most `Talk.VIDEO_BUDGET` (7.4 MB, under the server's 8 MiB clip) of
   video, about 85 s, then goes on with the voice only. (A 60 fps switch was here from 2026-11-22; taken out
   2026-12-06, hen.)
-- **Calls › Advanced › Show video stats** (off by default; 2026-11-22, hen): the Stats pill in video calls
+- **Advanced › Show video stats** (from Calls since 2026-12-06) (off by default; 2026-11-22, hen): the Stats pill in video calls
   ([calls.md](calls.md)).
 - **Calls › Save calls to** (2026-11-22, hen): **Choose a folder** opens Android's folder picker (the phone, an SD
   card or a USB drive), kept with a lasting permission; under it, the folder's name, or Downloads › Talk.
   **Use Downloads instead** goes back. Save as file on a kept call writes there.
-- **In the background › Open Talk when someone talks to me** (off by default): with the screen off a voice or video
+- **Notifications and sounds › Open Talk when someone talks to me** (off by default): with the screen off a voice or video
   push turns it on, a locked phone showing the lock view (talk.md, "Woken by a push"). Android 14 and later ask for "full-screen notifications" first; while that
   isn't allowed, a row in the warning color, "Allow Talk to open over the lock screen", opens Android's page for it
   (2026-11-22: without it nothing opened). "Display over other apps" (the floating window's) does as well: with it the
@@ -111,16 +158,16 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   that may draw over others only while one of its windows shows: a tiny invisible one is shown for it. With
   full-screen notifications allowed, one is posted as well; the app asks once for them while this is on, and a row
   shows until they are. A video push that woke the phone fills the screen (cropped to fill) while it plays, the floating bar over it.
-- **In the background › Reply bubble over other apps** (on by default since 2026-11-22, hen; a phone that had it off
+- **Notifications and sounds › Floating talk bar** (was Reply bubble over other apps) (on by default since 2026-11-22, hen; a phone that had it off
   before that, most likely never chosen, starts with it on once; since then only a changed setting is stored): the bar at the bottom of the screen with a
   Talk button while the phone is in use ([notifications.md](notifications.md), "Reply bubble"). Turning it on opens
   Android's "Display over other apps" for Talk; while that isn't allowed, "Allow Talk to display over other apps"
   shows under it. While it is on without that permission, the app asks once on opening ("Show Talk over other
   apps?", Allow or Not now) and then only shows that row.
-- **In the background › Quick reply window** (on by default; 2026-11-23, hen): a message shows its chat at the bottom
+- **Notifications and sounds › Floating chat** (was Quick reply window) (on by default; 2026-11-23, hen): a message shows its chat at the bottom
   of the screen over other apps, to reply or hold and talk ([notifications.md](notifications.md), "Quick reply window"). A chat's options can turn it
   the other way for that chat only (conversation.md, Floating chat).
-- **In the background › Talk volume** (on by default; 2026-11-25, hen: "turn up the volume when incoming voice", the
+- **Talk › Talk volume** (on by default; 2026-11-25, hen: "turn up the volume when incoming voice", the
   switch that was Unmute for incoming talk): while someone else's push is heard (played, or live in the room), the media
   volume is set to the level of the slider under it ("80% of the media volume" by default, 10% to 100%;
   `TalkLoudness`), with Android's volume bar showing, and the volume from before comes back 2 s after the last push
@@ -131,14 +178,14 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   then only Lower other audio makes room for the voice. Talk's own sound (clips, the live room) plays as speech, which
   is how it is told from other apps' media; an app that also plays as speech (an audiobook) is raised as before. Once
   raised, the volume from before always comes back, even when a talk session or Do Not Disturb began meanwhile.
-- **In the background › Boost voice** (off by default; 2026-11-25, hen): incoming talk made up to twice as loud in the
+- **Talk › Boost voice** (off by default; 2026-11-25, hen): incoming talk made up to twice as loud in the
   app (`VoiceBoost`), without touching the system volume. Played clips go through a soft limiter (plain gain below 70%
   of full scale, the peaks bent smoothly under it, never clipped); the live room's voice through WebRTC's own gain.
-- **In the background › Lower other audio while someone talks** (on by default; 2026-11-25, hen): while someone
+- **Talk › Lower other audio while someone talks** (on by default; 2026-11-25, hen): while someone
   else's push is heard, music and videos in other apps go quieter (transient audio focus, "may duck"; `TalkDuck`) and
   come back 2 s after the last one ends. Off: no audio focus is taken for talk, other apps play at full volume. Some
   music apps pause instead of dimming.
-- **Keep the microphone ready while Push shows** (off by default since 2026-12-06, hen, kept under its own key
+- **Talk › Keep the microphone ready while Push shows** (off by default since 2026-12-06, hen, kept under its own key
   `keep_mic_ready_v2` so phones that never chose follow it; on by default before; 2026-11-30, hen: "every time the button is visible,
   open the mic to be able to push quickly"): on every surface (the chat, the Talk tab, the floating chat and bar,
   idle after Stop too) the recorder is prewarmed (LiveKit's `prewarmRecording`) while a Push button shows, and again
@@ -148,33 +195,33 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   microphone service type after a run (`PushRuns.holdMic`). Turning the switch off closes the recorder at once, on
   turns it on at once. Off: the recorder opens only on a press, on every surface, and closes after the push; the ring
   still shows ready (the track is published muted).
-- **In the background › Write out voice bubbles** (on by default; 2026-11-30, hen; 2026-12-01: each phone for itself): the
+- **Talk › Write out voice bubbles** (on by default; 2026-11-30, hen; 2026-12-01: each phone for itself): the
   pushes I miss, the voice messages I send or get and my pushes kept for someone away are written out on this phone (in the Speech language below: Hebrew with ivrit.ai's Zipformer, English with icefall's;
   on the S25's NPU, on the CPU on any other phone), with Play to hear them. Nothing is sent: the talker's words and mine may
   differ a little. It needs the speech model of the language, below (design.md, "Pushes as text").
-- **Speech language** (a section under the Talk switches while Write out voice bubbles is on; 2026-12-01, hen: "the model
+- **Talk › Speech language** (a row under Write out voice bubbles while it is on; 2026-12-01, hen: "the model
   language should be selected per chat, default as system language and allowed to change in global settings"): **Phone's
   language** (the default; it says which: Hebrew on a Hebrew phone, English on any other), **English** or **Hebrew**. A
   contact's or group's page can choose its own (contacts.md, groups.md). A language whose model isn't on the phone is greyed and can't be chosen (2026-12-01, hen: "it should be greyed with explanation"): under it, "Download the English model first (156 MB), under Speech models in Settings › Talk" (or that it is downloading, or Not available yet); one already chosen stays chosen with the same words if its model was removed. Phone's language stays selectable and, when its model isn't here, says there are no words until it downloads on Wi-Fi.
-- **Speech models** (under it): one row for each language, **English model** and **Hebrew model** (so a model can be downloaded before its language is chosen): On this phone, Not on this phone yet (it downloads by itself on Wi-Fi)
+- **Talk › Speech models** (a row under it, "English, Hebrew on this phone", opening): one row for each language, **English model** and **Hebrew model** (so a model can be downloaded before its language is chosen): On this phone, Not on this phone yet (it downloads by itself on Wi-Fi)
   with **Download** (any network), Downloading with a bar and the MB so far, The download didn't finish with **Try
   again**, or Not available yet (a build for this phone's engine isn't published). A language whose model isn't here
   writes nothing yet: its bubbles show without words.
-- **Advanced** (the page's last section, on a Snapdragon 8 Elite only, while the switch is on; 2026-12-01, hen): the
+- **Advanced › Speech engine** (from Talk since 2026-12-06; on a Snapdragon 8 Elite only; 2026-12-01, hen): the
   NPU engine, **Qualcomm directly (QNN)** (the default) or **LiteRT on the NPU**, each with its own model and the last voice
   bubble it wrote out (the voice's length, the time, model load and memory), to compare them. A note says when the chosen
   engine didn't load and the CPU writes out; choosing it again, or installing the app again (an update), retries.
-- **In the background › Tell people when I mute them** (on by default; 2026-11-29, hen): Mute and Hang up in the
+- **Privacy › Tell people when I mute them** (from Talk since 2026-12-06) (on by default; 2026-11-29, hen): Mute and Hang up in the
   floating bar, the notification's Dismiss and the volume key tell the muted talkers (talk.md, "Dismiss a push"); off,
   they are muted here all the same and told nothing. A contact's or group's page can choose its own (As in Settings,
   Tell them, Mute without telling them).
-- **In the background › Stay connected** (a switch, off by default): a foreground service keeps the connection, so
+- **Talk › Stay connected** (a switch, off by default): a foreground service keeps the connection, so
   talk plays at once and buttons work with the screen off; a note says it uses a little more battery and that, off,
   the server wakes the phone when someone talks. After a restart it resumes when the app is opened (Android starts
   no microphone service at boot).
-- **Hardware buttons › Talk with a button**: a held volume key (while the app is on screen; a short press still
+- **Talk › Talk with a button**: a held volume key (while the app is on screen; a short press still
   changes the volume), a headset's button or a Bluetooth talk button press and release talk.
-- **Buttons talk in**: No conversation, or one of the contacts and groups.
+- **Talk › Buttons talk in** (a row showing the choice): No conversation, or one of the contacts and groups.
 
 ## Calls
 
@@ -215,7 +262,7 @@ A row, "Storage · Cache size, low storage, streaming videos", opens Settings �
 
 ## Your server
 
-One card, all selectable to copy:
+Its own page (its row on Settings says "Connected · <host>" or the trouble). One card, all selectable to copy:
 
 - The address the app reaches it at now (`host:port`), or "No server yet".
 - Its state: "Connected", "Can’t reach your server right now" or "The server doesn’t accept this phone" (orange), or
@@ -224,11 +271,11 @@ One card, all selectable to copy:
 - "Version …" once the server answered.
 - "Knows N addresses to find it again" ([design.md](../design.md), "Finding the server").
 
-Under the cards, the app's version ("Talk 0.1").
+Under the cards of Settings and of App updates, the app's version ("Talk 0.1").
 
 ## App updates
 
-Above Your server: where the app's update stands ("Talk is up to date", "Checked at 15:40"; "Checking for an
+Its own page (its row on Settings shows the first line). Where the app's update stands ("Talk is up to date", "Checked at 15:40"; "Checking for an
 update…"; "Talk 1.2.0 is available", tap to update; "Downloading Talk 1.2.0… 40%"; "Installing…"; "Allow Talk to
 install updates" when Android's Install unknown apps is off; "Update failed: <why>", tap to try again),
 **Install updates automatically** (a switch, on: "When nothing is going on: no call or talk, the app closed. Off: a
@@ -242,7 +289,7 @@ or "Talk is up to date", "Google Play installs Talk's updates."; and **Check now
 same (Update, then Restart; nothing while it downloads).
 
 
-- **Contacts › Show in Android Contacts** (2026-11-22, hen; off by default; asks for Contacts): a "Talk" account in
+- **Privacy › Show in Android Contacts** (2026-11-22, hen; off by default; asks for Contacts): a "Talk" account in
   the phone's Contacts holds one entry per paired contact, by the name shown in Talk, with **Talk to**, **Message**,
   **Voice call** and **Video call**, which open Talk (their push-to-talk screen, the chat, or a call). The entries are
   written from the contacts this phone keeps (2026-11-22: written from the screens' state, a sync at start removed
@@ -251,7 +298,7 @@ same (Update, then Restart; nothing while it downloads).
   it can be linked by hand in Contacts. Only the names go to Contacts; renames, new and removed contacts follow.
   Turning it off removes the account and its entries (`AndroidContacts`).
 
-**How should the app refer to you?** (2026-11-23, hen; under the email in the profile card): Male, Female or Not set
+**How should the app refer to you?** (2026-11-23, hen; on Your details, under the email): Male, Female or Not set
 (the default: wording without a gendered verb, never a slash form: כתיבה…, הקלדה…; style.md). Shared with contacts end to end with the profile (ProfileContent.gender), so
 their phones write about this user in the right Hebrew form (כותב / כותבת: typing, writing, talking, read up to here,
 notifications, the widget and the car); several people at once take the plural. On Android 14+ the app's own words to
