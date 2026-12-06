@@ -1446,6 +1446,9 @@
     <string name="setting_up_body">יוצרים מפתחות. רק הטלפונים שלך יכולים לקרוא את הצ\'אטים.</string>
     <string name="getready_title">מתכוננים לדבר</string>
     <string name="getready_body">%1$d מתוך %2$d</string>
+    <string name="ready_photo">התמונה שלך</string>
+    <string name="ready_photo_body">סלפי, כדי שהמשפחה תראה פנים במקום אות.</string>
+    <string name="ready_photo_take">צילום סלפי</string>
     <string name="ready_notifications">התראות</string>
     <string name="ready_notifications_body">כדי לשמוע כשמישהו מדבר.</string>
     <string name="ready_mic">מיקרופון</string>

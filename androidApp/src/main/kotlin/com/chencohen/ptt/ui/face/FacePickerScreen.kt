@@ -68,6 +68,10 @@ internal object PictureAsked {
     private fun prefs(context: Context) = context.getSharedPreferences("ptt_prefs", Context.MODE_PRIVATE)
     fun asked(context: Context): Boolean = prefs(context).getString("picture_asked", null) == "true"
     fun mark(context: Context) = prefs(context).edit().putString("picture_asked", "true").apply()
+
+    /** A picture was chosen here (Get ready's Your photo shows its check); removing it clears this. */
+    fun chosen(context: Context): Boolean = prefs(context).getBoolean("picture_chosen", false)
+    fun setChosen(context: Context, chosen: Boolean) = prefs(context).edit().putBoolean("picture_chosen", chosen).apply()
 }
 
 private fun styleName(style: FaceStyle): Int = when (style) {
@@ -246,6 +250,7 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit) {
                             (set.orEmpty() + real).filterKeys { it != com.chencohen.ptt.face.Expression.NEUTRAL }.map { (e, b) -> e.code to FaceMaker.encode(b) }.toMap()
                         }
                         com.chencohen.ptt.setMyFaces(context, bytes, faces)
+                        PictureAsked.setChosen(context, true)
                         saving = false
                         finish()
                     }
@@ -259,7 +264,7 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit) {
             }
             Text(stringResource(R.string.face_private), color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center)
             if (onboarding) TextAction(stringResource(R.string.face_skip), ::finish)
-            else if (hasPicture) TextAction(stringResource(R.string.face_remove), { com.chencohen.ptt.setMyPicture(context, null); finish() }, destructive = true)
+            else if (hasPicture) TextAction(stringResource(R.string.face_remove), { com.chencohen.ptt.setMyPicture(context, null); PictureAsked.setChosen(context, false); finish() }, destructive = true)
         }
     }
 }
