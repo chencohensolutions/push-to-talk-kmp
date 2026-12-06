@@ -100,6 +100,20 @@ class BatteryShareTest {
 
         hen.messaging.setTalkSettings(hen.messaging.talkSettings().let { it.copy(groupFacesOff = it.groupFacesOff - group) })
         assertTrue(hen.messaging.talkSettings().groupFaces(group))
+
+        // What the faces show: always, or only at 15% or less (not charging, told in the last 2 hours).
+        val now = hen.clock
+        val mid = com.chencohen.ptt.messaging.PeerBattery(40, false, now)
+        val low = com.chencohen.ptt.messaging.PeerBattery(15, false, now)
+        assertEquals(40, hen.messaging.talkSettings().faceBattery(group, mid, now)?.percent, "always by default")
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().let { it.copy(groupFacesLow = it.groupFacesLow + group) })
+        assertEquals(setOf(group), hen.messaging.talkSettings().groupFacesLow)
+        assertNull(hen.messaging.talkSettings().faceBattery(group, mid, now), "above 15%: hidden")
+        assertEquals(15, hen.messaging.talkSettings().faceBattery(group, low, now)?.percent)
+        assertNull(hen.messaging.talkSettings().faceBattery(group, low.copy(charging = true), now), "charging: hidden")
+        assertNull(hen.messaging.talkSettings().faceBattery(group, low, now + com.chencohen.ptt.messaging.BatteryRules.FRESH_MS), "too old")
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().let { it.copy(groupFacesOff = it.groupFacesOff + group) })
+        assertNull(hen.messaging.talkSettings().faceBattery(group, low, now), "off")
         hen.stop()
         bot.stop()
     }

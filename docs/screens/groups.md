@@ -23,8 +23,10 @@
   group, if the user share the state privately, show his state on avatar"; "also include home or driving status"):
   home or driving bottom left, their battery at the bottom middle (grey, red at 10% or less, green while charging,
   whatever its level), the can't-hear badge bottom right as before. It is the reading this phone already has from
-  that chat, so nothing new goes to the group and only I see it; the group's page has **Battery and status on faces**
-  (on by default, `TalkSettings.groupFacesOff`) to turn it off. Mock: the project's `group-battery/`. Each message of someone else's has its author above it (teal). Ours show "Sent" (no receipts in groups yet).
+  that chat, so nothing new goes to the group and only I see it; the group's page has **Battery and status on faces**:
+  Always (the default), Battery only at 15% or less (2026-12-06, hen: "show the battery only on 15 percent or lower";
+  not charging and told in the last 2 hours; home or driving still always), or Off (`TalkSettings.groupFacesOff`,
+  `groupFacesLow`). Mock: the project's `group-battery/`. Each message of someone else's has its author above it (teal). Ours show "Sent" (no receipts in groups yet).
   Instead of the line to write in: "Join the group on its page to send messages." (an invitation), "Waiting for the
   owner’s phone to add you.", or "You’re not in this group anymore. Its messages stay here."
 - **The group's page:** the picture (the owner taps it to change it) and the name, "N members" or "<owner> invited

@@ -111,10 +111,27 @@ internal fun ChatPageGroups(
             // A group: its members' battery, home and driving on their faces in the header, as each shares them with
             // me in our own chat (2026-12-06, hen: "enabled by default").
             RowDivider()
-            Box(Modifier.testTag("chat-page-group-faces")) {
-                SwitchRow(stringResource(R.string.group_faces), stringResource(R.string.group_faces_body), talk.groupFaces(chat)) { on ->
-                    set(talk.copy(groupFacesOff = if (on) talk.groupFacesOff - chat else talk.groupFacesOff + chat))
-                }
+            // Always (the default), the battery only at 15% or less (2026-12-06, hen), or off.
+            val facesOn = talk.groupFaces(chat)
+            val facesLow = chat in talk.groupFacesLow
+            fun faces(on: Boolean, low: Boolean) = set(talk.copy(
+                groupFacesOff = if (on) talk.groupFacesOff - chat else talk.groupFacesOff + chat,
+                groupFacesLow = if (low) talk.groupFacesLow + chat else talk.groupFacesLow - chat,
+            ))
+            PickRow(
+                stringResource(R.string.group_faces),
+                stringResource(
+                    when {
+                        !facesOn -> R.string.group_faces_off
+                        facesLow -> R.string.group_faces_low
+                        else -> R.string.group_faces_always
+                    },
+                ),
+                "chat-page-group-faces",
+            ) { close ->
+                ChoiceRow(stringResource(R.string.group_faces_always), stringResource(R.string.group_faces_body), facesOn && !facesLow) { faces(true, false); close() }
+                ChoiceRow(stringResource(R.string.group_faces_low), stringResource(R.string.group_faces_low_body), facesOn && facesLow) { faces(true, true); close() }
+                ChoiceRow(stringResource(R.string.group_faces_off), null, !facesOn) { faces(false, false); close() }
             }
         }
         if (user != null) {

@@ -340,7 +340,7 @@ internal fun ChatRoute(
     // A group's header faces (2026-12-06, hen): what each member shares with me in our own chat, unless the group's
     // "Battery and status on faces" is off.
     val groupFaces = batterySettings.groupFaces(chat)
-    val faceBattery = remember(batteries, groupFaces) { { u: String -> if (groupFaces) batteries[u] else null } }
+    val faceBattery = remember(batteries, batterySettings, minute) { { u: String -> batterySettings.faceBattery(chat, batteries[u], System.currentTimeMillis()) } }
     val faceStatus = remember(peerStatus, groupFaces) { { u: String -> if (groupFaces) peerStatus(u) else null } }
     // The chat's options drawer and button (2026-12-01, hen; 2026-12-02, Fable's menu): not on the Talk tab (embedded)
     // and not in the floating chat. What is on ends by itself (Quiet's hour, the silence): looked at again the moment it does.

@@ -233,6 +233,11 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_GROUP_FACES_OFF)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
         set(value) = store.putString(KEY_GROUP_FACES_OFF, json.encodeToString(value.sorted()))
 
+    /** The groups whose faces show the battery only at 15% or less (TalkSettings.groupFacesLow). */
+    var groupFacesLowChats: Set<String>
+        get() = store.getString(KEY_GROUP_FACES_LOW)?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }?.toSet().orEmpty()
+        set(value) = store.putString(KEY_GROUP_FACES_LOW, json.encodeToString(value.sorted()))
+
     /** Each contact's battery as they last shared it: user → [percent, charging (0/1), when (ms)]. */
     var peerBatteries: Map<String, List<Long>>
         get() = store.getString(KEY_PEER_BATTERY)?.let { runCatching { json.decodeFromString<Map<String, List<Long>>>(it) }.getOrNull() }.orEmpty()
@@ -626,6 +631,7 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_BATTERY_SHARE = "battery_share"
         private const val KEY_SAVE_BATTERY_OFF = "battery_save_off"
         private const val KEY_GROUP_FACES_OFF = "group_faces_off"
+        private const val KEY_GROUP_FACES_LOW = "group_faces_low"
         private const val KEY_BATTERY_HEADER = "battery_header"
         private const val KEY_PEER_BATTERY = "battery_peers"
         private const val KEY_BATTERY_TOLD = "battery_told"
