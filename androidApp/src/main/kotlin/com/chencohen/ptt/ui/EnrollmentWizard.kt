@@ -132,6 +132,13 @@ fun EnrollmentWizard(
                 updatePasscode = controller::updatePasscode,
                 updateDisplayName = controller::updateDisplayName,
                 registerWithInvite = controller::registerWithInvite,
+                requestSignIn = controller::requestSignIn,
+                // The mail app's inbox (Gmail on most phones), where the sign-in link is.
+                openMail = {
+                    val inbox = android.content.Intent.makeMainSelectorActivity(android.content.Intent.ACTION_MAIN, android.content.Intent.CATEGORY_APP_EMAIL)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(inbox) }
+                },
             ),
         )
         MessageHost(messages, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = 96.dp))
@@ -153,6 +160,8 @@ internal class EnrollmentActions(
     val updatePasscode: (String) -> Unit = {},
     val updateDisplayName: (String) -> Unit = {},
     val registerWithInvite: () -> Unit = {},
+    val requestSignIn: () -> Unit = {},
+    val openMail: () -> Unit = {},
 )
 
 @Composable
@@ -169,6 +178,7 @@ internal fun EnrollmentContent(state: EnrollmentState, actions: EnrollmentAction
                 is EnrollmentStep.EnterCode -> EnterCodeStep(state, step, actions)
                 is EnrollmentStep.Confirm -> ConfirmStep(state, step, actions)
                 is EnrollmentStep.InviteCode -> InviteCodeStep(state, step, actions)
+                is EnrollmentStep.WelcomeBack -> WelcomeBackStep(state, step, actions)
                 is EnrollmentStep.Registering -> RegisteringStep(state, step, actions)
                 is EnrollmentStep.Enrolled -> EnrolledStep(state, step, actions)
                 is EnrollmentStep.Failed -> FailedStep(state, step, actions)
@@ -419,6 +429,80 @@ private fun ColumnScope.InviteCodeStep(state: EnrollmentState, step: EnrollmentS
     }
 }
 
+/**
+ * Signing back in by a friend's invite (2026-12-06, hen; docs/screens/enrollment.md, "Signing back in"): the invite's
+ * email has an account, so "Welcome back, Dana", and a sign-in link mailed to that email, which opens only on this
+ * phone. Open my email and Send it again; the code's field only for an older link without it.
+ */
+@Composable
+private fun ColumnScope.WelcomeBackStep(state: EnrollmentState, step: EnrollmentStep.WelcomeBack, actions: EnrollmentActions) {
+    val invite = state.invite
+    val account = invite?.account.orEmpty()
+    val inviter = invite?.inviterDisplayName ?: invite?.inviter.orEmpty()
+    val needsCode = state.passcode.length != 6 || (step.error as? EnrollmentError.Invite)?.problem == com.chencohen.ptt.enrollment.InviteProblem.WRONG_PASSCODE
+    Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = actions.back) { Icon(LibraryIcons.ArrowBack, contentDescription = stringResource(R.string.enroll_back)) }
+    }
+    StepBody(horizontalAlignment = Alignment.CenterHorizontally) {
+        com.chencohen.ptt.ui.contacts.Avatar(account, 88.dp, account)
+        Title(stringResource(R.string.welcome_back_title, account), Modifier.padding(top = 20.dp).testTag("welcome_back"), TextAlign.Center)
+        val sentTo = step.sentTo
+        when {
+            step.sending -> Body(stringResource(R.string.welcome_back_sending), Modifier.padding(top = 8.dp), TextAlign.Center)
+            sentTo != null -> {
+                Body(stringResource(R.string.welcome_back_sent, inviter), Modifier.padding(top = 8.dp), TextAlign.Center)
+                Text(
+                    sentTo,
+                    style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
+                    modifier = Modifier.padding(top = 8.dp).testTag("welcome_back_sent_to"),
+                    textAlign = TextAlign.Center,
+                )
+                Body(stringResource(R.string.welcome_back_open_here), Modifier.padding(top = 8.dp), TextAlign.Center)
+            }
+            else -> Body(stringResource(R.string.welcome_back_ask, inviter), Modifier.padding(top = 8.dp), TextAlign.Center)
+        }
+        if (needsCode && sentTo == null) {
+            OutlinedTextField(
+                value = state.passcode,
+                onValueChange = actions.updatePasscode,
+                label = { Text(stringResource(R.string.invite_code)) },
+                singleLine = true,
+                enabled = !step.sending,
+                textStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace, letterSpacing = 6.sp, textDirection = TextDirection.Ltr),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { actions.requestSignIn() }),
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+            )
+        }
+        step.error?.let {
+            Text(errorMessage(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp), textAlign = TextAlign.Center)
+        }
+        if (sentTo != null) {
+            Text(
+                stringResource(R.string.welcome_back_not_yours, inviter),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 20.dp),
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+    BottomActions {
+        if (step.sentTo != null) {
+            com.chencohen.ptt.ui.style.PrimaryButton(
+                stringResource(R.string.welcome_back_open_mail), actions.openMail,
+                Modifier.fillMaxWidth().height(56.dp).testTag("welcome_back_open_mail"),
+            )
+            com.chencohen.ptt.ui.style.SecondaryButton(
+                stringResource(R.string.welcome_back_send_again), actions.requestSignIn,
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("welcome_back_send_again"), enabled = !step.sending,
+            )
+        } else {
+            PrimaryButton(stringResource(R.string.welcome_back_send), onClick = actions.requestSignIn, loading = step.sending)
+        }
+    }
+}
+
 @Composable
 private fun ColumnScope.RegisteringStep(state: EnrollmentState, step: EnrollmentStep.Registering, actions: EnrollmentActions) {
     // "Setting up Talk…" (2026-12-06, hen): the icon's animation and one calm line; the key, the certificate request
@@ -511,6 +595,9 @@ private fun errorMessage(error: EnrollmentError): String = when (error) {
             com.chencohen.ptt.enrollment.InviteProblem.WRONG_PASSCODE -> R.string.invite_error_code
             com.chencohen.ptt.enrollment.InviteProblem.MISSING_NAME -> R.string.invite_error_name
             com.chencohen.ptt.enrollment.InviteProblem.RATE_LIMITED -> R.string.invite_error_rate_limited
+            com.chencohen.ptt.enrollment.InviteProblem.NO_MAIL -> R.string.invite_error_no_mail
+            com.chencohen.ptt.enrollment.InviteProblem.OTHER_PHONE -> R.string.invite_error_other_phone
+            com.chencohen.ptt.enrollment.InviteProblem.SIGN_IN_LINK_OLD -> R.string.invite_error_sign_in_old
         },
     )
 }

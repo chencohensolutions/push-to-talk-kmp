@@ -197,6 +197,14 @@ the friend may type theirs, or leave it empty. Nothing checks it: no code is sen
 from the email (`dana.cohen`), or without one from the name (`Dana Cohen` → `dana.cohen`); the friend's own name is a
 display name (`Contact.displayName`, shown as "Dana Cohen · dana.cohen").
 
+**Signing back in** (2026-12-06, hen): an invite to an email that already has a user signs a reinstall or a new phone
+of theirs back in. `invitePreview.account` says so; the phone asks `requestSignIn` with the SHA-256 of a secret it
+keeps (`PendingSignIn`), the server mails a sign-in link (`ptt://signin?t=…`, `SignInLink`) to the account's own email,
+and `completeSignIn` takes it only with that secret, once, within an hour. The phone then starts over by itself
+(`PttSettings.startOverAfterSignIn`) and pairs with the inviter by the invite's token, which OKs the new key on the
+inviter's phone ("<name> is back on Talk"); other contacts OK it from the "has a new phone" notification, and history
+comes back after each OK ([screens/enrollment.md](screens/enrollment.md), "Signing back in").
+
 ### Linking a phone
 
 A user's second phone joins the same account with the same identity key (the plan's "Linked, lost and revoked

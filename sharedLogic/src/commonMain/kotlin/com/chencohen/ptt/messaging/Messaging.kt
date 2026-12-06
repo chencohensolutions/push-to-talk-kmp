@@ -555,6 +555,12 @@ interface MessageNotifier {
      * Remove, since the link alone lets them in).
      */
     fun joined(contact: Contact) {}
+
+    /**
+     * [contact], already a contact, signed back in on a new phone with an invite link from this user, so their new key
+     * is OK'd here without a tap (2026-12-06, hen: "Dana is back on Talk").
+     */
+    fun cameBack(contact: Contact) {}
 }
 
 /**
@@ -2306,6 +2312,23 @@ internal class Messaging(
         } catch (e: Exception) {
             KeysState.Failed(e.describe())
         }
+        // Signed back in by a friend's invite (2026-12-06, hen): the account's key is on the old install, and this
+        // phone starts over by itself, which signs that one out; the inviter's OK comes with the invite's pair request.
+        if (result is KeysState.OtherIdentity && settings.startOverAfterSignIn) {
+            settings.startOverAfterSignIn = false
+            println("TalkKeys: signed back in by an invite: starting over")
+            try {
+                return replaceIdentityKey()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Asked again at the next start; meanwhile home offers Start over by hand.
+                settings.startOverAfterSignIn = true
+                _state.update { it.copy(keys = KeysState.OtherIdentity) }
+                return
+            }
+        }
+        if (result is KeysState.Ready) settings.startOverAfterSignIn = false
         _state.update { it.copy(keys = result) }
         // Without keys nobody can open a session with this phone, but what is queued for it can still be read.
         if (result !is KeysState.OtherIdentity) socket.start()
@@ -2815,7 +2838,7 @@ internal class Messaging(
             // In the link since 2026-12-06 (hen): one tap joins; the inviter's phone says who joined, with Remove.
             passcode = created.passcode,
         )
-        return NewInvite(link, expires, created.passcode, created.id, name?.takeIf { it.isNotEmpty() })
+        return NewInvite(link, expires, created.passcode, created.id, name?.takeIf { it.isNotEmpty() }, created.onTalk)
     }
 
     /** Redeems [link] on this enrolled phone and pairs with the inviter. True when the pair is made. */
@@ -4295,6 +4318,7 @@ internal class Messaging(
                 acceptKey(sender, keepSessions = true)
             }
             println("TalkKeys: $sender redeemed our invite: their key is approved")
+            store.contact(sender)?.let { notifier?.cameBack(it) }
             return
         }
         engine.trustIdentity(sender, sessionKey)
@@ -4420,7 +4444,7 @@ internal class Messaging(
 }
 
 /** [Messaging.newInvite]'s answer. */
-internal class NewInvite(val link: InviteLink, val expiresAt: Long, val passcode: String, val id: String = "", val name: String? = null)
+internal class NewInvite(val link: InviteLink, val expiresAt: Long, val passcode: String, val id: String = "", val name: String? = null, val onTalk: Boolean = false)
 
 /** How long a family invite works (2026-12-06, hen): it carries its passcode, so it is kept short. */
 internal const val INVITE_HOURS = 24

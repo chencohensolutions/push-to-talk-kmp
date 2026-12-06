@@ -184,7 +184,10 @@ class Notifications(private val context: Context) : MessageNotifier {
         com.chencohen.ptt.messaging.ClipKind.BURST -> context.getString(R.string.chats_burst)
     }
 
-    /** Their safety number changed: a notification that opens the chat, where it is accepted. */
+    /**
+     * Their safety number changed: "Dana has a new phone", with OK (2026-12-06, hen: one tap, and their chat goes over
+     * to the new phone) and Not them?, which opens the chat, where the safety number can be compared.
+     */
     override fun keyChanged(contact: Contact) {
         if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val id = idOf(contact.user)
@@ -197,10 +200,19 @@ class Notifications(private val context: Context) : MessageNotifier {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(context.getString(R.string.chat_key_changed, name))
-            .setContentText(context.getString(R.string.notify_key_changed))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(R.string.notify_key_changed)))
+            .setContentTitle(context.getString(R.string.notify_new_phone_title, name))
+            .setContentText(context.getString(R.string.notify_new_phone_body))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(R.string.notify_new_phone_body)))
             .setContentIntent(open)
+            .addAction(
+                0, context.getString(R.string.notify_new_phone_ok),
+                PendingIntent.getBroadcast(
+                    context, id + ACCEPT_OFFSET,
+                    Intent(context, NotificationActions::class.java).setAction(ACTION_ACCEPT_KEY).putExtra(EXTRA_USER, contact.user),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
+            .addAction(0, context.getString(R.string.notify_new_phone_not_them), open)
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -239,6 +251,32 @@ class Notifications(private val context: Context) : MessageNotifier {
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        NotificationManagerCompat.from(context).notify(JOINED_TAG, id, notification)
+    }
+
+    /** A contact signed back in with this user's invite (2026-12-06, hen): "Dana is back on Talk", with Say hi. */
+    override fun cameBack(contact: com.chencohen.ptt.messaging.Contact) {
+        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val id = idOf(contact.user)
+        val name = contact.name.ifBlank { contact.user }
+        val open = PendingIntent.getActivity(
+            context, id,
+            Intent(context, MainActivity::class.java).setAction(ACTION_OPEN).putExtra(EXTRA_USER, contact.user)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val body = context.getString(R.string.came_back_body)
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.came_back_title, name))
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(open)
+            .addAction(0, context.getString(R.string.joined_say_hi), open)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
         NotificationManagerCompat.from(context).notify(JOINED_TAG, id, notification)
     }
@@ -311,6 +349,8 @@ class Notifications(private val context: Context) : MessageNotifier {
         const val ACTION_READ = "com.chencohen.ptt.MARK_READ"
         const val ACTION_STOP_RING = "com.chencohen.ptt.STOP_RING"
         const val ACTION_REMOVE_INVITED = "com.chencohen.ptt.REMOVE_INVITED"
+        const val ACTION_ACCEPT_KEY = "com.chencohen.ptt.ACCEPT_KEY"
+        private const val ACCEPT_OFFSET = 8_000_000
         const val JOINED_TAG = "joined"
         private const val REMOVE_OFFSET = 7_000_000
         /** Request codes of Stop, apart from Reply (id) and Mark as read (id + 1); ids are even, so an odd offset is safe. */
@@ -435,6 +475,7 @@ class NotificationActions : BroadcastReceiver() {
                         }
                     }
                     Notifications.ACTION_READ -> markReadFromNotification(app, user)
+                    Notifications.ACTION_ACCEPT_KEY -> acceptKeyFromNotification(app, user)
                 }
             } finally {
                 Notifications(app).read(user)

@@ -5,7 +5,11 @@ import com.apollographql.apollo.api.ApolloResponse
 import com.apollographql.apollo.api.Operation
 import com.apollographql.apollo.api.Optional
 import com.chencohen.ptt.graphql.EnrollDeviceMutation
+import com.chencohen.ptt.graphql.CompleteSignInMutation
 import com.chencohen.ptt.graphql.EnrollWithInviteMutation
+import com.chencohen.ptt.graphql.RequestSignInMutation
+import com.chencohen.ptt.graphql.type.SignInInput
+import com.chencohen.ptt.graphql.type.SignInRequestInput
 import com.chencohen.ptt.graphql.EnrollmentPreviewQuery
 import com.chencohen.ptt.graphql.InvitePreviewQuery
 import com.chencohen.ptt.graphql.type.InviteEnrollInput
@@ -73,6 +77,11 @@ internal data class InvitePreview(
     val email: String?,
     /** The friend's name as the inviter typed it (Invite family); null when none was given. */
     val name: String?,
+    /**
+     * The name of the user who already has the invite's email (2026-12-06, signing back in): "Welcome back, Dana", and
+     * a sign-in link mailed to her instead of joining. Null for a new friend.
+     */
+    val account: String?,
     val expiresAt: String,
 )
 
@@ -80,7 +89,7 @@ internal suspend fun previewInvite(apollo: ApolloClient, code: String): InvitePr
     val result = apollo.query(InvitePreviewQuery(code)).execute().dataOrThrow().invitePreview
     result.onInviteRejected?.let { throw InviteRejectedException(it.reason) }
     val preview = result.onInvitePreview ?: throw EnrollmentTransportException("Unexpected answer ${result.__typename}")
-    return InvitePreview(preview.inviter, preview.inviterDisplayName, preview.email, preview.name, preview.expiresAt)
+    return InvitePreview(preview.inviter, preview.inviterDisplayName, preview.email, preview.name, preview.account, preview.expiresAt)
 }
 
 /** The certificate, and the inviter's pairing token (null when the server couldn't make one). */
@@ -108,6 +117,48 @@ internal suspend fun enrollWithInvite(
         keyProtection = GraphQlKeyProtection.safeValueOf(protection.name),
     )
     val result = apollo.mutation(EnrollWithInviteMutation(input)).execute().dataOrThrow().enrollWithInvite
+    result.onInviteRejected?.let { throw InviteRejectedException(it.reason) }
+    val enrolled = result.onInviteEnrolled ?: throw EnrollmentTransportException("Unexpected answer ${result.__typename}")
+    val d = enrolled.device
+    return InviteIssued(
+        IssuedCertificate(d.user, d.deviceName, d.deviceNumber, Base64.decode(d.certificate), d.expiresAt, d.caCertificate),
+        enrolled.pairing.inviter,
+        enrolled.pairing.pairingToken?.token,
+    )
+}
+
+/** Where the sign-in link went: [email] partly hidden ("da••@gmail.com"). */
+internal class SignInSent(val user: String, val displayName: String?, val email: String, val expiresAt: String)
+
+/**
+ * Asks for a sign-in link by an invite whose email has a user here (requestSignIn): mailed to that user's own email,
+ * opening only with the verifier whose SHA-256 is [challenge].
+ */
+internal suspend fun requestSignIn(apollo: ApolloClient, code: String, passcode: String, challenge: String): SignInSent {
+    val input = SignInRequestInput(code = code, passcode = passcode, challenge = challenge)
+    val result = apollo.mutation(RequestSignInMutation(input)).execute().dataOrThrow().requestSignIn
+    result.onInviteRejected?.let { throw InviteRejectedException(it.reason) }
+    val sent = result.onSignInSent ?: throw EnrollmentTransportException("Unexpected answer ${result.__typename}")
+    return SignInSent(sent.user, sent.displayName, sent.email, sent.expiresAt)
+}
+
+/** Opens the mailed sign-in link [token] on the phone that asked for it ([verifier]): the certificate, as [enrollWithInvite]. */
+internal suspend fun completeSignIn(
+    apollo: ApolloClient,
+    token: String,
+    verifier: String,
+    deviceName: String,
+    csrDer: ByteArray,
+    protection: KeyProtection,
+): InviteIssued {
+    val input = SignInInput(
+        token = token,
+        verifier = verifier,
+        deviceName = deviceName,
+        csr = Base64.encode(csrDer),
+        keyProtection = GraphQlKeyProtection.safeValueOf(protection.name),
+    )
+    val result = apollo.mutation(CompleteSignInMutation(input)).execute().dataOrThrow().completeSignIn
     result.onInviteRejected?.let { throw InviteRejectedException(it.reason) }
     val enrolled = result.onInviteEnrolled ?: throw EnrollmentTransportException("Unexpected answer ${result.__typename}")
     val d = enrolled.device

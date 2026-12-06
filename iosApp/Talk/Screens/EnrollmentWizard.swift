@@ -25,6 +25,8 @@ struct EnrollmentWizard: View {
                 confirm(state, step)
             case let step as EnrollmentStepInviteCode:
                 inviteCode(state, step)
+            case let step as EnrollmentStepWelcomeBack:
+                welcomeBack(state, step)
             case let step as EnrollmentStepRegistering:
                 registering(state, step)
             case let step as EnrollmentStepEnrolled:
@@ -138,6 +140,54 @@ struct EnrollmentWizard: View {
             }
             BottomActions {
                 Button(L("enroll_register")) { controller.register() }.buttonStyle(.primary)
+            }
+        }
+    }
+
+    /// Signing back in by a friend's invite (Android's WelcomeBackStep): the sign-in link mailed to the account's email.
+    private func welcomeBack(_ state: EnrollmentState, _ step: EnrollmentStepWelcomeBack) -> some View {
+        let inviter = state.invite?.inviterDisplayName?.nilIfBlank ?? state.invite?.inviter ?? ""
+        let account = state.invite?.account ?? ""
+        return VStack(spacing: 0) {
+            WizardHeader(number: 2, label: L("enroll_step_invite")) { controller.back() }
+            StepBody {
+                StepTitle(L("welcome_back_title", account)).padding(.top, 24)
+                if step.sending {
+                    StepText(L("welcome_back_sending")).padding(.top, 8)
+                } else if let sentTo = step.sentTo {
+                    StepText(L("welcome_back_sent", inviter)).padding(.top, 8)
+                    Text(sentTo).font(.headline).environment(\.layoutDirection, .leftToRight).padding(.top, 8)
+                    StepText(L("welcome_back_open_here")).padding(.top, 8)
+                    StepText(L("welcome_back_not_yours", inviter)).padding(.top, 20)
+                } else {
+                    StepText(L("welcome_back_ask", inviter)).padding(.top, 8)
+                    if state.passcode.count != 6 {
+                        LabeledField(
+                            label: L("invite_code"),
+                            text: Binding(get: { state.passcode }, set: { controller.updatePasscode(code: $0) }),
+                            help: L("invite_code_help"),
+                            error: nil,
+                            keyboard: .numberPad,
+                            content: .oneTimeCode,
+                            leftToRight: true
+                        )
+                        .padding(.top, 20)
+                    }
+                }
+                if let error = step.error {
+                    Text(Self.message(error)).foregroundStyle(.red).padding(.top, 12)
+                }
+            }
+            BottomActions {
+                if step.sentTo != nil {
+                    Button(L("welcome_back_open_mail")) {
+                        if let mail = URL(string: "message://") { UIApplication.shared.open(mail) }
+                    }
+                    .buttonStyle(.primary)
+                    Button(L("welcome_back_send_again")) { controller.requestSignIn() }.buttonStyle(.secondary).disabled(step.sending)
+                } else {
+                    LoadingButton(title: L("welcome_back_send"), loading: step.sending) { controller.requestSignIn() }
+                }
             }
         }
     }
@@ -368,6 +418,9 @@ struct EnrollmentWizard: View {
             case .wrongPasscode: return L("invite_error_code")
             case .missingName: return L("invite_error_name")
             case .rateLimited: return L("invite_error_rate_limited")
+            case .noMail: return L("invite_error_no_mail")
+            case .otherPhone: return L("invite_error_other_phone")
+            case .signInLinkOld: return L("invite_error_sign_in_old")
             default: return L("invite_error_invalid")
             }
         default: return L("enroll_failed_title")

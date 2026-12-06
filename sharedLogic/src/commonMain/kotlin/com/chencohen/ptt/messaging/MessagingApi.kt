@@ -266,7 +266,8 @@ data class UserPresence(
  * A new invite: its [code] (for the link), when it expires (RFC 3339), and its [passcode], the six digits this phone
  * sends beside the link.
  */
-internal class CreatedInvite(val code: String, val expiresAt: String, val passcode: String, val id: String = "")
+/** [onTalk]: the email has a user here already ("Dana is already on Talk": opening the invite signs her back in). */
+internal class CreatedInvite(val code: String, val expiresAt: String, val passcode: String, val id: String = "", val onTalk: Boolean = false)
 
 /** An invite of this user's that nobody used yet: who it is for (null: anyone with the link), made and ending (ms). */
 data class WaitingInvite(val id: String, val email: String?, val createdAt: Long, val expiresAt: Long)
@@ -443,7 +444,7 @@ internal class ApolloMessagingApi(private val http: ServerHttp) : MessagingApi {
         val created = run {
             it.mutation(CreateInviteMutation(Optional.presentIfNotNull(email), Optional.presentIfNotNull(name), Optional.presentIfNotNull(hours))).execute()
         }.createInvite
-        return CreatedInvite(created.code, created.invite.expiresAt, created.passcode, created.invite.id)
+        return CreatedInvite(created.code, created.invite.expiresAt, created.passcode, created.invite.id, created.invite.onTalk)
     }
 
     override suspend fun removeInvitedUser(user: String): Boolean = run { it.mutation(RemoveInvitedUserMutation(user)).execute() }.removeInvitedUser
