@@ -69,7 +69,7 @@ object ChatOptions {
         val endsAt = ChatTones.endsAt(talk.tones, chat, now)
         return ChatOptionsView(
             liveTyping = talk.liveTypingTo(chat), tone = mode, length = length,
-            endsAt = endsAt, showRead = chat !in talk.hideRead, showPush = chat !in talk.hidePush,
+            endsAt = endsAt, showRead = talk.showsReadTo(chat), showPush = chat !in talk.hidePush,
             floatingChat = talk.quickReplyIn(chat), floatingInSettings = talk.quickReply,
             // A choice kept from before Settings flipped, now the same as Settings, reads as "As in Settings".
             floatingOwn = talk.quickReplyIn(chat) != talk.quickReply,
@@ -113,7 +113,7 @@ object ChatOptions {
         ChatOption.LIVE_TYPING -> ChatSwitches.withLiveTyping(talk, chat, on)
         ChatOption.QUIET -> talk.copy(tones = ChatTones.set(talk.tones, chat, if (on) Tone.QUIET else Tone.NORMAL, now))
         ChatOption.URGENT -> talk.copy(tones = ChatTones.set(talk.tones, chat, if (on) Tone.URGENT else Tone.NORMAL, now))
-        ChatOption.SHOW_READ -> talk.copy(hideRead = if (on) talk.hideRead - chat else talk.hideRead + chat)
+        ChatOption.SHOW_READ -> ChatSwitches.withShowRead(talk, chat, on)
         ChatOption.SHOW_PUSH -> talk.copy(hidePush = if (on) talk.hidePush - chat else talk.hidePush + chat)
         // On: the second choice, the opposite of Settings now; off: back to "As in Settings".
         ChatOption.FLOATING_OWN -> talk.copy(quickReplyFor = if (on) talk.quickReplyFor + (chat to !talk.quickReply) else talk.quickReplyFor - chat)

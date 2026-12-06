@@ -99,24 +99,3 @@ internal fun StatusBadge(status: PeerStatus, size: Dp, modifier: Modifier = Modi
     }
 }
 
-/**
- * A contact's page (2026-12-05, hen): My status, Share when I'm home and Share when I'm driving, both off by default,
- * the same switches as the chat's options drawer. Home needs the home Wi-Fi set: a row to Settings › Status says so.
- */
-@Composable
-internal fun StatusCard(user: String, name: String, talk: TalkSettings, set: (TalkSettings) -> Unit, openSettings: () -> Unit) {
-    SectionTitle(stringResource(R.string.status_title))
-    SettingsCard {
-        SwitchRow(stringResource(R.string.status_share_home), stringResource(R.string.status_share_home_body, name), user in talk.homeShare) { on ->
-            set(talk.copy(homeShare = if (on) talk.homeShare + user else talk.homeShare - user))
-        }
-        if (user in talk.homeShare && talk.homeWifi.isEmpty()) {
-            RowDivider()
-            InfoRow(stringResource(R.string.status_no_home_wifi), null, onClick = openSettings)
-        }
-        RowDivider()
-        SwitchRow(stringResource(R.string.status_share_driving), stringResource(R.string.status_share_driving_body, name), user in talk.drivingShare) { on ->
-            set(talk.copy(drivingShare = if (on) talk.drivingShare + user else talk.drivingShare - user))
-        }
-    }
-}

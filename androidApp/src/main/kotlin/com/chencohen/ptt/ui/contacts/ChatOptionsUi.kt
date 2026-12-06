@@ -1,5 +1,7 @@
 package com.chencohen.ptt.ui.contacts
 
+import androidx.compose.ui.semantics.heading
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -212,22 +214,22 @@ private fun OptionsDrawer(ui: ChatOptionsUi, reading: LayoutDirection, close: ()
                 Divider()
                 TheirHalf(ui)
                 Divider()
+                // The switches under two headings (2026-12-06, hen: the settings reorganization), named as the
+                // contact's page names its first two groups, so a switch is found in the same place in both.
+                Heading(stringResource(R.string.chat_page_they_see, ui.name))
                 OptionRow(stringResource(R.string.chat_option_live_typing), view.liveTyping, "chat-options-live-typing") { ui.set(ChatOption.LIVE_TYPING, it) }
                 OptionRow(stringResource(R.string.chat_option_show_read), view.showRead, "chat-options-show-read") { ui.set(ChatOption.SHOW_READ, it) }
-                // Off: no Push under this chat (2026-12-04, hen), on by default.
-                OptionRow(stringResource(R.string.chat_option_show_push), view.showPush, "chat-options-show-push") { ui.set(ChatOption.SHOW_PUSH, it) }
-                // Apart from the switches and from More, with a divider on each side (2026-12-04, hen: "add separator").
-                Divider()
-                FloatingChatRow(view) { ui.set(ChatOption.FLOATING_OWN, it) }
-                Divider()
                 // Share my status with them (2026-12-05, hen: "it could be disabled from quick menu in chat"): the same
                 // two switches as their page. One-to-one chats only.
                 if (ui.user != null) {
-                    Caption(stringResource(R.string.chat_options_status, ui.name)) {}
-                    StatusOptionRow(LibraryIcons.Home, stringResource(R.string.status_share_home), view.shareHome, "chat-options-share-home") { ui.set(ChatOption.SHARE_HOME, it) }
-                    StatusOptionRow(LibraryIcons.Car, stringResource(R.string.status_share_driving), view.shareDriving, "chat-options-share-driving") { ui.set(ChatOption.SHARE_DRIVING, it) }
-                    Divider()
+                    StatusOptionRow(LibraryIcons.Home, stringResource(R.string.chat_option_home), view.shareHome, "chat-options-share-home") { ui.set(ChatOption.SHARE_HOME, it) }
+                    StatusOptionRow(LibraryIcons.Car, stringResource(R.string.chat_option_driving), view.shareDriving, "chat-options-share-driving") { ui.set(ChatOption.SHARE_DRIVING, it) }
                 }
+                Heading(stringResource(R.string.chat_page_this_phone))
+                // Off: no Push under this chat (2026-12-04, hen), on by default.
+                OptionRow(stringResource(R.string.chat_option_show_push), view.showPush, "chat-options-show-push") { ui.set(ChatOption.SHOW_PUSH, it) }
+                FloatingChatRow(view) { ui.set(ChatOption.FLOATING_OWN, it) }
+                Divider()
                 val more = stringResource(R.string.chat_option_more_about, ui.name)
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("chat-options-more")
@@ -242,6 +244,20 @@ private fun OptionsDrawer(ui: ChatOptionsUi, reading: LayoutDirection, close: ()
             }
         }
     }
+}
+
+/** A heading over a group of the switches, small and muted, as a settings page's section label. */
+@Composable
+private fun Heading(text: String) {
+    Text(
+        text.uppercase(),
+        color = LibraryColors.Muted,
+        style = LibraryType.Caption,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 2.dp).semantics { heading() },
+    )
 }
 
 @Composable

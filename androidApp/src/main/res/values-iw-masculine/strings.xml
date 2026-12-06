@@ -7,4 +7,6 @@
     <string name="talk_panel_you">אתה</string>
     <string name="settings_hear_title">להראות מתי אני לא שומע</string>
     <string name="chat_options_to">כשאני שולח ל%1$s</string>
+    <string name="talk_section_talk">כשאני מדבר</string>
+    <string name="notifications_in_use">בזמן שאני משתמש בטלפון</string>
 </resources>

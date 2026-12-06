@@ -116,24 +116,3 @@ internal fun BatteryUnderName(battery: PeerBattery) {
     Text("$ago · $state", color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center)
 }
 
-/**
- * A contact's page (2026-11-30, hen): Share my battery (off by default: only this chat gets it); Show their battery in
- * the chat header (off by default); Save their battery when it's low (on by default). Their own level is under their name ([BatteryUnderName]).
- */
-@Composable
-internal fun BatteryCard(user: String, talk: TalkSettings, set: (TalkSettings) -> Unit) {
-    SectionTitle(stringResource(R.string.battery_title))
-    SettingsCard {
-        SwitchRow(stringResource(R.string.battery_share), com.chencohen.ptt.genderedString(R.string.battery_share_body, user), user in talk.batteryShare) { on ->
-            set(talk.copy(batteryShare = if (on) talk.batteryShare + user else talk.batteryShare - user))
-        }
-        RowDivider()
-        SwitchRow(com.chencohen.ptt.genderedString(R.string.battery_header, user), stringResource(R.string.battery_header_body), user in talk.batteryHeader) { on ->
-            set(talk.copy(batteryHeader = if (on) talk.batteryHeader + user else talk.batteryHeader - user))
-        }
-        RowDivider()
-        SwitchRow(com.chencohen.ptt.genderedString(R.string.battery_save, user), stringResource(R.string.battery_save_body), talk.savesBatteryOf(user)) { on ->
-            set(talk.copy(saveBatteryOff = if (on) talk.saveBatteryOff - user else talk.saveBatteryOff + user))
-        }
-    }
-}

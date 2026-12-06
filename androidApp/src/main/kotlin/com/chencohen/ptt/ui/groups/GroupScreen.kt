@@ -71,7 +71,16 @@ class GroupActions(
  * invitation to answer, the members with how each is known to this phone, and leave or delete in red.
  */
 @Composable
-internal fun GroupScreen(me: String, group: Group?, contacts: List<Contact>, actions: GroupActions, notifyOnly: Boolean = false, liveTyping: Boolean = false, direction: Int = 0, inChat: @Composable () -> Unit = {}) {
+internal fun GroupScreen(
+    me: String,
+    group: Group?,
+    contacts: List<Contact>,
+    actions: GroupActions,
+    talk: com.chencohen.ptt.messaging.TalkSettings = com.chencohen.ptt.messaging.TalkSettings(),
+    setTalk: (com.chencohen.ptt.messaging.TalkSettings) -> Unit = {},
+    openColors: () -> Unit = {},
+    storage: @Composable () -> Unit = {},
+) {
     val context = LocalContext.current
     SettingsScaffold(title = group?.let { groupName(it) } ?: "", back = actions.back, imePadding = true) {
         if (group == null) {
@@ -136,10 +145,17 @@ internal fun GroupScreen(me: String, group: Group?, contacts: List<Contact>, act
             }
         }
         if (!group.gone && group.isReader(me)) {
-            com.chencohen.ptt.ui.talk.WhenAwayCard(notifyOnly, actions.setNotifyOnly)
-            com.chencohen.ptt.ui.talk.LiveTypingCard(liveTyping, actions.setLiveTyping)
-            inChat()
-            com.chencohen.ptt.ui.talk.ChatDirectionCard(direction, actions.setDirection)
+            // The chat's own choices (2026-12-06, hen: the settings reorganization): the same groups as a contact's page.
+            com.chencohen.ptt.ui.contacts.ChatPageGroups(
+                chat = Group.chatOf(group.id),
+                user = null,
+                name = groupName(group),
+                talk = talk,
+                set = setTalk,
+                openStatusSettings = {},
+                openColors = openColors,
+                storage = storage,
+            )
         }
         SectionTitle(stringResource(R.string.group_members))
         SettingsCard {
