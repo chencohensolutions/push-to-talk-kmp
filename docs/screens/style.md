@@ -202,7 +202,10 @@ to `LocalMessages`. A plain note goes after 6 s; one with an action stays until 
 - English (`values/`) and Hebrew (`values-iw/`, Android's folder name for Hebrew; it also serves `he`). Every string
   added in English gets its Hebrew in the same commit. `res/xml/locales_config.xml` lists both, so Settings > Apps >
   Talk > Language picks one apart from the phone's language.
-- Native Hebrew words, no loanwords (שרת, קוד רישום, תעודה, מספר ביטחון, צ׳אט). Buttons and steps in the infinitive
+- Native Hebrew words, no loanwords (שרת, קוד רישום, תעודה, מספר ביטחון). 2026-12-06 (hen): התכתבות for chat,
+  יישומון for app, דוא״ל for email, מרשתת for internet, דמותן for avatar, מצב for status, סרטון for clip, קירוב for
+  zoom, רשת אלחוטית for Wi-Fi, מעצמו for automatic, צילום עצמי for selfie. Kept: וידאו, מיקרופון, מודל, טקסט, מדיה,
+  טלפון, קוד, and names (Talk, Android, Google Play, QR). An Android setting is quoted in Android's own words. Buttons and steps in the infinitive
   (להתחיל, סריקת קוד QR, שליחה) and other text phrased so it addresses nobody as a man or a woman (״אין לך חיבור״,
   not ״אתה לא מחובר״). Gershayim and geresh are the Hebrew marks (צ׳אט, דק׳), not quotes.
 - Never a slash form (2026-11-30, hen): no ״כותב/ת״, ״מקליד/ה״, ״את/ה״, ״מדבר/ת״, anywhere (messages, headers,
