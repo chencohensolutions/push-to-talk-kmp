@@ -531,7 +531,7 @@ through ptt-server's `/rtc` (mTLS, like `/ws`), and `serverInfo.liveTalk` says w
   no push of mine live (and none ended in the last 2.5 s: the 300 ms tail) is logged as a warning and made quiet again;
   debug builds log each quiet tick (`quiet: +0 packets, +0 bytes`). The transport tells LiveTalk when its microphone
   appears or goes (`TalkTransportListener.micChanged`), so `micReady` and Push's ring follow it.
-  **The recorder is prewarmed** (Settings › Talk › Keep the microphone ready while Push shows, on by default; hen:
+  **The recorder is prewarmed** (Settings › Talk › Keep the microphone ready while Push shows, off by default since 2026-12-06 (on before); hen:
   "every time the button is visible, open the mic to be able to push quickly"): `LiveKitTalkTransport.prewarm` calls
   the device module's `prewarmRecording()`, which starts the Java AudioRecord and its thread without the native and
   client flags, so no sample reaches the engine or the encoder until a press, and nothing is sent (the engine's own held-recorder path, `requestStartRecording`, leaked
