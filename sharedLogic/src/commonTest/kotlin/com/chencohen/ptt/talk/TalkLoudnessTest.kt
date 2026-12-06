@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** A media stream from 0 to 15, with what was set on it. */
-internal class FakeVolume(var now: Int = 0, var dnd: Boolean = false) : TalkVolume {
+internal class FakeVolume(var now: Int = 0, var dnd: Boolean = false, var music: Boolean = false) : TalkVolume {
     val sets = mutableListOf<Int>()
     override fun level() = now
     override fun max() = 15
@@ -17,6 +17,7 @@ internal class FakeVolume(var now: Int = 0, var dnd: Boolean = false) : TalkVolu
         now = level
     }
     override fun changeable() = !dnd
+    override fun othersPlaying() = music
 }
 
 class TalkLoudnessTest {
@@ -89,6 +90,31 @@ class TalkLoudnessTest {
         loudness(dnd).apply { begin(); end() }
         assertEquals(emptyList(), off.sets)
         assertEquals(emptyList(), dnd.sets)
+    }
+
+    @Test
+    fun musicPlayingLeavesTheVolumeAlone() {
+        // Sharon's music, 2026-12-06: the media volume is the music's too, so raising it made the music loud.
+        val v = FakeVolume(now = 4, music = true)
+        val l = loudness(v)
+        l.begin()
+        v.music = false
+        l.end()
+        assertEquals(emptyList(), v.sets)
+    }
+
+    @Test
+    fun theOldVolumeComesBackEvenIfThePhoneCantBeChangedAnyMore() {
+        // Raised on screen, then a talk session (or Do Not Disturb) began before the push ended.
+        val v = FakeVolume(now = 3)
+        val saved = Saved()
+        val l = loudness(v, saved = saved)
+        l.begin()
+        assertEquals(12, v.now)
+        v.dnd = true
+        l.end()
+        assertEquals(3, v.now)
+        assertEquals(null, saved.share)
     }
 
     @Test

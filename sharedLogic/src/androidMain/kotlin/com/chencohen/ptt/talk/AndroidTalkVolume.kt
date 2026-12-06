@@ -2,6 +2,7 @@ package com.chencohen.ptt.talk
 
 import android.app.NotificationManager
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.AudioManager
 import android.util.Log
 
@@ -23,11 +24,29 @@ class AndroidTalkVolume(context: Context) : TalkVolume {
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, level, AudioManager.FLAG_SHOW_UI)
     }
 
+    /**
+     * Another app's playback on the media stream now. Talk's own players say they are speech (AndroidTalkPlayer, the
+     * room's [roomAudio]), so media that isn't speech is someone else's: music, a video, a game. An app that plays as
+     * speech (an audiobook) isn't told apart, and is raised as before.
+     */
+    override fun othersPlaying(): Boolean = runCatching {
+        audio.activePlaybackConfigurations.any { c ->
+            val a = c.audioAttributes
+            a.volumeControlStream == AudioManager.STREAM_MUSIC && a.contentType != AudioAttributes.CONTENT_TYPE_SPEECH
+        }
+    }.getOrDefault(false)
+
     override fun changeable(): Boolean =
         !audio.isVolumeFixed && !TalkAudio.inCallSession && audio.mode != AudioManager.MODE_IN_CALL &&
             !NoticeRules.doNotDisturb(notifications.currentInterruptionFilter)
 
-    private companion object {
-        const val TAG = "TalkVolume"
+    companion object {
+        private const val TAG = "TalkVolume"
+
+        /** How the live room plays as media: LiveKit's media type, said to be speech so [othersPlaying] skips it. */
+        val roomAudio: AudioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
     }
 }

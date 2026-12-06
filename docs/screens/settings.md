@@ -125,7 +125,11 @@ A row, "Talk · Catch up to live, Stay connected, hardware buttons", opens Setti
   `TalkLoudness`), with Android's volume bar showing, and the volume from before comes back 2 s after the last push
   (with the dimming of other apps). The volume keys during a push change the media volume; the level found at the
   end becomes the new Talk volume. Android has no per-app volume in its mixer, so this is the app's own. Nothing
-  changes in Do Not Disturb, on a fixed-volume phone or in a call, and the ringer is never touched.
+  changes in Do Not Disturb, on a fixed-volume phone or in a call, and the ringer is never touched. Nor while another
+  app plays (2026-12-06, hen: Sharon's music went loud with each push, since the media volume is the music's too):
+  then only Lower other audio makes room for the voice. Talk's own sound (clips, the live room) plays as speech, which
+  is how it is told from other apps' media; an app that also plays as speech (an audiobook) is raised as before. Once
+  raised, the volume from before always comes back, even when a talk session or Do Not Disturb began meanwhile.
 - **In the background › Boost voice** (off by default; 2026-11-25, hen): incoming talk made up to twice as loud in the
   app (`VoiceBoost`), without touching the system volume. Played clips go through a soft limiter (plain gain below 70%
   of full scale, the peaks bent smoothly under it, never clipped); the live room's voice through WebRTC's own gain.
