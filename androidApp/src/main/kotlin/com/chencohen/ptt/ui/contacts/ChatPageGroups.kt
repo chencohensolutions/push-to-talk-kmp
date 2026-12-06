@@ -107,6 +107,16 @@ internal fun ChatPageGroups(
             RowDivider()
             ChoiceRow(stringResource(R.string.talk_away_notify), stringResource(R.string.talk_away_notify_body), notifyOnly) { away(true); close() }
         }
+        if (user == null) {
+            // A group: its members' battery, home and driving on their faces in the header, as each shares them with
+            // me in our own chat (2026-12-06, hen: "enabled by default").
+            RowDivider()
+            Box(Modifier.testTag("chat-page-group-faces")) {
+                SwitchRow(stringResource(R.string.group_faces), stringResource(R.string.group_faces_body), talk.groupFaces(chat)) { on ->
+                    set(talk.copy(groupFacesOff = if (on) talk.groupFacesOff - chat else talk.groupFacesOff + chat))
+                }
+            }
+        }
         if (user != null) {
             RowDivider()
             urgent()

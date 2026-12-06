@@ -156,7 +156,7 @@ In the chat, at 10% or less, or always with "Show her battery in the chat header
 less, green while charging): the battery and its percent in the header's line (beside "Do Not Disturb" if
 that shows; not on the header's face: hen, "without the small icon on the avatar in the header"). Only at 10% or less, a small red
 battery at the bottom of their face in the voice pill (hen: "only on low battery, not faded"). Both come and go in
-one move, a fade with the line's growth or the badge's scale. The floating window's pills don't show it yet.
+one move, a fade with the line's growth or the badge's scale. The floating window's pills don't show it yet. In a group's header, their face shows it too, at any level (groups.md, 2026-12-06).
 
 ## Home and driving (2026-12-05, hen: "i want to be able to see if the other recipient is at home or driving")
 

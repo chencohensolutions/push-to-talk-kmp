@@ -87,16 +87,31 @@ internal fun BatteryLine(battery: PeerBattery) {
     }
 }
 
-/** The small battery on a face in the voice pill while theirs is low, in one move (scale with a fade). */
+/**
+ * The small battery on a face, in one move (scale with a fade): red in the voice pill while theirs is low; with [inked],
+ * as the header's line inks it (grey, red at 10% or less, green while charging), on a group header's faces.
+ */
 @Composable
-internal fun BatteryBadge(battery: PeerBattery?, size: Dp, modifier: Modifier = Modifier) {
+internal fun BatteryBadge(battery: PeerBattery?, size: Dp, modifier: Modifier = Modifier, inked: Boolean = false) {
+    // The last one shown, kept while it goes.
+    val last = androidx.compose.runtime.remember { arrayOf(battery) }
+    if (battery != null) last[0] = battery
     AnimatedVisibility(battery != null, modifier, enter = scaleIn(tween(220)) + fadeIn(tween(220)), exit = scaleOut(tween(220)) + fadeOut(tween(220))) {
+        val shown = last[0]
         val shape = RoundedCornerShape(size * 0.3f)
+        val ink = if (inked && shown != null) batteryInk(shown) else Color(0xFFD93025)
         Box(Modifier.background(LibraryColors.Background, shape).padding(horizontal = 2.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
-            BatteryGlyph(battery?.percent ?: 0, Color(0xFFD93025), size)
+            BatteryGlyph(shown?.percent ?: 0, ink, size)
         }
     }
 }
+
+/**
+ * A group header's faces (2026-12-06, hen: "in group, if the user share the state privately, show his state on avatar"):
+ * each member's battery as they share it with me in our own chat, whatever its level, while the group's "Battery and
+ * status on faces" is on (TalkSettings.groupFaces); null otherwise. The reading stays on this phone.
+ */
+internal val LocalFaceBattery = compositionLocalOf<(String) -> PeerBattery?> { { null } }
 
 /**
  * Their battery under their name on their page (2026-12-01, hen: "the his battery below his name, on the same chat

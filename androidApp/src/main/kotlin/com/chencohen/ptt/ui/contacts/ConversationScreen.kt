@@ -3165,7 +3165,18 @@ private fun MemberFaces(members: List<String>, here: Set<String>, inRoom: Set<St
                     // Each member's face and ring in their own colour (2026-11-27, hen).
                     MemberHue(member) {
                     Box(Modifier.offset(x = x).size(face + 4.dp).faceRing(if (member in here) 2 else if (member in inRoom) 1 else 0), contentAlignment = Alignment.Center) {
-                        com.chencohen.ptt.ui.talk.HearFace(member, face - 2.dp) { Avatar(member, face - 2.dp) }
+                        // What they share with me in our own chat (2026-12-06, hen): home or driving bottom left, the
+                        // battery at the bottom middle; the can't-hear badge keeps bottom right.
+                        val inner = face - 2.dp
+                        val status = com.chencohen.ptt.ui.talk.LocalFaceStatus.current(member)
+                        val battery = com.chencohen.ptt.ui.talk.LocalFaceBattery.current(member)
+                        com.chencohen.ptt.ui.talk.HearFace(member, inner) {
+                            Box(Modifier.size(inner)) {
+                                Avatar(member, inner)
+                                com.chencohen.ptt.ui.talk.StatusFaceBadge(status, (inner * 0.42f).coerceIn(12.dp, 22.dp), Modifier.align(androidx.compose.ui.AbsoluteAlignment.BottomLeft))
+                                com.chencohen.ptt.ui.talk.BatteryBadge(battery, 11.dp, Modifier.align(Alignment.BottomCenter).offset(y = 3.dp).testTag("group-face-battery"), inked = true)
+                            }
+                        }
                     }
                     }
                 }

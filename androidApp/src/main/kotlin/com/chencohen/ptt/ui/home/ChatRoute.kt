@@ -337,6 +337,11 @@ internal fun ChatRoute(
     // Home or driving as they share it (2026-12-05, hen), looked at again each minute so a Driving that never ended fades.
     val statuses by remember(messaging) { messaging.state.map { it.status }.distinctUntilChanged() }.collectAsStateWithLifecycle(emptyMap())
     val peerStatus = remember(statuses, minute) { { u: String -> com.chencohen.ptt.messaging.StatusRules.shown(statuses[u], System.currentTimeMillis()) } }
+    // A group's header faces (2026-12-06, hen): what each member shares with me in our own chat, unless the group's
+    // "Battery and status on faces" is off.
+    val groupFaces = batterySettings.groupFaces(chat)
+    val faceBattery = remember(batteries, groupFaces) { { u: String -> if (groupFaces) batteries[u] else null } }
+    val faceStatus = remember(peerStatus, groupFaces) { { u: String -> if (groupFaces) peerStatus(u) else null } }
     // The chat's options drawer and button (2026-12-01, hen; 2026-12-02, Fable's menu): not on the Talk tab (embedded)
     // and not in the floating chat. What is on ends by itself (Quiet's hour, the silence): looked at again the moment it does.
     var toneNow by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
@@ -373,6 +378,8 @@ internal fun ChatRoute(
         com.chencohen.ptt.ui.talk.LocalLowBattery provides lowBattery,
         com.chencohen.ptt.ui.talk.LocalHeaderBattery provides headerBattery,
         com.chencohen.ptt.ui.talk.LocalPeerStatus provides peerStatus,
+        com.chencohen.ptt.ui.talk.LocalFaceBattery provides faceBattery,
+        com.chencohen.ptt.ui.talk.LocalFaceStatus provides faceStatus,
         com.chencohen.ptt.ui.talk.LocalHear provides hear,
         com.chencohen.ptt.ui.talk.LocalDismissedUntil provides dismissedUntil,
         com.chencohen.ptt.ui.contacts.LocalOtherChats provides others,

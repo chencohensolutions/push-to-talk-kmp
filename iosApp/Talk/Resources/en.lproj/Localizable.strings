@@ -1215,6 +1215,8 @@
 "battery_header_m" = "Show his battery in the chat header";
 "battery_header_f" = "Show her battery in the chat header";
 "battery_header_body" = "Always, beside their picture. Off: only at 10% or less.";
+"group_faces" = "Battery and status on faces";
+"group_faces_body" = "On their picture in the header: the battery, and home or driving, of members who share them with you in your own chat. Only you see it.";
 "battery_save" = "Save their battery when it's low";
 "battery_save_m" = "Save his battery when it's low";
 "battery_save_f" = "Save her battery when it's low";
