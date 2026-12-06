@@ -125,6 +125,7 @@ internal class Groups(
             if (group.version == 0L) store.removeGroup(group.id) else store.putGroup(group.copy(gone = true, serverMembers = emptyList(), serverInvited = emptyList()))
         }
         publish()
+        trustNamedKeys()
         for (server in listed) if (server.owner == self.user) followServer(server.id)
         // A member's key this user accepted (on a version before this was done at once): the groups follow it.
         for (contact in store.contacts()) if (contact.changedKey == null) memberKeyChanged(contact.user, contact.identityKey, acceptedNow = false)
@@ -300,7 +301,7 @@ internal class Groups(
         val members = state.members.map { GroupMember(it.user, Base64.encode(it.identityKey), it.since) }
         val invited = state.invited.map { GroupMember(it.user, Base64.encode(it.identityKey), it.since) }
         for (member in members + invited) {
-            if (member.user == self.user || store.contact(member.user) != null) continue
+            if (member.user == self.user || keepsOwnTrust(member.user)) continue
             // Not a contact: the key the owner named is the one their sessions must be on.
             val key = Base64.decode(member.identityKey)
             val trusted = engine.trustedIdentity(member.user)
@@ -326,6 +327,46 @@ internal class Groups(
         if ((readersBefore - group.readers.map { it.user }.toSet()).isNotEmpty() || out) group = group.copy(senderKeyId = null, keyHolders = emptyMap())
         store.putGroup(group)
         return group
+    }
+
+    /**
+     * Whether this phone trusts [user]'s key on its own word rather than a group owner's: a paired contact (a changed key
+     * of theirs waits for this user's approval). A contact whose pairing never finished doesn't count (2026-12-06:
+     * Hadar's phone kept Sharon's old key from a pairing the server never recorded, so after Sharon started over nothing
+     * of hers opened in the group).
+     */
+    private fun keepsOwnTrust(user: String) = store.contact(user)?.paired == true
+
+    /**
+     * Members who aren't this user's own contacts are trusted on the key their groups' owners named ([take]). One this
+     * phone holds on another key (kept by a pairing that never finished, before [keepsOwnTrust] left those out) is put
+     * right: their key is trusted, and the history of each group of theirs is asked of its owner, for the messages of
+     * theirs that couldn't be opened meanwhile. Groups that name different keys for them are left as they are, as in [take].
+     */
+    private fun trustNamedKeys() {
+        val self = me() ?: return
+        val named = mutableMapOf<String, MutableSet<String>>()
+        val groupsOf = mutableMapOf<String, MutableList<Group>>()
+        for (group in store.groups()) {
+            if (group.gone || group.version == 0L) continue
+            for (member in group.members + group.invited) {
+                if (member.user == self.user || keepsOwnTrust(member.user)) continue
+                named.getOrPut(member.user) { mutableSetOf() } += member.identityKey
+                groupsOf.getOrPut(member.user) { mutableListOf() } += group
+            }
+        }
+        for ((user, keys) in named) {
+            val key = Base64.decode(keys.singleOrNull() ?: continue)
+            val trusted = engine.trustedIdentity(user)
+            if (trusted != null && trusted.contentEquals(key)) continue
+            println("TalkKeys: $user trusted on the key their groups' owners named")
+            if (trusted != null) engine.forget(user)
+            engine.trustIdentity(user, key)
+            if (trusted == null) continue
+            for (group in groupsOf[user].orEmpty()) {
+                if (group.owner != self.user && group.owner != user && group.isReader(self.user) && !wantsHistory(group.id)) wantHistory(group.id)
+            }
+        }
     }
 
     /** Whether [user] is a reader of another group this phone holds (their trusted key is kept for it). */

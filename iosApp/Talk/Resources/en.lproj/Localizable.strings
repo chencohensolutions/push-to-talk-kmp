@@ -147,9 +147,6 @@
 "calls_ring_phone" = "Phone's ringtone";
 "calls_ring_phone_body" = "The ringtone set in Android's sound settings.";
 "calls_advanced_title" = "Advanced";
-"calls_video_60" = "60 fps video";
-"calls_video_60_body" = "Smoother motion in video calls and push-to-video, using more data and battery. Push-to-video then sends about 60 seconds of video per burst (85 at 30 fps); after that it goes on with your voice only.";
-"calls_video_60_unsupported" = "This phone's front camera can't record 60 fps, so video stays at 30 fps.";
 "calls_video_title" = "Video";
 "calls_video_vp8" = "Standard (VP8)";
 "calls_video_vp8_body" = "Works with every phone.";
@@ -730,7 +727,7 @@
 "overlay_ask_allow" = "Allow";
 "overlay_ask_later" = "Not now";
 "talk_volume" = "Talk volume";
-"talk_volume_body" = "While someone talks to you, the media volume is set to this level, and your own comes back 2 seconds after. The volume keys during a push change it. Not in Do Not Disturb or a call.";
+"talk_volume_body" = "While someone talks to you, the media volume is set to this level, and your own comes back 2 seconds after. The volume keys during a push change it. Not while music or a video plays, in Do Not Disturb or in a call.";
 "talk_volume_level" = "%1$ld%% of the media volume";
 "talk_boost" = "Boost voice";
 "talk_boost_body" = "Make incoming talk up to twice as loud inside the app, without clipping. The system volume isn't changed.";

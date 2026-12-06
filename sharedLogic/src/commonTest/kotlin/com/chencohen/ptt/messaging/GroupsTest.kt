@@ -260,6 +260,76 @@ class GroupsTest {
         listOf(hen, noa, again).forEach { it.stop() }
     }
 
+    /** Dana starts over on a new install (number 2) and Hen, the owner, accepts her new key. */
+    private suspend fun TestScope.danaStartsOver(server: FakeServer, hen: GroupPhone, dana: GroupPhone, clock: () -> Long): GroupPhone {
+        dana.stop()
+        val again = GroupPhone(server, "dana", this, 9, number = 2, clock = clock)
+        again.controller.start()
+        advanceUntilIdle()
+        again.messaging.replaceIdentityKey()
+        advanceUntilIdle()
+        hen.messaging.acceptKeyChange("dana")
+        advanceUntilIdle()
+        return again
+    }
+
+    @Test
+    fun aMemberWhosePairingNeverFinishedIsTrustedOnTheOwnersKey() = runTest {
+        // 2026-12-06 (hen): Hadar didn't see Sharon's messages in the group after Sharon started over. Hadar's phone had
+        // Sharon as a contact from a pairing the server never recorded, so it kept her old key and not the owner's word.
+        val clock = 1_000_000L
+        val server = FakeServer()
+        val (hen, dana, noa) = trip(server)
+        val id = makeTrip(hen, dana, noa)
+        noa.store.putContact(Contact("dana", Base64.encode(dana.engine.identityKey()!!), paired = false, addedAt = clock))
+        val again = danaStartsOver(server, hen, dana) { clock }
+        assertEquals(Base64.encode(again.engine.identityKey()!!), noa.group(id).member("dana")!!.identityKey)
+
+        again.messaging.sendText(Group.chatOf(id), "I'm back")
+        advanceUntilIdle()
+        assertTrue(noa.chat(id).any { it.body == "I'm back" }, "her new key is the owner's, not the unfinished pairing's")
+        assertTrue(hen.chat(id).any { it.body == "I'm back" })
+        listOf(hen, noa, again).forEach { it.stop() }
+    }
+
+    @Test
+    fun aPhoneHoldingAMembersOldKeyIsPutRight() = runTest {
+        // 2026-12-06: a phone that already took the owner's change but kept the old key (an older app) trusts the named
+        // key on its next refresh, gets her sender key when her next message doesn't open, and the missed ones from Hen.
+        var clock = 1_000_000L
+        val server = FakeServer()
+        val hen = GroupPhone(server, "hen", this, 1, clock = { clock })
+        val dana = GroupPhone(server, "dana", this, 2, clock = { clock })
+        val noa = GroupPhone(server, "noa", this, 3, clock = { clock })
+        listOf(hen, dana, noa).forEach { it.controller.start() }
+        advanceUntilIdle()
+        pair(hen, dana)
+        pair(hen, noa)
+        val id = makeTrip(hen, dana, noa)
+        val oldKey = dana.engine.identityKey()!!
+        clock += 60_000
+        val again = danaStartsOver(server, hen, dana) { clock }
+        noa.engine.forget("dana")
+        noa.engine.trustIdentity("dana", oldKey)
+        noa.engine.loseSenderKeysOf("dana")
+        clock += 60_000
+        again.messaging.sendText(Group.chatOf(id), "missed")
+        advanceUntilIdle()
+        assertTrue(hen.chat(id).any { it.body == "missed" })
+        assertFalse(noa.chat(id).any { it.body == "missed" }, "her key isn't the one Noa's phone trusts")
+
+        noa.messaging.groups.refresh()
+        advanceUntilIdle()
+        assertContentEquals(again.engine.identityKey(), noa.engine.trustedIdentity("dana"))
+        assertTrue(noa.chat(id).any { it.body == "missed" }, "from the owner's history")
+        // A minute on, her next message asks for her sender key again (once a minute at most).
+        clock += 120_000
+        again.messaging.sendText(Group.chatOf(id), "and now")
+        advanceUntilIdle()
+        assertTrue(noa.chat(id).any { it.body == "and now" })
+        listOf(hen, noa, again).forEach { it.stop() }
+    }
+
     @Test
     fun theOwnersNewInstallGetsItsGroupBackFromTheMembers() = runTest {
         // 2026-12-04 (hen): "if the admin phone is damaged, how can the group recover?"

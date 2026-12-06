@@ -61,10 +61,10 @@ interface Playback {
 
 /** Settings › Talk › Catch up to live. */
 enum class CatchUpMode {
-    /** Shorten the pauses, then play about 1.1 times faster with the pitch kept (the default). */
+    /** Shorten the pauses, then play about 1.1 times faster with the pitch kept (the default until 2026-12-06). */
     SHORTEN_PAUSES_AND_SPEED_UP,
 
-    /** Shorten the pauses only. */
+    /** Shorten the pauses only (the default since 2026-12-06, hen). */
     SHORTEN_PAUSES,
 
     /** Always play at normal speed, staying behind by the start delay. */

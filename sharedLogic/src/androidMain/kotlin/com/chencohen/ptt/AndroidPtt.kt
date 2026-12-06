@@ -213,7 +213,6 @@ private fun hub(context: Context): Messaging {
         it.talk.videoCapture = com.chencohen.ptt.talk.AndroidTalkVideoCapture(
             context,
             wantH265 = { com.chencohen.ptt.talk.AndroidTalkVideoCapture.hasEncoder(android.media.MediaFormat.MIMETYPE_VIDEO_HEVC) && it.videoH265For(it.talk.videoChat) },
-            want60 = { settings.video60 },
         ).also { capture -> talkVideoCapture = capture }
         it.talk.videoOut = com.chencohen.ptt.talk.AndroidTalkVideoOut
         // Push-to-video's delay by each path (2026-11-24, hen: compare LiveKit and the clips), in the log: from the
@@ -255,7 +254,6 @@ private fun hub(context: Context): Messaging {
                 val chat = it.calls.state.value?.chat
                 if (settings.callVideo != com.chencohen.ptt.calls.CallVideo.VP8.name && com.chencohen.ptt.calls.LiveKitCallTransport.hasHevcEncoder() && it.videoH265For(chat)) "h265" else "vp8"
             },
-            want60 = { settings.video60 },
         ) { mtls.okHttpClient(settings.identityAlias, emptyList()) }
         hub = it
     }

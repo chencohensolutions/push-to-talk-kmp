@@ -2803,8 +2803,7 @@ internal class Talk(
 
         /**
          * Push-to-video's video in one burst, at most: the server keeps a clip up to 8 MiB, and the voice and the
-         * records' framing need some of it. At 30 fps and 700 kbit/s that is about 85 seconds; at 60 fps and 1 Mbit/s,
-         * about 60. Past it the burst goes on with the voice only.
+         * records' framing need some of it. At 30 fps and 700 kbit/s that is about 85 seconds. Past it the burst goes on with the voice only.
          */
         const val VIDEO_BUDGET = 7_400_000L
 

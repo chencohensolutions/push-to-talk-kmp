@@ -129,7 +129,13 @@ class LiveKitTalkTransport(
                     okHttpClient = okHttp(),
                     audioOptions = AudioOptions(
                         // As media normally; as call audio while the app may not play media from the background.
-                        audioOutputType = if (asCall) AudioType.CallAudioType() else AudioType.MediaAudioType(),
+                        // Media is LiveKit's media type said to be speech, so the Talk volume tells it from other
+                        // apps' music (AndroidTalkVolume.othersPlaying).
+                        audioOutputType = if (asCall) {
+                            AudioType.CallAudioType()
+                        } else {
+                            AudioType.CustomAudioType(android.media.AudioManager.MODE_NORMAL, AndroidTalkVolume.roomAudio, android.media.AudioManager.STREAM_MUSIC)
+                        },
                         audioHandler = NoAudioHandler(),
                         // Both talk at once (2026-11-25, hen: "my mic will not send the other person's voice from my
                         // speaker"): WebRTC's own echo canceller (AEC3) and noise suppression, which take what this
