@@ -627,6 +627,9 @@ class MessagingController internal constructor(
 
     fun setTalkSettings(settings: TalkSettings) = onWork { messaging.setTalkSettings(settings) }
 
+    /** Settings › Advanced › Use recommended settings (Messaging.useRecommendedSettings). */
+    fun useRecommendedSettings() = onWork { messaging.useRecommendedSettings() }
+
     /** The options card's switch [option] of [chat] (2026-12-01, hen); Quiet and Urgent turn each other off. */
     fun setChatOption(chat: String, option: ChatOption, on: Boolean) = onWork { messaging.setChatOption(chat, option, on) }
 
