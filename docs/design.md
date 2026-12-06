@@ -718,12 +718,12 @@ calls). People without one keep the letter circle.
   face widths) are cropped to 384 px; MediaPipe's selfie segmenter (Apache-2.0, bundled, 250 KB) gives the outline,
   firmed up, softened and faded out at the bottom; a style model draws it; the result is a 256 px WebP with alpha,
   about 15 KB (`FaceMaker`).
-- **Styles** (the person picks; each previewed on light and dark): Soft, Painted and Hand-drawn are DCT-Net
-  (menyifang/DCT-Net, Apache-2.0: 3d, sd-design, handdrawn), Ink is Informative Drawings (carolineec, MIT: contour).
-  Converted to LiteRT fp16 at 384 px by `tools/face/` (3.25 MB each, Ink 8.6 MB; 18.4 MB for all four). Anime was
-  tried and dropped: it changed the eyes too much. They run on LiteRT from Play services, 4 threads.
-- **Downloaded on first use** from the app repository's release `face-models-1`, one at a time, the first as the
-  Your picture step opens, each tile with its own progress ring. Without a network the step still opens and Skip
+- **One style**, Soft: DCT-Net (menyifang/DCT-Net, Apache-2.0: 3d), converted to LiteRT fp16 at 384 px by
+  `tools/face/` (3.25 MB). Painted, Hand-drawn (DCT-Net) and Ink (Informative Drawings) were offered too until
+  2026-12-06 (hen: "use only the first style, remove the other styles"); a phone deletes their downloaded models. Anime
+  was tried and dropped: it changed the eyes too much. It runs on LiteRT from Play services, 4 threads.
+- **Downloaded on first use** from the app repository's release `face-models-1`, as the Your picture step opens,
+  with a progress ring. Without a network the step still opens and Skip
   works. The fast build carries them in its assets for testing.
 - **Head only** (2026-11-24, hen): the crop is about 1.9 face sizes around the face; below the jaw line (ML Kit's face
   contour) the outline fades out over a few pixels, and only what joins the head is kept.
