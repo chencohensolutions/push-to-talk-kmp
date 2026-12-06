@@ -69,6 +69,8 @@ internal class FakeServer {
     val hears = mutableMapOf<String, com.chencohen.ptt.talk.Hear>()
     /** The push kind of each accepted Send, in order. */
     val pushKinds = mutableListOf<Int>()
+    /** Each Send's push_user, beside [pushKinds]. */
+    val pushUsers = mutableListOf<String>()
     /** Whether each Send was ephemeral (live only). */
     val ephemeral = mutableListOf<Boolean>()
 
@@ -433,6 +435,7 @@ internal class FakeServer {
             id
         }
         pushKinds += send.pushKind
+        pushUsers += send.pushUser
         ephemeral += send.ephemeral
         return SendResult(send.clientId, SendStatus.ACCEPTED, envelopeIds = ids)
     }
@@ -462,6 +465,7 @@ internal class FakeServer {
             id
         }
         pushKinds += send.pushKind
+        pushUsers += send.pushUser
         ephemeral += send.ephemeral
         return SendResult(send.clientId, SendStatus.ACCEPTED, envelopeIds = ids)
     }

@@ -485,7 +485,8 @@ class MessagingTest {
 
         val sent = dana.messaging.sendText("hen", "hi hen")
         advanceUntilIdle()
-        assertEquals(PushKind.MESSAGE, server.pushKinds.last { it != PushKind.SYNC })
+        assertEquals(PushKind.MESSAGE, server.pushKinds.last { it != PushKind.SYNC && it != PushKind.NONE })
+        assertEquals(PushKind.NONE, server.pushKinds.last(), "the received receipt wakes no one (2026-12-06, hen)")
         val got = hen.store.messagesWith("dana").single()
         assertEquals(sent.id, got.id, "the text's own id on both phones")
         assertFalse(got.read)
@@ -498,6 +499,8 @@ class MessagingTest {
         assertEquals(MessageStatus.READ, dana.store.message(sent.id)!!.status)
         assertNull(hen.state.unread["dana"])
         assertEquals(listOf("dana"), readOn)
+        assertEquals(PushKind.SYNC to "hen", server.pushKinds.last() to server.pushUsers.last(), "a read receipt wakes only hen's own other phones")
+        assertEquals(1_000_000L, dana.store.message(sent.id)!!.readAt!! / 1_000_000L * 1_000_000L, "read at the server's time")
 
         // A conversation on screen reads what comes in at once, with no notification.
         hen.messaging.openChat = "dana"
