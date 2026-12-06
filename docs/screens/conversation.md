@@ -905,7 +905,8 @@ by deleting the message.
 should be its max width of a bubble", mock `mockups/share-media/caption-in-box-v2.png`). What is picked (the +
 button, or Talk in Android's Share menu) isn't sent at once: it is laid out as the message it will become, the
 pictures edge to edge (taking the whole height when they need it, the caption box kept in view under them; more scroll;
-2026-11-28, hen: "make it full height if needed so i could view all images before i send") between two half bubbles outlined in the
+2026-11-28, hen: "make it full height if needed so i could view all images before i send"; the box's top stops just under
+the chat's header, measured, 2026-12-06, hen: "the textbox is clipped when too many photos in message") between two half bubbles outlined in the
 writing colour on my side, a bubble's widest (78% of the screen, as the sent ones). The bottom one is the text box: a
 bin (don't send), the caption and Send. The top half already says where and when they were taken. Sent with a caption, the whole box (a picture of it as
 drawn) flies into the message's place in the chat, as a sent text does, and the message shows the frame it lands;
