@@ -6,8 +6,8 @@
 
 `NewChatScreen.kt`, Signal's "New message", from the pencil in [Chats](chats.md):
 
-- **Add contact** first (an ink circle with the Scan icon, "Scan their QR code, or show them yours"): opens
-  [Add contact](add-contact.md).
+- **Add someone** first (an ink circle with the Scan icon, "By email, or a QR code in person"): opens Add someone
+  ([add-contact.md](add-contact.md), 2026-12-06).
 - **Contacts**, by name (`ContactRow`, as in Chats without the last line): a tap opens the contact's page. With none:
   "No contacts yet. You add someone by scanning their QR code in person."
 

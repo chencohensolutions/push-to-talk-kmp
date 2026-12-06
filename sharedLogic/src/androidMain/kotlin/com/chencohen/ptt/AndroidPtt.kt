@@ -703,6 +703,18 @@ suspend fun removeInvitedFromNotification(context: Context, user: String) {
 }
 
 /**
+ * Add or Ignore on "<user> wants to add you" (2026-12-06, hen: Add someone by email): confirms or forgets their ask,
+ * with a short connection.
+ */
+suspend fun answerPairFromNotification(context: Context, user: String, add: Boolean) {
+    val messaging = hub(context)
+    withContext(messagingWork) {
+        if (add) messaging.accept(user) else messaging.decline(user)
+        messaging.wake()
+    }
+}
+
+/**
  * OK on a contact's "has a new phone" notice (2026-12-06, hen: one tap): their new key accepted, and their history
  * sent to the new phone, as Accept in the chat does.
  */
@@ -712,6 +724,18 @@ suspend fun acceptKeyFromNotification(context: Context, user: String) {
         messaging.acceptKeyChange(user)
         messaging.wake()
     }
+}
+
+/** Undo on "<user> added you" (one scan in person): unpairs them. */
+suspend fun undoAddedFromNotification(context: Context, user: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.unpair(user) }
+}
+
+/** Leave on "<owner> added you to <group>": leaves the group this phone joined by itself. */
+suspend fun leaveGroupFromNotification(context: Context, group: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.groups.leave(group) }
 }
 
 /** Mark as read, from a notification. */

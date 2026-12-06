@@ -92,16 +92,14 @@ class GroupsTest {
         val group = hen.messaging.groups.create("Trip", byteArrayOf(1, 2, 3))
         hen.messaging.groups.invite(group.id, listOf("dana", "noa"))
         advanceUntilIdle()
-        // The invitation, with the name the owner signed, reaches both.
+        // The invitation, with the name the owner signed, reaches both, and as the owner is their contact their phones
+        // join by themselves (2026-12-06, hen: a contact you add is just in).
         for (phone in listOf(dana, noa)) {
-            val invited = phone.group(group.id)
-            assertTrue(invited.isInvitation(phone.user))
-            assertEquals("Trip", invited.name)
-            assertEquals("hen", invited.owner)
+            val joined = phone.group(group.id)
+            assertFalse(joined.isInvitation(phone.user))
+            assertEquals("Trip", joined.name)
+            assertEquals("hen", joined.owner)
         }
-        dana.messaging.groups.accept(group.id)
-        noa.messaging.groups.accept(group.id)
-        advanceUntilIdle()
         return group.id
     }
 
@@ -176,13 +174,19 @@ class GroupsTest {
     fun aJoinersFirstWordsOpenBeforeTheOwnerHearsTheyJoined() = runTest {
         // 2026-12-04 (hen): Sharon accepted and pushed at once; hen's phone still had her as invited, dropped her sender
         // key, and nothing she sent to the group ever opened there (nor did her delivered receipts come).
+        // Dana isn't hen's contact here, so she answers the invitation herself (noa, a contact, is just in).
         val server = FakeServer()
-        val (hen, dana, noa) = trip(server)
+        val hen = GroupPhone(server, "hen", this, 1)
+        val dana = GroupPhone(server, "dana", this, 2)
+        val noa = GroupPhone(server, "noa", this, 3)
+        listOf(hen, dana, noa).forEach { it.controller.start() }
+        advanceUntilIdle()
+        pair(hen, noa)
         val group = hen.messaging.groups.create("Trip", null)
         hen.messaging.groups.invite(group.id, listOf("dana", "noa"))
         advanceUntilIdle()
-        noa.messaging.groups.accept(group.id)
-        advanceUntilIdle()
+        assertTrue(dana.group(group.id).isInvitation("dana"))
+        assertFalse(noa.group(group.id).isInvitation("noa"))
         server.holdGroupChanged += setOf("hen", "noa")
         dana.messaging.groups.accept(group.id)
         dana.messaging.sendText(Group.chatOf(group.id), "I'm in")
@@ -330,8 +334,6 @@ class GroupsTest {
         pair(hen, omer)
         hen.messaging.groups.invite(id, listOf("omer"))
         advanceUntilIdle()
-        omer.messaging.groups.accept(id)
-        advanceUntilIdle()
         assertTrue(omer.chat(id).isEmpty(), "invited just now: nothing to ask for")
         // Even if a phone asks, the owner's phone sends only what came after it invited them.
         omer.store.meta = omer.store.meta.copy(groupHistoryWanted = setOf(id))
@@ -477,14 +479,15 @@ class GroupsTest {
         listOf(hen, dana, noa).forEach { it.controller.start() }
         advanceUntilIdle()
         pair(hen, dana)
-        pair(hen, noa)
+        // Noa isn't hen's contact: she is asked (2026-12-06, groups take anyone); dana, a contact, is just in.
         val id = hen.messaging.groups.create("Family", null).id
         hen.messaging.groups.invite(id, listOf("dana", "noa"))
         advanceUntilIdle()
+        assertTrue(noa.group(id).isInvitation("noa"))
+        assertEquals("Family", noa.group(id).name)
 
         // Noa declines: the invitation goes from her phone, and hen's signed list drops her.
         noa.messaging.groups.leave(id)
-        dana.messaging.groups.accept(id)
         advanceUntilIdle()
         assertTrue(noa.state.groups.none { it.id == id })
         assertEquals(listOf("hen", "dana"), hen.group(id).members.map { it.user })
@@ -496,12 +499,11 @@ class GroupsTest {
         assertTrue(dana.group(id).gone)
         assertEquals(listOf("hen"), hen.group(id).members.map { it.user })
 
-        // Hen invites Dana again, she accepts, then hen deletes the group.
+        // Hen adds Dana again (she is back in by herself), then hen deletes the group.
         hen.messaging.groups.invite(id, listOf("dana"))
         advanceUntilIdle()
-        assertTrue(dana.group(id).isInvitation("dana"))
-        dana.messaging.groups.accept(id)
-        advanceUntilIdle()
+        assertFalse(dana.group(id).isInvitation("dana"))
+        assertTrue(dana.group(id).isReader("dana"))
         assertFalse(dana.group(id).gone)
         hen.messaging.groups.delete(id)
         advanceUntilIdle()

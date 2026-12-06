@@ -67,12 +67,12 @@ class InviteActions(
  * in the room, Share again, Copy and Make another. This phone sends the invite: the server sends no mail.
  */
 @Composable
-internal fun InviteScreen(state: PairingState, actions: InviteActions) {
+internal fun InviteScreen(state: PairingState, actions: InviteActions, initialEmail: String = "") {
     SettingsScaffold(title = stringResource(R.string.home_invite_title), back = actions.back) {
         val invite = state.invite
         if (invite == null) {
             var name by rememberSaveable { mutableStateOf("") }
-            var email by rememberSaveable { mutableStateOf("") }
+            var email by rememberSaveable { mutableStateOf(initialEmail) }
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.family_title), color = LibraryColors.OnBackground, style = LibraryType.PageTitle, modifier = Modifier.padding(top = 4.dp))
                 Text(stringResource(R.string.family_body), color = LibraryColors.Muted, style = LibraryType.Body)

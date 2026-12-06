@@ -31,17 +31,13 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * A style the face can be drawn in (2026-11-24, hen: "the user will choose the styles"). Each is one small LiteRT model,
- * downloaded the first time it is shown (docs/design.md, "Pictures"):
- * - DCT-Net (menyifang/DCT-Net, Apache-2.0): Soft (3d), Painted (sd-design), Hand-drawn (handdrawn); BGR 0–255 in,
- *   BGR 0–255 out, made by tools/face/convert.py from the authors' frozen graphs.
- * - Informative Drawings (carolineec/informative-drawings, MIT): Ink (contour); RGB 0–1 in, lines 0–1 out.
+ * The style the face is drawn in: one small LiteRT model, downloaded the first time it is needed (docs/design.md,
+ * "Pictures"). DCT-Net (menyifang/DCT-Net, Apache-2.0), Soft (3d); BGR 0–255 in, BGR 0–255 out, made by
+ * tools/face/convert.py from the authors' frozen graphs. Only this one since 2026-12-06 (hen: "use only the first
+ * style, remove the other styles"); Painted, Hand-drawn and Ink are gone, and their downloaded models are deleted.
  */
-enum class FaceStyle(val file: String, val bytes: Long, val sha256: String, val ink: Boolean = false) {
+enum class FaceStyle(val file: String, val bytes: Long, val sha256: String) {
     SOFT("face_soft.tflite", 3_250_464, "79c982b8c256d5232b74da2e7271b1226e729a62fca4b1bcbff96da790442576"),
-    PAINTED("face_painted.tflite", 3_250_464, "8b422088cd2848b78467739ceab1237fd84a17552c5dafb1086807a940ba69d3"),
-    HAND_DRAWN("face_handdrawn.tflite", 3_250_464, "71d1124c4cba2e8ae50c3a2e600052165426e0e89ea7eb1c746a678a48506fa5"),
-    INK("face_ink.tflite", 8_602_592, "161125875aab07c0d0517c6331be136a00ce2d39a1ba61827c7a12ad29ccc6d8", ink = true),
 }
 
 /** Where a style's model is: [done] of [total] bytes here, ready, or failed (no network: try again). */
@@ -69,6 +65,9 @@ object FaceMaker {
 
     /** Marks the models already here (or in this build's assets) as ready. */
     fun refresh(context: Context) {
+        // The models of the styles taken out (2026-12-06) go: up to 15 MB nobody uses any more.
+        val kept = FaceStyle.entries.map { it.file }.toSet()
+        dir(context).listFiles()?.filter { f -> f.name.removeSuffix(".part") !in kept }?.forEach { it.delete() }
         for (style in FaceStyle.entries) {
             if (File(dir(context), style.file).length() == style.bytes || inAssets(context, style.file)) {
                 progress.getValue(style).value = ModelProgress(style.bytes, style.bytes, ready = true)
@@ -330,7 +329,7 @@ object FaceMaker {
         val full = drawFull(context, prepared, style) ?: return@withContext null
         val marks = prepared.landmarks
         Expression.entries.associateWith { e ->
-            val bent = if (e == Expression.NEUTRAL || marks == null) full else Expressions.make(full, marks, e, style.ink)
+            val bent = if (e == Expression.NEUTRAL || marks == null) full else Expressions.make(full, marks, e, ink = false)
             Bitmap.createScaledBitmap(bent, OUT, OUT, true)
         }
     }
@@ -341,30 +340,17 @@ object FaceMaker {
         val pixels = IntArray(SIZE * SIZE).also { prepared.crop.getPixels(it, 0, SIZE, 0, 0, SIZE, SIZE) }
         val interpreter = interpreter(context, style.file, bundled = false)
         val out = IntArray(SIZE * SIZE)
-        if (style.ink) {
-            val input = ByteBuffer.allocateDirect(SIZE * SIZE * 3 * 4).order(ByteOrder.nativeOrder())
-            for (p in pixels) { input.putFloat(Color.red(p) / 255f); input.putFloat(Color.green(p) / 255f); input.putFloat(Color.blue(p) / 255f) }
-            input.rewind()
-            val output = ByteBuffer.allocateDirect(SIZE * SIZE * 4).order(ByteOrder.nativeOrder())
-            synchronized(interpreter) { interpreter.run(input, output) }
-            output.rewind()
-            for (i in out.indices) {
-                val v = (output.float.coerceIn(0f, 1f) * 255).roundToInt()
-                out[i] = withAlpha(Color.rgb(v, v, v), prepared.mask[i])
-            }
-        } else {
-            val input = ByteBuffer.allocateDirect(SIZE * SIZE * 3 * 4).order(ByteOrder.nativeOrder())
-            for (p in pixels) { input.putFloat(Color.blue(p).toFloat()); input.putFloat(Color.green(p).toFloat()); input.putFloat(Color.red(p).toFloat()) }
-            input.rewind()
-            val output = ByteBuffer.allocateDirect(SIZE * SIZE * 3).order(ByteOrder.nativeOrder())
-            synchronized(interpreter) { interpreter.run(input, output) }
-            output.rewind()
-            for (i in out.indices) {
-                val b = output.get().toInt() and 0xff
-                val g = output.get().toInt() and 0xff
-                val r = output.get().toInt() and 0xff
-                out[i] = withAlpha(Color.rgb(r, g, b), prepared.mask[i])
-            }
+        val input = ByteBuffer.allocateDirect(SIZE * SIZE * 3 * 4).order(ByteOrder.nativeOrder())
+        for (p in pixels) { input.putFloat(Color.blue(p).toFloat()); input.putFloat(Color.green(p).toFloat()); input.putFloat(Color.red(p).toFloat()) }
+        input.rewind()
+        val output = ByteBuffer.allocateDirect(SIZE * SIZE * 3).order(ByteOrder.nativeOrder())
+        synchronized(interpreter) { interpreter.run(input, output) }
+        output.rewind()
+        for (i in out.indices) {
+            val b = output.get().toInt() and 0xff
+            val g = output.get().toInt() and 0xff
+            val r = output.get().toInt() and 0xff
+            out[i] = withAlpha(Color.rgb(r, g, b), prepared.mask[i])
         }
         Bitmap.createBitmap(out, SIZE, SIZE, Bitmap.Config.ARGB_8888)
     }

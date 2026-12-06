@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -57,6 +58,8 @@ class GroupActions(
     val remove: (String) -> Unit = {},
     /** A member's own contact page, or Add contact for one who isn't a contact. */
     val openMember: (String) -> Unit = {},
+    /** A member who isn't this user's contact: asks them to pair (2026-12-06, hen: one tap, no QR code). */
+    val askMember: (String) -> Unit = {},
     val leave: () -> Unit = {},
     val delete: () -> Unit = {},
     /** When I'm away: Notify only (true) or Play aloud. */
@@ -197,6 +200,10 @@ private fun MemberRow(me: String, user: String, group: Group, invited: Boolean, 
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(com.chencohen.ptt.messaging.ChatNames.titleOf(contact, user), color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
             Text(labels.joinToString(" · "), color = LibraryColors.Muted, style = LibraryType.Caption)
+        }
+        // Not a contact (nor waiting to be): Add asks them, as Add someone does.
+        if (user != me && contact == null) {
+            com.chencohen.ptt.ui.style.TextAction(stringResource(R.string.group_member_add), { actions.askMember(user) }, Modifier.testTag("group_member_add_$user"))
         }
         if (owner && user != me) {
             Text(
