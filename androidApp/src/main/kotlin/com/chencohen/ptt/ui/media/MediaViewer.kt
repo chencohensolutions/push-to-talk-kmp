@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -47,6 +48,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -59,6 +61,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.awxkee.jxlcoder.JxlCoder
 import com.chencohen.ptt.R
 import com.chencohen.ptt.media.OriginalState
+import com.chencohen.ptt.media.ViewerQuality
 import com.chencohen.ptt.messaging.AttachmentContent
 import com.chencohen.ptt.messaging.MediaKind
 import androidx.compose.ui.draw.drawBehind
@@ -280,6 +283,10 @@ internal fun MediaViewer(
             }
         }
         val item = items.getOrNull(pager.currentPage)
+        // Preview or original, always said (2026-12-06, hen: "its not clear if i am viewing the preview or the original
+        // file, how to download the original file").
+        val quality = item?.let { ViewerQuality.of(it, originals["${message.id}/${it.id}"], message.outgoing, offerVideos = true) }
+        val getOriginal = { item?.let { open(message.id, it.id) }; Unit }
         if (bar > 0f) Row(
             Modifier.fillMaxWidth().graphicsLayer { alpha = p * bar }.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xAA000000), Color.Transparent)))
                 .statusBarsPadding().padding(horizontal = 4.dp, vertical = 6.dp),
@@ -291,6 +298,7 @@ internal fun MediaViewer(
             Column(Modifier.weight(1f)) {
                 Text(sender, color = Color.White, style = LibraryType.Body)
                 Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(message.at)), color = Color(0xCCFFFFFF), style = LibraryType.Tiny)
+                quality?.let { QualityChip(it, Modifier.padding(top = 4.dp)) }
             }
             if (items.size > 1) Text("${pager.currentPage + 1} / ${items.size}", color = Color.White, style = LibraryType.Tiny, modifier = Modifier.padding(end = 4.dp))
             // Crop and focus (2026-11-28, hen: "edit the composition after message sent"), on anyone's picture in the chat
@@ -348,11 +356,17 @@ internal fun MediaViewer(
                 Icon(LibraryIcons.Info, stringResource(R.string.media_info), tint = Color.White)
             }
         }
-        if (item != null && bar > 0f) {
-            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp).graphicsLayer { alpha = p * bar }) {
+        // With the bars hidden the chip stays, faint, in the corner, so what plays is still said.
+        if (quality != null && bar < 1f && !info) {
+            QualityChip(quality, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 16.dp, top = 12.dp).graphicsLayer { alpha = p * (1f - bar) * 0.75f })
+        }
+        // Get the original stays on screen while the preview plays, bars or not; how far it got shows with the bars.
+        val offering = (quality as? ViewerQuality.Preview)?.offer == true
+        if (item != null && (bar > 0f || offering) && !info) {
+            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp).graphicsLayer { alpha = p * if (offering) 1f else bar }) {
                 OriginalPill(
-                    item, originals["${message.id}/${item.id}"], again = { open(message.id, item.id) }, cancel = { cancel(message.id, item.id) },
-                    offer = item.kind == MediaKind.VIDEO && item.clip != null && !message.outgoing,
+                    item, originals["${message.id}/${item.id}"], again = getOriginal, cancel = { cancel(message.id, item.id) },
+                    offer = offering, quality = ViewerQuality.label(item.width, item.height),
                 )
             }
         }
@@ -368,7 +382,7 @@ internal fun MediaViewer(
         ) {
             if (small != null && part != null) ZoomMinimap(small, part, sharp = zoomHere?.atOriginalQuality == true)
         }
-        if (info && item != null) MediaInfoSheet(message, item, originals["${message.id}/${item.id}"], keeping, serverParts, close = { info = false })
+        if (info && item != null) MediaInfoSheet(message, item, originals["${message.id}/${item.id}"], keeping, serverParts, quality = quality, getOriginal = getOriginal, close = { info = false })
     }
 }
 
@@ -399,12 +413,14 @@ private fun ItemPage(
     // the player can't play opens in another app, as any file (2026-12-01).
     val videoFile = item.kind == MediaKind.FILE && item.mime.startsWith("video/")
     var unplayable by remember(item.id, ready?.path) { mutableStateOf(false) }
+    // Where the video is, kept as one player hands over to the next (preview clip, then the original).
+    val at = remember(item.id) { PlayAt() }
     when {
-        item.kind == MediaKind.VIDEO && ready != null -> Player(ready.path, shapeOf(item)) { MediaItem.fromUri(uriOf(ready.path)) }
+        item.kind == MediaKind.VIDEO && ready != null -> Player(ready.path, shapeOf(item), at) { MediaItem.fromUri(uriOf(ready.path)) }
         videoFile && ready != null && !unplayable -> Player(ready.path, shapeOf(item), failed = { unplayable = true }) { MediaItem.fromUri(uriOf(ready.path)) }
-        item.kind == MediaKind.VIDEO && state is OriginalState.Streaming -> StreamedPlayer(state, shapeOf(item), stream)
+        item.kind == MediaKind.VIDEO && state is OriginalState.Streaming -> StreamedPlayer(state, shapeOf(item), at, stream)
         // The preview clip, until the original is here: written once to the cache, played from there.
-        clipPath != null -> Player("clip:$clipPath", shapeOf(item)) { MediaItem.fromUri(Uri.fromFile(File(clipPath))) }
+        clipPath != null -> Player("clip:$clipPath", shapeOf(item), at) { MediaItem.fromUri(Uri.fromFile(File(clipPath))) }
         item.kind == MediaKind.IMAGE -> {
             val full by produceState<Bitmap?>(null, ready?.path) {
                 val path = ready?.path ?: return@produceState
@@ -477,13 +493,14 @@ private fun ItemPage(
 
 /** A picture that pinches and pans; a double tap zooms in or back. */
 @Composable
-private fun Player(key: String, shape: Float, build: (ExoPlayer.Builder) -> ExoPlayer.Builder = { it }, failed: () -> Unit = {}, media: () -> MediaItem) {
+private fun Player(key: String, shape: Float, at: PlayAt = PlayAt(), build: (ExoPlayer.Builder) -> ExoPlayer.Builder = { it }, failed: () -> Unit = {}, media: () -> MediaItem) {
     val context = LocalContext.current
     val player = remember(key) {
         build(ExoPlayer.Builder(context)).build().apply {
-            setMediaItem(media())
+            // From where the one before it stopped: the original takes over from the preview at the same second.
+            setMediaItem(media(), at.position)
+            playWhenReady = at.playing
             prepare()
-            playWhenReady = true
         }
     }
     // The video's own shape, fitted whole in the screen: a full-screen surface stretched it to the screen's shape
@@ -505,6 +522,8 @@ private fun Player(key: String, shape: Float, build: (ExoPlayer.Builder) -> ExoP
         }
         player.addListener(listener)
         onDispose {
+            at.position = player.currentPosition
+            at.playing = player.playWhenReady
             player.removeListener(listener)
             player.release()
         }
@@ -523,9 +542,9 @@ private fun shapeOf(item: AttachmentContent): Float = if (item.width > 0 && item
 /** An original video played from the server as it is read, never kept here (2026-11-28, hen). */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun StreamedPlayer(state: OriginalState.Streaming, shape: Float, stream: (String, String, Long) -> com.chencohen.ptt.media.OriginalStream?) {
+private fun StreamedPlayer(state: OriginalState.Streaming, shape: Float, at: PlayAt, stream: (String, String, Long) -> com.chencohen.ptt.media.OriginalStream?) {
     val key = "stream:${state.messageId}/${state.itemId}"
-    Player(key, shape, build = { builder ->
+    Player(key, shape, at, build = { builder ->
         builder.setMediaSourceFactory(
             androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(StreamDataSource.Factory { position -> stream(state.messageId, state.itemId, position) }),
         )
@@ -534,17 +553,11 @@ private fun StreamedPlayer(state: OriginalState.Streaming, shape: Float, stream:
 
 /** How far the original got, at the bottom: "Getting the original · 3 of 8 MB" with ✕, or why it didn't come. */
 @Composable
-private fun OriginalPill(item: AttachmentContent, state: OriginalState?, again: () -> Unit, cancel: () -> Unit, offer: Boolean = false) {
-    // A video playing its preview: Original asks for the whole one (2026-11-28, hen).
+private fun OriginalPill(item: AttachmentContent, state: OriginalState?, again: () -> Unit, cancel: () -> Unit, offer: Boolean = false, quality: String = "") {
+    // A video playing its preview: Get the original asks for the whole one (2026-11-28, hen), white and saying what
+    // comes and how big (2026-12-06, hen).
     if (state == null && offer) {
-        Row(
-            Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xCC1B1F20)).clickable(onClick = again).padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(LibraryIcons.Download, null, tint = Color.White, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.media_original_get, mb(item.size)), color = Color.White, style = LibraryType.Tiny)
-        }
+        GetOriginalButton(item, quality, again)
         return
     }
     val text = when (state) {
@@ -639,4 +652,56 @@ private fun openFile(context: Context, ready: OriginalState.Ready, item: Attachm
     val uri = if (ready.local) Uri.parse(ready.path) else FileProvider.getUriForFile(context, "${context.packageName}.calls", File(ready.path))
     val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, item.mime.ifEmpty { "*/*" }).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     runCatching { context.startActivity(Intent.createChooser(intent, item.name)) }
+}
+
+/** Where a video is and whether it plays, handed from one player to the next. */
+private class PlayAt(var position: Long = 0L, var playing: Boolean = true)
+
+/** The quality chip (2026-12-06, hen): grey for the preview, teal outline while the original comes, teal once here. */
+@Composable
+internal fun QualityChip(quality: ViewerQuality, modifier: Modifier = Modifier) {
+    val text = qualityText(quality)
+    val (fill, edge, ink) = when (quality) {
+        is ViewerQuality.Preview -> Triple(Color(0x66000000), Color(0x66FFFFFF), Color(0xFFDDDDDD))
+        is ViewerQuality.Coming -> Triple(Color(0x88000000), LibraryColors.Accent, Color(0xFF7FD1C7))
+        is ViewerQuality.Original -> Triple(LibraryColors.Accent, LibraryColors.Accent, Color.White)
+    }
+    Text(
+        text, color = ink, style = LibraryType.Tiny,
+        modifier = modifier.clip(RoundedCornerShape(12.dp)).background(fill)
+            .border(1.dp, edge, RoundedCornerShape(12.dp)).padding(horizontal = 9.dp, vertical = 3.dp)
+            .testTag("viewer_quality"),
+    )
+}
+
+@Composable
+internal fun qualityText(quality: ViewerQuality): String = when (quality) {
+    is ViewerQuality.Preview -> if (quality.label.isEmpty()) stringResource(R.string.media_quality_preview_plain) else stringResource(R.string.media_quality_preview, quality.label)
+    is ViewerQuality.Coming -> quality.percent?.let { stringResource(R.string.media_quality_coming, it) } ?: stringResource(R.string.media_quality_coming_plain)
+    is ViewerQuality.Original -> when {
+        quality.label.isEmpty() -> stringResource(R.string.media_quality_original_plain)
+        quality.streamed -> stringResource(R.string.media_quality_streamed, quality.label)
+        else -> stringResource(R.string.media_quality_original, quality.label)
+    }
+}
+
+/** "⤓ Get the original · 4K  280 MB": white, the one main action on a preview playing (2026-12-06, hen). */
+@Composable
+internal fun GetOriginalButton(item: AttachmentContent, quality: String, get: () -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(26.dp)).background(Color.White).clickable(onClick = get)
+            .padding(start = 18.dp, end = 20.dp, top = 12.dp, bottom = 12.dp).testTag("viewer_get_original"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(LibraryIcons.Download, null, tint = Color(0xFF111111), modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            if (quality.isEmpty()) stringResource(R.string.media_original_get_plain) else stringResource(R.string.media_original_get_quality, quality),
+            color = Color(0xFF111111), style = LibraryType.Body, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+        )
+        if (item.size > 0) {
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.media_original_size, mb(item.size)), color = Color(0xFF555555), style = LibraryType.Tiny)
+        }
+    }
 }

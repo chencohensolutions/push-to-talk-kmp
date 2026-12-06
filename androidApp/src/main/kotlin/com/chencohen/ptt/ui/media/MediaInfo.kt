@@ -64,6 +64,10 @@ internal fun MediaInfoSheet(
     original: OriginalState?,
     keeping: suspend (messageId: String, itemId: String) -> MediaKeeping?,
     serverParts: suspend (messageId: String, itemId: String) -> List<ServerPart>,
+    /** What the viewer shows now, said first (2026-12-06, hen); null: a file. */
+    quality: com.chencohen.ptt.media.ViewerQuality? = null,
+    /** Get the original, as the viewer's button. */
+    getOriginal: () -> Unit = {},
     close: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -98,6 +102,9 @@ internal fun MediaInfoSheet(
                     Icon(LibraryIcons.Close, stringResource(R.string.media_info_close), tint = Color.White, modifier = Modifier.size(18.dp))
                 }
             }
+
+            // Shown now: the preview (and Get the original) or the original, before the details (2026-12-06, hen).
+            quality?.let { ShownNow(it, item, getOriginal) }
 
             Heading(stringResource(R.string.media_info_original))
             Line(listOfNotNull(
@@ -385,4 +392,31 @@ internal fun requestLine(r: com.chencohen.ptt.media.OriginalRequest, name: Strin
     )
     val who = if (r.device > 0) stringResource(R.string.media_info_peer_phone, name, r.device) else name
     return "$who · ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(r.at))} · $result"
+}
+
+/** The top of Info: what the viewer shows now, the original's resolution, and Get the original while it is offered. */
+@Composable
+private fun ShownNow(quality: com.chencohen.ptt.media.ViewerQuality, item: AttachmentContent, getOriginal: () -> Unit) {
+    val original = com.chencohen.ptt.media.ViewerQuality.label(item.width, item.height)
+    val size = if (item.width > 0 && item.height > 0) "${item.width} × ${item.height}" else ""
+    Column(
+        Modifier.padding(top = 4.dp, bottom = 4.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF263033))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            when (quality) {
+                is com.chencohen.ptt.media.ViewerQuality.Preview -> stringResource(R.string.media_info_now_preview, quality.label)
+                is com.chencohen.ptt.media.ViewerQuality.Coming -> stringResource(R.string.media_info_now_coming)
+                is com.chencohen.ptt.media.ViewerQuality.Original -> stringResource(R.string.media_info_now_original, quality.label)
+            }.trim(),
+            color = Color.White, style = LibraryType.Body, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+        )
+        if (quality !is com.chencohen.ptt.media.ViewerQuality.Original && original.isNotEmpty()) {
+            Text(stringResource(R.string.media_info_original_is, original, size), color = Color(0xFFA9B4B1), style = LibraryType.Tiny)
+        }
+        if ((quality as? com.chencohen.ptt.media.ViewerQuality.Preview)?.offer == true) {
+            Box(Modifier.padding(top = 6.dp)) { GetOriginalButton(item, original, getOriginal) }
+        }
+    }
 }
