@@ -14,12 +14,11 @@ class ReadMarksTest {
     fun anOnlineReaderWhoReadAllOfMineSitsAtTheChatsEnd() {
         // 2026-12-05 (hen): they read all of mine, answered, and are online: their face is under their last message.
         val chat = listOf(mine("a", 1, MessageStatus.READ), mine("b", 2, MessageStatus.READ), theirs("c", 3), theirs("d", 4))
+        // 2026-12-06 (hen): writing after reading mine counts as reading up to it, online or not.
         val places = ReadMarks.places(chat)
-        assertEquals(setOf("b"), places.map { it.host }.toSet())
-        val atEnd = ReadMarks.toEnd(places, "b", chat.last(), setOf("sharon"))
-        assertEquals(setOf("d"), atEnd.map { it.host }.toSet(), "the ringed face and its dashed circle together")
-        assertTrue(ReadMarks.gaps(atEnd).getValue("d").any { it.read })
-        // Not online: under my last message, as before.
+        assertEquals(setOf("d"), places.map { it.host }.toSet())
+        assertTrue(ReadMarks.gaps(places).getValue("d").any { it.read })
+        assertEquals(places, ReadMarks.toEnd(places, "b", chat.last(), setOf("sharon")))
         assertEquals(places, ReadMarks.toEnd(places, "b", chat.last(), emptySet()))
         // My last one not read yet: it stays where it is.
         val unread = listOf(mine("a", 1, MessageStatus.READ), mine("b", 2, MessageStatus.DELIVERED), theirs("c", 3))
@@ -227,7 +226,12 @@ class ReadMarksTest {
         val b = mine("b", 2, MessageStatus.DELIVERED).copy(deliveredAt = 60)
         val c = mine("c", 3, MessageStatus.SENT)
         val marks = ReadMarks.marks(listOf(a, theirs("t", 2), b, c))
-        assertEquals(listOf(ReadMarks.Mark("sharon", read = true, at = 50)), marks["a"])
+        // They read a and then wrote t: their face sits under t.
+        assertNull(marks["a"])
+        assertEquals(listOf(ReadMarks.Mark("sharon", read = true, at = 2)), marks["t"])
+        // t came before they read a: their face stays at a.
+        val early = ReadMarks.marks(listOf(a.copy(status = MessageStatus.DELIVERED, readAt = null), theirs("t", 2), b, c))
+        assertNull(early["t"])
         assertEquals(listOf(ReadMarks.Mark("sharon", read = false, at = 60)), marks["b"])
         assertNull(marks["c"])
         // They read on: one gap for both, the dashed circle under the ringed face.

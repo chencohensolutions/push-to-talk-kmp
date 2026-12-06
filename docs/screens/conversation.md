@@ -118,6 +118,9 @@ read, gliding down as they read; a tap shows when they read it ("read 20:44"). W
 very end, and when they start Live typing that circle grows into their live draft (and back if they clear it). When the chat's last message is theirs,
 they read all of mine and I see them online, their circle sits under that last message, at the chat's end, not under
 my last one (2026-12-05, hen; `ReadMarks.toEnd`, one to one).
+One to one, as in a group (2026-12-06, hen: "make in one on one chat the same logic"): a message they wrote after
+reading my last one counts as read and received up to it, so their circle moves under it; written before they read
+mine, it moves nothing (`ReadMarks.progress`).
 No circle when they turned Show I've read off for this chat: their phone sends no read receipts then (their marks
 stop at the dot). Hiding one's presence doesn't hide reading; the reader's phone decides, not mine (2026-12-05: hiding
 my own presence hides everyone's from me, and it used to hide every circle too). A delivered receipt that couldn't go

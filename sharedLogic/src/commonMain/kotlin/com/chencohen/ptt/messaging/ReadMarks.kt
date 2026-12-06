@@ -113,6 +113,14 @@ object ReadMarks {
                         received[who] = i
                         read[who] = i
                     }
+                } else {
+                    // One to one the same (2026-12-06, hen: "make in one on one chat the same logic"): their message
+                    // counts as read by them when they had read my last one before it.
+                    val before = (i - 1 downTo 0).firstOrNull { j -> messages[j].outgoing } ?: -1
+                    if (before >= 0 && (read[m.user] ?: -1) >= before) {
+                        received[m.user] = i
+                        read[m.user] = i
+                    }
                 }
                 return@forEachIndexed
             }
@@ -173,7 +181,7 @@ object ReadMarks {
         var last: TextMessage? = null
         messages.forEachIndexed { i, m ->
             // In a group every message has a gap: a face sits after the last one they read, whoever wrote it.
-            if ((m.outgoing || members != null) && anchor(m)) last = m
+            if (anchor(m)) last = m
             gapAt[i] = last
         }
         val out = ArrayList<Place>()
@@ -182,13 +190,13 @@ object ReadMarks {
             val readAt = progress.read[who]?.takeIf { who !in hiddenReaders }
             readAt?.let { gapAt[it] }?.let { gap ->
                 val m = messages[readAt]
-                out += Place(who, read = true, at = if (members == null) m.readAt else m.readBy[who] ?: m.at.takeIf { m.author == who }, host = gap.id)
+                out += Place(who, read = true, at = if (members == null) (if (m.outgoing) m.readAt else m.at) else m.readBy[who] ?: m.at.takeIf { m.author == who }, host = gap.id)
             }
             // Read past it (a group's later message of someone else's): their phone has it all, no dashed circle up there.
             if (readAt != null && receivedAt != null && readAt > receivedAt) continue
             receivedAt?.let { gapAt[it] }?.let { gap ->
                 val m = messages[receivedAt]
-                out += Place(who, read = false, at = if (members == null) m.deliveredAt ?: m.readAt else m.deliveredTo[who] ?: m.readBy[who] ?: m.at.takeIf { m.author == who }, host = gap.id)
+                out += Place(who, read = false, at = if (members == null) (if (m.outgoing) m.deliveredAt ?: m.readAt else m.at) else m.deliveredTo[who] ?: m.readBy[who] ?: m.at.takeIf { m.author == who }, host = gap.id)
             }
         }
         return out
