@@ -1063,10 +1063,15 @@ private fun ConversationScreenIn(
         val placesNow = androidx.compose.runtime.rememberUpdatedState(rows.places)
         val homes = remember(user) { MarkHomes() }
         // Faces of one thread's tray don't walk from reply to reply: they come in at their new place.
+        // A gap in a thread is a reply's, its tray's top, or the foot after its replies (ReadMarks.inThreads): by the
+        // message they answer.
         homes.together = { a, b ->
-            val ra = allMessages.firstOrNull { it.id == a }?.replyTo
-            val rb = allMessages.firstOrNull { it.id == b }?.replyTo
-            ra != null && rb != null && ra.id == rb.id && ra.item == rb.item
+            fun rootOf(host: String): String? {
+                val m = allMessages.firstOrNull { it.id == ReadMarks.hostMessage(host) } ?: return null
+                return m.replyTo?.id ?: m.id.takeIf { host.startsWith("foot@") }
+            }
+            val ra = rootOf(a)
+            ra != null && ra == rootOf(b) && (a.contains('@') || b.contains('@') || allMessages.firstOrNull { it.id == a }?.replyTo?.item == allMessages.firstOrNull { it.id == b }?.replyTo?.item)
         }
         val marks by remember(user) { androidx.compose.runtime.derivedStateOf { homes.shown(placesNow.value) } }
         // My last message (a reply too): its faces' room is always kept (MarkGap.keep), so their face only fades in there.
@@ -1093,6 +1098,20 @@ private fun ConversationScreenIn(
         }
         val marksAcross = marksAcross((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 24).dp)
         val nameOfMark: (String) -> String = { who -> if (group == null) contact?.name ?: who else who }
+        // My last message is a reply kept under message [root]: the room is kept in the gap after its replies (ReadMarks.foot).
+        val lastKeptUnder = lastMine?.takeIf { it in time.kept }?.let { id -> allMessages.firstOrNull { it.id == id }?.replyTo?.id }
+        // Faces in a tray (ReadMarks.inThreads): after each reply that is in its place here (kept under the message: the
+        // later ones are faced in their own part), and over the first one, who stopped at the message itself.
+        val trayFaces: @Composable (TextMessage) -> Unit = { m ->
+            if (m.id in time.kept) MarkGap(m.id, marks[m.id].orEmpty(), homes, marksAcross, nameOfMark, shownBy = facesLine)
+        }
+        // In a later part: after each of its replies but its last, whose faces are after the part (its foot).
+        val pieceFaces: @Composable (TextMessage) -> Unit = { m -> if (m.id !in time.kept) MarkGap(m.id, marks[m.id].orEmpty(), homes, marksAcross, nameOfMark, shownBy = facesLine) }
+        val trayTop: (List<TextMessage>) -> (@Composable () -> Unit)? = { replies ->
+            replies.firstOrNull()?.takeIf { it.id in time.kept }?.let { first ->
+                { ReadMarks.threadTop(first.id).let { host -> MarkGap(host, marks[host].orEmpty(), homes, marksAcross, nameOfMark, shownBy = facesLine) } }
+            }
+        }
         // Writing in the chat (2026-11-23, hen): the draft bubble at the end of the list.
         val canWrite = canWriteHere(group, contact)
         val draft = remember(user) { ChatDraft() }
@@ -1460,6 +1479,8 @@ private fun ConversationScreenIn(
                         footer = tray?.later?.let { later -> { ThreadLink(laterLabel(tray.after, tray.nextAt), { jump(later, true) }) } },
                         glow = { if (litKey == root.id) glow.value else 0f },
                         live = live,
+                        faces = trayFaces,
+                        top = trayTop(thread),
                         chipKey = chipKey,
                         looksUnread = looksUnread,
                         reach = reachOf,
@@ -1491,6 +1512,8 @@ private fun ConversationScreenIn(
                             opens = row.opens, closes = row.closes,
                             footer = row.later?.let { later -> { ThreadLink(laterLabel(row.after, row.nextAt), { jump(later, true) }) } },
                             live = row.live,
+                            faces = trayFaces,
+                            top = if (row.opens) trayTop(row.replies) else null,
                             chipKey = chipKey,
                             looksUnread = looksUnread,
                             reach = reachOf,
@@ -1851,7 +1874,7 @@ private fun ConversationScreenIn(
                         // handed only to its like (2026-11-29, hen: "it's happening when revealing threads").
                         row is ChatRow.Piece -> Isolated {
                             val root = row.root
-                            val faces = row.mineLast?.let { marks[it] }.orEmpty()
+                            val faces = row.foot?.let { marks[it] }.orEmpty()
                             // A later part the writing box starts at the chat's end rises with the box, one move (no fade of its own), and goes with it.
                             val boxPart = boxUi.boxOfPart(row.key)
                             Column(Modifier.animateItem(if (boxPart != null) null else ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f).then(if (boxPart != null) Modifier.boxGrow(boxUi, boxPart, fromBottom = true) else Modifier).rowSpace(row)) {
@@ -1882,16 +1905,17 @@ private fun ConversationScreenIn(
                                         looksUnread = looksUnread,
                                         reach = reachOf,
                                         fullText = row.fullText,
+                                        faces = pieceFaces,
                                     )
                                 }
-                                row.mineLast?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark, keep = it == lastMine, shownBy = facesLine, box = boxUi) }
+                                row.foot?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark, keep = lastMine != null && row.replies.any { r -> r.id == lastMine }, shownBy = facesLine, box = boxUi) }
                               }
                             }
                         }
                         // More of a long part's replies: rows of its own, going on from its first.
                         row is ChatRow.PieceTray -> Isolated {
                             val root = row.root
-                            val faces = row.mineLast?.let { marks[it] }.orEmpty()
+                            val faces = row.foot?.let { marks[it] }.orEmpty()
                             Column(Modifier.animateItem(ease, move, ease).zIndex(if (faces.isEmpty()) 0f else 1f).rowSpace(row)) {
                                 MemberHue(if (root.outgoing) null else root.author) {
                                     ThreadPieceMore(
@@ -1905,9 +1929,10 @@ private fun ConversationScreenIn(
                                         chipKey = chipKey,
                                         looksUnread = looksUnread,
                                         reach = reachOf,
+                                        faces = pieceFaces,
                                     )
                                 }
-                                row.mineLast?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark, keep = it == lastMine, shownBy = facesLine, box = boxUi) }
+                                row.foot?.let { MarkGap(it, faces, homes, marksAcross, nameOfMark, keep = lastMine != null && row.replies.any { r -> r.id == lastMine }, shownBy = facesLine, box = boxUi) }
                             }
                         }
                         // A picture message, a row for each part of it (2026-11-29, hen: "I think it's architecture"; one
@@ -2039,8 +2064,8 @@ private fun ConversationScreenIn(
                                 }
                                 if (bottom != null) {
                                     if (gapUnder(message)) MarkGap(message.id, faces, homes, marksAcross, nameOfMark, keep = message.id == lastMine, shownBy = facesLine, box = boxUi)
-                                    // The faces of my last reply that stayed under it.
-                                    bottom.keptReply?.let { r -> MarkGap(r, marks[r].orEmpty(), homes, marksAcross, nameOfMark, keep = r == lastMine, shownBy = facesLine, box = boxUi) }
+                                    // After the replies kept under it: who has, or read, all of them (ReadMarks.foot).
+                                    if (threading.threads.containsKey(message.id)) ReadMarks.foot(message.id).let { f -> MarkGap(f, marks[f].orEmpty(), homes, marksAcross, nameOfMark, keep = lastKeptUnder == message.id, shownBy = facesLine, box = boxUi) }
                                 }
                             }
                         }
@@ -2134,8 +2159,8 @@ private fun ConversationScreenIn(
                           }
                           }
                           if (gapUnder(message)) MarkGap(message.id, faces, homes, marksAcross, nameOfMark, keep = message.id == lastMine, shownBy = facesLine, box = boxUi)
-                          // The faces of my last reply that stayed under it.
-                          row.keptReply?.let { r -> MarkGap(r, marks[r].orEmpty(), homes, marksAcross, nameOfMark, keep = r == lastMine, shownBy = facesLine, box = boxUi) }
+                          // After the replies kept under it: who has, or read, all of them (ReadMarks.foot).
+                          if (threading.threads.containsKey(message.id)) ReadMarks.foot(message.id).let { f -> MarkGap(f, marks[f].orEmpty(), homes, marksAcross, nameOfMark, keep = lastKeptUnder == message.id, shownBy = facesLine, box = boxUi) }
                         }
                         }
                     }

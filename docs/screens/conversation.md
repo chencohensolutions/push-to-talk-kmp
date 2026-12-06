@@ -681,6 +681,14 @@ fill does):
   between, while the gap it leaves closes and the one it comes to opens, all in one move; the bubbles follow in the same
   frame and the chat stays anchored at its end. A face whose new gap is not on screen yet (a message just sent, still
   coming in) stays where it is until it is, then glides.
+- **In threads** (2026-12-06, hen, after two faces stacked under a picture: read for the picture, received for a reply on
+  it): the chat's messages and the replies are one line in time, so each person still has one ringed face and one
+  dashed circle, at the same 22 dp, where they stop (`ReadMarks.inThreads`). Stopped at the message itself, before
+  its replies: inside the tray, over its first reply. Stopped at a reply: inside the tray, after that reply. Stopped at
+  the last reply of a place a thread shows (the replies under the message, or a later part): outside the thread, in the
+  gap after it; so once someone has, or read, all of a thread, its tray has no faces. Every reply is such a place, in a
+  group too. A message's tray also lists its later replies; their faces show only in their later part, where they came.
+  Mocks: project files `thread-receipts/`.
 - Several people in one gap stand side by side, 4 dp apart, from my side inward, never over one another: ringed faces
   first, then dashed circles, each by name (so nothing shuffles as others move on). "+N" only when the row is full (13
   faces on a 360 dp wide phone).
@@ -1078,7 +1086,9 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   each frame is laid out: scrolling from inside the list's measuring crashed the app, hen 18:07), so all that changes
   grows and shrinks below it. The later parts further down are the same either way (the latest part's picture big, its
   words whole). Other pictures and the words are as they were; each picture folds on its own. A reply to the WHOLE
-  message: the message's pictures fold to one slim line with small thumbnails ("our trip · 3 pictures"; the first
+  message: its latest part shows the picture big when the message has one (`ChatRows.widePicture`), the whole message
+  over its replies when it has several (`ChatRow.Piece.showMessage`; 2026-12-06, hen: the part had only a tiny hint
+  while the picture was folded above); the message's pictures fold to one slim line with small thumbnails ("our trip · 3 pictures"; the first
   picture's row shows it, the others stay as empty rows, `ChatRow.MediaItem.hidden`, so opening is one eased move of
   all their heights), its words and its tray (by the same rule) under it. Decided when the rows are worked out
   (`ChatRows.folds`), never while scrolling. A TEXT message (2026-12-02, hen: "when replying on a message, can you make

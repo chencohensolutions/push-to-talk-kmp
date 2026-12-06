@@ -215,6 +215,39 @@ object ReadMarks {
     }
 
     /**
+     * Faces in threads (2026-12-06, hen, thread-receipts mocks: two faces stacked under a picture, "read" for the
+     * picture and "got" for a reply on it, didn't say which was which). The chat's messages and the replies are one
+     * line in time, so each person still has one ringed face and one dashed circle, now in the thread where they stop:
+     * after a reply ([places]' host is the reply), or under the message inside its tray when they stopped at the
+     * message itself, before its replies ([threadTop] of its first reply kept under it). Where they stop at the last
+     * reply of a place a thread shows (the replies kept under the message, or a later part), the face is outside the
+     * thread, in the gap after it ([foot] of the message, or of the part by its first reply): once someone has, or
+     * read, all of a thread, its tray has no faces ("if someone received all replies and messages the dashed circle
+     * should be outside the thread", "if she read everything remove the faces from the thread").
+     */
+    fun inThreads(places: List<Place>, replies: Replies, timeline: Replies.Timeline): List<Place> {
+        if (replies.threads.isEmpty()) return places
+        val moved = HashMap<String, String>()
+        for ((root, items) in replies.threads) {
+            val kept = items.values.flatten().filter { it.id in timeline.kept }.sortedBy { it.at }
+            if (kept.isEmpty()) continue
+            moved[root] = threadTop(kept.first().id)
+            moved[kept.last().id] = foot(root)
+        }
+        for (piece in timeline.pieces) moved[piece.replies.last().id] = foot(piece.replies.first().id)
+        return places.map { p -> moved[p.host]?.let { p.copy(host = it) } ?: p }
+    }
+
+    /** The gap after a thread's place: after the replies kept under message [id], or after the later part whose first reply is [id]. */
+    fun foot(id: String): String = "foot@$id"
+
+    /** The gap inside a tray over its first reply [id]: who stopped at the message itself, before its replies. */
+    fun threadTop(id: String): String = "top@$id"
+
+    /** The message or reply a gap ([foot], [threadTop], or a message's own id) belongs to. */
+    fun hostMessage(host: String): String = host.substringAfter('@')
+
+    /**
      * The faces of each gap, by its message's id: ringed faces first, then dashed circles, each by name (a steady
      * order: nothing shuffles as others move); a dashed circle in the gap of the same person's ringed face is
      * [Mark.under] it.
