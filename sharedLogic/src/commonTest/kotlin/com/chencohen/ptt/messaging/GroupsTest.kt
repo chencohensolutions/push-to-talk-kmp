@@ -298,7 +298,13 @@ class GroupsTest {
         // key on its next refresh, gets her sender key when her next message doesn't open, and the missed ones from Hen.
         var clock = 1_000_000L
         val server = FakeServer()
-        val (hen, dana, noa) = trip(server)
+        val hen = GroupPhone(server, "hen", this, 1, clock = { clock })
+        val dana = GroupPhone(server, "dana", this, 2, clock = { clock })
+        val noa = GroupPhone(server, "noa", this, 3, clock = { clock })
+        listOf(hen, dana, noa).forEach { it.controller.start() }
+        advanceUntilIdle()
+        pair(hen, dana)
+        pair(hen, noa)
         val id = makeTrip(hen, dana, noa)
         val oldKey = dana.engine.identityKey()!!
         clock += 60_000
@@ -316,6 +322,7 @@ class GroupsTest {
         advanceUntilIdle()
         assertContentEquals(again.engine.identityKey(), noa.engine.trustedIdentity("dana"))
         assertTrue(noa.chat(id).any { it.body == "missed" }, "from the owner's history")
+        // A minute on, her next message asks for her sender key again (once a minute at most).
         clock += 120_000
         again.messaging.sendText(Group.chatOf(id), "and now")
         advanceUntilIdle()
