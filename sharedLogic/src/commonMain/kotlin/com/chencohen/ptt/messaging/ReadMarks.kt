@@ -97,6 +97,17 @@ object ReadMarks {
             // In a group a member's phone having and reading others' messages count too (2026-12-05, hen).
             if (!m.outgoing) {
                 if (members != null) {
+                    // Writing a message counts as reading it, and so all before it, but only when they had read the
+                    // last one before it that isn't theirs (2026-12-06, hen: "only if they read and received the previous
+                    // message from other member ... it is possible to send a message without receiving someone else's
+                    // message yet"). Otherwise their face stays where their receipts put it.
+                    m.author?.takeIf { it in members }?.let { who ->
+                        val before = (i - 1 downTo 0).firstOrNull { j -> messages[j].outgoing || messages[j].author != who } ?: -1
+                        if (before < 0 || (read[who] ?: -1) >= before) {
+                            received[who] = i
+                            read[who] = i
+                        }
+                    }
                     for (who in m.deliveredTo.keys) if (who in members) received[who] = i
                     for (who in m.readBy.keys) if (who in members) {
                         received[who] = i
@@ -171,13 +182,13 @@ object ReadMarks {
             val readAt = progress.read[who]?.takeIf { who !in hiddenReaders }
             readAt?.let { gapAt[it] }?.let { gap ->
                 val m = messages[readAt]
-                out += Place(who, read = true, at = if (members == null) m.readAt else m.readBy[who], host = gap.id)
+                out += Place(who, read = true, at = if (members == null) m.readAt else m.readBy[who] ?: m.at.takeIf { m.author == who }, host = gap.id)
             }
             // Read past it (a group's later message of someone else's): their phone has it all, no dashed circle up there.
             if (readAt != null && receivedAt != null && readAt > receivedAt) continue
             receivedAt?.let { gapAt[it] }?.let { gap ->
                 val m = messages[receivedAt]
-                out += Place(who, read = false, at = if (members == null) m.deliveredAt ?: m.readAt else m.deliveredTo[who] ?: m.readBy[who], host = gap.id)
+                out += Place(who, read = false, at = if (members == null) m.deliveredAt ?: m.readAt else m.deliveredTo[who] ?: m.readBy[who] ?: m.at.takeIf { m.author == who }, host = gap.id)
             }
         }
         return out

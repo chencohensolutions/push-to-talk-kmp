@@ -678,6 +678,10 @@ fill does):
   first, then dashed circles, each by name (so nothing shuffles as others move on). "+N" only when the row is full (13
   faces on a 360 dp wide phone).
 - A tap on the faces opens a small card under them: each person, and "read 01:53" or "received 01:54".
+- In a group a member's own message counts as read by them, and so all before it, when they had read the last one
+  before it that isn't theirs; otherwise their faces stay where their receipts put them (2026-12-06, hen: a message can
+  be sent before someone else's reached them). Sending from a chat (its screen or the floating window) sends the read
+  receipt for what came before first.
 - A face moves only when their receipt comes (2026-12-06, hen). Before, a message sent while they had the chat in view
   was taken as read at once, so a ring showed read while the bubble still waited for their phone to say it had it.
   In a group the member's phone tells the group it read a message as it came, as one to one does (2026-12-06: it only

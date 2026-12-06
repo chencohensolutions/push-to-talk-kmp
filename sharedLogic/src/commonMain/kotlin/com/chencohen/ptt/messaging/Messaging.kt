@@ -3227,6 +3227,9 @@ internal class Messaging(
      * connected it waits in the outbox and goes when it is ([flushOutbox]).
      */
     suspend fun sendText(user: String, body: String): TextMessage {
+        // Writing in a chat, from its screen or the floating window, reads what came before (2026-12-06, hen): the read
+        // receipt goes first, so the others' phones see it before the message.
+        markRead(user)
         val message = TextMessage(newId(), user, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = takeReplying(user), tone = takeTone(user))
         store.putMessage(message)
         publish()
@@ -3240,6 +3243,7 @@ internal class Messaging(
      * reply to a reply answers that one's message, as [replyTo]; a message not in the chat any more: a plain message.
      */
     suspend fun sendReply(chat: String, body: String, id: String, item: String): TextMessage {
+        markRead(chat)
         val ref = replyRef(chat, id, item)
         if (ref != null) store.message(ref.id)?.takeIf { ref.item in it.repliesFolded }?.let { store.putMessage(it.copy(repliesFolded = it.repliesFolded - ref.item)) }
         val message = TextMessage(newId(), chat, outgoing = true, body = body, at = now(), status = MessageStatus.PENDING, replyTo = ref, tone = takeTone(chat))
