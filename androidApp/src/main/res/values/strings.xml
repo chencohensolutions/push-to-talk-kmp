@@ -1213,7 +1213,21 @@
     <string name="storage_videos_section">Videos</string>
     <string name="storage_original_videos">Get original videos at once</string>
     <string name="storage_original_videos_body">Off: a video opens with its preview, and Original fetches the rest</string>
-    <string name="media_original_get">Original · %1$s MB</string>
+    <string name="media_original_size">%1$s MB</string>
+    <string name="media_original_get_quality">Get the original · %1$s</string>
+    <string name="media_original_get_plain">Get the original</string>
+    <!-- The viewer's quality chip: what plays or shows now (2026-12-06). %1$s: 4K, 1080p, … -->
+    <string name="media_quality_preview">Preview · %1$s</string>
+    <string name="media_quality_preview_plain">Preview</string>
+    <string name="media_quality_coming">Original coming · %1$d%%</string>
+    <string name="media_quality_coming_plain">Original coming</string>
+    <string name="media_quality_original">Original · %1$s</string>
+    <string name="media_quality_original_plain">Original</string>
+    <string name="media_quality_streamed">Original · %1$s · streamed</string>
+    <string name="media_info_now_preview">Shown now: the preview %1$s</string>
+    <string name="media_info_now_coming">Shown now: the preview, until the original is here</string>
+    <string name="media_info_now_original">Shown now: the original %1$s</string>
+    <string name="media_info_original_is">The original is %1$s (%2$s).</string>
     <string name="media_original_videos_title">Original videos</string>
     <string name="media_original_videos_follow">As in Settings</string>
     <string name="media_original_videos_follow_on">Now: downloaded as a video opens</string>
