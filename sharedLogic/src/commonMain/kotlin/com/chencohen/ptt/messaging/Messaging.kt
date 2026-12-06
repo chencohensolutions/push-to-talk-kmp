@@ -1026,9 +1026,7 @@ internal class Messaging(
             if (!read && message.media?.quiet != true) notifier?.incomingGroup(group, store.messagesWith(group.chat).filter { !it.outgoing && !it.read })
             if (!message.outgoing) scope.launch {
                 previewsHere(group.chat, message.id)
-                // Read at once (the chat on screen): one read receipt, which says delivered too (2026-12-06: hen's read
-                // circles stayed above messages the members had on screen; then the read came a send after the delivered).
-                if (read && sendsRead(group.chat)) sendGroupRead(group, message.id) else sendGroupDelivered(group, message.id)
+                sendArrived(group.chat, message.id, read)
             }
         },
         onClip = { group, author, clip, at ->
@@ -1038,7 +1036,7 @@ internal class Messaging(
             if (fresh && !mine) {
                 val readNow = readsAtOnce(group.chat)
                 scope.launch {
-                    if (readNow && sendsRead(group.chat)) sendGroupRead(group, clip.id) else sendGroupDelivered(group, clip.id)
+                    sendArrived(group.chat, clip.id, readNow)
                 }
                 if (readNow) store.message(clip.id)?.let { store.putMessage(it.copy(read = true)) }
                 else if (clip.kind == ClipContent.VOICE) notifier?.incomingGroup(group, store.messagesWith(group.chat).filter { !it.outgoing && !it.read })
@@ -3397,43 +3395,16 @@ internal class Messaging(
         unread.forEach { store.putMessage(it.copy(read = true)) }
         publish()
         notifier?.read(user)
-        if (!sendsRead(user)) return
-        // In a group: one receipt to the members, end to end, no push (their circles; 2026-11-23, hen).
-        Group.idOf(user)?.let { id ->
-            try {
-                groups.send(id, Content(receipt = ReceiptContent(true, unread.map { it.id })), PushKind.NONE)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
-            return
-        }
         sendReceipt(user, read = true, unread.map { it.id })
     }
 
     /**
-     * This phone has a group's message: told to the group, end to end, no push (2026-11-26, hen: the author's bubble
-     * fills once every member's phone has it). Not sent again when it fails: their reading it says as much.
+     * A message of theirs is on this phone, in a group or one to one alike: read at once (the chat on screen), one read
+     * receipt, which says received too (2026-12-06, hen: "read is also meant received"); else a received one. Only
+     * [sendReceipt]'s delivery differs between a group and one to one.
      */
-    private suspend fun sendGroupDelivered(group: Group, id: String) {
-        try {
-            groups.send(group.id, Content(receipt = ReceiptContent(false, listOf(id))), PushKind.NONE)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-        }
-    }
-
-    /** This phone read a group's message as it came (the chat on screen): told to the group, end to end, no push. */
-    private suspend fun sendGroupRead(group: Group, id: String) {
-        if (!sendsRead(group.chat)) return
-        try {
-            groups.send(group.id, Content(receipt = ReceiptContent(true, listOf(id))), PushKind.NONE)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-        }
-    }
+    private suspend fun sendArrived(chat: String, id: String, readNow: Boolean) =
+        sendReceipt(chat, read = readNow && sendsRead(chat), listOf(id))
 
     /**
      * Whether this phone tells [chat] what it read: not with Show I've read off for it (2026-12-01, hen: the options
@@ -3464,6 +3435,17 @@ internal class Messaging(
 
     private suspend fun sendReceipt(user: String, read: Boolean, ids: List<String>) {
         if (read && !sendsRead(user)) return
+        // In a group: one receipt to the members, end to end, no push (2026-11-23, hen). Not sent again when it fails:
+        // reading it says as much.
+        Group.idOf(user)?.let { id ->
+            try {
+                groups.send(id, Content(receipt = ReceiptContent(read, ids)), PushKind.NONE)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            return
+        }
         try {
             sender.send(user, Content(receipt = ReceiptContent(read, ids)), pushKind = PushKind.SYNC)
         } catch (e: CancellationException) {
@@ -4144,8 +4126,7 @@ internal class Messaging(
             scope.launch {
                 // Shared media is received once its previews are on this phone (2026-11-28, hen): only then the face.
                 previewsHere(contact.user, id)
-                // Read at once: one read receipt, which counts as received too (2026-12-06, hen: "read is also meant received").
-                sendReceipt(contact.user, read = read && sendsRead(contact.user), listOf(id))
+                sendArrived(contact.user, id, read)
             }
             if (!read && content.media?.quiet != true) notifier?.incoming(contact, store.messagesWith(contact.user).filter { !it.outgoing && !it.read })
         }
@@ -4180,7 +4161,7 @@ internal class Messaging(
             talk.receiveClip(contact.user, contact.user, clip, envelope.serverTimestamp, outgoingCopy = false)
             if (fresh) {
                 val read = readsAtOnce(contact.user)
-                scope.launch { sendReceipt(contact.user, read = read && sendsRead(contact.user), listOf(clip.id)) }
+                scope.launch { sendArrived(contact.user, clip.id, read) }
                 if (read) store.message(clip.id)?.let { store.putMessage(it.copy(read = true)) }
                 else if (clip.kind == ClipContent.VOICE) notifier?.incoming(contact, store.messagesWith(contact.user).filter { !it.outgoing && !it.read })
             }
