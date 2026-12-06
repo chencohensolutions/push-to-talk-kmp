@@ -34,6 +34,9 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -557,6 +560,24 @@ interface MessageNotifier {
     fun joined(contact: Contact) {}
 
     /**
+     * [user] asked to add this user by their email (2026-12-06, hen: one door to add someone): "<user> wants to add
+     * you" with Add and Ignore. [displayName] is how they named themselves, when known.
+     */
+    fun pairAsked(user: String, displayName: String?) {}
+
+    /** The ask from [user] was answered (here or on another phone) or withdrawn: its notification goes. */
+    fun pairAskAnswered(user: String) {}
+
+    /**
+     * [contact] scanned this phone's code in person and is paired at once, verified (2026-12-06, hen: one scan, no
+     * second Pair): "<user> added you" with Undo.
+     */
+    fun addedInPerson(contact: Contact) {}
+
+    /** A contact added this user to [group] and this phone joined it: "<owner> added you to <group>" with Open and Leave. */
+    fun addedToGroup(group: Group) {}
+
+    /**
      * [contact], already a contact, signed back in on a new phone with an invite link from this user, so their new key
      * is OK'd here without a tap (2026-12-06, hen: "Dana is back on Talk").
      */
@@ -975,6 +996,11 @@ internal class Messaging(
     }
     private val _state = MutableStateFlow(MessagingState())
 
+    private val _addedInPerson = MutableSharedFlow<String>(extraBufferCapacity = 4)
+
+    /** Someone scanned this phone's code in person and is paired (the Add contact screen turns into "<user> added you"). */
+    val addedInPerson: SharedFlow<String> = _addedInPerson.asSharedFlow()
+
     init {
         // The contacts' app versions as last told (AboutContent).
         _state.update { it.copy(versions = runCatching { versionsOf(settings.contactVersions) }.getOrDefault(emptyMap())) }
@@ -1028,6 +1054,7 @@ internal class Messaging(
 
     val groups: Groups = Groups(
         acceptMedia = { m, d -> media.accept(m, d) },
+        onAddedByContact = { group -> notifier?.addedToGroup(group) },
         onMedia = { group, author, device, content -> media.took(group.chat, author, device, content) },
         engine = engine, store = store, api = api, sender = sender, send = socket::send, scope = scope, now = now, random = random,
         me = ::device, publish = ::publish,
@@ -2814,7 +2841,14 @@ internal class Messaging(
 
     suspend fun newInvite(email: String?): NewInvite = newInvite(email, null, null)
 
-    private suspend fun newInvite(email: String?, name: String?, hours: Int?): NewInvite {
+    /**
+     * An invite for [name] at [email] that also puts them in [group], which this user owns (New group or Add members
+     * with an email nobody on the server has, 2026-12-06): once they joined and paired, this phone invites them, and
+     * their phone joins by itself since the owner is a contact.
+     */
+    suspend fun newGroupInvite(email: String, name: String, group: String): NewInvite = newInvite(email, name.trim(), INVITE_HOURS, group)
+
+    private suspend fun newInvite(email: String?, name: String?, hours: Int?, group: String? = null): NewInvite {
         val self = device() ?: throw IllegalStateException("This phone isn't registered")
         val identity = engine.identityKey() ?: throw IllegalStateException("No identity key yet")
         val discovery = settings.serverDiscovery ?: throw IllegalStateException("The server hasn't said who it is yet")
@@ -2823,7 +2857,7 @@ internal class Messaging(
         val code = created.code
         val secret = random.nextBytes(PairCode.SECRET_BYTES)
         val expires = parseTime(created.expiresAt) ?: (now() + 7.days.inWholeMilliseconds)
-        store.putInvite(Invite(PairCode.base64Url.encode(secret), code, expires, now(), viaLink = true))
+        store.putInvite(Invite(PairCode.base64Url.encode(secret), code, expires, now(), viaLink = true, group = group))
         dropOldInvites()
         val link = InviteLink(
             code = code,
@@ -2912,9 +2946,34 @@ internal class Messaging(
         return paired
     }
 
+    // --- Add someone by email (2026-12-06, hen: one door to add someone) ------------------------------------------
+
+    /** Who has [email] on this server: null when nobody does (Add someone then offers an invite). */
+    suspend fun lookUp(email: String): FoundUser? = api.userByEmail(email.trim())
+
+    /**
+     * Asks [user] to pair without meeting: the server gives a pairing token of theirs made for this user, their key
+     * comes from their prekey bundles (not verified, as a link), and the pair request goes as after a scan, with no
+     * secret, so their phone asks them. True when the pair is made (they had asked this user too), false while
+     * waiting for their Add.
+     */
+    suspend fun askToPair(user: String, displayName: String?): Boolean {
+        val self = device() ?: throw IllegalStateException("This phone isn't registered")
+        if (user == self.user) throw IllegalStateException("That's this user")
+        // They asked first: their request is taken.
+        if (store.requests().any { it.user == user }) return accept(user)
+        val (token, _) = api.requestPair(user)
+        val bundles = api.prekeyBundles(user, token)
+        val paired = pairWith(PairCode(user, bundles.identityKey, token, ByteArray(0), null), verified = false)
+        if (displayName != null) store.contact(user)?.let { if (it.displayName == null) store.putContact(it.copy(displayName = displayName)) }
+        publish()
+        return paired
+    }
+
     /** Confirms [user]'s pair request. True when the pair is made. */
     suspend fun accept(user: String): Boolean {
-        val request = store.requests().firstOrNull { it.user == user } ?: return false
+        // Taken already (an in-person scan or an invite confirms by itself): true when they are a contact.
+        val request = store.requests().firstOrNull { it.user == user } ?: return store.contact(user)?.paired == true
         val paired = api.confirmPair(user)
         val old = store.contact(user)
         store.putContact(
@@ -2930,6 +2989,7 @@ internal class Messaging(
             )
         )
         store.removeRequest(user)
+        notifier?.pairAskAnswered(user)
         publish()
         if (paired) {
             refreshContacts()
@@ -2940,6 +3000,7 @@ internal class Messaging(
 
     fun decline(user: String) {
         store.removeRequest(user)
+        notifier?.pairAskAnswered(user)
         if (store.contact(user) == null && !groups.knows(user)) engine.forget(user)
         publish()
     }
@@ -4300,6 +4361,9 @@ internal class Messaging(
     }
 
     private fun pairRequest(sender: String, request: PairRequestContent, sessionKey: ByteArray) {
+        if (request.secret.isEmpty() && request.user == sender && request.identityKey.contentEquals(sessionKey)) {
+            return askedToPair(sender, sessionKey)
+        }
         val secret = PairCode.base64Url.encode(request.secret)
         val invite = store.invites().firstOrNull { it.secret == secret && now() <= it.keptUntil() }
         if (invite == null || request.user != sender || !request.identityKey.contentEquals(sessionKey)) {
@@ -4323,17 +4387,63 @@ internal class Messaging(
         }
         engine.trustIdentity(sender, sessionKey)
         store.putRequest(PairRequest(sender, Base64.encode(sessionKey), now(), viaLink = invite.viaLink))
-        // Inviting them was the decision: an invite's request is confirmed without asking again.
-        if (invite.viaLink) {
+        // Making the invite was the decision, and so was showing the code in person (2026-12-06, hen: one scan pairs
+        // both, no second Pair): the request is confirmed without asking, and the notice has Remove or Undo.
+        scope.launch {
+            try {
+                if (!accept(sender)) return@launch
+                val contact = store.contact(sender) ?: return@launch
+                if (invite.viaLink) notifier?.joined(contact) else {
+                    notifier?.addedInPerson(contact)
+                    _addedInPerson.tryEmit(sender)
+                }
+                invite.group?.let { joinGroupByInvite(it, sender) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Left as a request: the user confirms it by hand.
+            }
+        }
+    }
+
+    /** An invite that also put [user] in [group]: this phone, the owner's, invites them now that they are a contact. */
+    private suspend fun joinGroupByInvite(group: String, user: String) {
+        val held = store.group(group)?.takeIf { !it.gone && it.owner == device()?.user } ?: return
+        if (held.member(user) != null) return
+        try {
+            groups.invite(group, listOf(user))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+        publish()
+    }
+
+    /**
+     * A pair request with no secret: [sender] asked by this user's email (requestPair). Kept for this user to answer
+     * (Add or Ignore), not verified; nothing changes for one who is a contact already.
+     */
+    private fun askedToPair(sender: String, sessionKey: ByteArray) {
+        val known = store.contact(sender)
+        if (known?.paired == true) return
+        if (known?.blocked == true) return
+        val key = Base64.encode(sessionKey)
+        // This user asked them too (both tapped Add): confirmed at once.
+        val askedThemToo = known != null && known.identityKey == key
+        engine.trustIdentity(sender, sessionKey)
+        store.putRequest(PairRequest(sender, key, now(), viaLink = true, asked = true))
+        publish()
+        if (askedThemToo) {
             scope.launch {
                 try {
-                    if (accept(sender)) store.contact(sender)?.let { notifier?.joined(it) }
+                    accept(sender)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    // Left as a request: the user confirms it by hand.
                 }
             }
+        } else {
+            notifier?.pairAsked(sender, null)
         }
     }
 

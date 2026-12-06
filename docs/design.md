@@ -128,7 +128,7 @@ words, sent with `PushKind.NONE` when they change; see docs/screens/conversation
 
 ### Pairing
 
-QR only, as the plan says:
+By QR code in person, by an invite link, or (2026-12-06, hen: one door to add someone) by email:
 
 1. **The Add contact code.** The showing phone asks `pairingToken` and shows
    `ptt://pair?v=1&u=<user>&k=<identity key>&t=<token>&s=<secret>&f=<server>` (`PairCode`): the user name, the
@@ -141,14 +141,24 @@ QR only, as the plan says:
    the secret, its user name and its identity key, every envelope carrying the token. Then it calls `confirmPair`
    (`WAITING`).
 3. **Check and confirm.** The showing phone keeps the request only when the secret is one of its codes', the user
-   in it is the envelope's sender, and the identity key is the one the session came on; then it asks its user. On
-   Pair it calls `confirmPair` (`PAIRED`), and both phones get a `PAIRED` envelope.
+   in it is the envelope's sender, and the identity key is the one the session came on; then it confirms by itself
+   (2026-12-06, hen: one scan pairs both; showing the code was the yes) with `confirmPair` (`PAIRED`), both phones get
+   a `PAIRED` envelope, and it says "<user> added you" with **Undo** (unpair), on the page and as a notification
+   (`MessageNotifier.addedInPerson`, `Messaging.addedInPerson`). The scanning phone asks nothing either: the scan is
+   its user's yes.
+4. **By email** (Add someone): `userByEmail(email)` says who has the address; `Messaging.askToPair(user)` asks the
+   server for a pairing token of theirs made for this user (`requestPair`, usable only by this user's pair request),
+   takes their identity key from `prekeyBundles(user, token)`, and pairs as after a scan with an **empty secret**. Their
+   phone keeps a request with no secret as an ask (`PairRequest.asked`), after the same checks of the sender and the
+   key, and asks its user ("<user> wants to add you", Add or Ignore; `MessageNotifier.pairAsked`); Add confirms. Both
+   sides are **not verified**, the key having come from the server. An ask from someone who is already a contact, or
+   blocked, is dropped; one from someone this phone asked too is confirmed at once.
 
 The screens: [Add contact](screens/add-contact.md) (from the pencil, New chat), and New chat, a contact's page and
 the safety number in [screens/contacts.md](screens/contacts.md); pair requests are cards in [Chats](screens/chats.md).
 A contact's page has the safety number, block and remove; the conversation is its own page (phase 3).
 
-A contact paired by QR is marked verified. `contacts` brings the list in line with the server (unpaired by the other
+A contact paired by QR is marked verified (both phones, 2026-12-06). `contacts` brings the list in line with the server (unpaired by the other
 side, blocked, devices, another identity key). Unpair forgets the contact, its sessions and its messages; block and
 unblock only change the server's block and the contact's flag.
 
@@ -332,6 +342,13 @@ what was shown (the server sends HIGH only to phones that registered notificatio
 - **Group chats** use phase 3's pieces under the chat key `#<id>` (`Group.chatOf`): the outbox, notifications (the
   group's name, each line with its author), typing (`MessagingState.typing` keyed `#<id>/<user>`), unread counts.
   Group texts carry their `author`; there are no delivered or read receipts in groups yet.
+- **Anyone on the server** (2026-12-06, hen: groups take anyone): the owner may invite someone who isn't its contact
+  (the server lets the owner and the invited reach each other until they answer). Their key is the one this phone
+  trusts for them from another group, or the one their prekey bundles give (not verified). A **contact's** invitation
+  is joined without asking (`Groups.joinByContact` once the owner's signed change names this user, then
+  `MessageNotifier.addedToGroup`: "<owner> added you to <group>" with Open and Leave); anyone else answers it. An email
+  nobody on the server has becomes an invite that carries the group (`Invite.group`, `Messaging.newGroupInvite`): once
+  the friend joined and paired, the owner's phone invites them, and theirs joins by itself.
 - **Not yet:** linking a phone doesn't send the groups' signed state (the new phone lists the groups from the server,
   and takes the state from the owner's next change); MLS if groups grow past 50.
 

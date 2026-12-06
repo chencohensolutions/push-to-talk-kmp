@@ -65,6 +65,11 @@ data class PairRequest(
     val receivedAt: Long,
     /** It carried the secret of an invite link this phone made, which may have been forwarded: not verified. */
     val viaLink: Boolean = false,
+    /**
+     * They asked by this user's email, without a code of this phone's (2026-12-06, Add someone): "<user> wants to add
+     * you", confirmed only when this user taps Add; not verified.
+     */
+    val asked: Boolean = false,
 )
 
 /** Where a text this phone sent stands. */
@@ -294,6 +299,8 @@ internal data class Invite(
     val expiresAt: Long,
     val madeAt: Long,
     val viaLink: Boolean = false,
+    /** The group this invite also puts the friend in, once they joined and paired (2026-12-06, New group by email). */
+    val group: String? = null,
 ) {
     /** Until when a pair request with its secret is taken: a week past whichever is later, made or expired. */
     fun keptUntil(): Long = maxOf(expiresAt, madeAt) + 7 * 24 * 3600_000L

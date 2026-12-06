@@ -8,6 +8,8 @@ import com.chencohen.ptt.crypto.PrekeyBundle
 import com.chencohen.ptt.crypto.PublicPrekey
 import com.chencohen.ptt.crypto.SignedPublicPrekey
 import com.chencohen.ptt.graphql.AcceptInviteMutation
+import com.chencohen.ptt.graphql.RequestPairMutation
+import com.chencohen.ptt.graphql.UserByEmailQuery
 import com.chencohen.ptt.graphql.BlockMutation
 import com.chencohen.ptt.graphql.CreateInviteMutation
 import com.chencohen.ptt.graphql.RemoveInvitedUserMutation
@@ -61,6 +63,9 @@ internal class PrekeyUpload(
 
 /** `prekeyBundles`: the user's identity key as the server has it, and one bundle per active device. */
 internal class Bundles(val user: String, val identityKey: ByteArray, val devices: List<PrekeyBundle>)
+
+/** Who has an email on the server (`userByEmail`). */
+class FoundUser(val user: String, val displayName: String?, val paired: Boolean)
 
 /** A paired user as the server lists it (`contacts`). */
 internal class ServerContact(
@@ -138,6 +143,12 @@ internal interface MessagingApi {
 
     /** An enrollment code for another user, from an admin's phone (createEnrollmentLink), and when it expires. */
     suspend fun createEnrollmentLink(user: String): Pair<String, String>
+
+    /** The user on the server with [email] (userByEmail), or null: nobody has it, or it is this user's own. */
+    suspend fun userByEmail(email: String): FoundUser?
+
+    /** A pairing token of [user] made for this user (requestPair), to ask them to pair without meeting, and when it expires. */
+    suspend fun requestPair(user: String): Pair<String, String>
 
     /** True when the pair is made (`PAIRED`), false while the other user hasn't confirmed (`WAITING`). */
     suspend fun confirmPair(user: String): Boolean
@@ -412,6 +423,14 @@ internal class ApolloMessagingApi(private val http: ServerHttp) : MessagingApi {
     override suspend fun createEnrollmentLink(user: String): Pair<String, String> {
         val code = run { it.mutation(CreateEnrollmentLinkMutation(user)).execute() }.createEnrollmentLink
         return code.code to code.expiresAt
+    }
+
+    override suspend fun userByEmail(email: String): FoundUser? =
+        run { it.query(UserByEmailQuery(email)).execute() }.userByEmail?.let { FoundUser(it.user, it.displayName, it.paired) }
+
+    override suspend fun requestPair(user: String): Pair<String, String> {
+        val token = run { it.mutation(RequestPairMutation(user)).execute() }.requestPair
+        return token.token to token.expiresAt
     }
 
     override suspend fun confirmPair(user: String): Boolean =

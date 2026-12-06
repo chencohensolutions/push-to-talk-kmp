@@ -17,6 +17,13 @@ woken by the server's push and reads the texts from its queue; nothing of a text
 - **"<name> joined Talk"** (2026-12-06, onboarding; the messages channel): when someone joins with this phone's
   invite and the pairing is confirmed. "Joined with your invite as <user>.", **Say hi** (opens their chat) and **Not
   them? Remove** (`removeInvitedUser`; a message says it was done or why not). See [invite.md](invite.md).
+- **"<user> wants to add you"** (2026-12-06, Add someone; the messages channel): someone asked by this user's email.
+  "They asked by your email. Add them only if you know them.", **Add** and **Ignore**, answered with a short
+  connection; a tap opens home, where the same ask is a card. It goes when answered here or on another phone.
+- **"<user> added you"** (2026-12-06, one scan in person): someone scanned this phone's code. "They scanned your code in
+  person: you’re contacts, verified.", **Message** and **Undo** (unpairs them).
+- **"<owner> added you to <group>"** (2026-12-06): a contact's group this phone joined by itself. "With <names>",
+  **Open** (the group's chat) and **Leave**. See [groups.md](groups.md) and [add-contact.md](add-contact.md).
 - **"<name> has a new phone"** (2026-12-06, signing back in; `keyChanged`): a contact's safety number changed
   (they started over, or signed back in on a new phone). "OK it if you know it's them. Your chat goes over to the
   new phone after your OK.", **OK** (accepts the key without opening the app, `acceptKeyFromNotification`, and sends

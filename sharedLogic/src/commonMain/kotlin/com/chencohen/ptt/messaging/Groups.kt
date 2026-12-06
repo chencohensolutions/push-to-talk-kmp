@@ -80,6 +80,11 @@ internal class Groups(
     private val onWarm: (group: Group, author: String, open: Boolean) -> Unit = { _, _, _ -> },
     /** A member chose the group's chat colours (2026-11-27, hen: "it also should be working in groups"). */
     private val onColors: (group: Group, author: String, colors: ColorsContent) -> Unit = { _, _, _ -> },
+    /**
+     * A contact added this user to their group and this phone joined it by itself (2026-12-06, hen: a contact you add
+     * is just in, with Leave in the notice).
+     */
+    private val onAddedByContact: (group: Group) -> Unit = {},
     private val attempts: Int = 3,
     /** Shared media in a message, checked (MediaSharing.accept). */
     private val acceptMedia: (MediaContent?, Int) -> MediaContent? = { _, _ -> null },
@@ -158,17 +163,25 @@ internal class Groups(
         return change(group, name = name.trim(), picture = picture, members = listOf(GroupMember(self.user, Base64.encode(myKey()))))
     }
 
-    /** The owner invites [users] (paired contacts): on the server, then in a signed change to everyone. */
+    /**
+     * The owner invites [users]: on the server, then in a signed change to everyone. Since 2026-12-06 (hen: groups take
+     * anyone) they need not be contacts: one who isn't is named with the key this phone trusts for them (from another
+     * group), or else the one the server gives once they are invited (not verified, as for anyone added by an owner).
+     */
     suspend fun invite(id: String, users: List<String>): Group {
         var group = owned(id)
         val added = mutableListOf<GroupMember>()
         for (user in users.distinct()) {
             if (group.member(user) != null) continue
-            val contact = store.contact(user)?.takeIf { it.paired && !it.blocked } ?: throw GroupUnavailableException("$user isn't a contact")
+            val contact = store.contact(user)
+            if (contact?.blocked == true) throw GroupUnavailableException("$user is blocked")
             val server = api.inviteToGroup(id, user)
             group = group.copy(serverMembers = server.members, serverInvited = server.invited)
             store.putGroup(group)
-            added += GroupMember(user, contact.identityKey, since = now())
+            val key = contact?.takeIf { it.paired }?.identityKey
+                ?: engine.trustedIdentity(user)?.let(Base64::encode)
+                ?: api.prekeyBundles(user, null).identityKey.also { engine.trustIdentity(user, it) }.let(Base64::encode)
+            added += GroupMember(user, key, since = now())
         }
         if (added.isEmpty()) return group
         return change(group, invited = group.invited + added)
@@ -266,8 +279,15 @@ internal class Groups(
         // A group this phone never held (or let go of, declining) that it isn't in: nothing to keep.
         if (old == null && (state.deleted || (state.members + state.invited).none { it.user == self.user })) return
         val taken = take(old ?: Group(state.id, state.owner, createdAt = now()), state, change)
+        // Invited by a contact (paired, not blocked): this phone joins by itself (2026-12-06, hen). Someone who isn't a
+        // contact still answers the invitation on its card.
+        val byContact = taken.invited.any { it.user == self.user } && old?.invited?.any { it.user == self.user } != true &&
+            store.contact(state.owner)?.let { it.paired && !it.blocked } == true
         // The server's list may have changed with it (an invitation): fetched again, not awaited in the read loop.
-        scope.launch { refresh() }
+        scope.launch {
+            refresh()
+            if (byContact) joinByContact(taken.id)
+        }
         // First held here, by a reader who was in it before now (a new install): its history is asked of the others.
         if ((old == null || old.version == 0L) && !taken.gone && store.messagesWith(taken.chat).isEmpty()) {
             val mine = taken.member(self.user)
@@ -515,6 +535,20 @@ internal class Groups(
     }
 
     // --- Invitations ------------------------------------------------------------------------------------------------
+
+    /** Joins group [id], an invitation from a contact, without asking; left as an invitation when that fails. */
+    private suspend fun joinByContact(id: String) {
+        val group = store.group(id) ?: return
+        if (!group.isInvitation(self().user)) return
+        try {
+            accept(id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return
+        }
+        store.group(id)?.let(onAddedByContact)
+    }
 
     suspend fun accept(id: String) {
         val server = api.acceptGroupInvite(id)
