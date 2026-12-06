@@ -5,7 +5,14 @@ package com.chencohen.ptt.messaging
  * below the message"; option B): each reply is shown under the message it answers, or under the one picture of it,
  * rather than in the chat's own flow. A reply whose message isn't in [messages] (not loaded, or gone) stays in the flow.
  */
-class Replies(messages: List<TextMessage>) {
+class Replies(
+    messages: List<TextMessage>,
+    /** Whether a push shows as a bubble of its own in this chat (ChatRows' keeps, with the chat's keep switches). */
+    private val bubble: (TextMessage) -> Boolean,
+) {
+    /** Pushes are bubbles when their clip says so by itself ([shownAsBubble]). */
+    constructor(messages: List<TextMessage>) : this(messages, ::shownAsBubble)
+
     /** By message id, then item ("" the whole message), its replies oldest first. */
     val threads: Map<String, Map<String, List<TextMessage>>>
 
@@ -80,7 +87,7 @@ class Replies(messages: List<TextMessage>) {
                 // message's other threads, which show with it): each starts a new run, so all pieces read in real time.
                 // Talk (pushes, hands-free runs, calls) doesn't cut a thread: its row shows after the piece it fell in
                 // (2026-11-30, hen: "I want somehow that voice calls will not split threads").
-                val after = messages.filter { it.id != rootId && rootOf(it) != rootId && it.at > root.at && !isTalk(it) }.map { it.at }
+                val after = messages.filter { it.id != rootId && rootOf(it) != rootId && it.at > root.at && !talk(it) }.map { it.at }
                 val runs = all.groupBy { r -> after.count { it <= r.at } }.entries.sortedBy { it.key }.associate { it.key to it.value }
                 for ((run, list) in runs) {
                     list.lastOrNull { it.outgoing }?.let { gaps += it.id }
@@ -99,10 +106,13 @@ class Replies(messages: List<TextMessage>) {
      */
     fun joinsLatest(messages: List<TextMessage>, id: String, item: String): Boolean {
         val root = messages.firstOrNull { it.id == id } ?: return true
-        val after = messages.filter { it.id != id && rootOf(it) != id && it.at > root.at && !isTalk(it) }
+        val after = messages.filter { it.id != id && rootOf(it) != id && it.at > root.at && !talk(it) }
         val last = of(id, item).lastOrNull() ?: return after.isEmpty()
         return after.none { it.at > last.at }
     }
+
+    /** A push or a call that doesn't split this chat's threads ([isTalk] with this chat's [bubble]). */
+    fun talk(m: TextMessage): Boolean = isTalk(m, bubble)
 
     /** The message whose sub-thread holds reply [id]; null when it is in the chat's own flow. */
     fun rootOf(reply: TextMessage): String? = reply.replyTo?.id?.takeIf { reply.id in inThread }
@@ -114,7 +124,21 @@ class Replies(messages: List<TextMessage>) {
         /** What a sub-thread shows: all of [replies] when [open], else its last [SHOWN]. */
         fun shown(replies: List<TextMessage>, open: Boolean): List<TextMessage> = if (open) replies else replies.takeLast(SHOWN)
 
-        /** A push (live talk, kept or traced) or a call: never splits a thread into pieces. A voice message does. */
-        fun isTalk(m: TextMessage): Boolean = m.call != null || m.clip?.kind == ClipKind.BURST
+        /**
+         * A push or a call, by the clip alone: never splits a thread into pieces. A voice message does, and so does a
+         * push that shows as a bubble by itself ([shownAsBubble]).
+         */
+        fun isTalk(m: TextMessage): Boolean = isTalk(m, ::shownAsBubble)
+
+        /**
+         * A push or a call: never splits a thread into pieces. A push that shows as a bubble ([bubble]) does, as a
+         * message does (2026-12-06, hen: "if voice message was sent as text, it should split. if the push is just
+         * information line, it shouldn't split"; a reply after two such pushes sat in the thread above them, and the
+         * dashed face with it).
+         */
+        fun isTalk(m: TextMessage, bubble: (TextMessage) -> Boolean): Boolean = m.call != null || (m.clip?.kind == ClipKind.BURST && !bubble(m))
+
+        /** A push that is a bubble whatever the chat keeps: missed here, or one of mine the server kept for someone away. */
+        fun shownAsBubble(m: TextMessage): Boolean = m.clip?.let { it.missed || it.keptBlobs.isNotEmpty() } == true
     }
 }
