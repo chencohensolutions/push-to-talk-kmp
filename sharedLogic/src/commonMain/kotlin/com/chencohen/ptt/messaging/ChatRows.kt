@@ -600,8 +600,7 @@ class ChatRows private constructor(
                     val latest = parts.lastOrNull() === entry && (root.id to entry.item) !in startsPart
                     val chunks = entry.replies.chunked(TRAY_CHUNK)
                     val key = partKey(entry)
-                    val wide = entry.item.isNotEmpty() && latest &&
-                        root.media?.items?.firstOrNull { it.id == entry.item }?.let { it.kind != MediaKind.FILE } == true
+                    val wide = latest && widePicture(root, entry.item)
                     // Newest first: the last of its rows comes first.
                     for (n in chunks.lastIndex downTo 1) {
                         val closes = n == chunks.lastIndex
@@ -636,7 +635,8 @@ class ChatRows private constructor(
                         more = !whole,
                         up = up,
                         live = if (whole) liveFor(key) else emptyList(),
-                        showMessage = false,
+                        // A reply to the whole of a message of several pictures, folded above: the message whole here (2026-12-06, hen).
+                        showMessage = latest && entry.item.isEmpty() && !root.deleted && (root.media?.items?.size ?: 0) > 1 && folds[root.id to ""]?.open == false,
                         // As a picture's latest part always shows its picture big: unless the reader opened the message in place close above.
                         fullText = latest && entry.item.isEmpty() && !root.deleted && ReplyFold.foldsAsText(root) && folds[root.id to ""] != null,
                     )
@@ -721,7 +721,7 @@ class ChatRows private constructor(
                     key = partOf(draft.key), root = root, item = item, replies = emptyList(), latest = true,
                     before = replies.of(root.id, item).size, after = 0, nextAt = 0L,
                     earlier = parts.lastOrNull()?.let(::partKey) ?: up, later = null,
-                    wide = item.isNotEmpty() && root.media?.items?.firstOrNull { it.id == item }?.let { it.kind != MediaKind.FILE } == true,
+                    wide = widePicture(root, item),
                     mineLast = null, marks = emptyList(), foot = null, more = false, up = up, live = listOf(draft),
                 )
             }
@@ -806,6 +806,18 @@ class ChatRows private constructor(
                 return ChatRow.trayKey(root.id, item, ((n - 1).coerceAtLeast(0)) / TRAY_CHUNK)
             }
             return root.id
+        }
+
+        /**
+         * Whether a thread's latest part on [root]'s [item] shows its picture across the screen: a picture's own thread,
+         * or a reply to the whole of a message of one picture (2026-12-06, hen: its picture folded above and the part had
+         * only a tiny hint, "i should see the image in full size on the last segment thread").
+         */
+        fun widePicture(root: TextMessage, item: String): Boolean {
+            if (root.deleted) return false
+            val items = root.media?.items ?: return false
+            val picture = if (item.isNotEmpty()) items.firstOrNull { it.id == item } else items.singleOrNull()
+            return picture != null && picture.kind != MediaKind.FILE
         }
 
         /** The row of the later part that draft [draft] (a writing box, a live draft) starts at the chat's end. */

@@ -792,7 +792,8 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     // message's thread are one slim line with a tiny picture as a hint (2026-11-29, hen picked C of
     // mockups/replies/v4/picture-wide.png, "the היי and original time above the image", "show the image only on the last
     // sub thread, previous thread pieces should only show the text with an hint"; mockups/replies/v4/picture-last.png).
-    val wide = picture != null && item.isNotEmpty() && latest
+    // A reply to the whole of a message of one picture too (ChatRows.widePicture).
+    val wide = picture != null && latest && com.chencohen.ptt.messaging.ChatRows.widePicture(root, item)
     val thumb = if (picture == null || wide) null else replyThumb(root, picture.id, preview, THUMB_SIDE)
     val focus = picture?.crop?.focusInCrop
     val align = if (focus == null) Alignment.Center else androidx.compose.ui.BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
