@@ -4144,8 +4144,8 @@ internal class Messaging(
             scope.launch {
                 // Shared media is received once its previews are on this phone (2026-11-28, hen): only then the face.
                 previewsHere(contact.user, id)
-                sendReceipt(contact.user, read = false, listOf(id))
-                if (read) sendReceipt(contact.user, read = true, listOf(id))
+                // Read at once: one read receipt, which counts as received too (2026-12-06, hen: "read is also meant received").
+                sendReceipt(contact.user, read = read && sendsRead(contact.user), listOf(id))
             }
             if (!read && content.media?.quiet != true) notifier?.incoming(contact, store.messagesWith(contact.user).filter { !it.outgoing && !it.read })
         }
@@ -4179,8 +4179,8 @@ internal class Messaging(
             val fresh = store.message(clip.id) == null
             talk.receiveClip(contact.user, contact.user, clip, envelope.serverTimestamp, outgoingCopy = false)
             if (fresh) {
-                scope.launch { sendReceipt(contact.user, read = false, listOf(clip.id)) }
                 val read = readsAtOnce(contact.user)
+                scope.launch { sendReceipt(contact.user, read = read && sendsRead(contact.user), listOf(clip.id)) }
                 if (read) store.message(clip.id)?.let { store.putMessage(it.copy(read = true)) }
                 else if (clip.kind == ClipContent.VOICE) notifier?.incoming(contact, store.messagesWith(contact.user).filter { !it.outgoing && !it.read })
             }
