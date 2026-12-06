@@ -366,6 +366,9 @@ internal data class LateHeld(
 
 private const val LATE_KEYS = "late_keys"
 
+/** Not a message id (ids have no #): where [MessagingStore.draftUploads] are kept among the media sources. */
+private const val DRAFT_UPLOADS = "#drafts"
+
 internal class MessagingStore(val store: SecureStore) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -566,6 +569,17 @@ internal class MessagingStore(val store: SecureStore) {
     fun putMediaSource(message: String, item: String, source: String) = store.put(Spaces.MEDIA_SOURCES, "$message/$item", source.encodeToByteArray())
 
     fun removeMediaSource(message: String, item: String) = store.remove(Spaces.MEDIA_SOURCES, "$message/$item")
+
+    /**
+     * Previews a draft (not sent yet) put on the server, blob to chat (2026-12-06, hen: "yes", clean them up): a draft
+     * lives only in memory, so one the app was closed with is found here on the next start, and its files deleted.
+     */
+    fun draftUploads(): Map<String, String> = store.keys(Spaces.MEDIA_SOURCES).filter { it.startsWith("$DRAFT_UPLOADS/") }
+        .associate { key -> key.removePrefix("$DRAFT_UPLOADS/") to (store.get(Spaces.MEDIA_SOURCES, key)?.decodeToString() ?: "") }
+
+    fun putDraftUpload(blob: String, chat: String) = putMediaSource(DRAFT_UPLOADS, blob, chat)
+
+    fun removeDraftUpload(blob: String) = removeMediaSource(DRAFT_UPLOADS, blob)
 
     fun groups(): List<Group> = all(Spaces.GROUPS, Group.serializer())
 
