@@ -59,6 +59,7 @@ fun createEnrollmentController(context: Context, connection: ConnectionControlle
         onEnrolled = {
             connection.useEnrolledIdentity(it.serverUrl, it.identityAlias, it.discovery, it.serverCa, it.device)
         },
+        random = java.security.SecureRandom().asKotlinRandom(),
     )
 
 /** Renews this device's certificate in its last 30 days; a renewal switches [connection] to the new identity. */
@@ -699,6 +700,18 @@ suspend fun replyFromNotification(context: Context, user: String, body: String) 
 suspend fun removeInvitedFromNotification(context: Context, user: String) {
     val messaging = hub(context)
     withContext(messagingWork) { messaging.removeInvited(user) }
+}
+
+/**
+ * OK on a contact's "has a new phone" notice (2026-12-06, hen: one tap): their new key accepted, and their history
+ * sent to the new phone, as Accept in the chat does.
+ */
+suspend fun acceptKeyFromNotification(context: Context, user: String) {
+    val messaging = hub(context)
+    withContext(messagingWork) {
+        messaging.acceptKeyChange(user)
+        messaging.wake()
+    }
 }
 
 /** Mark as read, from a notification. */

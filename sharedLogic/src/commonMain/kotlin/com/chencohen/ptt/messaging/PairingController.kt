@@ -107,6 +107,11 @@ data class MadeInvite(
     val id: String = "",
     /** The friend's name as the inviter typed it (Invite family); null for an invite made without one. */
     val name: String? = null,
+    /**
+     * The email already has a user on this server (2026-12-06, hen): "Dana is already on Talk". The link still goes to
+     * her: opening it on a new phone signs her back in (a sign-in link mailed to her own email).
+     */
+    val onTalk: Boolean = false,
 ) {
     /** The message the link and its passcode go out in, with [until] as the phone writes [expiresAt]'s date. */
     /** The message around it, its link in the web form (it can be tapped in a mail or chat app; AppLinks). */
@@ -229,7 +234,7 @@ class PairingController internal constructor(
                 val made = withContext(work) { newInvite() }
                 val link = made.link
                 _state.update {
-                    it.copy(invite = MadeInvite(link.format(), link.email, made.expiresAt, link.inviter, made.passcode, link.withPasscode(made.passcode).format(), made.id, made.name), inviteLoading = false)
+                    it.copy(invite = MadeInvite(link.format(), link.email, made.expiresAt, link.inviter, made.passcode, link.withPasscode(made.passcode).format(), made.id, made.name, made.onTalk), inviteLoading = false)
                 }
                 refreshWaiting()
             } catch (e: CancellationException) {

@@ -50,6 +50,11 @@ class AppLinksTest {
         assertTrue(AppLinks.route(enroll, enrolled = false, thisServer = null) is LinkRoute.Enroll)
         assertEquals(LinkRoute.Ignore, AppLinks.route(enroll, enrolled = true, thisServer = here), "an old enrollment link on an enrolled phone")
         assertEquals(LinkRoute.Ignore, AppLinks.route("https://example.com/x", enrolled = false, thisServer = null))
+        // A mailed sign-in link (signing back in by a friend's invite), as the server's mail writes its web form.
+        val signIn = "${AppLinks.WEB}signin#t=${"T".repeat(43)}"
+        assertEquals("T".repeat(43), (AppLinks.route(signIn, enrolled = false, thisServer = null) as LinkRoute.SignIn).link.token)
+        assertEquals(LinkRoute.Ignore, AppLinks.route(signIn, enrolled = true, thisServer = here))
+        assertEquals(LinkRoute.Ignore, AppLinks.route("ptt://signin?t=short", enrolled = false, thisServer = null))
     }
 
     @Test

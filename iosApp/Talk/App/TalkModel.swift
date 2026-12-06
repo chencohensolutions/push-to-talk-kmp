@@ -122,6 +122,10 @@ final class TalkModel: ObservableObject {
         case let route as LinkRouteEnroll:
             ptt.enrollment.openLink(link: route.link)
             showWizard = true
+        case let route as LinkRouteSignIn:
+            // A mailed sign-in link (signing back in by a friend's invite): only the phone that asked opens it.
+            ptt.enrollment.openSignIn(link: route.link)
+            showWizard = true
         default:
             break
         }
