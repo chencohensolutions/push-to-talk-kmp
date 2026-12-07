@@ -74,6 +74,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.boundsInWindow
@@ -373,12 +374,24 @@ internal fun MediaViewer(
             }
         }
         // Where the screen is on the whole picture while zoomed (Journal's minimap): part of the bars, so a tap hides and
-        // shows it with them (2026-12-07, hen: "the minimap is part of the ui").
+        // shows it with them (2026-12-07, hen: "the minimap is part of the ui"), and with the bars hidden it shows for a
+        // moment while the picture pans or zooms (hen: "i want to see the minimap briefly if i pan or zoom").
         val zoomHere = item?.let { zooms[it.id] }
         val small = zoomHere?.picture
         val part = if (zoomHere?.isZoomed == true) zoomHere.visibleRect(0f) else null
+        var moving by remember(zoomHere) { mutableStateOf(false) }
+        LaunchedEffect(zoomHere) {
+            val z = zoomHere ?: return@LaunchedEffect
+            var first = true
+            androidx.compose.runtime.snapshotFlow { z.scale to z.offset }.collectLatest {
+                if (first) { first = false; return@collectLatest }
+                moving = true
+                kotlinx.coroutines.delay(MINIMAP_LINGER_MILLIS)
+                moving = false
+            }
+        }
         androidx.compose.animation.AnimatedVisibility(
-            small != null && part != null && chrome && !info,
+            small != null && part != null && (chrome || moving) && !info,
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 64.dp, end = 12.dp),
             enter = androidx.compose.animation.fadeIn(),
             exit = androidx.compose.animation.fadeOut(),
@@ -760,3 +773,6 @@ internal fun waitingWords(waitFor: Int, sender: String, bytes: Long): String {
         else -> stringResource(R.string.media_original_waits_soon, sender, size)
     }
 }
+
+/** How long the minimap stays after the picture stops moving, with the bars hidden. */
+private const val MINIMAP_LINGER_MILLIS = 1200L

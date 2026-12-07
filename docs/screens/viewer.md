@@ -31,7 +31,7 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   zoomed a swipe pans instead of changing pictures; a picture swiped away goes back to fitted. The original opens at
   4096 on its long side and, once zoomed in, is decoded again at its own pixels (at most 24 MP, 8192 a side).
 - **The minimap and the sharp detail, as Journal's** (`ui/media/ViewerDetail.kt`): while zoomed and with the bars (part of
-  them, a tap hides it with them; 2026-12-07, hen), the whole picture small at the top right with the part on screen outlined and the rest dimmed; grey until what is on screen is at the
+  them, a tap hides it with them; 2026-12-07, hen), and with the bars hidden for 1.2 s while it pans or zooms, the whole picture small at the top right with the part on screen outlined and the rest dimmed; grey until what is on screen is at the
   original's quality, its colour then fading in. Zoomed past what the decoded picture holds, the part on screen (and
   15% around it) is decoded from the original at the screen's detail each time the picture stops for 150 ms, and
   fades in over it (JPEG, PNG, WebP, HEIF; the EXIF turn kept). A picture always opens fitted: unlike Journal, the zoom
