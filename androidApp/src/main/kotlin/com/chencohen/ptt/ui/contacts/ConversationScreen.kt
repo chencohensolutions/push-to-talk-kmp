@@ -1,5 +1,7 @@
 package com.chencohen.ptt.ui.contacts
 
+import com.chencohen.ptt.messaging.lateAt
+import com.chencohen.ptt.messaging.shownAt
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chencohen.ptt.ui.media.bleed
@@ -90,6 +92,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -918,6 +921,14 @@ private fun ConversationScreenIn(
             com.chencohen.ptt.messaging.ChatDraftLine(who, text, draftCarets[w], if (drafts.any { it.first == who }) draftReplies[w] else heldReplies[w])
         }
         val screen = androidx.compose.ui.platform.LocalConfiguration.current
+        // What was unread as the chat opened (2026-12-07, hen): a line over each run of it, the chat opening at the first
+        // when it is off the screen, the scroll-down button stopping at the next. Taken before the chat is marked read
+        // (HomeApp tells it's on screen after this is first drawn), and kept until the chat is left. Not in the
+        // floating chat or the Talk tab.
+        val unreadAtOpen = remember(user) {
+            if (embeddedHeader != null || stage != null) emptySet()
+            else allMessages.filter { !it.outgoing && !it.read && !it.deleted }.mapTo(HashSet()) { it.id }
+        }
         // The box as the rows have it: none from Send on (its words are their chip), so the move's end, closing the box, doesn't work the rows out again (it did, one heavy frame as the move landed: hen, 17:44 "janky on the last frame").
         val rowsBox = boxUi.box.let { b -> if (b.phase == com.chencohen.ptt.messaging.ReplyBox.Phase.Sending) null else chatBox?.let { com.chencohen.ptt.messaging.SentBox(b.key.orEmpty(), it.id, it.item, "", 0) } }
         val rowsInput = remember(
@@ -934,6 +945,7 @@ private fun ConversationScreenIn(
                 // Once sent, the box is its sent words' chip (and then its reply's): never a box beside them again, also after the words have landed.
                 box = rowsBox,
                 sentBoxes = sentUi.map { com.chencohen.ptt.messaging.SentBox(it.key, it.root, it.item, it.text, it.at) },
+                unread = unreadAtOpen,
             )
         }
         val resources = androidx.compose.ui.platform.LocalContext.current.resources
@@ -1327,6 +1339,20 @@ private fun ConversationScreenIn(
         // The draft and the buttons float over the chat (2026-11-23, hen: no band behind them): the list scrolls
         // under them to the bottom of the screen, with room at its end so its last message clears them.
         val density = androidx.compose.ui.platform.LocalDensity.current
+        // More unread than fits (2026-12-07, hen picked "open right at the first unread"): the chat opens with the first
+        // unread line near its top, the older ones above it; all of it on the screen, at the end as always.
+        LaunchedEffect(rowsController) {
+            val oldest = allMessages.firstOrNull { it.id in unreadAtOpen } ?: return@LaunchedEffect
+            rowsController.showThrough(oldest.id)
+            // After the opening's own glide to the end has looked (it would take the chat back down).
+            repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+            var waited = 0
+            while (waited++ < 60 && (rowsNow.value.firstUnread == null || list.layoutInfo.visibleItemsInfo.isEmpty())) androidx.compose.runtime.withFrameNanos { }
+            val line = rowsNow.value.firstUnread ?: return@LaunchedEffect
+            if (list.isScrollInProgress || list.firstVisibleItemIndex > 1) return@LaunchedEffect
+            if (list.layoutInfo.visibleItemsInfo.any { it.index == line }) return@LaunchedEffect
+            list.scrollToItem(line, -list.unreadLineRoom(density))
+        }
         // The part of a thread a jump just landed on, and how lit it still is (see jump below).
         var litKey by remember(user) { mutableStateOf<Any?>(null) }
         val glow = remember(user) { androidx.compose.animation.core.Animatable(0f) }
@@ -1871,6 +1897,14 @@ private fun ConversationScreenIn(
                                 if (landed != null) MarkGap(landed.id, marks[landed.id].orEmpty(), homes, marksAcross, nameOfMark, keep = landed.id == lastMine, shownBy = facesLine, box = boxUi)
                             }
                         }
+                        // Over the first of a run that was unread as the chat opened (2026-12-07, hen), until the chat is left.
+                        row is ChatRow.UnreadLine -> Isolated {
+                            UnreadLineRow(row, Modifier.animateItem(ease, move, ease).rowSpace(row).testTag("unread-line"))
+                        }
+                        // Over the oldest message a later message's writer hadn't seen as they wrote it (2026-12-07, hen; WroteFrom).
+                        row is ChatRow.WroteFrom -> Isolated {
+                            WroteFromRow(row, nameOfMark, Modifier.animateItem(ease, move, ease).rowSpace(row).testTag("wrote-from"))
+                        }
                         // A quiet divider where the day changes (2026-11-24, hen), above each day's first message.
                         row is ChatRow.Day -> Isolated {
                             Box(Modifier.animateItem(ease, move, ease).rowSpace(row).fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
@@ -2251,9 +2285,14 @@ private fun ConversationScreenIn(
             }
             // Scrolled up more than a screen (2026-11-24, hen): a round ⌄ above the writing bubble, on their side (the
             // right in Hebrew), with how many came in meanwhile; a tap glides to the end.
-            ScrollDownButton(list, unseen, unseenCount, Modifier.align(Alignment.BottomStart).graphicsLayer { translationY = boxUi.chatShift() }.roomBelow(floatingPx).padding(start = 16.dp, bottom = 12.dp)) {
-                scope.launch { list.animateScrollToItem(0) }
-                unseenCount = 0
+            // Unread further down (2026-12-07, hen: "a hint for next unread messages"): it glides to the next unread line
+            // first, near the top, then on to the end.
+            ScrollDownButton(list, rowsNow, unseen, unseenCount, Modifier.align(Alignment.BottomStart).graphicsLayer { translationY = boxUi.chatShift() }.roomBelow(floatingPx).padding(start = 16.dp, bottom = 12.dp)) { next ->
+                if (next != null) scope.launch { list.animateScrollToItem(next, -list.unreadLineRoom(density)) }
+                else {
+                    scope.launch { list.animateScrollToItem(0) }
+                    unseenCount = 0
+                }
             }
             // The message page (2026-12-02, hen approved): what a tap on a thread opens, over the chat under its header, in one
             // move. The writing bubble answers the whole message, or the thread whose box is open on it.
@@ -3002,35 +3041,124 @@ private fun DayPillIn(shownDay: Long?, modifier: Modifier) {
 /** The round ⌄ shown when scrolled up more than a screen (or something came in), with how many came. Its own composable:
  * the scroll is read here only. */
 @Composable
-private fun ScrollDownButton(list: androidx.compose.foundation.lazy.LazyListState, unseen: Boolean, unseenCount: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun ScrollDownButton(
+    list: androidx.compose.foundation.lazy.LazyListState,
+    rows: androidx.compose.runtime.State<ChatRows>,
+    unseen: Boolean,
+    unseenCount: Int,
+    modifier: Modifier,
+    onClick: (next: Int?) -> Unit,
+) {
     val farUp by androidx.compose.runtime.remember {
         androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > list.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1) }
     }
+    // The next unread line below the screen, and how many were unread in the runs down there.
+    val next by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { rows.value.nextUnread(list.firstVisibleItemIndex)?.first } }
+    val below by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { rows.value.unreadBelow(list.firstVisibleItemIndex) } }
     androidx.compose.animation.AnimatedVisibility(
-        farUp || unseen,
+        farUp || unseen || next != null,
         enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(180), initialScale = 0.7f),
         exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) + androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(150), targetScale = 0.7f),
         modifier = modifier,
     ) {
-        val label = stringResource(R.string.chat_new_message)
-        Box {
-            Box(
-                Modifier.size(44.dp).shadow(6.dp, androidx.compose.foundation.shape.CircleShape)
-                    .background(LibraryColors.Raised, androidx.compose.foundation.shape.CircleShape)
-                    .clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
-                contentAlignment = Alignment.Center,
-            ) { Icon(LibraryIcons.ChevronDown, label, tint = LibraryColors.OnBackground) }
-            if (unseenCount > 0) {
+        val label = if (next != null) stringResource(R.string.chat_next_unread) else stringResource(R.string.chat_new_message)
+        val count = unseenCount + below
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                Box(
+                    Modifier.size(44.dp).shadow(6.dp, androidx.compose.foundation.shape.CircleShape)
+                        .background(LibraryColors.Raised, androidx.compose.foundation.shape.CircleShape)
+                        .clickable(role = Role.Button, onClickLabel = label) { onClick(next) }
+                        .testTag("scroll-down"),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(LibraryIcons.ChevronDown, label, tint = LibraryColors.OnBackground) }
+                if (count > 0) {
+                    Text(
+                        count.toString(), color = Color.White, style = LibraryType.Tiny,
+                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp)
+                            .background(com.chencohen.ptt.ui.style.Pink, androidx.compose.foundation.shape.CircleShape)
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                    )
+                }
+            }
+            // Beside it while it goes to unread first: "Next unread", a tap on it the same.
+            androidx.compose.animation.AnimatedVisibility(next != null) {
                 Text(
-                    unseenCount.toString(), color = Color.White, style = LibraryType.Tiny,
-                    modifier = Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp)
-                        .background(com.chencohen.ptt.ui.style.Pink, androidx.compose.foundation.shape.CircleShape)
-                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                    stringResource(R.string.chat_next_unread), color = LibraryColors.Accent, style = LibraryType.Small,
+                    modifier = Modifier.padding(start = 8.dp).shadow(3.dp, androidx.compose.foundation.shape.CircleShape)
+                        .background(LibraryColors.Raised, androidx.compose.foundation.shape.CircleShape)
+                        .clickable(role = Role.Button) { onClick(next) }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
         }
     }
 }
+
+/**
+ * The line over the first of a run that was unread as the chat opened (2026-12-07, hen; ChatRow.UnreadLine): how many,
+ * in the accent across the chat's width.
+ */
+@Composable
+private fun UnreadLineRow(row: ChatRow.UnreadLine, modifier: Modifier) {
+    val words = if (row.replies) pluralStringResource(R.plurals.chat_unread_replies, row.count, row.count)
+    else pluralStringResource(R.plurals.chat_unread_messages, row.count, row.count)
+    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).height(1.dp).background(LibraryColors.Accent.copy(alpha = 0.6f)))
+        Text(words, color = LibraryColors.Accent, style = LibraryType.Small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), modifier = Modifier.padding(horizontal = 10.dp))
+        Box(Modifier.weight(1f).height(1.dp).background(LibraryColors.Accent.copy(alpha = 0.6f)))
+    }
+}
+
+/**
+ * "Avi wrote from here" (2026-12-07, hen: the mock's B; ChatRow.WroteFrom): a dotted line, the words, and each writer's
+ * face dashed, as a face is under what their phone has. Over the oldest message they hadn't seen as they wrote one
+ * further down, after a server or a phone was offline.
+ */
+@Composable
+private fun WroteFromRow(row: ChatRow.WroteFrom, name: (String) -> String, modifier: Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val others = row.writers.filter { it.isNotEmpty() }
+    val names = others.joinToString(", ") { name(it) }
+    val words = when {
+        others.isEmpty() -> stringResource(R.string.chat_wrote_from_here_you)
+        others.size < row.writers.size -> stringResource(R.string.chat_wrote_from_here_with_me, names)
+        else -> com.chencohen.ptt.Gendered.stringFor(context, R.string.chat_wrote_from_here, others, names)
+    }
+    val line = LibraryColors.Muted.copy(alpha = 0.7f)
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.weight(1f).height(2.dp).drawBehind {
+                val dot = 1.5.dp.toPx()
+                drawLine(
+                    line, androidx.compose.ui.geometry.Offset(0f, size.height / 2f), androidx.compose.ui.geometry.Offset(size.width, size.height / 2f),
+                    strokeWidth = dot, cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(0.01f, dot * 2.5f)),
+                )
+            },
+        )
+        Text(words, color = LibraryColors.Muted, style = LibraryType.Tiny, maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(MARK_SPACE)) {
+            row.writers.forEach { who -> MemberHue(who.ifEmpty { null }) { MarkPicture(who, read = false) } }
+        }
+    }
+}
+
+/**
+ * How far up from the list's end (it is upside down) an unread line is put, as a scroll offset: near the top, under
+ * the header, so the run below it fills the screen and a little of what came before shows over it.
+ */
+internal fun androidx.compose.foundation.lazy.LazyListState.unreadLineRoom(density: androidx.compose.ui.unit.Density): Int {
+    val info = layoutInfo
+    val room = info.viewportSize.height - info.beforeContentPadding - with(density) { (UNREAD_LINE_HEIGHT + UNREAD_LINE_TOP).roundToPx() }
+    return room.coerceAtLeast(0)
+}
+
+private val UNREAD_LINE_HEIGHT = 32.dp
+private val UNREAD_LINE_TOP = 96.dp
 
 private val HEADER_FACE = 32.dp
 
@@ -3373,7 +3501,10 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 com.chencohen.ptt.ui.talk.HeardLabels(c, com.chencohen.ptt.messaging.Group.idOf(message.user) != null, { it }, onInverse = true)
             }
             // 🌙 or 🔔 by the time when it was sent quietly or urgent (2026-12-01, hen), on both sides.
-            val time = com.chencohen.ptt.messaging.ChatTones.stamp(message.tone, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)))
+            // Sent late (2026-12-07, hen: the mock's A, then "use same color and size"): "10:06 · arrived 10:40", as the time is.
+            val late = message.lateAt
+            val time = com.chencohen.ptt.messaging.ChatTones.stamp(message.tone, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.shownAt))) +
+                (late?.let { " · " + stringResource(R.string.chat_arrived_at, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))) } ?: "")
             // The time, and for mine how far it got: no "read" mark (their circle says it). (On the compact line it is beside the words.)
             if (collapsed == null) Row(Modifier.align(Alignment.End).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 collapse?.let { Box(Modifier.padding(end = 6.dp)) { it() } }
@@ -3739,7 +3870,11 @@ private fun ChatSheetView(sheet: ChatSheet?, messages: List<TextMessage>, member
                                     Text(fmt.format(Date(at)), color = LibraryColors.OnBackground, style = LibraryType.Body)
                                 }
                             }
-                            line(stringResource(if (m.outgoing) R.string.chat_info_sent else R.string.chat_info_received), m.at)
+                            // When it was sent, on the server's clock; when the server got it (where every phone files it),
+                            // when it reached this phone (theirs) (2026-12-07, hen). Older messages: the time they have.
+                            line(stringResource(if (m.outgoing || m.sentAt != null) R.string.chat_info_sent else R.string.chat_info_received), m.shownAt)
+                            if (m.sentAt != null) line(stringResource(R.string.chat_info_server), m.at)
+                            if (!m.outgoing) line(stringResource(R.string.chat_info_arrived), m.arrivedAt)
                             if (members != null) {
                                 // In a group, any message, mine or not (2026-12-06, hen: "for every message, not just
                                 // mine"): each other member, read and when, else received and when, else not yet. Read

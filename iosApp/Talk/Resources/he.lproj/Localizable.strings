@@ -197,6 +197,13 @@
 "call_orientation_portrait" = "לאורך";
 "call_orientation_landscape" = "לרוחב";
 "chat_new_message" = "הודעה חדשה ↓";
+"chat_next_unread" = "הבאות שלא נקראו";
+"chat_wrote_from_here" = "ההודעה של %1$@ נכתבה מכאן";
+"chat_wrote_from_here_m" = "%1$@ כתב מכאן";
+"chat_wrote_from_here_f" = "%1$@ כתבה מכאן";
+"chat_wrote_from_here_many" = "%1$@ כתבו מכאן";
+"chat_wrote_from_here_you" = "כתבת מכאן";
+"chat_wrote_from_here_with_me" = "אני ו%1$@ כתבנו מכאן";
 "calls_folder_note" = "שמירה כקובץ בשיחה שהשרת שמר כותבת לשם קובץ וידאו אחד, עם התמונה והקול של כולם. כל תיקייה: בטלפון, בכרטיס SD או בכונן USB. הקובץ נשאר שם גם אחרי הסרת היישומון.";
 "calls_folder_gone" = "%1$@ (לא נמצאת עכשיו)";
 "calls_folder_default" = "הורדות › Talk";
@@ -844,6 +851,9 @@
 "chat_info_delivered" = "הגיעה";
 "chat_info_read" = "נקראה";
 "chat_info_edited" = "נערכה";
+"chat_info_server" = "הגיעה לשרת";
+"chat_arrived_at" = "הגיעה %1$@";
+"chat_info_arrived" = "הגיעה לטלפון הזה";
 "chat_info_not_yet" = "עוד לא";
 "chat_close_selection" = "סגירה";
 "chat_deleted_several" = "%1$ld הודעות נמחקו";

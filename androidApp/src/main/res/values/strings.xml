@@ -207,6 +207,21 @@
     <string name="call_orientation_portrait">Portrait</string>
     <string name="call_orientation_landscape">Landscape</string>
     <string name="chat_new_message">New message ↓</string>
+    <plurals name="chat_unread_messages">
+        <item quantity="one">%d unread message</item>
+        <item quantity="other">%d unread messages</item>
+    </plurals>
+    <plurals name="chat_unread_replies">
+        <item quantity="one">%d unread reply</item>
+        <item quantity="other">%d unread replies</item>
+    </plurals>
+    <string name="chat_next_unread">Next unread</string>
+    <string name="chat_wrote_from_here">%1$s wrote from here</string>
+    <string name="chat_wrote_from_here_m">%1$s wrote from here</string>
+    <string name="chat_wrote_from_here_f">%1$s wrote from here</string>
+    <string name="chat_wrote_from_here_many">%1$s wrote from here</string>
+    <string name="chat_wrote_from_here_you">You wrote from here</string>
+    <string name="chat_wrote_from_here_with_me">You and %1$s wrote from here</string>
     <string name="calls_folder_note">Save as file on a call the server kept writes one video file there, with everyone\'s picture and voice. Any folder: the phone, an SD card or a USB drive. It stays there after the app is removed.</string>
     <string name="calls_folder_gone">%1$s (not there now)</string>
     <string name="calls_folder_default">Downloads › Talk</string>
@@ -896,6 +911,9 @@
     <string name="chat_info_delivered">Delivered</string>
     <string name="chat_info_read">Read</string>
     <string name="chat_info_edited">Edited</string>
+    <string name="chat_info_server">Reached the server</string>
+    <string name="chat_arrived_at">arrived %1$s</string>
+    <string name="chat_info_arrived">Reached this phone</string>
     <string name="chat_info_not_yet">Not yet</string>
     <string name="chat_close_selection">Close</string>
     <string name="chat_deleted_several">%1$d messages deleted</string>

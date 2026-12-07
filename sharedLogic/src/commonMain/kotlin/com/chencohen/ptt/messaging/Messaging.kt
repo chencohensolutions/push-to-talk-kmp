@@ -1078,9 +1078,11 @@ internal class Messaging(
             scope.launch {
                 // The groups first: a message waiting for a group needs its devices and readers.
                 groups.refresh()
+                // What was read while away goes before what was written then (2026-12-07, hen, Yakov's "ok" from the
+                // floating window with no read receipt for what came before): writing reads first, as sendText says.
+                sendPendingReads()
                 flushOutbox()
                 finishCaptions()
-                sendPendingReads()
             }
             scope.launch { refreshPresence() }
             // Not awaited either: the request's SendResult comes through the same read loop.
@@ -1091,17 +1093,34 @@ internal class Messaging(
         },
     )
 
-    private val sender: Sender = Sender(engine, api, socket::send, { settings.device })
+    /** The server's clock as this phone knows it: the time a message is sent at, the same on every phone. */
+    internal val serverClock: ServerClock = ServerClock(store, now)
+
+    /**
+     * Every Send of a message, through the socket: an accepted one tells how far this phone's clock is off, and the
+     * message being sent the server's time it got ([AcceptedAt]).
+     */
+    private suspend fun timedSend(send: com.chencohen.ptt.relay.Send): com.chencohen.ptt.relay.SendResult {
+        val asked = now()
+        val result = socket.send(send)
+        if (result.status == com.chencohen.ptt.relay.SendStatus.ACCEPTED && result.serverTimestamp > 0) {
+            serverClock.heard(result.serverTimestamp, asked, now())
+            kotlin.coroutines.coroutineContext[AcceptedAt]?.at = result.serverTimestamp
+        }
+        return result
+    }
+
+    private val sender: Sender = Sender(engine, api, ::timedSend, { settings.device })
 
     val groups: Groups = Groups(
         acceptMedia = { m, d -> media.accept(m, d) },
         onAddedByContact = { group -> notifier?.addedToGroup(group) },
         onMedia = { group, author, device, content -> media.took(group.chat, author, device, content) },
-        engine = engine, store = store, api = api, sender = sender, send = socket::send, scope = scope, now = now, random = random,
+        engine = engine, store = store, api = api, sender = sender, send = ::timedSend, scope = scope, now = now, random = random,
         me = ::device, publish = ::publish,
         onText = { group, message ->
             val read = message.outgoing || readsAtOnce(group.chat)
-            store.putMessage(message.copy(read = read))
+            store.putMessage(message.copy(read = read, arrivedAt = if (message.outgoing) null else serverClock.serverNow()))
             _state.update { it.copy(typing = it.typing - typingKey(group.chat, message.author.orEmpty()), drafts = it.drafts - typingKey(group.chat, message.author.orEmpty())) }
             if (!read && message.media?.quiet != true) notifier?.incomingGroup(group, store.messagesWith(group.chat).filter { !it.outgoing && !it.read })
             if (!message.outgoing) scope.launch {
@@ -1197,7 +1216,7 @@ internal class Messaging(
             val group = Group.idOf(chat)
             if (group != null) groups.send(group, content, pushKind) else sender.send(chat, content, pushKind = pushKind)
         },
-        me = ::device, now = now, random = random,
+        me = ::device, now = now, random = random, serverNow = { serverClock.serverNow() },
         prefs = object : TalkPrefs {
             override val catchUp: CatchUpMode
                 get() = settings.catchUp?.let { name -> CatchUpMode.entries.firstOrNull { it.name == name } } ?: CatchUpMode.SHORTEN_PAUSES
@@ -3567,16 +3586,25 @@ internal class Messaging(
             talk.deliverVoice(message.id)
             return store.message(message.id) ?: message
         }
+        // What this phone has of the chat as the message is written ([WroteFrom]): taken at its first try, which is its
+        // Send (a picture's caption written meanwhile was in view), and kept for the outbox's later tries.
+        // When it was sent, on the server's clock ([ServerClock]): what its bubble shows here and on every phone, and
+        // where it is filed until the server says when it got it ([AcceptedAt]).
+        if (message.outgoing && message.seen == null) store.message(message.id)?.let { kept ->
+            val sentAt = serverClock.serverNow()
+            store.putMessage(kept.copy(seen = WroteFrom.seenIn(store.messagesWith(kept.user), kept.id), sentAt = sentAt, at = sentAt))
+        }
+        val accepted = AcceptedAt()
         val status = try {
             // Shared media: its previews go up first (again after a broken upload), then the message that names them.
             if (message.outgoing && message.media != null) uploadMedia(message)
             // Read again: pictures sent first may have had their caption written while they uploaded.
             val going = store.message(message.id) ?: message
             sentMedia = going.media
-            val text = Content(text = TextContent(going.body, going.at, going.id, face = going.face, tone = going.tone), media = going.media, replyTo = going.replyTo?.toContent())
+            val text = Content(text = TextContent(going.body, going.shownAt, going.id, face = going.face, tone = going.tone, seen = going.seen?.toContent()), media = going.media, replyTo = going.replyTo?.toContent())
             val push = if (going.media?.quiet == true) PushKind.SYNC else PushKind.MESSAGE
             val group = Group.idOf(message.user)
-            if (group != null) groups.send(group, text, push) else sender.send(message.user, text, pushKind = push)
+            kotlinx.coroutines.withContext(accepted) { if (group != null) groups.send(group, text, push) else sender.send(message.user, text, pushKind = push) }
             MessageStatus.SENT
         } catch (e: CancellationException) {
             throw e
@@ -3601,7 +3629,8 @@ internal class Messaging(
         if (store.message(message.id) == null) return message
         // A receipt may have come first.
         val now = store.message(message.id) ?: message
-        val updated = now.copy(status = if (now.status.ordinal > status.ordinal && status != MessageStatus.FAILED) now.status else status)
+        // Filed where every phone files it: when the server got it (2026-12-07, hen: one order for everyone).
+        val updated = now.copy(status = if (now.status.ordinal > status.ordinal && status != MessageStatus.FAILED) now.status else status, at = accepted.at.takeIf { it > 0 } ?: now.at)
         store.putMessage(updated)
         publish()
         // Quiet pictures whose caption was committed while they were going: the caption follows, and notifies.
@@ -4396,7 +4425,7 @@ internal class Messaging(
             val to = content.destination.takeIf { it.isNotEmpty() } ?: return
             content.text?.let { text ->
                 val id = text.id.ifEmpty { envelope.id }
-                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = text.sentAt, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone)))
+                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen()))
             }
             content.reaction?.let { takeReaction(to, null, it) }
             content.edit?.let { takeEdit(to, null, mine = true, it) }
@@ -4423,7 +4452,7 @@ internal class Messaging(
             val id = text.id.ifEmpty { envelope.id }
             if (store.message(id) != null) return
             val read = readsAtOnce(contact.user)
-            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone)))
+            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen()))
             _state.update { it.copy(typing = it.typing - contact.user, drafts = it.drafts - contact.user) }
             scope.launch {
                 // Shared media is received once its previews are on this phone (2026-11-28, hen): only then the face.

@@ -458,6 +458,8 @@ internal class Talk(
     private val now: () -> Long,
     private val random: Random,
     private val prefs: TalkPrefs,
+    /** Now on the server's clock (ServerClock): when a voice message was sent, as every phone shows it. */
+    private val serverNow: () -> Long = now,
     private val publish: () -> Unit,
     /** The app is on screen (or Stay connected keeps it running): bursts play without asking the host. */
     private val awake: () -> Boolean,
@@ -1120,6 +1122,9 @@ internal class Talk(
                         author = if (Group.idOf(out.chat) != null) me()?.user else null,
                         clip = Clip(out.id, Base64.encode(out.key), ClipKind.VOICE, duration, kept = true, video = out.video),
                         tone = out.tone,
+                        // What this phone had of the chat as it was recorded (WroteFrom), and when, on the server's clock.
+                        seen = com.chencohen.ptt.messaging.WroteFrom.seenIn(store.messagesWith(out.chat), out.id),
+                        sentAt = out.startedAt + (serverNow() - now()),
                     )
                 )
                 if (out.tone != 0) toneUsed(out.chat)
@@ -1142,6 +1147,7 @@ internal class Talk(
         val clip = message.clip ?: return MessageStatus.FAILED
         if (message.status != MessageStatus.PENDING) return message.status
         if (!connected()) return MessageStatus.PENDING
+        val accepted = com.chencohen.ptt.messaging.AcceptedAt()
         val status = try {
             if (!clip.uploaded) {
                 val bytes = clips.read(id) ?: throw BlobException(0, "The recording is gone")
@@ -1150,7 +1156,7 @@ internal class Talk(
                 store.putMessage(message.copy(clip = clip.copy(uploaded = true)))
             }
             val key = Base64.decode(clip.key)
-            sendContent(message.user, Content(clip = ClipContent(id, key, ClipContent.VOICE, message.at, clip.durationMs, video = clip.video, urgent = message.tone == com.chencohen.ptt.messaging.Tone.URGENT, quiet = message.tone == com.chencohen.ptt.messaging.Tone.QUIET)), PushKind.MESSAGE)
+            kotlinx.coroutines.withContext(accepted) { sendContent(message.user, Content(clip = ClipContent(id, key, ClipContent.VOICE, message.sentAt ?: message.at, clip.durationMs, video = clip.video, urgent = message.tone == com.chencohen.ptt.messaging.Tone.URGENT, quiet = message.tone == com.chencohen.ptt.messaging.Tone.QUIET, seen = message.seen?.let { com.chencohen.ptt.messaging.SeenContent(it.id, it.at) })), PushKind.MESSAGE) }
             MessageStatus.SENT
         } catch (e: CancellationException) {
             throw e
@@ -1164,7 +1170,8 @@ internal class Talk(
             MessageStatus.PENDING
         }
         val now = store.message(id) ?: return status
-        val updated = now.copy(status = if (now.status.ordinal > status.ordinal && status != MessageStatus.FAILED) now.status else status)
+        // Filed where every phone files it: when the server got it (2026-12-07, hen).
+        val updated = now.copy(status = if (now.status.ordinal > status.ordinal && status != MessageStatus.FAILED) now.status else status, at = accepted.at.takeIf { it > 0 } ?: now.at)
         store.putMessage(updated)
         publish()
         return updated.status
@@ -1990,12 +1997,17 @@ internal class Talk(
         if (store.message(clip.id) == null) {
             store.putMessage(
                 TextMessage(
-                    clip.id, chat, outgoing = outgoingCopy, body = "", at = if (outgoingCopy) clip.sentAt else serverTimestamp,
+                    clip.id, chat, outgoing = outgoingCopy, body = "",
+                    // Filed where every phone files it, when the server got it; shown when it was sent (2026-12-07, hen).
+                    at = if (outgoingCopy && clip.kind != ClipContent.VOICE) clip.sentAt else serverTimestamp,
+                    sentAt = clip.sentAt.takeIf { it > 0 && clip.kind == ClipContent.VOICE },
+                    arrivedAt = if (outgoingCopy) null else serverNow(),
                     status = MessageStatus.SENT, read = outgoingCopy,
                     author = if (Group.idOf(chat) != null) from else null,
                     clip = Clip(clip.id, Base64.encode(clip.key), kind, clip.durationMs, video = clip.video, urgent = clip.urgent),
                     // A voice message sent quietly or urgent (2026-12-01, hen), shown and notified as a text is.
                     tone = if (kind != ClipKind.VOICE) 0 else if (clip.quiet) com.chencohen.ptt.messaging.Tone.QUIET else if (clip.urgent) com.chencohen.ptt.messaging.Tone.URGENT else 0,
+                    seen = clip.seen?.toSeen(),
                 )
             )
         } else {

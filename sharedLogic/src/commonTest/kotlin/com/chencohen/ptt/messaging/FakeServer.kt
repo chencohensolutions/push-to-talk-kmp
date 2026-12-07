@@ -462,15 +462,17 @@ internal class FakeServer {
             tokens.remove(token)
             pending.getOrPut(setOf(from.user, other)) { mutableSetOf() }
         }
+        // One time for the whole Send, as the server's (and said back in the result).
+        val at = 1_000_001L + nextId
         val ids = send.envelopes.map { e ->
             val id = "e${nextId++}"
-            enqueue(e.copy(id = id, senderUser = from.user, senderDevice = from.device, routingToken = "", recipientRegistrationId = 0, serverTimestamp = 1_000_000L + nextId))
+            enqueue(e.copy(id = id, senderUser = from.user, senderDevice = from.device, routingToken = "", recipientRegistrationId = 0, serverTimestamp = at))
             id
         }
         pushKinds += send.pushKind
         pushUsers += send.pushUser
         ephemeral += send.ephemeral
-        return SendResult(send.clientId, SendStatus.ACCEPTED, envelopeIds = ids)
+        return SendResult(send.clientId, SendStatus.ACCEPTED, envelopeIds = ids, serverTimestamp = at)
     }
 
     /** The group Sends accepted, in order: each envelope copied to every member device but the sender's. */
@@ -492,15 +494,16 @@ internal class FakeServer {
             return SendResult(send.clientId, SendStatus.STALE_DEVICES, devices = targets.map { (u, d) -> UserDevices(u, d.map { (n, r) -> ActiveDevice(n, r) }) })
         }
         groupSends += send
+        val at = 1_000_001L + nextId
         val ids = want.sortedBy { it.toString() }.map { to ->
             val id = "e${nextId++}"
-            enqueue(e.copy(id = id, senderUser = from.user, senderDevice = from.device, recipientUser = to.user, recipientDevice = to.device, group = g.id, serverTimestamp = 1_000_000L + nextId))
+            enqueue(e.copy(id = id, senderUser = from.user, senderDevice = from.device, recipientUser = to.user, recipientDevice = to.device, group = g.id, serverTimestamp = at))
             id
         }
         pushKinds += send.pushKind
         pushUsers += send.pushUser
         ephemeral += send.ephemeral
-        return SendResult(send.clientId, SendStatus.ACCEPTED, envelopeIds = ids)
+        return SendResult(send.clientId, SendStatus.ACCEPTED, envelopeIds = ids, serverTimestamp = at)
     }
 
     // --- Talk (the server's docs/messaging.md, "Talk"), one to one and in groups ------------------------------------

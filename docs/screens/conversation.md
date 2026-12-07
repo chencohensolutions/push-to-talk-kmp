@@ -132,7 +132,7 @@ my own presence hides everyone's from me, and it used to hide every circle too).
 phone sends one read receipt to the group (end to end, through the group Send, no push), and each member's circle
 sits under the last message they read, whoever wrote it (2026-12-05, hen; their receipt already lists everyone's
 messages, and the phones keep it now), and their dashed circle under the last message their phone has, whoever wrote
-it (the delivered receipts too: a member whose phone missed others' messages shows it): at most 3 in one place, then "+N"; a tap lists who read and when. A
+it (the delivered receipts too: a member whose phone missed others' messages shows it; a member's own message moves their dashed circle down to it when their phone had the one before it, 2026-12-07, hen: "the dashed face should be on the final line"): at most 3 in one place, then "+N"; a tap lists who read and when. A
 member with Show I've read off for the group shows no circle; a message of mine counts as read once anyone read it or a later one.
 
 **Transitions** (2026-11-23, hen: "everything with a transition, no sharp changes"): every item in the chat fades and
@@ -243,6 +243,42 @@ away at today's messages (DaysTest).
 appears (scale and fade) above the writing bubble on their side (the right in Hebrew), clear of the buttons, with a
 badge of how many came in meanwhile; a tap glides to the end and clears it; at the end it goes. It replaces the "New
 message" chip.
+
+**Unread lines, and jumping to them** (2026-12-07, hen; mock in project files `unread-jump/`, hen picked "open right at
+the first unread"): what was unread as the chat opened (replies too) is taken before the chat is marked read and kept
+until the chat is left (`ChatRowsInput.unread`). Each run of it gets a line over its oldest message, under its day line:
+"9 unread messages", or "2 unread replies" when the run is only replies (`ChatRow.UnreadLine`, placed by
+`UnreadLines`). What was read before (mine too) splits runs; a picture message, or a later part of a thread, is one
+message for this. Later replies come down where they came (a later part), so unread replies make runs in time as
+messages do. When the first line is off the screen as the chat opens, the chat opens with it near the top, a little of
+what came before above it (older than the newest 200: those are shown first); when all of it fits, the chat opens at
+the end as before. While an unread line is below the screen the ⌄ shows with "Next unread" beside it, its badge
+counting what was unread down there (and what came in meanwhile); a tap glides to that line, near the top, and once
+none is left below it goes to the end as before. Not in the floating chat or the Talk tab, which read the chat as it is.
+
+**One order, and the time it was sent** (2026-12-07, hen: "is it possible that the order will be consistent over all
+members?", "the time for all phones is relative to server time so it will feel consistent to everyone"; hen chose
+"by arrival"): a chat is in the order the server got its messages, the same on every phone; my own message moves to
+the server's time once the server takes it, and my other phones file their copies there too. A bubble's time is when
+its phone sent it, on the server's clock (the phone's clock plus how far it is off, learned from each accepted Send),
+so it reads the same everywhere even when a phone's clock is wrong; a message that reached the server a minute or more
+after it was sent shows, as its time does (same colour and size), "· הגיעה 10:40" (arrived) beside it (`lateAt`; hen chose A in project
+files `send-time/`), so its send time under later ones doesn't look like a wrong clock, and "wrote from here" marks it. A message's Info (long-press › Info) lists, on the server's clock: Sent,
+Reached the server, and for theirs Reached this phone (`TextMessage.arrivedAt`, 2026-12-07, hen: "how can i see the
+time the message arrived the device?"), then delivered and read as before. The iOS app still shows the filed time.
+
+**Wrote from here** (2026-12-07, hen: "some kind of indication that a message was sent before receiving and reading the
+previous messages", "for specific user that went offline also"; mock in project files `crossed-messages/`, hen chose
+B): every text, picture message and voice message carries the newest message its writer's phone had in the chat as
+they sent it (`TextMessage.seen`, taken at its first try, so the outbox's later tries keep it). The messages of others
+between that one and it, here, are those the writer hadn't seen. When one of them is at least a minute older than the
+message (people writing at the same moment cross by seconds all the time), a quiet row goes over the oldest of them: a
+dotted line, "Avi wrote from here" (Hebrew in the writer's form: "אבי כתב מכאן", "שרון כתבה מכאן", several "כתבו"; mine
+"כתבת מכאן", with others "אני ו… כתבנו מכאן"), and each writer's face dashed in their colour, as under what their phone
+has (`ChatRow.WroteFrom`, placed by `WroteFrom`, right over its message and under an unread line there). Why the message
+was late doesn't matter: the server down, or only the writer's phone offline. A writer's several messages from the same
+place give one face; writers from one place share the row. Messages from older apps carry nothing and get no row. No
+tap. Not in the floating chat, the Talk tab or the iOS app yet.
 
 **Scrolled up, the list stays put** (2026-11-30, hen): a new message glides the list to the end only when it is already
 at the end, or when I send a text. A push of mine (held, hands-free and its renewals, a voice message) made while
