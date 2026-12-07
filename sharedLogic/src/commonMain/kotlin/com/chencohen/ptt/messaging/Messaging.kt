@@ -1078,9 +1078,11 @@ internal class Messaging(
             scope.launch {
                 // The groups first: a message waiting for a group needs its devices and readers.
                 groups.refresh()
+                // What was read while away goes before what was written then (2026-12-07, hen, Yakov's "ok" from the
+                // floating window with no read receipt for what came before): writing reads first, as sendText says.
+                sendPendingReads()
                 flushOutbox()
                 finishCaptions()
-                sendPendingReads()
             }
             scope.launch { refreshPresence() }
             // Not awaited either: the request's SendResult comes through the same read loop.
