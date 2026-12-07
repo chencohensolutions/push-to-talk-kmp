@@ -128,6 +128,10 @@ import java.util.Date
 
 class ConversationActions(
     val back: () -> Unit = {},
+    /** Keep it, on the card of a face a contact made for this user (FaceGift; 2026-12-07, hen), by its message id. */
+    val keepFaceGift: (String) -> Unit = {},
+    /** Change or remove, there: Your picture. */
+    val openMyPicture: () -> Unit = {},
     /** The header: the contact's page (safety number, block, remove). */
     val openContact: () -> Unit = {},
     /** The header's shield (not verified): their safety number. */
@@ -3513,6 +3517,13 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
     joinsAbove: Boolean = false,
     joinsBelow: Boolean = false,
 ) {
+    // A face made for someone (2026-12-07, hen; FaceGift): a card in both chats, not words.
+    if (message.faceGift != 0 && !message.deleted) {
+        Box(Modifier.fillMaxWidth().then(bubbleModifier), contentAlignment = Alignment.Center) {
+            com.chencohen.ptt.ui.face.FaceGiftCard(message, actions.keepFaceGift, actions.openMyPicture)
+        }
+        return
+    }
     // Shared media (2026-11-28, hen): as wide as the screen, outside a bubble.
     if (message.media != null && !message.deleted) {
         // (In the chat a picture message is rows of the list, drawn there part by part; this is it whole, where a

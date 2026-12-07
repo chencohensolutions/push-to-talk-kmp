@@ -45,6 +45,14 @@ data class Contact(
     val theirEmail: String? = null,
     /** How they want to be referred to (Gender), from their own phone (ProfileContent). */
     val theirGender: Int = 0,
+    /** Who made their picture for them, as their phone says (ProfileContent.madeBy); null: their own, or none. */
+    val theirFaceMadeBy: String? = null,
+    /** Whose made face they removed, as their phone says (ProfileContent.removedFrom); null: none. */
+    val theirFaceRemovedFrom: String? = null,
+    /** They turned Let contacts make me a face off (ProfileContent.giftsOff). */
+    val theirFaceGiftsOff: Boolean = false,
+    /** When this user last sent them a face they made (FaceGiftContent), until their phone answers with its profile; 0: none. */
+    val faceGiftAt: Long = 0,
 ) {
     /** Writing to them waits: their new key isn't accepted here, or they haven't accepted this phone's new key. */
     val awaitsApproval: Boolean get() = changedKey != null || waitingApproval
@@ -153,6 +161,11 @@ data class TextMessage(
      * between that and this one, from others, they hadn't seen. Null: not known (older apps, calls).
      */
     val seen: Seen? = null,
+    /**
+     * A face its author made for the receiver (FaceGiftContent; 2026-12-07, hen), shown as a card, not words
+     * ([FaceGift]); 0: not one.
+     */
+    val faceGift: Int = 0,
     /**
      * When its writer sent it, on the server's clock (2026-12-07, hen: "when the phone sent the message ... relative to
      * server time so it will feel consistent to everyone"; [ServerClock]): what its bubble shows. [at] is where it is
@@ -386,6 +399,17 @@ internal data class Meta(
     val keyReplacedAt: Long = 0,
     /** The server's clock minus this phone's, as the last accepted Send showed it ([ServerClock]). */
     val serverOffset: Long = 0,
+    /** The contact who made this user's picture (FaceGiftContent); "": their own, or none. */
+    val faceMadeBy: String = "",
+    /** The contact whose made face this user removed; "": none (shared, so they see it on this user's page). */
+    val faceRemovedFrom: String = "",
+    /** Let contacts make me a face is off (2026-12-07, hen; on by default). */
+    val faceGiftsOff: Boolean = false,
+    /**
+     * This user set or removed their picture on this install: a face from a contact's history (HistoryContent.yourFace)
+     * is no longer taken, and having none is said as none.
+     */
+    val faceSetHere: Boolean = false,
 )
 
 /** The shared code's part of the [SecureStore], as JSON values. */
@@ -401,6 +425,9 @@ internal data class LateHeld(
 )
 
 private const val LATE_KEYS = "late_keys"
+
+/** Not a user (users have no "!"): where a face made for a user waits among the pictures ([MessagingStore.faceGift]). */
+private const val FACE_GIFT = "!gift/"
 
 /** Not a message id (ids have no #): where [MessagingStore.draftUploads] are kept among the media sources. */
 private const val DRAFT_UPLOADS = "#drafts"
@@ -589,6 +616,14 @@ internal class MessagingStore(val store: SecureStore) {
 
     private fun removeFaces(user: String) {
         store.keys(Spaces.PICTURES).filter { it.startsWith("$user#") }.forEach { store.remove(Spaces.PICTURES, it) }
+    }
+
+    /** The face this user last made for [user] (FaceGiftContent), kept until it went, for its send to be tried again. */
+    internal fun faceGift(user: String): FaceGiftContent? = store.get(Spaces.PICTURES, "$FACE_GIFT$user")?.let(FaceGiftContent::decode)
+
+    internal fun putFaceGift(user: String, gift: FaceGiftContent?) {
+        if (gift == null) store.remove(Spaces.PICTURES, "$FACE_GIFT$user")
+        else store.put(Spaces.PICTURES, "$FACE_GIFT$user", gift.encode())
     }
 
     /** The id of this user's picture last sent to [chat] (a contact or a group), or NO_PICTURE; null: never. */

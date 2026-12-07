@@ -27,6 +27,26 @@ home. A phone that just joined offers it in Get ready instead, as its first step
   one** brings it back. The face detector checks it (smiling for smiling and laughing, an eye closed for winking, not
   smiling for sad and angry); when it doesn't look like it, a muted line says so and it is kept anyway.
 - The picture is the head only: face and hair, nothing below the jaw line.
+- **Made by a contact** (2026-12-07, hen): a teal note at the top, "Hen made this face for you. The photo stayed on
+  their phone." Take a selfie, Pick a photo and Remove my picture work as always, and either makes the picture the
+  user's own. Below them (not in onboarding), the switch **Let contacts make me a face** ("Only while you have none.
+  Turn off to keep your letter.", on by default).
+
+## A face for Dana (2026-12-07, hen)
+
+From a contact's page ([contacts.md](contacts.md), "A face for them"), the same screen for someone else
+(`FacePickerScreen(forUser)`): titled "A face for Dana", **Take a photo** (the camera app as it opens) and **Pick a
+photo**, the same drawing and expressions (no real ones per expression), and **Send to Dana**. The caption says the
+photo is never kept or sent and that Dana will see it's from you and can remove it or make their own. Sending goes as
+a message (`FaceGiftContent`, docs/design.md, "Pictures"); their phone takes it as their own picture when they have
+none (or have the one this user made before) and the switch is on.
+
+- **In the chat:** both sides see a card instead of words. Theirs: their new face, "Hen made you a face. It’s your
+  picture now. Everyone you talk with sees it.", with **Keep it** (the card stays, without its buttons) and **Change or
+  remove** (Your picture), and an ordinary notification. Not taken: "You kept your own picture." Mine: "You made Dana
+  a face". An older app shows the words "I made you a face 🙂".
+- **After a reinstall** the user's face comes back by itself from the first contact (or a group's owner) whose phone
+  answers the history request, with its expressions, who made it and the switch; nothing is asked.
 
 ## Faces in chats
 
