@@ -3501,7 +3501,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 com.chencohen.ptt.ui.talk.HeardLabels(c, com.chencohen.ptt.messaging.Group.idOf(message.user) != null, { it }, onInverse = true)
             }
             // 🌙 or 🔔 by the time when it was sent quietly or urgent (2026-12-01, hen), on both sides.
-            // Sent late (2026-12-07, hen: the mock's A, "not in orange, at the same color but in bold"): "10:06 · arrived 10:40".
+            // Sent late (2026-12-07, hen: the mock's A, then "use same color and size"): "10:06 · arrived 10:40", as the time is.
             val late = message.lateAt
             val time = com.chencohen.ptt.messaging.ChatTones.stamp(message.tone, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.shownAt))) +
                 (late?.let { " · " + stringResource(R.string.chat_arrived_at, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))) } ?: "")
@@ -3520,7 +3520,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                         group -> LibraryColors.OnTheirs
                         else -> LibraryColors.OnTheirsMuted
                     },
-                    style = if (late != null) LibraryType.Tiny.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) else LibraryType.Tiny,
+                    style = LibraryType.Tiny,
                 )
             }
             foot?.invoke(if (mine) LibraryColors.OnMine else LibraryColors.OnTheirs)

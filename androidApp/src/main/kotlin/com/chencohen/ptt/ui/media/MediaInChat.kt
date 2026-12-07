@@ -514,9 +514,7 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaBottomPart(
         if (liveEdit != null && !media.quiet) Text(stringResource(R.string.chat_editing), color = muted, style = LibraryType.Tiny, modifier = Modifier.align(Alignment.End))
         else Text(
             if (failed) stringResource(R.string.chat_status_failed) + " · " + time else time,
-            color = if (failed) LibraryColors.Warning else muted, modifier = Modifier.align(Alignment.End),
-            // Sent late (2026-12-07, hen): bold, in the time's own colour.
-            style = if (late != null) LibraryType.Tiny.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) else LibraryType.Tiny,
+            color = if (failed) LibraryColors.Warning else muted, style = LibraryType.Tiny, modifier = Modifier.align(Alignment.End),
         )
         foot?.let { f -> androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.contacts.LocalFootBottom provides 7.dp) { f(ink) } }
     }
