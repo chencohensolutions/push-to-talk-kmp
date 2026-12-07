@@ -197,6 +197,7 @@
 "call_orientation_portrait" = "לאורך";
 "call_orientation_landscape" = "לרוחב";
 "chat_new_message" = "הודעה חדשה ↓";
+"chat_next_unread" = "הבאות שלא נקראו";
 "calls_folder_note" = "שמירה כקובץ בשיחה שהשרת שמר כותבת לשם קובץ וידאו אחד, עם התמונה והקול של כולם. כל תיקייה: בטלפון, בכרטיס SD או בכונן USB. הקובץ נשאר שם גם אחרי הסרת היישומון.";
 "calls_folder_gone" = "%1$@ (לא נמצאת עכשיו)";
 "calls_folder_default" = "הורדות › Talk";

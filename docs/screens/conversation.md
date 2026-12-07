@@ -244,6 +244,18 @@ appears (scale and fade) above the writing bubble on their side (the right in He
 badge of how many came in meanwhile; a tap glides to the end and clears it; at the end it goes. It replaces the "New
 message" chip.
 
+**Unread lines, and jumping to them** (2026-12-07, hen; mock in project files `unread-jump/`, hen picked "open right at
+the first unread"): what was unread as the chat opened (replies too) is taken before the chat is marked read and kept
+until the chat is left (`ChatRowsInput.unread`). Each run of it gets a line over its oldest message, under its day line:
+"9 unread messages", or "2 unread replies" when the run is only replies (`ChatRow.UnreadLine`, placed by
+`UnreadLines`). What was read before (mine too) splits runs; a picture message, or a later part of a thread, is one
+message for this. Later replies come down where they came (a later part), so unread replies make runs in time as
+messages do. When the first line is off the screen as the chat opens, the chat opens with it near the top, a little of
+what came before above it (older than the newest 200: those are shown first); when all of it fits, the chat opens at
+the end as before. While an unread line is below the screen the ⌄ shows with "Next unread" beside it, its badge
+counting what was unread down there (and what came in meanwhile); a tap glides to that line, near the top, and once
+none is left below it goes to the end as before. Not in the floating chat or the Talk tab, which read the chat as it is.
+
 **Scrolled up, the list stays put** (2026-11-30, hen): a new message glides the list to the end only when it is already
 at the end, or when I send a text. A push of mine (held, hands-free and its renewals, a voice message) made while
 scrolled up leaves the list where it is; the ⌄ shows that something new is below.

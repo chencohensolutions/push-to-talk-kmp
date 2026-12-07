@@ -206,6 +206,17 @@
     <string name="call_orientation_portrait">לאורך</string>
     <string name="call_orientation_landscape">לרוחב</string>
     <string name="chat_new_message">הודעה חדשה ↓</string>
+    <plurals name="chat_unread_messages">
+        <item quantity="one">הודעה אחת שלא נקראה</item>
+        <item quantity="two">%d הודעות שלא נקראו</item>
+        <item quantity="other">%d הודעות שלא נקראו</item>
+    </plurals>
+    <plurals name="chat_unread_replies">
+        <item quantity="one">תגובה אחת שלא נקראה</item>
+        <item quantity="two">%d תגובות שלא נקראו</item>
+        <item quantity="other">%d תגובות שלא נקראו</item>
+    </plurals>
+    <string name="chat_next_unread">הבאות שלא נקראו</string>
     <string name="calls_folder_note">שמירה כקובץ בשיחה שהשרת שמר כותבת לשם קובץ וידאו אחד, עם התמונה והקול של כולם. כל תיקייה: בטלפון, בכרטיס SD או בכונן USB. הקובץ נשאר שם גם אחרי הסרת היישומון.</string>
     <string name="calls_folder_gone">%1$s (לא נמצאת עכשיו)</string>
     <string name="calls_folder_default">הורדות › Talk</string>

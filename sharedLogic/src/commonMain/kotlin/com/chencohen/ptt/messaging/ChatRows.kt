@@ -40,6 +40,17 @@ sealed interface ChatRow {
         override val type: String get() = "day"
     }
 
+    /**
+     * The line over the first of a run of messages that were unread as the chat opened (2026-12-07, hen: "some hint that
+     * there was messages or replies i didn't read"): how many the run has ([count]), and whether all of them are
+     * replies. [first]: the run's oldest unread message, which names the row. Runs are split by what was read before
+     * (mine too); one stays until the chat is left ([UnreadLines]).
+     */
+    data class UnreadLine(val first: String, val count: Int, val replies: Boolean) : ChatRow {
+        override val key: String get() = "unread@$first"
+        override val type: String get() = "unread"
+    }
+
     /** Both kept pushing at once: a video call may suit them. */
     data object SuggestCall : ChatRow {
         override val key: String get() = "suggest-call"
@@ -340,6 +351,8 @@ class ChatRowsInput(
     val box: SentBox? = null,
     /** The folds the reader opened in place (ReplyFold.Fold.key), kept per phone. */
     val opened: Set<String> = emptySet(),
+    /** The messages (replies too) that were unread as the chat opened: a line over each run of them ([ChatRow.UnreadLine]). */
+    val unread: Set<String> = emptySet(),
 ) {
     /** The same, showing the newest [window] messages. */
     fun showing(window: Int): ChatRowsInput = if (window == this.window) this else with(window, now)
@@ -349,7 +362,7 @@ class ChatRowsInput(
 
     private fun with(window: Int, now: Long) = ChatRowsInput(
         messages, window, members, endReaders, predicted, keepVoice, keepVideo, ownClip, ownStartedAt, talkerClip, playingClip, playingLive,
-        liveElsewhere, drafts, liveEdits, suggestCall, now, viewport, sentBoxes, box, opened,
+        liveElsewhere, drafts, liveEdits, suggestCall, now, viewport, sentBoxes, box, opened, unread,
     )
 }
 
@@ -731,6 +744,7 @@ class ChatRows private constructor(
             val today = words.dayOf(input.now)
             val dayLine = if (starting.isNotEmpty() && flow.lastOrNull()?.let { words.dayOf(it.first) } != today) listOf(ChatRow.Day(today, words.dayLabel(today))) else emptyList()
             rows.addAll(draftsAt, draftRows.map { it.second }.filter { it.key !in inThread } + starting + dayLine)
+            UnreadLines.insert(rows, input.unread)
             val live = Live(
                 lastNewest, generation, landedKey, landedText, input.drafts,
                 guard.filter { (who, texts) -> input.drafts.any { (it.who ?: "") == who && it.text in texts } },
@@ -902,6 +916,23 @@ class ChatRows private constructor(
         } ?: return null
         return messages.size - at
     }
+
+    /** The unread lines ([ChatRow.UnreadLine]) by their place in [rows], newest first. */
+    val unreadLines: List<Pair<Int, ChatRow.UnreadLine>> by lazy {
+        rows.withIndex().mapNotNull { (i, row) -> (row as? ChatRow.UnreadLine)?.let { i to it } }
+    }
+
+    /** The oldest unread line's place in [rows]: where the chat opens when it is off the screen; null: none. */
+    val firstUnread: Int? get() = unreadLines.lastOrNull()?.first
+
+    /**
+     * The next unread line below the screen, whose lowest row in view is [firstVisible] (the list is upside down): the
+     * nearest one under it, which the scroll-down button glides to before it goes to the end; null: none.
+     */
+    fun nextUnread(firstVisible: Int): Pair<Int, ChatRow.UnreadLine>? = unreadLines.lastOrNull { it.first < firstVisible }
+
+    /** How many were unread in the runs whose line is below the screen ([firstVisible] as in [nextUnread]). */
+    fun unreadBelow(firstVisible: Int): Int = unreadLines.filter { it.first < firstVisible }.sumOf { it.second.count }
 
     /** Where the row of message [id]'s [item] ("" the whole message) is in [rows]: the picture's own row, else the message's; null when it isn't shown. */
     fun place(id: String, item: String): Int? = (if (item.isEmpty()) null else index[ChatRow.itemKey(id, item)]) ?: index[id]
