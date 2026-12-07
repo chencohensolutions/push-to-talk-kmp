@@ -2907,13 +2907,15 @@ private val RUN_SPACE = 2.dp
 
 /**
  * Their bubble in a group, in a column after a gutter for its writer's face ([who]; null: mine, or one to one, with no
- * gutter): the face, when [face] (the first of a run), at the top beside it, as tall as a one-line bubble (its padding,
- * a line of words and the time's line, measured in the text's own sizes so it follows the phone's font size).
+ * gutter): the face, when [face] (the first of a run), at the top beside it, centred on the bubble's first line and as
+ * tall as that line with the bubble's padding above and below it (2026-12-07, hen: "smaller ... at the center of the
+ * first text line but not bigger than one line of text with padding"), measured in the text's own size so it follows
+ * the phone's font size.
  */
 @Composable
 private fun WriterColumn(who: String?, face: Boolean, content: @Composable () -> Unit) {
     if (who == null) { content(); return }
-    val size = oneLineBubble()
+    val size = oneLine()
     Row(verticalAlignment = Alignment.Top) {
         Box(Modifier.width(size)) {
             if (face) Avatar(who, size, memberName(who))
@@ -2923,15 +2925,14 @@ private fun WriterColumn(who: String?, face: Boolean, content: @Composable () ->
     }
 }
 
-/** A one-line bubble's height: its padding (8 dp above and below), a line of [LibraryType.Message], 2 dp, and the time's line. */
+/** A line of [LibraryType.Message] with the bubble's padding (8 dp) above and below it. */
 @Composable
-private fun oneLineBubble(): androidx.compose.ui.unit.Dp {
+private fun oneLine(): androidx.compose.ui.unit.Dp {
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
     return remember(density.density, density.fontScale) {
         val words = measurer.measure("Ag", LibraryType.Message).size.height
-        val time = measurer.measure("12:00", LibraryType.Tiny).size.height
-        with(density) { (words + time).toDp() } + 18.dp
+        with(density) { words.toDp() } + 16.dp
     }
 }
 
@@ -3655,8 +3656,8 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                     color = when {
                         message.status == MessageStatus.FAILED && mine -> LibraryColors.Warning
                         mine -> LibraryColors.OnMineMuted
-                        // In a group: the same colour as the sender's name above (2026-11-27, hen).
-                        group -> LibraryColors.OnTheirs
+                        // In a group too, as mine (2026-12-07, hen: "it should look as my time messages"; it was the
+                        // name's colour while the name was over it, since replaced by the writer's face).
                         else -> LibraryColors.OnTheirsMuted
                     },
                     style = LibraryType.Tiny,
