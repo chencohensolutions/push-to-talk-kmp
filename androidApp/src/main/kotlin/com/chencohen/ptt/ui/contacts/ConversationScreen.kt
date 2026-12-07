@@ -2915,21 +2915,17 @@ private val RUN_SPACE = 2.dp
 @Composable
 private fun WriterColumn(who: String?, face: Boolean, content: @Composable () -> Unit) {
     if (who == null) { content(); return }
-    // A little bigger than the line and its padding (2026-12-07, hen: "make it slightly more bigger"), still centred on
-    // the first line: it rises over the bubble's top by half of what it grew.
-    val line = oneLine()
-    val size = line + FACE_GROW
+    // Its top on the bubble's top (2026-12-07, hen: a face 6 dp bigger, rising 3 dp over the bubble, was "a bit higher
+    // than the bubble, it should be aligned, make the face smaller if needed").
+    val size = oneLine()
     Row(verticalAlignment = Alignment.Top) {
         Box(Modifier.width(size)) {
-            if (face) Box(Modifier.offset(y = -FACE_GROW / 2)) { Avatar(who, size, memberName(who)) }
+            if (face) Avatar(who, size, memberName(who))
         }
         androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
         Box(Modifier.weight(1f)) { content() }
     }
 }
-
-/** How much bigger the writer's face is than a line of words with the bubble's padding. */
-private val FACE_GROW = 6.dp
 
 /** A line of [LibraryType.Message] (Latin and Hebrew, as a line of either is laid out) with the bubble's padding (8 dp) above and below it. */
 @Composable
