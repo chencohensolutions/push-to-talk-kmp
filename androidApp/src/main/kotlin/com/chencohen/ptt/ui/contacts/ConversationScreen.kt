@@ -1948,6 +1948,7 @@ private fun ConversationScreenIn(
                                         looksUnread = looksUnread,
                                         reach = reachOf,
                                         fullText = row.fullText,
+                                        big = row.wide,
                                         faces = pieceFaces,
                                     )
                                 }

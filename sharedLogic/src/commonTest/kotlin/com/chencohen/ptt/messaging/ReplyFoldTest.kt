@@ -99,6 +99,23 @@ class ReplyFoldTest {
     }
 
     @Test
+    fun aPictureShowsBigOnceWhenItsThreadAndItsMessagesBothGoOn() {
+        // hen's chat of 2026-12-07: a reply to the picture, then a reply to the whole message (its words and its one
+        // picture), each a later part; the picture showed big in both. Only the newest of them shows it big.
+        fun parts(messages: List<TextMessage>) = build(messages).rows.filterIsInstance<ChatRow.Piece>().associateBy { it.item }
+        val start = listOf(photos("m", 1000, "a", caption = "tell your mom"), reply("r1", 1100, "m", "a"), text("x", 1200))
+        val wholeLast = parts(start + listOf(reply("r2", 1300, "m", "a", body = "yes"), text("y", 1400), reply("r3", 1500, "m", body = "i will")))
+        assertTrue(wholeLast.getValue("a").latest)
+        assertFalse(wholeLast.getValue("a").wide)
+        assertTrue(wholeLast.getValue("").wide)
+        val pictureLast = parts(start + listOf(reply("r3", 1300, "m", body = "i will"), text("y", 1400), reply("r2", 1500, "m", "a", body = "yes")))
+        assertTrue(pictureLast.getValue("a").wide)
+        assertFalse(pictureLast.getValue("").wide)
+        // With one thread only, its latest part shows the picture big as before.
+        assertTrue(parts(start + reply("r2", 1300, "m", "a")).getValue("a").wide)
+    }
+
+    @Test
     fun singlePictureHasItsOwnLine() {
         val messages = listOf(photos("m", 1000, "a", caption = ""), reply("r1", 1100, "m", "a"), text("x", 1200), reply("r2", 1300, "m", "a"))
         val fold = assertNotNull(build(messages).foldOf("m", "a"))

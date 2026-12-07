@@ -776,6 +776,8 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     reach: (String) -> ReadMarks.Reach? = { null },
     /** Its message is folded above to a compact line (ReplyFold, a text message): the head has its words whole, wrapped, not cut short. */
     fullText: Boolean = false,
+    /** It shows its picture across the screen (ChatRow.Piece.wide: a latest part, and the newest of those showing that picture). */
+    big: Boolean = false,
     /** Under each reply: the faces that sit there (ReadMarks.inThreads). */
     faces: @Composable (TextMessage) -> Unit = {},
 ) {
@@ -793,8 +795,9 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
     // message's thread are one slim line with a tiny picture as a hint (2026-11-29, hen picked C of
     // mockups/replies/v4/picture-wide.png, "the היי and original time above the image", "show the image only on the last
     // sub thread, previous thread pieces should only show the text with an hint"; mockups/replies/v4/picture-last.png).
-    // A reply to the whole of a message of one picture too (ChatRows.widePicture).
-    val wide = picture != null && latest && com.chencohen.ptt.messaging.ChatRows.widePicture(root, item)
+    // A reply to the whole of a message of one picture too (ChatRows.widePicture); a picture shows big once, in the newest
+    // such part, when its own thread and its whole message's both go on below (2026-12-07, hen).
+    val wide = picture != null && latest && big
     val thumb = if (picture == null || wide) null else replyThumb(root, picture.id, preview, THUMB_SIDE)
     val focus = picture?.crop?.focusInCrop
     val align = if (focus == null) Alignment.Center else androidx.compose.ui.BiasAbsoluteAlignment(focus.first * 2 - 1, focus.second * 2 - 1)
