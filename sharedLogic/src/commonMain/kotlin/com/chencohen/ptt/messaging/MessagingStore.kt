@@ -153,7 +153,17 @@ data class TextMessage(
      * between that and this one, from others, they hadn't seen. Null: not known (older apps, calls).
      */
     val seen: Seen? = null,
+    /**
+     * When its writer sent it, on the server's clock (2026-12-07, hen: "when the phone sent the message ... relative to
+     * server time so it will feel consistent to everyone"; [ServerClock]): what its bubble shows. [at] is where it is
+     * filed: when the server got it, the same on every phone, so every phone has the chat in one order (hen chose "by
+     * arrival"). Null: not known (older messages), [at] then.
+     */
+    val sentAt: Long? = null,
 )
+
+/** The time a message's bubble shows: when it was sent, on the server's clock ([TextMessage.sentAt]). */
+val TextMessage.shownAt: Long get() = sentAt ?: at
 
 /** A message of a chat as a writer's phone had it: its [id] and its time there ([TextMessage.at]). */
 @Serializable
@@ -359,6 +369,8 @@ internal data class Meta(
     val groupHistoryWanted: Set<String> = emptySet(),
     /** When this phone last started over with a new identity key (0: never): contacts are waiting for approval. */
     val keyReplacedAt: Long = 0,
+    /** The server's clock minus this phone's, as the last accepted Send showed it ([ServerClock]). */
+    val serverOffset: Long = 0,
 )
 
 /** The shared code's part of the [SecureStore], as JSON values. */

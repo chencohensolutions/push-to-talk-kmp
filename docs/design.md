@@ -106,7 +106,11 @@ on one server: enrolled as another, it is wiped. A database whose key is lost is
 (which speaks HTTP/1.1 for a WebSocket and pins the server's key). Each binary message is one `ptt.v1.Frame`,
 encoded by `relay/Frames.kt` with kotlinx-serialization-protobuf (hand-written classes, one runtime library, no code
 generator; `FramesTest` decodes frames the server's Go code encoded and encodes as it does). An envelope is
-acknowledged once it is handled; a Send waits for its `SendResult`. A dropped connection opens again after 1, 2, 5,
+acknowledged once it is handled; a Send waits for its `SendResult`, whose `server_timestamp` (2026-12-07) is the time
+every recipient's envelope got: the phone files its own message there, as the others do (one order on every phone,
+by when the server got each message: hen chose "by arrival"), and learns from it how far its clock is from the
+server's (`ServerClock`, kept in the store), so a bubble shows when its message was sent on the server's clock
+(`TextMessage.sentAt`, carried as the text's `sent_at`; `at` is where it is filed). A dropped connection opens again after 1, 2, 5,
 10, then every 30 seconds (with jitter), and a GraphQL call (`prekeyCount`) runs first so the finder follows the
 server to a new address. Close code 4001 (this device connected elsewhere) and 4003 (revoked; the connection is
 checked again so home shows Register again) stop it. **Foreground only**: `MessagingController.start` and `stop` run

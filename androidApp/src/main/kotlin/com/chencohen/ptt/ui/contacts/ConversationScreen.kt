@@ -1,5 +1,6 @@
 package com.chencohen.ptt.ui.contacts
 
+import com.chencohen.ptt.messaging.shownAt
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chencohen.ptt.ui.media.bleed
@@ -3499,7 +3500,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 com.chencohen.ptt.ui.talk.HeardLabels(c, com.chencohen.ptt.messaging.Group.idOf(message.user) != null, { it }, onInverse = true)
             }
             // 🌙 or 🔔 by the time when it was sent quietly or urgent (2026-12-01, hen), on both sides.
-            val time = com.chencohen.ptt.messaging.ChatTones.stamp(message.tone, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)))
+            val time = com.chencohen.ptt.messaging.ChatTones.stamp(message.tone, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.shownAt)))
             // The time, and for mine how far it got: no "read" mark (their circle says it). (On the compact line it is beside the words.)
             if (collapsed == null) Row(Modifier.align(Alignment.End).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 collapse?.let { Box(Modifier.padding(end = 6.dp)) { it() } }

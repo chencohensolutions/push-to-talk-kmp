@@ -1,5 +1,6 @@
 package com.chencohen.ptt.ui.media
 
+import com.chencohen.ptt.messaging.shownAt
 import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.compose.foundation.Image
@@ -464,7 +465,7 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaBottomPart(
         CaptionEdit(edit, editChange, editDone, editGone)
         return
     }
-    val time = remember(message.at) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)) }
+    val time = remember(message.shownAt) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.shownAt)) }
     // The bottom half bubble: the caption and the time.
     var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     val captionPlace = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }

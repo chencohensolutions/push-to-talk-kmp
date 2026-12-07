@@ -1,5 +1,6 @@
 package com.chencohen.ptt.ui.contacts
 
+import com.chencohen.ptt.messaging.shownAt
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -745,7 +746,7 @@ internal fun ThreadPage(
                         // A draft, or the reply a draft became: the same item, drawn the one way.
                         val line = when {
                             d != null -> LiveLine.Draft(d.who, d.text, d.caret, d.time)
-                            m != null && e.key != m.id -> LiveLine.Message(m, m.author, m.body, remember(m.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(m.at)) })
+                            m != null && e.key != m.id -> LiveLine.Message(m, m.author, m.body, remember(m.shownAt) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(m.shownAt)) })
                             else -> null
                         }
                         if (line != null) liveRow(line, Modifier.padding(horizontal = 12.dp)) else reply(m!!, Modifier.padding(horizontal = 12.dp))
