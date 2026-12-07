@@ -600,6 +600,22 @@ class ChatRows private constructor(
             val liveAt: Map<String, List<ChatRow.LiveDraft>> = threadDrafts.filter { it.row != null }.groupBy({ it.row!! }, { it.draft })
             val placed = HashSet<String>()
             fun liveFor(key: String): List<ChatRow.LiveDraft> = liveAt[key]?.also { placed += key }.orEmpty()
+            // One picture shows big once (2026-12-07, hen: a picture's thread and a reply to its whole message showed it
+            // big twice, "I thought only the last reply show the full image"): of the threads whose latest part would show
+            // the same picture across the screen, only the newest part does; the others have the slim line's small hint.
+            val bigPart = HashMap<Pair<String, String>, Pair<String, Int>>()
+            flow.forEachIndexed { i, (_, entry) ->
+                if (entry !is Replies.Piece) return@forEachIndexed
+                val root = byId[entry.root] ?: return@forEachIndexed
+                if (timeline.piecesOf(root.id, entry.item).lastOrNull() !== entry || (root.id to entry.item) in startsPart) return@forEachIndexed
+                val picture = shownPicture(root, entry.item) ?: return@forEachIndexed
+                bigPart[root.id to picture] = entry.item to i
+            }
+            for ((_, root, item) in newParts) shownPicture(root, item)?.let { bigPart[root.id to it] = item to Int.MAX_VALUE }
+            fun showsBig(root: TextMessage, item: String): Boolean {
+                val picture = shownPicture(root, item) ?: return false
+                return bigPart[root.id to picture]?.first == item
+            }
             val draftsAt = rows.size
             var newerDay: Long? = null
             fun divider(day: Long) {
@@ -623,7 +639,7 @@ class ChatRows private constructor(
                     val latest = parts.lastOrNull() === entry && (root.id to entry.item) !in startsPart
                     val chunks = entry.replies.chunked(TRAY_CHUNK)
                     val key = partKey(entry)
-                    val wide = latest && widePicture(root, entry.item)
+                    val wide = latest && showsBig(root, entry.item)
                     // Newest first: the last of its rows comes first.
                     for (n in chunks.lastIndex downTo 1) {
                         val closes = n == chunks.lastIndex
@@ -744,7 +760,7 @@ class ChatRows private constructor(
                     key = partOf(draft.key), root = root, item = item, replies = emptyList(), latest = true,
                     before = replies.of(root.id, item).size, after = 0, nextAt = 0L,
                     earlier = parts.lastOrNull()?.let(::partKey) ?: up, later = null,
-                    wide = widePicture(root, item),
+                    wide = showsBig(root, item),
                     mineLast = null, marks = emptyList(), foot = null, more = false, up = up, live = listOf(draft),
                 )
             }
@@ -838,11 +854,14 @@ class ChatRows private constructor(
          * or a reply to the whole of a message of one picture (2026-12-06, hen: its picture folded above and the part had
          * only a tiny hint, "i should see the image in full size on the last segment thread").
          */
-        fun widePicture(root: TextMessage, item: String): Boolean {
-            if (root.deleted) return false
-            val items = root.media?.items ?: return false
+        fun widePicture(root: TextMessage, item: String): Boolean = shownPicture(root, item) != null
+
+        /** The picture [widePicture] shows big for the thread on [root]'s [item]: its id, or null when none. */
+        private fun shownPicture(root: TextMessage, item: String): String? {
+            if (root.deleted) return null
+            val items = root.media?.items ?: return null
             val picture = if (item.isNotEmpty()) items.firstOrNull { it.id == item } else items.singleOrNull()
-            return picture != null && picture.kind != MediaKind.FILE
+            return picture?.takeIf { it.kind != MediaKind.FILE }?.id
         }
 
         /** The row of the later part that draft [draft] (a writing box, a live draft) starts at the chat's end. */
