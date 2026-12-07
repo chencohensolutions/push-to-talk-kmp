@@ -750,13 +750,25 @@ calls). People without one keep the letter circle.
 - **Downloaded on first use** from the app repository's release `face-models-1`, as the Your picture step opens,
   with a progress ring. Without a network the step still opens and Skip
   works. The fast build carries them in its assets for testing.
-- **Head only** (2026-11-24, hen): the crop is about 1.9 face sizes around the face; below the jaw line (ML Kit's face
-  contour) the outline fades out over a few pixels, and only what joins the head is kept.
-- **Expressions** (2026-11-24, hen: "used as emoticons"): smiling, laughing, sad, surprised, winking, angry, made on
-  the phone from the same drawing (`Expressions`): ML Kit's lip, eye and brow contours; the drawing moved around them
-  with soft gaussian displacements (mouth corners, lids, brows); an open mouth painted between the lips' inner edges
-  for laughing and surprise (teeth for laughing), a closed lid painted for the wink. Nothing learned, no extra model,
-  so no licence question. Each is a 256 px WebP with alpha like the picture.
+- **Head only** (2026-11-24, hen): below the jaw line (ML Kit's face contour) the outline fades out over a few
+  pixels, and only what joins the head is kept.
+- **The same frame for every face** (2026-12-07, hen: "the eyes of every face will be at the same position … same face
+  size for all"): the crop is turned so the eyes are level, scaled so they are a quarter of the picture apart, and
+  placed so their middle is at the centre across and 45% down (`FaceFrame`); without eyes, the old 1.9 face sizes.
+- **Many faces in a photo** (2026-12-07, hen): ML Kit finds them all (biggest first, down to 5% of the photo); with more
+  than one the photo is shown with a ring on each to tap (`FaceFrame.hit`); faces under 64 px get a dashed ring and a
+  line that they are too small. ML Kit gives contours only for the most prominent face, so the picked one is found again
+  in a crop around it (`FaceMaker.findFaces`, `closer`).
+- **Expressions** (2026-11-24, hen: "used as emoticons"; remade 2026-12-07, hen: "use better approach", "exaggerated in
+  a cartoon way"): smiling, laughing, sad, surprised, winking, angry. As cartoon-avatar work does (GenEAva), each is
+  made on the photo first and drawn after, so the style redraws the new mouth, cheeks and eyes. `FaceMotion` moves
+  ML Kit's lip, eye, brow, nose and outline points by FACS action units (smile: lip corners up and out, cheeks up, lower
+  lids up; sad: corners down, inner brows up; angry: brows down and in, lids narrowed; surprise: brows up, eyes wide,
+  jaw open; wink: one eye shut) and warps the photo with a thin-plate spline through them, the nose and the picture's
+  edges kept; a photo that smiles already gets less smile. An open mouth's inside (teeth for laughing) and a shut lid
+  are painted on the photo (`Expressions.onPhoto`). The motion is 1.6 times a real face's by default; a slider under
+  the faces (2026-12-07, hen: "let me pick the motion in a slider") sets it from 0.6 (Real) to 2.6 (Cartoon) and draws
+  the six again. Nothing learned beyond the style model, so no licence question. Each is a 256 px WebP with alpha.
 - **Faces as messages and reactions.** `TextContent.face` (the Expression code + 1) sends one of the sender's faces;
   its `body` is the matching emoji, which apps without faces show. `ReactionContent` (field 22) reacts to a message
   with one of the reacter's faces (0 takes it back). Each phone draws the face from the sender's own set, so only its

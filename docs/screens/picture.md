@@ -13,6 +13,10 @@ home. A phone that just joined offers it in Get ready instead, as its first step
 - **Use this picture** saves it and sends it to contacts and groups, end to end. Take a selfie and Pick a photo stay
   below to try again.
 - No face in the photo: a red line asks for one with the face clear and facing the camera.
+- **Many faces** (2026-12-07, hen): the photo whole, a white ring on each face, and "Tap the face to use" ("Tap Dana's
+  face" for a contact). A face too small to draw has a dashed ring; tapping it says so. After the drawing,
+  **Another face** goes back to the same photo's faces.
+- Every face is framed the same: eyes level, at the same height and the same distance apart (docs/design.md).
 - Take a selfie asks for the camera permission first when Talk doesn't have it (Android refuses the camera app's
   intent to an app that declares CAMERA without holding it). Refused, or no camera app: a red line says Talk needs the
   camera for a selfie, or to pick a photo instead.
@@ -22,6 +26,8 @@ home. A phone that just joined offers it in Get ready instead, as its first step
 - **Your faces, to send in chats:** under the styles, the chosen style's face in each expression (smiling, laughing,
   sad, surprised, winking, angry), each over light and dark. Use this picture keeps the picture and the faces; it waits
   until they are drawn.
+- **Motion** (2026-12-07, hen): a slider under the faces, from Real to Cartoon (in the middle by default);
+  letting go draws the six again, with a small spinner by its title while it does, the old faces kept until then.
 - **A real one instead** (2026-11-24, hen: "also guided"): a tap on an expression offers **Take a real one for …**: a
   selfie for that expression, drawn in the same style and cut out the same way, replaces the made one; **Use the made
   one** brings it back. The face detector checks it (smiling for smiling and laughing, an eye closed for winking, not

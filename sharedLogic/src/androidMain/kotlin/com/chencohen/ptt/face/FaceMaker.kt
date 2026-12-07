@@ -151,30 +151,33 @@ object FaceMaker {
      * Finds the face in [photo] (upright) and cuts out the head only (2026-11-24, hen: "the face illustration should be
      * only face"): face and hair, centred, nothing below the jaw line; null when there's no face.
      */
-    suspend fun prepare(context: Context, photo: Bitmap): Prepared? = withContext(Dispatchers.Default) {
+    suspend fun prepare(context: Context, photo: Bitmap, face: FoundFace? = null): Prepared? = withContext(Dispatchers.Default) {
         initialize(context)
-        val found = findFace(photo) ?: return@withContext null
-        val face = found.box
-        // The head: about 1.9 face sizes, its middle a little above the face's (the hair).
-        val side = (max(face.width(), face.height()) * 1.9f).roundToInt()
-        val cx = face.centerX().toFloat()
-        val cy = face.centerY() - face.height() * 0.12f
-        val left = cx - side / 2f
-        val top = cy - side / 2f
-        val scale = SIZE.toFloat() / side
+        val found = face?.let { closer(photo, it) } ?: findFaces(photo).maxByOrNull { it.box.width() * it.box.height() } ?: return@withContext null
+        val box = found.box
+        // The eyes level, at the same place and the same distance apart in every picture (2026-12-07, hen; FaceFrame);
+        // the old crop around the face's box when its eyes weren't found.
+        val frame = found.eyes?.let { (a, b) -> FaceFrame.fromEyes(a.x, a.y, b.x, b.y, SIZE) }
+            ?: FaceFrame.fromBox(box.left.toFloat(), box.top.toFloat(), box.width().toFloat(), box.height().toFloat(), SIZE)
         val crop = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
         Canvas(crop).apply {
             drawColor(Color.WHITE)
-            val m = Matrix().apply { postTranslate(-left, -top); postScale(scale, scale) }
+            val m = Matrix().apply {
+                postTranslate(-frame.fromX, -frame.fromY)
+                postRotate(frame.turn)
+                postScale(frame.scale, frame.scale)
+                postTranslate(frame.toX, frame.toY)
+            }
             drawBitmap(photo, m, Paint(Paint.FILTER_BITMAP_FLAG))
         }
+        fun at(x: Float, y: Float) = frame.map(x, y)
         // The jaw line in the crop: below it (the neck, the shoulders) goes.
         val jaw = (found.jaw.takeIf { it.size >= 5 } ?: listOf(
-            android.graphics.PointF(face.left.toFloat(), face.centerY().toFloat()),
-            android.graphics.PointF(face.centerX().toFloat(), face.bottom.toFloat()),
-            android.graphics.PointF(face.right.toFloat(), face.centerY().toFloat()),
-        )).map { android.graphics.PointF((it.x - left) * scale, (it.y - top) * scale) }
-        val landmarks = found.landmarks?.map { p: Pair<Float, Float> -> (p.first - left) * scale to (p.second - top) * scale }
+            android.graphics.PointF(box.left.toFloat(), box.centerY().toFloat()),
+            android.graphics.PointF(box.centerX().toFloat(), box.bottom.toFloat()),
+            android.graphics.PointF(box.right.toFloat(), box.centerY().toFloat()),
+        )).map { at(it.x, it.y).let { (x, y) -> android.graphics.PointF(x, y) } }.sortedBy { it.x }
+        val landmarks = found.landmarks?.map { p: Pair<Float, Float> -> at(p.first, p.second) }
         Prepared(crop, headOnly(segment(context, crop), jaw), landmarks)
     }
 
@@ -208,28 +211,88 @@ object FaceMaker {
         }
     }
 
-    private class Found(val box: Rect, val jaw: List<android.graphics.PointF>, val landmarks: Landmarks?)
+    /**
+     * A face found in a photo: [box] in the photo's pixels, [small] when it is too small to draw well (FaceFrame.MIN_FACE);
+     * its jaw, eyes and landmarks for [prepare].
+     */
+    class FoundFace internal constructor(
+        val box: Rect,
+        internal val jaw: List<android.graphics.PointF>,
+        internal val landmarks: Landmarks?,
+        internal val eyes: Pair<android.graphics.PointF, android.graphics.PointF>?,
+    ) {
+        val small: Boolean get() = box.width() < FaceFrame.MIN_FACE
+    }
 
-    private suspend fun findFace(photo: Bitmap): Found? {
+    /**
+     * Every face in [photo] (upright), biggest first (2026-12-07, hen: "let me pick a face from a photo if there is many
+     * faces").
+     */
+    suspend fun findFaces(photo: Bitmap): List<FoundFace> {
         val detector = FaceDetection.getClient(
             FaceDetectorOptions.Builder().setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
-                .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL).build(),
+                .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL)
+                .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
+                // Whether the face smiles already: the made smile is smaller then.
+                .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
+                // Small faces too: a family photo's faces are far smaller than a selfie's.
+                .setMinFaceSize(0.05f).build(),
         )
         return try {
             suspendCancellableCoroutine { c ->
                 detector.process(InputImage.fromBitmap(photo, 0))
                     .addOnSuccessListener { faces ->
-                        val face = faces.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }
-                        // The face's outline, its lower half: the jaw from ear to ear.
-                        val outline = face?.getContour(com.google.mlkit.vision.face.FaceContour.FACE)?.points.orEmpty()
-                        val middle = face?.boundingBox?.centerY()?.toFloat() ?: 0f
-                        c.resume(face?.let { Found(it.boundingBox, outline.filter { p -> p.y >= middle }.sortedBy { p -> p.x }, Landmarks.of(it)) })
+                        c.resume(faces.sortedByDescending { it.boundingBox.width() * it.boundingBox.height() }.map { face ->
+                            // The face's outline, its lower half: the jaw from ear to ear.
+                            val outline = face.getContour(com.google.mlkit.vision.face.FaceContour.FACE)?.points.orEmpty()
+                            val middle = face.boundingBox.centerY().toFloat()
+                            FoundFace(face.boundingBox, outline.filter { p -> p.y >= middle }.sortedBy { p -> p.x }, Landmarks.of(face), eyesOf(face))
+                        })
                     }
-                    .addOnFailureListener { c.resume(null) }
+                    .addOnFailureListener { c.resume(emptyList()) }
             }
         } finally {
             detector.close()
         }
+    }
+
+    /**
+     * [face] found again in the photo's part around it, where it is the biggest: ML Kit draws the outlines (the jaw, the
+     * eyes and lips the expressions are bent by) for the most prominent face only. As it was when that fails.
+     */
+    private suspend fun closer(photo: Bitmap, face: FoundFace): FoundFace {
+        if (face.landmarks != null && face.jaw.size >= 5) return face
+        val b = face.box
+        val pad = max(b.width(), b.height())
+        val l = (b.left - pad).coerceAtLeast(0)
+        val t = (b.top - pad).coerceAtLeast(0)
+        val r = (b.right + pad).coerceAtMost(photo.width)
+        val bottom = (b.bottom + pad).coerceAtMost(photo.height)
+        if (r - l < 8 || bottom - t < 8) return face
+        val part = Bitmap.createBitmap(photo, l, t, r - l, bottom - t)
+        val inner = try { findFaces(part).firstOrNull() } finally { if (part !== photo) part.recycle() }
+        if (inner == null || inner.landmarks == null) return face
+        val dx = l.toFloat()
+        val dy = t.toFloat()
+        fun moved(p: android.graphics.PointF) = android.graphics.PointF(p.x + dx, p.y + dy)
+        return FoundFace(
+            Rect(inner.box).apply { offset(l, t) },
+            inner.jaw.map(::moved),
+            inner.landmarks.map { (x, y) -> x + dx to y + dy },
+            inner.eyes?.let { (a, c) -> moved(a) to moved(c) },
+        )
+    }
+
+    /** The middle of each eye: its outline's middle (ML Kit gives outlines of the biggest faces), else its landmark. */
+    private fun eyesOf(face: com.google.mlkit.vision.face.Face): Pair<android.graphics.PointF, android.graphics.PointF>? {
+        fun middle(contour: Int, landmark: Int): android.graphics.PointF? {
+            val points = face.getContour(contour)?.points.orEmpty()
+            if (points.size >= 4) return android.graphics.PointF(points.map { it.x }.average().toFloat(), points.map { it.y }.average().toFloat())
+            return face.getLandmark(landmark)?.position
+        }
+        val left = middle(com.google.mlkit.vision.face.FaceContour.LEFT_EYE, com.google.mlkit.vision.face.FaceLandmark.LEFT_EYE) ?: return null
+        val right = middle(com.google.mlkit.vision.face.FaceContour.RIGHT_EYE, com.google.mlkit.vision.face.FaceLandmark.RIGHT_EYE) ?: return null
+        return left to right
     }
 
     /**
@@ -325,12 +388,22 @@ object FaceMaker {
      * [prepared] drawn in [style] with each [Expression] (2026-11-24, hen: the faces as emoticons): the style once, then
      * the face bent into each expression on the phone (Expressions); 256 px each, alpha outside the head.
      */
-    suspend fun drawSet(context: Context, prepared: Prepared, style: FaceStyle): Map<Expression, Bitmap>? = withContext(Dispatchers.Default) {
+    suspend fun drawSet(context: Context, prepared: Prepared, style: FaceStyle, strength: Float = FaceMotion.CARTOON): Map<Expression, Bitmap>? = withContext(Dispatchers.Default) {
         val full = drawFull(context, prepared, style) ?: return@withContext null
         val marks = prepared.landmarks
+        // Each expression made on the photo's face, then drawn (2026-12-07, hen; Expressions.onPhoto): the photo with
+        // the person's outline in its alpha, so the outline moves with the face.
+        val photo = IntArray(SIZE * SIZE).also { prepared.crop.getPixels(it, 0, SIZE, 0, 0, SIZE, SIZE) }
+        for (i in photo.indices) photo[i] = withAlpha(photo[i], prepared.mask[i])
         Expression.entries.associateWith { e ->
-            val bent = if (e == Expression.NEUTRAL || marks == null) full else Expressions.make(full, marks, e, ink = false)
-            Bitmap.createScaledBitmap(bent, OUT, OUT, true)
+            val moved = if (e == Expression.NEUTRAL || marks == null) null else runCatching { Expressions.onPhoto(photo, SIZE, marks, e, strength) }
+                .onFailure { Log.w("FaceMaker", "couldn't make $e", it) }.getOrNull()
+            val drawn = moved?.let { px ->
+                val crop = Bitmap.createBitmap(IntArray(px.size) { px[it] or 0xff000000.toInt() }, SIZE, SIZE, Bitmap.Config.ARGB_8888)
+                val mask = FloatArray(px.size) { ((px[it] ushr 24) and 0xff) / 255f }
+                drawFull(context, Prepared(crop, mask, marks), style)
+            } ?: full
+            Bitmap.createScaledBitmap(drawn, OUT, OUT, true)
         }
     }
 

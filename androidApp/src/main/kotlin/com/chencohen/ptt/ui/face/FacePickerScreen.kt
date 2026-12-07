@@ -24,11 +24,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,8 +46,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -100,26 +107,45 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
     var taking by remember { mutableStateOf<com.chencohen.ptt.face.Expression?>(null) }
     var notQuite by remember { mutableStateOf<com.chencohen.ptt.face.Expression?>(null) }
     var noCamera by remember { mutableStateOf(false) }
-    LaunchedEffect(prepared, chosen) {
-        set = null
-        val p = prepared ?: return@LaunchedEffect
-        val s = chosen ?: return@LaunchedEffect
-        set = runCatching { FaceMaker.drawSet(context, p, s) }.onFailure { android.util.Log.w("FacePicker", "no expressions", it) }.getOrNull()
+    // How much the expressions move (2026-12-07, hen: "let me pick the motion in a slider"): the slider's place while
+    // dragged, and the one the faces are drawn with once it is let go.
+    var sliding by remember { mutableFloatStateOf(com.chencohen.ptt.face.FaceMotion.CARTOON) }
+    var motion by remember { mutableFloatStateOf(com.chencohen.ptt.face.FaceMotion.CARTOON) }
+    var drawnFor by remember { mutableStateOf<Pair<FaceMaker.Prepared, FaceStyle>?>(null) }
+    var redrawing by remember { mutableStateOf(false) }
+    LaunchedEffect(prepared, chosen, motion) {
+        val p = prepared
+        val s = chosen
+        if (p == null || s == null) { set = null; drawnFor = null; return@LaunchedEffect }
+        // A new photo or style starts empty; a new motion keeps the faces there until the new ones are drawn.
+        if (drawnFor != (p to s)) set = null
+        redrawing = true
+        try {
+            set = runCatching { FaceMaker.drawSet(context, p, s, motion) }.onFailure { android.util.Log.w("FacePicker", "no expressions", it) }.getOrNull()
+            drawnFor = p to s
+        } finally { redrawing = false }
     }
     val hasPicture = faceOf("") != null
 
     // The style's model starts downloading as the step opens.
     LaunchedEffect(Unit) { for (style in FaceStyle.entries) FaceMaker.download(context, style) }
 
-    fun use(photo: Bitmap?) {
-        if (photo == null) return
+    // A photo with many faces (2026-12-07, hen: "let me pick a face from a photo if there is many faces"; Fable's mock,
+    // /face-pick/): kept, with its faces, until one is tapped; Another face comes back to it.
+    var many by remember { mutableStateOf<Pair<Bitmap, List<FaceMaker.FoundFace>>?>(null) }
+    var tooSmall by remember { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { many?.first?.recycle() } }
+
+    fun draw(photo: Bitmap, face: FaceMaker.FoundFace?, keep: Boolean) {
         working = true
         noFace = false
+        tooSmall = false
         drawn.clear()
         chosen = null
+        prepared = null
         scope.launch {
-            val p = runCatching { FaceMaker.prepare(context, photo) }.onFailure { android.util.Log.w("FacePicker", "couldn't prepare the photo", it) }.getOrNull()
-            photo.recycle()
+            val p = runCatching { FaceMaker.prepare(context, photo, face) }.onFailure { android.util.Log.w("FacePicker", "couldn't prepare the photo", it) }.getOrNull()
+            if (!keep) photo.recycle()
             prepared = p
             working = false
             if (p == null) {
@@ -128,6 +154,30 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
             }
             for (style in FaceStyle.entries) {
                 runCatching { FaceMaker.draw(context, p, style) }.onFailure { android.util.Log.w("FacePicker", "couldn't draw $style", it) }.getOrNull()?.let { drawn[style] = it; if (chosen == null) chosen = style }
+            }
+        }
+    }
+
+    fun use(photo: Bitmap?) {
+        if (photo == null) return
+        many?.first?.recycle()
+        many = null
+        working = true
+        noFace = false
+        tooSmall = false
+        prepared = null
+        scope.launch {
+            val faces = runCatching { FaceMaker.findFaces(photo) }.getOrDefault(emptyList())
+            val usable = faces.filter { !it.small }
+            if (usable.size > 1) {
+                // Two faces or more: the photo, a ring on each, and a tap picks one.
+                working = false
+                many = photo to faces
+            } else {
+                // One (a too-small one beside it doesn't count): straight to the drawing, as before. None big enough: the
+                // red line, as for no face.
+                val face = usable.firstOrNull()
+                if (face != null) draw(photo, face, keep = false) else { photo.recycle(); working = false; noFace = true }
             }
         }
     }
@@ -224,7 +274,17 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
                         .testTag("face-made-by"),
                 )
             }
-            if (prepared == null) {
+            val picking = many?.takeIf { prepared == null && !working }
+            if (picking != null) {
+                PickFace(picking.first, picking.second, Modifier.fillMaxWidth().padding(top = 8.dp)) { face ->
+                    if (face.small) tooSmall = true else draw(picking.first, face, keep = true)
+                }
+                Text(
+                    if (forUser != null) stringResource(R.string.face_pick_named, forName) else stringResource(R.string.face_pick),
+                    color = LibraryColors.OnBackground, style = LibraryType.RowTitle, textAlign = TextAlign.Center,
+                )
+                if (tooSmall) Text(stringResource(R.string.face_pick_too_small), color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center)
+            } else if (prepared == null) {
                 Box(Modifier.padding(top = 16.dp)) { Avatar(forUser ?: "", 120.dp, name = if (forUser != null) forName.ifEmpty { "?" } else "?") }
                 Text(
                     if (forUser != null) stringResource(R.string.face_for_body, forName) else stringResource(R.string.face_body),
@@ -237,10 +297,18 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
             prepared?.let {
                 // One style (2026-12-06, hen): the drawn face, large, with nothing to pick.
                 FaceStyle.entries.forEach { style -> StyleTile(style, drawn[style], Modifier.fillMaxWidth(0.7f)) }
+                // Back to the same photo's faces, in case the tap landed on the wrong one.
+                if (many != null) TextAction(stringResource(R.string.face_pick_another), {
+                    prepared = null
+                    drawn.clear()
+                    chosen = null
+                    set = null
+                }, modifier = Modifier.testTag("face-pick-another"))
             }
             set?.let { faces ->
                 Text(stringResource(R.string.face_expressions), color = LibraryColors.Muted, style = LibraryType.Body, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
                 FacesRow(faces + real) { e -> if (forUser == null) asking = e }
+                MotionSlider(sliding, redrawing, { sliding = it }) { motion = sliding }
                 notQuite?.let { e ->
                     Text(stringResource(R.string.face_not_quite, stringResource(expressionName(e))), color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center)
                 }
@@ -321,7 +389,64 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
     }
 }
 
+/**
+ * [photo] whole, with a ring on each of its [faces] (dashed and thin on one too small to draw); a tap on or near a face
+ * picks it ([pick]).
+ */
+@Composable
+private fun PickFace(photo: Bitmap, faces: List<FaceMaker.FoundFace>, modifier: Modifier, pick: (FaceMaker.FoundFace) -> Unit) {
+    val image = remember(photo) { photo.asImageBitmap() }
+    val ring = LibraryColors.OnInverse
+    Box(
+        modifier.aspectRatio(photo.width.toFloat() / photo.height.coerceAtLeast(1)).clip(RoundedCornerShape(16.dp))
+            .testTag("face-pick")
+            .pointerInput(faces) {
+                detectTapGestures { at ->
+                    val scale = photo.width / size.width.toFloat()
+                    val boxes = faces.map { listOf(it.box.left.toFloat(), it.box.top.toFloat(), it.box.width().toFloat(), it.box.height().toFloat()) }
+                    val i = com.chencohen.ptt.face.FaceFrame.hit(boxes, at.x * scale, at.y * scale)
+                    if (i >= 0) pick(faces[i])
+                }
+            },
+    ) {
+        Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val scale = size.width / photo.width
+            for (f in faces) {
+                val r = maxOf(f.box.width(), f.box.height()) * 0.62f * scale
+                val c = androidx.compose.ui.geometry.Offset(f.box.exactCenterX() * scale, f.box.exactCenterY() * scale)
+                val stroke = if (f.small) androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
+                    else androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx())
+                drawCircle(Color.Black.copy(alpha = 0.35f), r + 1.5.dp.toPx(), c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                drawCircle(if (f.small) ring.copy(alpha = 0.7f) else ring, r, c, style = stroke)
+            }
+        }
+    }
+}
+
 /** The expressions in a row, each on light above and dark below. */
+/** The expressions' motion, from about a real face's to a cartoon's; the faces are drawn again once it is let go. */
+@Composable
+private fun MotionSlider(value: Float, redrawing: Boolean, slide: (Float) -> Unit, done: () -> Unit) {
+    val title = stringResource(R.string.face_motion)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, color = LibraryColors.OnBackground, style = LibraryType.RowTitle)
+            if (redrawing) CircularProgressIndicator(Modifier.size(14.dp), color = LibraryColors.Muted, strokeWidth = 2.dp)
+        }
+        Slider(
+            value = value, onValueChange = slide, onValueChangeFinished = done,
+            valueRange = com.chencohen.ptt.face.FaceMotion.LEAST..com.chencohen.ptt.face.FaceMotion.MOST,
+            colors = SliderDefaults.colors(thumbColor = LibraryColors.OnBackground, activeTrackColor = LibraryColors.OnBackground),
+            modifier = Modifier.testTag("face-motion").semantics { contentDescription = title },
+        )
+        Row(Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.face_motion_less), color = LibraryColors.Muted, style = LibraryType.Small, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.face_motion_more), color = LibraryColors.Muted, style = LibraryType.Small)
+        }
+    }
+}
+
 @Composable
 private fun FacesRow(faces: Map<com.chencohen.ptt.face.Expression, Bitmap>, pick: (com.chencohen.ptt.face.Expression) -> Unit) {
     androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
