@@ -1899,6 +1899,10 @@ private fun ConversationScreenIn(
                         row is ChatRow.UnreadLine -> Isolated {
                             UnreadLineRow(row, Modifier.animateItem(ease, move, ease).rowSpace(row).testTag("unread-line"))
                         }
+                        // Over the oldest message a later message's writer hadn't seen as they wrote it (2026-12-07, hen; WroteFrom).
+                        row is ChatRow.WroteFrom -> Isolated {
+                            WroteFromRow(row, nameOfMark, Modifier.animateItem(ease, move, ease).rowSpace(row).testTag("wrote-from"))
+                        }
                         // A quiet divider where the day changes (2026-11-24, hen), above each day's first message.
                         row is ChatRow.Day -> Isolated {
                             Box(Modifier.animateItem(ease, move, ease).rowSpace(row).fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
@@ -3101,6 +3105,43 @@ private fun UnreadLineRow(row: ChatRow.UnreadLine, modifier: Modifier) {
         Box(Modifier.weight(1f).height(1.dp).background(LibraryColors.Accent.copy(alpha = 0.6f)))
         Text(words, color = LibraryColors.Accent, style = LibraryType.Small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), modifier = Modifier.padding(horizontal = 10.dp))
         Box(Modifier.weight(1f).height(1.dp).background(LibraryColors.Accent.copy(alpha = 0.6f)))
+    }
+}
+
+/**
+ * "Avi wrote from here" (2026-12-07, hen: the mock's B; ChatRow.WroteFrom): a dotted line, the words, and each writer's
+ * face dashed, as a face is under what their phone has. Over the oldest message they hadn't seen as they wrote one
+ * further down, after a server or a phone was offline.
+ */
+@Composable
+private fun WroteFromRow(row: ChatRow.WroteFrom, name: (String) -> String, modifier: Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val others = row.writers.filter { it.isNotEmpty() }
+    val names = others.joinToString(", ") { name(it) }
+    val words = when {
+        others.isEmpty() -> stringResource(R.string.chat_wrote_from_here_you)
+        others.size < row.writers.size -> stringResource(R.string.chat_wrote_from_here_with_me, names)
+        else -> com.chencohen.ptt.Gendered.stringFor(context, R.string.chat_wrote_from_here, others, names)
+    }
+    val line = LibraryColors.Muted.copy(alpha = 0.7f)
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.weight(1f).height(2.dp).drawBehind {
+                val dot = 1.5.dp.toPx()
+                drawLine(
+                    line, androidx.compose.ui.geometry.Offset(0f, size.height / 2f), androidx.compose.ui.geometry.Offset(size.width, size.height / 2f),
+                    strokeWidth = dot, cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(0.01f, dot * 2.5f)),
+                )
+            },
+        )
+        Text(words, color = LibraryColors.Muted, style = LibraryType.Tiny, maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(MARK_SPACE)) {
+            row.writers.forEach { who -> MemberHue(who.ifEmpty { null }) { MarkPicture(who, read = false) } }
+        }
     }
 }
 

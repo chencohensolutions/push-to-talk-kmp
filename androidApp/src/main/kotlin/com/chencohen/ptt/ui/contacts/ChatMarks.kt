@@ -282,7 +282,7 @@ internal fun Modifier.myHalfBubble(look: BubbleLook, top: Boolean, progress: Flo
 
 /** A face in a gap, and the room a gap with faces takes under its bubble (the face floats in the middle of the gap). */
 internal val MARK_FACE = 22.dp
-private val MARK_SPACE = 4.dp
+internal val MARK_SPACE = 4.dp
 private val MARK_TOP = 5.dp
 internal val MARK_ROOM = 26.dp
 
@@ -512,7 +512,7 @@ private fun MarkFace(mark: ReadMarks.Mark, host: String, slot: Int, homes: MarkH
 
 /** The face itself: with a whole green ring (read up to here), or faint in a dashed circle (their phone has up to here). */
 @Composable
-private fun MarkPicture(who: String, read: Boolean) {
+internal fun MarkPicture(who: String, read: Boolean) {
     val face = com.chencohen.ptt.ui.face.faceOf(who)
     // In their colour when the chat gives them one (2026-11-27, hen: "the small avatar between messages should respect
     // the colors"); else the green ring and the green letter as before.

@@ -216,6 +216,12 @@
         <item quantity="other">%d unread replies</item>
     </plurals>
     <string name="chat_next_unread">Next unread</string>
+    <string name="chat_wrote_from_here">%1$s wrote from here</string>
+    <string name="chat_wrote_from_here_m">%1$s wrote from here</string>
+    <string name="chat_wrote_from_here_f">%1$s wrote from here</string>
+    <string name="chat_wrote_from_here_many">%1$s wrote from here</string>
+    <string name="chat_wrote_from_here_you">You wrote from here</string>
+    <string name="chat_wrote_from_here_with_me">You and %1$s wrote from here</string>
     <string name="calls_folder_note">Save as file on a call the server kept writes one video file there, with everyone\'s picture and voice. Any folder: the phone, an SD card or a USB drive. It stays there after the app is removed.</string>
     <string name="calls_folder_gone">%1$s (not there now)</string>
     <string name="calls_folder_default">Downloads › Talk</string>

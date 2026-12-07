@@ -1120,6 +1120,8 @@ internal class Talk(
                         author = if (Group.idOf(out.chat) != null) me()?.user else null,
                         clip = Clip(out.id, Base64.encode(out.key), ClipKind.VOICE, duration, kept = true, video = out.video),
                         tone = out.tone,
+                        // What this phone had of the chat as it was recorded (WroteFrom).
+                        seen = com.chencohen.ptt.messaging.WroteFrom.seenIn(store.messagesWith(out.chat), out.id),
                     )
                 )
                 if (out.tone != 0) toneUsed(out.chat)
@@ -1150,7 +1152,7 @@ internal class Talk(
                 store.putMessage(message.copy(clip = clip.copy(uploaded = true)))
             }
             val key = Base64.decode(clip.key)
-            sendContent(message.user, Content(clip = ClipContent(id, key, ClipContent.VOICE, message.at, clip.durationMs, video = clip.video, urgent = message.tone == com.chencohen.ptt.messaging.Tone.URGENT, quiet = message.tone == com.chencohen.ptt.messaging.Tone.QUIET)), PushKind.MESSAGE)
+            sendContent(message.user, Content(clip = ClipContent(id, key, ClipContent.VOICE, message.at, clip.durationMs, video = clip.video, urgent = message.tone == com.chencohen.ptt.messaging.Tone.URGENT, quiet = message.tone == com.chencohen.ptt.messaging.Tone.QUIET, seen = message.seen?.let { com.chencohen.ptt.messaging.SeenContent(it.id, it.at) })), PushKind.MESSAGE)
             MessageStatus.SENT
         } catch (e: CancellationException) {
             throw e
@@ -1996,6 +1998,7 @@ internal class Talk(
                     clip = Clip(clip.id, Base64.encode(clip.key), kind, clip.durationMs, video = clip.video, urgent = clip.urgent),
                     // A voice message sent quietly or urgent (2026-12-01, hen), shown and notified as a text is.
                     tone = if (kind != ClipKind.VOICE) 0 else if (clip.quiet) com.chencohen.ptt.messaging.Tone.QUIET else if (clip.urgent) com.chencohen.ptt.messaging.Tone.URGENT else 0,
+                    seen = clip.seen?.toSeen(),
                 )
             )
         } else {
