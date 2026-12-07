@@ -1374,6 +1374,8 @@
 "chat_open_thread" = "Open thread";
 "fold_open" = "Open the picture";
 "fold_close" = "Collapse the picture";
+"fold_all" = "All";
+"fold_collapse" = "Collapse";
 "status_title" = "My status";
 "status_share_home" = "Share when I'm home";
 "status_share_home_body" = "%1$@ sees \"Home\" while you're on your home Wi-Fi. Only the word is sent, never where you are.";

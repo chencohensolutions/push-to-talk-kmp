@@ -1373,6 +1373,8 @@
 "chat_open_thread" = "פתיחת התגובות";
 "fold_open" = "פתיחת התמונה";
 "fold_close" = "כיווץ התמונה";
+"fold_all" = "הכול";
+"fold_collapse" = "כווץ";
 "status_title" = "המצב שלי";
 "status_share_home" = "לשתף כשאני בבית";
 "status_share_home_body" = "%1$@ רואה \"בבית\" כשהטלפון מחובר לרשת האלחוטית של הבית. רק המילה נשלחת, אף פעם לא המיקום.";

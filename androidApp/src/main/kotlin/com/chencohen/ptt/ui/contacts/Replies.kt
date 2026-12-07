@@ -1155,40 +1155,6 @@ internal fun CollapsedPicture(
 }
 
 /**
- * A text message folded to one compact line (2026-12-02, hen: "when replying on a message, can you make the original
- * message compact and the last segment thread of that message with the full message and not ellipsis?"), by the
- * pictures' rule: where its latest later part lands close below (and shows the words whole), its bubble here is its first
- * words on one line, their time and ⌄, which opens it in place; its tray of earlier replies stays under it.
- */
-@Composable
-internal fun CollapsedText(fold: com.chencohen.ptt.messaging.ReplyFold.Fold, root: TextMessage, toggle: () -> Unit, animate: Boolean = false, open: Boolean = false,
-    /** Which way its chevron points: as [open], but already ⌄ while the opened bubble shrinks back to its line. */
-    turned: Boolean = open) {
-    val ink = if (root.outgoing) LibraryColors.OnMine else LibraryColors.OnTheirs
-    val time = remember(root.at) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(root.at)) }
-    val said = stringResource(if (open) R.string.fold_close else R.string.fold_open)
-    // One line folded; opened, the same line's words go on below it, wrapped, while the time and the chevron stay at its
-    // top end (the left in Hebrew), where they were (2026-12-02, hen: "the chevron should be to the left with the time so
-    // it wouldn't move when open"). Always a ⌄: folded, the tray under it has only the thread's first part.
-    Row(
-        Modifier.testTag("fold-${fold.root}-").semantics { contentDescription = said }
-            .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = said, onClick = toggle),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            if (open) root.body.trim() else root.body.replace('\n', ' ').trim(), style = LibraryType.Message, color = ink,
-            maxLines = if (open) Int.MAX_VALUE else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).padding(top = 2.dp),
-        )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(time, style = LibraryType.Tiny, color = ink.copy(alpha = 0.7f), maxLines = 1)
-            FoldChevron(open = turned, tint = ink, fill = ink.copy(alpha = 0.12f), animate = animate)
-        }
-    }
-}
-
-/**
  * The one chevron of a picture's collapse and expand (2026-12-02, hen: "the chevron is ugly"): drawn in the icons' own weight (a 2 dp
  * stroke, round caps and joins), 20 dp in a 28 dp circle with a faint fill. Down (⌄) on the slim line, up (⌃) on the opened picture; the one
  * that comes up after a tap ([animate]) starts as the other turned and rotates 180° in the move, so the two read as one icon.

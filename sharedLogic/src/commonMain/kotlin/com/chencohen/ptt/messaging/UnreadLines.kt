@@ -65,7 +65,7 @@ object UnreadLines {
     internal fun messagesOf(row: ChatRow): List<TextMessage> = when (row) {
         is ChatRow.Message -> listOf(row.bubble.message) + row.threads.values.flatMap { it.replies }
         is ChatRow.MediaTop -> listOf(row.bubble.message)
-        is ChatRow.MediaItem -> listOf(row.bubble.message)
+        is ChatRow.MediaItem -> listOf(row.bubble.message) + row.card?.let { c -> c.first + (if (row.fold?.open == true) c.rest else emptyList()) }.orEmpty()
         is ChatRow.MediaFolded -> listOf(row.bubble.message)
         is ChatRow.MediaTray -> row.replies
         is ChatRow.MediaBottom -> listOf(row.bubble.message) + row.thread?.replies.orEmpty()
