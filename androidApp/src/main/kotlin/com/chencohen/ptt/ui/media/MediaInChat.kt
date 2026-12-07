@@ -406,7 +406,7 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaItemPart(
     // the lower image, it should be below the text").
     if (change != null) Box(Modifier.align(l.side).padding(horizontal = 12.dp).width(com.chencohen.ptt.ui.contacts.bubbleMaxWidth()).middle(l)) {
         PictureNote(change, color = l.muted, top = if (item.text.isNotBlank() && !writing) 0.dp else 6.dp)
-    } else if (index > 0 && !writing && (item.text.isBlank() || card) && !trayBefore) Spacer(Modifier.height(2.dp))
+    } else if (index > 0 && !writing && item.text.isBlank() && !card && !trayBefore) Spacer(Modifier.height(2.dp))
     if (fold != null) { fold(); if (!foldOpen) return }
     frame {
         when (item.kind) {
@@ -986,6 +986,12 @@ private fun FileRow(item: AttachmentContent, onClick: () -> Unit) {
             Text(android.text.format.Formatter.formatShortFileSize(androidx.compose.ui.platform.LocalContext.current, item.size), color = LibraryColors.Muted, style = LibraryType.Tiny)
         }
     }
+}
+
+/** Picture [itemId]'s shape in the chat (width over height), as [Picture] draws it at the screen's width. */
+internal fun pictureRatio(message: com.chencohen.ptt.messaging.TextMessage, itemId: String): Float {
+    val item = message.media?.items?.firstOrNull { it.id == itemId } ?: return 1f
+    return if (item.width > 0 && item.height > 0) (item.shownWidth.toFloat() / item.shownHeight).coerceIn(0.4f, 3f) else 1f
 }
 
 /**

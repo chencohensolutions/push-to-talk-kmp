@@ -176,6 +176,11 @@ sealed interface ChatRow {
          * ([FoldTray]), and no [MediaTray] rows follow it.
          */
         val card: FoldTray? = null,
+        /**
+         * Its message's several pictures fold into the card at its end ([MediaBottom.card]): [hidden] comes and goes
+         * with that fold, and its height eases with the card's move.
+         */
+        val eases: Boolean = false,
     ) : MediaPart {
         val item: AttachmentContent get() = bubble.message.media!!.items[at]
         override val key: String get() = itemKey(bubble.message.id, item.id)
@@ -214,9 +219,18 @@ sealed interface ChatRow {
      * live-typing a message"): the words so far as a live draft is, with their caret and the clock's time now, which
      * moves on as the minute turns; null once it came, or its box closed by itself (MediaSharing.shownAt).
      */
-    data class MediaBottom(override val bubble: Bubble, val marks: List<ReadMarks.Mark>, val thread: Thread?, val keptReply: String?, val keptMarks: List<ReadMarks.Mark>, val live: List<LiveDraft>, val caption: LiveDraft?) : MediaPart {
+    data class MediaBottom(
+        override val bubble: Bubble, val marks: List<ReadMarks.Mark>, val thread: Thread?, val keptReply: String?, val keptMarks: List<ReadMarks.Mark>, val live: List<LiveDraft>, val caption: LiveDraft?,
+        /**
+         * Several pictures whose reply to the WHOLE message goes on below (2026-12-07, hen's G for many pictures): the
+         * card in the bottom half's place ([fold] the whole message's), its words and time and the whole message's
+         * thread in it ([card]; no [thread] then); folded, its pictures are [MediaItem.hidden] and it hints at them.
+         */
+        val fold: ReplyFold.Fold? = null,
+        val card: FoldTray? = null,
+    ) : MediaPart {
         override val key: String get() = bubble.message.id
-        override val type: String get() = if (thread != null) "media/bottom+tray" else "media/bottom"
+        override val type: String get() = if (card != null) "media/bottom+card" else if (thread != null) "media/bottom+tray" else "media/bottom"
         override val spaceAbove: Boolean get() = false
     }
 
@@ -738,7 +752,12 @@ class ChatRows private constructor(
                     // under it (so before it here), its top half.
                     val b = bubble(message)
                     val wholeFold = folds[message.id to ""]
-                    rows += ChatRow.MediaBottom(b, own, threads[""], keptReply?.id, marks[ReadMarks.foot(message.id)].orEmpty(), liveFor(message.id), captionOf(message, members != null, input.liveEdits[message.id], clock))
+                    // Several pictures: the whole message's fold is the card in the bottom half's place, the pictures above it.
+                    val wholeCard = wholeFold?.takeIf { media.items.size > 1 }?.let { foldTray(replies.of(message.id, ""), timeline.piecesOf(message.id, ""), ::partKey) }
+                    rows += ChatRow.MediaBottom(
+                        b, own, if (wholeCard != null) null else threads[""], keptReply?.id, marks[ReadMarks.foot(message.id)].orEmpty(), liveFor(message.id), captionOf(message, members != null, input.liveEdits[message.id], clock),
+                        fold = wholeFold?.takeIf { wholeCard != null }, card = wholeCard,
+                    )
                     // A picture with no replies whose first is being written: a tray of the draft alone.
                     fun hasTray(i: Int) = threads[media.items[i].id] != null || ChatRow.trayKey(message.id, media.items[i].id, 0) in liveAt
                     // Collapsed whole: one slim line for all its pictures (their trays stay under it, in the bottom half's foot).
@@ -763,7 +782,8 @@ class ChatRows private constructor(
                         } else if (hasTray(i)) {
                             rows += ChatRow.MediaTray(b, itemId, 0, emptyList(), opens = true, closes = true, parts = emptyList(), live = liveFor(ChatRow.trayKey(message.id, itemId, 0)))
                         }
-                        rows += ChatRow.MediaItem(b, i, trayBefore = i > 0 && hasTray(i - 1), fold = pictureFold ?: wholeFold?.takeIf { i == 0 || collapsedAll }, hidden = collapsedAll && i > 0, card = card)
+                        rows += if (wholeCard != null) ChatRow.MediaItem(b, i, trayBefore = i > 0 && hasTray(i - 1), fold = pictureFold?.takeIf { card != null }, hidden = collapsedAll, card = card, eases = true)
+                        else ChatRow.MediaItem(b, i, trayBefore = i > 0 && hasTray(i - 1), fold = pictureFold ?: wholeFold?.takeIf { i == 0 || collapsedAll }, hidden = collapsedAll && i > 0, card = card)
                     }
                     rows += ChatRow.MediaTop(b)
                     continue

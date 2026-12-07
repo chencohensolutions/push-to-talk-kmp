@@ -68,7 +68,8 @@ object UnreadLines {
         is ChatRow.MediaItem -> listOf(row.bubble.message) + row.card?.let { c -> c.first + (if (row.fold?.open == true) c.rest else emptyList()) }.orEmpty()
         is ChatRow.MediaFolded -> listOf(row.bubble.message)
         is ChatRow.MediaTray -> row.replies
-        is ChatRow.MediaBottom -> listOf(row.bubble.message) + row.thread?.replies.orEmpty()
+        is ChatRow.MediaBottom -> listOf(row.bubble.message) + row.thread?.replies.orEmpty() +
+            row.card?.let { c -> c.first + (if (row.fold?.open == true) c.rest else emptyList()) }.orEmpty()
         is ChatRow.Paired -> listOf(row.earlier.message, row.later.message)
         is ChatRow.Landed -> listOf(row.message)
         is ChatRow.Piece -> row.replies

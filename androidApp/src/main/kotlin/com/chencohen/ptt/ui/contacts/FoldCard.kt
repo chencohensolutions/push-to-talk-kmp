@@ -45,7 +45,8 @@ import kotlin.math.roundToInt
  * message's picture (or, for a text message, its words) where its thread goes on below, as a card on the chat's own
  * background inside the bubble's 1.5 dp line. Folded: the picture at 72 dp beside what it is and its time, under them
  * the thread's first part ([first]), and a foot with "↓ N more replies · time" ([more], which goes down to the next
- * part) and the pill "All ⌄". Opened in place: the picture grows to a strip as wide as the tray, about 140 dp high, its
+ * part) and the pill "All ⌄". Opened in place: the picture grows to the message's own picture, as wide as the screen
+ * at its kept shape and square (hen 21:00: "when expanded the image is full width as the original thread"), its
  * words under it, then the WHOLE thread ([first], then [rest] with its dividers), and "Collapse ⌃" in the foot.
  *
  * One move, one clock (hen 19:56: "every object should move from collapse to expand in straight line with ease"): a
@@ -80,6 +81,18 @@ internal fun FoldCard(
     modifier: Modifier = Modifier,
     /** Between a picture message's half bubbles (its strip's sides are the line); else a card of its own, rounded. */
     window: Boolean = true,
+    /**
+     * Opened, the picture is the message's own: as wide as the screen at its kept shape ([ratio], width over height),
+     * square, from the card's top (2026-12-07, hen: "when expanded the image is full width as the original thread").
+     * False: the picture only hints at the message's pictures shown above it (a whole message's card), going small
+     * and away as it opens.
+     */
+    full: Boolean = true,
+    ratio: Float = 1f,
+    /** A card or a tray right above it in the message: one 1.5 dp line between them, the bubble's colour. */
+    topLine: Boolean = false,
+    /** The bubble's end (a whole message's card in its bottom half's place): its line under it too. */
+    bottomLine: Boolean = false,
     /** A long press on it (selects the message). */
     longPress: (() -> Unit)? = null,
 ) {
@@ -94,16 +107,21 @@ internal fun FoldCard(
     val tap: () -> Unit = { target = !target; toggle(target) }
     val said = stringResource(if (target) R.string.fold_close else R.string.fold_open)
     val p = { progress.value }
-    val frame = if (window) Modifier.padding(horizontal = FRAME).background(LibraryColors.Background)
+    val frame = if (window) Modifier.padding(start = FRAME, end = FRAME, top = if (topLine) FRAME else 0.dp, bottom = if (bottomLine) FRAME else 0.dp)
+        .then(if (bottomLine) Modifier.clip(RoundedCornerShape(bottomStart = CARD_RADIUS - FRAME, bottomEnd = CARD_RADIUS - FRAME)) else Modifier)
+        .background(LibraryColors.Background)
     else Modifier.clip(RoundedCornerShape(CARD_RADIUS)).background(LibraryColors.Background).border(FRAME, colour, RoundedCornerShape(CARD_RADIUS))
+    // The screen's width: the opened picture's, from edge to edge as the message's pictures are.
+    val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
     Layout(
         contents = listOf(
-            // 0: the picture, its corners rounding from 10 dp to 12 dp with the move.
+            // 0: the picture, its corners squaring from 10 dp with the move (a whole message's hint keeps them).
             {
                 if (picture != null) Box(
                     Modifier.graphicsLayer {
-                        shape = RoundedCornerShape((PICTURE_RADIUS.toPx() + (STRIP_RADIUS.toPx() - PICTURE_RADIUS.toPx()) * p()))
+                        shape = RoundedCornerShape(if (full) PICTURE_RADIUS.toPx() * (1f - p()) else PICTURE_RADIUS.toPx())
                         clip = true
+                        if (!full) alpha = (1f - p() / 0.6f).coerceIn(0f, 1f)
                     }.background(LibraryColors.OnBackground.copy(alpha = 0.08f)).testTag("$tag-picture"),
                 ) { picture(Modifier.fillMaxSize()) }
             },
@@ -135,8 +153,17 @@ internal fun FoldCard(
         val bottom = BOTTOM.roundToPx()
         val hasPicture = slots[0].isNotEmpty()
         val small = SMALL.roundToPx()
-        val strip = STRIP.roundToPx()
         val gap = GAP.roundToPx()
+        // The opened picture's box, in the card's own place: out to both screen edges (the card lies [s0] from the
+        // row's start: 12 dp in from theirs, against the other side for mine) and up over the line on its top.
+        val framePx = FRAME.roundToPx()
+        val screenPx = screen.roundToPx()
+        val s0 = if (mine) screenPx - width - framePx - EDGE.roundToPx() else EDGE.roundToPx() + framePx
+        val lineTop = if (topLine) framePx else 0
+        val openX = if (full) -s0 else inner - small / 2 + side
+        val openY = if (full) -lineTop else top + small / 2
+        val openW = if (full) screenPx else 0
+        val openH = if (full) (screenPx / ratio.coerceIn(0.4f, 3f)).roundToInt() else 0
         val loose = Constraints(maxWidth = inner)
 
         // The time, at the words' line end; the words in what is left beside it (the same width either way: no reflow).
@@ -150,7 +177,8 @@ internal fun FoldCard(
         val ch = clamped?.height ?: 0
         val wh = whole?.height ?: 0
         val titleTopC = if (hasPicture) TITLE_TOP.roundToPx() else 0
-        val titleTopE = if (hasPicture) strip + gap else 0
+        // Under the opened picture (or at the top, where the hint went away).
+        val titleTopE = if (hasPicture && full) openY + openH + gap - top else 0
         val topC = maxOf(if (hasPicture) small else 0, titleTopC + maxOf(ch, th))
         val topE = titleTopE + maxOf(wh, th)
 
@@ -172,13 +200,6 @@ internal fun FoldCard(
         val height = top + footY + footH + bottom
 
         layout(width, height) {
-            if (hasPicture) {
-                // From the 72 dp square at the words' end to the strip across the top: each edge on a straight line.
-                val x = lerp(inner - small, 0)
-                val w = lerp(small, inner)
-                val h = lerp(small, strip)
-                slots[0].first().measure(Constraints.fixed(w, h)).placeRelative(side + x, top)
-            }
             val titleY = top + lerp(titleTopC, titleTopE)
             // Only the lines past two change: the clamped words give way to the whole ones in the move's second half.
             val q = ((t - 0.5f) / 0.5f).coerceIn(0f, 1f)
@@ -201,6 +222,15 @@ internal fun FoldCard(
             moreP?.placeRelativeWithLayer(side, top + footY + (footH - moreP.height) / 2) { alpha = (1f - t / 0.4f).coerceIn(0f, 1f) }
             // The pill on the card's bottom edge, at its end.
             pillP.placeRelative(side + inner - pillP.width, top + footY + (footH - pillP.height) / 2)
+            if (hasPicture) {
+                // From the 72 dp square at the words' end to the message's own picture: each edge on a straight line.
+                // Drawn last: the words sliding down under it come out from under its bottom edge, never written over it.
+                val x = lerp(side + inner - small, openX)
+                val y = lerp(top, openY)
+                val w = lerp(small, openW)
+                val h = lerp(small, openH)
+                slots[0].first().measure(Constraints.fixed(w.coerceAtLeast(0), h.coerceAtLeast(0))).placeRelative(x, y)
+            }
         }
     }
 }
@@ -257,7 +287,8 @@ private val SIDE = 8.dp
 private val TOP = 8.dp
 private val BOTTOM = 6.dp
 private val SMALL = 72.dp
-private val STRIP = 140.dp
+/** A picture message's parts lie this far in from the row's edge (MediaTrayPart). */
+private val EDGE = 12.dp
 private val GAP = 10.dp
 private val TIME_GAP = 8.dp
 private val TITLE_TOP = 2.dp
@@ -265,4 +296,3 @@ private val FIRST_GAP = 2.dp
 private val FOOT_GAP = 2.dp
 private val LINE = 22.dp
 private val PICTURE_RADIUS = 10.dp
-private val STRIP_RADIUS = 12.dp

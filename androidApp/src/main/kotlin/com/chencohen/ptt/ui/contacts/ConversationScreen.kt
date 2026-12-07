@@ -2060,7 +2060,8 @@ private fun ConversationScreenIn(
                                                     // A picture that can collapse changes its height in one ease move (clipped, so it is revealed) under its line, which
                                                     // stays where it is (toggleFold).
                                                     // (A picture's own fold is its card, which moves by itself: FoldCard.)
-                                                    val foldKey = (row as? ChatRow.MediaItem)?.takeIf { it.card == null }?.fold?.let { com.chencohen.ptt.messaging.ReplyFold.Fold.key(it.root, it.item) }
+                                                    // (A picture of several folded into their card at the message's end eases in and out with that card's move.)
+                                                    val foldKey = (row as? ChatRow.MediaItem)?.let { r -> if (r.eases) "${message.id}/*" else r.takeIf { it.card == null }?.fold?.let { com.chencohen.ptt.messaging.ReplyFold.Fold.key(it.root, it.item) } }
                                                     Column(
                                                         Modifier.fillMaxWidth().onGloballyPositioned { places[0] = it }
                                                             .then(if (foldKey != null) Modifier.animateContentSize(androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)).clipToBounds() else Modifier),
@@ -2105,6 +2106,9 @@ private fun ConversationScreenIn(
                                                                                 rest = if (card.rest.isNotEmpty()) ({ cardTray(message, itemId, card.rest, card.parts, card.first.isEmpty()) }) else null,
                                                                                 more = card.later?.takeIf { card.after > 0 }?.let { later -> { FoldMore(laterLabel(card.after, card.nextAt), { jump(later, true) }, "$tag-more") } },
                                                                                 longPress = { select() },
+                                                                                ratio = com.chencohen.ptt.ui.media.pictureRatio(message, itemId),
+                                                                                // Right under another picture's card or tray: one line between them.
+                                                                                topLine = row.trayBefore,
                                                                             )
                                                                         }
                                                                     }) else row.fold?.let { f ->
@@ -2134,7 +2138,38 @@ private fun ConversationScreenIn(
                                                             }
                                                             is ChatRow.MediaBottom -> {
                                                                 val edit = edits.of(message.id)
-                                                                MediaBottomPart(
+                                                                val wholeCard = row.card
+                                                                val wholeFold = row.fold
+                                                                if (wholeCard != null && wholeFold != null && edit == null && !(message.outgoing && media?.quiet == true)) {
+                                                                    // Several pictures whose reply to the whole message goes on below (G for many pictures): the
+                                                                    // card in the bottom half's place, square where it joins what is above it, the bubble's end
+                                                                    // under it; its first picture hints at the others, which show above it once it is opened.
+                                                                    val tag = "fold-${wholeFold.root}-"
+                                                                    val firstId = media?.items?.firstOrNull()?.id
+                                                                    val lastId = media?.items?.lastOrNull()?.id
+                                                                    val title = androidx.compose.ui.res.pluralStringResource(R.plurals.fold_whole, wholeFold.pictures, wholeFold.caption.ifEmpty { stringResource(R.string.chat_reply_picture) }, wholeFold.pictures)
+                                                                    val dayWord = dayLabel(dayOf(message.at))
+                                                                    val time = remember(message.at, dayWord) { dayWord + " " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)) }
+                                                                    // Under the last picture's own tray or card: one line between them.
+                                                                    val afterTray = lastId != null && (rows.row(ChatRow.trayKey(message.id, lastId, 0)) != null || (rows.row(ChatRow.itemKey(message.id, lastId)) as? ChatRow.MediaItem)?.card != null)
+                                                                    MediaTrayPart(look, end = true) {
+                                                                        FoldCard(
+                                                                            com.chencohen.ptt.messaging.ReplyFold.Fold.key(wholeFold.root, wholeFold.item), tag, wholeFold.open,
+                                                                            // The row above the message's top half holds: its pictures open above the card.
+                                                                            toggle = { open -> toggleCard(wholeFold, ChatRow.topKey(message.id), open) },
+                                                                            mine = message.outgoing,
+                                                                            picture = firstId?.let { id -> { m -> com.chencohen.ptt.ui.media.FoldPicture(message, id, actions.mediaPreview, open = { actions.openMedia(message.id, id) }, modifier = m) } },
+                                                                            title = title, time = time,
+                                                                            first = if (wholeCard.first.isNotEmpty()) ({ cardTray(message, "", wholeCard.first, emptyList(), true) }) else null,
+                                                                            rest = if (wholeCard.rest.isNotEmpty()) ({ cardTray(message, "", wholeCard.rest, wholeCard.parts, wholeCard.first.isEmpty()) }) else null,
+                                                                            more = wholeCard.later?.takeIf { wholeCard.after > 0 }?.let { later -> { FoldMore(laterLabel(wholeCard.after, wholeCard.nextAt), { jump(later, true) }, "$tag-more") } },
+                                                                            longPress = { select() },
+                                                                            full = false,
+                                                                            topLine = afterTray,
+                                                                            bottomLine = true,
+                                                                        )
+                                                                    }
+                                                                } else MediaBottomPart(
                                                                     message, look, actions.retry, select, selected.isNotEmpty(),
                                                                     liveEdit = liveEdits[message.id]?.takeIf { System.currentTimeMillis() - it.at < com.chencohen.ptt.messaging.Draft.FRESH_MS },
                                                                     caption = row.caption,

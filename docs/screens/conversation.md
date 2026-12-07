@@ -1125,8 +1125,10 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   has no tray rows of its own (`ChatRow.FoldTray` on `ChatRow.MediaItem.card`: `first`, `rest`, the later parts' keys
   and times, `ChatRows.foldTray`). **Opened** (the pill), in one 300 ms FastOutSlowIn move driven by one progress
   (hen, 19:56: "every object should move from collapse to expand in straight line with ease"): the picture grows on
-  straight lines to a strip as wide as the card and 140 dp high, cropped around its focus, its corners 10→12 dp; the
-  title and time slide down under it; the first replies slide down with them; the later replies, with a divider over
+  straight lines to the message's own full-width picture (2026-12-07 21:00, hen: "when expanded the image is full width
+  as the original thread"): the whole screen's width, the picture's own shape (`pictureRatio`), the same crop, focus and
+  drawn image, its corners 10→0 dp, its top where the card's top was; the title and time slide down under it (the
+  picture is placed last, so the words pass under it, never over); the first replies slide down with them; the later replies, with a divider over
   each later part saying when it came (a tap goes down to that part), come out from under the foot, starting where the
   link was and fading in over the last 60 % while the link fades out over the first 40 %; the pill rides the card's
   bottom edge, its chevron turning 180° and its word changing to "Collapse ⌃" at the middle. A tap in the middle of the
@@ -1137,12 +1139,22 @@ somehow below the message", then "i want to be able to collapse the replies"; af
   hen 18:07; the hold lasts longer when animations are slowed), so all that changes grows and shrinks below it. Until
   then (hen approved "P", 2026-12-02) a folded picture was a slim line, `CollapsedPicture`, with the thread in its own
   tray rows. The later parts further down are the same either way (the latest part's picture big, its
-  words whole). Other pictures and the words are as they were; each picture with a thread gets its own card. A reply to the WHOLE
+  words whole). Other pictures and the words are as they were; each picture with a thread gets its own card, in its own place,
+  as wide as the bubble (2026-12-07 20:55, hen: "i want as now but with the new collapsed card, attached continuously
+  without round borders"): its corners square, so pictures and cards run on as one column; two cards one under the
+  other share ONE 1.5 dp line (the lower card draws a top line only when the row above it is a card or a tray,
+  `topLine`; no double line, no 2 dp gap above a card); only the message's own top and bottom are round. This replaces
+  the slim line with thumbnails for a picture's own fold. A reply to the WHOLE
   message: its latest part shows the picture big when the message has one (`ChatRows.widePicture`), unless the picture's own thread also goes on below: a picture shows big once, in the newest of those latest parts, and the other has the slim line with its 32 dp hint (2026-12-07, hen: a picture thread and a reply to its whole message showed it big twice, "I thought only the last reply show the full image"; `ChatRows.build`'s `showsBig`, `ChatRow.Piece.wide`), the whole message
   over its replies when it has several (`ChatRow.Piece.showMessage`; 2026-12-06, hen: the part had only a tiny hint
-  while the picture was folded above); the message's pictures fold to one slim line with small thumbnails, as before the cards (`CollapsedPicture`, eased with `animateContentSize`; "our trip · 3 pictures"; the first
-  picture's row shows it, the others stay as empty rows, `ChatRow.MediaItem.hidden`, so opening is one eased move of
-  all their heights), its words and its tray (by the same rule) under it. Decided when the rows are worked out
+  while the picture was folded above); a message with SEVERAL pictures folds to the same card in its bottom half's place (2026-12-07, hen's brief:
+  `ChatRow.MediaBottom.card`/`.fold`, tag `fold-<id>-`): its first picture at 72 dp, title "caption · N pictures", the
+  time, the first part, the foot and "All ⌄"; square on top where it joins the pictures or trays above, round at the
+  message's bottom. Its pictures above fold away to empty rows (`ChatRow.MediaItem.hidden`, `eases`), so opening is
+  the pictures easing in above (each row's own 300 ms `animateContentSize`) while the card opens below with the whole
+  thread; the card's own small picture fades (it does not travel, the full pictures are above). A message with ONE
+  picture keeps the slim line with its thumbnail (`CollapsedPicture`, "our trip"), its words and its tray (by the
+  same rule) under it. Decided when the rows are worked out
   (`ChatRows.folds`), never while scrolling. A TEXT message (2026-12-02, hen: "when replying on a message, can you make
   the original message compact and the last segment thread of that message with the full message and not ellipsis?"),
   by the same rule: folded to the same card with no picture, standing alone in the bubble's colour outline (tag

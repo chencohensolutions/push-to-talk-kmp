@@ -145,11 +145,18 @@ class ReplyFoldTest {
         assertTrue(fold.whole)
         assertEquals(listOf("a", "b", "c"), fold.items)
         assertEquals("our trip", fold.caption)
-        // The pictures stay rows (so opening them is one eased move): the first shows the slim line, the others nothing.
+        // The pictures stay rows (so opening them is one eased move), all hidden while folded: the card in the bottom
+        // half's place hints at them and holds the whole message's thread (G for many pictures, 2026-12-07).
         val items = rows.rows.filterIsInstance<ChatRow.MediaItem>().sortedBy { it.at }
         assertEquals(listOf("a", "b", "c"), items.map { it.item.id })
-        assertEquals(fold, items[0].fold)
-        assertEquals(listOf(false, true, true), items.map { it.hidden })
+        assertTrue(items.all { it.hidden && it.eases && it.fold == null })
+        val bottom = assertIs<ChatRow.MediaBottom>(rows.row("m"))
+        assertEquals(fold, bottom.fold)
+        assertNull(bottom.thread)
+        val card = assertNotNull(bottom.card)
+        assertEquals(listOf("r1"), card.first.map { it.id })
+        assertEquals(listOf("r2"), card.rest.map { it.id })
+        assertEquals(1, card.after)
         // Its latest part shows the message whole, over its own run (2026-12-06, hen).
         val part = assertIs<ChatRow.Piece>(rows.row(fold.jump))
         assertTrue(part.showMessage)
@@ -308,10 +315,31 @@ class ReplyFoldTest {
         val messages = listOf(photos("m", 1000, "a", "b"), reply("r1", 1100, "m"), text("x", 1200), reply("r2", 1300, "m"))
         val rows = build(messages)
         val items = rows.rows.filterIsInstance<ChatRow.MediaItem>().sortedBy { it.at }
-        assertTrue(assertNotNull(items[0].fold).whole)
-        assertEquals(listOf(false, true), items.map { it.hidden })
-        assertIs<ChatRow.MediaBottom>(rows.row("m"))
+        assertEquals(listOf(true, true), items.map { it.hidden })
+        assertTrue(assertNotNull(assertIs<ChatRow.MediaBottom>(rows.row("m")).fold).whole)
         assertIs<ChatRow.MediaTop>(rows.row(ChatRow.topKey("m")))
+        // Opened: the pictures show again over the same card, which now has the whole thread.
+        val opened = ChatRows.build(
+            ChatRowsInput(
+                messages, 200, null, emptySet(), emptyMap(), false, false, null, null, null, null, false, false, emptyList(), emptyMap(), false, 10_000_000, view,
+                opened = setOf(ReplyFold.Fold.key("m", "")),
+            ),
+            words, null,
+        )
+        assertEquals(listOf(false, false), opened.rows.filterIsInstance<ChatRow.MediaItem>().map { it.hidden })
+        val bottom = assertIs<ChatRow.MediaBottom>(opened.row("m"))
+        assertTrue(assertNotNull(bottom.fold).open)
+        assertEquals(assertIs<ChatRow.MediaBottom>(rows.row("m")).card, bottom.card)
+    }
+
+    @Test
+    fun aSinglePictureMessageWholeFoldKeepsItsLine() {
+        val messages = listOf(photos("m", 1000, "a"), reply("r1", 1100, "m"), text("x", 1200), reply("r2", 1300, "m"))
+        val rows = build(messages)
+        val bottom = assertIs<ChatRow.MediaBottom>(rows.row("m"))
+        assertNull(bottom.card)
+        assertNotNull(bottom.thread)
+        assertTrue(assertNotNull(rows.rows.filterIsInstance<ChatRow.MediaItem>().single().fold).whole)
     }
 
     @Test
