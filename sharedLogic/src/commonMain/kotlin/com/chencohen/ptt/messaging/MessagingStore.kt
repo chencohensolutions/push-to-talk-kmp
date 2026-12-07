@@ -160,6 +160,11 @@ data class TextMessage(
      * arrival"). Null: not known (older messages), [at] then.
      */
     val sentAt: Long? = null,
+    /**
+     * Theirs: when it reached this phone, on the server's clock (2026-12-07, hen: "how can i see the time the message
+     * arrived the device? will it be in info?"). Shown in its Info only; null: not known (older messages, mine).
+     */
+    val arrivedAt: Long? = null,
 )
 
 /** The time a message's bubble shows: when it was sent, on the server's clock ([TextMessage.sentAt]). */

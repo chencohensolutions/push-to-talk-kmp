@@ -851,6 +851,8 @@
 "chat_info_delivered" = "הגיעה";
 "chat_info_read" = "נקראה";
 "chat_info_edited" = "נערכה";
+"chat_info_server" = "הגיעה לשרת";
+"chat_info_arrived" = "הגיעה לטלפון הזה";
 "chat_info_not_yet" = "עוד לא";
 "chat_close_selection" = "סגירה";
 "chat_deleted_several" = "%1$ld הודעות נמחקו";

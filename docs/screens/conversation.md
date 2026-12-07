@@ -262,7 +262,9 @@ members?", "the time for all phones is relative to server time so it will feel c
 the server's time once the server takes it, and my other phones file their copies there too. A bubble's time is when
 its phone sent it, on the server's clock (the phone's clock plus how far it is off, learned from each accepted Send),
 so it reads the same everywhere even when a phone's clock is wrong; a message sent late shows its send time under
-later ones, and "wrote from here" marks it. The iOS app still shows the filed time.
+later ones, and "wrote from here" marks it. A message's Info (long-press › Info) lists, on the server's clock: Sent,
+Reached the server, and for theirs Reached this phone (`TextMessage.arrivedAt`, 2026-12-07, hen: "how can i see the
+time the message arrived the device?"), then delivered and read as before. The iOS app still shows the filed time.
 
 **Wrote from here** (2026-12-07, hen: "some kind of indication that a message was sent before receiving and reading the
 previous messages", "for specific user that went offline also"; mock in project files `crossed-messages/`, hen chose

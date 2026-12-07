@@ -2001,6 +2001,7 @@ internal class Talk(
                     // Filed where every phone files it, when the server got it; shown when it was sent (2026-12-07, hen).
                     at = if (outgoingCopy && clip.kind != ClipContent.VOICE) clip.sentAt else serverTimestamp,
                     sentAt = clip.sentAt.takeIf { it > 0 && clip.kind == ClipContent.VOICE },
+                    arrivedAt = if (outgoingCopy) null else serverNow(),
                     status = MessageStatus.SENT, read = outgoingCopy,
                     author = if (Group.idOf(chat) != null) from else null,
                     clip = Clip(clip.id, Base64.encode(clip.key), kind, clip.durationMs, video = clip.video, urgent = clip.urgent),

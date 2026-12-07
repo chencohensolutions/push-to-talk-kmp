@@ -1120,7 +1120,7 @@ internal class Messaging(
         me = ::device, publish = ::publish,
         onText = { group, message ->
             val read = message.outgoing || readsAtOnce(group.chat)
-            store.putMessage(message.copy(read = read))
+            store.putMessage(message.copy(read = read, arrivedAt = if (message.outgoing) null else serverClock.serverNow()))
             _state.update { it.copy(typing = it.typing - typingKey(group.chat, message.author.orEmpty()), drafts = it.drafts - typingKey(group.chat, message.author.orEmpty())) }
             if (!read && message.media?.quiet != true) notifier?.incomingGroup(group, store.messagesWith(group.chat).filter { !it.outgoing && !it.read })
             if (!message.outgoing) scope.launch {
@@ -4452,7 +4452,7 @@ internal class Messaging(
             val id = text.id.ifEmpty { envelope.id }
             if (store.message(id) != null) return
             val read = readsAtOnce(contact.user)
-            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen()))
+            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, sentAt = text.sentAt.takeIf { it > 0 }, arrivedAt = serverClock.serverNow(), read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen()))
             _state.update { it.copy(typing = it.typing - contact.user, drafts = it.drafts - contact.user) }
             scope.launch {
                 // Shared media is received once its previews are on this phone (2026-11-28, hen): only then the face.

@@ -3866,7 +3866,11 @@ private fun ChatSheetView(sheet: ChatSheet?, messages: List<TextMessage>, member
                                     Text(fmt.format(Date(at)), color = LibraryColors.OnBackground, style = LibraryType.Body)
                                 }
                             }
-                            line(stringResource(if (m.outgoing) R.string.chat_info_sent else R.string.chat_info_received), m.at)
+                            // When it was sent, on the server's clock; when the server got it (where every phone files it),
+                            // when it reached this phone (theirs) (2026-12-07, hen). Older messages: the time they have.
+                            line(stringResource(if (m.outgoing || m.sentAt != null) R.string.chat_info_sent else R.string.chat_info_received), m.shownAt)
+                            if (m.sentAt != null) line(stringResource(R.string.chat_info_server), m.at)
+                            if (!m.outgoing) line(stringResource(R.string.chat_info_arrived), m.arrivedAt)
                             if (members != null) {
                                 // In a group, any message, mine or not (2026-12-06, hen: "for every message, not just
                                 // mine"): each other member, read and when, else received and when, else not yet. Read
