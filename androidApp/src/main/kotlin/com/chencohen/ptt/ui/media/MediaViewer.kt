@@ -290,6 +290,9 @@ internal fun MediaViewer(
         // file, how to download the original file").
         val quality = item?.let { ViewerQuality.of(it, originals["${message.id}/${it.id}"], message.outgoing, offerVideos = true, onServer = onServer(message.id, it.id)) }
         val getOriginal = { item?.let { open(message.id, it.id) }; Unit }
+        // A picture says it without the chip (2026-12-07, hen: "no need to show original 4k"): the zoom minimap stays
+        // grey until what is on screen is at the original's quality. Videos keep the chip.
+        val chip = quality.takeIf { item?.kind != MediaKind.IMAGE }
         if (bar > 0f) Row(
             Modifier.fillMaxWidth().graphicsLayer { alpha = p * bar }.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xAA000000), Color.Transparent)))
                 .statusBarsPadding().padding(horizontal = 4.dp, vertical = 6.dp),
@@ -301,7 +304,7 @@ internal fun MediaViewer(
             Column(Modifier.weight(1f)) {
                 Text(sender, color = Color.White, style = LibraryType.Body)
                 Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(message.shownAt)), color = Color(0xCCFFFFFF), style = LibraryType.Tiny)
-                quality?.let { QualityChip(it, Modifier.padding(top = 4.dp)) }
+                chip?.let { QualityChip(it, Modifier.padding(top = 4.dp)) }
             }
             if (items.size > 1) Text("${pager.currentPage + 1} / ${items.size}", color = Color.White, style = LibraryType.Tiny, modifier = Modifier.padding(end = 4.dp))
             // Crop and focus (2026-11-28, hen: "edit the composition after message sent"), on anyone's picture in the chat
@@ -360,8 +363,8 @@ internal fun MediaViewer(
             }
         }
         // With the bars hidden the chip stays, faint, in the corner, so what plays is still said.
-        if (quality != null && bar < 1f && !info) {
-            QualityChip(quality, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 16.dp, top = 12.dp).graphicsLayer { alpha = p * (1f - bar) * 0.75f })
+        if (chip != null && bar < 1f && !info) {
+            QualityChip(chip, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 16.dp, top = 12.dp).graphicsLayer { alpha = p * (1f - bar) * 0.75f })
         }
         // Get the original stays on screen while the preview plays, bars or not; how far it got shows with the bars.
         // Asked and waiting on their phone (2026-12-06): said, with Cancel, bars or not.

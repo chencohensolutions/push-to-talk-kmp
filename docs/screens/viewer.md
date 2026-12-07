@@ -59,7 +59,8 @@ A shared picture, video or file full screen (2026-11-28, hen), opened by a tap o
   asked" and a box "You asked for the original · Sharon's phone sends it on Wi-Fi while charging · 280 MB" (or "asks
   them first") with Cancel request, which tells their phone. "The original won't be sent from Sharon's phone" when
   they choose Don't send. Pictures ask by themselves as they open, as before (hen: "the picture logic keep as is").
-- **The quality chip** (2026-12-06, hen), under the sender and time on every picture and video
+- **The quality chip** (2026-12-06, hen), under the sender and time on every video (not on pictures since 2026-12-07,
+  hen: "no need to show original 4k": the minimap, grey until the original's quality is on screen, says it)
   (`media/ViewerQuality.kt`): grey "Preview · 1080p" while the preview shows, teal outline "Original coming · 38%"
   while the original comes, solid teal "Original · 4K" (or "Original · 4K · streamed") once it plays or is drawn. The
   label comes from the shorter side: 8K, 4K, 1440p, 1080p, 720p, 480p, else the pixel size. With the bars hidden the
