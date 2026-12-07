@@ -313,7 +313,8 @@ class ChatRowsTest {
 
     @Test
     fun theControllerOpensWithRowsAndWorksTheNextOutAway() = runTest {
-        val chat = (1..500).map { theirs("m$it", it.toLong()) }
+        // Mine and theirs in turn: no runs (ChatRuns), whose corners would change with the row above or below.
+        val chat = (1..500).map { if (it % 2 == 0) mine("m$it", it.toLong()) else theirs("m$it", it.toLong()) }
         val controller = ChatRowsController(words, input(chat), backgroundScope, StandardTestDispatcher(testScheduler)) { 1_000_000 + testScheduler.currentTime }
         // At once, where it is made: the newest 200 and their day.
         val first = controller.currentState
@@ -377,7 +378,8 @@ class ChatRowsTest {
 
     @Test
     fun showingOlderAddsRowsAboveAndKeepsEveryKey() = runTest {
-        val chat = (1..500).map { theirs("m$it", it.toLong()) }
+        // Mine and theirs in turn: no runs (ChatRuns), whose corners would change with the row above or below.
+        val chat = (1..500).map { if (it % 2 == 0) mine("m$it", it.toLong()) else theirs("m$it", it.toLong()) }
         val controller = ChatRowsController(words, input(chat), backgroundScope, StandardTestDispatcher(testScheduler)) { 1_000_000 + testScheduler.currentTime }
         val first = controller.currentState
         // Asked twice before the rows are in: one step.

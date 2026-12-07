@@ -2288,8 +2288,13 @@ private fun ConversationScreenIn(
                                 val liveVideo = false
                                 // A playing video stays solid while the window arrives (never drawn see-through).
                                 MemberHue(if (message.outgoing) null else message.author) {
+                                // A group: their bubbles in a column after the writer's face, which shows beside a run's
+                                // first bubble, as tall as a one-line bubble, in place of the name (2026-12-07, hen: the
+                                // group-bubbles mocks, "face by the first message").
+                                WriterColumn(if (group != null && !message.outgoing) message.author else null, row.bubble.showAuthor) {
                                 Bubble(
-                                    message, actions, bubbleCalls, live = row.bubble.live, showAuthor = row.bubble.showAuthor, group = group != null, reach = row.bubble.reach, held = slot, liveVideo = liveVideo, liveSince = row.bubble.liveSince,
+                                    message, actions, bubbleCalls, live = row.bubble.live, showAuthor = false, group = group != null, reach = row.bubble.reach, held = slot, liveVideo = liveVideo, liveSince = row.bubble.liveSince,
+                                    joinsAbove = row.bubble.joinsAbove, joinsBelow = row.bubble.joinsBelow,
                                     // Send's slot: kept unseen while the draft flies into it; where it lies, whole (not as
                                     // clipped while it grows in).
                                     bubbleModifier = if (slot) Modifier.onGloballyPositioned { flight.to = androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }.graphicsLayer { alpha = 0f }
@@ -2303,6 +2308,7 @@ private fun ConversationScreenIn(
                                     selecting = selected.isNotEmpty(),
                                     foot = if (row.threads[""] != null || row.live.isNotEmpty()) ({ ink -> threadLine(message, ink, row.live) }) else null,
                                 )
+                                }
                                 }
                             }
                           }
@@ -2889,7 +2895,48 @@ private fun ConversationScreenIn(
 private val ROW_SPACE = 6.dp
 
 /** [row]'s room above it: none where it goes on from the row above (a later row of the same message). */
-private fun Modifier.rowSpace(row: ChatRow): Modifier = if (row.spaceAbove) padding(top = ROW_SPACE) else this
+private fun Modifier.rowSpace(row: ChatRow): Modifier = when {
+    !row.spaceAbove -> this
+    // On a run of one writer's bubbles (ChatRuns): close to the one above.
+    row is ChatRow.Message && row.bubble.joinsAbove -> padding(top = RUN_SPACE)
+    else -> padding(top = ROW_SPACE)
+}
+
+/** The room between two bubbles of one run (ChatRuns). */
+private val RUN_SPACE = 2.dp
+
+/**
+ * Their bubble in a group, in a column after a gutter for its writer's face ([who]; null: mine, or one to one, with no
+ * gutter): the face, when [face] (the first of a run), at the top beside it, centred on the bubble's first line and as
+ * tall as that line with the bubble's padding above and below it (2026-12-07, hen: "smaller ... at the center of the
+ * first text line but not bigger than one line of text with padding"), measured in the text's own size so it follows
+ * the phone's font size.
+ */
+@Composable
+private fun WriterColumn(who: String?, face: Boolean, content: @Composable () -> Unit) {
+    if (who == null) { content(); return }
+    // Its top on the bubble's top (2026-12-07, hen: a face 6 dp bigger, rising 3 dp over the bubble, was "a bit higher
+    // than the bubble, it should be aligned, make the face smaller if needed").
+    val size = oneLine()
+    Row(verticalAlignment = Alignment.Top) {
+        Box(Modifier.width(size)) {
+            if (face) Avatar(who, size, memberName(who))
+        }
+        androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+        Box(Modifier.weight(1f)) { content() }
+    }
+}
+
+/** A line of [LibraryType.Message] (Latin and Hebrew, as a line of either is laid out) with the bubble's padding (8 dp) above and below it. */
+@Composable
+private fun oneLine(): androidx.compose.ui.unit.Dp {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    return remember(density.density, density.fontScale) {
+        val words = measurer.measure("Agא", LibraryType.Message).size.height
+        with(density) { words.toDp() } + 16.dp
+    }
+}
 
 /** No upload or download going on (the progress maps are read where they are drawn, not by the screen). */
 internal val NoProgress: androidx.compose.runtime.State<Map<String, Float>> = androidx.compose.runtime.mutableStateOf(emptyMap())
@@ -3462,6 +3509,9 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
     fit: Boolean = false,
     /** A long text is cut after this many lines (there too). */
     maxLines: Int = Int.MAX_VALUE,
+    /** It goes on a run of one writer's bubbles from the one above, or into the one below (ChatRuns): those corners on the writer's side squared. */
+    joinsAbove: Boolean = false,
+    joinsBelow: Boolean = false,
 ) {
     // Shared media (2026-11-28, hen): as wide as the screen, outside a bubble.
     if (message.media != null && !message.deleted) {
@@ -3501,6 +3551,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
         ReadMarks.Reach.FAILED -> stringResource(R.string.chat_status_failed)
         null -> null
     }
+    val shape = remember(mine, joinsAbove, joinsBelow) { bubbleShape(mine, joinsAbove, joinsBelow) }
     Box(
         (if (fit) Modifier else Modifier.fillMaxWidth()).background(highlight, RoundedCornerShape(10.dp))
             .then(if (selecting && select != null) Modifier.clickable(role = Role.Checkbox, onClick = select) else Modifier),
@@ -3537,9 +3588,9 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 // in it shows inside them (2026-12-03, hen: opening a folded thread "should be not clipped, the rounded
                 // corners with the borders should move"): drawn inside the easing size, they were at the final size and
                 // cut by the growing box, straight-edged, and a closing one snapped small at once with a gap under it.
-                .then(if (liveEdit != null) Modifier.border(1.dp, LibraryColors.Accent.copy(alpha = 0.6f), LibraryShapes.Card) else Modifier)
-                .then(if (isFace) Modifier else if (look != null) Modifier.myBubble(look) else Modifier.background(LibraryColors.Theirs, LibraryShapes.Card))
-                .then(if (isFace) Modifier else Modifier.clip(LibraryShapes.Card))
+                .then(if (liveEdit != null) Modifier.border(1.dp, LibraryColors.Accent.copy(alpha = 0.6f), shape) else Modifier)
+                .then(if (isFace) Modifier else if (look != null) Modifier.myBubble(look, squareTop = joinsAbove, squareBottom = joinsBelow) else Modifier.background(LibraryColors.Theirs, shape))
+                .then(if (isFace) Modifier else Modifier.clip(shape))
                 .animateContentSize(androidx.compose.animation.core.tween(MORPH_MS))
                 .then(if (reachLabel != null) Modifier.semantics { stateDescription = reachLabel } else Modifier)
                 .then(if (message.status == MessageStatus.FAILED) Modifier.clickable(role = Role.Button) { retry(message.id) } else Modifier)
@@ -3607,8 +3658,8 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                     color = when {
                         message.status == MessageStatus.FAILED && mine -> LibraryColors.Warning
                         mine -> LibraryColors.OnMineMuted
-                        // In a group: the same colour as the sender's name above (2026-11-27, hen).
-                        group -> LibraryColors.OnTheirs
+                        // In a group too, as mine (2026-12-07, hen: "it should look as my time messages"; it was the
+                        // name's colour while the name was over it, since replaced by the writer's face).
                         else -> LibraryColors.OnTheirsMuted
                     },
                     style = LibraryType.Tiny,
