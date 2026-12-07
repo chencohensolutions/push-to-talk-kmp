@@ -1247,13 +1247,10 @@
     <string name="media_original_size">%1$s MB</string>
     <string name="media_original_get_quality">הורד את המקור · %1$s</string>
     <string name="media_original_get_plain">הורד את המקור</string>
-    <string name="media_quality_preview">תצוגה מקדימה · %1$s</string>
     <string name="media_quality_preview_plain">תצוגה מקדימה</string>
     <string name="media_quality_coming">מקור מגיע · %1$d%%</string>
     <string name="media_quality_coming_plain">מקור מגיע</string>
-    <string name="media_quality_original">מקור · %1$s</string>
     <string name="media_quality_original_plain">מקור</string>
-    <string name="media_quality_streamed">מקור · %1$s · בהזרמה</string>
     <string name="media_info_now_preview">מוצגת עכשיו: תצוגה מקדימה %1$s</string>
     <string name="media_info_now_coming">מוצגת עכשיו: תצוגה מקדימה, עד שהמקור יגיע</string>
     <string name="media_info_now_original">מוצג עכשיו: המקור %1$s</string>

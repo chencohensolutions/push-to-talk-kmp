@@ -1172,13 +1172,10 @@
 "media_original_size" = "%1$@ MB";
 "media_original_get_quality" = "Get the original · %1$@";
 "media_original_get_plain" = "Get the original";
-"media_quality_preview" = "Preview · %1$@";
 "media_quality_preview_plain" = "Preview";
 "media_quality_coming" = "Original coming · %1$ld%%";
 "media_quality_coming_plain" = "Original coming";
-"media_quality_original" = "Original · %1$@";
 "media_quality_original_plain" = "Original";
-"media_quality_streamed" = "Original · %1$@ · streamed";
 "media_info_now_preview" = "Shown now: the preview %1$@";
 "media_info_now_coming" = "Shown now: the preview, until the original is here";
 "media_info_now_original" = "Shown now: the original %1$@";
