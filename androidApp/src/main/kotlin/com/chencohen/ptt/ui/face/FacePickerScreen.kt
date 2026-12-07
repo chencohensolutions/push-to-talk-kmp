@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -78,10 +79,11 @@ internal object PictureAsked {
 /**
  * Your picture (2026-11-24, hen; docs/screens/picture.md): a selfie or a photo, drawn on the phone in the one style
  * (Soft; the others taken out 2026-12-06, hen), shown on light and dark. The photo is never kept or sent. [onboarding]: shown once
- * after enrolling, with Skip (it never blocks, also without a network).
+ * after enrolling, with Skip (it never blocks, also without a network). [forUser]: A face for Dana (2026-12-07, hen;
+ * FaceGift), a face drawn from a photo of a contact who has none, sent to them as theirs ([forName] their name).
  */
 @Composable
-internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit) {
+internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: String? = null, forName: String = "") {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var prepared by remember { mutableStateOf<FaceMaker.Prepared?>(null) }
@@ -193,16 +195,41 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch { use(decode(context, uri)) }
     }
+    // A photo of someone else: the camera app as it opens (most often the back camera).
+    val takeOther = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        scope.launch {
+            val photo = if (ok) decode(context, Uri.fromFile(selfie)) else null
+            selfie.delete()
+            use(photo)
+        }
+    }
     fun finish() {
-        PictureAsked.mark(context)
+        if (forUser == null) PictureAsked.mark(context)
         done()
     }
+    val messagingState by com.chencohen.ptt.messagingState(context.applicationContext).collectAsState()
+    val myFace = messagingState.myFace
 
-    SettingsScaffold(stringResource(R.string.face_title), back = ::finish) {
+    SettingsScaffold(if (forUser != null) stringResource(R.string.face_for_title, forName) else stringResource(R.string.face_title), back = ::finish) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Made by a contact (2026-12-07, hen): who made it, and that the photo stayed on their phone.
+            val maker = myFace.madeBy?.takeIf { forUser == null && hasPicture }
+            if (maker != null) {
+                val makerName = messagingState.contacts.firstOrNull { it.user == maker }?.name ?: maker
+                Text(
+                    stringResource(R.string.face_made_by_note, makerName),
+                    color = LibraryColors.OnBackground, style = LibraryType.Body,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp))
+                        .background(LibraryColors.Accent.copy(alpha = 0.14f)).padding(horizontal = 14.dp, vertical = 10.dp)
+                        .testTag("face-made-by"),
+                )
+            }
             if (prepared == null) {
-                Box(Modifier.padding(top = 16.dp)) { Avatar("", 120.dp, name = "?") }
-                Text(stringResource(R.string.face_body), color = LibraryColors.Muted, style = LibraryType.Body, textAlign = TextAlign.Center)
+                Box(Modifier.padding(top = 16.dp)) { Avatar(forUser ?: "", 120.dp, name = if (forUser != null) forName.ifEmpty { "?" } else "?") }
+                Text(
+                    if (forUser != null) stringResource(R.string.face_for_body, forName) else stringResource(R.string.face_body),
+                    color = LibraryColors.Muted, style = LibraryType.Body, textAlign = TextAlign.Center,
+                )
             }
             if (working) CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp), color = LibraryColors.OnBackground, strokeWidth = 3.dp)
             if (noCamera) Text(stringResource(R.string.face_no_camera), color = LibraryColors.Error, style = LibraryType.Body, textAlign = TextAlign.Center)
@@ -213,7 +240,7 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit) {
             }
             set?.let { faces ->
                 Text(stringResource(R.string.face_expressions), color = LibraryColors.Muted, style = LibraryType.Body, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
-                FacesRow(faces + real) { e -> asking = e }
+                FacesRow(faces + real) { e -> if (forUser == null) asking = e }
                 notQuite?.let { e ->
                     Text(stringResource(R.string.face_not_quite, stringResource(expressionName(e))), color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center)
                 }
@@ -230,7 +257,22 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit) {
                 }
             }
             val pickedNow = chosen?.let { drawn[it] }
-            if (pickedNow != null) {
+            if (pickedNow != null && forUser != null) {
+                // Send to Dana: her phone takes it as her own picture (FaceGift).
+                val fallback = stringResource(R.string.face_gift_fallback)
+                PrimaryButton(stringResource(R.string.face_for_send, forName), {
+                    saving = true
+                    scope.launch {
+                        val bytes = withContext(Dispatchers.Default) { FaceMaker.encode(pickedNow) }
+                        val faces = withContext(Dispatchers.Default) {
+                            set.orEmpty().filterKeys { it != com.chencohen.ptt.face.Expression.NEUTRAL }.map { (e, b) -> e.code to FaceMaker.encode(b) }.toMap()
+                        }
+                        com.chencohen.ptt.sendFaceGift(context, forUser, bytes, faces, fallback)
+                        saving = false
+                        finish()
+                    }
+                }, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("face-for-send"), enabled = set != null && !saving, busy = saving || set == null)
+            } else if (pickedNow != null) {
                 PrimaryButton(stringResource(R.string.face_use), {
                     saving = true
                     scope.launch {
@@ -248,13 +290,33 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit) {
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // The selfie is the main action until a picture is drawn; then Use this picture is.
-                if (pickedNow == null) PrimaryButton(stringResource(R.string.face_take_selfie), { shoot(take) }, Modifier.weight(1f), icon = LibraryIcons.Person)
-                else SecondaryButton(stringResource(R.string.face_take_selfie), { shoot(take) }, Modifier.weight(1f), icon = LibraryIcons.Person)
+                val takeLabel = stringResource(if (forUser != null) R.string.face_take_photo else R.string.face_take_selfie)
+                val takeIt = { if (forUser != null) shoot(takeOther) else shoot(take) }
+                if (pickedNow == null) PrimaryButton(takeLabel, takeIt, Modifier.weight(1f), icon = LibraryIcons.Person)
+                else SecondaryButton(takeLabel, takeIt, Modifier.weight(1f), icon = LibraryIcons.Person)
                 SecondaryButton(stringResource(R.string.face_pick_photo), { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.weight(1f), icon = LibraryIcons.Photo)
             }
-            Text(stringResource(R.string.face_private), color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center)
+            Text(
+                if (forUser != null) stringResource(R.string.face_for_private, forName) else stringResource(R.string.face_private),
+                color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center,
+            )
+            if (forUser != null) return@Column
             if (onboarding) TextAction(stringResource(R.string.face_skip), ::finish)
             else if (hasPicture) TextAction(stringResource(R.string.face_remove), { com.chencohen.ptt.setMyPicture(context, null); PictureAsked.setChosen(context, false); finish() }, destructive = true)
+            if (!onboarding) {
+                // Let contacts make me a face (2026-12-07, hen; on by default): off, nobody's face is taken.
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(LibraryColors.Raised)
+                        .padding(horizontal = 14.dp, vertical = 10.dp).testTag("face-gifts-switch"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.face_gifts_allowed), color = LibraryColors.OnBackground, style = LibraryType.Body)
+                        Text(stringResource(R.string.face_gifts_allowed_body), color = LibraryColors.Muted, style = LibraryType.Caption)
+                    }
+                    androidx.compose.material3.Switch(checked = !myFace.giftsOff, onCheckedChange = { com.chencohen.ptt.setFaceGiftsAllowed(context, it) })
+                }
+            }
         }
     }
 }

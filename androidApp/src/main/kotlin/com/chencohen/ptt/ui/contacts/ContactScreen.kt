@@ -68,6 +68,8 @@ class ContactActions(
     val openColors: () -> Unit = {},
     /** Send enrollment link (the server's admins only): a one-time link that enrolls a phone as them, to share. */
     val sendEnrollmentLink: () -> Unit = {},
+    /** A face for them, drawn from a photo (FaceGift; 2026-12-07, hen): A face for Dana. */
+    val makeFace: () -> Unit = {},
 )
 
 /**
@@ -75,7 +77,7 @@ class ContactActions(
  * safety number to accept, the safety number, block and remove. The conversation itself is ConversationScreen.
  */
 @Composable
-internal fun ContactScreen(user: String, contact: Contact?, actions: ContactActions, talk: com.chencohen.ptt.messaging.TalkSettings = com.chencohen.ptt.messaging.TalkSettings(), setTalk: (com.chencohen.ptt.messaging.TalkSettings) -> Unit = {}, storage: @Composable () -> Unit = {}, versions: Map<Int, com.chencohen.ptt.messaging.DeviceVersion> = emptyMap(), battery: com.chencohen.ptt.messaging.PeerBattery? = null, admin: Boolean = false, status: com.chencohen.ptt.messaging.PeerStatus? = null) {
+internal fun ContactScreen(user: String, contact: Contact?, actions: ContactActions, talk: com.chencohen.ptt.messaging.TalkSettings = com.chencohen.ptt.messaging.TalkSettings(), setTalk: (com.chencohen.ptt.messaging.TalkSettings) -> Unit = {}, storage: @Composable () -> Unit = {}, versions: Map<Int, com.chencohen.ptt.messaging.DeviceVersion> = emptyMap(), battery: com.chencohen.ptt.messaging.PeerBattery? = null, admin: Boolean = false, status: com.chencohen.ptt.messaging.PeerStatus? = null, faceOffer: com.chencohen.ptt.messaging.FaceGift.Offer = com.chencohen.ptt.messaging.FaceGift.Offer.NONE) {
     SettingsScaffold(title = user, back = actions.back, imePadding = true) {
         if (contact == null) {
             EmptyState(stringResource(R.string.contact_gone))
@@ -99,6 +101,8 @@ internal fun ContactScreen(user: String, contact: Contact?, actions: ContactActi
             if (status != null) com.chencohen.ptt.ui.talk.StatusUnderName(status)
             if (battery != null) com.chencohen.ptt.ui.talk.BatteryUnderName(battery)
         }
+        // A face for someone who hasn't made one (2026-12-07, hen; FaceGift): only while they have none, or the one made here.
+        FaceOfferCard(faceOffer, contact.name, actions.makeFace)
         if (contact.changedKey != null) {
             HomeCard(
                 title = stringResource(R.string.contact_key_changed_title, contact.user),
@@ -234,6 +238,20 @@ internal fun ContactScreen(user: String, contact: Contact?, actions: ContactActi
             InfoRow(stringResource(R.string.contact_unpair, contact.user), stringResource(R.string.contact_unpair_body), onClick = actions.unpair, destructive = true)
         }
     }
+}
+
+/** What a contact's page says of their face ([offer]), with A face for [name] where it may be made. */
+@Composable
+private fun FaceOfferCard(offer: com.chencohen.ptt.messaging.FaceGift.Offer, name: String, make: () -> Unit) {
+    val (title, body, action) = when (offer) {
+        com.chencohen.ptt.messaging.FaceGift.Offer.NONE -> return
+        com.chencohen.ptt.messaging.FaceGift.Offer.MAKE -> Triple(stringResource(R.string.face_offer_make_title, name), stringResource(R.string.face_offer_make_body), stringResource(R.string.face_offer_make, name))
+        com.chencohen.ptt.messaging.FaceGift.Offer.WAITING -> Triple(stringResource(R.string.face_offer_waiting_title, name), null, stringResource(R.string.face_offer_another))
+        com.chencohen.ptt.messaging.FaceGift.Offer.MADE -> Triple(stringResource(R.string.face_offer_made_title, name), stringResource(R.string.face_offer_made_body), stringResource(R.string.face_offer_another))
+        com.chencohen.ptt.messaging.FaceGift.Offer.REMOVED -> Triple(stringResource(R.string.face_offer_removed_title, name), stringResource(R.string.face_offer_removed_body), stringResource(R.string.face_offer_another_face))
+        com.chencohen.ptt.messaging.FaceGift.Offer.OFF -> Triple(stringResource(R.string.face_offer_off_title, name), null, "")
+    }
+    androidx.compose.foundation.layout.Box(Modifier.testTag("contact-face-offer")) { HomeCard(title = title, body = body, action = action, onAction = make) }
 }
 
 @Preview

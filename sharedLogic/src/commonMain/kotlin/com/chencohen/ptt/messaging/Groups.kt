@@ -49,6 +49,10 @@ internal class Groups(
     /** A clip's key in a group (a burst or a voice message): from [author], at the server's time. */
     private val onClip: (group: Group, author: String, clip: ClipContent, at: Long) -> Unit = { _, _, _, _ -> },
     private val onTyping: (Group, String, TypingContent) -> Unit,
+    /** [user]'s picture as this phone holds it, for their new install (HistoryContent.yourFace); null: none. */
+    private val yourFace: (user: String) -> ProfileContent? = { null },
+    /** This user's own picture, given back with a group's history by [from] (HistoryContent.yourFace). */
+    private val onYourFace: (from: String, face: ProfileContent) -> Unit = { _, _ -> },
     /** A member asked for a shared original, or answered such a request (MediaRequestContent, MediaReplyContent). */
     private val onMedia: (group: Group, author: String, device: Int, content: Content) -> Unit = { _, _, _, _ -> },
     /** A member device's live talk key in the group's room. */
@@ -512,8 +516,10 @@ internal class Groups(
         val messages = all.filter { it.at >= since && (before == 0L || it.at < before) }
         val parts = historyParts(messages, group = true)
         println("TalkHistory: group ${group.id}'s history to $user: ${messages.size} messages in ${parts.size} parts")
+        // Their own face goes back with the first part (2026-12-07, hen), as in a chat's history.
+        val face = yourFace(user)
         for ((i, items) in parts.withIndex()) {
-            sender.send(user, Content(history = HistoryContent(items, last = i == parts.lastIndex, group = group.id)), pushKind = PushKind.SYNC)
+            sender.send(user, Content(history = HistoryContent(items, last = i == parts.lastIndex, group = group.id, yourFace = face.takeIf { i == 0 })), pushKind = PushKind.SYNC)
         }
     }
 
@@ -529,6 +535,7 @@ internal class Groups(
         // This user's own group, back on a new install: a member's phone answered (its session opened: a trusted key).
         val toOwner = group.owner == self.user && wantsHistory(group.id) && group.member(from.user) != null
         if (!fromOwner && !toOwner) return
+        history.yourFace?.let { onYourFace(from.user, it) }
         var added = 0
         for (item in history.items) {
             if (item.id.isEmpty() || item.id.length > 64 || store.message(item.id) != null) continue

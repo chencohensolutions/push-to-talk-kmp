@@ -820,6 +820,11 @@ fun HomeApp(
                 }
                 name == "picture" -> com.chencohen.ptt.ui.face.FacePickerScreen(onboarding = false, done = ::pop)
                 name == "welcomepicture" -> com.chencohen.ptt.ui.face.FacePickerScreen(onboarding = true, done = ::pop)
+                // A face for a contact who has none (2026-12-07, hen; FaceGift).
+                name.startsWith("facefor/") && pageUser != null -> com.chencohen.ptt.ui.face.FacePickerScreen(
+                    onboarding = false, done = ::pop, forUser = pageUser,
+                    forName = messagingState.contacts.firstOrNull { it.user == pageUser }?.name ?: pageUser,
+                )
                 name.startsWith("groupadd/") && pageUser != null -> com.chencohen.ptt.ui.contacts.Isolated {
                     val group = messagingState.groups.firstOrNull { it.id == pageUser }
                     var busy by remember { mutableStateOf(false) }
@@ -1056,6 +1061,7 @@ fun HomeApp(
                             setDirection = { d -> onTalkSettings(messagingState.talkSettings.withDirection(user, d)) },
                             openStatusSettings = { push("statussettings") },
                             openColors = { push("chatcolors/$user") },
+                            makeFace = { push("facefor/$user") },
                             sendEnrollmentLink = {
                                 messaging.makeEnrollmentLink(user) { link, error ->
                                     if (link == null) {
@@ -1072,6 +1078,9 @@ fun HomeApp(
                             },
                         ),
                         admin = admin,
+                        faceOffer = messagingState.contacts.firstOrNull { it.user == user }?.let {
+                            com.chencohen.ptt.messaging.FaceGift.offer(it, com.chencohen.ptt.myUser(shareContext), messagingState.pictures.containsKey(user))
+                        } ?: com.chencohen.ptt.messaging.FaceGift.Offer.NONE,
                         talk = messagingState.talkSettings,
                         setTalk = onTalkSettings,
                         storage = {

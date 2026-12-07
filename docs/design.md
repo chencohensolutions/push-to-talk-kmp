@@ -767,6 +767,20 @@ calls). People without one keep the letter circle.
   group message. Which id each chat was sent is kept (`picture_sent`), so the profile said again at each start sends no
   bytes. A phone told of an id it doesn't have (it had an app without pictures) asks with `needPicture`, and the bytes go
   again. The server sees only sealed envelopes.
+- **A face for someone who has none** (2026-12-07, hen: "set someone else's face if he hasn't generated one … he can
+  remove it if he wants and i could set it again"; `messaging/FaceGift.kt`). A paired contact draws it from a photo
+  on their phone and sends `Content.face_gift` (45: `FaceGiftContent` `picture`, `faces`) beside a `text` that older
+  apps show; the bytes wait in the store until it went. The receiver takes it as their own picture (its id "g" + the
+  message's id, so each of their phones has the same) unless they have their own, another contact's, or turned Let
+  contacts make me a face off; the one who made it may send another. `ProfileContent` says who made the picture
+  (`made_by`, 8), whose made face was removed (`removed_from`, 9) and the switch (`gifts_off`, 10), so the maker's page
+  shows what became of it. The user's own choice (Your picture) clears `made_by`; removing a made face sets
+  `removed_from`.
+- **Back after a reinstall** (2026-12-07, hen: "recover his face from the first member"). A history's first part
+  carries the asker's picture as the answering phone holds it (`HistoryContent.your_face`, 4: a `ProfileContent` with
+  the bytes, faces, `made_by`, `gifts_off`), for a chat's and for a group's history. A new install takes the first one
+  that comes while it has no picture, its user hasn't chosen one and history is still wanted, keeping the same id; until
+  then its profile says nothing of a picture (`picture_id` ""), so contacts keep the face they have.
 
 ## Push-to-video through LiveKit (2026-11-24, hen: "do it")
 
