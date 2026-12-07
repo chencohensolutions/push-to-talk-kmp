@@ -87,8 +87,10 @@ sealed interface ChatRow {
     /**
      * A message as its bubble shows it: whether the sender's name is over it (a group: the first of their run), how
      * far mine got, whether it is being said now (a burst: [liveSince] when this phone's own started), and its time.
+     * [joinsAbove], [joinsBelow]: it goes on a run of one writer's bubbles from the one above, or into the
+     * one below ([ChatRuns]): close together, their corners on the writer's side squared.
      */
-    data class Bubble(val message: TextMessage, val showAuthor: Boolean, val reach: ReadMarks.Reach?, val live: Boolean, val liveSince: Long?, val time: String)
+    data class Bubble(val message: TextMessage, val showAuthor: Boolean, val reach: ReadMarks.Reach?, val live: Boolean, val liveSince: Long?, val time: String, val joinsAbove: Boolean = false, val joinsBelow: Boolean = false)
 
     /** One thread as its tray shows it: the replies to a message's [item] ("" the whole message), oldest first, and its later [parts]. */
     data class Thread(
@@ -772,6 +774,7 @@ class ChatRows private constructor(
             rows.addAll(draftsAt, draftRows.map { it.second }.filter { it.key !in inThread } + starting + dayLine)
             UnreadLines.insert(rows, input.unread)
             com.chencohen.ptt.messaging.WroteFrom.insert(rows, input.messages)
+            ChatRuns.join(rows, group = members != null)
             val live = Live(
                 lastNewest, generation, landedKey, landedText, input.drafts,
                 guard.filter { (who, texts) -> input.drafts.any { (it.who ?: "") == who && it.text in texts } },

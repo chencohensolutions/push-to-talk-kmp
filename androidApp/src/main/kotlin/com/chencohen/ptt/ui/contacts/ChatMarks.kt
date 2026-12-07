@@ -165,35 +165,72 @@ internal fun BubbleLook.ink(): Color {
     return androidx.compose.ui.graphics.lerp(LibraryColors.OnBackground, LibraryColors.OnMine, t * t * (3f - 2f * t))
 }
 
-/** My bubble's outline and fill, in a rounded box of [radius]. */
+/**
+ * My bubble's outline and fill, in a rounded box of [radius]; [squareTop], [squareBottom]: its corner on my side (the
+ * end) at [RUN_CORNER] there, where it meets the bubble above or below in a run (ChatRuns).
+ */
 @Composable
-internal fun Modifier.myBubble(look: BubbleLook, radius: Dp = 16.dp): Modifier {
+internal fun Modifier.myBubble(look: BubbleLook, radius: Dp = 16.dp, squareTop: Boolean = false, squareBottom: Boolean = false): Modifier {
     val lineColor = LibraryColors.MineLine
     val fillColor = LibraryColors.Mine
+    val even = !squareTop && !squareBottom
     return drawWithCache {
         val w = 1.5.dp.toPx()
         val r = radius.toPx()
-        val line = Path().apply { addRoundRect(RoundRect(w / 2f, w / 2f, size.width - w / 2f, size.height - w / 2f, CornerRadius((r - w / 2f).coerceAtLeast(0f)))) }
+        val small = RUN_CORNER.toPx()
+        // The end is the right, left to right, and the left in Hebrew.
+        val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+        fun box(inset: Float): RoundRect {
+            fun c(sq: Boolean) = CornerRadius(((if (sq) small else r) - inset).coerceAtLeast(0f))
+            val topEnd = c(squareTop)
+            val bottomEnd = c(squareBottom)
+            val plain = c(false)
+            return RoundRect(
+                inset, inset, size.width - inset, size.height - inset,
+                topLeftCornerRadius = if (rtl) topEnd else plain, topRightCornerRadius = if (rtl) plain else topEnd,
+                bottomRightCornerRadius = if (rtl) plain else bottomEnd, bottomLeftCornerRadius = if (rtl) bottomEnd else plain,
+            )
+        }
+        val line = Path().apply { addRoundRect(box(w / 2f)) }
+        val whole = if (even) null else Path().apply { addRoundRect(box(0f)) }
         val length = PathMeasure().apply { setPath(line, true) }.length
         onDrawBehind {
             val f = look.fill.value
+            fun fill(color: Color) = if (whole == null) drawRoundRect(color, cornerRadius = CornerRadius(r)) else drawPath(whole, color)
             if (f >= 1f) {
-                drawRoundRect(fillColor, cornerRadius = CornerRadius(r))
+                fill(fillColor)
                 return@onDrawBehind
             }
             if (f > 0f) {
                 // The green fades in over the whole bubble at once (2026-11-26, hen: "fade into green, not filled").
-                drawRoundRect(fillColor.copy(alpha = fillColor.alpha * f), cornerRadius = CornerRadius(r))
+                fill(fillColor.copy(alpha = fillColor.alpha * f))
             }
             val drawn = look.line.value
             val color = androidx.compose.ui.graphics.lerp(lineColor, fillColor, f)
             // Whole (on the server, not on every phone yet): the same line as a plain rounded box's outline, which the
             // phone draws as it does the fills, not as a path (2026-11-29, hen: "the scroll is still janky").
             if (wholeLine(length, drawn, 9.dp.toPx())) {
-                drawRoundRect(color, topLeft = Offset(w / 2f, w / 2f), size = Size(size.width - w, size.height - w), cornerRadius = CornerRadius((r - w / 2f).coerceAtLeast(0f)), style = Stroke(w))
+                if (whole == null) drawRoundRect(color, topLeft = Offset(w / 2f, w / 2f), size = Size(size.width - w, size.height - w), cornerRadius = CornerRadius((r - w / 2f).coerceAtLeast(0f)), style = Stroke(w))
+                else drawPath(line, color, style = Stroke(w))
             } else drawMorphLine(line, length, color, w, drawn, 9.dp.toPx())
         }
     }
+}
+
+/** A bubble's corner where it meets the next of its run (ChatRuns): the writer's side, squared to this. */
+internal val RUN_CORNER = 5.dp
+
+/**
+ * A bubble's shape: [LibraryShapes.Card]'s 16 dp corners, with those on the writer's side (the end for [mine], the
+ * start for theirs) at [RUN_CORNER] where it joins the bubble above or below in a run.
+ */
+internal fun bubbleShape(mine: Boolean, joinsAbove: Boolean, joinsBelow: Boolean): androidx.compose.ui.graphics.Shape {
+    if (!joinsAbove && !joinsBelow) return com.chencohen.ptt.ui.style.LibraryShapes.Card
+    val big = 16.dp
+    val top = if (joinsAbove) RUN_CORNER else big
+    val bottom = if (joinsBelow) RUN_CORNER else big
+    return if (mine) RoundedCornerShape(topStart = big, topEnd = top, bottomEnd = bottom, bottomStart = big)
+    else RoundedCornerShape(topStart = top, topEnd = big, bottomEnd = big, bottomStart = bottom)
 }
 
 /**

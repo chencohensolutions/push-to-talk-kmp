@@ -2178,8 +2178,13 @@ private fun ConversationScreenIn(
                                 val liveVideo = false
                                 // A playing video stays solid while the window arrives (never drawn see-through).
                                 MemberHue(if (message.outgoing) null else message.author) {
+                                // A group: their bubbles in a column after the writer's face, which shows beside a run's
+                                // first bubble, as tall as a one-line bubble, in place of the name (2026-12-07, hen: the
+                                // group-bubbles mocks, "face by the first message").
+                                WriterColumn(if (group != null && !message.outgoing) message.author else null, row.bubble.showAuthor) {
                                 Bubble(
-                                    message, actions, bubbleCalls, live = row.bubble.live, showAuthor = row.bubble.showAuthor, group = group != null, reach = row.bubble.reach, held = slot, liveVideo = liveVideo, liveSince = row.bubble.liveSince,
+                                    message, actions, bubbleCalls, live = row.bubble.live, showAuthor = false, group = group != null, reach = row.bubble.reach, held = slot, liveVideo = liveVideo, liveSince = row.bubble.liveSince,
+                                    joinsAbove = row.bubble.joinsAbove, joinsBelow = row.bubble.joinsBelow,
                                     // Send's slot: kept unseen while the draft flies into it; where it lies, whole (not as
                                     // clipped while it grows in).
                                     bubbleModifier = if (slot) Modifier.onGloballyPositioned { flight.to = androidx.compose.ui.geometry.Rect(it.positionInWindow(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }.graphicsLayer { alpha = 0f }
@@ -2198,6 +2203,7 @@ private fun ConversationScreenIn(
                                     foldOpen = row.fold?.open == true,
                                     foldClosing = row.fold?.let { closingFold == com.chencohen.ptt.messaging.ReplyFold.Fold.key(it.root, it.item) } == true,
                                 )
+                                }
                                 }
                             }
                           }
@@ -2784,7 +2790,45 @@ private fun ConversationScreenIn(
 private val ROW_SPACE = 6.dp
 
 /** [row]'s room above it: none where it goes on from the row above (a later row of the same message). */
-private fun Modifier.rowSpace(row: ChatRow): Modifier = if (row.spaceAbove) padding(top = ROW_SPACE) else this
+private fun Modifier.rowSpace(row: ChatRow): Modifier = when {
+    !row.spaceAbove -> this
+    // On a run of one writer's bubbles (ChatRuns): close to the one above.
+    row is ChatRow.Message && row.bubble.joinsAbove -> padding(top = RUN_SPACE)
+    else -> padding(top = ROW_SPACE)
+}
+
+/** The room between two bubbles of one run (ChatRuns). */
+private val RUN_SPACE = 2.dp
+
+/**
+ * Their bubble in a group, in a column after a gutter for its writer's face ([who]; null: mine, or one to one, with no
+ * gutter): the face, when [face] (the first of a run), at the top beside it, as tall as a one-line bubble (its padding,
+ * a line of words and the time's line, measured in the text's own sizes so it follows the phone's font size).
+ */
+@Composable
+private fun WriterColumn(who: String?, face: Boolean, content: @Composable () -> Unit) {
+    if (who == null) { content(); return }
+    val size = oneLineBubble()
+    Row(verticalAlignment = Alignment.Top) {
+        Box(Modifier.width(size)) {
+            if (face) Avatar(who, size, memberName(who))
+        }
+        androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+        Box(Modifier.weight(1f)) { content() }
+    }
+}
+
+/** A one-line bubble's height: its padding (8 dp above and below), a line of [LibraryType.Message], 2 dp, and the time's line. */
+@Composable
+private fun oneLineBubble(): androidx.compose.ui.unit.Dp {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    return remember(density.density, density.fontScale) {
+        val words = measurer.measure("Ag", LibraryType.Message).size.height
+        val time = measurer.measure("12:00", LibraryType.Tiny).size.height
+        with(density) { (words + time).toDp() } + 18.dp
+    }
+}
 
 /** No upload or download going on (the progress maps are read where they are drawn, not by the screen). */
 internal val NoProgress: androidx.compose.runtime.State<Map<String, Float>> = androidx.compose.runtime.mutableStateOf(emptyMap())
@@ -3364,6 +3408,9 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
     /** Its fold ([collapsed]) is open; [foldClosing]: it is shrinking back to its line, the fold told once it has ([FoldFrame]). */
     foldOpen: Boolean = false,
     foldClosing: Boolean = false,
+    /** It goes on a run of one writer's bubbles from the one above, or into the one below (ChatRuns): those corners on the writer's side squared. */
+    joinsAbove: Boolean = false,
+    joinsBelow: Boolean = false,
 ) {
     // Shared media (2026-11-28, hen): as wide as the screen, outside a bubble.
     if (message.media != null && !message.deleted) {
@@ -3403,6 +3450,7 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
         ReadMarks.Reach.FAILED -> stringResource(R.string.chat_status_failed)
         null -> null
     }
+    val shape = remember(mine, joinsAbove, joinsBelow) { bubbleShape(mine, joinsAbove, joinsBelow) }
     // A folded message's bubble opening and closing in place (ReplyFold): its frame and what it showed, drawn at each frame's size.
     val fold = if (collapsed != null && !isFace) remember { FoldFrame() } else null
     fold?.scope = if (collapsed != null && !isFace) androidx.compose.runtime.rememberCoroutineScope() else null
@@ -3443,9 +3491,9 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 // in it shows inside them (2026-12-03, hen: opening a folded thread "should be not clipped, the rounded
                 // corners with the borders should move"): drawn inside the easing size, they were at the final size and
                 // cut by the growing box, straight-edged, and a closing one snapped small at once with a gap under it.
-                .then(if (liveEdit != null) Modifier.border(1.dp, LibraryColors.Accent.copy(alpha = 0.6f), LibraryShapes.Card) else Modifier)
-                .then(if (isFace) Modifier else if (look != null) Modifier.myBubble(look) else Modifier.background(LibraryColors.Theirs, LibraryShapes.Card))
-                .then(if (isFace) Modifier else Modifier.clip(LibraryShapes.Card))
+                .then(if (liveEdit != null) Modifier.border(1.dp, LibraryColors.Accent.copy(alpha = 0.6f), shape) else Modifier)
+                .then(if (isFace) Modifier else if (look != null) Modifier.myBubble(look, squareTop = joinsAbove, squareBottom = joinsBelow) else Modifier.background(LibraryColors.Theirs, shape))
+                .then(if (isFace) Modifier else Modifier.clip(shape))
                 .then(if (fold != null) Modifier.foldFrame(fold, if (mine) LibraryColors.Mine else LibraryColors.Theirs).foldSize(fold) else Modifier.animateContentSize(androidx.compose.animation.core.tween(MORPH_MS)))
                 .then(if (reachLabel != null) Modifier.semantics { stateDescription = reachLabel } else Modifier)
                 .then(if (message.status == MessageStatus.FAILED) Modifier.clickable(role = Role.Button) { retry(message.id) } else Modifier)

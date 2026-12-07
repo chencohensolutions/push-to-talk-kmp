@@ -39,6 +39,13 @@ While it is on screen, texts that come in are read at once (no notification), an
 
 A group's chat uses this screen with a group header and authors on the bubbles: see [groups.md](groups.md).
 
+**Runs** (2026-12-07, hen, the project's `group-bubbles/` mocks; "it will also look the same in one on one chat but
+without the face"): messages one writer sends one after another (mine with mine) are a run: 2 dp apart instead of 6,
+and where two meet, their corners on the writer's side (the end for mine, the start for theirs) are 5 dp instead of 16
+(`ChatRuns`, `ChatRow.Bubble.joinsAbove`/`joinsBelow`; `bubbleShape`, `myBubble`). Read faces, reactions or a thread
+under a bubble, a day line or any row between, a picture message or a sent face end a run. In a group a run of theirs
+shows the writer's face beside its first bubble ([groups.md](groups.md)).
+
 - **New messages at the bottom** (2026-11-22, hen): at the bottom of the conversation (or one message from it), a new
   message or clip scrolls into view; scrolled up, a "New message ↓" chip shows at the bottom, which scrolls down. What
   this phone sends always scrolls down.
