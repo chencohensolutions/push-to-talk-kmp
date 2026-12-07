@@ -490,6 +490,21 @@ internal class PttSettings(private val store: KeyValueStore) {
         get() = store.getString(KEY_ORIGINAL_VIDEOS) == "true"
         set(value) = store.putString(KEY_ORIGINAL_VIDEOS, value.toString())
 
+    /** Settings › Storage › Upload my originals (2026-12-06, hen: "automatically upload original disabled by default"). */
+    var uploadOriginals: Boolean
+        get() = store.getString(KEY_UPLOAD_ORIGINALS) == "true"
+        set(value) = store.putString(KEY_UPLOAD_ORIGINALS, value.toString())
+
+    /** Settings › Storage › Only on Wi-Fi while charging (2026-12-06, hen: on by default). */
+    var uploadWifiCharging: Boolean
+        get() = store.getString(KEY_UPLOAD_WIFI_CHARGING) != "false"
+        set(value) = store.putString(KEY_UPLOAD_WIFI_CHARGING, value.toString())
+
+    /** Settings › Storage › When someone asks for an original: one of [com.chencohen.ptt.media.RequestedOriginals]. */
+    var requestedOriginals: Int
+        get() = store.getString(KEY_REQUESTED_ORIGINALS)?.toIntOrNull() ?: com.chencohen.ptt.media.RequestedOriginals.WIFI_CHARGING
+        set(value) = store.putString(KEY_REQUESTED_ORIGINALS, value.toString())
+
     /** Settings › Storage › Stream original videos (default off). */
     var streamVideos: Boolean
         get() = store.getString(KEY_STREAM_VIDEOS) == "true"
@@ -596,6 +611,9 @@ internal class PttSettings(private val store: KeyValueStore) {
         private const val KEY_MEDIA_CACHE_GB = "media_cache_gb"
         private const val KEY_CLEAR_CACHE_LOW = "media_clear_cache_low"
         private const val KEY_STREAM_VIDEOS = "media_stream_videos"
+        private const val KEY_UPLOAD_ORIGINALS = "media_upload_originals"
+        private const val KEY_UPLOAD_WIFI_CHARGING = "media_upload_wifi_charging"
+        private const val KEY_REQUESTED_ORIGINALS = "media_requested_originals"
         private const val KEY_ORIGINAL_VIDEOS = "media_original_videos_at_once"
         private const val KEY_BUBBLE_VIDEO = "talk_bubble_video"
         private const val KEY_UNMUTE_FOR_TALK = "unmute_for_talk"

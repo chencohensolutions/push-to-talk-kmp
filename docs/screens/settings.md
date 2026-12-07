@@ -247,8 +247,18 @@ A row, "Storage · Cache size, low storage, streaming videos", opens Settings �
   respect global, on, off").
 - **Videos › Stream original videos** (off by default): an original video plays from the server and is never kept on
   the phone. A video bigger than the cache limit always streams.
+- **My originals** (2026-12-06, hen: "the original will upload to server only when connected to charger and on wifi";
+  "automatically upload original disabled by default"; `OriginalUploads.kt` in sharedLogic and androidApp):
+  **Upload my originals** (off by default): what I share goes up to the server by itself; under it, while on, **Only on
+  Wi-Fi while charging** (on by default; off, at once on any network). **When someone asks for an original**, a pick of
+  three: On Wi-Fi while charging (the default: it goes up by itself then, without asking me), At once (any network), or
+  Ask me each time (a notification asks). **Waiting to upload · N** (its MB) opens `WaitingUploadsScreen.kt`: my
+  originals not on the server yet, newest first, "Video · 280 MB · Dana", how much is on the server with a teal bar,
+  why it waits (Wi-Fi and charging, your answer, going up now), and Upload now (any network). An upload stops when the
+  phone leaves Wi-Fi or the charger and goes on later from what the server has. A note says the originals stay on the
+  phone until they go up.
 - **On your server**: a note that what you share is kept there, encrypted so only the chat can open it; originals go
-  up right after sharing, on Wi-Fi, so they open even when this phone is off; when the server's 1 TB fills, what was
+  up when someone asks for them, or by themselves with Upload my originals on, so they open even when this phone is off; when the server's 1 TB fills, what was
   fetched longest ago goes first, never an only copy. Its row **On the server** (2026-11-30, hen: "media uploaded to
   the server encrypted forever, with ability to manage it from client") opens `ServerFilesScreen.kt`: what of mine the
   server keeps (the server's `myFiles`, named from this phone's messages by `MediaSharing.serverFiles`), the total and

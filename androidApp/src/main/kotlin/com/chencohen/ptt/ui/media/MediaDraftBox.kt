@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.drawBehind
 import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.draw.drawWithContent
 import com.chencohen.ptt.ui.contacts.bubbleMaxWidth
@@ -120,13 +121,29 @@ internal fun MediaDraftBox(
     // text bubble when many images included"; "make it full height if needed so i could view all images").
     val screen = LocalConfiguration.current.screenHeightDp
     val keyboard = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current).let { px -> px / androidx.compose.ui.platform.LocalDensity.current.density }
-    val maxPictures = (screen - keyboard - ROOM_AROUND).coerceAtLeast(120f).dp
+    val guess = (screen - keyboard - ROOM_AROUND).coerceAtLeast(MIN_PICTURES)
+    // The screen's guess (used until the box is measured) misses the bars, the reply quote and whatever sits under the box, so many pictures still pushed
+    // the box past the chat's header (2026-12-06, hen: "the textbox is clipped when too many photos in message"). The
+    // box rests on the chat's bottom, so the pictures are held to what is left between its top and the header's bottom
+    // ([LocalDraftCeiling]): they shrink by as much as the box reaches over it, and grow back by the room left.
+    val ceiling = LocalDraftCeiling.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var picturesPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var fits by remember { mutableStateOf<Float?>(null) }
+    val maxPictures = (fits ?: guess).coerceAtLeast(MIN_PICTURES).dp
     val scroll = rememberScrollState()
     val width = bubbleMaxWidth()
     // Edge to edge: out through the side margins the writing area keeps (as the pictures in the chat).
     Column(
         modifier.fillMaxWidth().bleed(12.dp)
-            .onGloballyPositioned { bounds = it.boundsInWindow() }
+            .onGloballyPositioned {
+                val at = it.boundsInWindow()
+                bounds = at
+                if (ceiling > 0f && picturesPx > 0) {
+                    val room = (picturesPx + at.top - ceiling) / density.density - GAP_UNDER_HEADER
+                    if (fits == null || kotlin.math.abs(room - fits!!) >= 1f) fits = room
+                }
+            }
             .drawWithContent {
                 layer.record { this@drawWithContent.drawContent() }
                 drawLayer(layer)
@@ -140,7 +157,7 @@ internal fun MediaDraftBox(
             if (taken != null) Text(taken, color = LibraryColors.Muted, style = LibraryType.Tiny, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         Column(
-            Modifier.fillMaxWidth().heightIn(max = maxPictures).verticalScroll(scroll),
+            Modifier.fillMaxWidth().heightIn(max = maxPictures).onSizeChanged { picturesPx = it.height }.verticalScroll(scroll),
         ) {
             items.forEachIndexed { index, (message, item) ->
                 // As on the message it becomes: what changed from the picture above, in a strip above it.
@@ -313,6 +330,16 @@ internal fun MediaCaptionBox(caption: MediaCaption, modifier: Modifier = Modifie
         }
     }
 }
+
+/**
+ * The highest the draft may reach, in window pixels: the chat header's bottom edge (0: not known, the screen's guess
+ * alone holds the pictures).
+ */
+internal val LocalDraftCeiling = androidx.compose.runtime.compositionLocalOf { 0f }
+
+/** The pictures' least height, and the room kept between the box and the header (dp). */
+private const val MIN_PICTURES = 120f
+private const val GAP_UNDER_HEADER = 8f
 
 /** The draft's height besides its pictures: the header, the top half and the caption box under them (dp). */
 private const val ROOM_AROUND = 190f

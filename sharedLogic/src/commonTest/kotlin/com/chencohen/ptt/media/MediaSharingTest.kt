@@ -86,9 +86,19 @@ private class FakePreparer : MediaPreparer {
     var clips = 0
     var clipGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
+    /** Clips being made at once now, and the most there ever were. */
+    var making = 0
+    var mostAtOnce = 0
+
     override suspend fun clip(source: String, width: Int, height: Int, durationMs: Long, progress: (Float) -> Unit): PreparedPreview? {
+        making++
+        mostAtOnce = maxOf(mostAtOnce, making)
         progress(0.5f)
-        clipGate?.await()
+        try {
+            clipGate?.await()
+        } finally {
+            making--
+        }
         clips++
         return PreparedPreview(1440, 1080, "clip ${source.removePrefix("content://media/")}".encodeToByteArray(), "video/mp4")
     }
@@ -137,6 +147,8 @@ private class MediaPhone(val server: FakeServer, val user: String, scope: TestSc
         device = EnrolledDevice(user, 1, "Pixel")
         // Live typing is on by default (2026-12-04): off here, as the tests that use it turn it on.
         liveTyping = false
+        // A requested original goes at once here, as before 2026-12-06; the tests of waiting choose the default.
+        requestedOriginals = RequestedOriginals.AT_ONCE
     }
     val address = DeviceAddress(user, 1)
     private val job = SupervisorJob()
@@ -256,6 +268,63 @@ class MediaSharingTest {
         assertTrue(clip.blob in server.files)
         assertContentEquals("clip video1".encodeToByteArray(), dana.work.async { dana.messaging.media.clip(message.id, item.id) }.also { advanceUntilIdle() }.await())
         assertEquals(1, preparer.clips)
+    }
+
+    @Test
+    fun stoppingASendWhileItsClipIsMadeFailsItAndRetryMakesTheClip() = runTest {
+        val (server, hen, dana) = paired()
+        val preparer = hen.messaging.media.preparer as FakePreparer
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        preparer.clipGate = gate
+        val drafts = hen.work.async { hen.messaging.draftMedia("dana", listOf("video1")) }.also { advanceUntilIdle() }.await()
+        val id = drafts.single().id
+        val item = drafts.single().media!!.items.single()
+
+        // Sent while its clip is made: it waits, and the notification shows it encoding.
+        val sent = hen.work.async { hen.messaging.sendDraft(drafts, "") }
+        advanceUntilIdle()
+        assertEquals(setOf(id), hen.messaging.mediaSends.value)
+        val send = assertNotNull(MediaSend.of(listOf(hen.store.message(id)!!), hen.messaging.media.encoding.value, hen.messaging.media.uploads.value))
+        assertEquals(MediaSend.Step.ENCODING, send.step)
+        assertEquals(0.5f, send.done)
+        assertEquals(1, send.videos)
+
+        // Stop: the clip stops, nothing goes, and the message fails (Retry).
+        hen.messaging.stopMediaSends()
+        advanceUntilIdle()
+        assertEquals(MessageStatus.FAILED, sent.await().single().status)
+        assertTrue(hen.messaging.mediaSends.value.isEmpty())
+        assertTrue(hen.messaging.media.encoding.value.isEmpty())
+        assertNull(dana.store.message(id))
+        assertEquals(0, preparer.clips)
+
+        // Retry makes the clip and sends it with the message.
+        gate.complete(Unit)
+        hen.work.async { hen.messaging.retry(id) }.also { advanceUntilIdle() }.await()
+        assertTrue(hen.store.message(id)!!.status.ordinal >= MessageStatus.SENT.ordinal, "it went")
+        val clip = assertNotNull(dana.store.message(id)?.media?.items?.single()?.clip)
+        assertTrue(clip.blob in server.files)
+        assertEquals(1, preparer.clips)
+        assertEquals(item.id, dana.store.message(id)!!.media!!.items.single().id)
+    }
+
+    @Test
+    fun videosAreMadeIntoClipsOneAtATime() = runTest {
+        val (_, hen, dana) = paired()
+        val preparer = hen.messaging.media.preparer as FakePreparer
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        preparer.clipGate = gate
+        val first = hen.work.async { hen.messaging.draftMedia("dana", listOf("video1", "video2")) }.also { advanceUntilIdle() }.await()
+        val second = hen.work.async { hen.messaging.draftMedia("dana", listOf("video3")) }.also { advanceUntilIdle() }.await()
+        val sent = hen.work.async { hen.messaging.sendDraft(first, "") + hen.messaging.sendDraft(second, "") }
+        advanceUntilIdle()
+        assertEquals(1, preparer.making, "one is made, the others wait their turn")
+        assertEquals(3, hen.messaging.media.encoding.value.size, "all three show, the waiting ones at 0")
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, preparer.mostAtOnce)
+        assertEquals(3, preparer.clips)
+        for (m in sent.await()) assertTrue(dana.store.message(m.id)!!.media!!.items.all { it.clip != null })
     }
 
     @Test
@@ -677,6 +746,79 @@ class MediaSharingTest {
         for (phone in listOf(hen, dana)) assertEquals(listOf(keep.id, gone.id), phone.store.message(message.id)!!.media!!.items.map { it.id })
         assertTrue(blobs.all { it in server.files }, "kept on the server: put back, nothing to delete")
         assertNotNull(dana.work.async { dana.messaging.media.preview(message.id, gone.id) }.also { advanceUntilIdle() }.await(), "dana opens it again")
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun deletingAMessageWhileItIsSendingStopsItAndRemovesWhatWentUp() = runTest {
+        val (server, hen, dana) = paired()
+        val preparer = hen.messaging.media.preparer as FakePreparer
+        preparer.clipGate = kotlinx.coroutines.CompletableDeferred()
+        val drafts = hen.work.async { hen.messaging.draftMedia("dana", listOf("a", "video1")) }.also { advanceUntilIdle() }.await()
+        val id = drafts.single().id
+        val previews = drafts.single().media!!.items.flatMap { it.previews }.map { it.blob }
+        val sent = hen.work.async { hen.messaging.sendDraft(drafts, "") }
+        advanceUntilIdle()
+        assertTrue(previews.all { it in server.files }, "its previews went up while the clip is made")
+        assertEquals(setOf(id), hen.messaging.mediaSends.value)
+
+        // Deleted while it is still sending: it stops, never reaches dana, and doesn't come back.
+        hen.work.async { hen.messaging.deleteMessage(id) }.also { runCurrent() }.await()
+        advanceUntilIdle()
+        sent.await()
+        assertTrue(hen.messaging.mediaSends.value.isEmpty())
+        assertTrue(hen.messaging.media.encoding.value.isEmpty())
+        assertNull(hen.store.message(id), "it stays deleted")
+        assertNull(dana.store.message(id)?.takeIf { !it.deleted }, "dana never got it")
+        assertTrue(previews.none { it in server.files }, "what went up is removed from the server")
+        assertEquals(0, preparer.clips)
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun aDraftsPreviewsAreDeletedFromTheServerWhenTheAppWasClosedWithIt() = runTest {
+        val (server, hen, dana) = paired()
+        val drafts = hen.work.async { hen.messaging.draftMedia("dana", listOf("a")) }.also { advanceUntilIdle() }.await()
+        val previews = drafts.single().media!!.items.single().previews.map { it.blob }
+        assertTrue(previews.all { it in server.files }, "they go up while the caption is written")
+        // A picture sent, beside it, keeps its own.
+        val sent = hen.work.async { hen.messaging.shareMedia("dana", listOf("b"), "") }.also { advanceUntilIdle() }.await().single()
+        val kept = sent.media!!.items.single().previews.map { it.blob }
+
+        // Android kills the app with the draft open; it starts again.
+        hen.stop()
+        val again = MediaPhone(server, "hen", this, 1, screen = 1440, was = hen)
+        again.controller.start()
+        advanceUntilIdle()
+        assertTrue(previews.none { it in server.files }, "the draft's are gone from the server")
+        assertTrue(kept.all { it in server.files }, "the sent message's stay")
+        assertTrue(again.store.draftUploads().isEmpty())
+        again.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun undoingTheDeleteOfAMessageThatNeverWentPutsItBackForRetry() = runTest {
+        val (_, hen, dana) = paired()
+        val preparer = hen.messaging.media.preparer as FakePreparer
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        preparer.clipGate = gate
+        val drafts = hen.work.async { hen.messaging.draftMedia("dana", listOf("video1")) }.also { advanceUntilIdle() }.await()
+        val id = drafts.single().id
+        val sent = hen.work.async { hen.messaging.sendDraft(drafts, "") }
+        advanceUntilIdle()
+        hen.work.async { hen.messaging.deleteMessage(id) }.also { runCurrent() }.await()
+        runCurrent()
+        assertEquals(1, hen.work.async { hen.messaging.undoDelete(listOf(id)) }.also { runCurrent() }.await())
+        advanceUntilIdle()
+        sent.await()
+        assertEquals(MessageStatus.FAILED, hen.store.message(id)!!.status, "back, for Retry")
+        assertNull(dana.store.message(id), "nothing went")
+        gate.complete(Unit)
+        hen.work.async { hen.messaging.retry(id) }.also { advanceUntilIdle() }.await()
+        assertNotNull(dana.store.message(id)?.media?.items?.single()?.clip)
         hen.stop()
         dana.stop()
     }
@@ -1159,6 +1301,8 @@ class MediaOriginalTest {
     @Test
     fun onWiFiAnOriginalGoesUpRightAfterSharingKeptForever() = runTest {
         val (server, hen, dana) = paired()
+        // Upload my originals is off by default (2026-12-06, hen): turned on here.
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().copy(uploadOriginals = true))
         hen.messaging.unmetered = { true }
         val (message, item) = shared(hen)
         val preparer = hen.messaging.media.preparer as FakePreparer
@@ -1174,16 +1318,148 @@ class MediaOriginalTest {
         assertContentEquals(originalOf("a"), dana.files.originals[original])
         assertEquals(1, preparer.opened)
         assertTrue(hen.messaging.media.originalRequests().isEmpty(), "nothing was asked")
-        // Off Wi-Fi: it waits, and goes once on Wi-Fi.
+        // Off Wi-Fi: it waits, and goes once on Wi-Fi while charging (2026-12-06, hen).
         hen.messaging.unmetered = { false }
+        hen.messaging.charging = { false }
         val (second, _) = hen.work.async { hen.messaging.shareMedia("dana", listOf("b"), "") }.let { advanceUntilIdle(); it.await().single().let { m -> m.id to m.media!!.items.single().id } }
         assertEquals(1, preparer.opened)
+        assertEquals(WaitFor.WIFI or WaitFor.CHARGING, hen.messaging.media.waiting().single { it.messageId == second }.waitFor)
         hen.messaging.unmetered = { true }
-        hen.messaging.media.uploadPending()
+        hen.messaging.media.conditionsChanged()
+        advanceUntilIdle()
+        assertEquals(1, preparer.opened, "on Wi-Fi, still not charging")
+        hen.messaging.charging = { true }
+        hen.messaging.media.conditionsChanged()
         advanceUntilIdle()
         assertEquals(2, preparer.opened)
+        assertTrue(hen.messaging.media.waiting().isEmpty())
+        // With Upload my originals off (the default) nothing goes by itself.
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().copy(uploadOriginals = false))
+        hen.work.async { hen.messaging.shareMedia("dana", listOf("c"), "") }.let { advanceUntilIdle(); it.await() }
+        assertEquals(2, preparer.opened)
+        assertTrue(hen.messaging.media.waiting().isEmpty(), "nothing waits: it goes only when someone asks")
         hen.stop()
         dana.stop()
+    }
+
+    /**
+     * By default an original someone asks for goes up on Wi-Fi while charging, without asking its sharer (2026-12-06,
+     * hen): the asker hears it waits, and gets it once the sharer's phone is on Wi-Fi and charging.
+     */
+    @Test
+    fun aRequestedOriginalWaitsForWifiAndChargingThenComes() = runTest {
+        val (_, hen, dana) = paired()
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().copy(requestedOriginals = RequestedOriginals.WIFI_CHARGING))
+        hen.messaging.unmetered = { false }
+        hen.messaging.charging = { false }
+        val asked = mutableListOf<Int>()
+        hen.messaging.notifier = object : com.chencohen.ptt.messaging.MessageNotifier {
+            override fun incoming(contact: com.chencohen.ptt.messaging.Contact, unread: List<com.chencohen.ptt.messaging.TextMessage>) {}
+            override fun read(user: String) {}
+            override fun originalsAsked(chat: String, chatName: String, waiting: List<WaitingUpload>, askMe: Boolean) {
+                assertEquals(false, askMe)
+                asked += waiting.size
+            }
+        }
+        val (message, item) = shared(hen)
+        val preparer = hen.messaging.media.preparer as FakePreparer
+        dana.messaging.media.openOriginal(message, item)
+        advanceUntilIdle()
+        assertEquals(OriginalState.Waiting(WaitFor.WIFI or WaitFor.CHARGING), dana.messaging.media.originals.value["$message/$item"])
+        assertEquals(0, preparer.opened)
+        assertEquals(listOf("dana:1"), hen.messaging.media.waiting().single().askers)
+        assertEquals(RequestResult.WAITING, hen.messaging.media.originalRequests().last().result)
+        assertEquals(listOf(1), asked, "hen is told, quietly")
+
+        hen.messaging.unmetered = { true }
+        hen.messaging.charging = { true }
+        hen.messaging.media.conditionsChanged()
+        advanceUntilIdle()
+        val state = dana.messaging.media.originals.value["$message/$item"]
+        assertTrue(state is OriginalState.Ready, "got $state")
+        assertContentEquals(originalOf("a"), dana.files.originals[state.path.removePrefix("memory:")])
+        assertEquals(RequestResult.SENT, hen.messaging.media.originalRequests().last().result)
+        assertEquals(listOf(1, 0), asked, "the notification goes")
+        assertTrue(dana.messaging.media.onServer(message, item))
+        hen.stop()
+        dana.stop()
+    }
+
+    /** "Ask me each time": the sharer chooses; Don't send tells the asker, and Cancel stops asking. */
+    @Test
+    fun askMeEachTimeWaitsForTheSharersAnswer() = runTest {
+        val (_, hen, dana) = paired()
+        hen.messaging.setTalkSettings(hen.messaging.talkSettings().copy(requestedOriginals = RequestedOriginals.ASK))
+        hen.messaging.unmetered = { true }
+        val (message, item) = shared(hen)
+        val preparer = hen.messaging.media.preparer as FakePreparer
+        dana.messaging.media.openOriginal(message, item)
+        advanceUntilIdle()
+        assertEquals(OriginalState.Waiting(WaitFor.ANSWER), dana.messaging.media.originals.value["$message/$item"], "on Wi-Fi, it still waits for hen")
+        hen.messaging.media.answerRequests("dana", atOnce = false, decline = true)
+        advanceUntilIdle()
+        assertEquals(OriginalState.Declined, dana.messaging.media.originals.value["$message/$item"])
+        assertEquals(RequestResult.DECLINED, hen.messaging.media.originalRequests().last().result)
+        assertEquals(0, preparer.opened)
+
+        // Asked again, then Cancel: hen's phone forgets the request.
+        dana.messaging.media.openOriginal(message, item)
+        advanceUntilIdle()
+        assertEquals(1, hen.messaging.media.waiting().size)
+        dana.messaging.media.cancelOriginal(message, item)
+        advanceUntilIdle()
+        assertTrue(hen.messaging.media.waiting().isEmpty())
+
+        // Asked again, and hen says Send now: it comes.
+        dana.messaging.media.openOriginal(message, item)
+        advanceUntilIdle()
+        hen.messaging.media.answerRequests("dana", atOnce = true, decline = false)
+        advanceUntilIdle()
+        assertTrue(dana.messaging.media.originals.value["$message/$item"] is OriginalState.Ready)
+        assertEquals(1, preparer.opened)
+        hen.stop()
+        dana.stop()
+    }
+
+    /** An upload that broke off goes on from what the server has (2026-12-06, hen: "can be stopped and resume"). */
+    @Test
+    fun aBrokenUploadGoesOnFromWhatTheServerHas() = runTest {
+        val (server, hen, dana) = paired()
+        val (message, item) = shared(hen)
+        val total = MediaCrypto.sealedSize(originalOf("a").size.toLong())
+        server.breakUploadsAt = 100_000
+        val before = server.putBytes
+        dana.messaging.media.openOriginal(message, item)
+        advanceUntilIdle()
+        assertEquals(1, hen.messaging.media.waiting().size, "it waits to go on")
+
+        server.breakUploadsAt = Long.MAX_VALUE
+        hen.messaging.media.uploadPending()
+        advanceUntilIdle()
+        assertEquals(total, server.putBytes - before, "nothing sent twice")
+        assertTrue(hen.messaging.media.waiting().isEmpty())
+        dana.messaging.media.openOriginal(message, item)
+        advanceUntilIdle()
+        val state = dana.messaging.media.originals.value["$message/$item"]
+        assertTrue(state is OriginalState.Ready, "got $state")
+        assertContentEquals(originalOf("a"), dana.files.originals[state.path.removePrefix("memory:")])
+        hen.stop()
+        dana.stop()
+    }
+
+    @Test
+    fun whatAnOriginalWaitsFor() {
+        val default = UploadPolicy()
+        assertEquals(WaitFor.NEVER, OriginalUploads.ahead(default, unmetered = true, charging = true, temporaryCopy = false), "Upload my originals is off by default")
+        assertEquals(0, OriginalUploads.ahead(default, unmetered = false, charging = false, temporaryCopy = true))
+        val on = default.copy(ahead = true)
+        assertEquals(WaitFor.CHARGING, OriginalUploads.ahead(on, unmetered = true, charging = false, temporaryCopy = false))
+        assertEquals(0, OriginalUploads.ahead(on.copy(wifiCharging = false), unmetered = false, charging = false, temporaryCopy = false))
+        assertEquals(WaitFor.WIFI, OriginalUploads.requested(default, unmetered = false, charging = true, answered = false, now = false))
+        assertEquals(0, OriginalUploads.requested(default.copy(requests = RequestedOriginals.AT_ONCE), false, false, answered = false, now = false))
+        assertEquals(WaitFor.ANSWER, OriginalUploads.requested(default.copy(requests = RequestedOriginals.ASK), true, true, answered = false, now = false))
+        assertEquals(WaitFor.WIFI, OriginalUploads.requested(default.copy(requests = RequestedOriginals.ASK), false, true, answered = true, now = false))
+        assertEquals(0, OriginalUploads.requested(default, false, false, answered = false, now = true))
     }
 
     /**

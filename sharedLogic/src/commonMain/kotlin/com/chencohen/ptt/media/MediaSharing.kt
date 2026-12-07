@@ -158,7 +158,36 @@ sealed interface OriginalState {
 
     /** It didn't come (no answer, or the network): Try again asks again. */
     data object Failed : OriginalState
+
+    /**
+     * Asked for: the sharer's phone sends it later ([waitFor], [WaitFor] bits: Wi-Fi, a charger, its user's yes;
+     * 2026-12-06, hen). It keeps listening for it; Cancel stops asking.
+     */
+    data class Waiting(val waitFor: Int) : OriginalState
+
+    /** The sharer chose not to send it. */
+    data object Declined : OriginalState
 }
+
+/**
+ * An original of mine that isn't on the server yet (Settings › Storage › Waiting to upload, 2026-12-06, hen): item
+ * [itemId] of [messageId] in [chat], [bytes] big ([sealedBytes] sealed), of which the server has [done]; [waitFor]
+ * ([WaitFor] bits, 0: it can go now); [askers], who asked for it ("user:device"), none when it goes up by itself;
+ * [uploading], going up now.
+ */
+data class WaitingUpload(
+    val messageId: String,
+    val itemId: String,
+    val chat: String,
+    val kind: Int,
+    val bytes: Long,
+    val sealedBytes: Long,
+    val done: Long,
+    val waitFor: Int,
+    val askers: List<String>,
+    val uploading: Boolean,
+    val at: Long,
+)
 
 /**
  * Sharing pictures, videos and files in a chat (2026-11-28, hen; docs/design.md, "Sharing media"). A shared message is
@@ -229,8 +258,12 @@ object RequestResult {
     const val NOT_MINE = 8
     /** Refused: they aren't in the group any more. */
     const val NOT_MEMBER = 9
+    /** Waiting: it goes up later, on Wi-Fi while charging or once I say yes (2026-12-06, hen). */
+    const val WAITING = 10
+    /** I chose not to send it (Don't send). */
+    const val DECLINED = 11
 
-    fun refused(result: Int) = result >= UNKNOWN
+    fun refused(result: Int) = result in UNKNOWN..NOT_MEMBER
 }
 
 /**
@@ -339,8 +372,12 @@ internal class MediaSharing(
     private val clearWhenLow: () -> Boolean = { true },
     /** Settings › Storage › Stream original videos: none is kept (one bigger than the cache limit never is). */
     private val streamVideos: () -> Boolean = { false },
-    /** Whether the phone is on Wi-Fi (or another network that isn't metered): originals go up at once then. */
+    /** Whether the phone is on Wi-Fi (or another network that isn't metered). */
     private val unmetered: () -> Boolean = { true },
+    /** Whether the phone is charging. */
+    private val charging: () -> Boolean = { true },
+    /** Settings › Storage › My originals: when they go up (2026-12-06, hen; [OriginalUploads]). */
+    private val uploadPolicy: () -> UploadPolicy = { UploadPolicy(requests = RequestedOriginals.AT_ONCE) },
     /** The server's myFiles: what of mine it keeps (Settings › Storage › On the server). */
     private val myFiles: suspend () -> List<com.chencohen.ptt.messaging.StoredFile> = { emptyList() },
 ) {
@@ -366,6 +403,16 @@ internal class MediaSharing(
 
     /** Whether this phone is sending an original someone asked for. */
     val sending: Boolean get() = uploading.values.any { it.isActive }
+
+    /** How much of each original going up the server has (sealed bytes), by "message/item"; for Waiting to upload. */
+    private val _uploadDone = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val uploadDone: StateFlow<Map<String, Long>> = _uploadDone.asStateFlow()
+
+    /** Someone asked for originals of mine in [chat], or what was asked there went or was answered (its notification). */
+    var onAsks: (chat: String) -> Unit = {}
+
+    /** Originals wait for Wi-Fi or a charger: the platform runs [uploadPending] when they come, even with the app closed. */
+    var onWaitingForConditions: () -> Unit = {}
 
     private val fetching = Mutex()
     private val inFlight = mutableMapOf<String, CompletableDeferred<ByteArray?>>()
@@ -439,6 +486,7 @@ internal class MediaSharing(
         }
         val out = drafts.mapNotNull { m ->
             this.drafts.remove(m.id)
+            for (item in m.media?.items.orEmpty()) for (p in item.uploaded) store.removeDraftUpload(p.blob)
             // Words above a picture go with it (2026-11-28, hen).
             val items = m.media!!.items.filter { it.id !in removed }.map { item -> texts[item.id]?.trim()?.take(MAX_CAPTION)?.let { item.copy(text = it) } ?: item }
             if (items.isEmpty()) null else m to items
@@ -464,7 +512,10 @@ internal class MediaSharing(
             scope?.launch {
                 job?.join()
                 val (peer, group) = conversationOf(m.user)
-                for (blob in parts) if (uploaded.remove("$blob@${m.user}")) runCatching { blobs.unshare(blob, peer, group) }
+                for (blob in parts) {
+                    if (uploaded.remove("$blob@${m.user}")) runCatching { blobs.unshare(blob, peer, group) }
+                    store.removeDraftUpload(blob)
+                }
             }
         }
     }
@@ -971,21 +1022,52 @@ internal class MediaSharing(
     private suspend fun makeClips(messageId: String) {
         val preparer = preparer ?: return
         val message = drafts[messageId] ?: store.message(messageId) ?: return
-        for (item in message.media?.items.orEmpty()) {
-            if (item.kind != MediaKind.VIDEO || item.clip != null || item.key.size != MediaCrypto.KEY_BYTES) continue
-            val source = store.mediaSource(messageId, item.id) ?: continue
-            _encoding.update { it + (item.id to 0f) }
-            val made = try {
-                preparer.clip(source, item.width, item.height, item.durationMs) { f -> _encoding.update { it + (item.id to f.coerceIn(0f, 1f)) } }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            } finally {
-                _encoding.update { it - item.id }
-            }
-            made?.let { putClip(messageId, item.id, sealPreview(item.key, it, MediaCrypto.Part.CLIP)) }
+        // Tried once already (too long for a clip, or the encoder refused it): not made again on each retry.
+        val waiting = message.media?.items.orEmpty().filter { item ->
+            item.kind == MediaKind.VIDEO && item.clip == null && item.key.size == MediaCrypto.KEY_BYTES && item.id !in clipsTried &&
+                store.mediaSource(messageId, item.id) != null
         }
+        // Each shows at 0 while it waits its turn in the queue.
+        _encoding.update { it + waiting.filter { item -> item.id !in it }.associate { item -> item.id to 0f } }
+        try {
+            for (item in waiting) makeClip(messageId, item, preparer)
+        } finally {
+            _encoding.update { it - waiting.map { item -> item.id }.toSet() }
+        }
+    }
+
+    private suspend fun makeClip(messageId: String, item: AttachmentContent, preparer: MediaPreparer) {
+        val source = store.mediaSource(messageId, item.id) ?: return
+        val made = try {
+            // One video is made at a time, in the order they were sent or picked; the others wait at 0.
+            encoder.withLock {
+                preparer.clip(source, item.width, item.height, item.durationMs) { f -> _encoding.update { it + (item.id to f.coerceIn(0f, 1f)) } }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } finally {
+            _encoding.update { it - item.id }
+        }
+        // Ended, with a clip or without one; a Stop (cancelled above) leaves it to be made on Retry.
+        clipsTried += item.id
+        made?.let { putClip(messageId, item.id, sealPreview(item.key, it, MediaCrypto.Part.CLIP)) }
+    }
+
+    /** The queue of clips being made (one at a time) and of previews and clips going up (one file at a time); both fair, first come first served. */
+    private val encoder = Mutex()
+    private val uploader = Mutex()
+
+    /** The videos whose clip was made or given up on in this run of the app (a stopped one isn't among them). */
+    private val clipsTried = mutableSetOf<String>()
+
+    /**
+     * Stops making and uploading what my message [messageId] waits for (2026-12-06, hen: the sending notification's
+     * Stop): its clips being made and its draft's uploads. What went up stays; Retry goes on from there.
+     */
+    fun stopSending(messageId: String) {
+        draftUploads.remove(messageId)?.cancel()
     }
 
     private fun putClip(messageId: String, itemId: String, clip: PartContent) {
@@ -1006,7 +1088,11 @@ internal class MediaSharing(
      * [MissingPreviewException] when a preview to upload is gone from this phone.
      */
     suspend fun upload(sending: TextMessage) {
-        draftUploads.remove(sending.id)?.join()
+        // Left in the map while it is waited for, so a Stop ([stopSending]) can stop it.
+        draftUploads[sending.id]?.join()
+        draftUploads.remove(sending.id)
+        // A clip that wasn't made (Send came before a Stop, or the app was closed while it was made) is made now.
+        makeClips(sending.id)
         // As kept now: a video's clip may have been put on it meanwhile.
         val message = store.message(sending.id) ?: sending
         putPreviews(message)
@@ -1015,64 +1101,243 @@ internal class MediaSharing(
     }
 
     /**
-     * Uploads the originals of what this phone shared in [messageId] now, on Wi-Fi (2026-11-28, hen: "right away, on
-     * Wi-Fi"), so they open for anyone at once, even with this phone off or the file gone from it, for as long as the
-     * server keeps them. The chat is told as when someone asks (a READY reply). Off Wi-Fi: later ([uploadPending]).
+     * Uploads the originals of what this phone shared in [messageId] that may go now ([waitsOf]: by default on Wi-Fi
+     * while charging; 2026-12-06, hen), so they open for anyone, even with this phone off or the file gone from it, for
+     * as long as the server keeps them. The chat is told as when someone asks (a READY reply). What waits goes later
+     * ([uploadPending], [conditionsChanged]).
      */
     fun uploadAhead(messageId: String) {
-        val scope = scope ?: return
         val message = store.message(messageId)?.takeIf { it.outgoing && !it.deleted } ?: return
         for (item in message.media?.items.orEmpty()) {
-            val key = "${message.id}/${item.id}"
-            val source = store.mediaSource(message.id, item.id) ?: continue
-            // A temporary copy goes up at once on any network, so it can be deleted (2026-11-30, hen); the rest on Wi-Fi.
-            val copy = preparer?.temporaryCopy(source) == true
-            if (!copy && !unmetered()) continue
-            if (store.mediaSource(message.id, "${item.id}$SOURCE_GONE") != null) continue
-            if (uploading[key]?.isActive == true || uploadedRecently(message.id, item.id)) continue
-            // Shared again from an earlier message: its original is already there (shared to this chat on request).
-            if (store.mediaSource(message.id, "${item.id}$FROM") != null) continue
-            uploading[key] = scope.launch {
-                val id = blobId()
-                val result = try {
-                    uploadOriginal(message.user, message, item, source, id) {}
+            val source = pendingSource(message, item) ?: continue
+            if (waitsOf(message, item, source) == 0) startUpload(message, item, source)
+        }
+    }
+
+    /**
+     * Deletes from the server the previews of drafts the app was closed with (never sent: [MessagingStore.draftUploads]),
+     * once connected on the next start. One a message or an open draft names stays.
+     */
+    suspend fun dropLeftDrafts() {
+        val open = drafts.values.flatMap { m -> m.media?.items.orEmpty().flatMap { it.uploaded } }.map { it.blob }.toSet()
+        for ((blob, chat) in store.draftUploads()) {
+            if (blob in open) continue
+            val sent = mediaMessages().any { m -> m.media?.items.orEmpty().any { item -> item.parts.any { it.blob == blob } } }
+            if (!sent) {
+                val (peer, group) = conversationOf(chat)
+                try {
+                    blobs.unshare(blob, peer, group)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    runCatching { blobs.delete(id) }
-                    null
+                    continue // Tried again on the next start.
                 }
-                when (result) {
-                    MediaReplyStatus.READY -> {
-                        store.putMediaSource(message.id, "${item.id}$ORIGINAL_BLOB", id)
-                        store.putMediaSource(message.id, "${item.id}$ORIGINAL_UPLOADED", now().toString())
-                        // The original is on the server, which keeps it: the copy goes, and the server's is the one
-                        // read from now on (asked for, opened here).
-                        if (copy) {
-                            store.removeMediaSource(message.id, item.id)
-                            if (!sharedElsewhere(source, message.id)) preparer?.dropCopy(source)
-                        }
+                files.delete(blob)
+            }
+            store.removeDraftUpload(blob)
+        }
+    }
+
+    /**
+     * What this phone shared and hasn't uploaded the originals of yet goes up now where it may (at start, on Wi-Fi or a
+     * charger, from the platform's background run); what still waits for Wi-Fi or a charger is handed to the platform.
+     */
+    fun uploadPending() {
+        for (message in mediaMessages().filter { it.outgoing && it.status != MessageStatus.PENDING && refetchable(it) }) uploadAhead(message.id)
+        if (waiting().any { !it.uploading && (WaitFor.has(it.waitFor, WaitFor.WIFI) || WaitFor.has(it.waitFor, WaitFor.CHARGING)) }) onWaitingForConditions()
+    }
+
+    /**
+     * Wi-Fi, the charger or Settings › Storage changed: an upload that may no longer go pauses (what the server has
+     * stays, and it goes on from there), and what may go now starts.
+     */
+    fun conditionsChanged() {
+        for ((key, job) in uploading.toMap()) {
+            if (!job.isActive || key.contains(PREVIEW_ANSWER)) continue
+            val (messageId, itemId) = key.split('/').takeIf { it.size == 2 } ?: continue
+            val message = store.message(messageId) ?: continue
+            val item = message.media?.items?.firstOrNull { it.id == itemId } ?: continue
+            val source = store.mediaSource(messageId, itemId) ?: continue
+            if (waitsOf(message, item, source) != 0) job.cancel()
+        }
+        uploadPending()
+    }
+
+    /**
+     * The original of [item] of my [message] still to go up: its source, when it is readable as far as known, not on
+     * the server (nor shared from an earlier message's), and the message still kept there.
+     */
+    private fun pendingSource(message: TextMessage, item: AttachmentContent): String? {
+        if (!message.outgoing || message.deleted || !refetchable(message)) return null
+        val source = store.mediaSource(message.id, item.id) ?: return null
+        if (store.mediaSource(message.id, "${item.id}$SOURCE_GONE") != null) return null
+        if (uploadedRecently(message.id, item.id)) return null
+        // Shared again from an earlier message: its original is already there (shared to this chat on request).
+        if (store.mediaSource(message.id, "${item.id}$FROM") != null) return null
+        return source
+    }
+
+    /** What [item]'s original waits for before it goes up ([WaitFor] bits; 0: now), by Settings › Storage and who asked. */
+    private fun waitsOf(message: TextMessage, item: AttachmentContent, source: String): Int {
+        val policy = uploadPolicy()
+        val wifi = unmetered()
+        val plugged = charging()
+        val ahead = OriginalUploads.ahead(policy, wifi, plugged, preparer?.temporaryCopy(source) == true)
+        if (ahead == 0) return 0
+        val asked = askedOf(message.id, item.id) ?: return ahead
+        return OriginalUploads.requested(policy, wifi, plugged, answered = asked.mode == ASKED_WAIT, now = asked.mode == ASKED_NOW)
+    }
+
+    /** Who asked for an item's original and what I said ([ASKED_WAIT], [ASKED_NOW]; [ASKED_OPEN] not yet). */
+    private class Asked(val mode: String, val askers: List<String>)
+
+    private fun askedOf(messageId: String, itemId: String): Asked? =
+        store.mediaSource(messageId, "$itemId$ASKED")?.split('|', limit = 2)?.let { f ->
+            Asked(f[0], f.getOrNull(1)?.split(',')?.filter { it.isNotEmpty() }.orEmpty())
+        }
+
+    private fun putAsked(messageId: String, itemId: String, asked: Asked?) {
+        if (asked == null) store.removeMediaSource(messageId, "$itemId$ASKED")
+        else store.putMediaSource(messageId, "$itemId$ASKED", asked.mode + "|" + asked.askers.joinToString(","))
+    }
+
+    /**
+     * Puts [item]'s original up now as one resumable blob (its id kept until it is complete, so a broken or paused
+     * upload goes on from what the server has), telling whoever asked once its first piece is there, and the chat once
+     * it is all there when nobody asked.
+     */
+    private fun startUpload(message: TextMessage, item: AttachmentContent, source: String) {
+        val scope = scope ?: return
+        val key = "${message.id}/${item.id}"
+        if (uploading[key]?.isActive == true) return
+        val chat = message.user
+        val copy = preparer?.temporaryCopy(source) == true
+        uploading[key] = scope.launch {
+            val id = store.mediaSource(message.id, "${item.id}$PART")?.takeIf { validBlob(it) }
+                ?: blobId().also { store.putMediaSource(message.id, "${item.id}$PART", it) }
+            var toldGrowing = false
+            val reply = { status: Int, part: PartContent? -> MediaReplyContent(message.id, item.id, MediaPart.ORIGINAL, status, part) }
+            val result = try {
+                uploadOriginal(chat, message, item, source, id, progress = { done ->
+                    store.putMediaSource(message.id, "${item.id}$PART_DONE", done.toString())
+                    _uploadDone.update { it + (key to done) }
+                }) {
+                    // Someone waits for it: they fetch it as it grows.
+                    if (askedOf(message.id, item.id)?.askers?.isNotEmpty() == true) {
+                        toldGrowing = true
+                        send(chat, Content(mediaReply = reply(MediaReplyStatus.READY, part(message.id, id, item, growing = true))), PushKind.NONE, "")
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null // Broken off (the network, the server): what the server has stays, and the next run goes on from it.
+            } finally {
+                _uploadDone.update { it - key }
+            }
+            val askers = askedOf(message.id, item.id)?.askers.orEmpty()
+            fun logAll(result: Int) = askers.forEach { who ->
+                val (user, device) = who.split(':').let { it[0] to (it.getOrNull(1)?.toIntOrNull() ?: 0) }
+                logRequest(OriginalRequest(now(), chat, user, device, message.id, item.id, result))
+            }
+            when (result) {
+                MediaReplyStatus.READY -> {
+                    store.removeMediaSource(message.id, "${item.id}$PART")
+                    store.removeMediaSource(message.id, "${item.id}$PART_DONE")
+                    store.putMediaSource(message.id, "${item.id}$ORIGINAL_BLOB", id)
+                    store.putMediaSource(message.id, "${item.id}$ORIGINAL_UPLOADED", now().toString())
+                    logAll(RequestResult.SENT)
+                    putAsked(message.id, item.id, null)
+                    // The original is on the server, which keeps it: a temporary copy goes, and the server's is the one
+                    // read from now on (asked for, opened here).
+                    if (copy) {
+                        store.removeMediaSource(message.id, item.id)
+                        if (!sharedElsewhere(source, message.id)) preparer?.dropCopy(source)
+                    }
+                    if (askers.isNotEmpty()) onAsks(chat)
+                    if (!toldGrowing) {
                         // Told once the message itself is on the server (the reply names it).
                         val waited = withTimeoutOrNull(AHEAD_WAIT) {
                             while (store.message(message.id)?.status == MessageStatus.PENDING) delay(RETRY_WAIT)
                         }
-                        if (waited != null) {
-                            val reply = MediaReplyContent(message.id, item.id, MediaPart.ORIGINAL, MediaReplyStatus.READY, part(message.id, id, item, growing = false))
-                            runCatching { send(message.user, Content(mediaReply = reply), PushKind.NONE, "") }
-                        }
+                        if (waited != null) runCatching { send(chat, Content(mediaReply = reply(MediaReplyStatus.READY, part(message.id, id, item, growing = false))), PushKind.NONE, "") }
                     }
-                    MediaReplyStatus.GONE, MediaReplyStatus.CHANGED -> sourceGone(message, item.id)
-                    else -> Unit
                 }
+                MediaReplyStatus.GONE, MediaReplyStatus.CHANGED -> {
+                    runCatching { blobs.delete(id) }
+                    store.removeMediaSource(message.id, "${item.id}$PART")
+                    store.removeMediaSource(message.id, "${item.id}$PART_DONE")
+                    logAll(if (result == MediaReplyStatus.GONE) RequestResult.GONE else RequestResult.CHANGED)
+                    putAsked(message.id, item.id, null)
+                    sourceGone(message, item.id)
+                    if (askers.isNotEmpty()) {
+                        onAsks(chat)
+                        runCatching { send(chat, Content(mediaReply = reply(result, null)), PushKind.NONE, "") }
+                    }
+                }
+                else -> Unit
             }
         }
     }
 
-    /** What this phone shared and hasn't uploaded the originals of yet goes up now (on Wi-Fi; at start, and on Wi-Fi). */
-    fun uploadPending() {
-        // Each item checks the network itself: a temporary copy goes up on any.
-        for (message in mediaMessages().filter { it.outgoing && it.status != MessageStatus.PENDING && refetchable(it) }) uploadAhead(message.id)
+    /**
+     * My answer to the requests for originals waiting in [chat] (the notification's buttons, 2026-12-06, hen): [atOnce],
+     * they go at once on any network; else on Wi-Fi while charging ([decline] false) or not at all.
+     */
+    fun answerRequests(chat: String, atOnce: Boolean, decline: Boolean) {
+        val scope = scope
+        for (w in waiting().filter { it.chat == chat && it.askers.isNotEmpty() }) {
+            val asked = askedOf(w.messageId, w.itemId) ?: continue
+            if (decline) {
+                asked.askers.forEach { who ->
+                    val (user, device) = who.split(':').let { it[0] to (it.getOrNull(1)?.toIntOrNull() ?: 0) }
+                    logRequest(OriginalRequest(now(), chat, user, device, w.messageId, w.itemId, RequestResult.DECLINED))
+                }
+                putAsked(w.messageId, w.itemId, null)
+                val reply = MediaReplyContent(w.messageId, w.itemId, MediaPart.ORIGINAL, MediaReplyStatus.DECLINED, null)
+                scope?.launch { runCatching { send(chat, Content(mediaReply = reply), PushKind.NONE, "") } }
+            } else {
+                putAsked(w.messageId, w.itemId, Asked(if (atOnce) ASKED_NOW else ASKED_WAIT, asked.askers))
+                if (atOnce) uploadNow(w.messageId, w.itemId)
+            }
+        }
+        if (!atOnce || decline) uploadPending()
+        onAsks(chat)
     }
+
+    /** Waiting to upload › Upload now: [itemId] of my [messageId] goes at once, on any network. */
+    fun uploadNow(messageId: String, itemId: String) {
+        val message = store.message(messageId) ?: return
+        val item = message.media?.items?.firstOrNull { it.id == itemId } ?: return
+        val source = pendingSource(message, item) ?: return
+        putAsked(messageId, itemId, Asked(ASKED_NOW, askedOf(messageId, itemId)?.askers.orEmpty()))
+        startUpload(message, item, source)
+    }
+
+    /**
+     * My originals that aren't on the server yet and will go (by themselves, or because someone asked), newest first:
+     * Settings › Storage › Waiting to upload, and the requests' notification.
+     */
+    fun waiting(): List<WaitingUpload> =
+        mediaMessages().filter { it.outgoing && it.status != MessageStatus.PENDING }.sortedByDescending { it.at }.flatMap { message ->
+            message.media?.items.orEmpty().mapNotNull { item ->
+                val source = pendingSource(message, item) ?: return@mapNotNull null
+                val asked = askedOf(message.id, item.id)
+                val waits = waitsOf(message, item, source)
+                if (WaitFor.has(waits, WaitFor.NEVER) && asked == null) return@mapNotNull null
+                val key = "${message.id}/${item.id}"
+                val going = uploading[key]?.isActive == true
+                WaitingUpload(
+                    message.id, item.id, message.user, item.kind, item.size, MediaCrypto.sealedSize(item.size),
+                    done = _uploadDone.value[key] ?: store.mediaSource(message.id, "${item.id}$PART_DONE")?.toLongOrNull() ?: 0,
+                    waitFor = if (going) 0 else waits, askers = asked?.askers.orEmpty(), uploading = going, at = message.at,
+                )
+            }
+        }
+
+    /** Whether item [itemId] of [messageId]'s original is on the server, as this phone knows (the viewer's button). */
+    fun onServer(messageId: String, itemId: String): Boolean =
+        store.mediaSource(messageId, "$itemId$ORIGINAL_BLOB") != null && uploadedRecently(messageId, itemId)
 
     private suspend fun putPreviews(message: TextMessage) {
         val media = message.media ?: return
@@ -1098,11 +1363,19 @@ internal class MediaSharing(
                     }
                     val sealed = files.read(part.blob) ?: throw MissingPreviewException()
                     val peer = if (group == null) message.user else null
-                    putSealed(part.blob, peer, group, media.keepDays, sealed) { offset ->
-                        transfer(item.id, itemDone + offset, itemTotal)
-                        _uploads.update { it + (message.id to ((done + offset).toFloat() / total).coerceAtMost(1f)) }
+                    // A draft's is noted first, so one the app is closed with is deleted on the next start.
+                    if (message.id in drafts) store.putDraftUpload(part.blob, message.user)
+                    // One file goes up at a time, across every message and draft, in turn (2026-12-06, hen: "a smart
+                    // queue"): each finishes sooner than all of them sharing the line would.
+                    uploader.withLock {
+                        putSealed(part.blob, peer, group, media.keepDays, sealed) { offset ->
+                            transfer(item.id, itemDone + offset, itemTotal)
+                            _uploads.update { it + (message.id to ((done + offset).toFloat() / total).coerceAtMost(1f)) }
+                        }
                     }
                     uploaded += mark
+                    // Sent meanwhile: no longer a draft's.
+                    if (message.id !in drafts) store.removeDraftUpload(part.blob)
                     itemDone += sealed.size
                     transfer(item.id, itemDone, itemTotal)
                     done += sealed.size
@@ -1406,8 +1679,16 @@ internal class MediaSharing(
     /** Stops fetching an original (Cancel); what came is kept, and opening it again goes on from there. */
     fun cancelOriginal(messageId: String, itemId: String) {
         val key = "$messageId/$itemId"
+        val was = _originals.value[key]
         opening.remove(key)?.cancel()
+        answers.remove(key)
         _originals.update { it - key }
+        // It waited on their phone: they are told to send nothing for this phone (2026-12-06).
+        val message = store.message(messageId)
+        if (was is OriginalState.Waiting && message != null) {
+            val cancel = MediaRequestContent(messageId, itemId, MediaPart.ORIGINAL, cancel = true)
+            scope?.launch { runCatching { send(message.user, Content(mediaRequest = cancel), PushKind.NONE, "") } }
+        }
     }
 
     private suspend fun fetchOriginal(message: TextMessage, item: AttachmentContent, key: String, again: Boolean = true) {
@@ -1418,12 +1699,22 @@ internal class MediaSharing(
             answers[key] = answer
             val owner = if (message.outgoing) "" else message.author ?: message.user
             send(message.user, Content(mediaRequest = MediaRequestContent(message.id, item.id, MediaPart.ORIGINAL)), PushKind.MEDIA, owner)
-            val reply = withTimeoutOrNull(ANSWER_WAIT) { answer.await() }
+            var reply = withTimeoutOrNull(ANSWER_WAIT) { answer.await() }
+            // The sharer's phone sends it later (2026-12-06, hen: on Wi-Fi while charging, or once they say yes): this
+            // phone keeps listening until it starts, they say no, or Cancel stops asking.
+            while (reply?.status == MediaReplyStatus.WAITING) {
+                setOriginal(key, OriginalState.Waiting(reply.waitFor))
+                val next = CompletableDeferred<MediaReplyContent>()
+                answers[key] = next
+                reply = next.await()
+                if (reply.status != MediaReplyStatus.WAITING) setOriginal(key, OriginalState.Asking)
+            }
             answers.remove(key)
             when (reply?.status) {
                 MediaReplyStatus.READY -> blob = reply.upload?.blob
                 MediaReplyStatus.GONE -> return setOriginal(key, OriginalState.Gone)
                 MediaReplyStatus.CHANGED -> return setOriginal(key, OriginalState.Changed)
+                MediaReplyStatus.DECLINED -> return setOriginal(key, OriginalState.Declined)
                 else -> return setOriginal(key, OriginalState.Failed)
             }
         }
@@ -1637,6 +1928,17 @@ internal class MediaSharing(
         val group = Group.idOf(chat)
         if (group != null && store.group(group)?.isReader(author) != true) return log(RequestResult.NOT_MEMBER)
         val item = message.media?.items?.firstOrNull { it.id == request.attachmentId } ?: return log(RequestResult.UNKNOWN)
+        // They stopped asking: nothing is sent for them (it may still go up by itself).
+        if (request.cancel) {
+            val asked = askedOf(message.id, item.id) ?: return
+            val left = asked.askers - "$author:$device"
+            putAsked(message.id, item.id, if (left.isEmpty() && asked.mode != ASKED_NOW) null else Asked(asked.mode, left))
+            // Nobody waits for it now: an upload that goes only because they asked pauses (and goes on if asked again).
+            val shared = store.mediaSource(message.id, item.id)
+            if (left.isEmpty() && shared != null && waitsOf(message, item, shared) != 0) uploading["${message.id}/${item.id}"]?.cancel()
+            onAsks(chat)
+            return
+        }
         // No source: a temporary copy whose original is on the server (or a file gone); answered from the server below.
         val source = store.mediaSource(message.id, item.id)
         val key = "${message.id}/${item.id}"
@@ -1677,36 +1979,26 @@ internal class MediaSharing(
             scope.launch { runCatching { send(chat, Content(mediaReply = reply(MediaReplyStatus.GONE, null)), PushKind.NONE, "") } }
             return
         }
-        uploading[key] = scope.launch {
-            val id = blobId()
-            val result = try {
-                uploadOriginal(chat, message, item, source, id) { send(chat, Content(mediaReply = reply(MediaReplyStatus.READY, part(message.id, id, item, growing = true))), PushKind.NONE, "") }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                blobs.delete(id)
-                null
+        // Kept as asked, so it goes for them when it may (2026-12-06, hen: by default on Wi-Fi while charging, without
+        // asking me; or at once; or once I say so), and they hear when it starts, or why it waits.
+        val asked = askedOf(message.id, item.id)
+        val mode = asked?.mode ?: if (uploadPolicy().requests == RequestedOriginals.ASK) ASKED_OPEN else ASKED_WAIT
+        putAsked(message.id, item.id, Asked(mode, (asked?.askers.orEmpty() + "$author:$device").distinct()))
+        if (uploading[key]?.isActive == true) {
+            // Going up already: they follow it as it grows (or hear once its first piece is there).
+            store.mediaSource(message.id, "${item.id}$PART")?.takeIf { (_uploadDone.value[key] ?: 0) > 0 }?.let { id ->
+                scope.launch { runCatching { send(chat, Content(mediaReply = reply(MediaReplyStatus.READY, part(message.id, id, item, growing = true))), PushKind.NONE, "") } }
             }
-            log(
-                when (result) {
-                    MediaReplyStatus.READY -> RequestResult.SENT
-                    MediaReplyStatus.GONE -> RequestResult.GONE
-                    MediaReplyStatus.CHANGED -> RequestResult.CHANGED
-                    else -> RequestResult.FAILED
-                },
-            )
-            when (result) {
-                MediaReplyStatus.READY -> {
-                    store.putMediaSource(message.id, "${item.id}$ORIGINAL_BLOB", id)
-                    store.putMediaSource(message.id, "${item.id}$ORIGINAL_UPLOADED", now().toString())
-                }
-                MediaReplyStatus.GONE, MediaReplyStatus.CHANGED -> {
-                    sourceGone(message, item.id)
-                    runCatching { send(chat, Content(mediaReply = reply(result, null)), PushKind.NONE, "") }
-                }
-                else -> Unit
-            }
+            return
         }
+        val waits = waitsOf(message, item, source)
+        if (waits == 0) return startUpload(message, item, source)
+        log(RequestResult.WAITING)
+        scope.launch {
+            runCatching { send(chat, Content(mediaReply = reply(MediaReplyStatus.WAITING, null).copy(waitFor = waits)), PushKind.NONE, "") }
+        }
+        onAsks(chat)
+        if (WaitFor.has(waits, WaitFor.WIFI) || WaitFor.has(waits, WaitFor.CHARGING)) onWaitingForConditions()
     }
 
     /**
@@ -1767,24 +2059,41 @@ internal class MediaSharing(
     /**
      * Reads the file at [source] again and uploads it sealed as blob [id], telling the chat ([started]) once its first
      * piece is on the server, so the asker fetches it as it grows. Its last chunk goes only once the whole file is
-     * checked against the SHA-256 that was shared: a file changed since is deleted from the server. Answers a
-     * [MediaReplyStatus].
+     * checked against the SHA-256 that was shared: a file changed since is deleted from the server. What the server has
+     * of [id] already (a broken or paused upload, 2026-12-06) isn't sent again: the file is still read whole, for its
+     * SHA-256, and the sealing is the same. [progress]: the sealed bytes the server has. Answers a [MediaReplyStatus].
      */
-    private suspend fun uploadOriginal(chat: String, message: TextMessage, item: AttachmentContent, source: String, id: String, started: suspend () -> Unit): Int {
+    private suspend fun uploadOriginal(
+        chat: String,
+        message: TextMessage,
+        item: AttachmentContent,
+        source: String,
+        id: String,
+        progress: (Long) -> Unit = {},
+        started: suspend () -> Unit,
+    ): Int {
         val reader = preparer?.open(source) ?: return MediaReplyStatus.GONE
         try {
             if (reader.size >= 0 && reader.size != item.size) return MediaReplyStatus.CHANGED
             // A re-shared item has no item key in this chat: its original gets a key of its own, kept and told.
+            // (The same one again when the upload goes on from what the server has.)
             val partKey = if (item.key.size == MediaCrypto.KEY_BYTES) MediaCrypto.partKey(item.key, id, MediaCrypto.Part.ORIGINAL)
-            else random.nextBytes(MediaCrypto.KEY_BYTES).also { keepOriginalKey(message.id, item.id, id, it) }
+            else originalKey(message.id, item, id) ?: random.nextBytes(MediaCrypto.KEY_BYTES).also { keepOriginalKey(message.id, item.id, id, it) }
             val group = Group.idOf(chat)
             val peer = if (group == null) chat else null
             val total = MediaCrypto.sealedSize(item.size)
             // A temporary copy is deleted once it is up: the server's is then the only one, and it keeps it.
             val only = preparer?.temporaryCopy(source) == true
             val chunks = MediaCrypto.chunkCount(item.size)
+            // What the server has of it from before; a part it doesn't know (gone, or never) starts from nothing.
+            val had = (blobs.uploaded(id) ?: 0L).coerceIn(0L, total)
             var offset = 0L
             var told = false
+            if (had > 0) {
+                told = true
+                progress(had)
+                started()
+            }
             var index = 0L
             var piece = ByteArray(0)
             var plain = ByteArray(0)
@@ -1805,6 +2114,7 @@ internal class MediaSharing(
                 }
                 offset += piece.size
                 piece = ByteArray(0)
+                progress(offset)
                 if (!told) {
                     told = true
                     started()
@@ -1815,7 +2125,13 @@ internal class MediaSharing(
                 val bytes = reader.read(if (plain.size == MediaCrypto.CHUNK) 1 else MediaCrypto.CHUNK - plain.size) ?: break
                 plain += bytes
                 if (plain.size == MediaCrypto.CHUNK && index < chunks - 1) {
-                    piece += MediaCrypto.sealChunk(partKey, id, index++, false, plain)
+                    // A chunk the server has whole is only read (for the SHA-256): the upload goes on after it.
+                    if (piece.isEmpty() && offset + MediaCrypto.SEALED <= had) {
+                        offset += MediaCrypto.SEALED
+                        index++
+                    } else {
+                        piece += MediaCrypto.sealChunk(partKey, id, index++, false, plain)
+                    }
                     plain = ByteArray(0)
                     if (piece.size >= PIECE) flush()
                 }
@@ -2282,6 +2598,16 @@ internal class MediaSharing(
 
         /** An original's own key, "blob:hex" (a re-shared item's: its item key isn't in that chat). */
         private const val ORIGINAL_KEY = "#okey"
+
+        /** An original going up: its blob id until it is all there (so it goes on from what the server has), and how much is. */
+        private const val PART = "#part"
+        private const val PART_DONE = "#partdone"
+
+        /** Who asked for an item's original that waits, and what I said: "mode|user:device,..." (2026-12-06). */
+        private const val ASKED = "#asked"
+        private const val ASKED_OPEN = "open"
+        private const val ASKED_WAIT = "wait"
+        private const val ASKED_NOW = "now"
 
         /** An item shared again: the "message/item" it was first shared as (its original can be shared from there). */
         private const val FROM = "#from"

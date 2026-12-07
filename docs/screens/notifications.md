@@ -56,6 +56,14 @@ earlier one, missed pushes and missed calls take them from `talk` and `calls_mis
 The talk session's ongoing call notification is silent: the user started it. Quiet messages, ringing
 and the Talk playing channels are as before.
 
+## Requests for my originals
+
+Someone asked for originals of mine that wait (2026-12-06, hen; `Notifications.originalsAsked`), one notification per
+chat, replaced as requests come and go: "Dana asked for an original" (or "for 3 originals"), "280 MB · It goes up when
+your phone is on Wi-Fi and charging", quietly (the quiet channel) with Send now (any network) and Don't send. With
+Settings › Storage › When someone asks for an original › Ask me each time it is on the messages channel and asks:
+"280 MB · Send it?" with On Wi-Fi + charging, Send now and Don't send. It goes once they are sent, cancelled or answered.
+
 ## App updates
 
 When the server pushes `app_update` and its release is newer than the app (release builds only): with Install updates
@@ -69,6 +77,16 @@ push whose release is newer than the app, whether or not Play shows the build ye
 (one tap, and Play downloads in the background) or, while Play doesn't show it yet, Talk's page in the Play Store with
 its Update. When Play has downloaded it while Talk is off screen and something is going on (a call, talk), "Talk 1.5.0
 is ready to install", "Tap to restart Talk and finish the update."; with nothing going on it installs by itself.
+
+## Sending (2026-12-06, hen: "i want to be able to push send before everything uploaded and forget about it")
+
+While my pictures and videos are being made ready and uploaded after Send, an ongoing notification on the Sending
+channel (low importance, no sound) keeps the app running so leaving it doesn't stop them (`MediaSendService`, a
+dataSync foreground service, started from Send): "Sending to Dana", "Preparing the video · 40%" while a clip is made,
+then "Uploading · 60%", with a bar and **Stop**. Stop stops them: the messages turn failed (red time) and a tap on one
+sends it again, going on from what is already on the server and making any clip that was cut off. Tapping the
+notification opens the chat. Android shows it only after about 10 seconds, so a quick send never shows one. It goes
+when the last message has gone.
 
 ## Talk (background)
 

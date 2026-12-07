@@ -20,6 +20,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.withContext
 import kotlin.random.asKotlinRandom
@@ -264,6 +265,35 @@ private fun hub(context: Context): Messaging {
 /** Who shows notifications for texts that come in, and takes them down when read. */
 fun setMessageNotifier(context: Context, notifier: MessageNotifier) {
     hub(context).notifier = notifier
+}
+
+/** Who runs the originals that wait for Wi-Fi and a charger when both are there (WorkManager, OriginalUploads.kt). */
+fun setOriginalUploadsScheduler(context: Context, schedule: () -> Unit) {
+    hub(context).scheduleOriginalUploads = schedule
+}
+
+/** The background run for originals that waited for Wi-Fi and a charger: they go up, the connection kept for them. */
+suspend fun uploadOriginalsFromWorker(context: Context) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.uploadOriginalsNow() }
+}
+
+/** Whether originals of mine still wait to go up (the background run tries again while they do). */
+suspend fun originalsWaiting(context: Context): Boolean {
+    val messaging = hub(context)
+    return withContext(messagingWork) { messaging.media.waiting().isNotEmpty() }
+}
+
+/**
+ * Send now, On Wi-Fi while charging, or Don't send on the notification of requests for my originals in [chat]
+ * (2026-12-06, hen), with a short connection to tell them.
+ */
+suspend fun answerOriginalsFromNotification(context: Context, chat: String, now: Boolean, decline: Boolean) {
+    val messaging = hub(context)
+    withContext(messagingWork) {
+        messaging.media.answerRequests(chat, now, decline)
+        messaging.wake()
+    }
 }
 
 /** Whether Talk may sound from the background now (2026-11-30, Android 17's while-in-use rights; HeardRules). */
@@ -643,6 +673,23 @@ suspend fun playClip(context: Context, id: String) {
 
 /** The originals asked for on this phone, by "message/item" (OriginalDownloadService's notification). */
 fun originalStates(context: Context): kotlinx.coroutines.flow.StateFlow<Map<String, com.chencohen.ptt.media.OriginalState>> = hub(context).media.originals
+
+/** My media messages being encoded and uploaded now, before they go (MediaSendService starts on them). */
+fun mediaSendIds(context: Context): kotlinx.coroutines.flow.StateFlow<Set<String>> = hub(context).mediaSends
+
+/** What the sending notification shows of [mediaSendIds]: the step and how far; null: nothing going. */
+fun mediaSendProgress(context: Context): kotlinx.coroutines.flow.Flow<com.chencohen.ptt.media.MediaSend?> {
+    val messaging = hub(context)
+    return kotlinx.coroutines.flow.combine(messaging.mediaSends, messaging.media.encoding, messaging.media.uploads) { ids, encoding, uploads ->
+        com.chencohen.ptt.media.MediaSend.of(ids.mapNotNull { messaging.store.message(it) }, encoding, uploads)
+    }.flowOn(messagingWork)
+}
+
+/** The sending notification's Stop: those messages fail, with Retry in the chat. */
+suspend fun stopMediaSends(context: Context) {
+    val messaging = hub(context)
+    withContext(messagingWork) { messaging.stopMediaSends() }
+}
 
 /** A kept message with shared media; null: not kept. */
 suspend fun mediaMessageOf(context: Context, id: String): com.chencohen.ptt.messaging.TextMessage? {

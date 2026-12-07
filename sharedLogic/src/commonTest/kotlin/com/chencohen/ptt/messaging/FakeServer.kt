@@ -659,6 +659,14 @@ internal class FakeServer {
             if (peer != null && setOf(device.user, peer) !in pairs) throw com.chencohen.ptt.talk.BlobException(403, "not paired")
             val have = files[id] ?: ByteArray(0)
             if (offset != have.size.toLong()) return have.size.toLong()
+            // The network broken off from here (a test of an upload that goes on later): what arrived is kept.
+            if (have.size + bytes.size > breakUploadsAt) {
+                val fits = (breakUploadsAt - have.size).toInt().coerceIn(0, bytes.size)
+                files[id] = have + bytes.copyOf(fits)
+                putBytes += fits
+                throw com.chencohen.ptt.talk.BlobException(502, "broken off")
+            }
+            putBytes += bytes.size
             if (have.size + bytes.size > total) throw com.chencohen.ptt.talk.BlobException(413, "too large")
             files[id] = have + bytes
             owners[id] = device.user
@@ -680,6 +688,8 @@ internal class FakeServer {
 
         override suspend fun size(id: String): Long? = (files[id]?.size ?: clips[id]?.sumOf { it.size })?.toLong() ?: -1
 
+        override suspend fun uploaded(id: String): Long? = files[id]?.size?.toLong() ?: -1
+
         override suspend fun share(id: String, peer: String?, group: String?): Boolean {
             if (id !in files) return false
             shareCalls += id
@@ -693,6 +703,12 @@ internal class FakeServer {
             if (left.isEmpty()) delete(id)
         }
     }
+
+    /** Uploads break off once a blob would pass this many bytes (a test's broken network). */
+    var breakUploadsAt: Long = Long.MAX_VALUE
+
+    /** Every byte the server took in pieces (putPiece). */
+    var putBytes: Long = 0
 
     /** The conversations each blob is readable in (its upload's and the shares'), and every share asked for. */
     val shares = mutableMapOf<String, MutableSet<String>>()

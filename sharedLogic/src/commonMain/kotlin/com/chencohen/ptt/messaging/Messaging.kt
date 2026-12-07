@@ -263,6 +263,15 @@ data class TalkSettings(
     /** Settings › Storage › Stream original videos: played from the server, none kept here (off by default). */
     val streamVideos: Boolean = false,
     /**
+     * Settings › Storage › Upload my originals (2026-12-06, hen): what I share goes up to the server by itself, so it
+     * opens with my phone off. Off (the default, 2026-12-06, hen): an original goes up only when someone asks.
+     */
+    val uploadOriginals: Boolean = false,
+    /** Settings › Storage › Only on Wi-Fi while charging (2026-12-06, hen: on by default); off, at once on any network. */
+    val uploadWifiCharging: Boolean = true,
+    /** Settings › Storage › When someone asks for an original (2026-12-06, hen): one of [com.chencohen.ptt.media.RequestedOriginals]. */
+    val requestedOriginals: Int = com.chencohen.ptt.media.RequestedOriginals.WIFI_CHARGING,
+    /**
      * Settings › Storage › Get original videos at once (2026-11-28, hen: "download the original video is disabled by
      * default, add option in settings to request the original video automatically"): off, a video opened full screen
      * plays its preview, and its original comes only when asked for there.
@@ -607,6 +616,13 @@ interface MessageNotifier {
      * is OK'd here without a tap (2026-12-06, hen: "Dana is back on Talk").
      */
     fun cameBack(contact: Contact) {}
+
+    /**
+     * Requests for my originals in [chat] wait ([waiting], each with who asked; empty: none any more, the notification
+     * goes): 2026-12-06, hen. [askMe]: When someone asks is "Ask me each time", so the notification asks; else it says
+     * they go on Wi-Fi while charging, with Send now and Don't send.
+     */
+    fun originalsAsked(chat: String, chatName: String, waiting: List<com.chencohen.ptt.media.WaitingUpload>, askMe: Boolean) {}
 }
 
 /**
@@ -1229,8 +1245,38 @@ internal class Messaging(
         clearWhenLow = { _state.value.talkSettings.clearCacheWhenLow },
         streamVideos = { _state.value.talkSettings.streamVideos },
         unmetered = { unmetered() },
+        charging = { charging() },
+        uploadPolicy = {
+            _state.value.talkSettings.let { com.chencohen.ptt.media.UploadPolicy(it.uploadOriginals, it.uploadWifiCharging, it.requestedOriginals) }
+        },
         myFiles = { api.myFiles() },
     )
+
+    /** Originals of mine wait for Wi-Fi or a charger (the platform runs [uploadOriginalsNow] when both are there). */
+    var scheduleOriginalUploads: () -> Unit = {}
+
+    init {
+        media.onAsks = { chat ->
+            val waiting = media.waiting().filter { it.chat == chat && it.askers.isNotEmpty() && !it.uploading }
+            val name = Group.idOf(chat)?.let { store.group(it)?.name } ?: store.contact(chat)?.name ?: chat
+            notifier?.originalsAsked(chat, name, waiting, talkSettings().requestedOriginals == com.chencohen.ptt.media.RequestedOriginals.ASK)
+        }
+        media.onWaitingForConditions = { scheduleOriginalUploads() }
+    }
+
+    /**
+     * The platform's run for originals that waited for Wi-Fi and a charger (Android's WorkManager, with the app closed
+     * too): they start, and the connection stays while they go up.
+     */
+    suspend fun uploadOriginalsNow() {
+        media.uploadPending()
+        wake()
+    }
+
+    /** The buttons on the requests' notification: [now] at once; else on Wi-Fi while charging, or ([decline]) not at all. */
+    fun answerOriginalRequests(chat: String, now: Boolean, decline: Boolean) {
+        scope.launch { media.answerRequests(chat, now, decline) }
+    }
 
     init {
         // The last original got (or given up) with the app in the back: the connection kept for it closes (2026-12-01).
@@ -1239,10 +1285,22 @@ internal class Messaging(
                 if (!getting && idleInBack() && waking == 0) socket.stop()
             }
         }
+        // The last of my media sends ended with the app in the back: the connection kept for it closes (2026-12-06).
+        scope.launch {
+            _mediaSends.map { it.isNotEmpty() }.distinctUntilChanged().drop(1).collect { going ->
+                if (!going && idleInBack() && waking == 0) socket.stop()
+            }
+        }
     }
 
-    /** Whether the phone is on Wi-Fi or another network that isn't metered (the platform sets it): originals go up at once. */
+    /** Whether the phone is on Wi-Fi or another network that isn't metered (the platform sets it): originals go up then. */
     var unmetered: () -> Boolean = { false }
+
+    /**
+     * Whether the phone is charging, for originals that go up only while it is (2026-12-06, hen). A phone whose
+     * battery isn't told (setBattery never called: iOS for now) counts as charging, so its originals don't wait forever.
+     */
+    var charging: () -> Boolean = { ownPercent < 0 || ownCharging }
 
     /**
      * What this phone keeps of a shared item, and who else holds what (the viewer's Info): the one who shared it has the
@@ -1609,6 +1667,8 @@ internal class Messaging(
         scope.launch {
             socket.state.first { it is SocketState.Live }
             runCatching { media.uploadPending() }
+            // Drafts the app was closed with: their previews go from the server.
+            runCatching { media.dropLeftDrafts() }
         }
         if (now() - sourcesCheckedAt >= SOURCES_CHECK_EVERY) {
             sourcesCheckedAt = now()
@@ -1775,9 +1835,12 @@ internal class Messaging(
         // On Messaging's own thread (the platform tells it from wherever its news comes).
         scope.launch {
             if (p == ownPercent && charging == ownCharging) return@launch
+            val plugged = charging != ownCharging || ownPercent < 0
             ownPercent = p
             ownCharging = charging
             shareBattery()
+            // Plugged in or out: originals that wait for a charger go up, or pause until the next one.
+            if (plugged) runCatching { media.conditionsChanged() }
         }
     }
 
@@ -1859,10 +1922,13 @@ internal class Messaging(
             val hidden = ssid != null && StatusRules.clean(ssid) == null
             val name = ssid?.let { StatusRules.clean(it) }
             if (wifiSaid && name == wifiNow && hidden == wifiHidden) return@launch
+            // On or off Wi-Fi now (not only another one): originals waiting for Wi-Fi go up, or pause.
+            val joined = (name != null || hidden) != (wifiNow != null || wifiHidden)
             wifiSaid = true
             wifiNow = name
             wifiHidden = hidden
             placeChanged()
+            if (joined) runCatching { media.conditionsChanged() }
         }
     }
 
@@ -2031,7 +2097,8 @@ internal class Messaging(
      * In the back with nothing that needs /ws: no Stay connected, no burst going on, no warm room, no floating
      * bar whose Push shows ([pushShowing]), and no original on its way. Only then is the connection closed.
      */
-    private fun idleInBack() = !foreground && !stayConnected && !talk.busy && live.warmFor() <= now() && live.pushShown == null && !media.gettingOriginals
+    private fun idleInBack() = !foreground && !stayConnected && !talk.busy && live.warmFor() <= now() && live.pushShown == null && !media.gettingOriginals &&
+        _mediaSends.value.isEmpty()
 
     /**
      * The floating bar's Push shows for [chat] (null: the bar went, or the screen turned off or locked under it). While
@@ -2104,7 +2171,7 @@ internal class Messaging(
         if (waking > 1) return
         host?.warm(null, false)
         // Not under the floating bar's Push: a press there goes out at once ([pushShowing]).
-        if (!foreground && !stayConnected && live.pushShown == null && !media.gettingOriginals) socket.stop()
+        if (!foreground && !stayConnected && live.pushShown == null && !media.gettingOriginals && _mediaSends.value.isEmpty()) socket.stop()
     }
 
     fun talkSettings(): TalkSettings = TalkSettings(
@@ -2173,6 +2240,9 @@ internal class Messaging(
         mediaCacheGb = settings.mediaCacheGb,
         clearCacheWhenLow = settings.clearCacheWhenLow,
         streamVideos = settings.streamVideos,
+        uploadOriginals = settings.uploadOriginals,
+        uploadWifiCharging = settings.uploadWifiCharging,
+        requestedOriginals = settings.requestedOriginals,
         originalVideosAtOnce = settings.originalVideosAtOnce,
         originalVideosFor = settings.originalVideosFor,
         tellMuted = settings.tellMuted,
@@ -2279,12 +2349,20 @@ internal class Messaging(
         settings.mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1)
         settings.clearCacheWhenLow = talk.clearCacheWhenLow
         settings.streamVideos = talk.streamVideos
+        // Written only when changed, so a later change of the default reaches phones that never chose.
+        if (talk.uploadOriginals != before.uploadOriginals) settings.uploadOriginals = talk.uploadOriginals
+        if (talk.uploadWifiCharging != before.uploadWifiCharging) settings.uploadWifiCharging = talk.uploadWifiCharging
+        if (talk.requestedOriginals != before.requestedOriginals) settings.requestedOriginals = talk.requestedOriginals
         settings.originalVideosAtOnce = talk.originalVideosAtOnce
         settings.originalVideosFor = talk.originalVideosFor
         settings.tellMuted = talk.tellMuted
         if (talk.tellMutedFor != before.tellMutedFor) settings.tellMutedFor = talk.tellMutedFor
         val talk = talk.copy(liveTypingKnown = known, readKnown = readKnown, colorsAt = stamped, mediaCacheGb = talk.mediaCacheGb.coerceAtLeast(1), urgentFrom = settings.urgentFrom)
         _state.update { it.copy(talkSettings = talk) }
+        // The rules for my originals changed: what waits may go now, or stop until its conditions come.
+        if (talk.uploadOriginals != before.uploadOriginals || talk.uploadWifiCharging != before.uploadWifiCharging || talk.requestedOriginals != before.requestedOriginals) {
+            scope.launch { runCatching { media.conditionsChanged() } }
+        }
         // Whom I let through Do Not Disturb changed: the contacts are told (AboutContent.urgentOk), so their card knows.
         if (talk.urgentThroughDnd != before.urgentThroughDnd) shareAbout()
         if (talk.mediaCacheGb < before.mediaCacheGb || (talk.clearCacheWhenLow && !before.clearCacheWhenLow)) scope.launch { runCatching { media.trimCache() } }
@@ -2356,7 +2434,7 @@ internal class Messaging(
     /** Stay connected's service started ([on]) or stopped: /ws stays open in the background while it runs. */
     suspend fun keepConnected(on: Boolean) {
         stayConnected = on
-        if (on) open() else if (!foreground && live.pushShown == null && !media.gettingOriginals) socket.stop()
+        if (on) open() else if (!foreground && live.pushShown == null && !media.gettingOriginals && _mediaSends.value.isEmpty()) socket.stop()
     }
 
     /** Uploads the keys if needed and opens /ws. */
@@ -3491,7 +3569,7 @@ internal class Messaging(
         }
         val status = try {
             // Shared media: its previews go up first (again after a broken upload), then the message that names them.
-            if (message.outgoing && message.media != null) media.upload(message)
+            if (message.outgoing && message.media != null) uploadMedia(message)
             // Read again: pictures sent first may have had their caption written while they uploaded.
             val going = store.message(message.id) ?: message
             sentMedia = going.media
@@ -3508,6 +3586,8 @@ internal class Messaging(
             MessageStatus.FAILED
         } catch (e: com.chencohen.ptt.media.MissingPreviewException) {
             MessageStatus.FAILED
+        } catch (e: SendStoppedException) {
+            MessageStatus.FAILED
         } catch (e: BlobException) {
             // Refused for good (not allowed now, too big); otherwise (no network, the server down) tried again later.
             if (e.status in 400..499 && e.status != 408 && e.status != 409 && e.status != 429) MessageStatus.FAILED else MessageStatus.PENDING
@@ -3517,6 +3597,8 @@ internal class Messaging(
             // Refused (blocked, unpaired), or no session can be made (their key changed): not tried again by itself.
             if (e.toPairingError() == PairingError.UNREACHABLE) MessageStatus.PENDING else MessageStatus.FAILED
         }
+        // Deleted while it went (a send stopped by the delete): it stays deleted.
+        if (store.message(message.id) == null) return message
         // A receipt may have come first.
         val now = store.message(message.id) ?: message
         val updated = now.copy(status = if (now.status.ordinal > status.ordinal && status != MessageStatus.FAILED) now.status else status)
@@ -3529,6 +3611,47 @@ internal class Messaging(
         return updated
     }
 
+    private val _mediaSends = MutableStateFlow<Set<String>>(emptySet())
+
+    /**
+     * My messages with media whose clips are being made and previews uploaded now, before the message goes (2026-12-06,
+     * hen: "use notification so it will be processed in background, with stop button"). The connection stays open in
+     * the back while there are any, and Android's sending notification shows them ([MediaSends]).
+     */
+    val mediaSends: StateFlow<Set<String>> = _mediaSends.asStateFlow()
+
+    private val mediaSendJobs = mutableMapOf<String, Job>()
+    private val stoppedSends = mutableSetOf<String>()
+
+    /** [message]'s clips made and previews uploaded, as a job [stopMediaSends] can stop; then it fails, with Retry. */
+    private suspend fun uploadMedia(message: TextMessage) = kotlinx.coroutines.coroutineScope {
+        val job = launch { media.upload(message) }
+        mediaSendJobs[message.id] = job
+        _mediaSends.update { it + message.id }
+        try {
+            job.join()
+        } finally {
+            if (mediaSendJobs[message.id] === job) mediaSendJobs.remove(message.id)
+            _mediaSends.update { it - message.id }
+        }
+        if (stoppedSends.remove(message.id) && job.isCancelled) throw SendStoppedException()
+    }
+
+    /**
+     * Stops every send in [mediaSends] (the notification's Stop): its clips stop being made and its uploads stop, and
+     * the message is failed, so its bubble offers Retry, which goes on from what is already on the server.
+     */
+    fun stopMediaSends() {
+        for (id in mediaSendJobs.keys.toList()) stopMediaSend(id)
+    }
+
+    private fun stopMediaSend(id: String) {
+        val job = mediaSendJobs[id] ?: return
+        stoppedSends += id
+        media.stopSending(id)
+        job.cancel()
+    }
+
     /** Sends what waits in the outbox, oldest first; once connected. */
     suspend fun flushOutbox() {
         for (message in store.messages().filter { it.outgoing && it.status == MessageStatus.PENDING }) {
@@ -3539,7 +3662,11 @@ internal class Messaging(
     /** Tries a text that failed again (the user's Retry). */
     suspend fun retry(id: String) {
         val message = store.message(id)?.takeIf { it.outgoing && it.status == MessageStatus.FAILED } ?: return
-        deliver(message.copy(status = MessageStatus.PENDING))
+        // Dashed again while it goes (a video's clip is made again then, if a Stop left it unmade).
+        val pending = message.copy(status = MessageStatus.PENDING)
+        store.putMessage(pending)
+        publish()
+        deliver(pending)
     }
 
     /**
@@ -3884,6 +4011,9 @@ internal class Messaging(
         editWanted.remove(id)
         store.removeMessage(message)
         publish()
+        // Still being made ready and uploaded (2026-12-06, hen: "if i cancel the message after everything is
+        // uploaded, will it get removed from server?"): its send stops, so it never goes; what went up is removed below.
+        stopMediaSend(id)
         val tellLater = message.clip != null || message.call != null
         wait(message) {
             if (message.clip != null) talk.forgetClip(id)
@@ -3964,7 +4094,14 @@ internal class Messaging(
             val message = store.message(id) ?: continue
             editWanted.remove(id)
             store.removeMessage(message)
-            wait(message) { if (message.clip != null) talk.forgetClip(id) }
+            // Mine, still being made ready to send: it never goes (no one else has it, so "for me" is for everyone).
+            stopMediaSend(id)
+            val unsent = message.outgoing && (message.status == MessageStatus.PENDING || message.status == MessageStatus.FAILED)
+            wait(message) {
+                if (message.clip != null) talk.forgetClip(id)
+                // What it uploaded before it went is removed from the server too.
+                if (unsent && message.media != null) media.revoke(message)
+            }
             forMe += id
             gone++
         }
@@ -3986,6 +4123,13 @@ internal class Messaging(
             val waiting = undoable.remove(id) ?: continue
             waiting.job.cancel()
             val message = waiting.message
+            // Never went (deleted while it was sending, or failed): back as failed, for Retry; nobody has it to restore.
+            if (message.outgoing && (message.status == MessageStatus.PENDING || message.status == MessageStatus.FAILED)) {
+                store.putMessage(message.copy(status = MessageStatus.FAILED))
+                forMe.remove(id)
+                back++
+                continue
+            }
             store.putMessage(message)
             back++
             if (forMe.remove(id) || message.clip != null || message.call != null) continue
@@ -4637,3 +4781,6 @@ interface WarmHost {
 }
 
 
+
+/** A media send stopped by its user (the sending notification's Stop): the message fails, with Retry. */
+class SendStoppedException : Exception("Stopped")

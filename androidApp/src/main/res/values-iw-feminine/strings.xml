@@ -9,4 +9,6 @@
     <string name="chat_options_to">כשאני שולחת ל%1$s</string>
     <string name="talk_section_talk">כשאני מדברת</string>
     <string name="notifications_in_use">בזמן שאני משתמשת בטלפון</string>
+    <string name="media_original_get_quality">הורידי את המקור · %1$s</string>
+    <string name="media_original_get_plain">הורידי את המקור</string>
 </resources>
