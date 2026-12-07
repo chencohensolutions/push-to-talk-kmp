@@ -1632,8 +1632,16 @@ object QuickReplyWindow {
                     floatingChat = true,
                     // No face of mine to send here (2026-11-29, hen: "remove my avatar button from there").
                     sendFace = null,
-                    react = { id, code -> com.chencohen.ptt.react(context, id, code) },
-                replyTo = { id, item -> com.chencohen.ptt.replyTo(context, current, id, item) },
+                    // Any of these in the window reads the chat, as writing does (2026-12-07, hen: "if he interacted
+                    // from the floating window it should mark the messages as read").
+                    react = { id, code ->
+                        readNow(context, current)
+                        com.chencohen.ptt.react(context, id, code)
+                    },
+                replyTo = { id, item ->
+                    if (id != null) readNow(context, current)
+                    com.chencohen.ptt.replyTo(context, current, id, item)
+                },
                 replying = state.replying[current],
                 foldReplies = { id, item, folded -> com.chencohen.ptt.foldReplies(context, id, item, folded) },
                     send = { body ->
@@ -1648,7 +1656,10 @@ object QuickReplyWindow {
                         typed.value = text
                         sendDraft(context, current, text, s, e)
                     },
-                    playClip = { id -> CoroutineScope(Dispatchers.Default).launch { runCatching { playClip(context, id) } } },
+                    playClip = { id ->
+                        readNow(context, current)
+                        CoroutineScope(Dispatchers.Default).launch { runCatching { playClip(context, id) } }
+                    },
                     stopClip = { CoroutineScope(Dispatchers.Default).launch { runCatching { stopTalkPlayback(context) } } },
                     // The Hang up beside Push (HangUps), as the floating bar's: Talk.endCall.
                     hangUps = hangUps,

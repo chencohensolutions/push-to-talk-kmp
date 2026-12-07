@@ -150,9 +150,9 @@ class ReadMarksTest {
         val places = ReadMarks.places(chat, members).filter { it.read }.associate { it.who to it.host }
         assertEquals("b", places["dana"])
         assertEquals("a", places["tal"])
-        // Noa's dashed circle stays under mine, which her phone has: she wrote b and c without having read mine
-        // (2026-12-06, hen), so writing them doesn't count as reading it.
-        assertEquals("a", ReadMarks.places(chat, members).single { it.who == "noa" && !it.read }.host)
+        // Noa wrote b and c without having read mine (2026-12-06, hen), so writing them doesn't count as reading it;
+        // her phone had mine, so her dashed circle goes down to her last (2026-12-07, hen).
+        assertEquals("c", ReadMarks.places(chat, members).single { it.who == "noa" && !it.read }.host)
         assertTrue(ReadMarks.places(chat, members).none { it.who == "noa" && it.read })
         // Dana read past mine: no dashed circle of hers left up there.
         assertTrue(ReadMarks.places(chat, members).none { it.who == "dana" && !it.read && it.host != "b" })
@@ -193,6 +193,21 @@ class ReadMarksTest {
         assertTrue(places.none { it.who == "sharon" && !it.read && it.host != "b" })
         // Kept (shown as a bubble), it is one she must have read first.
         assertEquals("a", ReadMarks.places(chat, members).single { it.who == "sharon" && it.read }.host)
+    }
+
+    @Test
+    fun inAGroupWritingAfterGettingTheLastMessageMovesTheDashedCircleDown() {
+        // 2026-12-07 (hen's S25, Bed and breakfast): Yakov's phone had my picture (no read receipt), then he wrote
+        // "ok": his dashed circle stayed on the picture. It belongs under his "ok", the chat's last line.
+        val members = listOf("yakov", "sharon")
+        val chat = listOf(
+            inGroup("photo", 1, got = members, read = listOf("sharon")),
+            othersInGroup("ok", 2, "yakov", got = listOf("sharon"), read = listOf("sharon")),
+        )
+        val places = ReadMarks.places(chat, members)
+        assertEquals("ok", places.single { it.who == "yakov" && !it.read }.host)
+        assertTrue(places.none { it.who == "yakov" && it.read })
+        assertEquals(2L, places.single { it.who == "yakov" }.at, "the time he wrote it")
     }
 
     @Test

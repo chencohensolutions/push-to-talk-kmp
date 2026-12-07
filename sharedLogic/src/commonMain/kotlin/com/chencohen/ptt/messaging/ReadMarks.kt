@@ -111,6 +111,11 @@ object ReadMarks {
                         if (before < 0 || (read[who] ?: -1) >= before) {
                             received[who] = i
                             read[who] = i
+                        } else if ((received[who] ?: -1) >= before) {
+                            // 2026-12-07 (hen, Bed and breakfast: Yakov's "ok" after my picture, his dashed circle up
+                            // on the picture): their phone had what came before, so it has all up to their own
+                            // message; the dashed circle goes down to it ("should be on the final line").
+                            received[who] = i
                         }
                     }
                     for (who in m.deliveredTo.keys) if (who in members) received[who] = i
