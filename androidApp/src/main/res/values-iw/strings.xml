@@ -1474,6 +1474,9 @@
     <string name="chat_open_thread">פתיחת התגובות</string>
     <string name="fold_open">פתיחת התמונה</string>
     <string name="fold_close">כיווץ התמונה</string>
+    <!-- The foot pill of a folded original (G, 2026-12-07): opens it in place, then folds it again. -->
+    <string name="fold_all">הכול</string>
+    <string name="fold_collapse">כווץ</string>
     <!-- בבית ובנסיעה (2026-12-05) -->
     <string name="status_title">המצב שלי</string>
     <string name="status_share_home">לשתף כשאני בבית</string>
