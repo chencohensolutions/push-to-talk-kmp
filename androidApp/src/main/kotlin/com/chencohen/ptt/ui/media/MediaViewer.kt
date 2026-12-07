@@ -359,10 +359,7 @@ internal fun MediaViewer(
                 Icon(LibraryIcons.Info, stringResource(R.string.media_info), tint = Color.White)
             }
         }
-        // With the bars hidden the chip stays, faint, in the corner, so what plays is still said.
-        if (quality != null && bar < 1f && !info) {
-            QualityChip(quality, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 16.dp, top = 12.dp).graphicsLayer { alpha = p * (1f - bar) * 0.75f })
-        }
+        // The chip is part of the bars: a tap hides it with them (2026-12-07, hen).
         // Get the original stays on screen while the preview plays, bars or not; how far it got shows with the bars.
         // Asked and waiting on their phone (2026-12-06): said, with Cancel, bars or not.
         val offering = (quality as? ViewerQuality.Preview)?.offer == true || quality is ViewerQuality.Asked
@@ -375,12 +372,13 @@ internal fun MediaViewer(
                 )
             }
         }
-        // Where the screen is on the whole picture while zoomed (Journal's minimap): shown with the bars, or while moving.
+        // Where the screen is on the whole picture while zoomed (Journal's minimap): part of the bars, so a tap hides and
+        // shows it with them (2026-12-07, hen: "the minimap is part of the ui").
         val zoomHere = item?.let { zooms[it.id] }
         val small = zoomHere?.picture
         val part = if (zoomHere?.isZoomed == true) zoomHere.visibleRect(0f) else null
         androidx.compose.animation.AnimatedVisibility(
-            small != null && part != null && !info,
+            small != null && part != null && chrome && !info,
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 64.dp, end = 12.dp),
             enter = androidx.compose.animation.fadeIn(),
             exit = androidx.compose.animation.fadeOut(),
@@ -715,14 +713,12 @@ internal fun QualityChip(quality: ViewerQuality, modifier: Modifier = Modifier) 
 
 @Composable
 internal fun qualityText(quality: ViewerQuality): String = when (quality) {
-    is ViewerQuality.Preview -> if (quality.label.isEmpty()) stringResource(R.string.media_quality_preview_plain) else stringResource(R.string.media_quality_preview, quality.label)
+    // Only which one it is (2026-12-07, hen: "don't mention the 4k ... i just want to know thats the original"); the
+    // size and pixels are in Info.
+    is ViewerQuality.Preview -> stringResource(R.string.media_quality_preview_plain)
     is ViewerQuality.Coming -> quality.percent?.let { stringResource(R.string.media_quality_coming, it) } ?: stringResource(R.string.media_quality_coming_plain)
     is ViewerQuality.Asked -> stringResource(R.string.media_quality_asked)
-    is ViewerQuality.Original -> when {
-        quality.label.isEmpty() -> stringResource(R.string.media_quality_original_plain)
-        quality.streamed -> stringResource(R.string.media_quality_streamed, quality.label)
-        else -> stringResource(R.string.media_quality_original, quality.label)
-    }
+    is ViewerQuality.Original -> stringResource(R.string.media_quality_original_plain)
 }
 
 /**

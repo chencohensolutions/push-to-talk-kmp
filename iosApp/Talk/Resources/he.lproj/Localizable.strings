@@ -1171,13 +1171,10 @@
 "media_original_size" = "%1$@ MB";
 "media_original_get_quality" = "הורד את המקור · %1$@";
 "media_original_get_plain" = "הורד את המקור";
-"media_quality_preview" = "תצוגה מקדימה · %1$@";
 "media_quality_preview_plain" = "תצוגה מקדימה";
 "media_quality_coming" = "מקור מגיע · %1$ld%%";
 "media_quality_coming_plain" = "מקור מגיע";
-"media_quality_original" = "מקור · %1$@";
 "media_quality_original_plain" = "מקור";
-"media_quality_streamed" = "מקור · %1$@ · בהזרמה";
 "media_info_now_preview" = "מוצגת עכשיו: תצוגה מקדימה %1$@";
 "media_info_now_coming" = "מוצגת עכשיו: תצוגה מקדימה, עד שהמקור יגיע";
 "media_info_now_original" = "מוצג עכשיו: המקור %1$@";
