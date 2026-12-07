@@ -1456,6 +1456,9 @@
     <string name="chat_open_thread">Open thread</string>
     <string name="fold_open">Open the picture</string>
     <string name="fold_close">Collapse the picture</string>
+    <!-- The foot pill of a folded original (G, 2026-12-07): opens it in place, then folds it again. -->
+    <string name="fold_all">All</string>
+    <string name="fold_collapse">Collapse</string>
     <!-- Home and driving (2026-12-05, hen; StatusParts.kt, StatusSettingsScreen.kt) -->
     <string name="status_title">My status</string>
     <string name="status_share_home">Share when I\'m home</string>
