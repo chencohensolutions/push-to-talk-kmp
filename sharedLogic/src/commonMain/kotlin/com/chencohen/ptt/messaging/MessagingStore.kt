@@ -170,6 +170,16 @@ data class TextMessage(
 /** The time a message's bubble shows: when it was sent, on the server's clock ([TextMessage.sentAt]). */
 val TextMessage.shownAt: Long get() = sentAt ?: at
 
+/** How late a message may reach the server before its bubble says so ([lateAt]). */
+const val LATE_MS = 60_000L
+
+/**
+ * When a message that reached the server late did (2026-12-07, hen chose A in project files send-time/): its bubble's
+ * time turns bold (2026-12-07, hen: "not in orange, at the same color but in bold") with "· arrived 10:40" beside it, so a 10:06 under a 10:38 doesn't look like a wrong clock; null
+ * when it went on time (or its send time isn't known).
+ */
+val TextMessage.lateAt: Long? get() = sentAt?.let { sent -> at.takeIf { it - sent >= LATE_MS } }
+
 /** A message of a chat as a writer's phone had it: its [id] and its time there ([TextMessage.at]). */
 @Serializable
 data class Seen(val id: String, val at: Long)

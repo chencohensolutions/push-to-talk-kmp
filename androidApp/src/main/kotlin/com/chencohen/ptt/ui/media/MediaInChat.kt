@@ -1,5 +1,6 @@
 package com.chencohen.ptt.ui.media
 
+import com.chencohen.ptt.messaging.lateAt
 import com.chencohen.ptt.messaging.shownAt
 import android.graphics.Bitmap
 import android.util.LruCache
@@ -465,7 +466,9 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaBottomPart(
         CaptionEdit(edit, editChange, editDone, editGone)
         return
     }
-    val time = remember(message.shownAt) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.shownAt)) }
+    val late = message.lateAt
+    val arrived = late?.let { stringResource(R.string.chat_arrived_at, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))) }
+    val time = remember(message.shownAt, arrived) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.shownAt)) + (arrived?.let { " · $it" } ?: "") }
     // The bottom half bubble: the caption and the time.
     var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     val captionPlace = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }
@@ -511,7 +514,9 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaBottomPart(
         if (liveEdit != null && !media.quiet) Text(stringResource(R.string.chat_editing), color = muted, style = LibraryType.Tiny, modifier = Modifier.align(Alignment.End))
         else Text(
             if (failed) stringResource(R.string.chat_status_failed) + " · " + time else time,
-            color = if (failed) LibraryColors.Warning else muted, style = LibraryType.Tiny, modifier = Modifier.align(Alignment.End),
+            color = if (failed) LibraryColors.Warning else muted, modifier = Modifier.align(Alignment.End),
+            // Sent late (2026-12-07, hen): bold, in the time's own colour.
+            style = if (late != null) LibraryType.Tiny.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) else LibraryType.Tiny,
         )
         foot?.let { f -> androidx.compose.runtime.CompositionLocalProvider(com.chencohen.ptt.ui.contacts.LocalFootBottom provides 7.dp) { f(ink) } }
     }

@@ -261,8 +261,9 @@ members?", "the time for all phones is relative to server time so it will feel c
 "by arrival"): a chat is in the order the server got its messages, the same on every phone; my own message moves to
 the server's time once the server takes it, and my other phones file their copies there too. A bubble's time is when
 its phone sent it, on the server's clock (the phone's clock plus how far it is off, learned from each accepted Send),
-so it reads the same everywhere even when a phone's clock is wrong; a message sent late shows its send time under
-later ones, and "wrote from here" marks it. A message's Info (long-press › Info) lists, on the server's clock: Sent,
+so it reads the same everywhere even when a phone's clock is wrong; a message that reached the server a minute or more
+after it was sent shows its time in bold, in its usual colour, with "· הגיעה 10:40" (arrived) beside it (`lateAt`; hen chose A in project
+files `send-time/`), so its send time under later ones doesn't look like a wrong clock, and "wrote from here" marks it. A message's Info (long-press › Info) lists, on the server's clock: Sent,
 Reached the server, and for theirs Reached this phone (`TextMessage.arrivedAt`, 2026-12-07, hen: "how can i see the
 time the message arrived the device?"), then delivered and read as before. The iOS app still shows the filed time.
 

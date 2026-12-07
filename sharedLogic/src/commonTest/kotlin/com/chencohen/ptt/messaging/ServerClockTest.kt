@@ -28,4 +28,14 @@ class ServerClockTest {
         val bytes = kotlinx.serialization.protobuf.ProtoBuf.encodeToByteArray(com.chencohen.ptt.relay.SendResult.serializer(), frame)
         assertEquals(1234L, kotlinx.serialization.protobuf.ProtoBuf.decodeFromByteArray(com.chencohen.ptt.relay.SendResult.serializer(), bytes).serverTimestamp)
     }
+
+    @Test
+    fun aMessageThatReachedTheServerLateSaysWhen() {
+        val sent = TextMessage("a", "sharon", outgoing = false, body = "", at = 2_400_000, sentAt = 360_000)
+        assertEquals(2_400_000L, sent.lateAt)
+        assertEquals(360_000L, sent.shownAt)
+        // Seconds late, or not known: nothing.
+        assertEquals(null, sent.copy(at = 380_000).lateAt)
+        assertEquals(null, sent.copy(sentAt = null).lateAt)
+    }
 }

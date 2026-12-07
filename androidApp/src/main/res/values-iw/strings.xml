@@ -925,6 +925,7 @@
     <string name="chat_info_read">נקראה</string>
     <string name="chat_info_edited">נערכה</string>
     <string name="chat_info_server">הגיעה לשרת</string>
+    <string name="chat_arrived_at">הגיעה %1$s</string>
     <string name="chat_info_arrived">הגיעה לטלפון הזה</string>
     <string name="chat_info_not_yet">עוד לא</string>
     <string name="chat_close_selection">סגירה</string>
