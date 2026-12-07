@@ -665,7 +665,24 @@ internal data class TextContent(
     @ProtoNumber(4) val face: Int = 0,
     /** Sent quietly or urgent (2026-12-01, hen: the options button; [Tone]); 0 as always. Older apps skip it. */
     @ProtoNumber(5) val tone: Int = 0,
+    /** What the writer's phone had of the chat as they wrote it ([WroteFrom]); null: not said (older apps). */
+    @ProtoNumber(6) val seen: SeenContent? = null,
 )
+
+/**
+ * The newest message the writer's phone had in the chat when they sent this one (2026-12-07, hen: show a message that
+ * was written before its writer had the ones above it, after a server or a phone was offline; [WroteFrom]).
+ */
+@Serializable
+internal data class SeenContent(
+    @ProtoNumber(1) val id: String = "",
+    /** Its time in the chat, milliseconds since 1970 (UTC). */
+    @ProtoNumber(2) val at: Long = 0,
+) {
+    fun toSeen(): Seen? = id.takeIf { it.isNotEmpty() }?.let { Seen(it, at) }
+}
+
+internal fun Seen.toContent(): SeenContent = SeenContent(id, at)
 
 /**
  * [ids] of texts were delivered to a phone of the recipient, or read there ([read]). Sent back to the texts' sender;
@@ -706,10 +723,12 @@ internal data class ClipContent(
      * saved push with a silent notice (HeardStatus.SAVED_QUIET), unless this chat is open there. Never with [urgent].
      */
     @ProtoNumber(9) val quiet: Boolean = false,
+    /** A voice message: what the writer's phone had of the chat as they recorded it ([TextContent.seen]). */
+    @ProtoNumber(10) val seen: SeenContent? = null,
 ) {
     override fun equals(other: Any?): Boolean = other is ClipContent && id == other.id && key.contentEquals(other.key) &&
         kind == other.kind && sentAt == other.sentAt && durationMs == other.durationMs && video == other.video &&
-        urgent == other.urgent && saveBattery == other.saveBattery && quiet == other.quiet
+        urgent == other.urgent && saveBattery == other.saveBattery && quiet == other.quiet && seen == other.seen
 
     override fun hashCode(): Int = id.hashCode()
 

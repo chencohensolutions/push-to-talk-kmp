@@ -217,6 +217,12 @@
         <item quantity="other">%d תגובות שלא נקראו</item>
     </plurals>
     <string name="chat_next_unread">הבאות שלא נקראו</string>
+    <string name="chat_wrote_from_here">ההודעה של %1$s נכתבה מכאן</string>
+    <string name="chat_wrote_from_here_m">%1$s כתב מכאן</string>
+    <string name="chat_wrote_from_here_f">%1$s כתבה מכאן</string>
+    <string name="chat_wrote_from_here_many">%1$s כתבו מכאן</string>
+    <string name="chat_wrote_from_here_you">כתבת מכאן</string>
+    <string name="chat_wrote_from_here_with_me">אני ו%1$s כתבנו מכאן</string>
     <string name="calls_folder_note">שמירה כקובץ בשיחה שהשרת שמר כותבת לשם קובץ וידאו אחד, עם התמונה והקול של כולם. כל תיקייה: בטלפון, בכרטיס SD או בכונן USB. הקובץ נשאר שם גם אחרי הסרת היישומון.</string>
     <string name="calls_folder_gone">%1$s (לא נמצאת עכשיו)</string>
     <string name="calls_folder_default">הורדות › Talk</string>

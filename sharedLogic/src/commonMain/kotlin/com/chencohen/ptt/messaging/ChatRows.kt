@@ -51,6 +51,16 @@ sealed interface ChatRow {
         override val type: String get() = "unread"
     }
 
+    /**
+     * "Wrote from here" (2026-12-07, hen; [WroteFrom]): over the oldest message [writers] ("" this user) hadn't seen
+     * as they wrote a message further down, after a server or a phone was offline; each writer's face dashed.
+     * [over]: the group of rows ([ChatRow.group]) it stands over, which names it.
+     */
+    data class WroteFrom(val over: String, val writers: List<String>) : ChatRow {
+        override val key: String get() = "wrote@$over"
+        override val type: String get() = "wrote"
+    }
+
     /** Both kept pushing at once: a video call may suit them. */
     data object SuggestCall : ChatRow {
         override val key: String get() = "suggest-call"
@@ -745,6 +755,7 @@ class ChatRows private constructor(
             val dayLine = if (starting.isNotEmpty() && flow.lastOrNull()?.let { words.dayOf(it.first) } != today) listOf(ChatRow.Day(today, words.dayLabel(today))) else emptyList()
             rows.addAll(draftsAt, draftRows.map { it.second }.filter { it.key !in inThread } + starting + dayLine)
             UnreadLines.insert(rows, input.unread)
+            com.chencohen.ptt.messaging.WroteFrom.insert(rows, input.messages)
             val live = Live(
                 lastNewest, generation, landedKey, landedText, input.drafts,
                 guard.filter { (who, texts) -> input.drafts.any { (it.who ?: "") == who && it.text in texts } },

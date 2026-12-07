@@ -3569,13 +3569,18 @@ internal class Messaging(
             talk.deliverVoice(message.id)
             return store.message(message.id) ?: message
         }
+        // What this phone has of the chat as the message is written ([WroteFrom]): taken at its first try, which is its
+        // Send (a picture's caption written meanwhile was in view), and kept for the outbox's later tries.
+        if (message.outgoing && message.seen == null) store.message(message.id)?.let { kept ->
+            store.putMessage(kept.copy(seen = WroteFrom.seenIn(store.messagesWith(kept.user), kept.id)))
+        }
         val status = try {
             // Shared media: its previews go up first (again after a broken upload), then the message that names them.
             if (message.outgoing && message.media != null) uploadMedia(message)
             // Read again: pictures sent first may have had their caption written while they uploaded.
             val going = store.message(message.id) ?: message
             sentMedia = going.media
-            val text = Content(text = TextContent(going.body, going.at, going.id, face = going.face, tone = going.tone), media = going.media, replyTo = going.replyTo?.toContent())
+            val text = Content(text = TextContent(going.body, going.at, going.id, face = going.face, tone = going.tone, seen = going.seen?.toContent()), media = going.media, replyTo = going.replyTo?.toContent())
             val push = if (going.media?.quiet == true) PushKind.SYNC else PushKind.MESSAGE
             val group = Group.idOf(message.user)
             if (group != null) groups.send(group, text, push) else sender.send(message.user, text, pushKind = push)
@@ -4398,7 +4403,7 @@ internal class Messaging(
             val to = content.destination.takeIf { it.isNotEmpty() } ?: return
             content.text?.let { text ->
                 val id = text.id.ifEmpty { envelope.id }
-                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = text.sentAt, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone)))
+                if (store.message(id) == null) store.putMessage(TextMessage(id, to, outgoing = true, body = text.body, at = text.sentAt, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen()))
             }
             content.reaction?.let { takeReaction(to, null, it) }
             content.edit?.let { takeEdit(to, null, mine = true, it) }
@@ -4425,7 +4430,7 @@ internal class Messaging(
             val id = text.id.ifEmpty { envelope.id }
             if (store.message(id) != null) return
             val read = readsAtOnce(contact.user)
-            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone)))
+            store.putMessage(TextMessage(id, contact.user, outgoing = false, body = text.body, at = envelope.serverTimestamp, read = read, face = text.face, media = media.accept(content.media, envelope.senderDevice), replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen()))
             _state.update { it.copy(typing = it.typing - contact.user, drafts = it.drafts - contact.user) }
             scope.launch {
                 // Shared media is received once its previews are on this phone (2026-11-28, hen): only then the face.

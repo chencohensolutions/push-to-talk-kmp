@@ -256,6 +256,19 @@ the end as before. While an unread line is below the screen the ⌄ shows with "
 counting what was unread down there (and what came in meanwhile); a tap glides to that line, near the top, and once
 none is left below it goes to the end as before. Not in the floating chat or the Talk tab, which read the chat as it is.
 
+**Wrote from here** (2026-12-07, hen: "some kind of indication that a message was sent before receiving and reading the
+previous messages", "for specific user that went offline also"; mock in project files `crossed-messages/`, hen chose
+B): every text, picture message and voice message carries the newest message its writer's phone had in the chat as
+they sent it (`TextMessage.seen`, taken at its first try, so the outbox's later tries keep it). The messages of others
+between that one and it, here, are those the writer hadn't seen. When one of them is at least a minute older than the
+message (people writing at the same moment cross by seconds all the time), a quiet row goes over the oldest of them: a
+dotted line, "Avi wrote from here" (Hebrew in the writer's form: "אבי כתב מכאן", "שרון כתבה מכאן", several "כתבו"; mine
+"כתבת מכאן", with others "אני ו… כתבנו מכאן"), and each writer's face dashed in their colour, as under what their phone
+has (`ChatRow.WroteFrom`, placed by `WroteFrom`, right over its message and under an unread line there). Why the message
+was late doesn't matter: the server down, or only the writer's phone offline. A writer's several messages from the same
+place give one face; writers from one place share the row. Messages from older apps carry nothing and get no row. No
+tap. Not in the floating chat, the Talk tab or the iOS app yet.
+
 **Scrolled up, the list stays put** (2026-11-30, hen): a new message glides the list to the end only when it is already
 at the end, or when I send a text. A push of mine (held, hands-free and its renewals, a voice message) made while
 scrolled up leaves the list where it is; the ⌄ shows that something new is below.

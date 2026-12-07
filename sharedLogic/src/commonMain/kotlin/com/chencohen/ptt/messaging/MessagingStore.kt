@@ -148,7 +148,16 @@ data class TextMessage(
     val captionAt: Long? = null,
     /** Sent quietly or urgent ([Tone]; 2026-12-01, hen): the chat shows 🌙 or 🔔 by its time, on both sides. 0 as always. */
     val tone: Int = 0,
+    /**
+     * The newest message its writer's phone had in the chat as they wrote it (2026-12-07, hen; [WroteFrom]): what came
+     * between that and this one, from others, they hadn't seen. Null: not known (older apps, calls).
+     */
+    val seen: Seen? = null,
 )
+
+/** A message of a chat as a writer's phone had it: its [id] and its time there ([TextMessage.at]). */
+@Serializable
+data class Seen(val id: String, val at: Long)
 
 /**
  * What a reply answers: the message [id] (always a thread's first message: a reply to a reply answers that one's), and
