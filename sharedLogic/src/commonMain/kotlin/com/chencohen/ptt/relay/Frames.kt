@@ -266,6 +266,8 @@ internal data class SendResult(
     @ProtoNumber(3) val envelopeIds: List<String> = emptyList(),
     @ProtoNumber(4) val devices: List<UserDevices> = emptyList(),
     @ProtoNumber(5) val detail: String = "",
+    /** With ACCEPTED: the server_timestamp its envelopes got (2026-12-07; [com.chencohen.ptt.messaging.ServerClock]); 0 from an older server. */
+    @ProtoNumber(6) val serverTimestamp: Long = 0,
 )
 
 /** `SendResult.Status`. */

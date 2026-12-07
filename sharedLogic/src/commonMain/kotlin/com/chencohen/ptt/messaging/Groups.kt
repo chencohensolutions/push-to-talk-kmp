@@ -808,7 +808,8 @@ internal class Groups(
             if (store.message(id) != null) return
             val message = TextMessage(
                 id, group.chat, outgoing = author == self.user, body = text.body,
-                at = if (author == self.user) text.sentAt else envelope.serverTimestamp, author = author,
+                // Where every phone files it: when the server got it; its bubble shows when it was sent (2026-12-07, hen).
+                at = envelope.serverTimestamp.takeIf { it > 0 } ?: text.sentAt, sentAt = text.sentAt.takeIf { it > 0 }, author = author,
                 read = author == self.user, face = text.face, media = acceptMedia(content.media, envelope.senderDevice),
                 replyTo = content.replyTo?.toRef(), tone = ChatTones.known(text.tone), seen = text.seen?.toSeen(),
             )

@@ -153,7 +153,32 @@ data class TextMessage(
      * between that and this one, from others, they hadn't seen. Null: not known (older apps, calls).
      */
     val seen: Seen? = null,
+    /**
+     * When its writer sent it, on the server's clock (2026-12-07, hen: "when the phone sent the message ... relative to
+     * server time so it will feel consistent to everyone"; [ServerClock]): what its bubble shows. [at] is where it is
+     * filed: when the server got it, the same on every phone, so every phone has the chat in one order (hen chose "by
+     * arrival"). Null: not known (older messages), [at] then.
+     */
+    val sentAt: Long? = null,
+    /**
+     * Theirs: when it reached this phone, on the server's clock (2026-12-07, hen: "how can i see the time the message
+     * arrived the device? will it be in info?"). Shown in its Info only; null: not known (older messages, mine).
+     */
+    val arrivedAt: Long? = null,
 )
+
+/** The time a message's bubble shows: when it was sent, on the server's clock ([TextMessage.sentAt]). */
+val TextMessage.shownAt: Long get() = sentAt ?: at
+
+/** How late a message may reach the server before its bubble says so ([lateAt]). */
+const val LATE_MS = 60_000L
+
+/**
+ * When a message that reached the server late did (2026-12-07, hen chose A in project files send-time/): its bubble's
+ * time has (2026-12-07, hen: "use same color and size") "· arrived 10:40" beside it, so a 10:06 under a 10:38 doesn't look like a wrong clock; null
+ * when it went on time (or its send time isn't known).
+ */
+val TextMessage.lateAt: Long? get() = sentAt?.let { sent -> at.takeIf { it - sent >= LATE_MS } }
 
 /** A message of a chat as a writer's phone had it: its [id] and its time there ([TextMessage.at]). */
 @Serializable
@@ -359,6 +384,8 @@ internal data class Meta(
     val groupHistoryWanted: Set<String> = emptySet(),
     /** When this phone last started over with a new identity key (0: never): contacts are waiting for approval. */
     val keyReplacedAt: Long = 0,
+    /** The server's clock minus this phone's, as the last accepted Send showed it ([ServerClock]). */
+    val serverOffset: Long = 0,
 )
 
 /** The shared code's part of the [SecureStore], as JSON values. */

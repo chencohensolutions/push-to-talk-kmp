@@ -256,6 +256,17 @@ the end as before. While an unread line is below the screen the ⌄ shows with "
 counting what was unread down there (and what came in meanwhile); a tap glides to that line, near the top, and once
 none is left below it goes to the end as before. Not in the floating chat or the Talk tab, which read the chat as it is.
 
+**One order, and the time it was sent** (2026-12-07, hen: "is it possible that the order will be consistent over all
+members?", "the time for all phones is relative to server time so it will feel consistent to everyone"; hen chose
+"by arrival"): a chat is in the order the server got its messages, the same on every phone; my own message moves to
+the server's time once the server takes it, and my other phones file their copies there too. A bubble's time is when
+its phone sent it, on the server's clock (the phone's clock plus how far it is off, learned from each accepted Send),
+so it reads the same everywhere even when a phone's clock is wrong; a message that reached the server a minute or more
+after it was sent shows, as its time does (same colour and size), "· הגיעה 10:40" (arrived) beside it (`lateAt`; hen chose A in project
+files `send-time/`), so its send time under later ones doesn't look like a wrong clock, and "wrote from here" marks it. A message's Info (long-press › Info) lists, on the server's clock: Sent,
+Reached the server, and for theirs Reached this phone (`TextMessage.arrivedAt`, 2026-12-07, hen: "how can i see the
+time the message arrived the device?"), then delivered and read as before. The iOS app still shows the filed time.
+
 **Wrote from here** (2026-12-07, hen: "some kind of indication that a message was sent before receiving and reading the
 previous messages", "for specific user that went offline also"; mock in project files `crossed-messages/`, hen chose
 B): every text, picture message and voice message carries the newest message its writer's phone had in the chat as

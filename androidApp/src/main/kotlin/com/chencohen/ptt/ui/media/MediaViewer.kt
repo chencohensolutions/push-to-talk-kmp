@@ -1,5 +1,6 @@
 package com.chencohen.ptt.ui.media
 
+import com.chencohen.ptt.messaging.shownAt
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -299,7 +300,7 @@ internal fun MediaViewer(
             }
             Column(Modifier.weight(1f)) {
                 Text(sender, color = Color.White, style = LibraryType.Body)
-                Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(message.at)), color = Color(0xCCFFFFFF), style = LibraryType.Tiny)
+                Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(message.shownAt)), color = Color(0xCCFFFFFF), style = LibraryType.Tiny)
                 quality?.let { QualityChip(it, Modifier.padding(top = 4.dp)) }
             }
             if (items.size > 1) Text("${pager.currentPage + 1} / ${items.size}", color = Color.White, style = LibraryType.Tiny, modifier = Modifier.padding(end = 4.dp))

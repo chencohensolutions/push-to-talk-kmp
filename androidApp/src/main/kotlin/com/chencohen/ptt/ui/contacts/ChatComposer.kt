@@ -1,5 +1,6 @@
 package com.chencohen.ptt.ui.contacts
 
+import com.chencohen.ptt.messaging.shownAt
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.layout.layout
 import androidx.compose.animation.animateContentSize
@@ -294,7 +295,7 @@ internal fun SentMorphBubble(message: TextMessage) {
             if (s < 1f) Text(stringResource(R.string.chat_my_draft), color = coral.copy(alpha = 1f - s), style = LibraryType.Small, modifier = Modifier.padding(bottom = 2.dp))
             Text(message.body, color = ink, style = LibraryType.Message)
             Text(
-                DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)),
+                DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.shownAt)),
                 color = LibraryColors.OnMineMuted.copy(alpha = 0.6f * s), style = LibraryType.Tiny,
                 modifier = Modifier.align(Alignment.End).padding(top = 2.dp),
             )

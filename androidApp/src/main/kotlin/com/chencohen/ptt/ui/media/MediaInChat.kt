@@ -1,5 +1,7 @@
 package com.chencohen.ptt.ui.media
 
+import com.chencohen.ptt.messaging.lateAt
+import com.chencohen.ptt.messaging.shownAt
 import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.compose.foundation.Image
@@ -464,7 +466,9 @@ internal fun androidx.compose.foundation.layout.ColumnScope.MediaBottomPart(
         CaptionEdit(edit, editChange, editDone, editGone)
         return
     }
-    val time = remember(message.at) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)) }
+    val late = message.lateAt
+    val arrived = late?.let { stringResource(R.string.chat_arrived_at, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))) }
+    val time = remember(message.shownAt, arrived) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.shownAt)) + (arrived?.let { " · $it" } ?: "") }
     // The bottom half bubble: the caption and the time.
     var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     val captionPlace = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }

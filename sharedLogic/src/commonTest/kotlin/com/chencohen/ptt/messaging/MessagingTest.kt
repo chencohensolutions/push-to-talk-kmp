@@ -460,6 +460,30 @@ class MessagingTest {
     }
 
     /** Hen and Dana paired by QR code (verified on hen's side), both phones started. */
+    @Test
+    fun everyPhoneFilesAMessageAtTheServersTimeAndShowsWhenItWasSent() = runTest {
+        // 2026-12-07 (hen: "is it possible that the order will be consistent over all members?"): my own message moves
+        // to the time the server gave it, where Dana's phone has it; both show when it was sent, on the server's clock.
+        val server = FakeServer()
+        // Hen's clock is 5 minutes behind; the fake server's is at about 1 000 000.
+        val hen = Phone(server, "hen", 1, this, 1, clock = { 700_000L })
+        val dana = Phone(server, "dana", 1, this, 2)
+        pairedByQr(server, hen, dana)
+        dana.messaging.sendText("hen", "hello")
+        advanceUntilIdle()
+        val sent = hen.messaging.sendText("dana", "hi")
+        advanceUntilIdle()
+        val mine = assertNotNull(hen.store.message(sent.id))
+        val theirs = assertNotNull(dana.store.message(sent.id))
+        assertEquals(theirs.at, mine.at, "filed at the same time on both phones")
+        assertTrue(mine.at > 900_000L, "the server's time, not hen's clock")
+        assertEquals(mine.sentAt, theirs.sentAt, "the same send time on both")
+        // Hen's next message, written while offline, is sent at the server's time by the offset she learned.
+        assertTrue(kotlin.math.abs(hen.messaging.serverClock.offset() - 300_000L) < 10_000L)
+        hen.stop()
+        dana.stop()
+    }
+
     private suspend fun TestScope.pairedByQr(server: FakeServer, hen: Phone, dana: Phone) {
         hen.controller.start()
         dana.controller.start()

@@ -1,5 +1,7 @@
 package com.chencohen.ptt.ui.contacts
 
+import com.chencohen.ptt.messaging.lateAt
+import com.chencohen.ptt.messaging.shownAt
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chencohen.ptt.ui.media.bleed
@@ -3499,7 +3501,10 @@ internal fun Bubble(message: TextMessage, actions: ConversationActions, calls: B
                 com.chencohen.ptt.ui.talk.HeardLabels(c, com.chencohen.ptt.messaging.Group.idOf(message.user) != null, { it }, onInverse = true)
             }
             // 🌙 or 🔔 by the time when it was sent quietly or urgent (2026-12-01, hen), on both sides.
-            val time = com.chencohen.ptt.messaging.ChatTones.stamp(message.tone, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.at)))
+            // Sent late (2026-12-07, hen: the mock's A, then "use same color and size"): "10:06 · arrived 10:40", as the time is.
+            val late = message.lateAt
+            val time = com.chencohen.ptt.messaging.ChatTones.stamp(message.tone, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(message.shownAt))) +
+                (late?.let { " · " + stringResource(R.string.chat_arrived_at, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))) } ?: "")
             // The time, and for mine how far it got: no "read" mark (their circle says it). (On the compact line it is beside the words.)
             if (collapsed == null) Row(Modifier.align(Alignment.End).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 collapse?.let { Box(Modifier.padding(end = 6.dp)) { it() } }
@@ -3865,7 +3870,11 @@ private fun ChatSheetView(sheet: ChatSheet?, messages: List<TextMessage>, member
                                     Text(fmt.format(Date(at)), color = LibraryColors.OnBackground, style = LibraryType.Body)
                                 }
                             }
-                            line(stringResource(if (m.outgoing) R.string.chat_info_sent else R.string.chat_info_received), m.at)
+                            // When it was sent, on the server's clock; when the server got it (where every phone files it),
+                            // when it reached this phone (theirs) (2026-12-07, hen). Older messages: the time they have.
+                            line(stringResource(if (m.outgoing || m.sentAt != null) R.string.chat_info_sent else R.string.chat_info_received), m.shownAt)
+                            if (m.sentAt != null) line(stringResource(R.string.chat_info_server), m.at)
+                            if (!m.outgoing) line(stringResource(R.string.chat_info_arrived), m.arrivedAt)
                             if (members != null) {
                                 // In a group, any message, mine or not (2026-12-06, hen: "for every message, not just
                                 // mine"): each other member, read and when, else received and when, else not yet. Read

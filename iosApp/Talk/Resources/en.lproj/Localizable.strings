@@ -852,6 +852,9 @@
 "chat_info_delivered" = "Delivered";
 "chat_info_read" = "Read";
 "chat_info_edited" = "Edited";
+"chat_info_server" = "Reached the server";
+"chat_arrived_at" = "arrived %1$@";
+"chat_info_arrived" = "Reached this phone";
 "chat_info_not_yet" = "Not yet";
 "chat_close_selection" = "Close";
 "chat_deleted_several" = "%1$ld messages deleted";
