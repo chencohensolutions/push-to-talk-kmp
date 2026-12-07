@@ -864,6 +864,41 @@ internal fun ThreadPiece(root: TextMessage, item: String, replies: List<TextMess
             }
             return@Box
         }
+        if (picture != null && !more) {
+            // An earlier part of a picture's thread (or a whole message's, its picture as the hint): the picture at 72 dp
+            // beside what it answers, the link up and the replies, inside the bubble's one even line on the chat's own
+            // background, a small copy of the latest part's big picture below (2026-12-07, hen: "i want a better way to
+            // show part of threads with small image", picked Fable's E, project files thread-parts/fable-options.png).
+            // A tap on the picture opens the viewer, on the words goes up to the message, on the replies opens the page.
+            val shape = RoundedCornerShape(BUBBLE_RADIUS)
+            val words = (if (item.isNotEmpty()) picture.text.orEmpty().trim() else replySnippet(root, "").trim())
+                .ifEmpty { stringResource(if (mine) R.string.fold_single_mine else R.string.fold_single_theirs) }
+            Row(
+                Modifier.width(bubbleMaxWidth()).then(ring).clip(shape).background(LibraryColors.Background)
+                    .border(TRAY_FRAME, colour, shape).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = sent, onClick = up).padding(start = 4.dp, top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(words, style = LibraryType.Message, color = LibraryColors.OnBackground, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Text(sent, maxLines = 1, style = LibraryType.Tiny, color = LibraryColors.Muted)
+                    }
+                    ReplyCard(replies, mine, onPicture = true, ink = ink, colour = colour, open = open, replyHere = replyHere, dividers = dividerMap, times = dividers.isEmpty(), end = false, header = header, footer = footer, glow = glow, side = 0.dp, live = live, chipKey = chipKey, looksUnread = looksUnread, reach = reach, faces = faces)
+                }
+                // Its place kept from the start, so nothing grows while scrolling (hen: "scrolling is janky").
+                Box(
+                    Modifier.padding(bottom = 6.dp).size(PART_PICTURE).clip(RoundedCornerShape(10.dp)).background(LibraryColors.OnBackground.copy(alpha = 0.08f))
+                        .clickable(role = Role.Image, onClick = { look(picture.id) }).testTag("part-picture-${root.id}-$item"),
+                ) {
+                    if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, alignment = align, modifier = Modifier.matchParentSize())
+                }
+            }
+            return@Box
+        }
         if (more) {
             // Its top only: the bubble's corners and its line round them (over the tiny picture in its corner too), as
             // a whole part's, its sides running on into the rows under it.
@@ -957,8 +992,11 @@ private fun Modifier.pieceRing(colour: androidx.compose.ui.graphics.Color, ink: 
 /** The room at the replies' sides in a long part's rows: a whole part's 8 dp from the bubble's edge, less its line. */
 private val PIECE_SIDE = 6.5.dp
 
-/** The tiny picture in an earlier part's corner, as high as its slim line. */
+/** The tiny picture in a long earlier part's corner, as high as its slim line. */
 private val HINT_SIDE = 32.dp
+
+/** The picture beside an earlier part's replies (Fable's E, 2026-12-07). */
+private val PART_PICTURE = 72.dp
 
 /** The chat list's side margin, which a picture thread's picture runs past to the screen's edges. */
 private val LIST_SIDE = 12.dp
