@@ -144,7 +144,16 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
     var tooSmall by remember { mutableStateOf(false) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { many?.first?.recycle() } }
 
-    fun draw(photo: Bitmap, face: FaceMaker.FoundFace?, keep: Boolean) {
+    // Turn the face to look at the camera (2026-12-08, hen: "add the face turns to front logic togglable"): on by
+    // default; the photo and its face are kept so a flip draws it again either way.
+    var turnFront by remember { mutableStateOf(true) }
+    var source by remember { mutableStateOf<Pair<Bitmap, FaceMaker.FoundFace?>?>(null) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { source?.first?.takeIf { it !== many?.first }?.recycle() } }
+
+    fun draw(photo: Bitmap, face: FaceMaker.FoundFace?) {
+        // The photo before goes, unless it is this one or the many faces' one.
+        source?.first?.takeIf { it !== photo && it !== many?.first }?.recycle()
+        source = photo to face
         working = true
         noFace = false
         tooSmall = false
@@ -152,8 +161,7 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
         chosen = null
         prepared = null
         scope.launch {
-            val p = runCatching { FaceMaker.prepare(context, photo, face) }.onFailure { android.util.Log.w("FacePicker", "couldn't prepare the photo", it) }.getOrNull()
-            if (!keep) photo.recycle()
+            val p = runCatching { FaceMaker.prepare(context, photo, face, turnFront) }.onFailure { android.util.Log.w("FacePicker", "couldn't prepare the photo", it) }.getOrNull()
             prepared = p
             working = false
             if (p == null) {
@@ -168,6 +176,8 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
 
     fun use(photo: Bitmap?) {
         if (photo == null) return
+        source?.first?.takeIf { it !== many?.first }?.recycle()
+        source = null
         many?.first?.recycle()
         many = null
         working = true
@@ -185,7 +195,7 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
                 // One (a too-small one beside it doesn't count): straight to the drawing, as before. None big enough: the
                 // red line, as for no face.
                 val face = usable.firstOrNull()
-                if (face != null) draw(photo, face, keep = false) else { photo.recycle(); working = false; noFace = true }
+                if (face != null) draw(photo, face) else { photo.recycle(); working = false; noFace = true }
             }
         }
     }
@@ -285,7 +295,7 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
             val picking = many?.takeIf { prepared == null && !working }
             if (picking != null) {
                 PickFace(picking.first, picking.second, Modifier.fillMaxWidth().padding(top = 8.dp)) { face ->
-                    if (face.small) tooSmall = true else draw(picking.first, face, keep = true)
+                    if (face.small) tooSmall = true else draw(picking.first, face)
                 }
                 Text(
                     if (forUser != null) stringResource(R.string.face_pick_named, forName) else stringResource(R.string.face_pick),
@@ -303,7 +313,17 @@ internal fun FacePickerScreen(onboarding: Boolean, done: () -> Unit, forUser: St
             if (noCamera) Text(stringResource(R.string.face_no_camera), color = LibraryColors.Error, style = LibraryType.Body, textAlign = TextAlign.Center)
             if (noFace) Text(stringResource(R.string.face_no_face), color = LibraryColors.Error, style = LibraryType.Body, textAlign = TextAlign.Center)
             // A head turned too far to look straight well (FaceTurn): drawn anyway, with a word on a better photo.
-            if (prepared?.tooTurned == true) Text(stringResource(R.string.face_too_turned), color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center)
+            // The switch shows once a face was turned, and stays while it is off.
+            if (prepared?.turned == true || (!turnFront && prepared != null)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("face-turn"), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.face_turn_front), color = LibraryColors.OnBackground, style = LibraryType.Body, modifier = Modifier.weight(1f))
+                    androidx.compose.material3.Switch(turnFront, { on ->
+                        turnFront = on
+                        source?.let { (photo, face) -> draw(photo, face) }
+                    }, enabled = !working)
+                }
+            }
+            if (turnFront && prepared?.tooTurned == true) Text(stringResource(R.string.face_too_turned), color = LibraryColors.Muted, style = LibraryType.Caption, textAlign = TextAlign.Center)
             prepared?.let {
                 // One style (2026-12-06, hen): the drawn face, large, with nothing to pick.
                 FaceStyle.entries.forEach { style -> StyleTile(style, drawn[style], Modifier.fillMaxWidth(0.7f)) }
